@@ -380,7 +380,9 @@ export default function App() {
       setToast(
         label === "Set up seed intake"
           ? "Set the pack and the seed deadline, then open seed intake."
-          : "Choose the pack and the seed deadline, then open Round 1.",
+          : mission?.event?.packType === "none"
+            ? "Set the seed deadline, then open Round 1."
+            : "Choose the pack and the seed deadline, then open Round 1.",
       );
       return;
     }

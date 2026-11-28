@@ -2133,6 +2133,10 @@ select.input {
   background: var(--surface);
 }
 
+.people-summary {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
 .fact,
 .summary-fact {
   display: flex;
@@ -3091,6 +3095,11 @@ select.input {
   flex-direction: column;
 }
 
+/* The accent rule must not weld onto the bordered facts grid below it. */
+.warnings + .review-grid {
+  margin-top: 12px;
+}
+
 .warning {
   display: flex;
   align-items: flex-start;
@@ -3592,6 +3601,11 @@ select.input {
 
   .people-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .people-summary > .summary-fact:last-child:nth-child(odd),
+  .people-summary > .fact:last-child:nth-child(odd) {
+    grid-column: span 2;
   }
 
   .people-table .col-timezone,

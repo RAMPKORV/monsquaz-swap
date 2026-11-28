@@ -401,7 +401,7 @@ export function MissionControlView({
             <p>{data.nextAction.detail}</p>
             {revealBlocked ? (
               <p className="field-help" id="reveal-late-seed-reason">
-                Resolve the late seed first. A pending seed blocks the reveal.
+                Accept or decline the late seed in Late seeds first. A pending seed blocks the reveal.
               </p>
             ) : null}
           </div>
@@ -509,7 +509,7 @@ export function MissionControlView({
                 </div>
                 <StatusPill tone="info">Claim-first</StatusPill>
               </div>
-              {event.stage === "Active" && data.lateSeeds.length > 0 ? (
+              {data.lateSeeds.length > 0 ? (
                 <>
                   <p className="visually-hidden" role="status" aria-live="polite">
                     {data.lateSeeds.length === 1
@@ -602,7 +602,6 @@ export function MissionControlView({
                 </div>
               </dl>
               <p className="visually-hidden" aria-live="polite">
-                Release {data.asyncOverview.nextWave}.{" "}
                 {data.asyncOverview.claimedHandoffs} of{" "}
                 {data.asyncOverview.targetHandoffs} claims.{" "}
                 {data.asyncOverview.gapCount}{" "}
@@ -611,7 +610,7 @@ export function MissionControlView({
               </p>
               <div className="seed-round-row">
                 <p className="field-help" id="async-next-wave">
-                  Next release {data.asyncOverview.nextWave} ·{" "}
+                  Next offers ·{" "}
                   {formatDeadline(data.asyncOverview.nextReleaseAt, timezone)}
                   {timezone ? ` (${timezone})` : ""}
                 </p>
@@ -1239,7 +1238,7 @@ export function MissionControlView({
           </p>
           {revealBlocked ? (
             <p className="field-help" id="reveal-dialog-late-seed-reason">
-              Resolve the late seed first. A pending seed blocks the reveal.
+              Accept or decline the late seed in Late seeds first. A pending seed blocks the reveal.
             </p>
           ) : null}
         </Dialog>
@@ -1851,7 +1850,7 @@ function SeedRoundCard({
                   ownTrack
                     ? "Each seeded participant makes one track."
                     : "Each seeded participant makes one track from the host pack."
-                } Round 1 is the seed round and counts in the event length: ${seedLength}. Each seed adds one exchange round. Unseeded signups become fill-ins.`}
+                } Round 1 is the seed round and counts in the event length. ${seedLength}. Unseeded signups become fill-ins.`}
           </p>
         </div>
         <StatusPill tone={event.seedRoundOpen ? "ok" : "info"}>
@@ -1913,7 +1912,7 @@ function SeedRoundCard({
 
           <div className="seed-round-row seed-round-row--field">
             <Field
-              label={`Seed deadline${timezone ? ` (${timezone})` : ""}`}
+              label={`${asyncMode ? "Seed intake deadline" : "Seed deadline"}${timezone ? ` (${timezone})` : ""}`}
               htmlFor="seed-deadline"
               helpId="seed-deadline-help"
               help={`${
@@ -2042,7 +2041,9 @@ function SeedRoundCard({
             </div>
           )}
           <p className="field-help">
-            Closing stops seed intake and locks the roster.{" "}
+            {asyncMode
+              ? "Closing stops seed intake and locks the roster."
+              : "Closing stops the seed round and locks the roster."}{" "}
             {asyncMode
               ? "The queue can start after the roster is locked."
               : `New participants cannot join. Rounds 2 to ${event.rounds} start when you continue.`}
@@ -2054,7 +2055,7 @@ function SeedRoundCard({
           ) : null}
           <dl className="review-grid review-grid--three">
             <div>
-              <dt>Seed deadline{timezone ? ` (${timezone})` : ""}</dt>
+              <dt>{asyncMode ? "Seed intake deadline" : "Seed deadline"}{timezone ? ` (${timezone})` : ""}</dt>
               <dd>
                 {event.seedDeadlineAt
                   ? formatDeadline(event.seedDeadlineAt, timezone)

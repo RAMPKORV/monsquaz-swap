@@ -208,6 +208,9 @@ shot mission-seed-required-missing-light-1280 "view=mission&state=seed-setup-req
 shot mission-seed-optional-missing-dark-1280 "view=mission&state=seed-setup-optional-missing" 1280 800
 shot mission-seed-optional-missing-dark-1024 "view=mission&state=seed-setup-optional-missing" 1024 700
 shot mission-seed-optional-missing-light-1280 "view=mission&state=seed-setup-optional-missing&theme=light" 1280 800
+shot mission-seed-async-intake-dark-1280 "view=mission&state=seed-setup-async" 1280 800
+shot mission-seed-async-intake-dark-1024 "view=mission&state=seed-setup-async" 1024 700
+shot mission-seed-async-intake-light-1280 "view=mission&state=seed-setup-async&theme=light" 1280 800
 shot mission-join-open-dark-1280 "view=mission&state=join-open" 1280 800
 shot mission-join-open-dark-1024 "view=mission&state=join-open" 1024 700
 shot mission-async-dark-1280 "view=mission&state=async" 1280 800

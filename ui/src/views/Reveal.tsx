@@ -348,7 +348,7 @@ export function RevealView({
               </Button>
               {lateSeedBlocked ? (
                 <p className="field-help" id="publish-late-seed-reason">
-                  Resolve the late seed first. A pending seed blocks the reveal.
+                  Accept or decline the late seed in Late seeds first. A pending seed blocks the reveal.
                 </p>
               ) : null}
             </div>
@@ -789,7 +789,7 @@ export function RevealView({
           </p>
           {lateSeedBlocked || blockedItems.length > 0 ? (
             <div className="dialog__blocked" role="alert">
-              <strong>The reveal is still blocked.</strong>
+              <strong>The reveal is still blocked.</strong>{" "}
               {blockedItems.length > 0 ? (
                 <ul>
                   {blockedItems.map((blocked) => (

@@ -203,6 +203,14 @@ export function SetupView({
           <ReviewStep draft={draft} timezone={timezone} />
         ) : null}
 
+        {reminderInvalid && step !== 0 ? (
+          <p className="field-help" id="continue-blocked-reason">
+            Fix the claim reminder in Basics.{" "}
+            <button type="button" className="link-button" onClick={() => setStep(0)}>
+              Open Basics
+            </button>
+          </p>
+        ) : null}
         <div className="wizard-actions">
           <Button
             variant="secondary"
@@ -250,7 +258,9 @@ export function SetupView({
                   ? step === 0 && draft.name.trim().length === 0
                     ? "event-name-required"
                     : reminderInvalid
-                      ? "async-claim-reminder-error"
+                      ? step === 0
+                        ? "async-claim-reminder-error"
+                        : "continue-blocked-reason"
                       : undefined
                   : undefined
               }
@@ -645,7 +655,7 @@ function BasicsStep({
             />
           </Field>
           <Field
-            label="Claims per participant"
+            label="Claim cap"
             htmlFor="async-claims"
             helpId="async-claims-help"
             help="The target number of tracks each person edits. The app computes editors per track. A fractional result is a warning. Enter 1 to 40."
@@ -1180,7 +1190,7 @@ function ReviewStep({
               </dd>
             </div>
             <div>
-              <dt>Claims target</dt>
+              <dt>Claim cap</dt>
               <dd>
                 {draft.asyncClaimsPerParticipant
                   ? `${draft.asyncClaimsPerParticipant} per person · ${draft.asyncClaimsPerParticipant} editors per track`

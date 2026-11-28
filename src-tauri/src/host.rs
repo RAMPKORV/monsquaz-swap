@@ -2706,6 +2706,8 @@ fn mission_control_with_health(
             },
             detail: if async_mode {
                 "Set the seed deadline. Seed intake is the first step.".to_string()
+            } else if settings_json.pack_type.as_deref() == Some("None") {
+                "Set the seed deadline. Round 1 is the seed round.".to_string()
             } else {
                 "Upload the host pack and set the seed deadline. Round 1 is the seed round."
                     .to_string()
@@ -3039,7 +3041,7 @@ fn mission_control_with_health(
         facts.insert(
             4,
             EventFactDto {
-                label: "Claims target".to_string(),
+                label: "Claim cap".to_string(),
                 value: settings_json
                     .async_claims_per_participant
                     .map(|claims| claims.to_string())

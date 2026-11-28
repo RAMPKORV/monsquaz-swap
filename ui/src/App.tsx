@@ -516,7 +516,7 @@ export default function App() {
       setToast(
         paused
           ? "Preview: the participant is paused. Offers skip them."
-          : "Preview: the participant is ready for offers.",
+          : "Preview: the participant is ready for offers. Expiry strikes and the cooldown are cleared.",
       );
       return;
     }

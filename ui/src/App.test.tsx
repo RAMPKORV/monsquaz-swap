@@ -579,6 +579,31 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
   });
 
+  it("creates a classic event after an invalid async reminder", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Event setup" }));
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    fireEvent.click(screen.getByRole("radio", { name: /Async/ }));
+    fireEvent.change(screen.getByLabelText("Claim window"), {
+      target: { value: "6" },
+    });
+    fireEvent.change(screen.getByLabelText("Claim reminder"), {
+      target: { value: "6" },
+    });
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("radio", { name: /Classic/ }));
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByRole("button", { name: "Create event" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Create event" }));
+    expect(
+      await screen.findByText(/Preview: Night Shift Vol. 2 is ready/i),
+    ).toBeInTheDocument();
+  });
+
   it("uses roster lookup groups and disables the manual fields", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
@@ -612,6 +637,19 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pause Noor" }));
     expect(
       await screen.findByText(/the participant is paused/i),
+    ).toBeInTheDocument();
+  });
+
+  it("clears the expiry strikes when the host resumes a participant", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Participants" }));
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    expect(screen.getByText("2 expired offers")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Resume Ari" }));
+    expect(screen.queryByText("2 expired offers")).not.toBeInTheDocument();
+    expect(
+      await screen.findByText(/expiry strikes and the cooldown are cleared/i),
     ).toBeInTheDocument();
   });
 

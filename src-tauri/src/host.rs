@@ -3488,7 +3488,7 @@ mod tests {
 
     // scenario: An old event uses UTC for the release
     #[test]
-    fn an_old_async_event_shows_utc_and_a_valid_reminder() {
+    fn a_pre_014_async_event_uses_the_utc_release_anchor() {
         let (db, _directory) = test_db("old-async-event");
         let created = create_host_event(
             &db,
@@ -3515,6 +3515,12 @@ mod tests {
         let setup = setup_data(&db, "Europe/Stockholm").unwrap();
         assert_eq!(setup.draft.host_timezone, "UTC");
         assert_eq!(setup.draft.claim_reminder_hours, None);
+        let release = next_async_release(&db, &created.id, 1_768_435_200).unwrap();
+        assert_eq!(release.next_wave, 1);
+        assert_eq!(
+            release.next_at, 1_768_500_000,
+            "the first wave is 18:00 UTC on 15 January 2026"
+        );
     }
 
     #[test]

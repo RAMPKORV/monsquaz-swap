@@ -387,6 +387,22 @@ fn last_resort_returns_the_pair_when_no_other_person_can() {
             .map(|offer| (offer.0.clone(), offer.2.clone()))
             .collect::<Vec<_>>()
     );
+    let audit = swap_db::AuditRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    let reasons: Vec<String> = audit
+        .iter()
+        .filter(|entry| entry.action == "Async offer" && entry.at == T3 + DAY + 2)
+        .map(|entry| {
+            let detail: serde_json::Value = serde_json::from_str(&entry.detail_json).unwrap();
+            detail["reason"].as_str().unwrap_or_default().to_string()
+        })
+        .collect();
+    assert_eq!(reasons.len(), 2);
+    assert!(
+        reasons
+            .iter()
+            .all(|reason| reason == "re-offer as a last resort"),
+        "the host audit states the last-resort reason: {reasons:?}"
+    );
 }
 
 // scenario: The host-review preset opens a decision without an automatic pause

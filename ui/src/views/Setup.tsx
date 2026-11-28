@@ -20,6 +20,14 @@ const intros = [
 
 const extensions = ["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "wav", "flac", "mp3", "ogg", "zip"];
 
+function claimReminderInvalid(draft: EventDraft): boolean {
+  return (
+    draft.mode === "Async" &&
+    draft.claimReminderHours !== null &&
+    draft.claimReminderHours >= draft.claimWindowHours
+  );
+}
+
 export function SetupView({
   data,
   timezone,
@@ -75,9 +83,7 @@ export function SetupView({
     setDraft({ ...draft, [key]: value });
   }
 
-  const reminderInvalid =
-    draft.claimReminderHours !== null &&
-    draft.claimReminderHours >= draft.claimWindowHours;
+  const reminderInvalid = claimReminderInvalid(draft);
   const canContinue =
     (step !== 0 || draft.name.trim().length > 0) && !reminderInvalid;
   const isLast = step === activeSteps.length - 1;
@@ -204,9 +210,7 @@ function BasicsStep({
   timezone?: string;
 }) {
   const zone = timezone || draft.hostTimezone || "UTC";
-  const reminderInvalid =
-    draft.claimReminderHours !== null &&
-    draft.claimReminderHours >= draft.claimWindowHours;
+  const reminderInvalid = claimReminderInvalid(draft);
   const reminderMode =
     draft.claimReminderHours === null
       ? "none"
@@ -659,7 +663,7 @@ function BasicsStep({
             label="Claim reminder"
             htmlFor="async-claim-reminder"
             helpId="async-claim-reminder-help"
-            help={`The bot sends one reminder to the current holder before the claim window ends. The reminder must be before the end of the ${draft.claimWindowHours}-hour claim window.`}
+            help={`The bot sends one reminder to the current holder before the claim window ends. Choose 6 or 12 hours after the offer, or enter a custom time.`}
           >
             <select
               id="async-claim-reminder"
@@ -972,9 +976,7 @@ function ReviewStep({
   draft: EventDraft;
   timezone?: string;
 }) {
-  const reminderInvalid =
-    draft.claimReminderHours !== null &&
-    draft.claimReminderHours >= draft.claimWindowHours;
+  const reminderInvalid = claimReminderInvalid(draft);
   return (
     <div className="wizard-grid">
       <dl className="review-grid">

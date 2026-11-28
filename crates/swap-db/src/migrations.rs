@@ -570,13 +570,14 @@ FROM assignments
 WHERE status = 'expired'
 GROUP BY event_id, track_code, participant_id;
 
--- Backfill the strikes and the pause state from the expired history. A
--- participant with two or more expiries was paused by the old code. The
--- migration cannot know whether the person resumed, so it keeps the
--- protection and pauses the person again. The host can resume the person.
--- Strikes and the cooldown live per participant per event. Resume deletes the
--- row. The row is not a substitute for expired_pairs: one records the person
--- state, the other records the pair state.
+-- Backfill the strikes and the pause state from the expired history of async
+-- events only. Classic records only the pair and never a participant state:
+-- classic has no participant cooldown or pause. The migration cannot know
+-- whether an async participant resumed, so it keeps the protection and pauses
+-- a participant with two or more expiries again. The host can resume the
+-- person. Strikes and the cooldown live per participant per event. Resume
+-- deletes the row. The row is not a substitute for expired_pairs: one records
+-- the person state, the other records the pair state.
 CREATE TABLE participant_expiry_state (
     event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
     participant_id TEXT NOT NULL,
@@ -591,21 +592,25 @@ CREATE TABLE participant_expiry_state (
 
 INSERT INTO participant_expiry_state
     (event_id, participant_id, strikes, cooldown_until, paused_at, updated_at)
-SELECT event_id, participant_id, COUNT(*), NULL,
+SELECT assignments.event_id, assignments.participant_id, COUNT(*), NULL,
        CASE WHEN COUNT(*) >= 2
-            THEN MAX(COALESCE(claim_deadline_at, due_at, updated_at)) END,
-       MAX(COALESCE(claim_deadline_at, due_at, updated_at))
+            THEN MAX(COALESCE(assignments.claim_deadline_at, assignments.due_at, assignments.updated_at)) END,
+       MAX(COALESCE(assignments.claim_deadline_at, assignments.due_at, assignments.updated_at))
 FROM assignments
-WHERE status = 'expired'
-GROUP BY event_id, participant_id;
+JOIN events ON events.id = assignments.event_id
+WHERE assignments.status = 'expired'
+  AND json_extract(events.settings_json, '$.mode') = 'async'
+GROUP BY assignments.event_id, assignments.participant_id;
 
 UPDATE participants
 SET readiness = 'paused'
 WHERE EXISTS (
     SELECT 1 FROM participant_expiry_state state
+    JOIN events ON events.id = state.event_id
     WHERE state.event_id = participants.event_id
       AND state.participant_id = participants.user_id
       AND state.strikes >= 2
+      AND json_extract(events.settings_json, '$.mode') = 'async'
 );
 
 -- One claim reminder for each offer. A claim changes the status, so the

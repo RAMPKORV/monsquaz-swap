@@ -218,7 +218,7 @@ Feature: Async per-person queue
     Then the app accepts the setting
 
   Scenario: An old event keeps its expiry protection
-    Given an event with expired offers from before the upgrade
+    Given an async event with expired offers from before the upgrade
     When the app opens the event
     Then the app keeps the expiry strikes
     And the app pauses a participant with two expiries

@@ -1951,8 +1951,8 @@ def build_rules(world: World) -> list[Rule]:
                 _scenario("The claim reminder presets are 6, 12, none, and custom", "async_queue.feature"),
             ),
             paraphrase=(
-                "An accepted claim reminder must be 0, 6, 12, or a custom value "
-                "inside the claim window."
+                "An accepted claim reminder must be none, 6, 12, or a custom "
+                "value inside the claim window."
             ),
             formula=z3.And(
                 z3.Implies(world.claim_reminder_h == 0, world.claim_reminder_preset_allowed),
@@ -2115,7 +2115,7 @@ def build_rules(world: World) -> list[Rule]:
             ),
             paraphrase=(
                 "The upgrade must backfill the expiry strikes, the pause, and "
-                "the last expiry time from the expired history."
+                "the last expiry time from the expired history of an async event."
             ),
             formula=z3.Implies(
                 world.migration_backfill,

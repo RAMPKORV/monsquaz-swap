@@ -453,20 +453,24 @@ export function PeopleView({
                             row.status === "Paused" ? "Resume" : "Pause"
                           } ${row.displayName}`}
                           onClick={() => {
+                            const resuming = row.status === "Paused";
                             setRows((current) =>
                               current.map((person) =>
                                 person.id === row.id
                                   ? {
                                       ...person,
-                                      status:
-                                        person.status === "Paused"
-                                          ? "Ready"
-                                          : "Paused",
+                                      status: resuming ? "Ready" : "Paused",
+                                      expiryStrikes: resuming
+                                        ? 0
+                                        : person.expiryStrikes,
+                                      cooldownUntil: resuming
+                                        ? null
+                                        : person.cooldownUntil,
                                     }
                                   : person,
                               ),
                             );
-                            onSetPaused(row.id, row.status !== "Paused");
+                            onSetPaused(row.id, !resuming);
                             if (status !== "all") {
                               window.requestAnimationFrame(() =>
                                 document

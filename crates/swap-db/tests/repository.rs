@@ -585,7 +585,7 @@ fn migration_fourteen_backfills_expired_pairs_and_strikes() {
     connection
         .execute_batch(
             "INSERT INTO events (id, name, state, seed, settings_json, created_at, updated_at)
-             VALUES ('evt-1', 'Old Async', 'active', 42, '{}', 1, 1);
+             VALUES ('evt-1', 'Old Async', 'active', 42, '{\"mode\":\"async\"}', 1, 1);
              INSERT INTO participants
                 (event_id, user_id, display_name, role, membership, readiness, timezone,
                  max_handoffs, created_at, updated_at)
@@ -625,4 +625,59 @@ fn migration_fourteen_backfills_expired_pairs_and_strikes() {
         )
         .unwrap();
     assert_eq!(readiness, "paused");
+}
+
+// scenario: An old event keeps its expiry protection
+#[test]
+fn migration_fourteen_does_not_pause_a_classic_participant() {
+    let mut connection = Connection::open_in_memory().unwrap();
+    for (index, sql) in migrations::MIGRATIONS.iter().take(14).enumerate() {
+        connection.execute_batch(sql).unwrap();
+        connection
+            .pragma_update(None, "user_version", index as i64 + 1)
+            .unwrap();
+    }
+    connection
+        .execute_batch(
+            "INSERT INTO events (id, name, state, seed, settings_json, created_at, updated_at)
+             VALUES ('evt-1', 'Old Classic', 'active', 42, '{}', 1, 1);
+             INSERT INTO participants
+                (event_id, user_id, display_name, role, membership, readiness, timezone,
+                 max_handoffs, created_at, updated_at)
+             VALUES
+                ('evt-1', 'alice', 'Alice', 'participant', 'active', 'ready',
+                 'Europe/Stockholm', 20, 1, 1),
+                ('evt-1', 'bob', 'Bob', 'participant', 'active', 'ready',
+                 'Europe/Stockholm', 20, 1, 1);
+             INSERT INTO tracks (event_id, code, owner_id, state, created_at)
+             VALUES ('evt-1', 'T02', 'bob', 'pool', 1);
+             INSERT INTO assignments
+                (id, event_id, track_code, participant_id, round, status, offered_at,
+                 claimed_at, due_at, submitted_at, created_at, updated_at)
+             VALUES
+                ('a-1', 'evt-1', 'T02', 'alice', 0, 'expired', 100, NULL, 5000, NULL, 100, 100),
+                ('a-2', 'evt-1', 'T02', 'alice', 1, 'expired', 6000, NULL, 9000, NULL, 6000, 6000);",
+        )
+        .unwrap();
+
+    migrations::migrate(&mut connection).unwrap();
+
+    let pair = swap_db::ExpiredPairRepo::get(&connection, "evt-1", "T02", "alice")
+        .unwrap()
+        .unwrap();
+    assert_eq!(pair.expiries, 2);
+    assert!(
+        swap_db::ExpiryStateRepo::get(&connection, "evt-1", "alice")
+            .unwrap()
+            .is_none(),
+        "classic records the pair and never the expiry state"
+    );
+    let readiness: String = connection
+        .query_row(
+            "SELECT readiness FROM participants WHERE event_id = 'evt-1' AND user_id = 'alice'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(readiness, "ready");
 }

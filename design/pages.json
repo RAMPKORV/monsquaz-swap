@@ -91,7 +91,12 @@
     },
     {
       "id": "plan-fill-in",
-      "query": "demo=1&static=1&view=plan&state=flexible&dialog=fillin",
+      "query": "demo=1&static=1&view=plan&state=stranded&dialog=fillin",
+      "contrast": true
+    },
+    {
+      "id": "plan-stranded",
+      "query": "demo=1&static=1&view=plan&state=stranded",
       "contrast": true
     },
     {

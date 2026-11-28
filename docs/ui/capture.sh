@@ -227,9 +227,6 @@ shot plan-edit-light-1280 "view=plan&state=dense&dialog=edit&theme=light" 1280 8
 shot plan-edit-no-swap-dark-1280 "view=plan&state=dense&dialog=edit&nocandidates=1" 1280 800
 shot plan-edit-no-swap-dark-1024 "view=plan&state=dense&dialog=edit&nocandidates=1" 1024 700
 shot plan-edit-dark-zoom200 "view=plan&state=dense&dialog=edit" 640 400
-shot plan-fill-in-dark-1280 "view=plan&state=flexible&dialog=fillin" 1280 800
-shot plan-fill-in-dark-1024 "view=plan&state=flexible&dialog=fillin" 1024 700
-shot plan-fill-in-light-1280 "view=plan&state=flexible&dialog=fillin&theme=light" 1280 800
 shot plan-populated-light-1280 "view=plan&theme=light" 1280 800
 shot plan-populated-dark-1024 "view=plan" 1024 700
 shot plan-participant-view-dark-1280 "view=plan&participant=1" 1280 800

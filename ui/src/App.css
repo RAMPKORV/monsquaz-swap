@@ -5201,3 +5201,9 @@ select.input {
   display: block;
   margin-top: 2px;
 }
+
+/* Programmatic focus targets keep focus for AT without a visible ring. */
+[tabindex="-1"]:focus,
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}

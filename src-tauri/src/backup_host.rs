@@ -29,6 +29,7 @@ pub(crate) const CODE_DAMAGED: &str = "MSW-BACKUP-002";
 pub(crate) const CODE_WRITE: &str = "MSW-BACKUP-003";
 pub(crate) const CODE_CONFIRM: &str = "MSW-BACKUP-004";
 pub(crate) const CODE_BOT_LOCK: &str = "MSW-BACKUP-005";
+pub(crate) const CODE_NEWER_APP: &str = "MSW-BACKUP-007";
 pub(crate) const CODE_RESTORE_AUDIT: &str = "MSW-BACKUP-006";
 
 /// A command error for the host UI: host copy, a stable code, and technical
@@ -82,6 +83,22 @@ impl HostError {
         }
     }
 
+    fn restore_full(detail: impl Into<String>) -> Self {
+        Self {
+            code: CODE_WRITE.to_string(),
+            message: "The app could not restore the backup. The bot is off. The app did not change your event data. The app data drive is full. Free space on this computer, then check the backup again.".to_string(),
+            detail: Some(detail.into()),
+        }
+    }
+
+    fn newer_app(detail: impl Into<String>) -> Self {
+        Self {
+            code: CODE_NEWER_APP.to_string(),
+            message: "This backup was made by a newer app version. Update Monsquaz Swap, then choose Check backup again.".to_string(),
+            detail: Some(detail.into()),
+        }
+    }
+
     fn applied_audit(detail: impl Into<String>) -> Self {
         Self {
             code: CODE_RESTORE_AUDIT.to_string(),
@@ -109,7 +126,7 @@ impl HostError {
     fn bot_lock(detail: impl Into<String>) -> Self {
         Self {
             code: CODE_BOT_LOCK.to_string(),
-            message: "The app could not use the bot lock. Stop the bot on the other computer, then choose Take over.".to_string(),
+            message: "The app could not use the bot lock. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait.".to_string(),
             detail: Some(detail.into()),
         }
     }
@@ -355,6 +372,9 @@ fn map_preview_error(error: backup::BackupError, data: &Path, folder: Option<&Pa
             "The backup is no longer in the folder. Choose another backup, then choose Check backup.",
         ),
         backup::BackupError::Io(error) => HostError::folder(redact(error, data, folder)),
+        backup::BackupError::SchemaTooNew { .. } | backup::BackupError::UnsupportedFormat(_) => {
+            HostError::newer_app("The backup format is newer than this app supports.")
+        }
         other => HostError::damaged(redact(other, data, folder)),
     }
 }
@@ -365,6 +385,9 @@ fn map_restore_error(error: backup::BackupError, data: &Path, folder: Option<&Pa
         backup::BackupError::NotFound | backup::BackupError::InvalidId => HostError::folder(
             "The backup is no longer in the folder. Choose another backup, then choose Check backup.",
         ),
+        backup::BackupError::Io(error) if is_full_drive(&error) => {
+            HostError::restore_full(redact(error, data, folder))
+        }
         backup::BackupError::Io(error) => HostError::restore(redact(error, data, folder)),
         backup::BackupError::Db(error) => HostError::restore(redact(error, data, folder)),
         backup::BackupError::Sqlite(error) => HostError::restore(redact(error, data, folder)),
@@ -484,9 +507,24 @@ pub(crate) fn claim_writer(data: &Path, now: i64) -> Result<(), String> {
     }
 }
 
+/// Refuse a write when another computer holds the lock. This runs again at
+/// the write itself, so a takeover after the Settings card loaded cannot write.
+fn ensure_writer_free(data: &Path, now: i64) -> Result<(), HostError> {
+    let config = read_config(data);
+    let me = machine_id(data).map_err(HostError::bot_lock)?;
+    let db = Db::open(data.join(DB_FILE))
+        .map_err(|error| HostError::write(redact(error, data, None)))?;
+    match writer::check(db.conn(), config.root().as_deref(), &me, now)
+        .map_err(|error| map_writer_error(error, data, config.folder.as_deref()))?
+    {
+        WriterState::Foreign(_) => Err(HostError::bot_lock(foreign_message())),
+        WriterState::Free | WriterState::Own => Ok(()),
+    }
+}
+
 fn foreign_message() -> String {
     format!(
-        "{CODE_BOT_LOCK}: Another computer holds the bot lock. The app keeps the bot off on this computer. The lock clears 5 minutes after the last check. Choose Take over in Settings only if you stopped the bot on that computer. Then choose Reconnect bot to start the bot."
+        "{CODE_BOT_LOCK}: Another computer holds the bot lock. The app keeps the bot off on this computer. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait. Then choose Reconnect bot to start the bot."
     )
 }
 
@@ -512,14 +550,21 @@ pub(crate) fn tick(
         return Ok(outcome);
     }
     let db = Db::open(&db_path).map_err(|error| HostError::write(redact(error, data, None)))?;
-    if bot_running {
-        let me = machine_id(data).map_err(HostError::bot_lock)?;
-        let root = config.root();
-        if let WriterState::Foreign(_) = writer::heartbeat(db.conn(), root.as_deref(), &me, now)
-            .map_err(|error| map_writer_error(error, data, config.folder.as_deref()))?
-        {
+    let me = machine_id(data).map_err(HostError::bot_lock)?;
+    let root = config.root();
+    let writer_state = if bot_running {
+        writer::heartbeat(db.conn(), root.as_deref(), &me, now)
+    } else {
+        writer::check(db.conn(), root.as_deref(), &me, now)
+    }
+    .map_err(|error| map_writer_error(error, data, config.folder.as_deref()))?;
+    if let WriterState::Foreign(_) = writer_state {
+        if bot_running {
             outcome.lost_lock_at = Some(now);
         }
+        // A foreign writer owns the backup folder. Do not write a daily
+        // backup or run retention against its data.
+        return Ok(outcome);
     }
     if let Some(root) = config.root() {
         let last = match backup::last_backup_at(&root, BackupKind::Daily) {
@@ -754,6 +799,7 @@ pub async fn host_backup_now(
     let result = tauri::async_runtime::spawn_blocking(move || {
         let db = Db::open(worker.join(DB_FILE))
             .map_err(|error| HostError::write(redact(error, &worker, None)))?;
+        ensure_writer_free(&worker, now)?;
         match run_backup(&worker, &db, BackupKind::Manual, now)? {
             Some(_) => {
                 clear_failure(&failures);
@@ -970,6 +1016,8 @@ pub async fn host_restore(
     }
     let data = data_dir(&app).map_err(HostError::write)?;
     let (root, folder) = restore_root(&data, &runtime)?;
+    let now = crate::host::now_secs();
+    ensure_writer_free(&data, now)?;
     // The restore replaces the database file: stop the only long-lived
     // connection first. The token stays in the keychain, and the bot starts
     // again only after the host reconnects and the bot lock passes.
@@ -978,7 +1026,6 @@ pub async fn host_restore(
         .stop()
         .await
         .map_err(|error| HostError::restore(error.to_string()))?;
-    let now = crate::host::now_secs();
     let report = tauri::async_runtime::spawn_blocking(move || {
         backup::restore_backup(
             &root,
@@ -1120,10 +1167,43 @@ mod tests {
         .unwrap();
         let outcome = tick(&data, true, T0 + 60, &failure_sink()).unwrap();
         assert_eq!(outcome.lost_lock_at, Some(T0 + 60));
+        assert!(
+            !outcome.daily,
+            "a foreign writer must stop the daily backup"
+        );
+        assert!(
+            backup::last_backup_at(&backup::backup_root(&usb), BackupKind::Daily)
+                .unwrap()
+                .is_none()
+        );
         let error = claim_writer(&data, T0 + 61).unwrap_err();
         assert!(error.contains("Take over"));
         // After the stale window the guard lets this machine start again.
         claim_writer(&data, T0 + 30 + writer::STALE_AFTER_SECS).unwrap();
+    }
+
+    #[test]
+    fn a_takeover_refuses_a_late_manual_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = data_with_event(dir.path());
+        let usb = dir.path().join("usb");
+        select_folder(&data, &usb);
+        claim_writer(&data, T0).unwrap();
+        assert!(ensure_writer_free(&data, T0 + 1).is_ok());
+
+        let other = tempfile::tempdir().unwrap();
+        let other_db = Db::open(other.path().join("other.db")).unwrap();
+        writer::take_over(
+            other_db.conn(),
+            Some(&backup::backup_root(&usb)),
+            "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            T0 + 30,
+            writer::TAKEOVER_CONFIRMATION,
+        )
+        .unwrap();
+        let error = ensure_writer_free(&data, T0 + 31).unwrap_err();
+        assert_eq!(error.code, CODE_BOT_LOCK);
+        assert!(error.message.contains("Check bot lock"));
     }
 
     fn select_file_as_folder(data: &Path, folder: &Path) {
@@ -1256,6 +1336,27 @@ mod tests {
         let app_data = HostError::write("the app's own data is not writable");
         assert!(app_data.message.contains("folder is writable"));
         assert!(app_data.message.contains("free space"));
+
+        let newer = map_preview_error(
+            backup::BackupError::SchemaTooNew {
+                found: 2,
+                supported: 1,
+            },
+            data,
+            Some(folder),
+        );
+        assert_eq!(newer.code, CODE_NEWER_APP);
+        assert!(newer.message.contains("newer app version"));
+        assert!(!newer.message.contains("damaged"));
+
+        let restore_full = map_restore_error(
+            backup::BackupError::Io(std::io::Error::from_raw_os_error(28)),
+            data,
+            Some(folder),
+        );
+        assert_eq!(restore_full.code, CODE_WRITE);
+        assert!(restore_full.message.contains("app data drive is full"));
+        assert!(restore_full.message.contains("bot is off"));
 
         let applied = map_restore_error(
             backup::BackupError::AppliedAudit(swap_db::DbError::InvalidEnum("x".to_string())),

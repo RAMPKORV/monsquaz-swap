@@ -114,7 +114,7 @@ function renderCard({
   onRestored?: () => void;
   onEnterToken?: () => void;
   onBotStopped?: () => void;
-  onBotLock?: (writer: BackupStatus["writer"]) => void;
+  onBotLock?: (writer: BackupStatus["writer"] | "unknown") => void;
   tokenConfigured?: boolean;
 } = {}) {
   return render(
@@ -543,7 +543,8 @@ describe("BackupCard", () => {
       name: "Close is unavailable while the action runs",
     });
     expect(close).toBeDisabled();
-    expect(input).toBeDisabled();
+    expect(within(dialog).queryByLabelText("Confirmation")).not.toBeInTheDocument();
+    expect(within(dialog).getByText(/Restoring…/i)).toBeInTheDocument();
     expect(dialog).toHaveAttribute("aria-busy", "true");
     await waitFor(() =>
       expect(
@@ -681,9 +682,10 @@ describe("BackupCard", () => {
     ).toBeInTheDocument();
     expect(
       within(dialog).getByText(
-        /The backup is on this computer\. The app could not write the audit entry\. The audit log is missing this restore\./i,
+        /The app could not write the audit entry\. The audit log is missing this restore\./i,
       ),
     ).toBeInTheDocument();
+    expect(within(dialog).getByText(/MSW-BACKUP-006/)).toBeInTheDocument();
     expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
     expect(within(dialog).queryByText("Check result")).not.toBeInTheDocument();
     expect(
@@ -695,6 +697,13 @@ describe("BackupCard", () => {
     ).toBeInTheDocument();
     expect(
       within(dialog).getByRole("button", { name: "Close" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getAllByText(/1 event restored from the daily backup/i)
+        .length,
+    ).toBeGreaterThan(0);
+    expect(
+      within(dialog).getByRole("button", { name: "Open recovery folder" }),
     ).toBeInTheDocument();
   });
 
@@ -715,6 +724,9 @@ describe("BackupCard", () => {
     expect(
       within(dialog).getByLabelText("Confirmation").getAttribute("aria-describedby"),
     ).toContain("restore-version-warning");
+    expect(
+      within(dialog).getByRole("button", { name: "Restore" }),
+    ).toBeDisabled();
   });
 
   it("says when a new machine adds data without replacing it", async () => {
@@ -800,8 +812,8 @@ describe("BackupCard", () => {
     renderCard({ onBotStopped });
     expect(await screen.findByText("Another computer")).toBeInTheDocument();
     expect(
-      screen.getByText(/If you stopped the bot on the other computer, wait 5 minutes/i),
-    ).toBeInTheDocument();
+      screen.getAllByText(/If you stopped the other bot, wait 5 minutes/i).length,
+    ).toBeGreaterThan(0);
     expect(screen.queryByText(/a91c3f07/)).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Delete all backups" }),
@@ -819,7 +831,7 @@ describe("BackupCard", () => {
       within(dialog).getByText(/for every event on this computer/i),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText(/cancel, wait 5 minutes, then choose Check bot lock/i),
+      within(dialog).getByText(/If you stopped the other bot, wait 5 minutes, then choose Check bot lock/i),
     ).toBeInTheDocument();
     const input = within(dialog).getByLabelText("Confirmation");
     expect(input.getAttribute("aria-describedby")).toContain(
@@ -836,6 +848,7 @@ describe("BackupCard", () => {
     ).toBeGreaterThan(0);
     expect(takeOverWriter).toHaveBeenCalledWith("TAKE OVER");
     expect(onBotStopped).toHaveBeenCalled();
+    expect(await screen.findByText("This computer")).toBeInTheDocument();
     await waitFor(() =>
       expect(
         screen.getByRole("heading", { name: "Backups and restore" }),
@@ -870,8 +883,9 @@ describe("BackupCard", () => {
       screen.getByText(/Last lock: another computer took over/i),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/The lock is free now. Choose Check bot lock, then Reconnect bot/i),
-    ).toBeInTheDocument();
+      screen.getAllByText(/Check bot lock to clear the takeover. Then Reconnect bot/i)
+        .length,
+    ).toBeGreaterThan(0);
     expect(
       screen.queryByRole("button", { name: "Take over" }),
     ).not.toBeInTheDocument();
@@ -881,7 +895,7 @@ describe("BackupCard", () => {
     expect(screen.getByRole("button", { name: "Change folder" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
     expect(
-      screen.getByText(/Another computer took over. Choose Check bot lock, then Reconnect bot/i),
+      screen.getByText(/Another computer took over. Check bot lock to clear the takeover/i),
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Check bot lock" }));
@@ -923,10 +937,10 @@ describe("BackupCard", () => {
     renderCard();
     const dialog = await openRestore();
     expect(
-      within(dialog).getByText(/No backup folder is selected/i),
+      within(dialog).getByText(/No restore folder is selected/i),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText(/choose the backup folder from your other computer/i),
+      within(dialog).getByText(/choose the folder that holds the backups/i),
     ).toBeInTheDocument();
     const choose = within(dialog).getByRole("button", { name: "Choose folder" });
     expect(choose).toBeEnabled();
@@ -949,6 +963,9 @@ describe("BackupCard", () => {
     const dialog = await openRestore();
     const alert = await within(dialog).findByRole("alert");
     expect(alert).toHaveTextContent("could not read the restore folder");
+    expect(
+      within(dialog).queryByText(/The app checks the backup before it changes anything/i),
+    ).not.toBeInTheDocument();
     expect(
       within(dialog).getByRole("button", { name: "Retry" }),
     ).toBeInTheDocument();
@@ -1112,6 +1129,42 @@ describe("BackupCard", () => {
       row!.compareDocumentPosition(history) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
+  });
+
+  it("reloads the writer when the refresh token changes", async () => {
+    const first = status();
+    const second = status({
+      writer: { state: "free", heartbeatAt: null, lostLockAt: null },
+    });
+    vi.mocked(loadBackupStatus)
+      .mockReset()
+      .mockResolvedValueOnce(first)
+      .mockResolvedValueOnce(second);
+    const { rerender } = render(
+      <BackupCard
+        timezone="Europe/Stockholm"
+        tokenConfigured
+        onRestored={vi.fn()}
+        onEnterToken={vi.fn()}
+        onBotStopped={vi.fn()}
+        onBotLock={vi.fn()}
+        refreshToken={0}
+      />,
+    );
+    expect(await screen.findByText("This computer")).toBeInTheDocument();
+    rerender(
+      <BackupCard
+        timezone="Europe/Stockholm"
+        tokenConfigured
+        onRestored={vi.fn()}
+        onEnterToken={vi.fn()}
+        onBotStopped={vi.fn()}
+        onBotLock={vi.fn()}
+        refreshToken={1}
+      />,
+    );
+    expect(await screen.findByText("No computer")).toBeInTheDocument();
+    expect(loadBackupStatus).toHaveBeenCalledTimes(2);
   });
 
   it("announces a delete result after the inert shell is restored", async () => {

@@ -1276,7 +1276,7 @@ export async function loadRestoreSource(): Promise<RestoreSource> {
     }
     if (state === "folder-error") {
       throw new HostError(
-        "The app could not read the restore folder. The app did not change your event data. Choose another folder, then try again.",
+        "The app could not read the restore folder. The app did not change your event data. Choose Retry to read the same folder, or choose another folder.",
         "MSW-BACKUP-001",
         "The folder is not readable.",
       );

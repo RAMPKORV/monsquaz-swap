@@ -292,6 +292,8 @@ export function Dialog({
 }) {
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const bodyNode = useRef<HTMLDivElement | null>(null);
+  const [bodyOverflows, setBodyOverflows] = useState(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const closeDisabledRef = useRef(closeDisabled);
@@ -392,6 +394,19 @@ export function Dialog({
     };
   }, []);
 
+  useEffect(() => {
+    const body = bodyNode.current;
+    if (!body) {
+      return;
+    }
+    const check = () => {
+      setBodyOverflows(body.scrollHeight > body.clientHeight + 1);
+    };
+    check();
+    const frame = window.requestAnimationFrame(check);
+    return () => window.cancelAnimationFrame(frame);
+  });
+
   return createPortal(
     <div className="dialog-backdrop" role="presentation">
       <div
@@ -428,10 +443,17 @@ export function Dialog({
           </button>
         </div>
         <div
-          className={`dialog__body ${bodyClassName}`.trim()}
+          className={`dialog__body ${
+            bodyOverflows ? "dialog__body--scroll-cue" : ""
+          } ${bodyClassName}`.trim()}
           id={`${labelledBy}-body`}
           aria-busy={busy || undefined}
-          ref={bodyRef}
+          ref={(node) => {
+            bodyNode.current = node;
+            if (bodyRef) {
+              bodyRef.current = node;
+            }
+          }}
         >
           {children}
         </div>

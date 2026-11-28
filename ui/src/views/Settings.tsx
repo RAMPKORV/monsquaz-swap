@@ -40,6 +40,7 @@ export function SettingsView({
   onBotStopped,
   onBotLock,
   botOffReason,
+  backupRefresh,
 }: {
   settings: HostSettings;
   dirty: boolean;
@@ -51,8 +52,9 @@ export function SettingsView({
   onTestNotification: () => void;
   onRestored: () => void;
   onBotStopped: () => void;
-  onBotLock: (writer: WriterStatus) => void;
-  botOffReason: "stopped" | "foreign" | "lost" | "free" | null;
+  onBotLock: (writer: WriterStatus | "unknown") => void;
+  botOffReason: "stopped" | "foreign" | "lost" | "free" | "unknown" | null;
+  backupRefresh: number;
 }) {
   const [backupDialogOpen, setBackupDialogOpen] = useState(false);
   function update<K extends keyof HostSettings>(
@@ -62,25 +64,30 @@ export function SettingsView({
     onSettings({ ...settings, [key]: value });
   }
 
-  const gateway = botOffReason
-    ? {
-        state: "stopped" as const,
-        attempt: 0,
-        lastError: null,
-        connectedAt: null,
-        handlerErrors: 0,
-      }
-    : settings.gateway;
+  const gateway =
+    botOffReason === "unknown"
+      ? null
+      : botOffReason
+        ? {
+            state: "stopped" as const,
+            attempt: 0,
+            lastError: null,
+            connectedAt: null,
+            handlerErrors: 0,
+          }
+        : settings.gateway;
   const gatewayHelp = botOffReason
     ? botOffReason === "foreign"
-      ? "The bot stays off on this computer while another computer holds the bot lock. Choose Check bot lock, or Take over if you stopped the other bot."
+      ? "The bot stays off on this computer while another computer holds the bot lock. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait."
       : botOffReason === "lost"
-        ? "The bot stopped after another computer took over. Choose Check bot lock, then Reconnect bot."
+        ? "Check bot lock to clear the takeover. Then Reconnect bot to start the bot, or Back up now."
         : botOffReason === "free"
           ? "No computer holds the bot lock. The bot is not started."
-          : settings.botConfigured
-            ? "The bot is off. Choose Reconnect bot to start it."
-            : "The bot is off. Add the bot token to start it."
+          : botOffReason === "unknown"
+            ? "The app could not read the bot lock status. Choose Check bot lock in Backups and restore."
+            : settings.botConfigured
+              ? "The bot is off. Choose Reconnect bot to start it."
+              : "The bot is off. Add the bot token to start it."
     : null;
   const connectionTone = !settings.botConfigured
     ? ("warn" as const)
@@ -92,7 +99,10 @@ export function SettingsView({
         : gateway
           ? ("danger" as const)
           : ("muted" as const);
-  const connectionLabel = !settings.botConfigured
+  const connectionLabel =
+    botOffReason === "unknown"
+      ? "Unknown"
+      : !settings.botConfigured
     ? "Not configured"
     : gateway?.state === "online"
       ? "Connected"
@@ -125,7 +135,9 @@ export function SettingsView({
                   Save changes
                 </Button>
               </div>
-            ) : backupDialogOpen ? null : (
+            ) : backupDialogOpen ||
+              botOffReason === "foreign" ||
+              botOffReason === "lost" ? null : (
               <Button
                 variant={settings.botConfigured ? "secondary" : "primary"}
                 icon="bot"
@@ -217,7 +229,9 @@ export function SettingsView({
                         : "warn"
                 }
               >
-                {!gateway
+                {botOffReason === "unknown"
+                  ? "Unknown"
+                  : !gateway
                   ? "Not started"
                   : gateway.state === "online"
                     ? "Online"
@@ -497,6 +511,8 @@ export function SettingsView({
             onBotStopped={onBotStopped}
             onBotLock={onBotLock}
             onDialogChange={setBackupDialogOpen}
+            refreshToken={backupRefresh}
+            botOnline={botOffReason === null && gateway?.state === "online"}
           />
 
         </div>

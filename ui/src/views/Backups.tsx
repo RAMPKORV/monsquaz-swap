@@ -33,6 +33,16 @@ const kindLabel: Record<string, string> = {
   manual: "Manual",
 };
 
+const kindSentence: Record<string, string> = {
+  transition: "a backup from before a stage change",
+  daily: "the daily backup",
+  manual: "the manual backup",
+};
+
+function kindSentenceFor(kind: string | undefined): string {
+  return kindSentence[kind ?? ""] ?? `the ${kind ?? "backup"} backup`;
+}
+
 const stateLabel: Record<string, string> = {
   draft: "Draft",
   signup: "Signup",
@@ -73,7 +83,7 @@ function lastFailureFixFor(failure: { message: string; detail: string | null }) 
     : lastFailureFix;
 }
 const restoreFolderError =
-  "The app could not read the restore folder. The app did not change your event data. Choose another folder, then try again.";
+  "The app could not read the restore folder. The app did not change your event data. Choose Retry to read the same folder, or choose another folder.";
 const statusLoadError =
   "The app could not read the backup and bot lock status. The app did not change your event data. Choose Retry.";
 
@@ -117,8 +127,7 @@ function previewLive(preview: RestorePreview): string {
 }
 
 function doneLive(done: RestoreDone, preview: RestorePreview | null): string {
-  const kind = preview ? (kindLabel[preview.kind] ?? preview.kind) : "backup";
-  return `Restore complete. ${eventCount(done.events.length)} restored from the ${kind} backup. The bot is stopped.`;
+  return `Restore complete. ${eventCount(done.events.length)} restored from ${kindSentenceFor(preview?.kind)}. The bot is stopped.`;
 }
 
 /** Keep Enter in a dialog field from submitting the settings form. */
@@ -188,14 +197,18 @@ export function BackupCard({
   onBotStopped,
   onBotLock,
   onDialogChange,
+  refreshToken = 0,
+  botOnline = false,
 }: {
   timezone: string;
   tokenConfigured: boolean;
   onEnterToken: () => void;
   onRestored: () => void;
   onBotStopped: () => void;
-  onBotLock: (writer: WriterStatus) => void;
+  onBotLock: (writer: WriterStatus | "unknown") => void;
   onDialogChange?: (open: boolean) => void;
+  refreshToken?: number;
+  botOnline?: boolean;
 }) {
   const [status, setStatus] = useState<BackupStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -235,6 +248,9 @@ export function BackupCard({
       .catch((reason: unknown) => {
         if (!cancelled) {
           const next = describeHostError(reason);
+          if (!status) {
+            onBotLock("unknown");
+          }
           setProblem(
             status
               ? next
@@ -254,7 +270,7 @@ export function BackupCard({
     return () => {
       cancelled = true;
     };
-  }, [reload]);
+  }, [reload, refreshToken]);
 
   useEffect(() => {
     if (status) {
@@ -265,6 +281,18 @@ export function BackupCard({
   useEffect(() => {
     onDialogChange?.(dialog !== null);
   }, [dialog, onDialogChange]);
+
+  useEffect(() => {
+    if (isDemoMode()) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      loadBackupStatus()
+        .then(setStatus)
+        .catch(() => undefined);
+    }, 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("scroll") !== "backups") {
@@ -430,19 +458,21 @@ export function BackupCard({
     : !writer
       ? "The app could not read the bot lock. Choose Check bot lock."
       : foreign
-        ? `Another computer checked in at ${formatDateTime(writer.heartbeatAt ?? 0, timezone)}. The bot stays off on this computer while the other computer checks in. If you stopped the bot on the other computer, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait.`
+        ? `Another computer checked in at ${formatDateTime(writer.heartbeatAt ?? 0, timezone)}. The bot stays off on this computer while the other computer checks in. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait.`
         : writerState === "own"
           ? tokenConfigured
-            ? `This computer holds the bot lock. This does not mean the bot is online. Choose Reconnect bot to start it. Checked at ${formatDateTime(status?.checkedAt ?? 0, timezone)}.`
+            ? botOnline
+              ? `This computer holds the bot lock. The bot is online. Checked at ${formatDateTime(status?.checkedAt ?? 0, timezone)}.`
+              : `This computer holds the bot lock. The bot is not online. Choose Reconnect bot to start it. Checked at ${formatDateTime(status?.checkedAt ?? 0, timezone)}.`
             : "This computer holds the bot lock. Add the bot token to start the bot."
           : tokenConfigured
             ? `No computer holds the bot lock. The bot is not started. Choose Reconnect bot to start it. Checked at ${formatDateTime(status?.checkedAt ?? 0, timezone)}.`
             : "No computer holds the bot lock. The bot is not started. Add the bot token to start the bot.";
   const writeBlocked = foreign || Boolean(lostLockAt);
   const writeBlockReason = foreign
-    ? "Another computer holds the bot lock and writes the backups. Choose Check bot lock or Take over before you change the folder, restore, or write a backup."
+    ? "Another computer holds the bot lock and writes the backups. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait."
     : lostLockAt
-      ? `Another computer took over. Choose Check bot lock, then ${tokenConfigured ? "Reconnect bot" : "add the bot token"} before you change the folder, restore, or write a backup.`
+      ? `Another computer took over. Check bot lock to clear the takeover. Then ${tokenConfigured ? "Reconnect bot" : "add the bot token"} to start the bot, or Back up now.`
       : null;
   const statusTone = loading
     ? ("muted" as const)
@@ -561,7 +591,9 @@ export function BackupCard({
                   : problem && !status
                     ? "The app cannot read the backup folder until the status loads. Choose Retry."
                     : status?.folderName
-                      ? "The app writes to the chosen folder. Backups in an earlier folder stay there. Keep one copy off this computer. A cloud-synced folder can change files during a backup."
+                      ? writeBlocked
+                        ? "The app does not write to this folder while the bot lock is not yours. Backups in an earlier folder stay there. Keep one copy off this computer."
+                        : "The app writes to the chosen folder. Backups in an earlier folder stay there. Keep one copy off this computer. A cloud-synced folder can change files during a backup."
                       : "Choose a folder on another disk or a USB drive. Automatic backups are off until you choose a folder."}
               {status?.folderName && !folderError && !(problem && !status) ? (
                 <>
@@ -599,8 +631,8 @@ export function BackupCard({
                   {formatDateTime(lostLockAt, timezone)}. The bot stopped on
                   this computer.{" "}
                   {foreign
-                    ? "The other computer still checks in. If you stopped its bot, wait 5 minutes, then choose Check bot lock."
-                    : `The lock is free now. Choose Check bot lock, then ${tokenConfigured ? "Reconnect bot" : "add the bot token"} to start the bot on this computer.`}
+                    ? "The other computer still checks in. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait."
+                    : `Check bot lock to clear the takeover. Then ${tokenConfigured ? "Reconnect bot" : "add the bot token"} to start the bot, or Back up now.`}
                 </span>
               </p>
             ) : null}
@@ -785,8 +817,8 @@ export function BackupCard({
           <>
             {incomplete > 0 ? (
               <p className="backup-history__note">
-                The last backup did not finish. The app cannot restore it. The
-                next backup replaces it.
+                The last backup did not finish. The app cannot restore it. It
+                stays in the folder until you choose Delete all backups.
               </p>
             ) : null}
             <ul
@@ -872,10 +904,11 @@ export function BackupCard({
           <p>
             Stop the bot on the other computer first. Two bots for the same
             event send duplicate messages. The app records the takeover for
-            every event on this computer. If you stopped the bot on the other
-            computer, cancel, wait 5 minutes, then choose Check bot lock. Then
-            choose {tokenConfigured ? "Reconnect bot" : "Add bot token"} to
-            start the bot.
+            every event on this computer. If you stopped the other bot, wait 5
+            minutes, then choose Check bot lock. Take over only if you cannot
+            wait. Then choose{" "}
+            {tokenConfigured ? "Reconnect bot" : "Add bot token"} to start the
+            bot.
           </p>
         </TypedConfirm>
       ) : null}
@@ -1086,14 +1119,23 @@ function RestoreWizard({
         setSource(next);
         setLoading(false);
         const first = next.backups.find((item) => item.complete);
-        if (first) {
-          setSelected(first.id);
+        const pick = isDemoMode()
+          ? new URLSearchParams(window.location.search).get("pick")
+          : null;
+        const chosen =
+          pick === "transition"
+            ? (next.backups.find(
+                (item) => item.complete && item.kind === "transition",
+              ) ?? first)
+            : first;
+        if (chosen) {
+          setSelected(chosen.id);
         }
         const step = isDemoMode()
           ? new URLSearchParams(window.location.search).get("restore")
           : null;
         if (
-          !first ||
+          !chosen ||
           (step !== "preview" &&
             step !== "done" &&
             step !== "error" &&
@@ -1108,7 +1150,7 @@ function RestoreWizard({
         setBusy("preview");
         setLive("The app checks the backup. This can take a minute.");
         try {
-          checked = await previewRestore(first.id);
+          checked = await previewRestore(chosen.id);
           if (!cancelled) {
             setPreview(checked);
             setLive(previewLive(checked));
@@ -1119,7 +1161,7 @@ function RestoreWizard({
             setProblem(nextProblem);
             setLive(`Check failed. ${nextProblem.message}`);
             if (nextProblem.code === "MSW-BACKUP-002") {
-              setDamaged(first.id);
+              setDamaged(chosen.id);
               setSelected(null);
             }
           }
@@ -1136,7 +1178,7 @@ function RestoreWizard({
           setBusy("restore");
           setLive("The app restores the backup. Do not close the app.");
           try {
-            const result = await restoreBackup(first.id, "RESTORE");
+            const result = await restoreBackup(chosen.id, "RESTORE");
             if (!cancelled) {
               setDone(result);
               setLive(doneLive(result, checked));
@@ -1174,7 +1216,7 @@ function RestoreWizard({
           setBusy("restore");
           setLive("The app restores the backup. Do not close the app.");
           try {
-            await restoreBackup(first.id, "RESTORE");
+            await restoreBackup(chosen.id, "RESTORE");
           } catch (reason) {
             if (!cancelled) {
               const nextProblem = describeHostError(reason);
@@ -1469,7 +1511,16 @@ function RestoreWizard({
       </Button>
       <Button
         variant="danger"
-        disabled={busy !== null || typed.trim() !== "RESTORE"}
+        disabled={
+          busy !== null ||
+          typed.trim() !== "RESTORE" ||
+          isNewerVersion(preview.appVersion, APP_VERSION)
+        }
+        describedBy={
+          isNewerVersion(preview.appVersion, APP_VERSION)
+            ? "restore-version-warning"
+            : undefined
+        }
         onClick={submitRestore}
       >
         Restore
@@ -1539,7 +1590,7 @@ function RestoreWizard({
     </>
   );
 
-  const doneKind = preview ? (kindLabel[preview.kind] ?? preview.kind) : null;
+  const doneKind = preview?.kind ?? null;
   const describedBy = preview
     ? [
         "restore-preview-summary",
@@ -1563,7 +1614,6 @@ function RestoreWizard({
       title={done || applied ? "Backup restored" : "Restore from a backup"}
       labelledBy="restore-title"
       describedBy="restore-instructions"
-      bodyClassName={dense ? "dialog__body--scroll-cue" : ""}
       onClose={requestClose}
       closeDisabled={busy !== null}
       returnFocusId={returnFocusId}
@@ -1585,8 +1635,7 @@ function RestoreWizard({
       ) : null}
       {applied ? (
         <p id="restore-instructions">
-          The backup is on this computer. The app could not write the audit
-          entry. The audit log is missing this restore.
+          The backup is on this computer. The bot is off.
         </p>
       ) : done ? (
         <p id="restore-instructions">
@@ -1594,6 +1643,10 @@ function RestoreWizard({
         </p>
       ) : loading ? (
         <p id="restore-instructions">The app reads the backup folder.</p>
+      ) : problem ? (
+        <p className="visually-hidden" id="restore-instructions">
+          The app reports a problem with the restore.
+        </p>
       ) : (
         <p id="restore-instructions">
           The app checks the backup before it changes anything. The bot stops
@@ -1605,12 +1658,59 @@ function RestoreWizard({
         <p>The app checks the backup. This can take a minute.</p>
       ) : null}
       {busy === "restore" ? (
-        <p>The app restores the backup. Do not close the app.</p>
+        <p>Restoring… Do not close the app.</p>
       ) : null}
 
       {applied ? (
         <>
-          <p>The bot is off. The event data now matches the backup.</p>
+          <div className="warning warning--warn" role="status">
+            <Icon name="alert" size={18} />
+            <div>
+              <p>
+                The app could not write the audit entry. The audit log is
+                missing this restore.
+              </p>
+              <p className="problem-detail">
+                Error code <code>MSW-BACKUP-006</code>
+              </p>
+              {problem?.detail ? (
+                <p className="problem-detail">
+                  Details for support: {problem.detail}
+                </p>
+              ) : null}
+            </div>
+          </div>
+          <p>
+            {eventCount(preview?.events.length ?? 0)} restored from{" "}
+            {kindSentenceFor(preview?.kind)} at{" "}
+            {formatDateTime(preview?.createdAt ?? 0, timezone)} ({timezone})
+            {source?.folderName ? (
+              <>
+                {" "}
+                in{" "}
+                <span className="folder-name-sentence">
+                  <FolderName name={source.folderName} max={44} />.
+                </span>
+              </>
+            ) : (
+              "."
+            )}{" "}
+            The bot is off.
+          </p>
+          {preview && preview.events.length === 1 ? (
+            <p>
+              {preview.events[0].name} (
+              {stateLabel[preview.events[0].state] ?? preview.events[0].state})
+            </p>
+          ) : preview && preview.events.length > 1 ? (
+            <ul className="restore-events">
+              {preview.events.map((event) => (
+                <li key={`${event.name}-${event.state}`}>
+                  {event.name} ({stateLabel[event.state] ?? event.state})
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {tokenConfigured ? (
             <p>
               Choose Reconnect bot to start the bot. The bot token stays in the
@@ -1622,12 +1722,33 @@ function RestoreWizard({
               after the token is added.
             </p>
           )}
+          {preview?.staleness !== "none" ? (
+            <p>
+              The app kept the replaced event data in a recovery folder.{" "}
+              <button
+                type="button"
+                className="link-button"
+                onClick={async () => {
+                  setRecoveryProblem(null);
+                  try {
+                    await openRecoveryFolder();
+                  } catch (reason) {
+                    setRecoveryProblem(describeHostError(reason));
+                  }
+                }}
+              >
+                Open recovery folder
+              </button>
+            </p>
+          ) : null}
+          {recoveryProblem ? <ProblemView problem={recoveryProblem} /> : null}
         </>
       ) : done ? (
         <>
           <p>
-            {eventCount(done.events.length)} restored from the {doneKind} backup
-            at {formatDateTime(preview?.createdAt ?? 0, timezone)} ({timezone})
+            {eventCount(done.events.length)} restored from{" "}
+            {kindSentenceFor(doneKind ?? undefined)} at{" "}
+            {formatDateTime(preview?.createdAt ?? 0, timezone)} ({timezone})
             {source?.folderName ? (
               <>
                 {" "}
@@ -1674,8 +1795,9 @@ function RestoreWizard({
                 The bot token stays in the operating system keychain.
               </p>
               <p>
-                If the bot does not start, find Bot lock in this card. Stop the
-                bot on the other computer, then choose Take over.
+                If the bot does not start, find Bot lock in this card. If you
+                stopped the other bot, wait 5 minutes, then choose Check bot
+                lock. Take over only if you cannot wait.
               </p>
             </>
           ) : (
@@ -1715,8 +1837,8 @@ function RestoreWizard({
             Check result
           </h3>
           <p id="restore-preview-summary">
-            {kindLabel[preview.kind] ?? preview.kind} backup from{" "}
-            {formatDateTime(preview.createdAt, timezone)} ({timezone})
+            {kindSentenceFor(preview.kind).replace(/^./, (c) => c.toUpperCase())}{" "}
+            made at {formatDateTime(preview.createdAt, timezone)} ({timezone})
             {source?.folderName ? (
               <>
                 {" "}
@@ -1762,7 +1884,7 @@ function RestoreWizard({
               <p className="field-help">{stalenessText[preview.staleness]}</p>
             )}
           </div>
-          {!restoreFailed ? (
+          {!restoreFailed && busy !== "restore" ? (
             <>
               <p className="dialog__warning" id="restore-consequence">
                 {preview.staleness === "none" ? (
@@ -1816,7 +1938,7 @@ function RestoreWizard({
           {source?.folderName ? (
             <>
               <p>
-                Folder: <FolderName name={source.folderName} max={52} />.
+                Restore folder: <FolderName name={source.folderName} max={52} />.
               </p>
               <p className="field-help">
                 Choose a different restore folder. The backup folder does not
@@ -1827,10 +1949,10 @@ function RestoreWizard({
           {complete.length === 0 ? (
             <p>
               {sourceFailed
-                ? "Choose another folder. If the folder is on another computer, copy it to this computer first. The app lists only backups it can check."
+                ? "If the folder is on another computer, copy it to this computer first. The app lists only backups it can check."
                 : source?.folderName
                   ? "This folder has no complete backup. Choose another folder. If the backup is on another computer, copy the folder to this computer first. The app lists only backups it can check."
-                  : "No backup folder is selected. On a new computer, choose the backup folder from your other computer. Choose folder. This does not set the backup folder. After the restore, choose a backup folder to turn on automatic backups."}
+                  : "No restore folder is selected. On a new computer, choose the folder that holds the backups. This does not set the backup folder. After the restore, choose a backup folder to turn on automatic backups."}
             </p>
           ) : (
             <>

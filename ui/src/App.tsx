@@ -115,7 +115,8 @@ export default function App() {
   const [status, setStatus] = useState<LoadStatus>("loading");
   const [mission, setMission] = useState<MissionControl | null>(null);
   const [botStopped, setBotStopped] = useState(false);
-  const [botLock, setBotLock] = useState<WriterStatus | null>(() => {
+  const [backupRefresh, setBackupRefresh] = useState(0);
+  const [botLock, setBotLock] = useState<WriterStatus | "unknown" | null>(() => {
     if (!isDemoMode()) {
       return null;
     }
@@ -928,7 +929,11 @@ export default function App() {
     void refreshMissionStatus();
   }
 
-  function handleBotLock(writer: WriterStatus) {
+  function handleBotLock(writer: WriterStatus | "unknown") {
+    if (writer === "unknown") {
+      setBotLock("unknown");
+      return;
+    }
     const key = `${writer.state}:${writer.lostLockAt ?? ""}:${writer.heartbeatAt ?? ""}`;
     setBotLock(writer);
     if (lastBotLock.current === key) {
@@ -970,26 +975,45 @@ export default function App() {
       ? "Local service unavailable"
       : mission?.event?.name ??
         (status === "loading" ? "Loading event…" : "Choose an event");
-  const foreignLock = botLock?.state === "foreign";
-  const lostLock = !foreignLock && Boolean(botLock?.lostLockAt);
-  const freeLock = !foreignLock && !lostLock && botLock?.state === "free";
-  const botOff = botStopped || foreignLock || lostLock || freeLock;
-  const botOffReason: "stopped" | "foreign" | "lost" | "free" | null =
-    foreignLock
-      ? "foreign"
-      : lostLock
-        ? "lost"
-        : freeLock
-          ? "free"
+  const unknownLock = botLock === "unknown";
+  const foreignLock = botLock !== "unknown" && botLock?.state === "foreign";
+  const lostLock =
+    botLock !== "unknown" && !foreignLock && Boolean(botLock?.lostLockAt);
+  const freeLock =
+    botLock !== "unknown" &&
+    !foreignLock &&
+    !lostLock &&
+    botLock?.state === "free";
+  const botOff = botStopped || foreignLock || lostLock || freeLock || unknownLock;
+  const botOffReason:
+    | "stopped"
+    | "foreign"
+    | "lost"
+    | "free"
+    | "unknown"
+    | null = foreignLock
+    ? "foreign"
+    : lostLock
+      ? "lost"
+      : freeLock
+        ? "free"
+        : unknownLock
+          ? "unknown"
           : botStopped
             ? "stopped"
             : null;
   const botOffLabel = foreignLock
     ? "Bot lock held by another computer"
-    : freeLock
-      ? "Bot not started"
-      : "Bot off";
-  const botSidebarLabel = foreignLock ? "Bot lock held" : botOffLabel;
+    : unknownLock
+      ? "Bot status unknown"
+      : freeLock
+        ? "Bot not started"
+        : "Bot off";
+  const botSidebarLabel = foreignLock
+    ? "Bot lock held"
+    : unknownLock
+      ? "Bot unknown"
+      : botOffLabel;
   const botStartAction = settings?.botConfigured
     ? "Reconnect bot"
     : "add the bot token";
@@ -999,7 +1023,9 @@ export default function App() {
       ? `Another computer took over. The bot stopped on this computer. Choose Check bot lock, then ${botStartAction} in Settings.`
       : freeLock
         ? `No computer holds the bot lock. The bot is not started. Choose ${botStartAction} in Settings.`
-        : `The bot is off. Choose ${botStartAction} in Settings.`;
+        : unknownLock
+          ? "The app could not read the bot lock status. Choose Check bot lock in Settings."
+          : `The bot is off. Choose ${botStartAction} in Settings.`;
   const displayMission: MissionControl | null =
     mission && botOff
       ? {
@@ -1148,6 +1174,7 @@ export default function App() {
         onBotStopped={handleBotStopped}
         onBotLock={handleBotLock}
         botOffReason={botOffReason}
+        backupRefresh={backupRefresh}
         onDiscard={resetSettings}
         onTestNotification={async () => {
           try {
@@ -1329,6 +1356,7 @@ export default function App() {
       {botDialogOpen && settings ? (
         <BotSetupDialog
           settings={settings}
+          lockReason={botOffReason}
           onSaved={(next) => {
             setSettings((current) =>
               current ? mergeBotSettings(current, next) : next,
@@ -1337,10 +1365,14 @@ export default function App() {
               current ? mergeBotSettings(current, next) : next,
             );
             setToast("Discord connection saved.");
+            if (!demo) {
+              setBackupRefresh((value) => value + 1);
+            }
           }}
           onClose={() => {
             setBotDialogOpen(false);
             if (!demo) {
+              setBackupRefresh((value) => value + 1);
               reloadView();
             }
           }}

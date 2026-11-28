@@ -554,6 +554,9 @@ describe("App", () => {
     expect(
       screen.getByText(/while another computer holds the bot lock/i),
     ).toBeInTheDocument();
+    expect(
+      document.querySelector(".page-header__actions")?.textContent ?? "",
+    ).not.toContain("Reconnect bot");
   });
 
   it("shows a free bot lock as not started in the chrome", async () => {
@@ -585,6 +588,44 @@ describe("App", () => {
     expect(document.querySelector(".statusbar__bot")).not.toHaveTextContent(
       "Bot online",
     );
+  });
+
+  it("blocks the bot start while a foreign lock is held", async () => {
+    setUrl("?demo=1&view=settings&state=empty&backup=foreign&dialog=bot");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Connect the Discord bot",
+    });
+    expect(
+      within(dialog).getAllByText(/Another computer holds the bot lock/i).length,
+    ).toBeGreaterThan(0);
+    expect(
+      within(dialog).getByRole("button", { name: "Save connection" }),
+    ).toBeDisabled();
+  });
+
+  it("shows unknown bot status instead of stale online", async () => {
+    setUrl("?demo=1&view=settings&backup=status-error");
+    render(<App />);
+    await screen.findAllByText(/could not read the backup and bot lock status/i);
+    await waitFor(() =>
+      expect(document.querySelector(".statusbar__bot")).toHaveTextContent(
+        "Bot status unknown",
+      ),
+    );
+    expect(document.querySelector(".statusbar__bot")).not.toHaveTextContent(
+      "Bot online",
+    );
+    expect(screen.getAllByText("Unknown").length).toBeGreaterThan(0);
+  });
+
+  it("says the own bot is online when the gateway is online", async () => {
+    setUrl("?demo=1&view=settings&scroll=backups");
+    render(<App />);
+    await screen.findByText("Swap backups");
+    expect(
+      screen.getByText(/This computer holds the bot lock\. The bot is online\./i),
+    ).toBeInTheDocument();
   });
 
   it("hides the backup-delete note when the delete button is hidden", async () => {

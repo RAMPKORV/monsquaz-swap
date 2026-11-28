@@ -286,6 +286,7 @@ shot settings-backups-no-lock-light-1024 "view=settings&backup=no-lock&scroll=ba
 shot settings-gateway-foreign-dark-1280 "view=settings&backup=foreign" 1280 800
 shot settings-gateway-lost-dark-1280 "view=settings&backup=lost" 1280 800
 shot settings-gateway-no-lock-dark-1280 "view=settings&backup=no-lock" 1280 800
+shot settings-gateway-status-error-dark-1280 "view=settings&backup=status-error" 1280 800
 shot settings-gateway-foreign-light-1024 "view=settings&backup=foreign&theme=light" 1024 700
 shot settings-gateway-lost-light-1024 "view=settings&backup=lost&theme=light" 1024 700
 shot settings-gateway-no-lock-light-1024 "view=settings&backup=no-lock&theme=light" 1024 700
@@ -320,6 +321,7 @@ shot settings-restore-dense-light-1280 "view=settings&dialog=restore&restore=den
 shot settings-restore-dense-dark-1024 "view=settings&dialog=restore&restore=dense" 1024 700
 shot settings-restore-dense-light-1024 "view=settings&dialog=restore&restore=dense&theme=light" 1024 700
 shot settings-restore-preview-dark-1280 "view=settings&dialog=restore&restore=preview" 1280 800
+shot settings-restore-preview-dark-zoom200 "view=settings&dialog=restore&restore=preview" 640 400
 shot settings-restore-preview-light-1280 "view=settings&dialog=restore&restore=preview&theme=light" 1280 800
 shot settings-restore-preview-dark-1024 "view=settings&dialog=restore&restore=preview" 1024 700
 shot settings-restore-preview-light-1024 "view=settings&dialog=restore&restore=preview&theme=light" 1024 700
@@ -329,6 +331,7 @@ shot settings-restore-preview-none-dark-1024 "view=settings&dialog=restore&resto
 shot settings-restore-preview-none-light-1024 "view=settings&dialog=restore&restore=none&theme=light" 1024 700
 shot settings-restore-preview-newer-dark-1280 "view=settings&dialog=restore&restore=preview&appVersion=0.2.0" 1280 800
 shot settings-restore-preview-armed-dark-1280 "view=settings&dialog=restore&restore=preview&armed=1" 1280 800
+shot settings-restore-preview-transition-dark-1280 "view=settings&dialog=restore&restore=preview&pick=transition" 1280 800
 shot settings-restore-done-dark-1280 "view=settings&dialog=restore&restore=done" 1280 800
 shot settings-restore-done-light-1280 "view=settings&dialog=restore&restore=done&theme=light" 1280 800
 shot settings-restore-done-dark-1024 "view=settings&dialog=restore&restore=done" 1024 700

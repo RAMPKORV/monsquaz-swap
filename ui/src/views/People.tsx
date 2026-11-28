@@ -166,7 +166,7 @@ export function PeopleView({
 
       <div className="people-summary">
         <p className="visually-hidden" role="status" aria-live="polite">
-          {rows.length} {rows.length === 1 ? "person" : "people"}, {left} left.
+          {rows.length} {rows.length === 1 ? "person" : "people"}, {left} {left === 1 ? "has" : "have"} left.
         </p>
         <Fact label="Ready" value={ready} icon="users" />
         <Fact
@@ -185,7 +185,7 @@ export function PeopleView({
           icon="alert"
           tone={paused > 0 ? "warn" : "ok"}
         />
-        <Fact label="Left" value={left} icon="users" tone={left > 0 ? "warn" : "ok"} />
+        <Fact label="Left the event" value={left} icon="users" tone={left > 0 ? "warn" : "ok"} />
       </div>
 
       {risk > 0 ? (

@@ -53,7 +53,7 @@ describe("i18n", () => {
       "Classic",
       "reference_track",
     );
-    expect(reference).toContain("uses the host reference track");
+    expect(reference).toContain("in the style of the host reference track");
     const none = joinInstructions("Europe/Stockholm", ["it"], 20, "Classic", "none");
     expect(none).toContain("3. Make one track and send it to the bot");
     expect(none).not.toContain("host pack");

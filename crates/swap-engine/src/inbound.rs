@@ -1180,7 +1180,7 @@ impl InboundService {
         match verification {
             Ok(view) if view.verified => {
                 let check = if view.recipe == "v2" {
-                    "The first 32 hex characters must equal the commitment."
+                    "The first 32 hex characters of the SHA-256 must equal the commitment."
                 } else {
                     "The full 64-character SHA-256 must equal the commitment."
                 };

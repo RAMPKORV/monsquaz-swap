@@ -65,7 +65,7 @@ characters of the SHA-256.
 sha256sum verify.txt
 ```
 
-For a v2 event, the first 32 hex characters must equal the commitment in the
+For a v2 event, the first 32 hex characters of the SHA-256 must equal the commitment in the
 reveal post. The full digest must equal the value in `credits.json`.
 
 For a v1 event, the full 64-character digest must equal the commitment in the

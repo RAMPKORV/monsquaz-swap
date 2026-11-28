@@ -29,13 +29,16 @@ export type Scenario =
   | "async-late"
   | "async-late-blocked"
   | "async-paused-late-blocked"
+  | "active-late"
   | "reveal-late-blocked"
   | "join-open"
   | "seed-setup"
+  | "seed-setup-async"
   | "seed-setup-required-missing"
   | "seed-setup-optional-missing"
   | "setup-no-pack"
   | "setup-optional-pack"
+  | "setup-files-required"
   | "setup-draft"
   | "infeasible"
   | "flexible"
@@ -69,7 +72,12 @@ export type AsyncOverview = {
   paused: number;
   gapCount: number;
   gapReasons: Array<{ reason: string; count: number }>;
-  gaps: Array<{ trackCode: string; participantId: string; reason: string }>;
+  gaps: Array<{
+    trackCode: string;
+    participantId: string;
+    participantName: string;
+    reason: string;
+  }>;
   nextWave: number;
   nextReleaseAt: number;
 };
@@ -123,6 +131,7 @@ export type LateSeed = {
 export type LateSeedFeasibility = {
   allowed: boolean;
   reason: string | null;
+  reasonCode: string | null;
   lateJoinerQuota: number;
   trackMinEditors: number;
   addedTracks: number;
@@ -130,13 +139,6 @@ export type LateSeedFeasibility = {
   exposedPairs: number;
   possiblePairs: number;
   extraPairs: number;
-};
-
-export type CommitmentCheck = {
-  recipe: string;
-  commitment: string;
-  sha256: string;
-  verified: boolean;
 };
 
 export type FillInCandidate = {
@@ -490,6 +492,8 @@ export type PlanData = {
 export type RevealPackage = {
   eventName: string;
   eventState: string;
+  mode: "Classic" | "Async";
+  pendingLateSeeds: number;
   published: boolean;
   album: RevealAlbumTrack[];
 };

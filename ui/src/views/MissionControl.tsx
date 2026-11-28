@@ -31,44 +31,52 @@ function editorsLabel(count: number) {
   return count === 1 ? "1 editor" : `${count} editors`;
 }
 
-function lateSeedFix(reason: string | null) {
-  const text = reason ?? "";
-  if (/claim|capacity/i.test(text)) {
-    return "No active person has a claim left. Decline this seed.";
+function lateSeedFix(reasonCode: string | null) {
+  if (reasonCode === "capacity_full") {
+    return "Decline this seed.";
   }
-  if (/not active|resume|paused/i.test(text)) {
+  if (reasonCode === "not_active") {
     return "Resume the event, or decline this seed.";
   }
-  return "Resolve the reason, or decline this seed.";
+  return "Decline this seed.";
 }
 
 function LateSeedDecision({
   seed,
   anchor,
   asyncMode,
+  stage,
   departedPairs = 0,
   onDecide,
+  onDecline,
 }: {
   seed: MissionControl["lateSeeds"][number];
   anchor: string;
   asyncMode: boolean;
+  stage: string;
   departedPairs?: number;
   onDecide: (id: string, accept: boolean, displayName: string) => Promise<void>;
+  onDecline: (seed: MissionControl["lateSeeds"][number]) => void;
 }) {
   const feasible = seed.feasibility;
   const allowed = feasible === null || feasible.allowed;
   const reasonId = `${anchor}-${seed.id}-reason`;
-  const deadline = asyncMode ? "seed intake" : "Round 1";
-  const acceptLabel = `Accept late seed from ${seed.displayName}`;
-  const declineLabel = `Decline late seed from ${seed.displayName}`;
+  const acceptLabel = `Accept late seed ${seed.trackCode} from ${seed.displayName}`;
+  const declineLabel = `Decline late seed ${seed.trackCode} from ${seed.displayName}`;
 
   return (
-    <div className="warning warning--warn" key={seed.id}>
-      <Icon name="clock" size={18} />
+    <div
+      className={`warning warning--${allowed ? "warn" : "danger"}`}
+      key={seed.id}
+    >
+      <Icon name={allowed ? "clock" : "alert"} size={18} />
       <div>
-        <strong>
+        <h3
+          id={`${anchor}-${seed.id}-title`}
+          tabIndex={-1}
+        >
           {seed.displayName} sent a late seed for {seed.trackCode}
-        </strong>
+        </h3>
         {feasible === null ? null : allowed ? (
           <dl className="late-seed-facts">
             <div>
@@ -78,35 +86,54 @@ function LateSeedDecision({
                 person
               </dd>
             </div>
-            <div>
-              <dt>Late joiner claim cap</dt>
-              <dd>{claimsLabel(feasible.lateJoinerQuota)}</dd>
-            </div>
-            {feasible.trackMinEditors > 0 ? (
+            {asyncMode ? (
+              <>
+                <div>
+                  <dt>Claim cap</dt>
+                  <dd>{claimsLabel(feasible.lateJoinerQuota)}</dd>
+                </div>
+                {feasible.trackMinEditors > 0 ? (
+                  <div>
+                    <dt>Minimum editors</dt>
+                    <dd>{editorsLabel(feasible.trackMinEditors)}</dd>
+                  </div>
+                ) : null}
+                <div>
+                  <dt>Pairs</dt>
+                  <dd>
+                    Exposed {feasible.exposedPairs} of{" "}
+                    {feasible.possiblePairs - feasible.extraPairs} now;{" "}
+                    {feasible.possiblePairs} possible after
+                  </dd>
+                </div>
+              </>
+            ) : (
               <div>
-                <dt>Other editors</dt>
-                <dd>{editorsLabel(feasible.trackMinEditors)}</dd>
+                <dt>Effect</dt>
+                <dd>
+                  The seed joins the roster for the next exchange round.
+                </dd>
               </div>
-            ) : null}
-            <div>
-              <dt>Pairs</dt>
-              <dd>
-                {feasible.exposedPairs} of{" "}
-                {feasible.possiblePairs - feasible.extraPairs} now →{" "}
-                {feasible.possiblePairs} after
-              </dd>
-            </div>
+            )}
           </dl>
         ) : (
           <>
             <p>
-              Decline this seed before you close {deadline}. A pending seed
-              blocks the roster lock and the reveal.
+              {seed.displayName} cannot join:{" "}
+              {feasible.reason ?? "the host review refused it"}.
             </p>
+            {asyncMode && feasible.trackMinEditors > 0 ? (
+              <p className="field-help">
+                The late track needs {editorsLabel(feasible.trackMinEditors)}.
+              </p>
+            ) : null}
             <p className="field-help" id={reasonId}>
-              The seed cannot join:{" "}
-              {feasible.reason ?? "the host review refused it"}.{" "}
-              {lateSeedFix(feasible.reason)}
+              {lateSeedFix(feasible.reasonCode)}
+            </p>
+            <p className="field-help">
+              {stage === "Active" || stage === "Reveal"
+                ? "A pending seed blocks the reveal."
+                : "A pending seed blocks the roster lock and the reveal."}
             </p>
           </>
         )}
@@ -120,6 +147,7 @@ function LateSeedDecision({
           <Button
             variant={allowed ? "primary" : "secondary"}
             id={`${anchor}-${seed.id}-accept`}
+            className="late-seed-accept"
             ariaLabel={acceptLabel}
             ariaDisabled={!allowed}
             describedBy={allowed ? undefined : reasonId}
@@ -132,7 +160,7 @@ function LateSeedDecision({
             id={`${anchor}-${seed.id}-decline`}
             ariaLabel={declineLabel}
             className="late-seed-action"
-            onClick={() => void onDecide(seed.id, false, seed.displayName)}
+            onClick={() => onDecline(seed)}
           >
             {declineLabel}
           </Button>
@@ -192,6 +220,9 @@ export function MissionControlView({
   const initialDialog = new URLSearchParams(window.location.search).get("dialog");
   const [confirmReveal, setConfirmReveal] = useState(initialDialog === "reveal");
   const [confirmLock, setConfirmLock] = useState(initialDialog === "lock");
+  const [confirmDecline, setConfirmDecline] = useState<
+    MissionControl["lateSeeds"][number] | null
+  >(null);
   const [moveDeadline, setMoveDeadline] = useState<string | null>(null);
   const [moveReason, setMoveReason] = useState("");
   const [fillInOpen, setFillInOpen] = useState(
@@ -227,10 +258,17 @@ export function MissionControlView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("focus") !== "late-seed") {
+    const params = new URLSearchParams(window.location.search);
+    const scrollSeed = params.get("scroll") === "late-seed";
+    const focusAccept = params.get("focus") === "late-seed-accept";
+    if (!scrollSeed && !focusAccept) {
       return;
     }
     const timer = window.setTimeout(() => {
+      if (focusAccept) {
+        document.querySelector<HTMLElement>(".late-seed-accept")?.focus();
+        return;
+      }
       document
         .querySelector<HTMLElement>(".late-seed-action")
         ?.scrollIntoView?.({ block: "center" });
@@ -317,6 +355,7 @@ export function MissionControlView({
           onCloseSeedRound={onCloseSeedRound}
           onExtendSeedDeadline={onExtendSeedDeadline}
           onDecideLateSeed={onDecideLateSeed}
+          onDeclineLateSeed={setConfirmDecline}
         />
       ) : null}
 
@@ -358,9 +397,9 @@ export function MissionControlView({
               ariaDisabled={revealBlocked}
               describedBy={revealBlocked ? "reveal-late-seed-reason" : undefined}
               onClick={() => {
-                if (data.nextAction?.actionLabel === "Decide the late seed") {
+                if (data.nextAction?.actionLabel.startsWith("Decide ")) {
                   const target =
-                    document.querySelector<HTMLElement>(".late-seed-action") ??
+                    document.getElementById("late-seeds-title") ??
                     document.getElementById("seed-round-title") ??
                     document.getElementById("async-overview-title");
                   target?.focus();
@@ -398,6 +437,45 @@ export function MissionControlView({
         </section>
       ) : null}
 
+      {!data.asyncOverview &&
+      data.lateSeeds.length > 0 &&
+      event.stage !== "Setup" &&
+      event.stage !== "Join phase" ? (
+        <section className="card" aria-labelledby="late-seeds-title">
+          <div className="card__header">
+            <div>
+              <h2 id="late-seeds-title" tabIndex={-1}>
+                Late seeds
+              </h2>
+              <p className="card__subtitle">
+                A pending seed blocks the reveal. Accept or decline it first.
+              </p>
+            </div>
+            <StatusPill tone="warn">
+              {data.lateSeeds.length} pending
+            </StatusPill>
+          </div>
+          <p className="visually-hidden" role="status" aria-live="polite">
+            {data.lateSeeds.length === 1
+              ? "1 late seed needs a decision."
+              : `${data.lateSeeds.length} late seeds need a decision.`}
+          </p>
+          <div className="warnings">
+            {data.lateSeeds.map((seed) => (
+              <LateSeedDecision
+                key={seed.id}
+                seed={seed}
+                anchor="late-standing"
+                asyncMode={event.mode === "Async"}
+                stage={event.stage}
+                onDecide={onDecideLateSeed}
+                onDecline={setConfirmDecline}
+              />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       <div className="mission-grid">
         <div className="mission-main">
           {data.asyncOverview ? (
@@ -426,8 +504,10 @@ export function MissionControlView({
                         seed={seed}
                         anchor="late-async"
                         asyncMode
+                        stage={event.stage}
                         departedPairs={data.asyncOverview?.departedPairs ?? 0}
                         onDecide={onDecideLateSeed}
+                        onDecline={setConfirmDecline}
                       />
                     ))}
                   </div>
@@ -506,7 +586,7 @@ export function MissionControlView({
                 Wave {data.asyncOverview.nextWave}.{" "}
                 {data.asyncOverview.claimedHandoffs} of{" "}
                 {data.asyncOverview.targetHandoffs} claims.{" "}
-                {data.asyncOverview.gapCount} pairs not exposed.
+                {data.asyncOverview.gapCount} pairings have no offer.
               </p>
               <div className="seed-round-row">
                 <p className="field-help" id="async-next-wave">
@@ -516,7 +596,7 @@ export function MissionControlView({
                 </p>
                 {event.stage === "Active" ? (
                   <Button
-                    variant="primary"
+                    variant={data.lateSeeds.length > 0 ? "secondary" : "primary"}
                     icon="refresh"
                     describedBy="async-next-wave"
                     onClick={() => onAction("Dispatch async wave")}
@@ -527,12 +607,16 @@ export function MissionControlView({
               </div>
               <div className="async-gap-summary">
                 <h3 id="async-gaps-title">
-                  {data.asyncOverview.gapCount} pairs not exposed
+                  {data.asyncOverview.gapCount} pairings have no offer
                 </h3>
                 {data.asyncOverview.paused > 0 ? (
                   <p className="field-help">
-                    {data.asyncOverview.paused} paused. They get no offers until
-                    they use /swap resume, or you resume them on Participants.
+                    {data.asyncOverview.paused}{" "}
+                    {data.asyncOverview.paused === 1
+                      ? "paused participant gets"
+                      : "paused participants get"}{" "}
+                    no offers until they use /swap resume, or you resume them on
+                    Participants.
                   </p>
                 ) : null}
                 <ul
@@ -563,7 +647,7 @@ export function MissionControlView({
                       {data.asyncOverview.gaps.slice(0, 20).map((gap) => (
                         <li key={`${gap.trackCode}-${gap.participantId}`}>
                           <code>{gap.trackCode}</code>
-                          <span>{gap.participantId}</span>
+                          <span>{gap.participantName}</span>
                           <small>{gap.reason}</small>
                         </li>
                       ))}
@@ -673,7 +757,8 @@ export function MissionControlView({
                 </p>
               </div>
               <StatusPill tone={data.decisions.length > 0 ? "warn" : "ok"}>
-                {data.decisions.length} open
+                {data.decisions.length}{" "}
+                {data.decisions.length === 1 ? "open decision" : "open decisions"}
               </StatusPill>
             </div>
             {data.decisions.length === 0 ? (
@@ -1048,6 +1133,44 @@ export function MissionControlView({
         </Dialog>
       ) : null}
 
+      {confirmDecline ? (
+        <Dialog
+          title={`Decline ${confirmDecline.displayName}'s late seed?`}
+          initialFocusId="decline-cancel"
+          onClose={() => setConfirmDecline(null)}
+          footer={
+            <>
+              <Button
+                id="decline-cancel"
+                variant="secondary"
+                onClick={() => setConfirmDecline(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  const seed = confirmDecline;
+                  setConfirmDecline(null);
+                  void onDecideLateSeed(
+                    seed.id,
+                    false,
+                    seed.displayName,
+                  );
+                }}
+              >
+                Decline seed
+              </Button>
+            </>
+          }
+        >
+          <p>
+            The person gets a DM that says the host declined the seed. This
+            cannot be undone. The track is not added to the event.
+          </p>
+        </Dialog>
+      ) : null}
+
       {confirmReveal ? (
         <Dialog
           title="Reveal the event?"
@@ -1064,6 +1187,10 @@ export function MissionControlView({
               </Button>
               <Button
                 variant="danger"
+                ariaDisabled={revealBlocked}
+                describedBy={
+                  revealBlocked ? "reveal-dialog-late-seed-reason" : undefined
+                }
                 onClick={() => {
                   setConfirmReveal(false);
                   onAction("Reveal event");
@@ -1080,6 +1207,11 @@ export function MissionControlView({
             undone. If the bot is offline, the message waits in the queue. Make
             sure every track is final before you continue.
           </p>
+          {revealBlocked ? (
+            <p className="field-help" id="reveal-dialog-late-seed-reason">
+              Resolve the late seed first. A pending seed blocks the reveal.
+            </p>
+          ) : null}
         </Dialog>
       ) : null}
 
@@ -1545,6 +1677,7 @@ function SeedRoundCard({
   onCloseSeedRound,
   onExtendSeedDeadline,
   onDecideLateSeed,
+  onDeclineLateSeed,
 }: {
   event: NonNullable<MissionControl["event"]>;
   lateSeeds: MissionControl["lateSeeds"];
@@ -1554,6 +1687,7 @@ function SeedRoundCard({
   onCloseSeedRound: () => Promise<void>;
   onExtendSeedDeadline: (deadlineAt: number) => Promise<void>;
   onDecideLateSeed: (id: string, accept: boolean, displayName: string) => Promise<void>;
+  onDeclineLateSeed: (seed: MissionControl["lateSeeds"][number]) => void;
 }) {
   const [pack, setPack] = useState<PackInfo | null>(null);
   const [deadline, setDeadline] = useState(() =>
@@ -1664,14 +1798,10 @@ function SeedRoundCard({
   const ready =
     !event.packRequired || noPack || pack !== null || event.packId !== null;
   const asyncMode = event.mode === "Async";
-  const seedRounds =
-    event.seeded === 1 ? "1 seed" : `${event.seeded} seeds`;
-  const exchangeRounds =
-    event.rounds === 1 ? "1 round" : `${event.rounds} rounds`;
   const seedLength =
-    event.seeded > 0
-      ? `${seedRounds} make ${exchangeRounds}`
-      : "Each seed adds one exchange round";
+    event.rounds === 1
+      ? "1 round is planned. Each seed adds one exchange round"
+      : `${event.rounds} rounds are planned. Each seed adds one exchange round`;
 
   return (
     <section className="card seed-round-card" aria-labelledby="seed-round-title">
@@ -1718,7 +1848,7 @@ function SeedRoundCard({
                   : requiredPackMissing
                     ? `The host pack is required. Upload it to open ${asyncMode ? "seed intake" : "Round 1"}.`
                     : packMissing
-                      ? "The host pack is optional and not uploaded. Participants make a track from their own template and samples."
+                      ? "The host pack is optional and not uploaded. Participants can use their own template and samples."
                       : event.packType === "samples_only"
                         ? "Samples only. Participants use their own module template."
                         : event.packType === "reference_track"
@@ -1733,13 +1863,13 @@ function SeedRoundCard({
                       ? "Uploaded"
                       : event.packRequired
                         ? "No pack uploaded yet"
-                        : "No pack required. Upload one if you want to share samples."}
+                        : "No pack required. Upload one if you want to share the pack."}
                 </p>
               ) : null}
             </div>
             {!noPack ? (
               <Button
-                variant="secondary"
+                variant={!ready ? "primary" : "secondary"}
                 icon="file"
                 onClick={choosePack}
                 disabled={busy}
@@ -1754,16 +1884,24 @@ function SeedRoundCard({
               label={`Seed deadline${timezone ? ` (${timezone})` : ""}`}
               htmlFor="seed-deadline"
               helpId="seed-deadline-help"
-              help={`Round 1 closes at ${formatDeadline(
+              help={`${
+                asyncMode ? "Seed intake closes" : "Round 1 closes"
+              } at ${formatDeadline(
                 fromDateTimeInput(deadline),
                 timezone,
-              )}. The default is 7 days after you open Round 1. A late seed does not count until you accept it.`}
+              )}. The default is 7 days after you open ${
+                asyncMode ? "seed intake" : "Round 1"
+              }. A late seed does not count until you accept it. The date field
+              uses your system date format.`}
             >
               <input
                 id="seed-deadline"
                 className="input"
                 type="datetime-local"
-                aria-describedby="seed-deadline-help"
+                aria-describedby={`seed-deadline-help${deadlineError ? " seed-deadline-error" : ""}`}
+                aria-errormessage={
+                  deadlineError ? "seed-deadline-error" : undefined
+                }
                 aria-invalid={deadlineError ? true : undefined}
                 value={deadline}
                 onChange={(event) => setDeadline(event.target.value)}
@@ -1780,18 +1918,27 @@ function SeedRoundCard({
             </Button>
           </div>
           {deadlineError ? (
-            <p className="field-help field-help--danger" role="alert">
+            <p
+              className="field-help field-help--danger"
+              id="seed-deadline-error"
+              role="alert"
+            >
               {deadlineError}
             </p>
           ) : null}
           {!ready ? (
             <p className="field-help" id="seed-open-help">
-              Upload the host pack to open Round 1. The pack is stored locally
-              and sent by DM. It never travels through the app window.
+              {asyncMode
+                ? "Upload the host pack to open seed intake."
+                : "Upload the host pack to open Round 1."}{" "}
+              The pack is stored locally and sent by DM. It never travels
+              through the app window.
             </p>
           ) : noPack ? (
             <p className="field-help" id="seed-open-help">
-              No pack is required. The seed round opens with a deadline only.
+              {asyncMode
+                ? "No pack is required. Seed intake opens with a deadline only."
+                : "No pack is required. The seed round opens with a deadline only."}
             </p>
           ) : null}
         </>
@@ -1833,7 +1980,7 @@ function SeedRoundCard({
           ) : (
             <div className="header-actions seed-round-actions">
               <Button
-                variant="primary"
+                variant={lateSeeds.length > 0 ? "secondary" : "primary"}
                 icon="lock"
                 onClick={() => setConfirmClose(true)}
                 disabled={
@@ -1892,7 +2039,13 @@ function SeedRoundCard({
             <div>
               <dt>Pack</dt>
               <dd>
-                {event.packId ? "Uploaded" : "Bring your own"}
+                {noPack
+                  ? "No pack · participants use their own"
+                  : event.packId
+                    ? "Uploaded"
+                    : event.packRequired
+                      ? "Required · missing"
+                      : "Optional · none uploaded"}
               </dd>
             </div>
           </dl>
@@ -1911,7 +2064,9 @@ function SeedRoundCard({
                     seed={seed}
                     anchor="late-seed"
                     asyncMode={asyncMode}
+                    stage={event.stage}
                     onDecide={onDecideLateSeed}
+                    onDecline={onDeclineLateSeed}
                   />
                 ))}
               </div>
@@ -1923,10 +2078,15 @@ function SeedRoundCard({
       {confirmClose ? (
         <Dialog
           title={asyncMode ? "Close seed intake?" : "Close the seed round?"}
+          initialFocusId="close-cancel"
           onClose={() => setConfirmClose(false)}
           footer={
             <>
-              <Button variant="secondary" onClick={() => setConfirmClose(false)}>
+              <Button
+                id="close-cancel"
+                variant="secondary"
+                onClick={() => setConfirmClose(false)}
+              >
                 Cancel
               </Button>
               <Button

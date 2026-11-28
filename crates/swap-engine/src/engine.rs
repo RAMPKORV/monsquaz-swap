@@ -1329,6 +1329,7 @@ pub fn pending_late_seeds(db: &Db, event_id: &str) -> Result<Vec<LateSeedRecord>
 pub struct LateSeedFeasibility {
     pub allowed: bool,
     pub reason: Option<String>,
+    pub reason_code: Option<String>,
     /// The quota of the late joiner. It is one more than the base quota in a
     /// capped async event.
     pub late_joiner_quota: u32,
@@ -1398,7 +1399,11 @@ fn late_seed_feasibility_on(
         .map(|claims| claims.max(1))
         .unwrap_or_else(|| tracks.len().saturating_sub(1).max(1) as u32);
     let capped = settings.async_claims_per_participant.is_some();
-    let late_joiner_quota = if capped { base_quota + 1 } else { base_quota };
+    let late_joiner_quota = if capped {
+        (base_quota + 1).min(crate::settings::MAX_HANDOFFS)
+    } else {
+        base_quota
+    };
     let track_min_editors = if capped {
         base_quota.max(1).min(active.len() as u32)
     } else {
@@ -1442,40 +1447,51 @@ fn late_seed_feasibility_on(
             seen_count < quota
         })
         .count();
-    let (allowed, reason) = if settings.mode == Mode::Async {
+    let (allowed, reason, reason_code) = if settings.mode == Mode::Async {
         if event.state != EventState::Active {
-            (false, Some("the async event is not active".to_string()))
+            (
+                false,
+                Some("the async event is not active".to_string()),
+                Some("not_active".to_string()),
+            )
         } else if settings.async_late_seeds != Some(true) {
             (
                 false,
                 Some("async late seeds are off for this event".to_string()),
+                Some("late_seeds_off".to_string()),
             )
         } else if active.is_empty() {
             (
                 false,
                 Some("the event has no other participants".to_string()),
+                Some("no_participants".to_string()),
             )
         } else if tracks.iter().any(|track| track.owner_id == seed.user_id) {
-            (false, Some("the person already has a seed".to_string()))
-        } else if eligible_editors < track_min_editors as usize {
-            let people = if eligible_editors == 1 {
-                "person"
-            } else {
-                "people"
-            };
             (
                 false,
-                Some(format!(
-                    "only {eligible_editors} active {people} can still claim; the late track needs {track_min_editors} editors"
-                )),
+                Some("the person already has a seed".to_string()),
+                Some("already_seeded".to_string()),
+            )
+        } else if eligible_editors < track_min_editors as usize {
+            (
+                false,
+                Some(
+                    "No active participant can claim another track (claim cap reached)."
+                        .to_string(),
+                ),
+                Some("capacity_full".to_string()),
             )
         } else {
-            (true, None)
+            (true, None, None)
         }
     } else if event.state != EventState::Signup {
-        (false, Some("the seed round is closed".to_string()))
+        (
+            false,
+            Some("the seed round is closed".to_string()),
+            Some("signup_closed".to_string()),
+        )
     } else {
-        (true, None)
+        (true, None, None)
     };
     let current_possible = tracks.len().saturating_mul(active.len().saturating_sub(1));
     let possible_pairs = (tracks.len() + 1).saturating_mul(active.len());
@@ -1483,6 +1499,7 @@ fn late_seed_feasibility_on(
     Ok(LateSeedFeasibility {
         allowed,
         reason,
+        reason_code,
         late_joiner_quota,
         track_min_editors,
         added_tracks: 1,
@@ -1615,9 +1632,19 @@ pub fn accept_late_seed(
         &Effect::Dm {
             user_id: seed.user_id.clone(),
             content: if async_active {
+                let claims = if feasibility.late_joiner_quota == 1 {
+                    "1 claim".to_string()
+                } else {
+                    format!("{} claims", feasibility.late_joiner_quota)
+                };
+                let editors = if feasibility.track_min_editors == 1 {
+                    "1 editor".to_string()
+                } else {
+                    format!("{} editors", feasibility.track_min_editors)
+                };
                 format!(
-                    "The host approved your late seed for track {}. You joined the queue with {} claims. Your track needs {} editors.",
-                    seed.track_code, feasibility.late_joiner_quota, feasibility.track_min_editors
+                    "The host approved your late seed for track {}. You joined the queue with {claims}. Your track needs {editors}.",
+                    seed.track_code
                 )
             } else {
                 format!(
@@ -3059,7 +3086,7 @@ pub fn async_coverage(db: &Db, event_id: &str) -> Result<AsyncCoverage, EngineEr
                         .unwrap_or(0)
                         >= target_claims
                     {
-                        "handoff cap"
+                        "claim cap"
                     } else {
                         "not offered"
                     }
@@ -4743,18 +4770,26 @@ pub fn reveal_with_channel(
             if let Some(verify) = verification {
                 if verify.verified {
                     let check = if verify.recipe == "v2" {
-                        "compare the first 32 hex characters"
+                        "compare the first 32 hex characters of the SHA-256"
                     } else {
                         "compare the full 64-character SHA-256"
+                    };
+                    let content = if verify.recipe == "v2" {
+                        format!(
+                            "Schedule seal: commitment {}. Run sha256sum verify.txt and {check}. The full digest is {}.",
+                            verify.commitment, verify.sha256
+                        )
+                    } else {
+                        format!(
+                            "Schedule seal: commitment {}. Run sha256sum verify.txt and {check}.",
+                            verify.commitment
+                        )
                     };
                     effects.push(Effect::ChannelFile {
                         channel_id: channel_id.to_string(),
                         filename: "verify.txt".to_string(),
                         bytes: verify.canonical.into_bytes(),
-                        content: format!(
-                            "Schedule seal: commitment {}. Run sha256sum verify.txt and {check}. The full digest is {}.",
-                            verify.commitment, verify.sha256
-                        ),
+                        content,
                     });
                 } else {
                     effects.push(Effect::Channel {
@@ -4781,7 +4816,9 @@ fn reveal_messages(event_name: &str, tracks: &[TrackCredits]) -> Vec<String> {
     const LIMIT: usize = 1_800;
     let event_name = safe_reveal_text(event_name);
     let mut messages = Vec::new();
-    let mut current = format!("{event_name} — reveal");
+    let mut current = format!(
+        "{event_name} — the album is out!\nThank you for taking part. Here are the final tracks, credits, and comments."
+    );
     for track in tracks {
         let editors = {
             let names = track
@@ -5107,7 +5144,7 @@ pub fn reveal_zip(db: &Db, store: &BlobStore, event_id: &str) -> Result<Vec<u8>,
         .as_ref()
         .map(|verify| {
             if verify.recipe == "v2" {
-                "compare the first 32 hex characters with the commitment in the reveal post"
+                "compare the first 32 hex characters of the SHA-256 with the commitment in the reveal post"
             } else {
                 "compare the full 64-character SHA-256 with the commitment in the reveal post"
             }

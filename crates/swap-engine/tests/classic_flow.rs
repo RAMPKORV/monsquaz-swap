@@ -4430,7 +4430,7 @@ fn a_capped_late_seed_is_refused_when_every_editor_is_at_the_claim_cap() {
         feasibility
             .reason
             .as_deref()
-            .is_some_and(|reason| reason.contains("can still claim")),
+            .is_some_and(|reason| reason.contains("claim cap reached")),
         "{:?}",
         feasibility.reason
     );
@@ -4496,7 +4496,7 @@ fn a_paused_or_cooling_down_participant_is_not_late_seed_capacity() {
         feasibility
             .reason
             .as_deref()
-            .is_some_and(|reason| reason.contains("only 1 active person")),
+            .is_some_and(|reason| reason.contains("claim cap reached")),
         "{:?}",
         feasibility.reason
     );

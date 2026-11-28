@@ -97,6 +97,10 @@ export function RevealView({
   const [confirmPublish, setConfirmPublish] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "publish",
   );
+  const lateSeedBlocked = data.pendingLateSeeds > 0;
+  const blockedItems = lateSeedBlocked
+    ? [...publishBlocked, "Accept or decline the late seeds in Mission control"]
+    : publishBlocked;
   const [redactTarget, setRedactTarget] = useState<RevealComment | null>(() =>
     new URLSearchParams(window.location.search).get("dialog") === "redact"
       ? (data.album[0]?.comments[0] ?? null)
@@ -165,7 +169,7 @@ export function RevealView({
         entry.participantId === participantId && entry.status === "Submitted",
     );
     if (credit) {
-      return `R${credit.round + 2} editor`;
+      return `${data.mode === "Async" ? "Wave" : "R"}${credit.round + (data.mode === "Async" ? 1 : 2)} editor`;
     }
     const unknown = Array.from(
       new Set(
@@ -311,7 +315,6 @@ export function RevealView({
             variant="secondary"
             icon={streamSafe ? "eye-off" : "monitor"}
             pressed={streamSafe}
-            ariaLabel="Stream-safe mode"
             describedBy="stream-safe-help"
             onClick={() => {
               if (streamSafe) {
@@ -334,6 +337,10 @@ export function RevealView({
             <Button
               variant="primary"
               icon="sparkles"
+              ariaDisabled={lateSeedBlocked}
+              describedBy={
+                lateSeedBlocked ? "publish-late-seed-reason" : undefined
+              }
               onClick={() => setConfirmPublish(true)}
             >
               Publish reveal
@@ -478,7 +485,7 @@ export function RevealView({
                       </strong>
                       <span>
                         {roleFor(version.holderId, version.holderName)}
-                        {version.round !== null ? ` · R${version.round + 2}` : ""}
+                        {version.round !== null ? ` · ${data.mode === "Async" ? "Wave" : "R"}${version.round + (data.mode === "Async" ? 1 : 2)}` : ""}
                         {version.finalVersion ? " · Final" : ""}
                       </span>
                     </div>
@@ -497,7 +504,7 @@ export function RevealView({
                       />
                       <div>
                         <strong>Gap · no edit</strong>
-                        <span>Round {credit.round + 2} · the pair is anonymous</span>
+                        <span>{data.mode === "Async" ? "Wave" : "Round"} {credit.round + (data.mode === "Async" ? 1 : 2)} · the pair is anonymous</span>
                       </div>
                       <span className="reveal-lineage__kind">No file</span>
                     </li>
@@ -522,7 +529,7 @@ export function RevealView({
                 </li>
                 {selected.credits.map((credit, index) => (
                   <li key={`${credit.round}-${index}`}>
-                    <span>Round {credit.round + 2}</span>
+                    <span>{data.mode === "Async" ? "Wave" : "Round"} {credit.round + (data.mode === "Async" ? 1 : 2)}</span>
                     <strong>
                       {credit.status === "Submitted"
                         ? roleFor(credit.participantId, credit.displayName)
@@ -748,6 +755,10 @@ export function RevealView({
               <Button
                 variant="danger"
                 className="dialog__danger-action"
+                ariaDisabled={lateSeedBlocked}
+                describedBy={
+                  lateSeedBlocked ? "publish-late-seed-reason" : undefined
+                }
                 onClick={() => void publish()}
               >
                 Publish reveal
@@ -763,15 +774,19 @@ export function RevealView({
             The album has {data.album.length} tracks. Check stream-safe and every
             comment before you publish.
           </p>
-          {publishBlocked.length > 0 ? (
+          {blockedItems.length > 0 ? (
             <div className="dialog__blocked" role="alert">
               <strong>The reveal is still blocked.</strong>
               <ul>
-                {publishBlocked.map((blocked) => (
+                {blockedItems.map((blocked) => (
                   <li key={blocked}>{blocked}</li>
                 ))}
               </ul>
-              <span>Resolve these assignments in mission control.</span>
+              <span id="publish-late-seed-reason">
+                {lateSeedBlocked
+                  ? "Accept or decline the late seeds in Mission control."
+                  : "Resolve these assignments in mission control."}
+              </span>
             </div>
           ) : null}
         </Dialog>

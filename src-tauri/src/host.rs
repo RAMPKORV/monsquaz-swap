@@ -70,6 +70,7 @@ pub struct AsyncOverviewDto {
 pub struct AsyncGapDto {
     track_code: String,
     participant_id: String,
+    participant_name: String,
     reason: String,
 }
 
@@ -153,6 +154,7 @@ pub struct LateSeedDto {
 pub struct LateSeedFeasibilityDto {
     allowed: bool,
     reason: Option<String>,
+    reason_code: Option<String>,
     late_joiner_quota: u32,
     track_min_editors: u32,
     added_tracks: usize,
@@ -168,6 +170,7 @@ fn late_seed_dto(db: &Db, seed: swap_db::LateSeedRecord, now: i64) -> LateSeedDt
         .map(|feasibility| LateSeedFeasibilityDto {
             allowed: feasibility.allowed,
             reason: feasibility.reason,
+            reason_code: feasibility.reason_code,
             late_joiner_quota: feasibility.late_joiner_quota,
             track_min_editors: feasibility.track_min_editors,
             added_tracks: feasibility.added_tracks,
@@ -225,6 +228,8 @@ pub struct RevealEntryDto {
 pub struct RevealPackageDto {
     event_name: String,
     event_state: String,
+    mode: String,
+    pending_late_seeds: usize,
     published: bool,
     album: Vec<RevealShowTrackDto>,
 }
@@ -737,7 +742,7 @@ fn draft_from(event: &EventRecord, settings: &EventSettings) -> Result<EventDraf
     let pack_type = pack_type_label(settings.pack_type.as_deref().unwrap_or("template_samples"))?;
     let rotation = rotation_label(settings.rotation.as_deref().unwrap_or("participants"))?;
     Ok(EventDraftDto {
-        name: event.name.clone(),
+        name: format!("{} (copy)", event.name),
         mode: match settings.mode {
             Mode::Classic => "Classic".to_string(),
             Mode::Async => "Async".to_string(),
@@ -853,6 +858,10 @@ fn current_event(db: &Db) -> Result<Option<EventRecord>, String> {
         return Ok(None);
     };
     EventRepo::get(db.conn(), &id).map_err(|error| error.to_string())
+}
+
+fn exchange_round_label(round: u32) -> u32 {
+    round + 2
 }
 
 fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
@@ -990,12 +999,15 @@ fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, String> {
         .unwrap_or_default()
         .normalized();
     let mut warnings = Vec::new();
-    if matches!(settings.rotation.as_deref(), Some("Both" | "both")) {
+    if matches!(
+        settings.rotation.as_deref(),
+        Some("Both" | "both" | "Fixed" | "fixed")
+    ) {
         warnings.push(SetupWarningDto {
             id: "legacy-rotation".to_string(),
             tone: "warn".to_string(),
             title: "Legacy rotation".to_string(),
-            detail: "This event stored both rotation modes. Setup uses the participants rotation. Choose a rotation before you create the next event.".to_string(),
+            detail: "This event stored a legacy rotation. Setup uses the participants rotation. Choose a rotation before you create the next event.".to_string(),
         });
     }
     Ok(SetupDataDto {
@@ -1612,8 +1624,10 @@ fn planner_phases(
         .map(|phase| {
             let start_round = phase * cadence;
             let phase_rounds = cadence.min(rounds - start_round);
-            // Only a real fallback phase uses the global pool. Merge and
-            // re-split is its own rotation, not a fallback.
+            // Merge and re-split reshuffles the groups by design. It has no
+            // group relation to violate, so a phase is not a fallback and
+            // `global_pool` stays false. Participants and track pools detect
+            // a real fallback below.
             let mut global_pool = false;
             if rotation != swap_core::GroupRotation::MergeResplit {
                 for assignment in assignments.iter().filter(|assignment| {
@@ -2165,7 +2179,7 @@ pub fn host_reveal(app: AppHandle) -> Result<RevealDto, String> {
                             format!(
                                 "Track {} · round {}",
                                 assignment.track_code,
-                                assignment.round + 1
+                                exchange_round_label(assignment.round)
                             )
                         })
                         .unwrap_or(id)
@@ -2204,14 +2218,24 @@ fn reveal_package_dto(secret: &[u8; 32], db: &Db) -> Result<RevealPackageDto, St
         return Ok(RevealPackageDto {
             event_name: String::new(),
             event_state: "Draft".to_string(),
+            mode: "Classic".to_string(),
+            pending_late_seeds: 0,
             published: false,
             album: Vec::new(),
         });
     };
+    let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap_or_default();
     let package = reveal_package(db, &event.id).map_err(|error| error.to_string())?;
     Ok(RevealPackageDto {
         event_name: package.event_name,
         event_state: format!("{:?}", package.event_state),
+        mode: match settings.mode {
+            Mode::Classic => "Classic".to_string(),
+            Mode::Async => "Async".to_string(),
+        },
+        pending_late_seeds: LateSeedRepo::list_pending(db.conn(), &event.id)
+            .map_err(|error| error.to_string())?
+            .len(),
         published: package.published,
         album: package
             .album
@@ -2672,12 +2696,25 @@ fn mission_control_with_health(
     let next_action = if matches!(event.state, EventState::Reveal | EventState::Archived) {
         None
     } else if matches!(event.state, EventState::Draft) {
+        let async_mode = settings_json.mode == Mode::Async;
         Some(NextActionDto {
             eyebrow: "Next action".to_string(),
-            title: "Open Round 1".to_string(),
-            detail: "Upload the host pack and set the seed deadline. Round 1 is the seed round."
-                .to_string(),
-            action_label: "Set up Round 1".to_string(),
+            title: if async_mode {
+                "Open seed intake".to_string()
+            } else {
+                "Open Round 1".to_string()
+            },
+            detail: if async_mode {
+                "Set the seed deadline. Seed intake is the first step.".to_string()
+            } else {
+                "Upload the host pack and set the seed deadline. Round 1 is the seed round."
+                    .to_string()
+            },
+            action_label: if async_mode {
+                "Set up seed intake".to_string()
+            } else {
+                "Set up Round 1".to_string()
+            },
             secondary_label: None,
             tone: "attention".to_string(),
         })
@@ -2732,7 +2769,11 @@ fn mission_control_with_health(
             detail:
                 "A late seed waits for host review. Accept or decline it before the roster locks."
                     .to_string(),
-            action_label: "Decide the late seed".to_string(),
+            action_label: if pending_late_count == 1 {
+                "Decide the late seed".to_string()
+            } else {
+                format!("Decide {pending_late_count} late seeds")
+            },
             secondary_label: None,
             tone: "attention".to_string(),
         })
@@ -3025,6 +3066,8 @@ fn mission_control_with_health(
         .into_iter()
         .map(|seed| late_seed_dto(db, seed, now_secs()))
         .collect();
+    let participant_names =
+        ParticipantRepo::list_for_event(db.conn(), &event.id).unwrap_or_default();
     let async_overview = if settings_json.mode == Mode::Async {
         let coverage = async_coverage(db, &event.id).map_err(|error| error.to_string())?;
         let release = next_async_release(db, &event.id, now_secs()).ok();
@@ -3063,6 +3106,11 @@ fn mission_control_with_health(
                 .map(|gap| AsyncGapDto {
                     track_code: gap.track_code.clone(),
                     participant_id: gap.participant_id.clone(),
+                    participant_name: participant_names
+                        .iter()
+                        .find(|participant| participant.user_id == gap.participant_id)
+                        .map(|participant| participant.display_name.clone())
+                        .unwrap_or_else(|| gap.participant_id.clone()),
                     reason: gap.reason.clone(),
                 })
                 .collect(),
@@ -3774,22 +3822,25 @@ mod tests {
         .unwrap();
         let event = EventRepo::get(db.conn(), &created.id).unwrap().unwrap();
         let mut settings: serde_json::Value = serde_json::from_str(&event.settings_json).unwrap();
-        settings["rotation"] = serde_json::Value::String("Both".to_string());
-        db.conn()
-            .execute(
-                "UPDATE events SET settings_json = ?1 WHERE id = ?2",
-                [settings.to_string(), created.id.clone()],
-            )
-            .unwrap();
+        for legacy in ["Both", "Fixed"] {
+            settings["rotation"] = serde_json::Value::String(legacy.to_string());
+            db.conn()
+                .execute(
+                    "UPDATE events SET settings_json = ?1 WHERE id = ?2",
+                    [settings.to_string(), created.id.clone()],
+                )
+                .unwrap();
 
-        let setup = setup_data(&db, "Europe/Stockholm").unwrap();
-        assert_eq!(setup.draft.rotation, "Participants");
-        assert!(
-            setup
-                .warnings
-                .iter()
-                .any(|warning| warning.id == "legacy-rotation")
-        );
+            let setup = setup_data(&db, "Europe/Stockholm").unwrap();
+            assert_eq!(setup.draft.rotation, "Participants", "{legacy}");
+            assert!(
+                setup
+                    .warnings
+                    .iter()
+                    .any(|warning| warning.id == "legacy-rotation"),
+                "{legacy}"
+            );
+        }
     }
 
     #[test]
@@ -3835,6 +3886,12 @@ mod tests {
     }
 
     #[test]
+    fn exchange_round_labels_start_at_round_two() {
+        assert_eq!(exchange_round_label(0), 2);
+        assert_eq!(exchange_round_label(1), 3);
+    }
+
+    #[test]
     fn an_unknown_mode_is_refused() {
         let (db, _directory) = test_db("unknown-mode");
         let draft = EventDraftDto {
@@ -3862,7 +3919,7 @@ mod tests {
         let setup = setup_data(&db, "Europe/Stockholm").unwrap();
         assert!(!setup.first_run);
         assert_eq!(setup.event.as_ref().unwrap().name, "Test Rotation");
-        assert_eq!(setup.draft.name, "Test Rotation");
+        assert_eq!(setup.draft.name, "Test Rotation (copy)");
 
         let people = people_data(&db).unwrap();
         assert_eq!(people.event.as_ref().unwrap().name, "Test Rotation");

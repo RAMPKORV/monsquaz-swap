@@ -155,8 +155,8 @@ describe("App", () => {
   it("starts stream-safe and confirms before showing names", async () => {
     setUrl("?demo=1&view=reveal");
     render(<App />);
-    await screen.findByRole("button", { name: "Stream-safe mode" });
-    const toggle = screen.getByRole("button", { name: "Stream-safe mode" });
+    await screen.findByRole("button", { name: /Stream-safe/ });
+    const toggle = screen.getByRole("button", { name: /Stream-safe/ });
     expect(toggle).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText(/seeded by Seed owner/)).toBeInTheDocument();
     expect(screen.queryByText("Host tools")).not.toBeInTheDocument();
@@ -183,7 +183,7 @@ describe("App", () => {
   it("keeps the full event name in the topbar title", async () => {
     setUrl("?demo=1&state=long&view=reveal&stream=0");
     render(<App />);
-    await screen.findByRole("button", { name: "Stream-safe mode" });
+    await screen.findByRole("button", { name: /Stream-safe/ });
     const topbar = document.querySelector(".topbar");
     expect(topbar).not.toBeNull();
     const title = within(topbar as HTMLElement).getByTitle(/Extremely Long/);
@@ -193,7 +193,7 @@ describe("App", () => {
   it("saves a title from the reveal show", async () => {
     setUrl("?demo=1&view=reveal&stream=0");
     render(<App />);
-    await screen.findByRole("button", { name: "Stream-safe mode" });
+    await screen.findByRole("button", { name: /Stream-safe/ });
     const field = screen.getByLabelText("Track title");
     fireEvent.change(field, { target: { value: "New Name" } });
     fireEvent.click(screen.getByRole("button", { name: "Save title" }));
@@ -206,7 +206,7 @@ describe("App", () => {
   it("redacts a comment before the reveal", async () => {
     setUrl("?demo=1&view=reveal&stream=0");
     render(<App />);
-    await screen.findByRole("button", { name: "Stream-safe mode" });
+    await screen.findByRole("button", { name: /Stream-safe/ });
     const text = "The bassline answer in the second half is the best thing I heard all week.";
     expect(screen.getByText(text)).toBeInTheDocument();
     fireEvent.click(
@@ -227,7 +227,7 @@ describe("App", () => {
   it("publishes the reveal from the presenter", async () => {
     setUrl("?demo=1&view=reveal");
     render(<App />);
-    await screen.findByRole("button", { name: "Stream-safe mode" });
+    await screen.findByRole("button", { name: /Stream-safe/ });
     fireEvent.click(screen.getByRole("button", { name: "Publish reveal" }));
     const dialog = await screen.findByRole("dialog", {
       name: "Publish the reveal?",
@@ -245,7 +245,7 @@ describe("App", () => {
     expect(
       screen.getByText(/Stream-safe hides the public credits/),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Stream-safe mode" }));
+    fireEvent.click(screen.getByRole("button", { name: /Stream-safe/ }));
     const off = await screen.findByRole("dialog", {
       name: "Turn off stream-safe mode?",
     });
@@ -261,7 +261,7 @@ describe("App", () => {
   it("keeps the publish dialog open when the reveal is blocked", async () => {
     setUrl("?demo=1&view=reveal&blocked=1");
     render(<App />);
-    await screen.findByRole("button", { name: "Stream-safe mode" });
+    await screen.findByRole("button", { name: /Stream-safe/ });
     fireEvent.click(screen.getByRole("button", { name: "Publish reveal" }));
     const dialog = await screen.findByRole("dialog", {
       name: "Publish the reveal?",
@@ -338,6 +338,8 @@ describe("App", () => {
       await screen.findByRole("heading", { name: "Invite participants" }),
     ).toBeInTheDocument();
     expect(screen.getByText("/swap join")).toBeInTheDocument();
+    expect(screen.getByText("6 anonymous tracks")).toBeInTheDocument();
+    expect(screen.queryByText(/12 active, including 2 fill-ins/)).not.toBeInTheDocument();
     fireEvent.click(
       screen.getByRole("button", { name: "Copy join instructions" }),
     );
@@ -592,7 +594,7 @@ describe("App", () => {
     expect(
       screen.getByText(/claim reminder must be before the end of the 6-hour/i),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Continue" })).toHaveAttribute("aria-disabled", "true");
     fireEvent.change(screen.getByLabelText("Claim window"), {
       target: { value: "12" },
     });
@@ -615,7 +617,7 @@ describe("App", () => {
     fireEvent.change(screen.getByLabelText("Claim reminder"), {
       target: { value: "6" },
     });
-    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Continue" })).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(screen.getByRole("radio", { name: /Classic/ }));
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
@@ -1046,6 +1048,9 @@ describe("classic seed round", () => {
     expect(
       within(dialog).getByText(/Seed intake stops and the roster locks/),
     ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Cancel" }),
+    ).toHaveFocus();
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Close and lock roster" }),
     );
@@ -1057,12 +1062,11 @@ describe("classic seed round", () => {
   it("shows the late seed facts as a labelled block", async () => {
     setUrl("?demo=1&state=join-late&view=mission");
     render(<App />);
-    expect(await screen.findByText("Late joiner claim cap")).toBeInTheDocument();
-    expect(screen.getByText("3 claims")).toBeInTheDocument();
-    expect(screen.getByText("Other editors")).toBeInTheDocument();
-    expect(screen.getByText("2 editors")).toBeInTheDocument();
+    expect(await screen.findByText("Adds")).toBeInTheDocument();
+    expect(screen.getByText("1 track and 1 person")).toBeInTheDocument();
+    expect(screen.getByText("Effect")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Accept late seed from Tove" }),
+      screen.getByRole("button", { name: "Accept late seed S9X2Q from Tove" }),
     ).not.toHaveAttribute("aria-disabled");
   });
 
@@ -1077,9 +1081,47 @@ describe("classic seed round", () => {
     );
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: "Decline late seed from Tove" }),
+        screen.getByRole("heading", { name: "Round 1 · Seed round" }),
       ).toHaveFocus(),
     );
+  });
+
+  it("confirms decline and moves focus to the next decision", async () => {
+    setUrl("?demo=1&state=active-late&view=mission");
+    render(<App />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Decline late seed S9X2Q from Tove",
+      }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Decline Tove's late seed?",
+    });
+    expect(
+      within(dialog).getByRole("button", { name: "Cancel" }),
+    ).toHaveFocus();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Decline seed" }),
+    );
+    expect(
+      await screen.findByText("Tove's late seed declined."),
+    ).toBeInTheDocument();
+  });
+
+  it("renders a standing late-seed card in the active event", async () => {
+    setUrl("?demo=1&state=active-late&view=mission");
+    render(<App />);
+    const heading = await screen.findByRole("heading", { name: "Late seeds" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Decide the late seed" }),
+    );
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(
+      screen.getByRole("button", { name: "Accept late seed S9X2Q from Tove" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Decline late seed S9X2Q from Tove" }),
+    ).toBeInTheDocument();
   });
 
   it("shows the async late seed decision once", async () => {
@@ -1087,11 +1129,11 @@ describe("classic seed round", () => {
     render(<App />);
     expect(
       await screen.findAllByRole("button", {
-        name: "Accept late seed from Tove",
+        name: "Accept late seed S9X2Q from Tove",
       }),
     ).toHaveLength(1);
     expect(
-      screen.getAllByRole("button", { name: "Decline late seed from Tove" }),
+      screen.getAllByRole("button", { name: "Decline late seed S9X2Q from Tove" }),
     ).toHaveLength(1);
   });
 
@@ -1099,7 +1141,7 @@ describe("classic seed round", () => {
     setUrl("?demo=1&state=join-late-blocked&view=mission");
     render(<App />);
     const accept = await screen.findByRole("button", {
-      name: "Accept late seed from Tove",
+      name: "Accept late seed S9X2Q from Tove",
     });
     expect(accept).toHaveAttribute("aria-disabled", "true");
     expect(accept).not.toBeDisabled();
@@ -1108,12 +1150,29 @@ describe("classic seed round", () => {
       "late-async-late-seed-1-reason",
     );
     expect(
-      screen.getByText(/only 0 active people can still claim/),
+      screen.getByText(/claim cap reached/),
     ).toBeInTheDocument();
     fireEvent.click(accept);
     expect(screen.queryByText(/late seed accepted/i)).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Decline late seed from Tove" }),
+      screen.getByRole("button", { name: "Decline late seed S9X2Q from Tove" }),
+    ).toBeInTheDocument();
+  });
+
+  it("blocks reveal in the confirm dialog while a late seed is pending", async () => {
+    setUrl(
+      "?demo=1&state=reveal-late-blocked&view=mission&dialog=reveal",
+    );
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Reveal the event?",
+    });
+    const reveal = within(dialog).getByRole("button", {
+      name: "Reveal event",
+    });
+    expect(reveal).toHaveAttribute("aria-disabled", "true");
+    expect(
+      within(dialog).getByText(/pending seed blocks the reveal/i),
     ).toBeInTheDocument();
   });
 
@@ -1133,8 +1192,30 @@ describe("classic seed round", () => {
     });
     expect(reveal).toHaveAttribute("aria-disabled", "true");
     expect(
-      screen.getByText(/pending seed blocks the reveal/i),
+      screen.getAllByText(/pending seed blocks the reveal/i).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByRole("button", { name: "Decline late seed S9X2Q from Tove" }),
     ).toBeInTheDocument();
+  });
+
+  it("blocks publish in the reveal dialog for a pending late seed", async () => {
+    setUrl(
+      "?demo=1&view=reveal&state=reveal-late-blocked&dialog=publish&stream=0",
+    );
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Publish the reveal?",
+    });
+    const publish = within(dialog).getByRole("button", {
+      name: "Publish reveal",
+    });
+    expect(publish).toHaveAttribute("aria-disabled", "true");
+    expect(
+      within(dialog).getAllByText(
+        /Accept or decline the late seeds in Mission control/,
+      ).length,
+    ).toBeGreaterThan(0);
   });
 
   it("shows a classic blocked late seed with a primary decline", async () => {
@@ -1142,12 +1223,21 @@ describe("classic seed round", () => {
     render(<App />);
     expect(
       await screen.findByRole("button", {
-        name: "Decline late seed from Tove",
+        name: "Decline late seed S9X2Q from Tove",
       }),
     ).toHaveClass("button--primary");
     expect(
-      screen.getByText(/Decline this seed before you close Round 1/),
+      screen.getByText(/Tove cannot join:/),
     ).toBeInTheDocument();
+  });
+
+  it("shows no Round 1 in the async seed card", async () => {
+    setUrl("?demo=1&state=seed-setup-async&view=mission");
+    render(<App />);
+    expect(
+      await screen.findByRole("heading", { name: "Seed intake" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Round 1/)).not.toBeInTheDocument();
   });
 
   it("names the required pack and the optional pack", async () => {
@@ -1157,6 +1247,9 @@ describe("classic seed round", () => {
       await screen.findByText("The host pack is required. Upload it to open Round 1."),
     ).toBeInTheDocument();
     expect(screen.queryByText(/pack-demo/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/12 active, including 2 fill-ins/),
+    ).not.toBeInTheDocument();
     cleanup();
     setUrl("?demo=1&state=seed-setup-optional-missing&view=mission");
     render(<App />);
@@ -1164,7 +1257,7 @@ describe("classic seed round", () => {
       await screen.findByText(/optional and not uploaded/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("No pack required. Upload one if you want to share samples."),
+      screen.getByText("No pack required. Upload one if you want to share the pack."),
     ).toBeInTheDocument();
   });
 });

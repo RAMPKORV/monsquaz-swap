@@ -90,7 +90,7 @@ export function seedInstruction(
       : packType === "samples_only"
         ? "Make one track with the host samples and send it to the bot"
         : packType === "reference_track"
-          ? "Make one track that uses the host reference track and send it to the bot"
+          ? "Make one track in the style of the host reference track and send it to the bot"
           : "Make one track from the host pack and send it to the bot";
   const when =
     mode === "Async" ? "before the host closes seed intake" : "before the seed deadline";

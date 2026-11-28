@@ -19,7 +19,6 @@ import type {
   MissionControl,
   PackInfo,
   PeopleData,
-  CommitmentCheck,
   PlanData,
   PlanEditCandidate,
   RevealData,
@@ -87,13 +86,16 @@ export function initialScenario(): Scenario {
     "async-late",
     "async-late-blocked",
     "async-paused-late-blocked",
+    "active-late",
     "reveal-late-blocked",
     "join-open",
     "seed-setup",
+    "seed-setup-async",
     "seed-setup-required-missing",
     "seed-setup-optional-missing",
     "setup-no-pack",
     "setup-optional-pack",
+    "setup-files-required",
     "setup-draft",
     "infeasible",
     "flexible",
@@ -1084,19 +1086,6 @@ export async function moveRoundDeadline(
     deadlineAt,
     reason,
   });
-}
-
-export async function verifyCommitment(): Promise<CommitmentCheck> {
-  if (isDemoMode()) {
-    await pause(160);
-    return {
-      recipe: "v2",
-      commitment: "a1b2c3d4e5f60718293a4b5c6d7e8f90",
-      sha256: "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
-      verified: true,
-    };
-  }
-  return invoke<CommitmentCheck>("host_verify_commitment");
 }
 
 function demoEventSummary(

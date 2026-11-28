@@ -63,3 +63,17 @@ The MSW-020 shell/planner review is recorded in `docs/ui/reviews/MSW-020.md`.
 The MSW-042 seeded-planner review is recorded in
 `docs/ui/reviews/MSW-042.md`. Do not close a UI issue until the latest wave
 has no must-fix item.
+- `mission-seed-required-missing-*` and `mission-seed-optional-missing-*` —
+  the required and optional pack states on the seed card.
+- `mission-classic-late-*` and `mission-classic-late-blocked-*` — the classic
+  late-seed facts and the blocked decision, with a focused Accept capture.
+- `mission-async-late-*`, `mission-async-late-blocked-*`, and
+  `mission-async-paused-late-blocked-*` — the async late-seed decision,
+  capacity refusal, and resume reason.
+- `mission-active-late-*` — the standing late-seed card in an active event.
+- `mission-join-optional-*` and `mission-join-required-*` — optional and
+  required pack join copy.
+- `reveal-late-blocked-*` — the publish dialog with a pending late seed.
+- `setup-files-no-pack-*`, `setup-files-optional-*`, and
+  `setup-files-required-*` — the Files step in all pack requirement states.
+- `setup-groups-draft-*` — a stored draft with a non-default pack and rotation.

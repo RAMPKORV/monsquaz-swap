@@ -144,6 +144,7 @@ export default function App() {
   const [saving, setSaving] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const reloadFocus = useRef(false);
+  const pendingFocus = useRef<"late-seed" | null>(null);
   const focusMainHeading = () => {
     window.requestAnimationFrame(() => {
       document.querySelector<HTMLElement>("#main h1")?.focus();
@@ -175,6 +176,20 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = resolvedTheme;
   }, [resolvedTheme]);
+
+  useEffect(() => {
+    if (!toast) {
+      return;
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setToast(null);
+        focusMainHeading();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toast]);
 
   useEffect(() => {
     window.sessionStorage.setItem(
@@ -280,7 +295,22 @@ export default function App() {
   useEffect(() => {
     if (status === "ready" && reloadFocus.current) {
       reloadFocus.current = false;
-      focusMainHeading();
+      if (pendingFocus.current === "late-seed") {
+        pendingFocus.current = null;
+        const accept =
+          document.querySelector<HTMLElement>(".late-seed-accept");
+        const heading =
+          accept?.closest<HTMLElement>(".warning")?.querySelector("h3");
+        const target =
+          heading ??
+          accept ??
+          document.getElementById("late-seeds-title") ??
+          document.getElementById("seed-round-title") ??
+          document.getElementById("async-overview-title");
+        target?.focus();
+      } else {
+        focusMainHeading();
+      }
     }
   }, [status]);
 
@@ -344,10 +374,14 @@ export default function App() {
   }
 
   async function notify(label: string) {
-    if (label === "Set up Round 1") {
+    if (label === "Set up Round 1" || label === "Set up seed intake") {
       const heading = document.getElementById("seed-round-title");
       heading?.scrollIntoView({ block: "start" });
-      setToast("Choose the pack and the seed deadline, then open Round 1.");
+      setToast(
+        label === "Set up seed intake"
+          ? "Set the pack and the seed deadline, then open seed intake."
+          : "Choose the pack and the seed deadline, then open Round 1.",
+      );
       return;
     }
     if (label === "Open event setup" || label === "Start setup") {
@@ -740,12 +774,19 @@ export default function App() {
   }
 
   async function handleOpenSeedRound(deadlineAt: number, channelId: string | null) {
+    const asyncMode = mission?.event?.mode === "Async";
     try {
-      await openSeedRound(deadlineAt, channelId);
-      setToast("Round 1 is open. The pack is queued for delivery.");
+      const result = await openSeedRound(deadlineAt, channelId);
+      const head = asyncMode ? "Seed intake is open" : "Round 1 is open";
+      const pack = result.packId
+        ? " The pack is queued for delivery."
+        : "";
+      setToast(`${head}.${pack}`);
       reloadView();
     } catch (error) {
-      setToast(`Could not open Round 1. ${errorDetail(error)}`);
+      setToast(
+        `Could not open ${asyncMode ? "seed intake" : "Round 1"}. ${errorDetail(error)}`,
+      );
     }
   }
 
@@ -783,15 +824,8 @@ export default function App() {
           ? `${displayName}'s late seed accepted.`
           : `${displayName}'s late seed declined.`,
       );
+      pendingFocus.current = "late-seed";
       reloadView();
-      window.setTimeout(() => {
-        const next = document.querySelector<HTMLElement>(".late-seed-action");
-        const fallback =
-          document.getElementById("async-overview-title") ??
-          document.getElementById("seed-round-title") ??
-          document.querySelector<HTMLElement>("main h1");
-        (next ?? fallback)?.focus();
-      }, 50);
     } catch (error) {
       setToast(`Could not decide the late seed. ${errorDetail(error)}`);
     }
@@ -1154,12 +1188,6 @@ export default function App() {
               ? " toast--danger"
               : ""
           }`}
-          role={
-            toast.startsWith("Could not") ||
-            toast.startsWith("Notifications are blocked")
-              ? "alert"
-              : "status"
-          }
         >
           <Icon
             name={
@@ -1170,7 +1198,16 @@ export default function App() {
             }
             size={18}
           />
-          <span>{toast}</span>
+          <span
+            role={
+              toast.startsWith("Could not") ||
+              toast.startsWith("Notifications are blocked")
+                ? "alert"
+                : "status"
+            }
+          >
+            {toast}
+          </span>
           <button
             type="button"
             className="toast__close"

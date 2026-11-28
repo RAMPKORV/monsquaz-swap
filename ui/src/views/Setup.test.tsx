@@ -18,7 +18,7 @@ describe("SetupView", () => {
     const options = within(rotation)
       .getAllByRole("option")
       .map((option) => option.textContent);
-    expect(options).toEqual(["Participants", "Track pools", "Merge/re-split"]);
+    expect(options).toEqual(["Participants", "Track pools", "Merge and re-split"]);
     expect(options).not.toContain("Both");
   });
 
@@ -44,16 +44,26 @@ describe("SetupView", () => {
     );
     expect(
       screen.getByText(
-        "The seed round can open without a pack. Participants use their own template.",
+        "The seed round can open without an upload. Participants can use their own template and samples.",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("moves the event mode with arrow keys", async () => {
+    render(<SetupView data={demoSetup("default")} onCreate={() => {}} />);
+    const classic = screen.getByRole("radio", { name: /Classic/ });
+    classic.focus();
+    fireEvent.keyDown(classic, { key: "ArrowRight" });
+    const asyncRadio = screen.getByRole("radio", { name: /Async/ });
+    expect(asyncRadio).toHaveAttribute("aria-checked", "true");
+    expect(asyncRadio).toHaveFocus();
   });
 
   it("shows the pack requirement on the review step", async () => {
     window.history.replaceState({}, "", "/?step=review");
     render(<SetupView data={demoSetup("default")} onCreate={() => {}} />);
-    expect(screen.getByText("Pack requirement")).toBeInTheDocument();
-    expect(screen.getByText("Required")).toBeInTheDocument();
+    expect(screen.getByText("Pack")).toBeInTheDocument();
+    expect(screen.getByText(/· required/)).toBeInTheDocument();
     expect(screen.getByText("Rotation")).toBeInTheDocument();
   });
 
@@ -69,5 +79,16 @@ describe("SetupView", () => {
     expect(
       (screen.getByLabelText("Host pack") as HTMLSelectElement).value,
     ).toBe("Samples only");
+  });
+
+  it("previews optional-pack copy without an upload", async () => {
+    window.history.replaceState({}, "", "/?step=review");
+    render(<SetupView data={demoSetup("setup-optional-pack")} onCreate={() => {}} />);
+    expect(
+      screen.getByText(
+        "Make one track and send it to the bot in a direct message before the seed deadline.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/from the host pack/)).not.toBeInTheDocument();
   });
 });

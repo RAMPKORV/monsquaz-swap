@@ -8,7 +8,7 @@ const steps = [
   { id: "basics", label: "Basics", detail: "Name, mode, windows" },
   { id: "files", label: "Pack and files", detail: "Allowlist and requirement" },
   { id: "groups", label: "Groups", detail: "Rotation and cadence" },
-  { id: "review", label: "Review", detail: "Warnings and create" },
+  { id: "review", label: "Review", detail: "Check and create" },
 ];
 
 const intros = [
@@ -119,7 +119,16 @@ export function SetupView({
                 size={18}
               />
               <div>
-                <strong>{warning.title}</strong>
+                <strong>
+                  <span className="visually-hidden">
+                    {warning.tone === "danger"
+                      ? "Danger: "
+                      : warning.tone === "warn"
+                        ? "Warning: "
+                        : "Note: "}
+                  </span>
+                  {warning.title}
+                </strong>
                 <p>{warning.detail}</p>
               </div>
             </div>
@@ -180,6 +189,9 @@ export function SetupView({
                 window, edit window, expected songs, claims per participant,
                 release time, and late-seed policy in Basics.
               </p>
+              <Button variant="secondary" onClick={() => setStep(0)}>
+                Open Basics
+              </Button>
             </div>
           ) : (
             <GroupsStep draft={draft} update={update} />
@@ -211,7 +223,16 @@ export function SetupView({
               variant="primary"
               icon="arrow-right"
               onClick={() => setStep(step + 1)}
-              disabled={!canContinue}
+              ariaDisabled={!canContinue}
+              describedBy={
+                !canContinue
+                  ? step === 0 && draft.name.trim().length === 0
+                    ? "event-name-required"
+                    : reminderInvalid
+                      ? "async-claim-reminder-error"
+                      : undefined
+                  : undefined
+              }
             >
               Continue
             </Button>
@@ -252,12 +273,17 @@ function BasicsStep({
       >
         <input
           id="event-name"
-          aria-describedby="event-name-help"
+          aria-describedby="event-name-help event-name-required"
+          aria-required="true"
+          required
           className="input"
           value={draft.name}
           placeholder="Night Shift Vol. 2"
           onChange={(event) => update("name", event.target.value)}
         />
+        <p className="field-help" id="event-name-required">
+          Required. The event needs a name.
+        </p>
       </Field>
 
       <fieldset className="choice-field">
@@ -266,11 +292,26 @@ function BasicsStep({
           {(["Classic", "Async"] as const).map((mode) => (
             <button
               key={mode}
+              id={`mode-${mode}`}
               type="button"
               role="radio"
               aria-checked={draft.mode === mode}
+              tabIndex={draft.mode === mode ? 0 : -1}
               className={`choice-card ${draft.mode === mode ? "choice-card--active" : ""}`}
               onClick={() => update("mode", mode)}
+              onKeyDown={(event) => {
+                if (
+                  event.key === "ArrowRight" ||
+                  event.key === "ArrowDown" ||
+                  event.key === "ArrowLeft" ||
+                  event.key === "ArrowUp"
+                ) {
+                  event.preventDefault();
+                  const next = mode === "Classic" ? "Async" : "Classic";
+                  update("mode", next);
+                  document.getElementById(`mode-${next}`)?.focus();
+                }
+              }}
             >
               <Icon name={mode === "Classic" ? "shuffle" : "calendar"} size={20} />
               <span>
@@ -488,7 +529,7 @@ function BasicsStep({
           </div>
         </Field>
         <Field
-          label={draft.mode === "Async" ? "Edit window" : "Round window"}
+          label={draft.mode === "Async" ? "Edit window" : "Round deadline"}
           htmlFor="round-window"
         helpId="round-help"
           help={
@@ -691,7 +732,10 @@ function BasicsStep({
             <select
               id="async-claim-reminder"
               className="input"
-              aria-describedby="async-claim-reminder-help"
+              aria-describedby={`async-claim-reminder-help${reminderInvalid ? " async-claim-reminder-error" : ""}`}
+              aria-errormessage={
+                reminderInvalid ? "async-claim-reminder-error" : undefined
+              }
               aria-invalid={reminderInvalid}
               value={reminderMode}
               onChange={(event) => {
@@ -723,6 +767,13 @@ function BasicsStep({
                   aria-label="Custom claim reminder hours"
                   className="input"
                   type="number"
+                  aria-describedby={
+                    reminderInvalid ? "async-claim-reminder-error" : undefined
+                  }
+                  aria-errormessage={
+                    reminderInvalid ? "async-claim-reminder-error" : undefined
+                  }
+                  aria-invalid={reminderInvalid}
                   min={1}
                   max={draft.claimWindowHours - 1}
                   value={draft.claimReminderHours ?? 18}
@@ -737,7 +788,11 @@ function BasicsStep({
               </div>
             ) : null}
             {reminderInvalid ? (
-              <div className="field-error" role="alert">
+              <div
+                className="field-error"
+                id="async-claim-reminder-error"
+                role="alert"
+              >
                 The claim reminder must be before the end of the{" "}
                 {draft.claimWindowHours}-hour claim window.
               </div>
@@ -812,7 +867,7 @@ function FilesStep({
               description={
                 draft.packRequired
                   ? "The seed round cannot open until the host uploads the pack."
-                  : "The seed round can open without a pack. Participants use their own template."
+                  : "The seed round can open without an upload. Participants can use their own template and samples."
               }
             />
           )}
@@ -914,7 +969,7 @@ function GroupsStep({
           >
             <option>Participants</option>
             <option>Track pools</option>
-            <option>Merge/re-split</option>
+            <option value="Merge/re-split">Merge and re-split</option>
           </select>
         </Field>
         <Field
@@ -973,7 +1028,7 @@ function GroupsStep({
           label="Swap cadence"
           htmlFor="cadence"
         helpId="cadence-help"
-          help="When groups rotate. Every K rounds is the default."
+          help="When groups rotate. The default rotates about every quarter, after 3 to 5 swaps."
         >
           <select
             id="cadence"
@@ -984,7 +1039,7 @@ function GroupsStep({
               update("swapCadence", event.target.value as EventDraft["swapCadence"])
             }
           >
-            <option value="K rounds">Every K rounds</option>
+            <option value="K rounds">About every quarter (3–5 swaps)</option>
             <option value="Calendar">On a calendar date</option>
             <option value="Host-triggered">When the host triggers it</option>
             <option value="Exhausted">When a group exhausts</option>
@@ -1147,7 +1202,11 @@ function ReviewStep({
               </dd>
             </div>
             {reminderInvalid ? (
-              <div className="field-error" role="alert">
+              <div
+                className="field-error"
+                id="async-claim-reminder-error"
+                role="alert"
+              >
                 The claim reminder must be before the end of the{" "}
                 {draft.claimWindowHours}-hour claim window.
               </div>
@@ -1178,16 +1237,13 @@ function ReviewStep({
         </div>
         <div>
           <dt>Pack</dt>
-          <dd>{draft.packType}</dd>
-        </div>
-        <div>
-          <dt>Pack requirement</dt>
           <dd>
+            {draft.packType} ·{" "}
             {draft.packType === "None"
-              ? "Not used"
+              ? "not used"
               : draft.packRequired
-                ? "Required"
-                : "Optional"}
+                ? "required"
+                : "optional"}
           </dd>
         </div>
         {draft.mode !== "Async" ? (
@@ -1223,6 +1279,7 @@ function ReviewStep({
                   ? "reference_track"
                   : "template_samples"
           }
+          packAvailable={draft.packRequired}
         />
       </details>
     </div>

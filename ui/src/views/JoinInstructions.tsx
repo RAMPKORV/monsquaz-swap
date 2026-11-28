@@ -31,7 +31,11 @@ export function JoinInstructions({
   packType?: "template_samples" | "samples_only" | "reference_track" | "none";
   packAvailable?: boolean;
 }) {
-  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const [status, setStatus] = useState<"idle" | "copied" | "failed">(() =>
+    new URLSearchParams(window.location.search).get("copied") === "1"
+      ? "copied"
+      : "idle",
+  );
   const timer = useRef<number | null>(null);
   const exampleOverride = new URLSearchParams(window.location.search).get(
     "joinTimezone",
@@ -41,6 +45,7 @@ export function JoinInstructions({
     exampleTimezone?.trim() ||
     Intl.DateTimeFormat().resolvedOptions().timeZone ||
     "Europe/Stockholm";
+  const asyncMode = mode === "Async";
   const text = [
     joinInstructions(zone, formats, maxMib, mode, packType, packAvailable),
     mode === "Classic" && exchangeRounds > 0
@@ -69,6 +74,17 @@ export function JoinInstructions({
     };
   }, []);
 
+  useEffect(() => {
+    if (
+      new URLSearchParams(window.location.search).get("scroll") !== "join"
+    ) {
+      return;
+    }
+    const target = document.getElementById("join-title");
+    target?.scrollIntoView?.({ block: "center" });
+    target?.focus();
+  }, []);
+
   async function copy() {
     if (timer.current !== null) {
       window.clearTimeout(timer.current);
@@ -93,7 +109,7 @@ export function JoinInstructions({
   return (
     <section className="card join-card" aria-labelledby="join-title">
       <div className="card__header">
-        <Heading id="join-title">{messages.join.title}</Heading>
+        <Heading id="join-title" tabIndex={-1}>{messages.join.title}</Heading>
         <span className="card__meta">{meta}</span>
       </div>
       <p>{messages.join.detail}</p>
@@ -116,7 +132,10 @@ export function JoinInstructions({
         </li>
         <li>
           <strong>
-            {format(messages.join.options, { timezone: zone })}
+            {format(
+              asyncMode ? messages.join.asyncOptions : messages.join.options,
+              { timezone: zone },
+            )}
           </strong>
         </li>
         <li>
@@ -135,7 +154,7 @@ export function JoinInstructions({
         </ul>
         <span>{format(messages.join.size, { size: maxMib })}</span>
       </div>
-      <p className="join-next">{messages.join.next}</p>
+      <p className="join-next">{asyncMode ? messages.join.asyncNext : messages.join.next}</p>
       <div className="join-actions">
         <Button
           variant="secondary"

@@ -651,6 +651,9 @@ textarea {
 .button[aria-disabled="true"] {
   cursor: not-allowed;
   opacity: 0.6;
+  border-color: var(--line);
+  background: var(--surface-2);
+  color: var(--muted);
 }
 
 .button[aria-disabled="true"]:focus-visible {
@@ -4790,8 +4793,10 @@ select.input {
 }
 
 .seed-round-actions .button:disabled,
-.seed-round-row .button:disabled {
-  opacity: 1;
+.seed-round-actions .button[aria-disabled="true"],
+.seed-round-row .button:disabled,
+.seed-round-row .button[aria-disabled="true"] {
+  opacity: 0.6;
   border-color: var(--line);
   background: var(--surface-2);
   color: var(--muted);
@@ -4883,4 +4888,41 @@ select.input {
 .person-expiry {
   display: block;
   margin-top: 2px;
+}
+
+@media (forced-colors: active) {
+  .button:disabled,
+  .button[aria-disabled="true"] {
+    color: GrayText;
+    border-color: GrayText;
+  }
+
+  .toggle {
+    border: 1px solid ButtonText;
+  }
+
+  .toggle__thumb {
+    background: ButtonText;
+  }
+
+  .toggle--on {
+    background: Highlight;
+    border-color: Highlight;
+  }
+
+  .toggle--on .toggle__thumb {
+    background: ButtonText;
+  }
+
+  .chip--active,
+  .chip[aria-pressed="true"] {
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+
+  .chip--active::after,
+  .chip[aria-pressed="true"]::after {
+    content: " ✓";
+  }
 }

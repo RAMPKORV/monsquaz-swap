@@ -79,6 +79,11 @@
       "contrast": true
     },
     {
+      "id": "setup-files-required",
+      "query": "demo=1&static=1&view=setup&step=1&state=setup-files-required",
+      "contrast": true
+    },
+    {
       "id": "setup-groups-draft",
       "query": "demo=1&static=1&view=setup&step=2&state=setup-draft",
       "contrast": true
@@ -205,6 +210,22 @@
       "id": "settings-bot-light",
       "query": "demo=1&static=1&view=settings&dialog=bot&theme=light",
       "contrast": true
+    },
+    {
+      "id": "mission-join-required",
+      "query": "demo=1&static=1&view=mission&state=join-phase"
+    },
+    {
+      "id": "mission-active-late",
+      "query": "demo=1&static=1&view=mission&state=active-late"
+    },
+    {
+      "id": "mission-async-paused-late-blocked",
+      "query": "demo=1&static=1&view=mission&state=async-paused-late-blocked"
+    },
+    {
+      "id": "reveal-late-blocked",
+      "query": "demo=1&static=1&view=reveal&state=reveal-late-blocked&dialog=publish&stream=0"
     }
   ]
 }

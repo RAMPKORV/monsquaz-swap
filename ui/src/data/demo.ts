@@ -255,13 +255,13 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
       gapReasons: [
         { reason: "not offered", count: 42 },
         { reason: "expired", count: 14 },
-        { reason: "handoff cap", count: 9 },
+        { reason: "claim cap", count: 9 },
         { reason: "skipped before claim", count: 3 },
       ],
       gaps: [
-        { trackCode: "S4K2M", participantId: "user-02", reason: "expired" },
-        { trackCode: "S7F3A", participantId: "user-05", reason: "not offered" },
-        { trackCode: "S9Q1B", participantId: "user-07", reason: "handoff cap" },
+        { trackCode: "S4K2M", participantId: "user-02", participantName: "Mira", reason: "expired" },
+        { trackCode: "S7F3A", participantId: "user-05", participantName: "Jonas", reason: "not offered" },
+        { trackCode: "S9Q1B", participantId: "user-07", participantName: "Tove", reason: "claim cap" },
       ],
       nextWave: 2,
       nextReleaseAt: Math.floor(Date.now() / 1000) + 2 * 3600,
@@ -307,35 +307,50 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
   if (
     scenario === "seed-setup" ||
     scenario === "seed-setup-required-missing" ||
-    scenario === "seed-setup-optional-missing"
+    scenario === "seed-setup-optional-missing" ||
+    scenario === "seed-setup-async"
   ) {
+    const asyncSetup = scenario === "seed-setup-async";
     mission.event = {
       ...mission.event!,
+      mode: asyncSetup ? "Async" : mission.event!.mode,
       stage: "Setup",
       participants: 0,
       seeded: 0,
       fillIns: 0,
       round: 0,
-      rounds: 12,
-      exchangeRounds: 11,
+      rounds: asyncSetup ? 0 : 12,
+      exchangeRounds: asyncSetup ? 0 : 11,
       seedRoundOpen: false,
       seedDeadlineAt: null,
       packId: null,
-      packType: "template_samples",
-      packRequired: scenario !== "seed-setup-optional-missing",
+      packType: asyncSetup ? "none" : "template_samples",
+      packRequired:
+        !asyncSetup && scenario !== "seed-setup-optional-missing",
     };
     mission.nextAction = {
       eyebrow: "Next action",
-      title: "Open Round 1",
-      detail:
-        "Upload the host pack and set the seed deadline. Round 1 is the seed round.",
-      actionLabel: "Set up Round 1",
+      title: asyncSetup ? "Open seed intake" : "Open Round 1",
+      detail: asyncSetup
+        ? "Upload the host pack and set the seed deadline. Seed intake is the first step."
+        : "Upload the host pack and set the seed deadline. Round 1 is the seed round.",
+      actionLabel: asyncSetup ? "Set up seed intake" : "Set up Round 1",
       secondaryLabel: null,
       tone: "attention",
     };
     mission.timeline = [];
     mission.decisions = [];
     mission.activity = [];
+    mission.facts = [
+      { label: "Mode", value: asyncSetup ? "Async queue" : "Classic" },
+      { label: "People", value: "0" },
+      { label: "Tracks", value: "0" },
+      {
+        label: asyncSetup ? "Seed intake" : "Seed round",
+        value: "Not open",
+      },
+      { label: "Timezone", value: "Europe/Stockholm" },
+    ];
     return mission;
   }
 
@@ -387,16 +402,15 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
         createdAt: Math.floor(Date.now() / 1000) - 600,
         feasibility: {
           allowed: !blocked,
-          reason: blocked
-            ? "only 0 active people can still claim; the late track needs 2 editors"
-            : null,
-          lateJoinerQuota: 3,
-          trackMinEditors: 2,
+          reason: blocked ? "the seed round is closed" : null,
+          reasonCode: blocked ? "signup_closed" : null,
+          lateJoinerQuota: 20,
+          trackMinEditors: 0,
           addedTracks: 1,
           addedParticipants: 1,
-          exposedPairs: 64,
-          possiblePairs: 156,
-          extraPairs: 24,
+          exposedPairs: 0,
+          possiblePairs: 0,
+          extraPairs: 0,
         },
       },
     ];
@@ -437,10 +451,11 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
         feasibility: {
           allowed: !blocked,
           reason: blocked
-            ? "only 0 active people can still claim; the late track needs 2 editors"
+            ? "No active participant can claim another track (claim cap reached)."
             : null,
-          lateJoinerQuota: 3,
-          trackMinEditors: 2,
+          reasonCode: blocked ? "capacity_full" : null,
+          lateJoinerQuota: 9,
+          trackMinEditors: 8,
           addedTracks: 1,
           addedParticipants: 1,
           exposedPairs: 64,
@@ -456,6 +471,20 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
     const late = demoMissionControl("async-late-blocked");
     late.lateSeeds[0].feasibility!.reason =
       "the async event is not active";
+    late.lateSeeds[0].feasibility!.reasonCode = "not_active";
+    return late;
+  }
+
+  if (scenario === "active-late") {
+    const late = demoMissionControl("reveal-late-blocked");
+    late.nextAction = {
+      eyebrow: "Next action",
+      title: "Decide the late seed",
+      detail: "A late seed waits for host review.",
+      actionLabel: "Decide the late seed",
+      secondaryLabel: null,
+      tone: "attention",
+    };
     return late;
   }
 
@@ -509,6 +538,17 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
       secondaryLabel: null,
       tone: "attention",
     };
+    mission.facts = [
+      { label: "Mode", value: "Classic" },
+      { label: "People", value: "12 sign-ups, 6 seeded" },
+      { label: "Tracks", value: "6 anonymous tracks" },
+      { label: "Seed round", value: "Open" },
+      {
+        label: "Pack",
+        value: optional ? "Optional · none uploaded" : "Uploaded",
+      },
+      { label: "Timezone", value: "Europe/Stockholm" },
+    ];
     return mission;
   }
 
@@ -683,7 +723,7 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
   }
 
   if (scenario === "reveal-ready") {
-    if (mission.event) mission.event.round = 11;
+    if (mission.event) mission.event.round = mission.event.rounds;
     mission.nextAction = {
       eyebrow: "Next action",
       title: "Reveal the event",
@@ -1236,6 +1276,14 @@ export function demoSetup(scenario: Scenario): SetupData {
       warnings: [],
     };
   }
+  if (scenario === "setup-files-required") {
+    return {
+      firstRun: false,
+      event: null,
+      draft: { ...draft, packType: "Module template + samples", packRequired: true },
+      warnings: [],
+    };
+  }
   if (scenario === "setup-draft") {
     return {
       firstRun: false,
@@ -1273,12 +1321,6 @@ export function demoSetup(scenario: Scenario): SetupData {
           "Four groups of ten",
           "Each phase gives every track ten possible contributors. The projected event lasts about three months at one release per day.",
         ),
-        warning(
-          "setup-long-2",
-          "info",
-          "Pack review is on",
-          "A seed that adds an instrument or changes a pack sample is flagged for your review. It is never rejected automatically.",
-        ),
       ],
     };
   }
@@ -1292,12 +1334,6 @@ export function demoSetup(scenario: Scenario): SetupData {
         "info",
         "Groups are suggested from the roster size",
         "For the current 12-person roster, two groups of six keep every track inside a smaller social circle. The planner sets the count and size from the locked roster. To override them, go back to Groups and choose Manual.",
-      ),
-      warning(
-        "setup-2",
-        "info",
-        "Pack review is on",
-        "Unknown samples are reported to the host. The seed is not rejected automatically.",
       ),
     ],
   };
@@ -1954,6 +1990,8 @@ export function demoRevealPackage(scenario: Scenario): RevealPackage {
     return {
       eventName: "Night Shift Vol. 2",
       eventState: "Active",
+      mode: "Classic",
+      pendingLateSeeds: 0,
       published: false,
       album: [],
     };
@@ -1963,6 +2001,8 @@ export function demoRevealPackage(scenario: Scenario): RevealPackage {
   return {
     eventName: long ? longEventName : "Night Shift Vol. 2",
     eventState: "Active",
+    mode: scenario === "async" || scenario === "reveal-late-blocked" ? "Async" : "Classic",
+    pendingLateSeeds: scenario === "reveal-late-blocked" ? 1 : 0,
     published: false,
     album: Array.from({ length: count }, (_, index) => revealTrack(index, long)),
   };

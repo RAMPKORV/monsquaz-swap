@@ -96,6 +96,12 @@ Feature: Host operations and recovery
     And the host confirms the restore
     And the app records the restore
 
+  Scenario: The audit log shows the offer reason
+    Given an async offer with a re-offer reason
+    When the host opens the audit log
+    Then the app shows the reason
+    And the CSV export contains the reason
+
   @pending
   Scenario: The audit log records an override
     Given an active event

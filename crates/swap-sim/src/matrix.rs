@@ -1399,7 +1399,7 @@ impl<'a> CaseRunner<'a> {
             let db = self.db();
             self.step(
                 "fill-in candidates",
-                fill_in_candidates(&db, &self.event_id, &track_code, round_no),
+                fill_in_candidates(&db, &self.event_id, &track_code, round_no, self.now),
             )?
         };
         if candidates.is_empty() {
@@ -2989,6 +2989,7 @@ impl<'a> CaseRunner<'a> {
                 }
                 Effect::Dm { content, .. }
                 | Effect::Prompt { content, .. }
+                | Effect::ClaimReminder { content, .. }
                 | Effect::Channel { content, .. }
                 | Effect::HostAlert { content, .. } => {
                     if !self.revealed {
@@ -3262,6 +3263,9 @@ fn settings_for(shape: Shape, participants: usize) -> EventSettings {
             } else {
                 12 * HOUR
             };
+            // The reminder must stay inside the claim window (MSW-086). The
+            // mid-window tick below also exercises the reminder.
+            settings.claim_reminder_secs = Some(settings.claim_window_secs / 2);
             settings.round_window_secs = DAY;
         }
         _ => {}

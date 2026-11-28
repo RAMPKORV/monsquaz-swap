@@ -1410,6 +1410,10 @@ textarea {
   color: var(--faint);
 }
 
+.input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
 .input:disabled {
   border-color: var(--line);
   background: var(--surface-2);
@@ -4835,4 +4839,9 @@ select.input {
   cursor: pointer;
   color: var(--muted);
   font-size: 12px;
+}
+
+.person-expiry {
+  display: block;
+  margin-top: 2px;
 }

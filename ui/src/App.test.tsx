@@ -530,6 +530,81 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the async expiry, re-offer, reminder, and zoned release settings", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Event setup" }));
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    fireEvent.click(screen.getByRole("radio", { name: /Async/ }));
+    expect(screen.getByLabelText("Expiry protection")).toHaveValue(
+      "strike_cooldown",
+    );
+    expect(screen.getByLabelText("Re-offer after expiry")).toHaveValue("never");
+    expect(screen.getByLabelText("Claim reminder")).toHaveValue("6");
+    expect(
+      screen.getByLabelText("Release time"),
+    ).toHaveAttribute("type", "time");
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByText("Strike and cooldown")).toBeInTheDocument();
+    expect(
+      screen.getByText("6 hours after the offer"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/two waves/)).toBeInTheDocument();
+  });
+
+  it("refuses a claim reminder at the end of the claim window", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Event setup" }));
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    fireEvent.click(screen.getByRole("radio", { name: /Async/ }));
+    fireEvent.change(screen.getByLabelText("Claim window"), {
+      target: { value: "6" },
+    });
+    fireEvent.change(screen.getByLabelText("Claim reminder"), {
+      target: { value: "6" },
+    });
+    expect(
+      screen.getByText(/claim reminder must be before the end of the 6-hour/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Claim window"), {
+      target: { value: "12" },
+    });
+    expect(
+      screen.queryByText(/claim reminder must be before/i),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+  });
+
+  // scenario: A classic event ignores the async claim reminder
+  it("creates a classic event after an invalid async reminder", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Event setup" }));
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    fireEvent.click(screen.getByRole("radio", { name: /Async/ }));
+    fireEvent.change(screen.getByLabelText("Claim window"), {
+      target: { value: "6" },
+    });
+    fireEvent.change(screen.getByLabelText("Claim reminder"), {
+      target: { value: "6" },
+    });
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("radio", { name: /Classic/ }));
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByRole("button", { name: "Create event" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Create event" }));
+    expect(
+      await screen.findByText(/Preview: Night Shift Vol. 2 is ready/i),
+    ).toBeInTheDocument();
+  });
+
   it("uses roster lookup groups and disables the manual fields", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
@@ -563,6 +638,19 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pause Noor" }));
     expect(
       await screen.findByText(/the participant is paused/i),
+    ).toBeInTheDocument();
+  });
+
+  it("clears the expiry strikes when the host resumes a participant", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Participants" }));
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    expect(screen.getByText("2 expired offers")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Resume Ari" }));
+    expect(screen.queryByText("2 expired offers")).not.toBeInTheDocument();
+    expect(
+      await screen.findByText(/expiry strikes and the cooldown are cleared/i),
     ).toBeInTheDocument();
   });
 

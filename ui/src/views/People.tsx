@@ -3,6 +3,14 @@ import type { PeopleData, PersonRow } from "../types";
 import { Button, Dialog, EmptyState, Field, PageHeader, Skeleton, StatusPill } from "../components";
 import { Icon } from "../icons";
 
+function formatCooldown(at: number, timezone?: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: timezone || undefined,
+  }).format(at * 1000);
+}
+
 export function PeopleView({
   data,
   onAction,
@@ -366,6 +374,20 @@ export function PeopleView({
                     >
                       {row.status}
                     </StatusPill>
+                    {row.expiryStrikes > 0 ? (
+                      <small className="muted person-expiry">
+                        {row.expiryStrikes}{" "}
+                        {row.expiryStrikes === 1
+                          ? "expired offer"
+                          : "expired offers"}
+                        {row.cooldownUntil
+                          ? ` · cooldown until ${formatCooldown(
+                              row.cooldownUntil,
+                              timezone,
+                            )}`
+                          : ""}
+                      </small>
+                    ) : null}
                   </td>
                   <td>
                     <span className="cell-label">Seed track</span>
@@ -431,20 +453,24 @@ export function PeopleView({
                             row.status === "Paused" ? "Resume" : "Pause"
                           } ${row.displayName}`}
                           onClick={() => {
+                            const resuming = row.status === "Paused";
                             setRows((current) =>
                               current.map((person) =>
                                 person.id === row.id
                                   ? {
                                       ...person,
-                                      status:
-                                        person.status === "Paused"
-                                          ? "Ready"
-                                          : "Paused",
+                                      status: resuming ? "Ready" : "Paused",
+                                      expiryStrikes: resuming
+                                        ? 0
+                                        : person.expiryStrikes,
+                                      cooldownUntil: resuming
+                                        ? null
+                                        : person.cooldownUntil,
                                     }
                                   : person,
                               ),
                             );
-                            onSetPaused(row.id, row.status !== "Paused");
+                            onSetPaused(row.id, !resuming);
                             if (status !== "all") {
                               window.requestAnimationFrame(() =>
                                 document

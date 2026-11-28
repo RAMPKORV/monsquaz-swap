@@ -43,6 +43,14 @@ pub enum Effect {
         event_id: String,
         content: String,
     },
+    /// The one claim reminder for an offer (MSW-086). The delivery worker
+    /// drops it when the offer is no longer open.
+    ClaimReminder {
+        user_id: String,
+        event_id: String,
+        assignment_id: String,
+        content: String,
+    },
 }
 
 /// Deliver every effect. Failures are returned per effect so the caller can
@@ -80,18 +88,30 @@ pub async fn dispatch(
                     )
                     .await
             }
+            Effect::ClaimReminder {
+                user_id,
+                event_id,
+                content,
+                ..
+            } => {
+                discord
+                    .send_dm(
+                        &DiscordUserId::new(user_id.clone()),
+                        OutboundMessage {
+                            content: content.clone(),
+                            buttons: crate::delivery::leave_button(event_id),
+                        },
+                    )
+                    .await
+            }
             Effect::Offer {
                 user_id,
                 event_id,
                 track_code,
                 due_at,
-                claim_window_secs,
                 ..
             } => {
-                let hours = (*claim_window_secs as f64) / 3600.0;
-                let content = format!(
-                    "Track {track_code} is available. Claim within {hours} hours (due {due_at})."
-                );
+                let content = crate::delivery::offer_content(track_code, *due_at);
                 discord
                     .send_dm(
                         &DiscordUserId::new(user_id.clone()),

@@ -20,6 +20,14 @@ const intros = [
 
 const extensions = ["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "wav", "flac", "mp3", "ogg", "zip"];
 
+function claimReminderInvalid(draft: EventDraft): boolean {
+  return (
+    draft.mode === "Async" &&
+    draft.claimReminderHours !== null &&
+    draft.claimReminderHours >= draft.claimWindowHours
+  );
+}
+
 export function SetupView({
   data,
   timezone,
@@ -49,7 +57,19 @@ export function SetupView({
     }
     titleRef.current?.focus();
   }, [step]);
+
   const [draft, setDraft] = useState<EventDraft>(data.draft);
+
+  useEffect(() => {
+    if (
+      new URLSearchParams(window.location.search).get("focus") ===
+      "async-settings"
+    ) {
+      document
+        .getElementById("async-settings")
+        ?.scrollIntoView({ block: "start" });
+    }
+  }, [draft.mode]);
   const activeSteps =
     draft.mode === "Async"
       ? steps.map((entry) =>
@@ -63,7 +83,9 @@ export function SetupView({
     setDraft({ ...draft, [key]: value });
   }
 
-  const canContinue = step !== 0 || draft.name.trim().length > 0;
+  const reminderInvalid = claimReminderInvalid(draft);
+  const canContinue =
+    (step !== 0 || draft.name.trim().length > 0) && !reminderInvalid;
   const isLast = step === activeSteps.length - 1;
 
   return (
@@ -123,7 +145,9 @@ export function SetupView({
 
         </div>
 
-        {step === 0 ? <BasicsStep draft={draft} update={update} /> : null}
+        {step === 0 ? (
+          <BasicsStep draft={draft} update={update} timezone={timezone} />
+        ) : null}
         {step === 1 ? <FilesStep draft={draft} update={update} /> : null}
         {step === 2 ? (
           draft.mode === "Async" ? (
@@ -155,7 +179,7 @@ export function SetupView({
               variant="primary"
               icon="check"
               onClick={() => onCreate(draft)}
-              disabled={draft.name.trim().length === 0}
+              disabled={draft.name.trim().length === 0 || reminderInvalid}
             >
               Create event
             </Button>
@@ -179,10 +203,22 @@ export function SetupView({
 function BasicsStep({
   draft,
   update,
+  timezone,
 }: {
   draft: EventDraft;
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
+  timezone?: string;
 }) {
+  const zone = timezone || draft.hostTimezone || "UTC";
+  const reminderInvalid = claimReminderInvalid(draft);
+  const reminderMode =
+    draft.claimReminderHours === null
+      ? "none"
+      : draft.claimReminderHours === 6
+        ? "6"
+        : draft.claimReminderHours === 12
+          ? "12"
+          : "custom";
   return (
     <div className="wizard-grid">
       <Field
@@ -499,7 +535,7 @@ function BasicsStep({
         </div>
       </details>
       {draft.mode === "Async" ? (
-        <div className="form-grid">
+        <div className="form-grid" id="async-settings">
           <Field
             label="Expected songs"
             htmlFor="async-songs"
@@ -550,7 +586,7 @@ function BasicsStep({
             label="Release time"
             htmlFor="async-release"
             helpId="async-release-help"
-            help="The first daily wave starts at this time. The second wave follows two hours later. Times use UTC in this version."
+            help={`The first daily wave starts at this time in ${zone}. The second wave follows two hours later. The release keeps this wall-clock time across a daylight-saving change.`}
           >
             <input
               id="async-release"
@@ -562,6 +598,10 @@ function BasicsStep({
                 update("asyncReleaseTime", event.target.value)
               }
             />
+            <small className="muted">
+              First wave {draft.asyncReleaseTime} in {zone}. The second wave
+              follows two hours later.
+            </small>
           </Field>
           <div>
             <Toggle
@@ -571,6 +611,115 @@ function BasicsStep({
               description="Off by default. A late seed changes the track count and the target. The host must confirm it."
             />
           </div>
+          <Field
+            label="Expiry protection"
+            htmlFor="async-expiry-protection"
+            helpId="async-expiry-protection-help"
+            help="An expired offer never counts as seen. Strike and cooldown starts a 24-hour cooldown at the first expiry and pauses the participant at the second expiry. Cooldown only never pauses. Host review opens a decision. None has no automatic effect."
+          >
+            <select
+              id="async-expiry-protection"
+              className="input"
+              aria-describedby="async-expiry-protection-help"
+              value={draft.expiryProtection}
+              onChange={(event) =>
+                update(
+                  "expiryProtection",
+                  event.target.value as EventDraft["expiryProtection"],
+                )
+              }
+            >
+              <option value="strike_cooldown">Strike and cooldown</option>
+              <option value="cooldown_only">Cooldown only</option>
+              <option value="host_review">Host review</option>
+              <option value="none">None</option>
+            </select>
+          </Field>
+          <Field
+            label="Re-offer after expiry"
+            htmlFor="async-reoffer"
+            helpId="async-reoffer-help"
+            help="The default never offers the same track to the same person again. After cooldown waits for the expiry cooldown. Last resort uses the pair only when no other person can take the track. Host decides opens a decision."
+          >
+            <select
+              id="async-reoffer"
+              className="input"
+              aria-describedby="async-reoffer-help"
+              value={draft.reofferAfterExpiry}
+              onChange={(event) =>
+                update(
+                  "reofferAfterExpiry",
+                  event.target.value as EventDraft["reofferAfterExpiry"],
+                )
+              }
+            >
+              <option value="never">Never</option>
+              <option value="after_cooldown">After cooldown</option>
+              <option value="last_resort">Last resort</option>
+              <option value="host_decides">Host decides</option>
+            </select>
+          </Field>
+          <Field
+            label="Claim reminder"
+            htmlFor="async-claim-reminder"
+            helpId="async-claim-reminder-help"
+            help={`The bot sends one reminder to the current holder before the claim window ends. Choose 6 or 12 hours after the offer, or enter a custom time.`}
+          >
+            <select
+              id="async-claim-reminder"
+              className="input"
+              aria-describedby="async-claim-reminder-help"
+              aria-invalid={reminderInvalid}
+              value={reminderMode}
+              onChange={(event) => {
+                const value = event.target.value;
+                update(
+                  "claimReminderHours",
+                  value === "none"
+                    ? null
+                    : value === "6"
+                      ? 6
+                      : value === "12"
+                        ? 12
+                        : draft.claimReminderHours &&
+                            ![6, 12].includes(draft.claimReminderHours)
+                          ? draft.claimReminderHours
+                          : 18,
+                );
+              }}
+            >
+              <option value="6">6 hours after the offer</option>
+              <option value="12">12 hours after the offer</option>
+              <option value="none">No reminder</option>
+              <option value="custom">Custom hours</option>
+            </select>
+            {reminderMode === "custom" ? (
+              <div className="number-control">
+                <input
+                  id="async-claim-reminder-custom"
+                  aria-label="Custom claim reminder hours"
+                  className="input"
+                  type="number"
+                  min={1}
+                  max={draft.claimWindowHours - 1}
+                  value={draft.claimReminderHours ?? 18}
+                  onChange={(event) =>
+                    update(
+                      "claimReminderHours",
+                      Number(event.target.value) || 1,
+                    )
+                  }
+                />
+                <span>hours</span>
+              </div>
+            ) : null}
+            {reminderInvalid ? (
+              <div className="field-error" role="alert">
+                The claim reminder must be before the end of the{" "}
+                {draft.claimWindowHours}-hour claim window.
+              </div>
+            ) : null}
+          </Field>
         </div>
       ) : null}
     </div>
@@ -827,6 +976,7 @@ function ReviewStep({
   draft: EventDraft;
   timezone?: string;
 }) {
+  const reminderInvalid = claimReminderInvalid(draft);
   return (
     <div className="wizard-grid">
       <dl className="review-grid">
@@ -908,9 +1058,48 @@ function ReviewStep({
             <div>
               <dt>Release</dt>
               <dd>
-                {draft.asyncReleaseTime} UTC, two waves
+                {draft.asyncReleaseTime} {timezone || draft.hostTimezone}, two
+                waves
               </dd>
             </div>
+            <div>
+              <dt>Expiry protection</dt>
+              <dd>
+                {draft.expiryProtection === "strike_cooldown"
+                  ? "Strike and cooldown"
+                  : draft.expiryProtection === "cooldown_only"
+                    ? "Cooldown only"
+                    : draft.expiryProtection === "host_review"
+                      ? "Host review"
+                      : "None"}
+              </dd>
+            </div>
+            <div>
+              <dt>Re-offer after expiry</dt>
+              <dd>
+                {draft.reofferAfterExpiry === "never"
+                  ? "Never"
+                  : draft.reofferAfterExpiry === "after_cooldown"
+                    ? "After cooldown"
+                    : draft.reofferAfterExpiry === "last_resort"
+                      ? "Last resort"
+                      : "Host decides"}
+              </dd>
+            </div>
+            <div>
+              <dt>Claim reminder</dt>
+              <dd>
+                {draft.claimReminderHours === null
+                  ? "None"
+                  : `${draft.claimReminderHours} hours after the offer`}
+              </dd>
+            </div>
+            {reminderInvalid ? (
+              <div className="field-error" role="alert">
+                The claim reminder must be before the end of the{" "}
+                {draft.claimWindowHours}-hour claim window.
+              </div>
+            ) : null}
             <div>
               <dt>Late seeds</dt>
               <dd>{draft.asyncLateSeeds ? "Accepted with review" : "Off"}</dd>

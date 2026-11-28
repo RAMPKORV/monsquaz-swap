@@ -364,7 +364,7 @@ export function PeopleView({
                   </td>
                   <td>
                     <span className="cell-label">Status</span>
-                    <StatusChip
+                    <StatusChip plain
                       tone={
                         row.status === "Ready"
                           ? "ok"

@@ -1214,19 +1214,42 @@ function mergeBotSettings(
 
 type StepState = "done" | "current" | "next";
 
-/** Derive the lifecycle step states from the event stage. */
+/**
+ * Derive the lifecycle step states. The current step (▸) is the step that
+ * needs the host now. While rounds run, no lifecycle step needs the host:
+ * Setup, Participants, and Schedule are done and mission control carries the
+ * phase. Reveal becomes current when the event is ready to reveal.
+ */
 export function lifecycleState(mission: MissionControl | null): StepState[] {
-  const stage = mission?.event?.stage;
-  const current =
+  const event = mission?.event;
+  const stage = event?.stage;
+  const revealReady =
+    stage === "Reveal" ||
+    mission?.nextAction?.actionLabel === "Reveal event" ||
+    (stage === "Active" &&
+      event !== undefined &&
+      event !== null &&
+      event.mode === "Classic" &&
+      event.rounds > 0 &&
+      event.round >= event.rounds &&
+      mission?.decisions.length === 0);
+  const current: number | null =
     !stage || stage === "Setup"
       ? 1
       : stage === "Join phase"
         ? 2
-        : stage === "Reveal"
-          ? 4
-          : 3;
+        : stage === "Schedule review"
+          ? 3
+          : revealReady
+            ? 4
+            : null;
+  const doneThrough = current === null ? 3 : current - 1;
   return lifecycleItems.map((item) =>
-    item.step < current ? "done" : item.step === current ? "current" : "next",
+    item.step === current
+      ? "current"
+      : item.step <= doneThrough
+        ? "done"
+        : "next",
   );
 }
 

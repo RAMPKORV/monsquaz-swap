@@ -138,6 +138,15 @@
   --info-soft: rgba(47, 95, 208, 0.08);
   --skeleton: #e3e8e2;
   --skeleton-shine: #eef1ed;
+
+  --band: linear-gradient(
+    90deg,
+    #33ff99 0 20%,
+    #00ff80 0 40%,
+    #00cc66 0 60%,
+    #008844 0 80%,
+    #004422 0 100%
+  );
   --shadow-popover: 0 8px 24px rgba(16, 23, 19, 0.14);
   --shadow-dialog: 0 16px 48px rgba(16, 23, 19, 0.2);
   color-scheme: light;
@@ -618,7 +627,7 @@ kbd,
 }
 
 .nav-item__marker--done {
-  color: var(--ok);
+  color: var(--muted);
 }
 
 .nav-item__marker--current {
@@ -747,7 +756,7 @@ kbd,
   min-height: 32px;
   padding: 0 8px;
   background: transparent;
-  color: var(--action-text);
+  color: var(--text);
 }
 
 .button--quiet:hover:not(:disabled) {
@@ -815,6 +824,13 @@ kbd,
 .status-chip--muted {
   border-color: var(--line-strong);
   color: var(--muted);
+}
+
+.status-chip--plain {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
 }
 
 button.status-chip {
@@ -938,7 +954,7 @@ button.status-chip:hover {
 .fact svg,
 .choice-card > svg:first-child {
   flex: none;
-  color: var(--action-text);
+  color: var(--muted);
 }
 
 .next-action {
@@ -1213,7 +1229,7 @@ button.status-chip:hover {
 .bot-card__mark {
   flex: none;
   margin-top: 4px;
-  color: var(--action-text);
+  color: var(--muted);
 }
 
 .bot-card__name,
@@ -1395,7 +1411,7 @@ button.status-chip:hover {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--action-text);
+  color: var(--text);
   font-size: var(--text-sm);
   font-weight: 600;
   text-decoration: underline;
@@ -1535,7 +1551,7 @@ select.input {
   place-items: center;
   width: 20px;
   height: 20px;
-  color: var(--action-text);
+  color: var(--muted);
 }
 
 .connection-row .field-help {
@@ -1617,7 +1633,7 @@ select.input {
 
 .bot-guide summary {
   padding-block: 4px;
-  color: var(--action-text);
+  color: var(--text);
   cursor: pointer;
 }
 
@@ -2011,7 +2027,7 @@ select.input {
 }
 
 .actor--host {
-  color: var(--action-text);
+  color: var(--text);
 }
 
 .actor--bot {
@@ -2093,7 +2109,7 @@ select.input {
 }
 
 .summary-fact--highlight .summary-fact__value {
-  color: var(--action-text);
+  color: var(--text);
 }
 
 .person-cell {
@@ -2535,9 +2551,11 @@ select.input {
   display: inline-flex;
   min-height: 24px;
   align-items: center;
-  color: var(--action-text);
+  color: var(--text);
   font-size: var(--text-xs);
   font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .warning-jump:hover {

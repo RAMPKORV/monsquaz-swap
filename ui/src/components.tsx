@@ -65,13 +65,20 @@ export function StatusChip({
   tone,
   children,
   icon,
+  plain = false,
 }: {
   tone: StatusTone;
   children: ReactNode;
   icon?: IconName;
+  /** Dense tables: icon and text in the status color, without the pill. */
+  plain?: boolean;
 }) {
   return (
-    <span className={`status-chip status-chip--${tone}`}>
+    <span
+      className={`status-chip status-chip--${tone}${
+        plain ? " status-chip--plain" : ""
+      }`}
+    >
       <Icon name={icon ?? statusIcon(tone)} size={14} />
       <span>{children}</span>
     </span>

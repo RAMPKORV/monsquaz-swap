@@ -292,6 +292,13 @@ for (const pageDef of pages.pages) {
         `${pageDef.id} ${item.selector} ${item.width}x${item.height} "${item.text}"`,
       );
     }
+    for (const item of audit.actionColor) {
+      emit(
+        "action-color",
+        `${pageDef.id}|${item.selector}|${item.text}`,
+        `${pageDef.id} ${item.selector} "${item.text}" uses the action text color`,
+      );
+    }
     for (const item of audit.status) {
       emit(
         "status-triple",
@@ -424,7 +431,14 @@ function renderedAuditInPage({ typeFloor, copySources }) {
     const rect = element.getBoundingClientRect();
     return rect.width > 1 && rect.height > 1;
   };
-  const result = { typeFloor: [], primary: [], copy: [], target: [], status: [] };
+  const result = {
+    typeFloor: [],
+    primary: [],
+    copy: [],
+    target: [],
+    status: [],
+    actionColor: [],
+  };
 
   // Type floor and copy hygiene over visible text nodes.
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -522,6 +536,26 @@ function renderedAuditInPage({ typeFloor, copySources }) {
       height: Math.round(rect.height),
       text: (element.textContent || element.getAttribute("aria-label") || "").trim().slice(0, 40),
     });
+  }
+
+  // Green text means the action. Quiet and secondary buttons stay neutral.
+  const probe = document.createElement("span");
+  probe.style.color = "var(--action-text)";
+  document.body.append(probe);
+  const actionText = getComputedStyle(probe).color;
+  probe.remove();
+  for (const button of document.querySelectorAll(
+    ".button--quiet, .button--secondary",
+  )) {
+    if (!visible(button)) {
+      continue;
+    }
+    if (getComputedStyle(button).color === actionText) {
+      result.actionColor.push({
+        selector: describe(button),
+        text: button.textContent.trim().slice(0, 40),
+      });
+    }
   }
 
   // Status triple: icon and text on every status chip.

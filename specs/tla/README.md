@@ -113,9 +113,9 @@ The trace holds no names, files, URLs, or paths.
 `scripts/trace_check.py` replays a trace against a transcription of the action
 predicates. It checks that each action is enabled, that the next state matches,
 and that every invariant holds after every step. A failure prints the first
-divergent step, the trace line, the expected and actual value for a state
-mismatch, the invariant detail for an invariant failure, and a prefix replay
-command.
+divergent step, the trace line, the disabled precondition for an enabledness
+failure, the expected and actual value for a state mismatch, the invariant
+detail for an invariant failure, and a prefix replay command.
 
 | Model | Action | Trace action |
 |---|---|---|
@@ -141,6 +141,13 @@ checker checks that the actual reveal facts are in that set.
 Corrupted traces must fail at the expected step and for the expected reason. The
 self-test covers a wrong action, a wrong order, a forged seen pair, a forged
 expiry, and a reveal without a host press.
+
+The self-test also removes the invariant check. The forged cases then report
+`next-state` instead of `invariant`, and the reason assertion fails:
+
+```bash
+python3 scripts/trace_check.py --selftest --mutant ignore-invariants
+```
 
 ## Mapping
 

@@ -136,7 +136,8 @@ describes.
   trace scope. The scope is the `trace.covers` list in
   `specs/tla/mapping.json`. The job runs `cargo test -p swap-sim --test trace`
   and `scripts/trace-check.sh`. The compile takes about one minute. The replay
-  takes about one second. A skipped job counts as success.
+  takes about one second. A skipped job counts as success. The `tla-nightly`
+  job runs the trace replay as the backstop for a direct push.
 - The PR formal job runs only for `pull_request` events. A direct push to
   `main` does not run it; the nightly job is the backstop. Add a `push` trigger
   if the release gate must cover direct pushes.
@@ -415,9 +416,10 @@ The checker fails when:
 - the step number, event id, or time is out of order.
 
 Each trace holds one line per traced model step. A failure prints the first
-divergent step, the trace line, the expected and actual value for a state
-mismatch, the invariant detail for an invariant failure, and a prefix replay
-command. The command replays the trace to the failing step.
+divergent step, the trace line, the disabled precondition for an enabledness
+failure, the expected and actual value for a state mismatch, the invariant
+detail for an invariant failure, and a prefix replay command. The command
+replays the trace to the failing step.
 
 Covered model steps:
 
@@ -489,13 +491,15 @@ golden trace fail:
 - a claim window off by one: next state;
 - a schedule round counter that skips a round: next state;
 - a reveal projection without assignment facts: next state;
-- a removed invariant check: the forged-seen and forged-expiry cases pass.
+- a removed invariant check: the forged-seen and forged-expiry cases report
+  next-state instead of invariant, so the reason assertion fails.
 
-`scripts/trace-check.sh` runs the coverage table, the golden traces, the
-corrupted traces, and the checker mutations. It takes about one second. The
-`trace-pr` job in `formal.yml` runs it on a mapped or trace-scope change after a
-compile of the emitter. The `tla-nightly` job runs the replay as a backstop for
-a direct push.
+`python3 scripts/trace_check.py --selftest --mutant ignore-invariants` must
+fail with the reason mismatch. `scripts/trace-check.sh` runs the coverage
+table, the golden traces, the corrupted traces, and the checker mutations. It
+takes about one second. The `trace-pr` job in `formal.yml` runs it on a mapped
+or trace-scope change after a compile of the emitter. The `tla-nightly` job
+runs the replay as a backstop for a direct push.
 
 ## Discord transport
 

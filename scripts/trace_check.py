@@ -28,13 +28,12 @@ import json
 import re
 import sys
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 GOLDEN_DIR = ROOT / "specs" / "tla" / "traces"
 DEFAULT_TRACES = sorted(GOLDEN_DIR.glob("*.ndjson"))
-NO_ONE_DEFAULT = "__no_one__"
 
 CLAIM_ACTIONS = {"OpenRound", "Claim", "Submit", "Expire", "SkipBefore", "SkipAfter"}
 SCHEDULE_ACTIONS = {"AssignPlan", "Seal"}
@@ -89,7 +88,6 @@ class ReplayResult:
     trace: Path
     model: str
     steps: int
-    actions: list[str] = field(default_factory=list)
 
 
 def first_diff(expected, actual, path="") -> tuple[str, object, object] | None:
@@ -194,6 +192,10 @@ class ClaimModel:
         }
 
     def advance(self, state, time, step):
+        # Tick changes only `now`; every other model variable keeps its value.
+        # An invariant that holds before the ticks still holds after them, so
+        # the checker checks the Tick bound here and the invariants after the
+        # next recorded action.
         if time < state["now"]:
             raise TraceError(step, None, "time", "the trace time went backwards", state["now"], time)
         while state["now"] < time:
@@ -641,12 +643,21 @@ class RevealModel:
         if action == "HostPress":
             require(state["event_state"] != "revealed", "the reveal is already published")
             require(not state["host_command"], "the host command is already armed")
+            require("eligible" in params, "HostPress needs the eligibility snapshot")
+            require(
+                isinstance(params["eligible"], bool),
+                "the host eligibility snapshot must be a Boolean",
+            )
             state["host_action"] = True
             state["host_command"] = True
             state["host_eligible"] = (
                 not state["active"]
                 and state["plan_complete"]
                 and state["commitment_verified"]
+            )
+            require(
+                params["eligible"] == state["host_eligible"],
+                "the host eligibility snapshot does not match the model",
             )
             return state
         if action == "Publish":
@@ -686,6 +697,9 @@ class RevealModel:
         for track, person in state["active"]:
             if track not in self.tracks or person not in self.participants:
                 raise InvariantViolation("TypeOK", f"the active pair {track}/{person} is invalid")
+        # The model TypeOK allows any fact in AllFacts. The publish sets
+        # FullProjection, which excludes an owner as an editor. The checker uses
+        # the stricter FullProjection for both fields.
         allowed = {
             (fact["kind"], fact["track"], fact["who"]) for fact in self.full_projection()
         }
@@ -779,7 +793,8 @@ def replay(path: Path, until: int | None = None, mutant: str | None = None) -> R
     if isinstance(model, ClaimModel):
         model.max_time = max((line[1].get("time", 0) for line in lines), default=0)
     state = model.init()
-    model.check_invariants(state)
+    if mutant != "ignore-invariants":
+        model.check_invariants(state)
     result = ReplayResult(trace=path, model=header["model"], steps=0)
     expected_step = 1
     last_time = None
@@ -852,7 +867,12 @@ def replay(path: Path, until: int | None = None, mutant: str | None = None) -> R
             check_continuity(state, step["before"], expected_step)
             predicted = copy.deepcopy(state)
             model.apply(predicted, step)
-            model.check_invariants(step["after"])
+            # The self-test asserts the `invariant` reason for the forged-seen
+            # and forged-expiry cases. Deleting this call changes those reasons
+            # to `next-state`, and `--selftest --mutant ignore-invariants`
+            # fails.
+            if mutant != "ignore-invariants":
+                model.check_invariants(step["after"])
             check_next_state(predicted, step["after"], expected_step)
         except TraceError as error:
             if error.step is None:
@@ -862,7 +882,6 @@ def replay(path: Path, until: int | None = None, mutant: str | None = None) -> R
             raise
         state = step["after"]
         result.steps += 1
-        result.actions.append(step["action"])
         expected_step += 1
         if until is not None and result.steps >= until:
             break
@@ -980,7 +999,7 @@ def write_trace(directory: Path, name: str, header, steps) -> Path:
     return path
 
 
-def self_test() -> int:
+def self_test(mutant: str | None = None) -> int:
     goldens = sorted(GOLDEN_DIR.glob("*.ndjson"))
     if not goldens:
         print("trace self-test: FAILED (no golden traces)", file=sys.stderr)
@@ -988,7 +1007,7 @@ def self_test() -> int:
     failures = 0
     for path in goldens:
         try:
-            result = replay(path)
+            result = replay(path, mutant=mutant)
             print(f"pass: {path.name} ({result.model}, {result.steps} steps)")
         except TraceError as error:
             print_error(path, error)
@@ -998,19 +1017,44 @@ def self_test() -> int:
         return 1
 
     cases = [
-        ("wrong-action", corrupt_wrong_action, "SwapClaim"),
-        ("wrong-order", corrupt_wrong_order, "SwapClaim"),
-        ("forged-seen", corrupt_forged_seen, "SwapClaim"),
-        ("forged-expiry", corrupt_forged_expiry, "SwapClaim"),
-        ("reveal-before-host", corrupt_reveal_before_host, "SwapReveal"),
+        (
+            "wrong-action",
+            corrupt_wrong_action,
+            "SwapClaim",
+            "enabled",
+            "S7QJLL/p0 is offered, not claimed",
+        ),
+        (
+            "wrong-order",
+            corrupt_wrong_order,
+            "SwapClaim",
+            "continuity",
+            "the recorded before state does not match",
+        ),
+        ("forged-seen", corrupt_forged_seen, "SwapClaim", "invariant", "NoRepeat:"),
+        (
+            "forged-expiry",
+            corrupt_forged_expiry,
+            "SwapClaim",
+            "invariant",
+            "NoExpiredReoffer:",
+        ),
+        (
+            "reveal-before-host",
+            corrupt_reveal_before_host,
+            "SwapReveal",
+            "enabled",
+            "Publish needs the one-shot host command",
+        ),
     ]
     by_model = {}
     for path in goldens:
         header, _ = read_trace(path)
         by_model.setdefault(header["model"], path)
+    corrupt_paths = {}
     with tempfile.TemporaryDirectory(prefix="trace-selftest-") as directory:
         directory = Path(directory)
-        for name, mutate, model in cases:
+        for name, mutate, model, expected_reason, expected_prefix in cases:
             path = by_model.get(model)
             if path is None:
                 print(f"trace self-test: FAILED (no golden trace for {model})", file=sys.stderr)
@@ -1020,18 +1064,25 @@ def self_test() -> int:
             steps = [step for _, step in lines]
             new_header, new_steps, expected_step = mutate(header, steps)
             corrupt = write_trace(directory, f"corrupt-{name}.ndjson", new_header, new_steps)
+            corrupt_paths[name] = (corrupt, expected_step)
             try:
-                replay(corrupt)
+                replay(corrupt, mutant=mutant)
             except TraceError as error:
-                if error.step == expected_step:
+                if (
+                    error.step == expected_step
+                    and error.reason == expected_reason
+                    and error.message.startswith(expected_prefix)
+                ):
                     print(
-                        f"pass: corrupted {name} fails at step {error.step} ({error.reason})"
+                        f"pass: corrupted {name} fails at step {error.step} "
+                        f"({error.reason}, {expected_prefix!r})"
                     )
                 else:
                     print_error(corrupt, error)
                     print(
-                        f"trace self-test: FAILED ({name} failed at step {error.step}, "
-                        f"expected {expected_step})",
+                        f"trace self-test: FAILED ({name} failed at step {error.step} "
+                        f"with {error.reason} {error.message!r}; expected step "
+                        f"{expected_step}, {expected_reason}, prefix {expected_prefix!r})",
                         file=sys.stderr,
                     )
                     failures += 1
@@ -1039,32 +1090,62 @@ def self_test() -> int:
                 print(f"trace self-test: FAILED ({name} passed)", file=sys.stderr)
                 failures += 1
 
+        # Prove the invariant layer is load-bearing. With `check_invariants`
+        # removed, the forged-state cases fall through to the next-state check.
+        # The reason assertions above then fail. Run the normal self-test with
+        # `--mutant ignore-invariants` to see that failure.
+        if mutant is None and "forged-seen" in corrupt_paths:
+            corrupt, expected_step = corrupt_paths["forged-seen"]
+            try:
+                replay(corrupt, mutant="ignore-invariants")
+            except TraceError as error:
+                if error.step == expected_step and error.reason == "next-state":
+                    print(
+                        "pass: invariant-removal mutation is caught by the reason "
+                        "(next-state, expected invariant)"
+                    )
+                else:
+                    print(
+                        f"trace self-test: FAILED (invariant-removal probe gave "
+                        f"{error.reason} at step {error.step}, expected next-state at "
+                        f"step {expected_step})",
+                        file=sys.stderr,
+                    )
+                    failures += 1
+            else:
+                print(
+                    "trace self-test: FAILED (invariant-removal probe passed)",
+                    file=sys.stderr,
+                )
+                failures += 1
+
     mutants = {
         "claim-window": ("SwapClaim", "next-state"),
         "schedule-gap": ("SwapSchedule", "next-state"),
         "reveal-projection": ("SwapReveal", "next-state"),
     }
-    for mutant, (model, reason) in mutants.items():
+    for mutant_name, (model, reason) in mutants.items():
         path = by_model.get(model)
         if path is None:
             print(f"trace self-test: FAILED (no golden trace for {model})", file=sys.stderr)
             failures += 1
             continue
         try:
-            replay(path, mutant=mutant)
+            replay(path, mutant=mutant_name)
         except TraceError as error:
             if error.reason == reason:
-                print(f"pass: checker mutation {mutant} fails at step {error.step}")
+                print(f"pass: checker mutation {mutant_name} fails at step {error.step}")
             else:
                 print(
-                    f"trace self-test: FAILED (mutation {mutant} failed with "
+                    f"trace self-test: FAILED (mutation {mutant_name} failed with "
                     f"{error.reason}, expected {reason})",
                     file=sys.stderr,
                 )
                 failures += 1
         else:
             print(
-                f"trace self-test: FAILED (checker mutation {mutant} survived)", file=sys.stderr
+                f"trace self-test: FAILED (checker mutation {mutant_name} survived)",
+                file=sys.stderr,
             )
             failures += 1
 
@@ -1101,14 +1182,17 @@ def main(argv=None) -> int:
     parser.add_argument("traces", nargs="*", type=Path, help="NDJSON trace files")
     parser.add_argument("--trace", action="append", type=Path, default=[], help="NDJSON trace file")
     parser.add_argument("--until", type=int, default=None, help="replay at most N steps")
-    parser.add_argument("--mutant", choices=["claim-window", "schedule-gap", "reveal-projection"])
+    parser.add_argument(
+        "--mutant",
+        choices=["claim-window", "schedule-gap", "reveal-projection", "ignore-invariants"],
+    )
     parser.add_argument("--selftest", action="store_true")
     parser.add_argument("--coverage", action="store_true")
     parser.add_argument("--require-coverage", action="store_true")
     args = parser.parse_args(argv)
 
     if args.selftest:
-        return self_test()
+        return self_test(args.mutant)
 
     paths = list(args.trace) + list(args.traces)
     if not paths:

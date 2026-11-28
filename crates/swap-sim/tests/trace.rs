@@ -74,6 +74,47 @@ fn a_fixed_seed_and_clock_produce_a_byte_identical_trace() {
     assert_eq!(first, second);
 }
 
+fn numeric_snowflake(value: &str) -> bool {
+    let mut run = 0;
+    for character in value.chars() {
+        if character.is_ascii_digit() {
+            run += 1;
+            if run >= 17 {
+                return true;
+            }
+        } else {
+            run = 0;
+        }
+    }
+    false
+}
+
+fn check_identity_strings(value: &serde_json::Value, name: &str) {
+    match value {
+        serde_json::Value::String(text) => {
+            assert!(
+                !numeric_snowflake(text),
+                "{name} contains a numeric snowflake in {text:?}"
+            );
+        }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                check_identity_strings(item, name);
+            }
+        }
+        serde_json::Value::Object(entries) => {
+            for (key, item) in entries {
+                assert!(
+                    !numeric_snowflake(key),
+                    "{name} contains a numeric snowflake in {key:?}"
+                );
+                check_identity_strings(item, name);
+            }
+        }
+        _ => {}
+    }
+}
+
 #[test]
 fn the_trace_carries_no_identity_or_path() {
     let (_directory, files) = write_traces();
@@ -89,6 +130,15 @@ fn the_trace_carries_no_identity_or_path() {
             serde_json::from_str(text.lines().next().expect("a header")).expect("valid JSON");
         assert_eq!(header["format"].as_u64(), Some(u64::from(TRACE_FORMAT)));
         assert_eq!(header["kind"], "header");
+        check_identity_strings(&header, &name);
+        for line in text.lines().skip(1) {
+            let step: serde_json::Value = serde_json::from_str(line).expect("valid JSON");
+            for field in ["actor", "track", "event", "action"] {
+                if let Some(value) = step.get(field) {
+                    check_identity_strings(value, &name);
+                }
+            }
+        }
     }
 }
 

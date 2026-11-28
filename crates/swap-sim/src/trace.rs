@@ -23,6 +23,7 @@ use swap_db::{
     AssignmentRepo, Db, EventRepo, ParticipantRepo, PlanAssignmentRecord, PlanRepo, SeenRepo,
     TrackRepo,
 };
+use swap_engine::settings::ReofferAfterExpiry;
 use swap_engine::{Effect, EngineError, EventSettings, RevealOutcome};
 use thiserror::Error;
 
@@ -327,6 +328,11 @@ impl TraceContext {
         if fallback {
             return Err(TraceError::Trace(
                 "a fallback phase is outside the trace scope".to_string(),
+            ));
+        }
+        if settings.reoffer_after_expiry != ReofferAfterExpiry::Never {
+            return Err(TraceError::Trace(
+                "a re-offer policy other than never is outside the trace scope".to_string(),
             ));
         }
         if settings.round_window_secs != settings.final_round_window_secs {
@@ -1182,7 +1188,15 @@ pub fn resolved_plan_settings(db: &Db, event_id: &str) -> Result<(EventSettings,
     Ok((settings, plan.rounds))
 }
 
-/// A small helper for tests and the binary: the trace audit strings that must
-/// never appear.
-pub const FORBIDDEN_TRACE_FRAGMENTS: [&str; 6] =
-    ["Person ", "user-", "Europe/", "http", "/home/", ".it"];
+/// A small canary set for the trace privacy test. It is not a complete PII
+/// scanner. The test also scans identity-bearing fields for numeric snowflakes.
+pub const FORBIDDEN_TRACE_FRAGMENTS: [&str; 8] = [
+    "Person ",
+    "user-",
+    "Europe/",
+    "http",
+    "/home/",
+    ".it",
+    "cdn.discordapp.com",
+    "C:\\",
+];

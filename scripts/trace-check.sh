@@ -11,9 +11,21 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if [ "${1:-}" = "--emit" ]; then
-  cargo run -q -p swap-sim --bin emit-trace -- --out specs/tla/traces
-fi
+case "${1:-}" in
+  "")
+    ;;
+  --emit)
+    if [ "$#" -ne 1 ]; then
+      echo "usage: scripts/trace-check.sh [--emit]" >&2
+      exit 2
+    fi
+    cargo run -q -p swap-sim --bin emit-trace -- --out specs/tla/traces
+    ;;
+  *)
+    echo "usage: scripts/trace-check.sh [--emit]" >&2
+    exit 2
+    ;;
+esac
 
 traces=(specs/tla/traces/*.ndjson)
 if [ ! -e "${traces[0]}" ]; then

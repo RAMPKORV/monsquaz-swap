@@ -2727,9 +2727,12 @@ fn release_zone(settings: &EventSettings) -> Tz {
 /// A time in a spring-forward gap moves forward to the first valid local time.
 /// A time in a fall-back overlap uses the earlier offset.
 fn local_release_instant(date: NaiveDate, hour: u32, minute: u32, zone: Tz) -> i64 {
-    let naive = date
-        .and_hms_opt(hour, minute, 0)
-        .expect("the release time is validated as HH:MM");
+    let naive = date.and_hms_opt(hour, minute, 0).unwrap_or_else(|| {
+        // A hand-edited settings row can hold an impossible time. Use the
+        // documented default instead of panicking.
+        date.and_hms_opt(18, 0, 0)
+            .expect("18:00 is always a valid wall-clock time")
+    });
     match zone.from_local_datetime(&naive) {
         chrono::LocalResult::Single(value) => value.timestamp(),
         chrono::LocalResult::Ambiguous(earliest, _) => earliest.timestamp(),
@@ -2886,8 +2889,8 @@ pub fn dispatch_async_wave(
             skips.push(AsyncSkip {
                 participant_id: participant.user_id.clone(),
                 reason: format!(
-                    "the expiry cooldown runs until {until}; the queue waits {} hours",
-                    (until - now + 3_599) / 3_600
+                    "the expiry cooldown runs until {until}; the queue waits {}",
+                    human_duration(until - now)
                 ),
             });
             continue;
@@ -5761,9 +5764,10 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
                     enqueue_effect(
                         &transaction,
                         &event.id,
-                        &Effect::Prompt {
+                        &Effect::ClaimReminder {
                             user_id: assignment.participant_id.clone(),
                             event_id: event.id.clone(),
+                            assignment_id: assignment.id.clone(),
                             content: format!(
                                 "Track {} is still unclaimed. The claim window ends in {} at <t:{}:f> (<t:{}:R>).",
                                 assignment.track_code,
@@ -6149,7 +6153,7 @@ pub(crate) fn load_event(db: &Db, event_id: &str) -> Result<EventRecord, EngineE
 }
 
 pub(crate) fn parse_settings(event: &EventRecord) -> Result<EventSettings, EngineError> {
-    Ok(serde_json::from_str(&event.settings_json)?)
+    Ok(serde_json::from_str::<EventSettings>(&event.settings_json)?.normalized())
 }
 
 fn require_state(

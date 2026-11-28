@@ -191,6 +191,8 @@ fn the_second_expiry_pauses_and_alerts_the_host() {
             .iter()
             .any(|entry| entry.action == "Participant auto-paused")
     );
+    let paused_wave = dispatch_async_wave(&fixture.db, EVENT, T3 + 3 * DAY).unwrap();
+    assert_eq!(paused_wave.offers, 0, "a paused participant gets no offer");
 }
 
 // scenario: A resume resets the expiry strikes
@@ -294,7 +296,6 @@ fn the_none_preset_has_no_automatic_effect() {
 fn after_cooldown_reoffers_the_pair() {
     let settings = EventSettings {
         reoffer_after_expiry: ReofferAfterExpiry::AfterCooldown,
-        expiry_protection: ExpiryProtection::None,
         ..async_settings()
     };
     let fixture = Fixture::new(2, settings);
@@ -302,8 +303,15 @@ fn after_cooldown_reoffers_the_pair() {
     assert_eq!(first.len(), 2);
     fixture.expire_all(T3 + DAY + 1);
 
-    // No cooldown was set, so the pair is allowed at the next wave.
-    let second = fixture.offers(T3 + DAY + 2);
+    // The pair cooldown ends at T3 + 2 * DAY + 1.
+    let blocked = fixture.offers(T3 + 2 * DAY);
+    assert!(
+        !blocked
+            .iter()
+            .any(|offer| offer.0 == first[0].0 && offer.2 == first[0].2),
+        "the pair is blocked one second before the cooldown ends"
+    );
+    let second = fixture.offers(T3 + 2 * DAY + 2);
     assert_eq!(
         second
             .iter()
@@ -416,13 +424,20 @@ fn host_decides_reoffers_only_on_the_host_command() {
         expiry_protection: ExpiryProtection::None,
         ..async_settings()
     };
-    let fixture = Fixture::new(3, settings);
+    let fixture = Fixture::new(2, settings);
     let first = fixture.offers(T3);
     fixture.expire_all(T3 + DAY + 1);
     let (person, _, track) = first[0].clone();
 
+    let early = fixture.offers(T3 + DAY + 2);
+    assert!(
+        !early
+            .iter()
+            .any(|offer| offer.0 == person && offer.2 == track),
+        "the pair waits for the host"
+    );
     let decisions = open_decisions(&fixture.db, EVENT).unwrap();
-    assert_eq!(decisions.len(), 3);
+    assert_eq!(decisions.len(), 2);
     let decision = decisions
         .iter()
         .find(|decision| decision.assignment_id.as_deref() == Some(first[0].1.as_str()))
@@ -492,9 +507,11 @@ async fn the_claim_reminder_fires_once_with_the_remaining_time() {
         .filter(|content| content.contains("still unclaimed"))
         .collect();
     assert_eq!(prompts.len(), 3);
-    assert!(prompts.iter().all(|content| {
-        content.contains("5 hours and 59 minutes") || content.contains("6 hours")
-    }));
+    assert!(
+        prompts
+            .iter()
+            .all(|content| content.contains("5 hours and 59 minutes"))
+    );
     assert!(prompts.iter().all(|content| !content.contains("(due ")));
 }
 
@@ -503,6 +520,8 @@ async fn the_claim_reminder_fires_once_with_the_remaining_time() {
 fn a_claim_cancels_the_reminder_and_a_reoffer_gets_a_new_one() {
     let settings = EventSettings {
         claim_reminder_secs: Some(6 * 60 * 60),
+        reoffer_after_expiry: ReofferAfterExpiry::AfterCooldown,
+        expiry_protection: ExpiryProtection::None,
         ..async_settings()
     };
     let fixture = Fixture::new(3, settings);
@@ -517,16 +536,73 @@ fn a_claim_cancels_the_reminder_and_a_reoffer_gets_a_new_one() {
         T3 + 60,
     )
     .unwrap();
+    skip(&fixture.db, EVENT, &person, T3 + 120).unwrap();
     tick_deadlines(&fixture.db, T3 + 18 * 60 * 60 + 1).unwrap();
     assert!(!AssignmentRepo::claim_reminder_sent(fixture.db.conn(), &assignment).unwrap());
-    let active = AssignmentRepo::list_active(fixture.db.conn(), EVENT).unwrap();
     assert!(
-        active
+        AssignmentRepo::list_active(fixture.db.conn(), EVENT)
+            .unwrap()
             .iter()
             .filter(|row| row.status == AssignmentStatus::Offered)
             .all(|row| AssignmentRepo::claim_reminder_sent(fixture.db.conn(), &row.id).unwrap()),
         "the unclaimed offers get their one reminder"
     );
+
+    // The other offers expire. The person is ready and gets a new offer.
+    tick_deadlines(&fixture.db, T3 + DAY + 1).unwrap();
+    let next = fixture.offers(T3 + DAY + 2);
+    let (_, new_assignment, _) = next
+        .into_iter()
+        .find(|offer| offer.0 == person)
+        .expect("the ready person gets a new offer");
+    assert_ne!(new_assignment, assignment);
+    let reminder_at = T3 + DAY + 2 + 18 * 60 * 60 + 1;
+    tick_deadlines(&fixture.db, reminder_at).unwrap();
+    assert!(
+        AssignmentRepo::claim_reminder_sent(fixture.db.conn(), &new_assignment).unwrap(),
+        "a re-offer gets a new reminder"
+    );
+}
+
+// scenario: A claim cancels the claim reminder
+#[tokio::test]
+async fn a_claim_cancels_a_queued_reminder() {
+    let settings = EventSettings {
+        claim_reminder_secs: Some(6 * 60 * 60),
+        ..async_settings()
+    };
+    let fixture = Fixture::new(3, settings);
+    let first = fixture.offers(T3);
+    let (person, assignment, _) = first[0].clone();
+    tick_deadlines(&fixture.db, T3 + 18 * 60 * 60 + 1).unwrap();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment,
+        &person,
+        T3 + 18 * 60 * 60 + 2,
+    )
+    .unwrap();
+
+    let discord = swap_discord::FakeDiscord::new();
+    let report = dispatch_pending(
+        &fixture.db,
+        &fixture.store,
+        &discord,
+        T3 + 18 * 60 * 60 + 3,
+        100,
+    )
+    .await
+    .unwrap();
+    assert!(report.cancelled >= 1, "the queued reminder is cancelled");
+    let prompts: Vec<String> = discord
+        .sent_dms()
+        .into_iter()
+        .map(|dm| dm.message.content)
+        .filter(|content| content.contains("still unclaimed"))
+        .collect();
+    assert_eq!(prompts.len(), 2, "the claimed offer gets no reminder");
 }
 
 // scenario: A disabled claim reminder sends nothing

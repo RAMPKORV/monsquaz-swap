@@ -28,6 +28,15 @@ port 4173, captures each state, and writes to this directory.
 
 Additional states:
 
+- `setup-async-basics-*` — the Async Basics controls at 1280 and 1024, dark
+  and light, scrolled to the expiry, re-offer, reminder, and release fields.
+- `setup-async-validation-*` — the invalid claim reminder at 1280 and 1024,
+  dark and light.
+- `people-expiry-*` — one paused person with two expired offers and one
+  ready person with an active cooldown.
+- `mission-expiry-*` — the expiry decision card in Mission control.
+- `mission-expiry-decision-*` — the expiry decision dialog with Ignore,
+  Cooldown 24h, Pause, and Re-offer.
 - `mission-bot-offline-dark-1280` — gateway offline.
 - `settings-delete-dialog-dark-1280` — destructive confirmation.
 - `settings-dirty-dark-1280` and `settings-dirty-dark-1024` — unsaved save bar.

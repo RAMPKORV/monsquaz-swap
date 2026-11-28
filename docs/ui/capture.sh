@@ -132,6 +132,12 @@ shot setup-review-dark-1280 "view=setup&step=review" 1280 800
 shot setup-async-review-dark-1280 "view=setup&step=review&state=async" 1280 800
 shot setup-async-review-dark-1024 "view=setup&step=review&state=async" 1024 700
 shot setup-async-review-light-1280 "view=setup&step=review&state=async&theme=light" 1280 800
+shot setup-async-basics-dark-1280 "view=setup&state=async&focus=async-settings" 1280 800
+shot setup-async-basics-dark-1024 "view=setup&state=async&focus=async-settings" 1024 700
+shot setup-async-basics-light-1280 "view=setup&state=async&theme=light&focus=async-settings" 1280 800
+shot setup-async-validation-dark-1280 "view=setup&state=async-invalid&focus=async-settings" 1280 800
+shot setup-async-validation-dark-1024 "view=setup&state=async-invalid&focus=async-settings" 1024 700
+shot setup-async-validation-light-1280 "view=setup&state=async-invalid&theme=light&focus=async-settings" 1280 800
 shot setup-review-dark-1024 "view=setup&step=review" 1024 700
 shot setup-review-light-1280 "view=setup&step=review&theme=light" 1280 800
 shot setup-review-dark-1280x1400 "view=setup&step=review" 1280 1400
@@ -156,6 +162,12 @@ shot mission-async-dark-1280 "view=mission&state=async" 1280 800
 shot mission-async-dark-1024 "view=mission&state=async" 1024 700
 shot mission-async-light-1280 "view=mission&state=async&theme=light" 1280 800
 shot mission-async-dark-zoom200 "view=mission&state=async" 640 400
+shot mission-expiry-dark-1280 "view=mission&state=async" 1280 800
+shot mission-expiry-dark-1024 "view=mission&state=async" 1024 700
+shot mission-expiry-light-1280 "view=mission&state=async&theme=light" 1280 800
+shot mission-expiry-decision-dark-1280 "view=mission&state=async&dialog=decision" 1280 800
+shot mission-expiry-decision-dark-1024 "view=mission&state=async&dialog=decision" 1024 700
+shot mission-expiry-decision-light-1280 "view=mission&state=async&dialog=decision&theme=light" 1280 800
 shot mission-seed-error-dark-1280 "view=mission&state=seed-setup&seedError=1" 1280 800
 
 shot people-empty-dark-1280 "view=people&state=empty" 1280 800
@@ -178,6 +190,9 @@ shot people-restore-dialog-dark-1024 "view=people&dialog=restore" 1024 700
 shot people-restore-dialog-light-1280 "view=people&dialog=restore&theme=light" 1280 800
 shot people-populated-dark-1024 "view=people" 1024 700
 shot people-populated-dark-zoom200 "view=people" 640 800
+shot people-expiry-dark-1280 "view=people&state=expiry" 1280 800
+shot people-expiry-dark-1024 "view=people&state=expiry" 1024 700
+shot people-expiry-light-1280 "view=people&state=expiry&theme=light" 1280 800
 
 shot plan-empty-dark-1280 "view=plan&state=empty" 1280 800
 shot plan-loading-dark-1280 "view=plan&state=loading" 1280 800

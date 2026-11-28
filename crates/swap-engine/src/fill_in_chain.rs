@@ -363,7 +363,7 @@ fn next_person(
         settings,
         now,
     )?;
-    let ranked = slot.ranked(conn)?;
+    let ranked = slot.ranked(conn, chain.flow == "host_list")?;
     if chain.flow != "host_list" {
         return Ok(ranked
             .into_iter()

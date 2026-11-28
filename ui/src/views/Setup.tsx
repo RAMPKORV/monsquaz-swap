@@ -49,7 +49,19 @@ export function SetupView({
     }
     titleRef.current?.focus();
   }, [step]);
+
   const [draft, setDraft] = useState<EventDraft>(data.draft);
+
+  useEffect(() => {
+    if (
+      new URLSearchParams(window.location.search).get("focus") ===
+      "async-settings"
+    ) {
+      document
+        .getElementById("async-settings")
+        ?.scrollIntoView({ block: "start" });
+    }
+  }, [draft.mode]);
   const activeSteps =
     draft.mode === "Async"
       ? steps.map((entry) =>
@@ -63,7 +75,11 @@ export function SetupView({
     setDraft({ ...draft, [key]: value });
   }
 
-  const canContinue = step !== 0 || draft.name.trim().length > 0;
+  const reminderInvalid =
+    draft.claimReminderHours !== null &&
+    draft.claimReminderHours >= draft.claimWindowHours;
+  const canContinue =
+    (step !== 0 || draft.name.trim().length > 0) && !reminderInvalid;
   const isLast = step === activeSteps.length - 1;
 
   return (
@@ -157,7 +173,7 @@ export function SetupView({
               variant="primary"
               icon="check"
               onClick={() => onCreate(draft)}
-              disabled={draft.name.trim().length === 0}
+              disabled={draft.name.trim().length === 0 || reminderInvalid}
             >
               Create event
             </Button>
@@ -188,6 +204,9 @@ function BasicsStep({
   timezone?: string;
 }) {
   const zone = timezone || draft.hostTimezone || "UTC";
+  const reminderInvalid =
+    draft.claimReminderHours !== null &&
+    draft.claimReminderHours >= draft.claimWindowHours;
   const reminderMode =
     draft.claimReminderHours === null
       ? "none"
@@ -512,7 +531,7 @@ function BasicsStep({
         </div>
       </details>
       {draft.mode === "Async" ? (
-        <div className="form-grid">
+        <div className="form-grid" id="async-settings">
           <Field
             label="Expected songs"
             htmlFor="async-songs"
@@ -575,6 +594,10 @@ function BasicsStep({
                 update("asyncReleaseTime", event.target.value)
               }
             />
+            <small className="muted">
+              First wave {draft.asyncReleaseTime} in {zone}. The second wave
+              follows two hours later.
+            </small>
           </Field>
           <div>
             <Toggle
@@ -642,6 +665,7 @@ function BasicsStep({
               id="async-claim-reminder"
               className="input"
               aria-describedby="async-claim-reminder-help"
+              aria-invalid={reminderInvalid}
               value={reminderMode}
               onChange={(event) => {
                 const value = event.target.value;
@@ -683,6 +707,12 @@ function BasicsStep({
                   }
                 />
                 <span>hours</span>
+              </div>
+            ) : null}
+            {reminderInvalid ? (
+              <div className="field-error" role="alert">
+                The claim reminder must be before the end of the{" "}
+                {draft.claimWindowHours}-hour claim window.
               </div>
             ) : null}
           </Field>
@@ -942,6 +972,9 @@ function ReviewStep({
   draft: EventDraft;
   timezone?: string;
 }) {
+  const reminderInvalid =
+    draft.claimReminderHours !== null &&
+    draft.claimReminderHours >= draft.claimWindowHours;
   return (
     <div className="wizard-grid">
       <dl className="review-grid">
@@ -1059,6 +1092,12 @@ function ReviewStep({
                   : `${draft.claimReminderHours} hours after the offer`}
               </dd>
             </div>
+            {reminderInvalid ? (
+              <div className="field-error" role="alert">
+                The claim reminder must be before the end of the{" "}
+                {draft.claimWindowHours}-hour claim window.
+              </div>
+            ) : null}
             <div>
               <dt>Late seeds</dt>
               <dd>{draft.asyncLateSeeds ? "Accepted with review" : "Off"}</dd>

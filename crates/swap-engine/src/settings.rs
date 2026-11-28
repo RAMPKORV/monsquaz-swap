@@ -195,6 +195,19 @@ pub enum SettingsError {
 }
 
 impl EventSettings {
+    /// Older events can hold a reminder that is now invalid, because the
+    /// reminder field is newer than the claim window. Disable it on load
+    /// instead of failing or sending a reminder after the window (MSW-086).
+    pub fn normalized(mut self) -> Self {
+        if self
+            .claim_reminder_secs
+            .is_some_and(|reminder| reminder <= 0 || reminder >= self.claim_window_secs)
+        {
+            self.claim_reminder_secs = None;
+        }
+        self
+    }
+
     pub fn validate(&self) -> Result<(), SettingsError> {
         if self.claim_window_secs <= 0 {
             return Err(SettingsError::ClaimWindow);
@@ -501,6 +514,28 @@ mod tests {
                 "window={window} reminder={reminder:?}"
             );
         }
+    }
+
+    #[test]
+    fn an_old_event_disables_a_reminder_that_is_not_before_the_window() {
+        let settings = EventSettings {
+            claim_window_secs: 6 * 3_600,
+            claim_reminder_secs: Some(12 * 3_600),
+            ..EventSettings::default()
+        };
+        let normalized = settings.normalized();
+        assert_eq!(normalized.claim_reminder_secs, None);
+        normalized.validate().unwrap();
+
+        let settings = EventSettings {
+            claim_window_secs: 24 * 3_600,
+            claim_reminder_secs: Some(12 * 3_600),
+            ..EventSettings::default()
+        };
+        assert_eq!(
+            settings.clone().normalized().claim_reminder_secs,
+            Some(12 * 3_600)
+        );
     }
 
     #[test]

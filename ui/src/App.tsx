@@ -730,8 +730,8 @@ export default function App() {
       );
       setView("mission");
       reloadView();
-    } catch {
-      setToast("Could not create the event. Your draft is still here.");
+    } catch (error) {
+      setToast(`Could not create the event. ${errorDetail(error)}`);
     }
   }
 

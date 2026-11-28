@@ -272,7 +272,22 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
       secondaryLabel: null,
       tone: "attention",
     };
-    mission.decisions = [];
+    mission.decisions = [
+      {
+        id: "expiry-demo",
+        kind: "Expiry",
+        title: "Mira did not claim track S4K2M",
+        detail:
+          "The offer expired and the pair is not seen. Pause the participant, set a cooldown, ignore the expiry, or re-offer the track.",
+        due: "Awaiting host",
+        actionLabel: "Review",
+        assignmentId: "a-expiry",
+        decisionId: "a-expiry:expiry",
+        trackCode: "S4K2M",
+        roundNo: 1,
+        canReoffer: true,
+      },
+    ];
     mission.activity = [];
     mission.facts = [
       { label: "Mode", value: "Async queue" },
@@ -280,7 +295,7 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
       { label: "Tracks", value: "12 anonymous tracks" },
       { label: "Expected songs", value: "12" },
       { label: "Claims target", value: "8 per person" },
-      { label: "Release", value: "18:00 UTC, two waves" },
+      { label: "Release", value: "18:00 Europe/Stockholm, two waves" },
       { label: "Timezone", value: "Europe/Stockholm" },
     ];
     return mission;
@@ -1025,7 +1040,7 @@ function defaultDraft(): EventDraft {
     asyncReleaseTime: "18:00",
     asyncLateSeeds: false,
     hostTimezone: "Europe/Stockholm",
-    claimReminderHours: 12,
+    claimReminderHours: 6,
     expiryProtection: "strike_cooldown",
     reofferAfterExpiry: "never",
     fillInWindowHours: 24,
@@ -1073,6 +1088,7 @@ export function demoSetup(scenario: Scenario): SetupData {
         asyncClaimsPerParticipant: 8,
         asyncReleaseTime: "18:00",
         asyncLateSeeds: false,
+        claimReminderHours: 12,
       },
       warnings: [
         warning(
@@ -1082,6 +1098,24 @@ export function demoSetup(scenario: Scenario): SetupData {
           "12 seed tracks and 8 claims per participant give 8 editors per track. The queue reports every missing pair.",
         ),
       ],
+    };
+  }
+  if (scenario === "async-invalid") {
+    return {
+      firstRun: false,
+      event: null,
+      draft: {
+        ...draft,
+        mode: "Async",
+        rounds: null,
+        claimWindowHours: 6,
+        asyncExpectedSongs: 12,
+        asyncClaimsPerParticipant: 8,
+        asyncReleaseTime: "18:00",
+        asyncLateSeeds: false,
+        claimReminderHours: 6,
+      },
+      warnings: [],
     };
   }
   if (scenario === "long") {
@@ -1212,6 +1246,22 @@ function personRow(index: number, long = false): PersonRow {
 export function demoPeople(scenario: Scenario): PeopleData {
   if (scenario === "empty") {
     return { event: null, rows: [] };
+  }
+  if (scenario === "expiry") {
+    const rows = Array.from({ length: 3 }, (_, index) => personRow(index, false));
+    rows[0] = {
+      ...rows[0],
+      status: "Paused",
+      expiryStrikes: 2,
+      cooldownUntil: null,
+    };
+    rows[1] = {
+      ...rows[1],
+      expiryStrikes: 1,
+      cooldownUntil: Math.floor(Date.now() / 1000) + 12 * 3600,
+    };
+    rows[2] = { ...rows[2], expiryStrikes: 0, cooldownUntil: null };
+    return { event: eventSummary(3, 3, 2), rows };
   }
   const count = scenario === "dense" || scenario === "long" ? 40 : 12;
   const rows = Array.from({ length: count }, (_, index) =>

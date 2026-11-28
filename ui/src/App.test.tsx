@@ -540,7 +540,7 @@ describe("App", () => {
       "strike_cooldown",
     );
     expect(screen.getByLabelText("Re-offer after expiry")).toHaveValue("never");
-    expect(screen.getByLabelText("Claim reminder")).toHaveValue("12");
+    expect(screen.getByLabelText("Claim reminder")).toHaveValue("6");
     expect(
       screen.getByLabelText("Release time"),
     ).toHaveAttribute("type", "time");
@@ -549,11 +549,34 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByText("Strike and cooldown")).toBeInTheDocument();
     expect(
-      screen.getByText("12 hours after the offer"),
+      screen.getByText("6 hours after the offer"),
     ).toBeInTheDocument();
+    expect(screen.getByText(/two waves/)).toBeInTheDocument();
+  });
+
+  it("refuses a claim reminder at the end of the claim window", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Event setup" }));
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    fireEvent.click(screen.getByRole("radio", { name: /Async/ }));
+    fireEvent.change(screen.getByLabelText("Claim window"), {
+      target: { value: "6" },
+    });
+    fireEvent.change(screen.getByLabelText("Claim reminder"), {
+      target: { value: "6" },
+    });
     expect(
-      screen.getByText(/Europe\/Stockholm, two waves/),
+      screen.getByText(/claim reminder must be before the end of the 6-hour/i),
     ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Claim window"), {
+      target: { value: "12" },
+    });
+    expect(
+      screen.queryByText(/claim reminder must be before/i),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
   });
 
   it("uses roster lookup groups and disables the manual fields", async () => {

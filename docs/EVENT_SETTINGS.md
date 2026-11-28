@@ -193,7 +193,7 @@ Rules:
 | Same-track re-offer after expiry | Never | Never; after cooldown; last resort; host | No |
 | Release windows | Two waves, two hours apart | Two waves (fixed; D-025) | No |
 | Release time | 18:00 in the host IANA zone | Any HH:MM in the host IANA zone; changeable | No |
-| Release change | Unclaimed offers shift; claimed assignments keep their due date | Unclaimed shift, claimed keep (fixed; D-025) | No |
+| Release change | Unclaimed offers shift; claimed assignments keep their due date | Unclaimed shift, claimed keep (fixed; D-025). The host sets the time at creation; a change to an active event is not built | No |
 | DM fallback | Private thread | Private thread; host mediation; block join | Yes |
 | Submission channel | DM attachment | DM; slash command | Yes |
 | Receipt | On | On; off | No |

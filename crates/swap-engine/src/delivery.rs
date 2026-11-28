@@ -9,9 +9,9 @@
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
-use swap_core::Membership;
+use swap_core::{AssignmentStatus, Membership};
 use swap_db::{
-    AuditRepo, Connection, Db, DbError, DeliveryRecord, DeliveryRepo, DmCursorRepo,
+    AssignmentRepo, AuditRepo, Connection, Db, DbError, DeliveryRecord, DeliveryRepo, DmCursorRepo,
     HostDecisionRepo, MetaRepo, ParticipantRepo, Transaction, TransactionBehavior,
 };
 use swap_discord::{
@@ -74,6 +74,14 @@ pub enum PendingDelivery {
         user_id: String,
         event_id: String,
         issued_at: i64,
+    },
+    /// The one claim reminder for an offer (MSW-086). The worker re-checks
+    /// the offer status before it sends the DM.
+    ClaimReminder {
+        user_id: String,
+        event_id: String,
+        assignment_id: String,
+        content: String,
     },
 }
 
@@ -139,6 +147,17 @@ impl PendingDelivery {
                 event_id: event_id.clone(),
                 content: content.clone(),
             },
+            Effect::ClaimReminder {
+                user_id,
+                event_id,
+                assignment_id,
+                content,
+            } => Self::ClaimReminder {
+                user_id: user_id.clone(),
+                event_id: event_id.clone(),
+                assignment_id: assignment_id.clone(),
+                content: content.clone(),
+            },
         }
     }
 
@@ -149,6 +168,7 @@ impl PendingDelivery {
             | Self::File { user_id, .. }
             | Self::Pack { user_id, .. }
             | Self::Prompt { user_id, .. }
+            | Self::ClaimReminder { user_id, .. }
             | Self::Restore { user_id, .. } => Some(user_id),
             Self::Channel { .. } | Self::HostAlert { .. } => None,
         }
@@ -164,6 +184,7 @@ impl PendingDelivery {
             Self::HostAlert { .. } => "host_alert",
             Self::Prompt { .. } => "prompt",
             Self::Restore { .. } => "restore",
+            Self::ClaimReminder { .. } => "claim_reminder",
         }
     }
 
@@ -199,6 +220,11 @@ impl PendingDelivery {
             Self::Prompt {
                 user_id, content, ..
             } => format!("prompt:{user_id}:{now}:{}", sha256_hex(content.as_bytes())),
+            Self::ClaimReminder {
+                event_id,
+                assignment_id,
+                ..
+            } => format!("claim_reminder:{event_id}:{assignment_id}"),
             Self::Restore {
                 user_id,
                 event_id,
@@ -248,6 +274,7 @@ pub struct DeliveryReport {
     pub sent: usize,
     pub retried: usize,
     pub failed: usize,
+    pub cancelled: usize,
 }
 
 pub(crate) fn enqueue_effect(
@@ -313,12 +340,10 @@ pub(crate) fn leave_button(event_id: &str) -> Vec<Button> {
         .unwrap_or_default()
 }
 
-/// The offer DM. It uses a Discord timestamp, never a raw epoch second.
-pub(crate) fn offer_content(track_code: &str, claim_window_secs: i64, due_at: i64) -> String {
-    let hours = (claim_window_secs as f64) / 3600.0;
-    format!(
-        "Track {track_code} is available. Claim within {hours} hours. The claim window ends <t:{due_at}:f> (<t:{due_at}:R>)."
-    )
+/// The offer DM. It uses a Discord timestamp, never a raw epoch second and
+/// never a rounded hour count.
+pub(crate) fn offer_content(track_code: &str, due_at: i64) -> String {
+    format!("Track {track_code} is available. Claim before <t:{due_at}:f> (<t:{due_at}:R>).")
 }
 
 fn restore_buttons(event_id: &str) -> Vec<Button> {
@@ -397,11 +422,8 @@ impl DeliveryWorker {
         let content = match delivery {
             PendingDelivery::Dm { content, .. } => content.clone(),
             PendingDelivery::Offer {
-                track_code,
-                due_at,
-                claim_window_secs,
-                ..
-            } => offer_content(track_code, *claim_window_secs, *due_at),
+                track_code, due_at, ..
+            } => offer_content(track_code, *due_at),
             PendingDelivery::File {
                 filename,
                 sha256,
@@ -444,7 +466,8 @@ impl DeliveryWorker {
                     .map_err(|error| DeliveryError::Transport(error.to_string()))?;
                 return Ok(true);
             }
-            PendingDelivery::Prompt { content, .. } => content.clone(),
+            PendingDelivery::Prompt { content, .. }
+            | PendingDelivery::ClaimReminder { content, .. } => content.clone(),
             PendingDelivery::Restore { .. } => RESTORE_TEXT.to_string(),
             PendingDelivery::Channel { .. } | PendingDelivery::HostAlert { .. } => {
                 return Ok(false);
@@ -789,7 +812,17 @@ pub async fn dispatch_pending(
         };
         if blocked_for_leaver(db.conn(), &row.event_id, &delivery)? {
             cancel_for_leaver(db.conn(), &row, now)?;
+            report.cancelled += 1;
             continue;
+        }
+        if let PendingDelivery::ClaimReminder { assignment_id, .. } = &delivery {
+            let open = AssignmentRepo::get(db.conn(), assignment_id)?
+                .is_some_and(|assignment| assignment.status == AssignmentStatus::Offered);
+            if !open {
+                DeliveryRepo::cancel(db.conn(), &row.id, now, "the offer is no longer open")?;
+                report.cancelled += 1;
+                continue;
+            }
         }
         match deliver(store, discord, &row.event_id, &delivery).await {
             Ok(_) => {
@@ -830,10 +863,9 @@ async fn deliver(
             user_id,
             track_code,
             due_at,
-            claim_window_secs,
             ..
         } => {
-            let content = offer_content(track_code, *claim_window_secs, *due_at);
+            let content = offer_content(track_code, *due_at);
             discord
                 .send_dm(
                     &DiscordUserId::new(user_id.clone()),
@@ -907,6 +939,12 @@ async fn deliver(
             user_id,
             event_id,
             content,
+        }
+        | PendingDelivery::ClaimReminder {
+            user_id,
+            event_id,
+            content,
+            ..
         } => discord
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
@@ -973,6 +1011,7 @@ fn user_of(delivery: &PendingDelivery) -> Option<&str> {
         | PendingDelivery::File { user_id, .. }
         | PendingDelivery::Pack { user_id, .. }
         | PendingDelivery::Prompt { user_id, .. }
+        | PendingDelivery::ClaimReminder { user_id, .. }
         | PendingDelivery::Restore { user_id, .. } => Some(user_id),
         PendingDelivery::Channel { .. } | PendingDelivery::HostAlert { .. } => None,
     }

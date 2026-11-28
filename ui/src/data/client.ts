@@ -86,6 +86,8 @@ export function initialScenario(): Scenario {
     "infeasible",
     "flexible",
     "async",
+    "async-invalid",
+    "expiry",
   ];
   return allowed.includes(value as Scenario) ? (value as Scenario) : "default";
 }

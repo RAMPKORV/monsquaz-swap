@@ -564,11 +564,16 @@ CREATE INDEX expired_pairs_by_participant
 INSERT INTO expired_pairs
     (event_id, track_code, participant_id, expiries, last_expired_at,
      cooldown_until, last_assignment_id)
-SELECT event_id, track_code, participant_id, COUNT(*), MAX(offered_at), NULL, MAX(id)
+SELECT event_id, track_code, participant_id, COUNT(*),
+       MAX(COALESCE(claim_deadline_at, due_at, updated_at)), NULL, MAX(id)
 FROM assignments
 WHERE status = 'expired'
 GROUP BY event_id, track_code, participant_id;
 
+-- Backfill the strikes and the pause state from the expired history. A
+-- participant with two or more expiries was paused by the old code. The
+-- migration cannot know whether the person resumed, so it keeps the
+-- protection and pauses the person again. The host can resume the person.
 -- Strikes and the cooldown live per participant per event. Resume deletes the
 -- row. The row is not a substitute for expired_pairs: one records the person
 -- state, the other records the pair state.
@@ -583,6 +588,25 @@ CREATE TABLE participant_expiry_state (
     FOREIGN KEY (event_id, participant_id)
         REFERENCES participants(event_id, user_id) ON DELETE CASCADE
 ) STRICT;
+
+INSERT INTO participant_expiry_state
+    (event_id, participant_id, strikes, cooldown_until, paused_at, updated_at)
+SELECT event_id, participant_id, COUNT(*), NULL,
+       CASE WHEN COUNT(*) >= 2
+            THEN MAX(COALESCE(claim_deadline_at, due_at, updated_at)) END,
+       MAX(COALESCE(claim_deadline_at, due_at, updated_at))
+FROM assignments
+WHERE status = 'expired'
+GROUP BY event_id, participant_id;
+
+UPDATE participants
+SET readiness = 'paused'
+WHERE EXISTS (
+    SELECT 1 FROM participant_expiry_state state
+    WHERE state.event_id = participants.event_id
+      AND state.participant_id = participants.user_id
+      AND state.strikes >= 2
+);
 
 -- One claim reminder for each offer. A claim changes the status, so the
 -- reminder stops. A new offer is a new assignment and a new reminder.

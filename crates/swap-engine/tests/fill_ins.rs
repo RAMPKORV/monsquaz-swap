@@ -5,8 +5,9 @@ use std::sync::{Arc, Mutex};
 
 use swap_core::{AssignmentStatus, Membership, Readiness, Role};
 use swap_db::{
-    AssignmentRepo, Db, FillInChainRepo, HostDecisionRepo, MetaRepo, PackRecord, PackRepo,
-    ParticipantRecord, ParticipantRepo, PlanAssignmentRecord, PlanRepo, SeenRepo, TrackRepo,
+    AssignmentRepo, Db, ExpiredPairRecord, ExpiredPairRepo, FillInChainRepo, HostDecisionRepo,
+    MetaRepo, PackRecord, PackRepo, ParticipantRecord, ParticipantRepo, PlanAssignmentRecord,
+    PlanRepo, SeenRepo, TrackRepo,
 };
 use swap_discord::FakeDiscord;
 use swap_engine::{
@@ -1411,6 +1412,65 @@ fn a_reoffer_after_an_expired_fill_in_offer_waits_for_the_cooldown() {
 }
 
 // scenario: The default re-offer rule blocks an expired fill-in pair
+// scenario: The host decides a same-track re-offer
+#[test]
+fn an_auto_chain_does_not_use_host_decides_for_an_expired_pair() {
+    let fixture = Fixture::started(
+        4,
+        EventSettings {
+            fill_in_flow: FillInFlow::AutoChain,
+            reoffer_after_expiry: ReofferAfterExpiry::HostDecides,
+            expiry_protection: ExpiryProtection::None,
+            ..EventSettings::default()
+        },
+    );
+    add_fill_in(&fixture.db, "volunteer");
+    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
+    let (holder, _, track) = round_zero[0].clone();
+    ExpiredPairRepo::record(
+        fixture.db.conn(),
+        &ExpiredPairRecord {
+            event_id: EVENT.to_string(),
+            track_code: track.clone(),
+            participant_id: "volunteer".to_string(),
+            expiries: 1,
+            last_expired_at: T4,
+            cooldown_until: None,
+            last_assignment_id: Some("old-fill-in".to_string()),
+        },
+    )
+    .unwrap();
+
+    skip(&fixture.db, EVENT, &holder, T4 + 1).unwrap();
+    let chain = FillInChainRepo::list_for_event(fixture.db.conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .next()
+        .expect("the auto chain starts");
+    let offered_to = chain
+        .current_assignment_id
+        .as_deref()
+        .and_then(|id| AssignmentRepo::get(fixture.db.conn(), id).unwrap())
+        .map(|assignment| assignment.participant_id);
+    assert_ne!(
+        offered_to.as_deref(),
+        Some("volunteer"),
+        "an automatic chain is not a host decision"
+    );
+
+    let appointment =
+        assign_fill_in(&fixture.db, EVENT, &track, 2, "volunteer", None, T4 + 10).unwrap();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &appointment.assignment_id,
+        "volunteer",
+        T4 + 11,
+    )
+    .expect("a host appointment can use the expired pair");
+}
+
 #[test]
 fn the_default_reoffer_rule_blocks_an_expired_fill_in_pair() {
     let fixture = Fixture::started(4, EventSettings::default());

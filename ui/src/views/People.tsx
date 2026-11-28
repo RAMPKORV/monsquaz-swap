@@ -375,7 +375,7 @@ export function PeopleView({
                       {row.status}
                     </StatusPill>
                     {row.expiryStrikes > 0 ? (
-                      <small className="muted">
+                      <small className="muted person-expiry">
                         {row.expiryStrikes}{" "}
                         {row.expiryStrikes === 1
                           ? "expired offer"

@@ -27,7 +27,9 @@ export type Scenario =
   | "seed-setup"
   | "infeasible"
   | "flexible"
-  | "async";
+  | "async"
+  | "async-invalid"
+  | "expiry";
 
 export type MissionControl = {
   firstRun: boolean;

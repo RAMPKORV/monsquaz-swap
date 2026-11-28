@@ -729,7 +729,7 @@ export function MissionControlView({
                       setSelectedDecision(null);
                     }}
                   >
-                    Cooldown 24 hours
+                    Cooldown 24h
                   </Button>
                   <Button
                     variant="danger"
@@ -739,7 +739,7 @@ export function MissionControlView({
                       setSelectedDecision(null);
                     }}
                   >
-                    Pause participant
+                    Pause
                   </Button>
                   {selectedDecision.canReoffer ? (
                     <Button

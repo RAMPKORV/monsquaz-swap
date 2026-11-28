@@ -138,6 +138,7 @@ impl Slot {
         &self,
         conn: &Connection,
         participant: &ParticipantRecord,
+        host_action: bool,
     ) -> Result<Result<(FillInTier, bool), &'static str>, EngineError> {
         let user_id = participant.user_id.as_str();
         if participant.membership != Membership::Active {
@@ -163,9 +164,9 @@ impl Slot {
                     pair.cooldown_until.is_none_or(|until| until <= self.now)
                 }
                 ReofferAfterExpiry::LastResort => true,
-                // A host appointment, a host list, or a host chain is a host
-                // decision.
-                ReofferAfterExpiry::HostDecides => true,
+                // A host appointment or a host list is a host decision. An
+                // automatic chain is not, so it waits for the host.
+                ReofferAfterExpiry::HostDecides => host_action,
             };
             if !allowed {
                 return Ok(Err("the person's offer for this track expired"));
@@ -203,10 +204,14 @@ impl Slot {
     /// (D-064). Inside a tier: fewest edits, then a stable hash. Under the
     /// last-resort rule, an expired pair shows only when no person without an
     /// expired pair is eligible.
-    pub(crate) fn ranked(&self, conn: &Connection) -> Result<Vec<FillInCandidate>, EngineError> {
+    pub(crate) fn ranked(
+        &self,
+        conn: &Connection,
+        host_action: bool,
+    ) -> Result<Vec<FillInCandidate>, EngineError> {
         let mut candidates = Vec::new();
         for participant in ParticipantRepo::list_for_event(conn, &self.event_id)? {
-            let Ok((tier, reoffer)) = self.tier(conn, &participant)? else {
+            let Ok((tier, reoffer)) = self.tier(conn, &participant, host_action)? else {
                 continue;
             };
             let seen =
@@ -252,8 +257,9 @@ impl Slot {
     pub(crate) fn candidates(
         &self,
         conn: &Connection,
+        host_action: bool,
     ) -> Result<Vec<FillInCandidate>, EngineError> {
-        let mut candidates = self.ranked(conn)?;
+        let mut candidates = self.ranked(conn, host_action)?;
         let best = candidates.iter().map(|candidate| candidate.tier).min();
         candidates.retain(|candidate| Some(candidate.tier) == best);
         Ok(candidates)
@@ -311,7 +317,7 @@ pub fn fill_in_candidates(
         &settings,
         now,
     )?
-    .candidates(db.conn())
+    .candidates(db.conn(), true)
 }
 
 /// Assign a stranded track to one eligible person in an open round. The host
@@ -361,10 +367,10 @@ pub fn assign_fill_in(
         &settings,
         now,
     )?;
-    slot.tier(&transaction, &participant)?
+    slot.tier(&transaction, &participant, true)?
         .map_err(|reason| EngineError::FillInNotEligible(reason.to_string()))?;
     if !slot
-        .candidates(&transaction)?
+        .candidates(&transaction, true)?
         .iter()
         .any(|candidate| candidate.participant_id == user_id)
     {

@@ -2,11 +2,7 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-<<<<<<< HEAD
-Total: 245 scenarios. Mapped: 134. Pending: 111. Exempt: 0.
-=======
-Total: 259 scenarios. Mapped: 149. Pending: 110. Exempt: 0.
->>>>>>> origin/main
+Total: 268 scenarios. Mapped: 158. Pending: 110. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|

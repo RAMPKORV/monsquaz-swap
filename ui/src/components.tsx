@@ -1,5 +1,6 @@
+import { createPortal } from "react-dom";
 import { useEffect, useId, useRef, useState } from "react";
-import type { ReactNode, RefObject } from "react";
+import type { ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 
 type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
@@ -299,6 +300,15 @@ export function ErrorState({
   );
 }
 
+function usable(element: HTMLElement | null): element is HTMLElement {
+  return Boolean(
+    element &&
+      element.isConnected &&
+      !element.hasAttribute("disabled") &&
+      element.getAttribute("aria-disabled") !== "true",
+  );
+}
+
 export function Dialog({
   title,
   children,
@@ -309,6 +319,7 @@ export function Dialog({
   describedBy,
   closeDisabled = false,
   returnFocusId,
+  bodyClassName = "",
   busy = false,
   bodyRef,
 }: {
@@ -321,18 +332,30 @@ export function Dialog({
   describedBy?: string;
   closeDisabled?: boolean;
   returnFocusId?: string;
+  bodyClassName?: string;
   busy?: boolean;
-  bodyRef?: RefObject<HTMLDivElement | null>;
+  bodyRef?: React.RefObject<HTMLDivElement | null>;
 }) {
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const bodyNode = useRef<HTMLDivElement | null>(null);
+  const [bodyOverflows, setBodyOverflows] = useState(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
-  const guard = useRef({ closeDisabled, returnFocusId });
-  guard.current = { closeDisabled, returnFocusId };
+  const closeDisabledRef = useRef(closeDisabled);
+  closeDisabledRef.current = closeDisabled;
+  const returnFocusRef = useRef(returnFocusId);
+  returnFocusRef.current = returnFocusId;
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
+    const root = document.getElementById("root");
+    const hadInert = root?.hasAttribute("inert") ?? false;
+    const previousHidden = root?.getAttribute("aria-hidden") ?? null;
+    if (root) {
+      root.setAttribute("inert", "");
+      root.setAttribute("aria-hidden", "true");
+    }
     const initial =
       (initialFocusId
         ? document.getElementById(initialFocusId)
@@ -344,7 +367,7 @@ export function Dialog({
     initial?.focus();
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        if (!guard.current.closeDisabled) {
+        if (!closeDisabledRef.current) {
           onCloseRef.current();
         }
         return;
@@ -367,6 +390,12 @@ export function Dialog({
         (event.shiftKey ? last : first).focus();
         return;
       }
+      const index = focusable.indexOf(document.activeElement as HTMLElement);
+      if (index === -1) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+        return;
+      }
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
@@ -383,17 +412,48 @@ export function Dialog({
       if (!bodyHadNoScroll) {
         document.body.classList.remove("no-scroll");
       }
-      if (guard.current.returnFocusId) {
-        document.getElementById(guard.current.returnFocusId)?.focus();
-      } else if (previous?.isConnected) {
+      if (root) {
+        if (!hadInert) {
+          root.removeAttribute("inert");
+        }
+        if (previousHidden === null) {
+          root.removeAttribute("aria-hidden");
+        } else {
+          root.setAttribute("aria-hidden", previousHidden);
+        }
+      }
+      const preferred = returnFocusRef.current
+        ? document.getElementById(returnFocusRef.current)
+        : null;
+      if (usable(preferred)) {
+        preferred.focus();
+      } else if (usable(previous)) {
         previous.focus();
       } else {
-        document.querySelector<HTMLElement>("#main h1")?.focus();
+        const heading = document.querySelector<HTMLElement>("#main h1");
+        if (usable(heading)) {
+          heading.focus();
+        } else {
+          document.getElementById("main")?.focus();
+        }
       }
     };
   }, []);
 
-  return (
+  useEffect(() => {
+    const body = bodyNode.current;
+    if (!body) {
+      return;
+    }
+    const check = () => {
+      setBodyOverflows(body.scrollHeight > body.clientHeight + 1);
+    };
+    check();
+    const frame = window.requestAnimationFrame(check);
+    return () => window.cancelAnimationFrame(frame);
+  });
+
+  return createPortal(
     <div className="dialog-backdrop" role="presentation">
       <div
         className="dialog"
@@ -405,24 +465,48 @@ export function Dialog({
         ref={dialogRef}
       >
         <div className="dialog__header">
-          <h2 id={labelledBy}>{title}</h2>
+          <h2 id={labelledBy} tabIndex={-1}>
+            {title}
+          </h2>
           <button
             type="button"
             className="icon-button"
-            aria-label="Close dialog"
-            onClick={onClose}
+            aria-label={
+              closeDisabled
+                ? "Close is unavailable while the action runs"
+                : "Close dialog"
+            }
+            title={
+              closeDisabled
+                ? "The action is still running. Wait for it to finish."
+                : undefined
+            }
             disabled={closeDisabled}
+            onClick={onClose}
             ref={closeRef}
           >
             <Icon name="x" size={18} />
           </button>
         </div>
-        <div className="dialog__body" id={`${labelledBy}-body`} ref={bodyRef}>
+        <div
+          className={`dialog__body ${
+            bodyOverflows ? "dialog__body--scroll-cue" : ""
+          } ${bodyClassName}`.trim()}
+          id={`${labelledBy}-body`}
+          aria-busy={busy || undefined}
+          ref={(node) => {
+            bodyNode.current = node;
+            if (bodyRef) {
+              bodyRef.current = node;
+            }
+          }}
+        >
           {children}
         </div>
         <div className="dialog__footer">{footer}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

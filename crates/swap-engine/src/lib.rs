@@ -50,7 +50,7 @@ pub use engine::{
 };
 pub use fill_in::{
     FillInCandidate, FillInIneligible, FillInOutcome, FillInReview, FillInTier, WaitingFillIn,
-    assign_fill_in, fill_in_candidates, fill_in_review,
+    assign_fill_in, fill_in_available, fill_in_candidates, fill_in_review,
 };
 pub use fill_in_chain::{
     AUTO_CHAIN_OFFERS, FillInListOutcome, pass_fill_in_unchanged, start_fill_in_list,

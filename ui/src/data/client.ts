@@ -85,6 +85,7 @@ export function initialScenario(): Scenario {
     "seed-setup",
     "infeasible",
     "flexible",
+    "stranded",
     "async",
   ];
   return allowed.includes(value as Scenario) ? (value as Scenario) : "default";

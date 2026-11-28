@@ -32,7 +32,8 @@ export type Scenario =
   | "expiry"
   | "quiet"
   | "published"
-  | "leave";
+  | "leave"
+  | "stranded";
 
 export type MissionControl = {
   firstRun: boolean;
@@ -409,6 +410,10 @@ export type PlanCell = {
   trackCode: string;
   participantId: string;
   participantName: string;
+  /** The live assignment state of the planned holder, when one exists. */
+  assignmentState: string | null;
+  /** True when the host can appoint a fill-in for this cell now. */
+  fillInAvailable: boolean;
   isYou?: boolean;
 };
 

@@ -6,7 +6,6 @@ import type {
   FillInReview,
 } from "./types";
 import { Button, Dialog } from "./components";
-import { formatInstant, nowSecs, parseZonedInput, toZonedInput } from "./format";
 import { Icon } from "./icons";
 
 /**
@@ -29,6 +28,8 @@ type FillInLauncherProps = {
   /** The fill-in edit window. A default due time is the later of the round
    * deadline and this window from now, which matches the engine. */
   editWindowHours: number;
+  /** The claim window for a chain or list offer. */
+  claimWindowHours: number;
   onLoadReview: (
     trackCode: string,
     roundNo: number,
@@ -43,8 +44,29 @@ type FillInLauncherProps = {
 const tierLabel = (tier: FillInCandidate["tier"]) =>
   tier === "volunteer" ? "Dedicated fill-in" : "Seeded participant · extra turn";
 
+function formatLocal(epochSeconds: number, timezone?: string) {
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: timezone,
+    timeZoneName: "short",
+  }).format(new Date(epochSeconds * 1000));
+}
+
+function fromDateTimeInput(value: string) {
+  return new Date(value).getTime() / 1000;
+}
+
+function toDateTimeInput(epochSeconds: number) {
+  const offset = new Date(epochSeconds * 1000).getTimezoneOffset() * 60_000;
+  return new Date(epochSeconds * 1000 - offset).toISOString().slice(0, 16);
+}
+
 /** Read-only subject. Round, track, holder or state, and the round deadline. */
-export function DialogSubject({
+export function TargetSummary({
   target,
   timezone,
 }: {
@@ -76,16 +98,13 @@ export function DialogSubject({
         <dt>Round deadline</dt>
         <dd>
           {target.deadlineAt
-            ? formatInstant(target.deadlineAt, timezone)
+            ? formatLocal(target.deadlineAt, timezone)
             : "Round is not open yet"}
         </dd>
       </div>
     </dl>
   );
 }
-
-/** The old name stays as an alias for callers that read the subject only. */
-export const TargetSummary = DialogSubject;
 
 function PersonStats({
   person,
@@ -206,8 +225,7 @@ export function EligiblePersonPicker({
     candidate.displayName.toLowerCase().includes(needle),
   );
   const byId = useMemo(
-    () =>
-      new Map(candidates.map((candidate) => [candidate.participantId, candidate])),
+    () => new Map(candidates.map((candidate) => [candidate.participantId, candidate])),
     [candidates],
   );
   return (
@@ -357,7 +375,7 @@ export function TimeChoice({
         <span>
           <strong>Default</strong>
           <span className="field-help">
-            {formatInstant(defaultDueAt, timezone)}. The later of the round
+            {formatLocal(defaultDueAt, timezone)}. The later of the round
             deadline and the fill-in edit window.
           </span>
         </span>
@@ -398,6 +416,7 @@ export function FillInLauncher({
   flow,
   timezone,
   editWindowHours,
+  claimWindowHours,
   onLoadReview,
   onOffer,
   onStartList,
@@ -418,24 +437,14 @@ export function FillInLauncher({
   const [defaultDue] = useState(() =>
     Math.max(
       target.deadlineAt ?? 0,
-      nowSecs() + editWindowHours * 3_600,
+      Math.floor(Date.now() / 1000) + editWindowHours * 3_600,
     ),
   );
-  const [dueInput, setDueInput] = useState(() =>
-    toZonedInput(defaultDue, timezone),
-  );
+  const [dueInput, setDueInput] = useState(() => toDateTimeInput(defaultDue));
   const loadReviewRef = useRef(onLoadReview);
   loadReviewRef.current = onLoadReview;
 
-  const roundOpen = target.deadlineAt != null;
-
   useEffect(() => {
-    if (!roundOpen) {
-      setLoading(false);
-      setLoadError("");
-      setReview(null);
-      return;
-    }
     let cancelled = false;
     setLoading(true);
     setLoadError("");
@@ -463,7 +472,7 @@ export function FillInLauncher({
     return () => {
       cancelled = true;
     };
-  }, [reloadKey, target.trackCode, target.roundNo, roundOpen]);
+  }, [reloadKey, target.trackCode, target.roundNo]);
 
   const candidates = review?.candidates ?? [];
   const selected = candidates.find(
@@ -512,9 +521,7 @@ export function FillInLauncher({
       if (flow === "host_list") {
         await onStartList(ordered);
       } else if (offerCandidate) {
-        const dueAt = customDue
-          ? parseZonedInput(dueInput, timezone)
-          : undefined;
+        const dueAt = customDue ? fromDateTimeInput(dueInput) : undefined;
         if (customDue && !Number.isFinite(dueAt)) {
           throw new Error("Enter a valid due time.");
         }
@@ -528,60 +535,37 @@ export function FillInLauncher({
     }
   }
 
-  const empty =
-    roundOpen && !loading && !loadError && candidates.length === 0;
+  const empty = !loading && !loadError && candidates.length === 0;
   const primaryLabel =
     flow === "host_list"
       ? `Start list${ordered.length > 0 ? ` (${ordered.length})` : ""}`
       : offerCandidate
         ? `Offer to ${offerCandidate.displayName}`
         : "Offer";
-  const initialFocusId = !roundOpen ? "fill-in-close" : "fill-in-cancel";
-
-  useEffect(() => {
-    if (loading || !roundOpen) {
-      return;
-    }
-    const id = loadError
-      ? "fill-in-retry"
-      : candidates.length === 0
-        ? "fill-in-pass"
-        : "fill-in-primary";
-    document.getElementById(id)?.focus();
-  }, [loading, loadError, candidates.length, roundOpen]);
 
   return (
     <Dialog
       title="Assign a fill-in"
-      initialFocusId={initialFocusId}
+      initialFocusId="fill-in-primary"
       onClose={onClose}
       footer={
-        !roundOpen ? (
-          <Button id="fill-in-close" variant="secondary" onClick={onClose}>
-            Close
-          </Button>
-        ) : empty ? (
+        empty ? (
           <>
+            <Button variant="secondary" onClick={onChangeFlow} disabled={busy}>
+              Change fill-in flow
+            </Button>
             <Button
-              id="fill-in-pass"
-              variant="secondary"
+              id="fill-in-primary"
+              variant="primary"
               onClick={passUnchanged}
               disabled={busy}
             >
               {busy ? "Passing…" : "Pass unchanged"}
             </Button>
-            <Button variant="secondary" onClick={onChangeFlow} disabled={busy}>
-              Change fill-in flow
-            </Button>
           </>
         ) : (
           <>
-            <Button
-              id="fill-in-cancel"
-              variant="secondary"
-              onClick={onClose}
-              disabled={busy}
-            >
+            <Button variant="secondary" onClick={onClose} disabled={busy}>
               Cancel
             </Button>
             <Button
@@ -603,16 +587,9 @@ export function FillInLauncher({
       }
     >
       <p className="dialog__copy">{flowLabel}</p>
-      <DialogSubject target={target} timezone={timezone} />
+      <TargetSummary target={target} timezone={timezone} />
 
-      {!roundOpen ? (
-        <div className="fill-in-empty">
-          <p>
-            <strong>Round {target.roundNo} is not open yet.</strong> A fill-in
-            can take this gap when the round opens.
-          </p>
-        </div>
-      ) : loading ? (
+      {loading ? (
         <p className="field-help" role="status">
           Loading eligible people…
         </p>
@@ -621,7 +598,6 @@ export function FillInLauncher({
           <strong>Eligible people did not load.</strong>
           <p>{loadError}</p>
           <Button
-            id="fill-in-retry"
             variant="secondary"
             onClick={() => setReloadKey((current) => current + 1)}
           >
@@ -691,7 +667,23 @@ export function FillInLauncher({
                 setOrdered((current) => current.filter((entry) => entry !== id))
               }
             />
-          ) : flow === "host_appoints" ? (
+          ) : flow === "auto_chain" ? (
+            <details className="fill-in-override">
+              <summary>Choose another person</summary>
+              <EligiblePersonPicker
+                mode="single"
+                candidates={candidates}
+                selectedId={choice}
+                ordered={[]}
+                query={query}
+                onQueryChange={setQuery}
+                onSelect={setChoice}
+                onAdd={() => undefined}
+                onMove={() => undefined}
+                onRemove={() => undefined}
+              />
+            </details>
+          ) : (
             <>
               <p className="field-label">Offer to</p>
               <CandidateSummary candidate={offerCandidate ?? candidates[0]!} />
@@ -711,28 +703,12 @@ export function FillInLauncher({
                 />
               </details>
             </>
-          ) : (
-            <details className="fill-in-override">
-              <summary>Choose the first person</summary>
-              <EligiblePersonPicker
-                mode="single"
-                candidates={candidates}
-                selectedId={choice}
-                ordered={[]}
-                query={query}
-                onQueryChange={setQuery}
-                onSelect={setChoice}
-                onAdd={() => undefined}
-                onMove={() => undefined}
-                onRemove={() => undefined}
-              />
-            </details>
           )}
 
           {flow === "host_list" ? (
             <p className="field-help">
-              Each claim starts a {editWindowHours}-hour edit window. The claim
-              window controls how long each offer waits.
+              Each offer waits up to {claimWindowHours} hours for a claim. A
+              claim starts a {editWindowHours}-hour edit window.
             </p>
           ) : (
             <TimeChoice

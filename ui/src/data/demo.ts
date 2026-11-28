@@ -66,6 +66,7 @@ const scenarioFixture: Record<Scenario, string> = {
   async: "async",
   "async-invalid": "async",
   expiry: "active",
+  stranded: "flexible",
   quiet: "active-quiet",
   published: "published",
   leave: "active",

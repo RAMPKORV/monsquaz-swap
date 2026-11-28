@@ -120,10 +120,19 @@ shot mission-fill-in-list-dark-1024 "view=mission&dialog=fillin&fillinFlow=host_
 shot mission-fill-in-list-light-1280 "view=mission&dialog=fillin&fillinFlow=host_list&theme=light" 1280 800
 shot mission-fill-in-list-light-1024 "view=mission&dialog=fillin&fillinFlow=host_list&theme=light" 1024 700
 shot mission-fill-in-chain-dark-1280 "view=mission&dialog=fillin&fillinFlow=auto_chain" 1280 800
-shot mission-fill-in-empty-dark-1280 "view=mission&dialog=fillin&fillinEmpty=1" 1280 800
-shot mission-fill-in-empty-dark-1024 "view=mission&dialog=fillin&fillinEmpty=1" 1024 700
-shot mission-fill-in-empty-light-1280 "view=mission&dialog=fillin&fillinEmpty=1&theme=light" 1280 800
+shot mission-fill-in-empty-dark-1280 "view=mission&dialog=fillin&fillinFlow=host_appoints&fillinEmpty=1" 1280 800
+shot mission-fill-in-empty-dark-1024 "view=mission&dialog=fillin&fillinFlow=host_appoints&fillinEmpty=1" 1024 700
+shot mission-fill-in-empty-light-1280 "view=mission&dialog=fillin&fillinFlow=host_appoints&fillinEmpty=1&theme=light" 1280 800
+shot mission-fill-in-empty-light-1024 "view=mission&dialog=fillin&fillinFlow=host_appoints&fillinEmpty=1&theme=light" 1024 700
 shot mission-fill-in-error-dark-1280 "view=mission&dialog=fillin&fillinError=1" 1280 800
+shot plan-fill-in-dark-1280 "view=plan&state=stranded&dialog=fillin" 1280 800
+shot plan-fill-in-dark-1024 "view=plan&state=stranded&dialog=fillin" 1024 700
+shot plan-fill-in-light-1280 "view=plan&state=stranded&dialog=fillin&theme=light" 1280 800
+shot plan-fill-in-light-1024 "view=plan&state=stranded&dialog=fillin&theme=light" 1024 700
+shot plan-stranded-dark-1280 "view=plan&state=stranded" 1280 800
+shot plan-stranded-dark-1024 "view=plan&state=stranded" 1024 700
+shot plan-stranded-light-1280 "view=plan&state=stranded&theme=light" 1280 800
+shot plan-stranded-light-1024 "view=plan&state=stranded&theme=light" 1024 700
 shot shell-command-palette-dark-1280 "view=mission&palette=1" 1280 800
 
 shot setup-first-run-dark-1280 "view=setup&state=empty" 1280 800

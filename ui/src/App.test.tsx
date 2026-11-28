@@ -1285,13 +1285,31 @@ describe("async queue", () => {
     );
   });
 
-  it("opens the same launcher from a matrix gap cell", async () => {
-    setUrl("?demo=1&state=flexible&view=plan");
+  it("opens the same launcher from a stranded holder cell", async () => {
+    setUrl("?demo=1&state=stranded&view=plan");
     render(<App />);
-    const gaps = await screen.findAllByRole("button", {
-      name: /Assign a fill-in for Round/,
+    const cells = await screen.findAllByRole("button", {
+      name: /Assign a fill-in for Round 3 track/,
     });
-    fireEvent.click(gaps[0]!);
+    expect(cells).toHaveLength(2);
+    fireEvent.click(cells[0]!);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Assign a fill-in",
+    });
+    expect(within(dialog).getByText(/skipped after claim/)).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Round deadline"),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText("Track code")).not.toBeInTheDocument();
+  });
+
+  it("opens the launcher from an active gap cell", async () => {
+    setUrl("?demo=1&state=stranded&view=plan");
+    render(<App />);
+    const cells = await screen.findAllByRole("button", {
+      name: /Assign a fill-in for Round 3 track/,
+    });
+    fireEvent.click(cells[1]!);
     const dialog = await screen.findByRole("dialog", {
       name: "Assign a fill-in",
     });
@@ -1299,6 +1317,20 @@ describe("async queue", () => {
     expect(
       within(dialog).queryByLabelText("Track code"),
     ).not.toBeInTheDocument();
+  });
+
+  it("keeps the plan edit and hides the fill-in on a draft cell", async () => {
+    setUrl("?demo=1&state=flexible&view=plan");
+    render(<App />);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Schedule planner" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Assign a fill-in/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: /Edit Round/ }).length,
+    ).toBeGreaterThan(0);
   });
 
 

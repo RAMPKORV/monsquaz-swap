@@ -3078,6 +3078,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "chrono-tz",
+ "getrandom 0.3.4",
  "keyring",
  "serde",
  "serde_json",
@@ -3093,6 +3094,7 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
+ "tempfile",
  "tokio",
 ]
 

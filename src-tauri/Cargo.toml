@@ -32,6 +32,7 @@ tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+getrandom = "0.3"
 swap-core = { path = "../crates/swap-core" }
 swap-discord = { path = "../crates/swap-discord", default-features = false }
 swap-db = { path = "../crates/swap-db" }
@@ -39,3 +40,6 @@ swap-engine = { path = "../crates/swap-engine" }
 swap-files = { path = "../crates/swap-files" }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 chrono-tz = "0.10"
+
+[dev-dependencies]
+tempfile = "3"

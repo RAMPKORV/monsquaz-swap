@@ -29,6 +29,9 @@ The models describe the event rules, not the implementation. See
 - `SwapRevealNightly.tla`: 3 participants × 3 tracks, open schedule.
 - `SwapRevealMutation.tla` and `.cfg`: the 2 × 2 hidden-schedule mutation set.
 - `SwapRevealOpenMutation.cfg`: the 2 × 2 open-schedule mutation set.
+- `traces/classic-4.claim.ndjson`: the golden claim trace from `swap-sim`.
+- `traces/classic-4.schedule.ndjson`: the golden schedule trace.
+- `traces/classic-4.reveal.ndjson`: the golden reveal trace.
 
 ## Properties
 
@@ -100,17 +103,57 @@ and comment leaks, and a seed owner as an open assignment),
 `NoBlockedPressPublishes`, `PublishedImpliesPlanComplete`, and
 `PublishedImpliesCommitmentVerified`.
 
+## Trace validation
+
+The files under `traces/` are real engine traces from `swap-sim`. The harness
+uses a fixed seed and a virtual clock. It writes one NDJSON line per traced
+model step with the model state before and after. Participant ids are opaque.
+The trace holds no names, files, URLs, or paths.
+
+`scripts/trace_check.py` replays a trace against a transcription of the action
+predicates. It checks that each action is enabled, that the next state matches,
+and that every invariant holds after every step. A failure prints the first
+divergent step, the trace line, the expected and actual value for a state
+mismatch, the invariant detail for an invariant failure, and a prefix replay
+command.
+
+| Model | Action | Trace action |
+|---|---|---|
+| `SwapClaim` | `Offer`, `Claim`, `Expire`, `SkipBefore`, `Submit`, `SkipAfter` | `OpenRound`, `Claim`, `Expire`, `SkipBefore`, `Submit`, `SkipAfter` |
+| `SwapSchedule` | `AssignRound`, `Seal` | `AssignPlan`, `Seal` |
+| `SwapReveal` | `Claim`, `Resolve`, `CompletePlan`, `VerifyCommitment`, `HostPress`, `Publish` | `OpenRound`, `Resolve`, `CompletePlan`, `VerifyCommitment`, `HostPress`, `Publish` |
+
+The whole event is one deterministic scenario with four participants and three
+exchange rounds. The default profile cycle covers all six claim actions. The
+harness refuses a partial plan, a fallback phase, a group count above one, a
+different last-round window, and a re-offer policy other than `never`.
+
+**Trusted gap.** The checker is a hand transcription. A wrong transcription can
+accept a bad trace. TLC still checks the models. The self-test removes the
+invariant check and requires the gate to fail. Three model mutations also make
+a golden trace fail. Delivery, fill-in, leave, restore, the async queue, group
+plans, fallback phases, away ranges, capped flexible plans, manual edits, host
+deadline actions, `Reject`, `Pause`, `Resume`, the UI, Discord, wall-clock time,
+the reveal text, the message split, redaction, and the ZIP export are outside
+the trace scope. The reveal trace uses the model's abstract fact set; the
+checker checks that the actual reveal facts are in that set.
+
+Corrupted traces must fail at the expected step and for the expected reason. The
+self-test covers a wrong action, a wrong order, a forged seen pair, a forged
+expiry, and a reveal without a host press.
+
 ## Mapping
 
 `mapping.json` lists the Rust files and functions that each model covers. The
-CI formal gate reads it through `scripts/formal/changed.mjs`. Keep the table
-below and `mapping.json` in sync.
+CI formal gate reads it through `scripts/formal/changed.mjs`. The `trace` object
+lists the emitter, checker, and golden trace scope for the trace gate. Keep the
+table below and `mapping.json` in sync.
 
 | TLA+ | Rust / SQLite |
 |---|---|
 | `phase[t][p]` | `assignments.status` |
 | `seen` | `seen_pairs` primary key |
-| `banned` | `expired_pairs` primary key |
+| `banned` | `expired_pairs` primary key; the trace derives it from `assignments.status = 'expired'` under the default `never` policy |
 | `holder[t]` | active assignment plus `tracks.state` |
 | `due[t][p]` | `assignments.due_at` in UTC seconds |
 | `now` | injected clock value |
@@ -215,6 +258,10 @@ runtime.
 scripts/formal/check.sh                 # every PR model and mutation set
 scripts/formal/check.sh nightly         # every nightly model
 node scripts/formal/changed.mjs origin/main   # does this branch touch a model?
+scripts/trace-check.sh                  # replay the golden traces and self-test
+scripts/trace-check.sh --emit           # regenerate the golden traces first
+cargo test -p swap-sim --test trace     # emitter determinism and golden lock
+node scripts/formal/changed.mjs --trace origin/main   # does this branch touch the trace scope?
 ```
 
 `scripts/formal/check.sh` downloads the mirrored TLA+ 1.8.0 asset and verifies

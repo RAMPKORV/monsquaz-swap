@@ -63,6 +63,38 @@ jobs:
       - name: TLA+ nightly model
         run: scripts/formal/check.sh nightly
 
+  # NDJSON trace validation (MSW-106). The job replays the golden engine
+  # traces against the claim, schedule, and reveal action predicates. It runs
+  # on a mapped change or a trace-scope change. Runtime: about one minute for
+  # the compile and under one second for the replay.
+  trace-pr:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Check whether a mapped or trace file changed
+        id: changed
+        run: |
+          base="${{ github.event.pull_request.base.sha }}"
+          if node scripts/formal/changed.mjs --trace "$base"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            status=$?
+            if [ "$status" -ne 1 ]; then exit "$status"; fi
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: dtolnay/rust-toolchain@1.100.0
+        if: steps.changed.outputs.run == 'true'
+      - name: The emitter is deterministic and matches the golden traces
+        if: steps.changed.outputs.run == 'true'
+        run: cargo test -p swap-sim --test trace
+      - name: Replay the golden traces, corruptions, and checker mutations
+        if: steps.changed.outputs.run == 'true'
+        run: scripts/trace-check.sh
+
 
   # Verus pilot: the flat planner checker and the Hall counting theorem.
   # D-074: no fixed time cap. Observed locally: about 1 second of proof time.

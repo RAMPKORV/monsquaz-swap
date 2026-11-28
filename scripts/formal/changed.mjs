@@ -2,9 +2,13 @@
 // Exit 0 when a changed file is covered by a TLA+ model in specs/tla/mapping.json.
 // Exit 1 when no mapped file changed. Exit 2 on a usage or git error.
 //
+// --trace also returns 0 when the change is in the trace-validation scope
+// (the emitter, the checker, the golden traces, or any mapped file).
+//
 // Usage:
 //   node scripts/formal/changed.mjs <base-ref>        # git diff <base>...HEAD
 //   node scripts/formal/changed.mjs --files a.rs b.rs # explicit list (tests)
+//   node scripts/formal/changed.mjs --trace <base-ref>
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -28,6 +32,17 @@ export function touchedModels(mapping, files) {
   return [...hits];
 }
 
+/** Add the trace-validation scope to the mapped hits. */
+export function touchedTrace(mapping, files) {
+  const hits = new Set(touchedModels(mapping, files));
+  for (const cover of mapping.trace?.covers ?? []) {
+    for (const file of files) {
+      if (file === cover || (cover.endsWith("/") && file.startsWith(cover))) hits.add("trace");
+    }
+  }
+  return [...hits];
+}
+
 function main(argv) {
   let mapping;
   try {
@@ -35,6 +50,11 @@ function main(argv) {
   } catch (error) {
     console.error(`formal: cannot read specs/tla/mapping.json: ${error.message}`);
     return 2;
+  }
+  let mode = "models";
+  if (argv[0] === "--trace") {
+    mode = "trace";
+    argv = argv.slice(1);
   }
   let files;
   if (argv[0] === "--files") {
@@ -52,10 +72,10 @@ function main(argv) {
       return 2;
     }
   } else {
-    console.error("usage: changed.mjs <base-ref> | --files <path>...");
+    console.error("usage: changed.mjs [--trace] <base-ref> | changed.mjs [--trace] --files <path>...");
     return 2;
   }
-  const hits = touchedModels(mapping, files);
+  const hits = mode === "trace" ? touchedTrace(mapping, files) : touchedModels(mapping, files);
   if (hits.length > 0) {
     console.log(`formal: mapped change (${hits.join(", ")})`);
     return 0;

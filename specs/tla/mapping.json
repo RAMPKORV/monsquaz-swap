@@ -1,12 +1,26 @@
 {
-  "$comment": "scripts/formal/changed.mjs reads 'always' (path prefixes) and, for each model, 'spec', 'configs', and 'covers[].path' (exact file paths, or prefixes that end in '/'). A change to any of them runs the formal gate. 'functions' and 'actions' are a guide for reviewers; the gate matches files only.",
+  "$comment": "scripts/formal/changed.mjs reads 'always' (path prefixes) and, for each model, 'spec', 'configs', and 'covers[].path' (exact file paths, or prefixes that end in '/'). A change to any of them runs the formal gate. 'functions' and 'actions' are a guide for reviewers; the gate matches files only. The 'trace' object is the NDJSON trace-validation scope (MSW-106). 'scripts/formal/changed.mjs --trace' returns 0 for a mapped file or a trace file, and runs the trace job.",
   "always": ["specs/tla/", "scripts/formal/"],
+  "trace": {
+    "models": ["SwapClaim", "SwapSchedule", "SwapReveal"],
+    "covers": [
+      ".github/workflows/formal.yml",
+      "crates/swap-sim/Cargo.toml",
+      "crates/swap-sim/src/lib.rs",
+      "crates/swap-sim/src/trace.rs",
+      "crates/swap-sim/src/bin/emit-trace.rs",
+      "crates/swap-sim/tests/trace.rs",
+      "scripts/trace_check.py",
+      "scripts/trace-check.sh",
+      "specs/tla/traces/"
+    ]
+  },
   "models": [
     {
       "name": "SwapClaim",
       "spec": "specs/tla/SwapClaim.tla",
       "configs": ["specs/tla/SwapClaimPR.cfg", "specs/tla/SwapClaimNightly.cfg", "specs/tla/SwapClaimMutation.cfg"],
-      "actions": ["Offer", "Claim", "Expire", "Skip", "Submit", "Tick"],
+      "actions": ["Offer", "Claim", "Expire", "SkipBefore", "SkipAfter", "Submit", "Tick"],
       "covers": [
         {
           "path": "crates/swap-engine/src/engine.rs",

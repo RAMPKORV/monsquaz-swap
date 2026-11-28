@@ -16,9 +16,14 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import {
+  compositeColor,
+  contrastRatio,
+  contrastWithOpacity,
   copyPatterns,
   dateFormatterViolations,
+  isRetryableRenderError,
   pinkScopeViolations,
+  relativeLuminance,
 } from "./design-rules.mjs";
 
 const root = process.cwd();
@@ -38,6 +43,16 @@ const pages = JSON.parse(await read("design/pages.json"));
 const baselinePath = "design/baseline.json";
 const artifacts = "design/artifacts/refract";
 const findings = new Map();
+
+// The contrast probe runs in the page. Install the same pure helpers that the
+// unit tests cover so the browser and the test cannot drift.
+const contrastHelperSource = `
+${compositeColor.toString()}
+${relativeLuminance.toString()}
+${contrastRatio.toString()}
+${contrastWithOpacity.toString()}
+window.__designContrast = { contrastWithOpacity };
+`;
 
 function argument(name) {
   const index = args.indexOf(name);
@@ -317,6 +332,7 @@ for (const pageDef of pages.pages) {
         deviceScaleFactor: 1,
       });
       const page = await context.newPage();
+      await page.addInitScript({ content: contrastHelperSource });
       await ready(page, url);
       const contrast = await page.evaluate(contrastInPage);
       const results = contrast.results;
@@ -657,6 +673,18 @@ function contrastInPage() {
     }
     return result;
   };
+  const opacityChain = (element) => {
+    let value = 1;
+    let node = element;
+    while (node) {
+      const opacity = Number(getComputedStyle(node).opacity);
+      if (Number.isFinite(opacity)) {
+        value *= Math.max(0, Math.min(1, opacity));
+      }
+      node = node.parentElement;
+    }
+    return value;
+  };
 
   const results = [];
   let withText = 0;
@@ -696,14 +724,18 @@ function contrastInPage() {
       skippedBackground += 1;
       continue;
     }
-    const visible = foreground.a < 1 ? over(foreground, behind) : foreground;
     const size = Number.parseFloat(style.fontSize);
     const weight = Number.parseInt(style.fontWeight, 10) || 400;
     const required =
       size >= 24 || (size >= 18.66 && weight >= 700)
         ? 3.0
         : 4.5;
-    const measured = ratio(visible, behind);
+    const measured = window.__designContrast.contrastWithOpacity(
+      foreground,
+      behind,
+      { r: 255, g: 255, b: 255, a: 1 },
+      opacityChain(element),
+    );
     if (measured + 0.01 < required) {
       results.push({
         selector: selector(element),
@@ -724,16 +756,45 @@ const { render } = await import(
 
 for (const pageDef of pages.pages) {
   const url = `${baseUrl}/?${pageDef.query}`;
-  const shots = await render({
-    url,
-    viewports: pages.viewports,
-    out: path.join(root, artifacts, pageDef.id),
-    freeze: true,
-    concurrency: 3,
-    waitForFunction:
-      "document.querySelector('[data-app-status=\"ready\"]') !== null",
-    networkIdleMs: 5_000,
-  });
+  const out = path.join(root, artifacts, pageDef.id);
+  let shots = null;
+  let lastError = null;
+  // Refract pins a 10 second waitForFunction. Vite cold start and a loaded
+  // CI or local machine can exceed that without a design regression. Retry
+  // only the timeout class, and only twice.
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      shots = await render({
+        url,
+        viewports: pages.viewports,
+        out,
+        freeze: true,
+        concurrency: 3,
+        waitForFunction:
+          "document.querySelector('[data-app-status=\"ready\"]') !== null",
+        networkIdleMs: 5_000,
+      });
+      lastError = null;
+      break;
+    } catch (error) {
+      lastError = error;
+      if (attempt === 3 || !isRetryableRenderError(error)) {
+        break;
+      }
+      console.warn(
+        `design: retry ${pageDef.id} (${attempt} of 2) after a render timeout`,
+      );
+      await fs.rm(out, { recursive: true, force: true });
+    }
+  }
+  if (lastError) {
+    console.error(
+      `design: render failed for ${pageDef.id} ${url}\n${
+        lastError.stack ?? lastError
+      }`,
+    );
+    throw lastError;
+  }
   for (const shot of shots) {
     for (const finding of shot.findings) {
       const rule = {

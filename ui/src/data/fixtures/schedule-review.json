@@ -144,7 +144,7 @@
         },
         {
           "label": "Exchange round",
-          "value": "48 hours (final 48 hours)"
+          "value": "48 hours"
         },
         {
           "label": "Timezone",

@@ -664,6 +664,9 @@ struct GuardrailDto {
     value: String,
 }
 
+
+
+
 fn default_draft() -> EventDraftDto {
     EventDraftDto {
         name: String::new(),
@@ -3080,11 +3083,15 @@ fn mission_control_with_health(
         },
         EventFactDto {
             label: "Exchange round".to_string(),
-            value: format!(
-                "{} hours (final {} hours)",
-                settings_json.round_window_secs / 3600,
-                settings_json.final_round_window_secs / 3600
-            ),
+            value: if settings_json.round_window_secs == settings_json.final_round_window_secs {
+                format!("{} hours", settings_json.round_window_secs / 3600)
+            } else {
+                format!(
+                    "{} hours · final round {} hours",
+                    settings_json.round_window_secs / 3600,
+                    settings_json.final_round_window_secs / 3600
+                )
+            },
         },
         EventFactDto {
             label: "Timezone".to_string(),
@@ -3596,6 +3603,38 @@ mod tests {
         // 11 exchange rounds, 12 tracks, 2 fill-ins on the roster: full plan.
         assert_eq!(plan_gaps(11, 12, 132), 0);
         assert_eq!(plan_gaps(11, 12, 130), 2);
+    }
+
+    #[test]
+    fn the_reveal_estimate_recomputes_from_the_current_phase() {
+        let day = 86_400;
+        // 11 exchange rounds: 10 normal windows and one final window.
+        let span = 10 * day + 2 * day;
+        assert_eq!(
+            reveal_estimate("seed-complete", 1_000, 0, 11, None, None, day, 2 * day,),
+            Some(1_000 + span)
+        );
+        assert_eq!(
+            reveal_estimate(
+                "exchange-round",
+                1_000,
+                3,
+                11,
+                Some(5_000),
+                None,
+                day,
+                2 * day,
+            ),
+            Some(5_000 + 10 * day)
+        );
+        assert_eq!(
+            reveal_estimate("between-rounds", 1_000, 3, 11, None, None, day, 2 * day,),
+            Some(1_000 + 10 * day)
+        );
+        assert_eq!(
+            reveal_estimate("paused", 1_000, 3, 11, Some(5_000), None, day, 2 * day),
+            None
+        );
     }
 
     #[test]

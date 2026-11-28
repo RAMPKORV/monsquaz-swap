@@ -946,6 +946,93 @@ function GroupsStep({
         </Field>
       </div>
 
+      <fieldset className="allowlist-field fill-in-settings">
+        <legend className="field-label">Fill-in cover</legend>
+        <div className="form-grid">
+          <Field
+            label="Fill-in flow"
+            htmlFor="fill-in-flow"
+            helpId="fill-in-flow-help"
+            help={
+              draft.fillInFlow === "auto_chain"
+                ? "The bot offers the slot to up to 3 ranked people in turn."
+                : draft.fillInFlow === "host_list"
+                  ? "The bot offers the slot down your ordered list. The list has no size limit."
+                  : "You choose one eligible person for each stranded slot."
+            }
+          >
+            <select
+              id="fill-in-flow"
+              aria-describedby="fill-in-flow-help"
+              className="input"
+              value={draft.fillInFlow}
+              onChange={(event) =>
+                update(
+                  "fillInFlow",
+                  event.target.value as EventDraft["fillInFlow"],
+                )
+              }
+            >
+              <option value="host_appoints">Host appoints (default)</option>
+              <option value="auto_chain">Auto-chain (3 offers)</option>
+              <option value="host_list">Host orders a list</option>
+            </select>
+          </Field>
+          <Field
+            label="Fill-in claim window"
+            htmlFor="fill-in-claim-window"
+            helpId="fill-in-claim-window-help"
+            help="Time to accept a fill-in offer. Default 6 hours. The offer expires at the claim deadline."
+          >
+            <div className="number-control">
+              <input
+                id="fill-in-claim-window"
+                aria-describedby="fill-in-claim-window-help"
+                className="input"
+                type="number"
+                min={1}
+                max={48}
+                value={draft.fillInClaimWindowHours}
+                onChange={(event) =>
+                  update(
+                    "fillInClaimWindowHours",
+                    Number(event.target.value) || 1,
+                  )
+                }
+              />
+              <span>hours</span>
+            </div>
+          </Field>
+          <Field
+            label="Fill-in edit window"
+            htmlFor="fill-in-window"
+            helpId="fill-in-window-help"
+            help="Time to edit and submit after the person claims. Default 24 hours."
+          >
+            <div className="number-control">
+              <input
+                id="fill-in-window"
+                aria-describedby="fill-in-window-help"
+                className="input"
+                type="number"
+                min={1}
+                max={336}
+                value={draft.fillInWindowHours}
+                onChange={(event) =>
+                  update("fillInWindowHours", Number(event.target.value) || 1)
+                }
+              />
+              <span>hours</span>
+            </div>
+          </Field>
+        </div>
+        <p className="field-help">
+          The bot applies the fill-in flow and both windows when the fill-in
+          scheduler lands. This build keeps host appointment at the round
+          deadline.
+        </p>
+      </fieldset>
+
       <div className="note-card">
         <span className="note-card__icon">
           <Icon name="users" size={20} />
@@ -1118,14 +1205,33 @@ function ReviewStep({
           </>
         ) : null}
         {draft.mode !== "Async" ? (
-          <div>
-            <dt>Participation</dt>
-            <dd>
-              {draft.handoffPolicy === "Strict"
-                ? "Full coverage (strict)"
-                : "Cap-limited (flexible)"}
-            </dd>
-          </div>
+          <>
+            <div>
+              <dt>Participation</dt>
+              <dd>
+                {draft.handoffPolicy === "Strict"
+                  ? "Full coverage (strict)"
+                  : "Cap-limited (flexible)"}
+              </dd>
+            </div>
+            <div>
+              <dt>Fill-in flow</dt>
+              <dd>
+                {draft.fillInFlow === "auto_chain"
+                  ? "Auto-chain, 3 offers"
+                  : draft.fillInFlow === "host_list"
+                    ? "Host orders a list"
+                    : "Host appoints"}
+              </dd>
+            </div>
+            <div>
+              <dt>Fill-in windows</dt>
+              <dd>
+                {draft.fillInClaimWindowHours} h to claim ·{" "}
+                {draft.fillInWindowHours} h to edit
+              </dd>
+            </div>
+          </>
         ) : null}
         <div>
           <dt>Schedule</dt>

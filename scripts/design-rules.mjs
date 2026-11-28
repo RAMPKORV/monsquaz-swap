@@ -77,3 +77,75 @@ export function pinkScopeViolations(css) {
 export function meetsTargetSize(width, height, minimum = 24) {
   return width + 0.5 >= minimum && height + 0.5 >= minimum;
 }
+
+/** Composite a possibly translucent colour over an opaque colour. */
+export function compositeColor(top, bottom) {
+  const alpha = top.a + bottom.a * (1 - top.a);
+  if (alpha === 0) {
+    return { r: 0, g: 0, b: 0, a: 0 };
+  }
+  return {
+    r: (top.r * top.a + bottom.r * bottom.a * (1 - top.a)) / alpha,
+    g: (top.g * top.a + bottom.g * bottom.a * (1 - top.a)) / alpha,
+    b: (top.b * top.a + bottom.b * bottom.a * (1 - top.a)) / alpha,
+    a: alpha,
+  };
+}
+
+/** WCAG 2.x relative luminance for an opaque colour. */
+export function relativeLuminance(color) {
+  const channel = (value) => {
+    const scaled = value / 255;
+    return scaled <= 0.04045
+      ? scaled / 12.92
+      : ((scaled + 0.055) / 1.055) ** 2.4;
+  };
+  return (
+    0.2126 * channel(color.r) +
+    0.7152 * channel(color.g) +
+    0.0722 * channel(color.b)
+  );
+}
+
+/** WCAG 2.x contrast ratio between two opaque colours. */
+export function contrastRatio(foreground, background) {
+  const a = relativeLuminance(foreground);
+  const b = relativeLuminance(background);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+/**
+ * Contrast after one group opacity is applied to the control. The element and
+ * inherited opacity chain is passed as a single product. The background and
+ * the text both blend toward the page, because group opacity applies to the
+ * whole rendered control.
+ */
+export function contrastWithOpacity(
+  foreground,
+  background,
+  page,
+  opacity = 1,
+) {
+  const alpha = Math.max(0, Math.min(1, opacity));
+  const renderedBackground = compositeColor(
+    { ...background, a: (background.a ?? 1) * alpha },
+    page,
+  );
+  const renderedForeground = compositeColor(
+    { ...foreground, a: (foreground.a ?? 1) * alpha },
+    renderedBackground,
+  );
+  return contrastRatio(renderedForeground, renderedBackground);
+}
+
+/**
+ * True when a Refract render failed on the fixed 10 second
+ * waitForFunction timeout, not on a real design finding. The caller retries
+ * only this class of error.
+ */
+export function isRetryableRenderError(error) {
+  const text = `${error?.name ?? ""} ${error?.message ?? ""}`;
+  return /waitForFunction|did not become truthy|TimeoutError|timed out|timeout/i.test(
+    text,
+  );
+}

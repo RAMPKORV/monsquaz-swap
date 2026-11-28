@@ -77,6 +77,26 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the reveal estimate as an estimate", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    expect(screen.getByText("Reveal estimate")).toBeInTheDocument();
+    expect(screen.getByText(/^About \w{3} \d{1,2} \w{3}$/)).toBeInTheDocument();
+  });
+
+  it("opens the fill-in due time and shows the claim window", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(
+      screen.getByRole("button", { name: /Open: Track SV76T6 needs a fill-in/ }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Appoint a fill-in" }),
+    );
+    expect(screen.getByLabelText("Due time (optional)")).toBeInTheDocument();
+    expect(screen.getByText(/6-hour claim window/)).toBeInTheDocument();
+  });
+
   it("opens the next round from mission control", async () => {
     setUrl("?demo=1&state=round-ready");
     render(<App />);
@@ -609,6 +629,15 @@ describe("App", () => {
     expect(
       await screen.findByText(/Preview: Night Shift Vol. 2 is ready/i),
     ).toBeInTheDocument();
+  });
+
+  it("shows the fill-in flow and both fill-in windows", async () => {
+    setUrl("?demo=1&view=setup&step=2");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(screen.getByLabelText("Fill-in flow")).toHaveValue("host_appoints");
+    expect(screen.getByLabelText("Fill-in claim window")).toHaveValue(6);
+    expect(screen.getByLabelText("Fill-in edit window")).toHaveValue(24);
   });
 
   it("uses roster lookup groups and disables the manual fields", async () => {

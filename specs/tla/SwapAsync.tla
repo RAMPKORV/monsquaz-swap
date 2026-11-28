@@ -201,7 +201,7 @@ Pause(p) ==
 \* A resume clears the expiry strikes and the participant cooldown. The pair
 \* cooldown stays, because the expired-pair row outlives the expiry state.
 Resume(p) ==
-    /\ readiness[p] = "paused"
+    /\ (readiness[p] = "paused" \/ strikes[p] > 0 \/ cooldown[p] > 0)
     /\ readiness' = [readiness EXCEPT ![p] = "ready"]
     /\ strikes' = [strikes EXCEPT ![p] = 0]
     /\ cooldown' = [cooldown EXCEPT ![p] = 0]

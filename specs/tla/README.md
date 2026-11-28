@@ -153,11 +153,12 @@ and comment leaks, and a seed owner as an open assignment),
 `PublishedImpliesCommitmentVerified`. The async mutation set breaks
 `TypeOK`, `ReadyGate`, `ClaimWithinWindow`, `NoExpiredReoffer`, `CooldownGate`,
 `NoPausedWave`, `ClaimsWithinCap`, `AtMostOneOfferPerPerson`,
-`AtMostOneOfferPerTrack`, `NoRepeat`, `EligibilityGate`,
+`AtMostOneOfferPerTrack`, `AtMostOneActivePerPerson`,
+`AtMostOneClaimPerTrack`, `NoRepeat`, `EligibilityGate`,
 `ExpiredPairCooldown`, `LastResortOnlyNeeded`, and `NoOwnOffer`. The
 expiry-ban mutation uses the never config, the pair-cooldown mutation uses the
 after-cooldown config, and the last-resort mutation uses the last-resort
-config. The fill-in set adds 29 distinct mutations. The gate detects 79
+config. The fill-in set adds 29 distinct mutations. The gate detects 81
 mutations in total.
 
 ## Trace validation
@@ -267,42 +268,63 @@ engine has regression tests for the host-decides option.
 ## Gaps
 
 `SwapAsync.tla` models the async queue. It covers the Ready gate, the claim
-window, the expiry ban and cooldown, pause/resume, the re-offer policy
-(`never`, `after_cooldown`, `last_resort`), the per-participant claim target,
-one release wave, and the fill-in exclusion. It does not model the diversity
+window including the early-expiry guard `now >= due`, the expiry ban and
+cooldown, pause/resume, the re-offer policy (`never`, `after_cooldown`,
+`last_resort`), the per-participant claim target, one release wave, and the
+fill-in exclusion. It does not model the diversity
 preference, the hash tie-break, the release waves, wall-clock time, DST, the
 claim reminder, the non-default expiry presets (`cooldown_only`,
 `host_review`, `none`), the host-decides re-offer, or the coverage report.
 
-The model covers these scenarios: "An expiry returns the track without a seen
-mark", "The Ready gate prevents a loop", "The second expiry pauses the
-participant and alerts the host", "A resume resets the expiry strikes", "The
-queue skips a participant in cooldown and reports why", "An expired pair can
-return after the cooldown", "The last-resort rule uses the pair only when
-nobody else can take it", "The default re-offer rule never returns an expired
-pair", and the pause half of "The host starts and stops the queue explicitly".
+The model includes the transitions behind these scenarios: "An expiry returns
+the track without a seen mark", "The Ready gate prevents a loop", "The second
+expiry pauses the participant and alerts the host", "A resume resets the
+expiry strikes", "The queue skips a participant in cooldown and reports why",
+"An expired pair can return after the cooldown", "The last-resort rule uses the
+pair only when nobody else can take it", "The default re-offer rule never
+returns an expired pair", and the pause half of "The host starts and stops the
+queue explicitly". The exact behaviour of the early expiry, the second-expiry
+pause, the resume reset, and the cooldown-skip reporting is covered by the Rust
+tests; the model checks the queue safety invariants, not the audit or report
+text.
 
 The model abstracts wave selection to any injective assignment from eligible
 participants to eligible tracks. The real `choose_async_offers` uses a
-deterministic hash and a maximum matching. Every real choice is one of the
-modelled choices, so a safety invariant that holds for every modelled wave
-holds for the real wave. The async queue admits role Participant only, so a
-fill-in is not eligible; the classic fill-in flows are out of scope. The model
-does not require a bijection between participants and tracks; a participant can
-own no track. The participant and track sets are finite. The model does not
-prove a property for an unbounded roster. It does not model the edit deadline
-or the overdue state, the final or retired track states, the host deadline
-decisions, or the leave transition; a left participant is a constant. The
-claim window and the cooldown are symbolic ticks, not wall-clock durations.
-It counts a claim and a skip after a claim toward the claim
-target. `OtherCanTake` follows the engine's base candidate rule and does not
-apply the target; `ClaimsWithinCap` records the separate target rule.
+deterministic hash and a maximum matching. Every real choice is modeled modulo
+the known gaps, the hash ranking, and the diversity preference. Safety over
+every modelled wave therefore covers the real wave except for the known gaps
+below. The async queue admits role Participant only, so a fill-in is not
+eligible; the classic fill-in flows are out of scope. The model does not
+require a bijection between participants and tracks; a participant can own no
+track. The participant and track sets are finite. The model does not prove a
+property for an unbounded roster. It does not model the edit deadline or the
+overdue state, the final or retired track states, the host deadline decisions,
+or the leave transition; a left participant is a constant. The claim window
+and the cooldown are symbolic ticks, not wall-clock durations. It counts a
+claim and a skip after a claim toward the claim target. `OtherCanTake` follows
+the engine's base candidate rule and does not apply the target;
+`ClaimsWithinCap` records the separate target rule.
 
 **Known code gap (MSW-153):** `ClaimsWithinCap` records REQ-ASYNC-004,
 but `dispatch_async_wave` does not stop a participant at
 `async_claims_per_participant`. `async_coverage` reports the pair as a "handoff
 cap" gap. Do not treat the current dispatch as conforming to the target.
 Tracked as MSW-153.
+
+**Known code gap (MSW-156):** `dispatch_async_wave` reads the roster,
+readiness, cooldowns, seen, expired, active assignments, and tracks outside its
+IMMEDIATE transaction, then re-checks only the event state before inserting
+offers. A pause, leave, or expiry committed in that window can produce an offer
+to a paused or left participant, or one in cooldown. The model treats that
+snapshot as atomic. The fix is MSW-156, together with MSW-153.
+
+The model fixes the claim window and claim target to one constant for the
+event. The engine can edit these settings mid-event; a mid-event change is not
+modeled. The model starts after the start gate: it does not check the
+`people == tracks` and `claims < tracks` preconditions of `start_async_event`.
+`expire_offer` is test/sim-only and has a check-then-update between its status
+read and the transaction; the production expiry path in `tick_deadlines` reads
+inside the transaction, and the model follows the production path.
 
 The async Gherkin scenarios and Rust tests are the evidence for the excluded
 parts. Do not claim formal coverage for the diversity preference, the release
@@ -369,11 +391,11 @@ with an open schedule and 27,651 distinct states; both finish in about one
 second.
 
 The async PR model is 2 participants × 2 tracks with 87,712 distinct states
-(487,781 generated) and finishes in about two seconds on 4 workers. The async
+(539,685 generated) and finishes in about two seconds on 4 workers. The async
 nightly model is 3 participants × 2 tracks with 3,413,280 distinct states
 (22,996,901 generated) and finishes in 1 minute 4 seconds on 4 workers. The
-full PR script, with all models and 79 mutations, finishes in 3 minutes 11
-seconds on a 4-core runner. The full nightly script finishes in 14 minutes 0
+full PR script, with all models and 81 mutations, finishes in 3 minutes 22
+seconds on a 4-core runner. The full nightly script finishes in 15 minutes 4
 seconds on 4 cores.
 
 Do not raise the bounds in a PR without measuring the state count and the
@@ -407,8 +429,8 @@ progression small. The nightly model uses `1, 1, 2, 2` ticks and
 `RestoreWindow = 2`. `RestoreWindow` is the scaled form of the engine's
 seven-day `RESTORE_REQUEST_SECS` constant. The clock is logical; a tick is not
 a second.
-The full nightly gate, including every nightly model, finishes in 11 minutes 18
-seconds to 13 minutes 38 seconds at 4 workers.
+The full nightly gate, including every nightly model, finishes in 14 minutes 0
+seconds to 15 minutes 4 seconds at 4 workers.
 
 The model keeps one planned offer per exchange round and one active fill-in
 offer at a time. The plan can give one person several turns in the first

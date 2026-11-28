@@ -572,12 +572,12 @@ All fill-in and async times below use `TLA_WORKERS=4`, which matches the
 34 to 48 seconds. The leave PR model has 1,017,285 distinct states and finishes
 in 45 to 58 seconds. The nightly model has 11,727,663 distinct states and
 finishes in 8 minutes 28 seconds to 10 minutes 31 seconds. The async PR model
-has 87,712 distinct states (487,781 generated) and finishes in about two
+has 87,712 distinct states (539,685 generated) and finishes in about two
 seconds. The async nightly model has 3,413,280 distinct states (22,996,901
 generated) and finishes in 1 minute 4 seconds. The 29 fill-in mutations and the
-14 async mutations finish in about 1 minute 20 seconds together. The full PR
-gate, including every model and all 79 mutations, finishes in 3 minutes 11
-seconds at 4 workers. The full nightly gate finishes in 14 minutes 0 seconds
+16 async mutations finish in about 1 minute 20 seconds together. The full PR
+gate, including every model and all 81 mutations, finishes in 3 minutes 22
+seconds at 4 workers. The full nightly gate finishes in 15 minutes 4 seconds
 at 4 workers, under the 30-minute CI job timeout.
 The nightly timeout is a hard ceiling. If a model exceeds its budget, reduce the
 scope or use Apalache. A skipped model must be reported, never silently
@@ -622,12 +622,13 @@ still counts for the intended one.
 
 The async set breaks `TypeOK`, `ReadyGate`, `ClaimWithinWindow`,
 `NoExpiredReoffer`, `CooldownGate`, `NoPausedWave`, `ClaimsWithinCap`,
-`AtMostOneOfferPerPerson`, `AtMostOneOfferPerTrack`, `NoRepeat`,
+`AtMostOneOfferPerPerson`, `AtMostOneActivePerPerson`,
+`AtMostOneOfferPerTrack`, `AtMostOneClaimPerTrack`, `NoRepeat`,
 `EligibilityGate`, `ExpiredPairCooldown`, `LastResortOnlyNeeded`, and
 `NoOwnOffer`. The expiry-ban mutation runs with `PolicySet = {"never"}`, the
 pair-cooldown mutation with `PolicySet = {"after_cooldown"}`, and the
 last-resort mutation with `PolicySet = {"last_resort"}`. The single-policy
-configs make the named invariant the one that fails. The gate detects 79
+configs make the named invariant the one that fails. The gate detects 81
 mutations in total.
 
 ## Conformance
@@ -644,28 +645,32 @@ replaces ITF replay until a pinned converter is justified.
 `SwapClaim.tla` and `SwapFillIn.tla` model the default
 `reoffer_after_expiry = never` rule. The host-decides option is not modeled in
 those models. `SwapAsync.tla` models the async queue: the Ready gate, the claim
-window, the expiry ban and cooldown, pause/resume, the re-offer policy (never,
-after-cooldown, last-resort), the per-participant claim target, one release
-wave, and the fill-in exclusion. `SwapDelivery.tla` owns delivery. The model
-uses a finite roster and a bounded logical clock.
+window including the early-expiry guard `now >= due`, the expiry ban and
+cooldown, pause/resume, the re-offer policy (never, after-cooldown,
+last-resort), the per-participant claim target, one release wave, and the
+fill-in exclusion. `SwapDelivery.tla` owns delivery. The model uses a finite
+roster and a bounded logical clock.
 
-The model covers these Gherkin scenarios: "An expiry returns the track without
-a seen mark", "The Ready gate prevents a loop", "The second expiry pauses the
-participant and alerts the host", "A resume resets the expiry strikes", "The
-queue skips a participant in cooldown and reports why", "An expired pair can
-return after the cooldown", "The last-resort rule uses the pair only when
-nobody else can take it", "The default re-offer rule never returns an expired
-pair", and the pause half of "The host starts and stops the queue explicitly".
-It does not cover the diversity preference, the release waves, DST, the claim
-reminder, the non-default expiry presets, the host-decides re-offer, or the
-coverage report.
+The model includes the transitions behind these Gherkin scenarios: "An expiry
+returns the track without a seen mark", "The Ready gate prevents a loop", "The
+second expiry pauses the participant and alerts the host", "A resume resets the
+expiry strikes", "The queue skips a participant in cooldown and reports why",
+"An expired pair can return after the cooldown", "The last-resort rule uses the
+pair only when nobody else can take it", "The default re-offer rule never
+returns an expired pair", and the pause half of "The host starts and stops the
+queue explicitly". The exact behaviour of the early expiry, the second-expiry
+pause, the resume reset, and the cooldown-skip reporting is covered by the Rust
+tests; the model checks the queue safety invariants, not the audit or report
+text. It does not cover the diversity preference, the release waves, DST, the
+claim reminder, the non-default expiry presets, the host-decides re-offer, or
+the coverage report.
 
 The model abstracts wave selection to any injective assignment from eligible
 participants to eligible tracks. The real `choose_async_offers` uses a
-deterministic hash and a maximum matching. Every real choice is one of the
-modelled choices, so a safety invariant that holds for every modelled wave
-holds for the real wave. The model does not check the diversity preference or
-the hash tie-break.
+deterministic hash and a maximum matching. Every real choice is modeled modulo
+the known gaps, the hash ranking, and the diversity preference. Safety over
+every modelled wave therefore covers the real wave except for the known gaps
+below.
 
 The model fixes the expiry preset to strike-and-cooldown. `cooldown_only`,
 `host_review`, and `none` are out of scope. The host-decides re-offer path is
@@ -681,6 +686,22 @@ but `dispatch_async_wave` does not stop a participant at
 `async_claims_per_participant`. `async_coverage` reports the pair as a "handoff
 cap" gap. Do not treat the current dispatch as conforming to the target.
 Tracked as MSW-153.
+
+**Known code gap (MSW-156):** `dispatch_async_wave` reads the roster,
+readiness, cooldowns, seen, expired, active assignments, and tracks outside its
+IMMEDIATE transaction, then re-checks only the event state before inserting
+offers. A pause, leave, or expiry committed in that window can produce an offer
+to a paused or left participant, or one in cooldown. The model treats that
+snapshot as atomic. The fix is MSW-156, together with MSW-153.
+
+The model fixes the claim window and claim target to one constant for the
+event. The engine can edit these settings mid-event; a mid-event change is not
+modeled. The model starts after the start gate: it does not check the
+`people == tracks` and `claims < tracks` preconditions of
+`start_async_event`. `expire_offer` is test/sim-only and has a check-then-update
+between its status read and the transaction; the production expiry path in
+`tick_deadlines` reads inside the transaction, and the model follows the
+production path.
 
 The async Gherkin scenarios and Rust tests are the evidence for the excluded
 parts. Do not claim formal coverage for the diversity preference, the release

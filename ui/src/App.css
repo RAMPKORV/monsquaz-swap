@@ -3274,6 +3274,9 @@ select.input {
   box-shadow: var(--shadow-dialog);
   color: var(--text);
   font-size: var(--text-md);
+  /* A toast must not block the action behind it. Only the close button takes
+     pointer events. */
+  pointer-events: none;
 }
 
 .toast > svg {
@@ -3294,6 +3297,7 @@ select.input {
   background: transparent;
   color: var(--faint);
   cursor: pointer;
+  pointer-events: auto;
 }
 
 .toast__close:hover {

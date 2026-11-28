@@ -55,9 +55,12 @@ Discord
 | `swap-acceptance` | cucumber-rs step definitions |
 | `src-tauri` | Tauri commands, state, supervisor, UI IPC |
 
-`swap-engine` is synchronous. It commits state and returns Discord effects.
-The caller dispatches the effects through `DiscordPort`. This keeps the event
-loop deterministic in tests and makes retries explicit.
+The `swap-engine` command and state layer is synchronous. It commits state and
+returns Discord effects. The caller dispatches the effects through
+`DiscordPort`. This keeps the event loop deterministic in tests and makes
+retries explicit. The durable inbound and delivery services in the same crate
+are the async transport edge. They call `DiscordPort` and do not contain a
+domain rule.
 
 The current slice ships `swap-core`, `swap-db`, `swap-files`, `swap-discord`,
 `swap-engine`, and `src-tauri`. The live gateway, durable delivery loop,

@@ -6,9 +6,9 @@ adjustable, but a locked rule is a contract.
 
 ## Current status
 
-- **Locked:** color tokens, no `!important`, WCAG AA text contrast, visible
-  keyboard focus, the Refract overflow findings, and the spacing, type, and
-  radius scales.
+- **Locked:** color tokens, WCAG AA text contrast, visible keyboard focus, the
+  Refract overflow findings, and the spacing, type, and radius scales. The
+  motion exception for `!important` is in `design/policy.json`.
 - **Building:** D-046, D-047, and D-048 decide the new brand, scales, and gate
   rules. They are decided, building in MSW-099 and MSW-100. The UI is not
   migrated, and `design/policy.json` still locks the old scales.
@@ -40,7 +40,9 @@ and a re-run of the gate.
    an ellipsis at any enforced viewport.
 3. Color comes from a token. A raw hex, `rgb()`, or `hsl()` value outside a
    token block is a locked violation.
-4. Do not use `!important`. Fix the component or the selector.
+4. Do not use `!important` for layout, color, or a component override. The
+   only exception is the motion override list in `design/policy.json`. Fix the
+   component or the selector.
 5. Visible text meets WCAG AA: 4.5:1 for normal text, 3:1 for large text.
 6. Every keyboard-focusable control shows a visible focus indicator.
 7. Use the spacing, type, radius, and shadow scales. The spacing, type, and

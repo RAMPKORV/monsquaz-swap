@@ -15,8 +15,9 @@ tool blocks CI.
 
 | Mode | Behaviour |
 |---|---|
-| `--check` | run every blocking tool; exit 1 on a finding |
-| `--fix` | apply the safe fixers, then run `--check` |
+| `--check` | run every blocking tool for the local full gate; exit 1 on a finding |
+| `--check --ci` | run the CI lint subset; exclude tools owned by the Rust, UI, and design jobs |
+| `--fix` | apply the safe fixers for the selected scope, then run the matching check |
 | `--json` | write `target/lint/report.json` and print the summary |
 | `--staged` | run the fast tools on staged files only |
 
@@ -24,9 +25,15 @@ Rules:
 
 - `--check` runs all tools, not the first failure. It writes one log per tool
   under `target/lint/`.
+- `--check --ci` is the only mode that the `lint` CI job runs. It owns Prettier,
+  ESLint, Ruff, ShellCheck, actionlint, zizmor, gitleaks, lychee, markdownlint,
+  Stylelint, knip, typos, `pnpm audit`, and the mypy advisory. It excludes
+  `tsc` and the UI build/test (`ui` job), `cargo fmt`, Clippy, rustdoc,
+  `cargo deny`, and the workspace test (`rust` job), and the design gate
+  (`design` job). The excluded gates still block. They do not run twice.
 - `--fix` runs Prettier, ESLint `--fix`, Ruff `--fix`, Stylelint `--fix`, and
-  `cargo fmt`. It does not hide a finding. It reruns the check and exits
-  non-zero when a finding remains.
+  `cargo fmt` for the selected scope. It does not hide a finding. It reruns the
+  matching check and exits non-zero when a finding remains.
 - `--json` emits one object with `ok`, `durationMs`, and a `tools` array. Each
   tool entry has `name`, `status`, `findings`, and `log`. The JSON is for CI and
   dashboards. The text summary is for humans.
@@ -59,14 +66,24 @@ Rules:
 | typos | spelling in source, docs, and identifiers | binary | blocking | - | MSW-145 |
 | Rust gate | fmt, Clippy pedantic, rustdoc warnings | Rust | blocking | - | MSW-145 |
 
+Job ownership:
+
+- `lint` (`--check --ci`): Prettier, ESLint, Ruff, ShellCheck, actionlint,
+  zizmor, gitleaks, lychee, markdownlint, Stylelint, knip, typos,
+  `pnpm audit`, and the mypy advisory.
+- `rust`: `cargo fmt`, Clippy pedantic, rustdoc, `cargo deny`, and the
+  workspace test.
+- `ui`: `tsc`, the UI tests, and the UI build.
+- `design`: `scripts/design-check.sh`.
+
+No blocking tool runs in two jobs.
+
 Rules:
 
 - A blocking finding fails the pull request.
 - An advisory finding prints and is tracked. It does not fail the pull request.
 - A high or critical security finding is blocking, even when the tool is
   otherwise advisory.
-- A tool that is advisory today has an issue and an end date. "Advisory" is a
-  phase, not a permanent state.
 - The lint job does not run tests, builds, installers, or the design gate. They
   have their own jobs.
 - A new tool needs a decision, an owner, a scope, and a reason. Do not add a
@@ -89,18 +106,30 @@ Rules:
 - The first pass is about 80 findings plus the action pinning. Fix them; do not
   classify them as debt.
 
+Advisory scopes:
+
+| Scope | Kind | Issue | End |
+|---|---|---|---|
+| mypy on `tools/project` | phase | MSW-146 | the tracker is typed and `mypy` passes; review by 2027-06-30 |
+| zizmor low and medium | permanent severity split | MSW-146 | not a phase |
+| lychee external links | permanent offline limitation | MSW-146 | not a phase |
+
+An advisory phase has an issue, an end condition, and a review date. A severity
+split or an offline limitation is permanent and says so.
+
 ## CI job and pre-commit
 
 CI:
 
 - One `lint` job in `.github/workflows/ci.yml`. It runs in parallel with the
-  existing jobs and holds the tools that do not need the Tauri system
-  libraries.
-- Clippy, rustdoc, and the workspace test stay in the existing `rust` job.
-  `src-tauri` embeds `ui/dist` and links WebKitGTK. The `tsc` check stays in the
-  existing `ui` job. The 90-second job does not duplicate them.
+  existing jobs and holds the `--ci` subset. The subset owns the tools in "Job
+  ownership" and no others.
+- Clippy, rustdoc, `cargo deny`, and the workspace test stay in the existing
+  `rust` job. `src-tauri` embeds `ui/dist` and links WebKitGTK. The `tsc` check
+  stays in the existing `ui` job. The design gate stays in the `design` job.
+  The 90-second job does not duplicate them.
 - Target: 90 seconds on a 4-core runner. `timeout-minutes: 5`.
-- `scripts/lint.sh --check --json` is the only command. The job stores
+- `scripts/lint.sh --check --ci --json` is the only command. The job stores
   `target/lint/` as an artifact on failure.
 - Install the pinned binaries with a checksum. Cache them with a key that
   includes the version.
@@ -138,15 +167,15 @@ A suppression needs three things:
 Examples:
 
 ```ts
-// eslint-disable-next-line no-console -- MSW-146: the CLI must print the report
+// eslint-disable-next-line no-console -- MSW-###: the CLI must print the report
 ```
 
 ```rust
-#[expect(clippy::too_many_arguments, reason = "MSW-140: FFI signature is fixed")]
+#[expect(clippy::too_many_arguments, reason = "MSW-###: FFI signature is fixed")]
 ```
 
 ```sh
-# shellcheck disable=SC2086 # MSW-146: the word split is the tested behaviour
+# shellcheck disable=SC2086 # MSW-###: the word split is the tested behaviour
 ```
 
 Rules:
@@ -197,12 +226,12 @@ Rules:
   the standard library today. Add `/tools/project` when it gains a manifest.
 - Keep the existing cargo and npm groups. A grouped update is one pull request
   and one CI run.
-- `cargo-deny` runs on the committed `Cargo.lock`. An ignore has an id, a
-  reason, an issue, and a review date:
+- `cargo-deny` runs on the committed `Cargo.lock`. It has no separate issue or
+  expiry field. Put the issue and the review date in `reason`:
   ```toml
   [advisories]
   ignore = [
-    { id = "RUSTSEC-0000-0000", reason = "MSW-###: not reachable; review by 2026-12-31" },
+    { id = "RUSTSEC-0000-0000", reason = "MSW-###: not reachable; review by 2027-06-30" },
   ]
   ```
 - Run `pnpm audit` with the frozen lockfile. Do not run an unfrozen install in
@@ -227,12 +256,12 @@ the reason the gate is blocking, not a style preference.
 | An async `notify` was used as a click handler | `@typescript-eslint/no-misused-promises` | `ui/src/App.tsx` |
 | A ref was written during render | `react-hooks/refs` | `ui/src/components.tsx` |
 | An effect missed a dependency | `react-hooks/exhaustive-deps` | `ui/src/App.tsx` |
-| A guild refresh used `nextGuilds[0]` without a guard | `noUncheckedIndexedAccess` and TypeScript strictness | `ui/src/views/BotSetup.tsx` |
+| A guild refresh read `nextGuilds[0]` before the empty-list guard existed | `noUncheckedIndexedAccess` and TypeScript strictness | `ui/src/views/BotSetup.tsx` |
 
 The first is a visible data bug. The second is an unhandled rejection. The
 third is a concurrent-render hazard. The fourth is a stale closure. The fifth
-is a crash after a guild is removed. Each one is cheaper to catch in lint than
-in a release.
+was a crash after a guild is removed; the current code guards the empty list.
+Each one is cheaper to catch in lint than in a release.
 
 ## Intentionally not enforced
 
@@ -277,6 +306,7 @@ baseline is not done.
 
 ```bash
 scripts/lint.sh --check
+scripts/lint.sh --check --ci --json
 scripts/lint.sh --fix
 scripts/lint.sh --json
 scripts/lint.sh --staged
@@ -293,7 +323,9 @@ the entry point that MSW-146 adds.
 - [ ] The suppression is one line or one item.
 - [ ] The tool is in the matrix with an owner.
 - [ ] A blocking tool fails the pull request.
-- [ ] The lint job stays under 90 seconds.
+- [ ] The lint job runs `--check --ci` and stays under 90 seconds.
+- [ ] The lint job does not duplicate the Rust, UI, or design jobs.
+- [ ] An advisory phase has an issue, an end condition, and a review date.
 - [ ] The hook runs only the fast tools on staged files.
 - [ ] An action is pinned to a full SHA.
 - [ ] A dependency advisory has an owner and a date.

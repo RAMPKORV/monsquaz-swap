@@ -55,6 +55,8 @@ ui/src/
       _reveal.scss
       _audit.scss
       _settings.scss
+    utilities/
+      _utilities.scss
 ```
 
 Rules:
@@ -83,7 +85,9 @@ Tokens are CSS custom properties. They are not SCSS variables.
 - Do not define a token in a component partial. Do not add a second runtime
   token source.
 - SCSS `$` variables are allowed only for compile-time values: breakpoints and
-  variant maps. They must not hold a color, space, radius, or font value.
+  variant maps. A variant map can hold a token reference such as
+  `var(--mint)`. A `$` variable must not hold a raw color, space, radius, or
+  font value.
 - Name a token by its role, not by its value: `--surface`, `--text`,
   `--danger`, `--space-4`, `--radius-md`. Do not write `--blue-500` in a
   component.
@@ -177,10 +181,20 @@ $tones: (
 
 Rules:
 
-- A variant map is the only source of the variant names. Do not repeat the
-  list in TypeScript.
-- A dynamic class name in TSX must come from a typed map. Do not build it with
-  string concatenation.
+- A variant map can hold token references such as `var(--mint)`. It must not
+  hold a raw color.
+- The existing `ButtonVariant` union in `ui/src/components.tsx` and the
+  `.button--*` rules are grandfathered. The existing `StatusTone` union and the
+  `.status--*` rules are grandfathered. Do not copy their hand-written lists
+  into a third place.
+- For a new variant, one source is authoritative: the SCSS `@each` map. Add
+  the same name to the TypeScript union and a test that the two lists agree, or
+  generate the TypeScript union from the map. Do not hand-maintain two
+  independent lists.
+- A new dynamic class name in TSX must come from a typed lookup map or a
+  generated union member. The two current template literals
+  (`button--${variant}` and `status--${tone}`) are grandfathered. Do not add
+  another.
 - Do not generate a selector that no markup uses. Add a component test for a
   new variant.
 - Stylelint reads the source and cannot resolve an interpolated selector. Keep
@@ -203,13 +217,14 @@ Rules:
   modifier.
 - A state class starts with `is-` or `has-`. Prefer an ARIA attribute or a
   `data-` attribute when CSS only needs the state.
-- A utility starts with `u-`. Existing utilities keep their names until the
-  split. New utilities use the prefix.
+- A utility starts with `u-` and lives in `utilities/`. Do not use a utility
+  for a one-off component style.
 - Do not use an ID selector. The current `#root` rule in the reset is debt.
   Add a class to the mount element when the split lands.
 - Do not qualify a class with a tag in a component partial. Write `.button`,
   not `button.button`.
-- Do not use `*` outside the reset and the reduced-motion rule.
+- Do not use `*` outside the reset, the reduced-motion rule, and the
+  `.app--static` static-capture rule.
 
 Limits:
 
@@ -268,13 +283,17 @@ Rules:
 
 ## `!important`
 
-- `!important` is allowed only for `animation`, `transition`, and
-  `scroll-behavior`. The reduced-motion and static-capture overrides use it.
+- `design/policy.json` allows `!important` only for `animation`, `transition`,
+  and `scroll-behavior`. The reduced-motion block and the `.app--static`
+  static-capture block use it.
 - Do not use `!important` for layout, color, spacing, display, visibility, or a
   component override.
 - The design gate blocks any other use. Do not add a disable for it.
-- The current stylesheet has six uses, all in the reduced-motion block. They
-  comply.
+- `ai-rules/DESIGN.md` owns the design policy. Its earlier "no `!important`"
+  line predated the motion exception. This change corrects the line to match
+  the policy file and the gate.
+- The current stylesheet has six uses: four in the reduced-motion block and
+  two in `.app--static`. All six use an allowed property and comply.
 
 ## Gate ownership
 
@@ -311,6 +330,7 @@ MSW-144 adds the config. The contract is:
 - `customSyntax: "postcss-scss"` and the standard SCSS config.
 - `selector-max-id: 0`.
 - `selector-max-specificity: "0,3,3"`.
+- `selector-max-compound-selectors: 3`.
 - `max-nesting-depth: 2`.
 - `selector-class-pattern` for BEM plus `u-`, `is-`, and `has-`.
 - `no-duplicate-selectors` and
@@ -364,7 +384,7 @@ exceptions.
 | uses of `var(--space-*)` | 0 | every non-zero spacing value |
 | unused tokens | 11 | 0 |
 | width breakpoints | 6 | 3 approved |
-| `!important` | 6 | 6, motion only |
+| `!important` | 6: 4 reduced-motion, 2 static capture | 6, motion only |
 | top-level selectors | 653 | one block per file |
 
 The 11 unused tokens are `--space-1` to `--space-8`, `--bg-deep`,
@@ -376,7 +396,7 @@ uses them. That is the main reason the spacing migration matters.
 ```bash
 pnpm --dir ui build
 scripts/design-check.sh
-pnpm --dir ui exec stylelint "ui/src/**/*.scss"
+pnpm --dir ui exec stylelint "src/**/*.scss"
 ```
 
 `scripts/design-check.sh` is the rendered gate. Stylelint is the source gate.
@@ -390,7 +410,7 @@ Both must pass before a stylesheet change is done.
 - [ ] Nesting is at most two levels below the block.
 - [ ] Specificity is at most `(0,3,3)`, and the rule has no ID.
 - [ ] A breakpoint comes from the approved map.
-- [ ] A variant comes from one `@each` map.
+- [ ] A new variant has one source, and the TS union and the map agree.
 - [ ] A placeholder has no parameter and no media query.
 - [ ] `!important` is motion only.
 - [ ] The design gate and Stylelint pass.

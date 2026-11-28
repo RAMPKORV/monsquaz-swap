@@ -28,7 +28,7 @@ are support crates. They follow the same rules.
 | `swap-db` | schema, migrations, repositories, codecs | `swap-engine`, `swap-discord`, `src-tauri` |
 | `swap-files` | intake, hash, scrub, store, render | `swap-engine`, `swap-discord`, `src-tauri` |
 | `swap-discord` | Twilight adapter, transport contract, router | `swap-engine`, `swap-db`, `src-tauri` |
-| `swap-engine` | event commands, plans, effects, delivery | `src-tauri` |
+| `swap-engine` | event commands, plans, effects, and the async inbound/delivery edge | `src-tauri` |
 | `src-tauri` | window, tray, keychain, IPC, supervisor | nothing below it |
 | `swap-sim` | deterministic simulation | `src-tauri` |
 | `swap-privacy` | export, delete, retention | `src-tauri` |
@@ -38,8 +38,11 @@ Rules:
 
 - `swap-core` must stay pure. It must not read a file, open a socket, start a
   runtime, read a clock, or name a Discord or Tauri type.
-- `swap-engine` must stay synchronous. It commits state and returns
-  `Effect` values. It must not call Discord or Tauri directly.
+- The `swap-engine` command and state layer must stay synchronous. It commits
+  state and returns `Effect` values. It must not call Discord or Tauri.
+- The `swap-engine` async edge (`inbound.rs` and `delivery.rs`) is the
+  transport adapter. It uses the `DiscordPort` trait from `swap-discord` and
+  runs the effects. It must not contain a domain rule.
 - `swap-discord` must map payloads. It must not contain a domain rule.
 - `src-tauri` must stay thin. It validates DTOs, calls the engine, and maps the
   result to IPC. It must not contain a second copy of a domain rule.
@@ -91,7 +94,10 @@ Rules:
 - `#[from]` is for a direct lower-layer error. `#[error(transparent)]` is
   allowed only when the lower message is already actionable. Add context when
   the caller needs the failed action.
-- `map_err` must keep the source error. `map_err(|_| ...)` is a defect.
+- When an error crosses a layer boundary, `map_err` must keep the source
+  error. A `map_err(|_| ...)` that drops a foreign error at a boundary is a
+  defect. A local mapping can discard a detail that the caller must not see,
+  such as an HTTP status body, and must state why.
 - A layer maps an error once, at its boundary. It does not log and return the
   same error twice. Log at the edge, in `src-tauri` or the supervisor.
 - An IPC command must not return `Result<T, String>`. The exact type is future
@@ -142,11 +148,14 @@ Rules:
   protected value is still valid. `DeliveryWorker::db_guard` does this. State
   why in a comment.
 - `catch_unwind` belongs at one supervisor boundary. It is not control flow.
-- A panic in the bot task must not kill the host. The supervisor restarts the
-  task. The release profile keeps `panic = "unwind"` for this reason.
-- The survey counted 478 `unwrap` or `expect` call sites in `crates/` and
-  `src-tauri/`. Many are in test modules. MSW-145 enables the restriction
-  lints and fixes the rest.
+- A panic in the bot task must not kill the host. The gateway task is spawned
+  and its `JoinHandle` is observed. The current supervisor reconnects after a
+  transient transport error and stops on a fatal error; it does not restart a
+  panicked task. The release profile keeps `panic = "unwind"` for this reason.
+  An automatic restart is a target, not current behaviour.
+- The survey counted 478 lines that contain `unwrap` or `expect` outside test
+  modules in `crates/` and `src-tauri/`. MSW-145 enables the restriction lints
+  and fixes them.
 
 ## Time, UTC, and zones
 
@@ -158,25 +167,30 @@ Rules:
   - A count ends in `_count`.
   - A size ends in `_bytes`.
 - The target types are `Timestamp` for an instant and `Seconds` for a duration.
-  Add them in MSW-140. Until then, a bare `i64` is allowed only when the name
-  and the doc comment state the unit.
+  Add them with the deferred structural work. Until then, a bare `i64` is
+  allowed only when the name and the doc comment state the unit.
 - Parse an IANA zone with `chrono_tz::Tz` at ingress. Store the canonical zone
   name. Reject an unknown zone with a typed error. Do not store an offset and
-  call it a zone.
+  call it a zone. Current debt: `host.rs::validate_settings` checks only a
+  non-empty string of at most 64 characters, and `format_local_time` falls back
+  to UTC. MSW-139 adds the typed IANA validation.
 - Do not use `chrono::Local`, a fixed offset, or the OS zone for event logic.
   The host zone is display input. Event time is UTC.
 - Test the spring-forward and fall-back boundaries. A duration is not a local
   wall-clock difference.
 - One `Clock` trait is the only source of time. `SystemClock::now` is the only
   production call to `SystemTime::now`. Tests use `FixedClock`.
-- `swap-discord::gateway::Clock` is a second clock today. MSW-140 unifies it
-  with `swap_engine::clock::Clock`.
+- `swap-discord::gateway::Clock` is a second clock today. The deferred clock
+  work unifies it with `swap_engine::clock::Clock`.
 - `src-tauri::host::now_secs`, `now_nanos`, `preview::secret`, and
   `swap-engine::ids::random_hex_128` read the system clock directly. They are
   debt. New code injects the clock.
 - `tokio::time::sleep` is not allowed in domain or engine logic. Sleep through
   the clock port so a test can advance time.
 - Discord copy uses `<t:...>` timestamps. It must not print a raw epoch.
+  Current debt: the copy sites in MSW-130 (in `engine.rs`, `inbound.rs`,
+  `delivery.rs`, and `effects.rs`) still print epoch seconds. MSW-130 and
+  D-084 fix them. Do not copy the pattern.
 
 ## Database and transactions
 
@@ -200,15 +214,21 @@ Rules:
 - Every enum stored as `TEXT` has a `CHECK (column IN (...))` in the schema and
   a `from_db` decoder in `swap-db/src/codec.rs`. A new variant updates the Rust
   enum, the CHECK, and the decoder in one change. `InvalidEnum` is the guard.
-- `settings_json` is a versioned boundary blob. Validate it on write and on
-  read. Do not add a new untyped JSON column.
+- `settings_json` is a boundary blob. The target is a versioned blob that
+  validates on write and on read. The current code stores an unversioned JSON
+  string, decodes it with `serde(default)`, and does not validate on write. The
+  settings-enum work in the deferred table adds the version field and the typed
+  schema. Do not add a new untyped JSON column.
 - Name every column in a query. `SELECT *` is forbidden; the code has zero
   today. Map a row to a private `Raw*` struct at the boundary.
 - Use parameters for every value. Table and column names are constants.
 - Store a Discord snowflake as `TEXT`. JavaScript loses precision above
   `2^53`. If a column is `INTEGER`, convert through `u64`, never through `i64`
   with a sign assumption.
-- Store a boolean as `INTEGER NOT NULL CHECK (column IN (0, 1))`.
+- Store a new boolean as `INTEGER NOT NULL CHECK (column IN (0, 1))`. The
+  existing boolean columns (`audio_verified`, `final`, `reminded_50`,
+  `reminded_80`, `reminded_95`, `deadline_reminded`) lack the CHECK. Add it
+  when a migration changes the table. Do not add a boolean without the CHECK.
 - Use `NULL` for "unknown". Do not use `0` or `-1` as a sentinel.
 - A database constraint is a domain guard. Map a violation to a typed error,
   as `DbError::SeenPairRepeat` does. Do not swallow it.
@@ -251,18 +271,23 @@ Rules:
 - A boolean parameter that selects a mode is forbidden. It hides the call site.
   Use `enum DeadlineAction { Extend, Miss, Reassign }`.
 - A stringly action is forbidden. `decide_deadline(action: &str)` at
-  `engine.rs:4781` matches `"extend"` and `"missed"`. Replace it with an enum.
+  `crates/swap-engine/src/engine.rs:4817` matches `"extend"` and `"missed"`.
+  Replace it with an enum.
 - One function does one job. A function that reads, validates, writes, and
   formats is four functions.
 - Prefer an exhaustive `match`. Do not use a catch-all arm to hide a new
   variant.
-- `tick_deadlines` in `engine.rs:4943` is 300 lines with cognitive complexity
-  252. `DeliveryWorker::drain` in `delivery.rs:463` is 205 lines with complexity
-  152. Both fail this standard. MSW-140 splits them.
+- `tick_deadlines` in `crates/swap-engine/src/engine.rs` is 300 lines. Clippy
+  reports cognitive complexity 28; the code-health survey's Sonar-style metric
+  reports 252. `DeliveryWorker::drain` in
+  `crates/swap-engine/src/delivery.rs` is 205 lines. Clippy reports 37; the
+  survey reports 152. Both metrics exceed the limit of 25. The deferred
+  structural work splits them.
 - Do not add another match arm to a function that is already over the limit.
   Extract the new behaviour first.
-- `engine.rs` is 5,741 lines and `host.rs` is 3,836 lines. Do not grow them.
-  Add a module and wire it from the existing entry point.
+- `crates/swap-engine/src/engine.rs` is 5,777 lines and
+  `src-tauri/src/host.rs` is 3,836 lines. Do not grow them. Add a module and
+  wire it from the existing entry point.
 
 ## Testing
 
@@ -303,14 +328,17 @@ Rules:
 
 ## Unsafe
 
-- A crate with no unsafe code uses `#![forbid(unsafe_code)]`.
+- A crate with no unsafe code uses `#![forbid(unsafe_code)]`. No crate has the
+  attribute today. MSW-145 adds it.
 - A crate with a reviewed exception uses `#![deny(unsafe_code)]` and one
-  `#[allow(unsafe_code)]` on the smallest item.
+  `#[allow(unsafe_code)]` on the smallest item. No crate has the deny attribute
+  today.
 - Every unsafe block has a `// SAFETY:` comment. The comment states the
   invariant, why the call meets it, and what would break it.
-- The only current unsafe block is in `crates/swap-e2e/src/bridge.rs`. It sets
-  process environment variables in edition 2024. It is test-only. Keep the
-  comment and the narrow allow.
+- The only current unsafe block is `crates/swap-e2e/src/bridge.rs:57`. It sets
+  process environment variables in edition 2024. It is test-only. It has a
+  plain comment today, with no `// SAFETY:` comment, no narrow allow, and no
+  crate deny attribute. MSW-145 adds them.
 - Do not use unsafe for performance without a benchmark, a decision, and a
   fallback plan.
 - An FFI boundary needs its own module, a safe wrapper, and tests for the
@@ -318,10 +346,13 @@ Rules:
 
 ## Documentation
 
-- Every library crate has a `//!` crate comment. It states the purpose, the
-  invariants, and the layer boundary.
-- `swap-core`, `swap-db`, `swap-files`, `swap-discord`, `swap-engine`,
-  `swap-privacy`, and `swap-plan-check` enable `#![deny(missing_docs)]`.
+- Every library crate must have a `//!` crate comment. It states the purpose,
+  the invariants, and the layer boundary. `crates/swap-plan-check/src/lib.rs`
+  lacks one today; MSW-145 adds it.
+- The target is `#![deny(missing_docs)]` on `swap-core`, `swap-db`,
+  `swap-files`, `swap-discord`, `swap-engine`, `swap-privacy`, and
+  `swap-plan-check`. No crate enables it today. MSW-145 adds the attributes and
+  fixes the missing docs.
 - Every public item has a `///` comment. The comment states the contract, not
   the implementation.
 - Every public function that returns `Result` has an `# Errors` section. List
@@ -334,7 +365,8 @@ Rules:
 - A comment explains why. The code explains what. Do not keep a commented-out
   block.
 - `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features`
-  must pass.
+  must pass. This checks rustdoc warnings. It does not enable `missing_docs`;
+  the crate attribute does.
 
 ## Allows and lint expectations
 
@@ -391,11 +423,15 @@ Restriction lints:
 - `clippy::dbg_macro`
 - `clippy::print_stdout` and `clippy::print_stderr` for libraries
 - `clippy::map_err_ignore`
+- `clippy::too_many_lines`
+- `clippy::cognitive_complexity`
 
 `clippy.toml` sets the thresholds from "Function shape":
 `too-many-arguments-threshold = 6`, `too-many-lines-threshold = 200`, and
 `cognitive-complexity-threshold = 25`. The exact keys and the test allowances
-land in MSW-145.
+land in MSW-145. Clippy reports `tick_deadlines` at 28 and `drain` at 37 under
+its cognitive-complexity metric. The 252 and 152 values in "Function shape"
+are the code-health survey's Sonar-style metric, not Clippy's.
 
 Rules:
 
@@ -403,8 +439,9 @@ Rules:
   or add a narrow allow with a reason and an issue.
 - A new stable Rust release can add a lint. The bump pull request fixes it or
   records a narrow allow. Do not pin an older compiler to hide a lint.
-- `cargo deny` runs on the committed `Cargo.lock`. An advisory ignore has an id,
-  a reason, an issue, and a review date.
+- `cargo deny` runs on the committed `Cargo.lock`. An advisory ignore has an id.
+  The issue and the review date go in `reason`, because cargo-deny has no
+  separate field for them.
 - `typos` runs on source, docs, and identifiers. Add a word to the allowlist
   only with a reason.
 - `cargo fmt` and `clippy` are not optional. A formatting-only change is its
@@ -414,33 +451,41 @@ Rules:
 - `scripts/check.sh` remains the local full check. The lint commands above are
   the fast subset.
 
-## Deferred structural work (MSW-140)
+## Deferred structural work
+
+D-084 routes these refactors to MSW-140. The tracker issue MSW-140 is the
+dead-code cleanup and minimization review, not the split. The key is stale.
+This table is the contract. MSW-148 audits it. Correct D-084 or open a
+dedicated issue before MSW-145 starts. Do not skip the work because the key is
+wrong.
 
 These refactors are decided. Do not hide them with an allow or a larger file.
 
 | Item | Current | Target |
 |---|---|---|
-| engine split | `engine.rs` 5,741 lines | modules by use case: event, roster, plan, round, deadline, reveal, commitment |
+| engine split | `engine.rs` 5,777 lines | modules by use case: event, roster, plan, round, deadline, reveal, commitment |
 | host split | `host.rs` 3,836 lines | modules by view and DTO: setup, people, plan, round, reveal, audit, settings |
 | settings enums | eight `Option<String>` fields; seven are modes and one is a wall-clock time | typed enums for the seven modes and a validated local time for `async_release_time` |
 | clock | engine `Clock` and Discord `Clock` | one `Clock` port for `now` and sleep |
-| delivery | `drain` 205 lines, complexity 152 | one delivery path with small steps |
+| delivery | `drain` 205 lines; Clippy complexity 37; survey 152 | one delivery path with small steps |
 
-`repos.rs` is 3,217 lines and `inbound.rs` is 1,728 lines. They are monitored
-hot spots. A change that adds a new section to them needs a module split first.
+`repos.rs` is 3,217 lines and `crates/swap-engine/src/inbound.rs` is 1,728
+lines. They are monitored hot spots. A change that adds a new section to them
+needs a module split first.
 
 ## Survey baseline
 
-This table is a target, not an excuse. MSW-145 and MSW-140 close the gaps.
+This table is a target, not an excuse. MSW-145 closes the lint gap. The
+deferred structural table closes the size and complexity gaps.
 
 | Metric | Today |
 |---|---|
-| Rust lines in `crates/` and `src-tauri/` | 49,276 |
-| `engine.rs` | 5,741 lines |
+| Rust lines in `crates/` and `src-tauri/` | 53,075 |
+| `engine.rs` | 5,777 lines |
 | `host.rs` | 3,836 lines |
-| `tick_deadlines` | 300 lines, complexity 252 |
-| `DeliveryWorker::drain` | 205 lines, complexity 152 |
-| `unwrap` or `expect` sites | 478 |
+| `tick_deadlines` | 300 lines; Clippy complexity 28; survey 252 |
+| `DeliveryWorker::drain` | 205 lines; Clippy complexity 37; survey 152 |
+| `unwrap` or `expect` lines outside tests | 478 |
 | `Result<_, String>` in `src-tauri` | 91 |
 | Tauri commands | 49 |
 | `open_db` calls in `host.rs` | 40 |
@@ -460,4 +505,4 @@ This table is a target, not an excuse. MSW-145 and MSW-140 close the gaps.
 - [ ] The function stays within the shape limits.
 - [ ] A new rule has a test, and a bug fix has a regression test.
 - [ ] A suppression has a reason and an issue.
-- [ ] The structural work goes to MSW-140, not into a larger file.
+- [ ] The structural work stays in the deferred table, not in a larger file.

@@ -8,10 +8,15 @@ owner of each rule. The standards are normative for code in this repository.
 
 A conflict resolves in this order:
 
-1. The non-negotiable invariants in `AGENTS.md` and an accepted project
-   decision in `ai-rules/DECISIONS.md` or the tracker (D-029 and later).
-2. The standards in this set.
-3. A tool default, a third-party style guide, or a framework convention.
+1. The non-negotiable invariants in `AGENTS.md`.
+2. An accepted project decision in `ai-rules/DECISIONS.md` or the tracker
+   (D-029 and later).
+3. The standards in this set.
+4. A tool default, a third-party style guide, or a framework convention.
+
+A decision cannot override an invariant. A decision can explain or narrow an
+invariant, but the invariant wins. A decision that conflicts with an invariant
+is a defect in the decision.
 
 Do not change a standard to match a tool default. Change the tool config.
 
@@ -28,14 +33,14 @@ request. A rule without an owner and a check is advice, not a standard.
 | [`LINTING.md`](LINTING.md) | tool matrix, blocking policy, CI job, hook, security, suppressions | `scripts/lint.sh` and the `lint` CI job | MSW-146 |
 | [`UI_REVIEW.md`](UI_REVIEW.md) | screenshot matrix, review waves, UX contract checks, stop condition | design gate and fresh review waves | ongoing |
 | [`FORMAL_METHODS.md`](FORMAL_METHODS.md) | TLA+, Verus, Z3, models, gates, trusted gap | `scripts/formal/check.sh` and `scripts/requirements-check.sh` | D-037, D-076 |
-| [`../ai-rules/STE.md`](../ai-rules/STE.md) | ASD-STE100 for specs, copy, runbooks, and errors | `node scripts/ste-lint.mjs` | D-038 |
+| [`../ai-rules/STE.md`](../ai-rules/STE.md) | ASD-STE100 for the PRD, requirements, Gherkin, settings, test plans, runbooks, CLI/release instructions, errors, and architecture/security instructions | `node scripts/ste-lint.mjs` | D-038 |
 | [`../ai-rules/DESIGN.md`](../ai-rules/DESIGN.md) | design policy, Refract gate, baseline, locked rules | `scripts/design-check.sh` | D-029, D-046, D-047, D-048 |
-| [`../ai-rules/TESTING.md`](../ai-rules/TESTING.md) | test layers, fixtures, properties, mutation, flake policy | CI and `scripts/check.sh` | MSW-097 |
+| [`../ai-rules/TESTING.md`](../ai-rules/TESTING.md) | test layers, fixtures, properties, mutation, flake policy | CI, `scripts/check.sh`, and `scripts/mutants.sh` | MSW-097, MSW-137 |
 | [`../ai-rules/DECISIONS.md`](../ai-rules/DECISIONS.md) | the decision log | review | - |
-| `ai-rules/SIMPLICITY.md` | code simplicity and shortcut debt | review and `scripts/shortcut-debt.mjs` | PR #76; link when it lands |
+| [`../ai-rules/SIMPLICITY.md`](../ai-rules/SIMPLICITY.md) | code simplicity and shortcut debt | review and `scripts/shortcut-debt.mjs` | MSW-143 |
 
-`ai-rules/SIMPLICITY.md` is in PR #76. It becomes the code-simplicity owner
-when that pull request merges. Do not copy its rules here.
+`ai-rules/SIMPLICITY.md` is the code-simplicity owner. Do not copy its rules
+here.
 
 ## Decisions encoded
 
@@ -52,9 +57,14 @@ when that pull request merges. Do not copy its rules here.
 | D-037, D-071, D-076 | formal program, Rust-first proofs, requirement consistency | `FORMAL_METHODS.md` |
 | D-038 | STE lint and Gherkin traceability | `ai-rules/STE.md` |
 
-D-081 to D-084 are tracker decisions. Read them with
+D-077 and later are tracker decisions. Read them with
 `./bin/project decision show D-081`. The hand-written log in
-`ai-rules/DECISIONS.md` covers the earlier decisions.
+`ai-rules/DECISIONS.md` covers D-001 to D-076.
+`project/ledger/current.jsonl` is the committed export. After a tracker write,
+run `./bin/project export` before the merge.
+
+D-084 names MSW-140 for the structural refactors. The tracker issue MSW-140 is
+the dead-code cleanup, not the split. `RUST_STANDARD.md` records the mismatch.
 
 ## Enforcement
 
@@ -69,8 +79,8 @@ The docs are not the gate. The gate is a command.
 | Spelling | `typos` | lands in MSW-145 |
 | UI types and tests | `pnpm --dir ui typecheck`, `pnpm --dir ui test` | runs in CI |
 | Design and CSS render | `scripts/design-check.sh` | runs in CI; SCSS compile lands in MSW-144 |
-| SCSS source | `pnpm --dir ui exec stylelint "ui/src/**/*.scss"` | lands in MSW-144 |
-| All-language lint | `scripts/lint.sh --check` | lands in MSW-146 |
+| SCSS source | `pnpm --dir ui exec stylelint "src/**/*.scss"` | lands in MSW-144 |
+| All-language lint | `scripts/lint.sh --check` locally; `scripts/lint.sh --check --ci` in CI | lands in MSW-146 |
 | Spec language | `node scripts/ste-lint.mjs` | runs in CI |
 | Scenario trace | `node scripts/trace-scenarios.mjs --check` | runs in CI |
 | Requirements | `scripts/requirements-check.sh --check` | runs in CI |
@@ -78,7 +88,7 @@ The docs are not the gate. The gate is a command.
 | Full local check | `scripts/check.sh` | runs the current gates; the new gates join after the enforcement issues land |
 
 A change is not done when a gate is skipped. If a tool is not installed, the
-check fails or records the skip in the pull request. A skip is not a pass.
+check fails. A skip recorded in the pull request does not make the gate pass.
 
 ## Changing a standard
 

@@ -152,6 +152,14 @@ the app already knows. Every field, step, dialog, command, and confirmation has
 a `REMOVE`, `DERIVE`, `DEFAULT`, `CARRY`, `PICK`, or `KEEP` justification. The
 independent review includes a simplification pass.
 
+Host and participant flows also follow the UX contract in D-079: field
+provenance, typed targets, a typed action registry, a copy catalog with Discord
+timestamps, action-agreement tests, and step bounds for the setup, fill-in,
+and reveal flows. Accessibility stays in the existing Playwright, axe, and
+manual gate. The campaign runs until two consecutive fresh rounds find no
+must-fix and no D-077 or D-079 violation, every should-fix is fixed or accepted
+with a reason, and the 5-user think-aloud is complete.
+
 ## Definition of done
 
 - The behaviour has a Gherkin scenario in `specs/features/` (or a recorded
@@ -175,6 +183,9 @@ independent review includes a simplification pass.
   `REMOVE`/`DERIVE`/`DEFAULT`/`CARRY`/`PICK`/`KEEP` justification in the PR.
   No flow asks for a value the app already knows. The independent review
   includes the simplification pass.
+- Every user-facing field declares provenance; typed targets, the action
+  registry, the copy catalog, the action-agreement test, and the three flow
+  step bounds pass the UX contract gate in D-079.
 - `scripts/check.sh` passes.
 - The tracker has evidence and the issue is closed through the CLI.
 - Docs and decisions are updated where intent changed.

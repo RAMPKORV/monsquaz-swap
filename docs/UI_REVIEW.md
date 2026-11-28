@@ -94,6 +94,25 @@ Check:
 - the host can act where the schedule is visible;
 - the flow is the shortest flow that keeps the functionality.
 
+### UX contract checks
+
+The UX contract in D-079 is a blocking check, not advice.
+
+- Every field declares provenance: `user`, `derived`, `default`, `carried`, or
+  `picked`. Only `user` and `picked` fields render an input.
+- Every command and action carries a typed target. No form asks for a track
+  code, a round number, an opaque ID, or a known value.
+- Every action is a typed registry entry with target, precondition, label,
+  irreversibility, confirmation or undo, and handler. The lint fails on a
+  string dispatch or an unhandled primary action.
+- Host and participant copy is in the catalog with typed variables and Discord
+  timestamps. The lint fails on a raw epoch, opaque ID, or implementation word.
+- The action-agreement test and the three flow step bounds (setup to Round 1,
+  fill-in, reveal) pass.
+- A missing provenance, a known-value field, an unhandled primary action, an
+  enabled action the engine refuses, a raw timestamp, or a step regression is a
+  `must-fix`.
+
 ### Wave 3 — Accessibility
 
 Check:
@@ -111,6 +130,20 @@ Check:
 Repeat the matrix after the full event loop exists. Check density at real data
 volume (40 participants, 20 tracks, 10 rounds), the reveal presenter on a
 projector, and the stream-safe mode.
+
+## Stop condition
+
+One clean round is not enough. After each simplification wave, run fresh
+critical host, participant, settings, and interaction reviews. Fix every
+`must-fix` and re-capture. Stop only when:
+
+- two consecutive fresh rounds find no `must-fix`;
+- no D-077 or D-079 violation remains;
+- every `should-fix` is fixed or accepted with a recorded reason;
+- the 5-user think-aloud is complete.
+
+A repeated defect class is a process failure. Do not mark the UI done until the
+stop condition is met.
 
 ## Human in the loop
 

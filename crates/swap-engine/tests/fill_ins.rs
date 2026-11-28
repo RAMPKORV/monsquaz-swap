@@ -1412,7 +1412,7 @@ fn a_reoffer_after_an_expired_fill_in_offer_waits_for_the_cooldown() {
 }
 
 // scenario: The default re-offer rule blocks an expired fill-in pair
-// scenario: The host decides a same-track re-offer
+// scenario: An automatic fill-in chain does not bypass the host re-offer
 #[test]
 fn an_auto_chain_does_not_use_host_decides_for_an_expired_pair() {
     let fixture = Fixture::started(

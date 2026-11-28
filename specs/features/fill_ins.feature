@@ -163,6 +163,13 @@ Feature: Skips and fill-ins
     Then the app refuses the appointment
     And the app does not mark the pair as seen
 
+  Scenario: An automatic fill-in chain does not bypass the host re-offer
+    Given an event with the host-decides re-offer setting
+    And a fill-in pair that expired
+    When the automatic chain looks for the next person
+    Then the chain does not offer the expired pair
+    And a host appointment can offer the pair
+
   Scenario: A fill-in re-offer waits for the cooldown
     Given a fill-in offer that expired
     And the after-cooldown re-offer setting

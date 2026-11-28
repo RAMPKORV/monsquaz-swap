@@ -3417,6 +3417,7 @@ mod tests {
         assert!(create_host_event(&db, bad).is_err());
     }
 
+    // scenario: The host resumes a participant and clears the expiry state
     #[test]
     fn a_host_resume_clears_the_expiry_state() {
         let (db, _directory) = test_db("host-expiry-resume");
@@ -3485,6 +3486,7 @@ mod tests {
         assert!(people_data(&db).unwrap().rows[0].cooldown_until.is_some());
     }
 
+    // scenario: An old event uses UTC for the release
     #[test]
     fn an_old_async_event_shows_utc_and_a_valid_reminder() {
         let (db, _directory) = test_db("old-async-event");

@@ -136,6 +136,7 @@ fn async_settings() -> EventSettings {
 }
 
 // scenario: The queue skips a participant in cooldown and reports why
+// scenario: An expiry state survives a release wave
 #[test]
 fn the_default_preset_starts_a_cooldown_and_skips_the_queue() {
     let fixture = Fixture::new(3, async_settings());
@@ -158,6 +159,17 @@ fn the_default_preset_starts_a_cooldown_and_skips_the_queue() {
             .iter()
             .all(|skip| skip.reason.contains("cooldown"))
     );
+    for (user_id, _, _) in &first {
+        let state = fixture.state(user_id).unwrap();
+        assert_eq!(state.strikes, 1, "a wave keeps the strike");
+        assert!(state.cooldown_until.is_some(), "a wave keeps the cooldown");
+    }
+}
+
+// scenario: The expiry cooldown is 24 hours
+#[test]
+fn the_expiry_cooldown_is_24_hours() {
+    assert_eq!(swap_engine::engine::EXPIRY_COOLDOWN_SECS, 24 * 60 * 60);
 }
 
 // scenario: The second expiry pauses the participant and alerts the host

@@ -572,6 +572,7 @@ fn a_claim_reminder_is_marked_once_per_offer() {
     assert!(AssignmentRepo::claim_reminder_sent(db.conn(), "a-1").unwrap());
 }
 
+// scenario: An old event keeps its expiry protection
 #[test]
 fn migration_fourteen_backfills_expired_pairs_and_strikes() {
     let mut connection = Connection::open_in_memory().unwrap();

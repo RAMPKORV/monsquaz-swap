@@ -90,10 +90,35 @@ Feature: Async per-person queue
     Then the wave uses the earlier offset
     And the wave runs at 00:30 UTC
 
+  Scenario: An old event uses UTC for the release
+    Given an event that has no stored host zone
+    When the app computes the release anchor
+    Then the anchor uses UTC
+
   Scenario: A changed host zone moves the next release
     Given an event with the host IANA zone Europe/Stockholm
     When the host creates a new event with the zone America/New_York
     Then the next release uses the new zone
+
+  Scenario: The default expiry preset is strike and cooldown
+    Given a new async event with default settings
+    Then the expiry protection preset is strike and cooldown
+
+  Scenario: The expiry cooldown is 24 hours
+    Given a participant with a first expired offer
+    Then the expiry cooldown ends 24 hours after the expiry
+
+  Scenario: The host resumes a participant and clears the expiry state
+    Given a participant with two expired offers and a pause
+    When the host resumes the participant
+    Then the participant has zero expiry strikes
+    And the participant has no cooldown
+
+  Scenario: An expiry state survives a release wave
+    Given a participant with one expiry strike and an active cooldown
+    When the release wave runs
+    Then the participant keeps one strike
+    And the participant keeps the cooldown
 
   Scenario: The second expiry pauses the participant and alerts the host
     Given an event with the strike and cooldown expiry preset
@@ -180,12 +205,23 @@ Feature: Async per-person queue
     When the claim window nearly ends
     Then the bot sends no claim reminder
 
+  Scenario: The claim reminder presets are 6, 12, none, and custom
+    Given an async event
+    When the host chooses the 6-hour, 12-hour, none, or a custom reminder
+    Then the app accepts each valid choice
+
   Scenario: The claim reminder must be before the claim window
     Given a claim window of 6 hours
     When the host sets a 6-hour claim reminder
     Then the app refuses the setting
     When the host sets a 5-hour claim reminder
     Then the app accepts the setting
+
+  Scenario: An old event keeps its expiry protection
+    Given an event with expired offers from before the upgrade
+    When the app opens the event
+    Then the app keeps the expiry strikes
+    And the app pauses a participant with two expiries
 
   @pending
   Scenario: Exposure completeness is reported, not forced

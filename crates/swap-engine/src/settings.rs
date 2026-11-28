@@ -489,6 +489,33 @@ mod tests {
         );
     }
 
+    // scenario: The default expiry preset is strike and cooldown
+    #[test]
+    fn the_default_expiry_preset_is_strike_and_cooldown() {
+        let settings = EventSettings::default();
+        assert_eq!(settings.expiry_protection, ExpiryProtection::StrikeCooldown);
+        assert_eq!(settings.reoffer_after_expiry, ReofferAfterExpiry::Never);
+    }
+
+    // scenario: The claim reminder presets are 6, 12, none, and custom
+    #[test]
+    fn the_claim_reminder_presets_are_accepted() {
+        for (window, reminder) in [
+            (24 * 3_600, None),
+            (24 * 3_600, Some(6 * 3_600)),
+            (24 * 3_600, Some(12 * 3_600)),
+            (24 * 3_600, Some(7 * 3_600)),
+            (6 * 3_600, Some(5 * 3_600)),
+        ] {
+            let settings = EventSettings {
+                claim_window_secs: window,
+                claim_reminder_secs: reminder,
+                ..EventSettings::default()
+            };
+            settings.validate().unwrap();
+        }
+    }
+
     // scenario: The claim reminder must be before the claim window
     #[test]
     fn the_claim_reminder_must_be_before_the_claim_window() {

@@ -1,0 +1,1020 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { BackupCard } from "./views/Backups";
+import {
+  backupNow,
+  chooseBackupFolder,
+  loadBackupStatus,
+  loadRestoreSource,
+  openRecoveryFolder,
+  previewRestore,
+  purgeBackups,
+  restoreBackup,
+  takeOverWriter,
+} from "./data/client";
+import type { BackupStatus, RestorePreview } from "./types";
+
+vi.mock("./data/client", () => ({
+  isDemoMode: () => true,
+  describeHostError: (error: unknown, fallback = "MSW-UI-001") => {
+    if (
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      "message" in error
+    ) {
+      const value = error as {
+        code: string;
+        message: string;
+        detail?: string | null;
+      };
+      return {
+        code: value.code,
+        message: value.message,
+        detail: value.detail ?? null,
+      };
+    }
+    if (error instanceof Error) {
+      return { code: fallback, message: error.message, detail: null };
+    }
+    return { code: fallback, message: String(error), detail: null };
+  },
+  backupNow: vi.fn(),
+  chooseBackupFolder: vi.fn(),
+  chooseRestoreFolder: vi.fn(),
+  loadBackupStatus: vi.fn(),
+  loadRestoreSource: vi.fn(),
+  openRecoveryFolder: vi.fn().mockResolvedValue(undefined),
+  previewRestore: vi.fn(),
+  purgeBackups: vi.fn(),
+  restoreBackup: vi.fn(),
+  revealBackupFolder: vi.fn().mockResolvedValue(undefined),
+  takeOverWriter: vi.fn(),
+}));
+
+const T0 = 1_800_000_000;
+
+function status(overrides: Partial<BackupStatus> = {}): BackupStatus {
+  return {
+    folderName: "Swap backups",
+    folderError: null,
+    lastFailure: null,
+    checkedAt: T0 - 15,
+    keepTransition: 20,
+    keepDaily: 14,
+    backups: [
+      {
+        id: "backup-daily",
+        kind: "daily",
+        createdAt: T0,
+        complete: true,
+        events: [{ name: "Night Shift Vol. 2", state: "active" }],
+      },
+      {
+        id: "backup-transition",
+        kind: "transition",
+        createdAt: T0 - 86_400,
+        complete: true,
+        events: [{ name: "Night Shift Vol. 2", state: "signup" }],
+      },
+    ],
+    writer: {
+      state: "own",
+      heartbeatAt: T0 - 120,
+      lostLockAt: null,
+    },
+    ...overrides,
+  };
+}
+
+const preview: RestorePreview = {
+  id: "backup-daily",
+  kind: "daily",
+  createdAt: T0,
+  appVersion: "0.1.1",
+  files: 31,
+  events: [{ name: "Night Shift Vol. 2", state: "active" }],
+  staleness: "older",
+  newerEntries: 4,
+};
+
+function renderCard({
+  onRestored = vi.fn(),
+  onEnterToken = vi.fn(),
+  onBotStopped = vi.fn(),
+  onBotLock = vi.fn(),
+  tokenConfigured = true,
+}: {
+  onRestored?: () => void;
+  onEnterToken?: () => void;
+  onBotStopped?: () => void;
+  onBotLock?: (writer: BackupStatus["writer"]) => void;
+  tokenConfigured?: boolean;
+} = {}) {
+  return render(
+    <BackupCard
+      timezone="Europe/Stockholm"
+      tokenConfigured={tokenConfigured}
+      onRestored={onRestored}
+      onEnterToken={onEnterToken}
+      onBotStopped={onBotStopped}
+      onBotLock={onBotLock}
+    />,
+  );
+}
+
+async function openRestore(name = "Restore from a backup") {
+  await screen.findByText("Swap backups");
+  fireEvent.click(screen.getByRole("button", { name }));
+  return screen.findByRole("dialog", { name: "Restore from a backup" });
+}
+
+async function openRestoreList(name = "Restore from a backup") {
+  const dialog = await openRestore(name);
+  await within(dialog).findByRole("button", { name: "Check backup" });
+  return dialog;
+}
+
+beforeEach(() => {
+  window.history.replaceState({}, "", "/");
+  vi.mocked(loadBackupStatus).mockReset().mockResolvedValue(status());
+  vi.mocked(loadRestoreSource).mockReset().mockResolvedValue({
+    folderName: "Swap backups",
+    backups: status().backups,
+  });
+  vi.mocked(previewRestore).mockReset().mockResolvedValue(preview);
+  vi.mocked(restoreBackup)
+    .mockReset()
+    .mockResolvedValue({ events: preview.events, keptPrevious: true });
+  vi.mocked(backupNow).mockReset().mockResolvedValue(status());
+  vi.mocked(chooseBackupFolder).mockReset().mockResolvedValue(status());
+  vi.mocked(purgeBackups).mockReset().mockResolvedValue({
+    ...status(),
+    backups: [],
+  });
+  vi.mocked(takeOverWriter).mockReset().mockResolvedValue(status());
+});
+
+describe("BackupCard", () => {
+  // scenario: The host makes a backup on request
+  // scenario: The app shows the backup history
+  it("writes a backup, announces it, and restores focus", async () => {
+    renderCard();
+    expect(await screen.findByText("Swap backups")).toBeInTheDocument();
+    expect(screen.getByText("2 backups")).toBeInTheDocument();
+    expect(screen.getAllByText("Before a stage change")[0]).toBeInTheDocument();
+
+    const created = status();
+    created.backups = [
+      {
+        id: "backup-manual",
+        kind: "manual",
+        createdAt: T0 + 60,
+        complete: true,
+        events: [{ name: "Night Shift Vol. 2", state: "active" }],
+      },
+      ...created.backups,
+    ];
+    vi.mocked(backupNow).mockResolvedValue(created);
+    fireEvent.click(screen.getByRole("button", { name: "Back up now" }));
+
+    expect(await screen.findByText("3 backups")).toBeInTheDocument();
+    expect(screen.getAllByText("Backup written.").length).toBeGreaterThan(0);
+    expect(screen.getByTestId("backup-live")).toHaveTextContent(
+      "Backup written.",
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Back up now" })).toHaveFocus(),
+    );
+  });
+
+  it("shows the empty first-run state and points to a backup from another computer", async () => {
+    vi.mocked(loadBackupStatus).mockResolvedValue(
+      status({ folderName: null, backups: [] }),
+    );
+    renderCard();
+
+    expect(await screen.findByText("No folder chosen")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Choose a folder on another disk/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Automatic backups are off until you choose a folder/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByText(/Restore from another computer's backup/i).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Choose folder" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "Delete all backups" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("No backup folder")).toBeInTheDocument();
+  });
+
+  it("keeps the bot lock and restore visible on a folder error", async () => {
+    vi.mocked(loadBackupStatus).mockResolvedValue(
+      status({
+        folderError: {
+          code: "MSW-BACKUP-001",
+          message:
+            "The app cannot read the backup folder. Connect the drive, then choose Retry. If the folder moved, choose Change folder. The app keeps the event as it was while the backup fails.",
+          detail: "The folder is not readable.",
+        },
+      }),
+    );
+    renderCard();
+
+    expect(await screen.findByText("Backup folder error")).toBeInTheDocument();
+    expect(
+      screen.getByText(/keeps the event as it was/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Unavailable")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
+    expect(screen.getByText("Bot lock")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Restore from a backup" }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: "Delete all backups" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows a status-load error and refocuses the heading after Retry", async () => {
+    vi.mocked(loadBackupStatus)
+      .mockRejectedValueOnce({
+        code: "MSW-UI-001",
+        message: "The local service did not answer.",
+        detail: null,
+      })
+      .mockResolvedValue(status());
+    renderCard();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "could not read the backup and bot lock status",
+    );
+    expect(screen.getByText("Backup status unavailable")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Swap backups")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: "Backups and restore" }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("keeps focus on Retry when the status still fails", async () => {
+    const failure = {
+      code: "MSW-UI-001",
+      message: "The local service did not answer.",
+      detail: null,
+    };
+    vi.mocked(loadBackupStatus)
+      .mockRejectedValueOnce(failure)
+      .mockRejectedValueOnce(failure);
+    renderCard();
+    await screen.findByRole("alert");
+    const retry = screen.getByRole("button", { name: "Retry" });
+    fireEvent.click(retry);
+    await waitFor(() => expect(retry).toHaveFocus());
+  });
+
+  // scenario: The app shows the last backup failure
+  it("offers a fix for both a full drive and a disconnected drive", async () => {
+    vi.mocked(loadBackupStatus).mockResolvedValue(
+      status({
+        lastFailure: {
+          at: T0 - 1_200,
+          code: "MSW-BACKUP-003",
+          message:
+            "The app could not write the backup. The event data on this computer did not change. Check that the drive is connected and has free space, and that the folder is writable. Then choose Back up now.",
+          detail: "No space left on the drive.",
+        },
+      }),
+    );
+    renderCard();
+
+    expect(await screen.findByText("Backups need attention")).toBeInTheDocument();
+    expect(
+      screen.getByText(/The last backup failed at/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/folder is writable/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText("MSW-BACKUP-003")).toBeInTheDocument();
+    expect(screen.getByText(/Details for support/i)).toBeInTheDocument();
+    expect(screen.queryByText("On")).not.toBeInTheDocument();
+  });
+
+  // scenario: The restore wizard checks the backup
+  // scenario: The restore wizard warns about an old backup
+  it("preselects the newest backup and walks the wizard from choice to done", async () => {
+    const onRestored = vi.fn();
+    const onEnterToken = vi.fn();
+    const onBotStopped = vi.fn();
+    renderCard({ onRestored, onEnterToken, onBotStopped });
+    const dialog = await openRestore();
+    const heading = within(dialog).getByRole("heading", {
+      name: "Restore from a backup",
+    });
+    await waitFor(() => expect(heading).toHaveFocus());
+    const radios = within(dialog).getAllByRole("radio");
+    expect(radios).toHaveLength(2);
+    await waitFor(() => expect(radios[0]).toBeChecked());
+    expect(radios[1]).not.toBeChecked();
+    expect(radios[0].closest("label")).toHaveClass("restore-option--selected");
+
+    const check = within(dialog).getByRole("button", { name: "Check backup" });
+    await waitFor(() => expect(check).toBeEnabled());
+    fireEvent.click(check);
+
+    const previewHeading = await within(dialog).findByRole("heading", {
+      name: "Check result",
+    });
+    await waitFor(() => expect(previewHeading).toHaveFocus());
+    expect(
+      within(dialog).getByText(
+        /The check passed for the event data and 31 files/i,
+      ),
+    ).toBeInTheDocument();
+    const warning = document.getElementById("restore-preview-warning");
+    expect(warning).toHaveTextContent(
+      /This backup is older than the event data/i,
+    );
+    expect(warning).toHaveTextContent(
+      /A participant can receive a track that they already had/i,
+    );
+    expect(warning).toHaveTextContent(/4 newer audit entries/i);
+    const input = within(dialog).getByLabelText("Confirmation");
+    expect(input.getAttribute("aria-describedby")).toContain(
+      "restore-preview-summary",
+    );
+    expect(input.getAttribute("aria-describedby")).toContain(
+      "restore-consequence",
+    );
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Back" }));
+    await waitFor(() =>
+      expect(within(dialog).getByRole("radio", { name: /Daily/ })).toHaveFocus(),
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
+
+    const confirm = await within(dialog).findByLabelText("Confirmation");
+    const restore = within(dialog).getByRole("button", { name: "Restore" });
+    expect(restore).toBeDisabled();
+    fireEvent.change(confirm, { target: { value: "restore" } });
+    expect(confirm).toHaveAttribute("aria-invalid", "true");
+    expect(
+      within(dialog).getByText("Type RESTORE in capital letters."),
+    ).toBeInTheDocument();
+    expect(restore).toBeDisabled();
+    fireEvent.change(confirm, { target: { value: "RESTORE" } });
+    expect(restore).toBeEnabled();
+    fireEvent.keyDown(confirm, { key: "Enter" });
+
+    expect(
+      (await within(dialog).findAllByText(/1 event restored from the Daily backup/i))
+        .length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByTestId("restore-live")).toHaveTextContent(
+      "Restore complete.",
+    );
+    expect(
+      within(dialog).getByText(/Night Shift Vol\. 2 \(Active\)/),
+    ).toBeInTheDocument();
+    expect(onBotStopped).toHaveBeenCalled();
+    expect(onRestored).not.toHaveBeenCalled();
+    expect(
+      within(dialog).getByRole("button", { name: "Reconnect bot" }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Open recovery folder" }),
+    );
+    await waitFor(() => expect(openRecoveryFolder).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(onRestored).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: "Backups and restore" }),
+      ).toHaveFocus(),
+    );
+    expect(onEnterToken).not.toHaveBeenCalled();
+  });
+
+  it("does not reload the status on a plain cancel and returns focus to the trigger", async () => {
+    renderCard();
+    const dialog = await openRestore();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    expect(loadBackupStatus).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Restore from a backup" }),
+      ).toHaveFocus(),
+    );
+
+    const second = await openRestore();
+    fireEvent.click(within(second).getByRole("button", { name: "Close dialog" }));
+    expect(loadBackupStatus).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Restore from a backup" }),
+      ).toHaveFocus(),
+    );
+
+    await openRestore();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(loadBackupStatus).toHaveBeenCalledTimes(1);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Restore from a backup" }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("disables the close control while the restore runs", async () => {
+    let finish: (value: { events: typeof preview.events; keptPrevious: boolean }) => void =
+      () => undefined;
+    vi.mocked(restoreBackup).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    renderCard();
+    const dialog = await openRestoreList();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
+    const input = await within(dialog).findByLabelText("Confirmation");
+    fireEvent.change(input, { target: { value: "RESTORE" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
+    const close = within(dialog).getByRole("button", {
+      name: "Close is unavailable while the action runs",
+    });
+    expect(close).toBeDisabled();
+    expect(input).toBeDisabled();
+    expect(dialog).toHaveAttribute("aria-busy", "true");
+    expect(
+      within(dialog).getAllByText(/The app restores the backup/i).length,
+    ).toBeGreaterThan(0);
+    finish({ events: preview.events, keptPrevious: true });
+    expect(
+      (await within(dialog).findAllByText(/1 event restored from the Daily backup/i))
+        .length,
+    ).toBeGreaterThan(0);
+  });
+
+  // scenario: A restore keeps the bot token
+  it("offers Add bot token when no token exists", async () => {
+    renderCard({ tokenConfigured: false });
+    const dialog = await openRestoreList();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
+    const input = await within(dialog).findByLabelText("Confirmation");
+    fireEvent.change(input, { target: { value: "RESTORE" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
+    expect(
+      await within(dialog).findByText(/This computer has no bot token/i),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Add bot token" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByText(/find Bot lock in this card/i),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/app can start the bot after the token is added/i),
+    ).toBeInTheDocument();
+  });
+
+  // scenario: The restore wizard refuses a damaged backup
+  it("keeps the wizard open, focuses the alert, and hides the file name", async () => {
+    vi.mocked(previewRestore).mockRejectedValue({
+      code: "MSW-BACKUP-002",
+      message:
+        "The app cannot use this backup. One file is damaged. The event data on this computer did not change. Choose another backup, then choose Check backup.",
+      detail: "The backup has a file or record that the app cannot read.",
+    });
+    renderCard();
+    const dialog = await openRestoreList();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
+
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent("The app cannot use this backup");
+    expect(alert).toHaveTextContent("MSW-BACKUP-002");
+    expect(alert).not.toHaveTextContent("S7F3A.it");
+    await waitFor(() => expect(alert).toHaveFocus());
+    const damaged = within(dialog).getByRole("radio", { name: /Daily/ });
+    expect(damaged).not.toBeChecked();
+    expect(damaged).toBeDisabled();
+    expect(within(dialog).getByText("Damaged")).toBeInTheDocument();
+    expect(restoreBackup).not.toHaveBeenCalled();
+
+    expect(
+      within(dialog).getByRole("button", { name: "Check backup" }),
+    ).toBeDisabled();
+    fireEvent.click(
+      within(dialog).getByRole("radio", { name: /Before a stage change/ }),
+    );
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Check backup" }),
+    ).toBeEnabled();
+  });
+
+  it("clears a failed check when the choice changes", async () => {
+    vi.mocked(previewRestore).mockRejectedValue({
+      code: "MSW-BACKUP-002",
+      message: "The app cannot use this backup.",
+      detail: null,
+    });
+    renderCard();
+    const dialog = await openRestoreList();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
+    await within(dialog).findByRole("alert");
+    fireEvent.click(
+      within(dialog).getByRole("radio", { name: /Before a stage change/ }),
+    );
+    expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps the restore dialog open after a failed restore and offers Reconnect bot", async () => {
+    vi.mocked(restoreBackup).mockRejectedValue({
+      code: "MSW-BACKUP-003",
+      message:
+        "The app could not restore the backup. The bot is off. The event data on this computer did not change. Check that the drive is connected and has free space, and that the folder is writable. Then check the backup again.",
+      detail: "No space left on the drive.",
+    });
+    const onBotStopped = vi.fn();
+    renderCard({ onBotStopped });
+    const dialog = await openRestoreList();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
+    const input = await within(dialog).findByLabelText("Confirmation");
+    fireEvent.change(input, { target: { value: "RESTORE" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
+
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent("did not change");
+    expect(onBotStopped).toHaveBeenCalled();
+    expect(
+      within(dialog).getByRole("button", { name: "Reconnect bot" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByText(/The backup is now on this computer/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("distinguishes a restore that applied before the audit failed", async () => {
+    vi.mocked(restoreBackup).mockRejectedValue({
+      code: "MSW-BACKUP-006",
+      message:
+        "The restore applied the backup, but the app could not write the audit entry. The event data now matches the backup. The bot is off. Choose Reconnect bot.",
+      detail: "The audit log is not writable.",
+    });
+    const onBotStopped = vi.fn();
+    renderCard({ onBotStopped });
+    const dialog = await openRestoreList();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
+    const input = await within(dialog).findByLabelText("Confirmation");
+    fireEvent.change(input, { target: { value: "RESTORE" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
+
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent(/event data now matches the backup/i);
+    expect(
+      within(dialog).getByText(
+        /The backup is now on this computer. The audit entry is the only part that failed./i,
+      ),
+    ).toBeInTheDocument();
+    expect(onBotStopped).toHaveBeenCalled();
+    expect(
+      within(dialog).getByRole("button", { name: "Reconnect bot" }),
+    ).toBeInTheDocument();
+  });
+
+  it("says when a new machine adds data without replacing it", async () => {
+    vi.mocked(previewRestore).mockResolvedValue({
+      ...preview,
+      staleness: "none",
+    });
+    renderCard();
+    const dialog = await openRestoreList();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
+
+    expect(
+      await within(dialog).findByText(/This computer has no event data/i, {
+        selector: "#restore-preview-warning p",
+      }),
+    ).toBeInTheDocument();
+    const warning = document.getElementById("restore-preview-warning");
+    expect(warning).toHaveTextContent(
+      /There is no current data to replace, so the app makes no recovery folder/i,
+    );
+    const input = within(dialog).getByLabelText("Confirmation");
+    expect(input.getAttribute("aria-describedby")).toContain(
+      "restore-consequence",
+    );
+    expect(
+      within(dialog).getByText(
+        /This computer has no event data, so there is no recovery folder/i,
+      ),
+    ).toBeInTheDocument();
+
+    vi.mocked(restoreBackup).mockResolvedValue({
+      events: preview.events,
+      keptPrevious: false,
+    });
+    fireEvent.change(input, { target: { value: "RESTORE" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
+    expect(
+      await within(dialog).findByText(
+        /The app installed the backup. There was no current event data to replace, so the app made no recovery folder./i,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("button", { name: "Open recovery folder" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows a recoverable command error and names the support detail", async () => {
+    vi.mocked(loadBackupStatus)
+      .mockRejectedValueOnce({
+        code: "MSW-BACKUP-003",
+        message:
+          "The app could not write the backup. The event data on this computer did not change. Check that the drive is connected and has free space, and that the folder is writable. Then choose Back up now.",
+        detail: "The app data folder is not writable.",
+      })
+      .mockResolvedValue(status());
+    renderCard();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("MSW-BACKUP-003");
+    expect(alert).toHaveTextContent("Details for support");
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Swap backups")).toBeInTheDocument();
+  });
+
+  it("reports the current writer to the shell", async () => {
+    const onBotLock = vi.fn();
+    renderCard({ onBotLock });
+    await screen.findByText("Swap backups");
+    expect(onBotLock).toHaveBeenCalledWith(status().writer);
+  });
+
+  it("shows another computer and restores focus after takeover", async () => {
+    const onBotStopped = vi.fn();
+    vi.mocked(loadBackupStatus).mockResolvedValue(
+      status({
+        writer: {
+          state: "foreign",
+          heartbeatAt: T0 - 42,
+          lostLockAt: null,
+        },
+      }),
+    );
+    renderCard({ onBotStopped });
+    expect(await screen.findByText("Another computer")).toBeInTheDocument();
+    expect(
+      screen.getByText(/The lock clears 5 minutes after the last check/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/a91c3f07/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Delete all backups" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Change folder" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
+    expect(
+      screen.getByText(/Another computer holds the bot lock and writes the backups/i),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Take over" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Take over the bot lock?",
+    });
+    expect(
+      within(dialog).getByText(/for every event on this computer/i),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/You can wait 5 minutes instead/i),
+    ).toBeInTheDocument();
+    const input = within(dialog).getByLabelText("Confirmation");
+    expect(input.getAttribute("aria-describedby")).toContain(
+      "typed-confirm-scope",
+    );
+    const confirm = within(dialog).getByRole("button", { name: "Take over" });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(input, { target: { value: "TAKE OVER" } });
+    fireEvent.click(confirm);
+
+    expect(
+      (await screen.findAllByText("This computer now holds the bot lock."))
+        .length,
+    ).toBeGreaterThan(0);
+    expect(takeOverWriter).toHaveBeenCalledWith("TAKE OVER");
+    expect(onBotStopped).toHaveBeenCalled();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: "Backups and restore" }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("shows a stale takeover as a free lock with Reconnect bot", async () => {
+    const locked = status({
+      writer: {
+        state: "free",
+        heartbeatAt: null,
+        lostLockAt: T0 - 540,
+      },
+    });
+    vi.mocked(loadBackupStatus)
+      .mockResolvedValueOnce(locked)
+      .mockResolvedValue(
+        status({
+          writer: {
+            state: "free",
+            heartbeatAt: null,
+            lostLockAt: null,
+          },
+        }),
+      );
+    renderCard();
+
+    expect(await screen.findByText("No computer")).toBeInTheDocument();
+    expect(screen.queryByText("Another computer took over")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Last lock: another computer took over/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/The lock is free now. Choose Check bot lock, then Reconnect bot/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Take over" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Reconnect bot" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Change folder" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
+    expect(
+      screen.getByText(/Another computer took over. Choose Check bot lock, then Reconnect bot/i),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Check bot lock" }));
+    expect(await screen.findByText("Bot lock checked.")).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Last lock: another computer took over/i),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("backup-live")).toHaveTextContent(
+      "No computer holds the bot lock.",
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Back up now" })).toBeEnabled(),
+    );
+  });
+
+  it("names the old folder in the change notice", async () => {
+    vi.mocked(chooseBackupFolder).mockResolvedValue(
+      status({ folderName: "Archive 2026" }),
+    );
+    renderCard();
+    await screen.findByText("Swap backups");
+    fireEvent.click(screen.getByRole("button", { name: "Change folder" }));
+    expect(
+      (await screen.findAllByText(/The backups in Swap backups stay there/i))
+        .length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(/The app does not move them/i).length,
+    ).toBeGreaterThan(0);
+  });
+
+  // scenario: The restore wizard starts without a backup folder
+  it("shows the no-folder restore state with a footer recovery action", async () => {
+    vi.mocked(loadRestoreSource).mockResolvedValue({
+      folderName: null,
+      backups: [],
+    });
+    vi.mocked(chooseBackupFolder).mockResolvedValue(status());
+    renderCard();
+    const dialog = await openRestore();
+    expect(
+      within(dialog).getByText(/No backup folder is selected/i),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/choose the backup folder from your other computer/i),
+    ).toBeInTheDocument();
+    const choose = within(dialog).getByRole("button", { name: "Choose folder" });
+    expect(choose).toBeEnabled();
+    await waitFor(() => expect(choose).toHaveFocus(), { timeout: 3000 });
+  });
+
+  it("shows an explicit restore-folder error", async () => {
+    vi.mocked(loadRestoreSource).mockRejectedValue({
+      code: "MSW-BACKUP-001",
+      message:
+        "The app could not read the restore folder. The event data on this computer did not change. Choose another folder, then try again.",
+      detail: "The folder is not readable.",
+    });
+    renderCard();
+    const dialog = await openRestore();
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent("could not read the restore folder");
+    expect(
+      within(dialog).getByRole("button", { name: "Choose folder" }),
+    ).toBeInTheDocument();
+  });
+
+  // scenario: The host deletes every backup
+  it("shows the empty restore state and purge scope", async () => {
+    vi.mocked(loadRestoreSource).mockResolvedValue({
+      folderName: "Swap backups",
+      backups: [],
+    });
+    renderCard();
+    const dialog = await openRestore();
+    expect(
+      within(dialog).getByText(/This folder has no complete backup/i),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/The backup folder does not change/i),
+    ).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    const deleteButton = screen.getByRole("button", {
+      name: "Delete all backups",
+    });
+    await waitFor(() => expect(deleteButton).toBeEnabled());
+    fireEvent.click(deleteButton);
+    const purge = await screen.findByRole("dialog", {
+      name: "Delete all backups?",
+    });
+    expect(
+      within(purge).getByText(
+        /for every event, including backups for other events/i,
+      ),
+    ).toBeInTheDocument();
+    const input = within(purge).getByLabelText("Confirmation");
+    expect(input.getAttribute("aria-describedby")).toContain(
+      "typed-confirm-scope",
+    );
+    expect(
+      within(purge).getByRole("button", { name: "Delete all backups" }),
+    ).toBeDisabled();
+    fireEvent.change(input, { target: { value: "PURGE" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() =>
+      expect(purgeBackups).toHaveBeenCalledWith("PURGE"),
+    );
+    expect(
+      (await screen.findAllByText("All backups deleted.")).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByTestId("backup-live")).toHaveTextContent(
+      "All backups deleted.",
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: "Backups and restore" }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("marks the purge dialog busy and disables the confirmation", async () => {
+    let finish: (value: BackupStatus) => void = () => undefined;
+    vi.mocked(purgeBackups).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    renderCard();
+    await screen.findByText("Swap backups");
+    fireEvent.click(screen.getByRole("button", { name: "Delete all backups" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Delete all backups?",
+    });
+    const input = within(dialog).getByLabelText("Confirmation");
+    fireEvent.change(input, { target: { value: "PURGE" } });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Delete all backups" }),
+    );
+    expect(dialog).toHaveAttribute("aria-busy", "true");
+    expect(input).toBeDisabled();
+    expect(
+      within(dialog).getByText("The app deletes every backup. Wait."),
+    ).toBeInTheDocument();
+    finish({ ...status(), backups: [] });
+    expect(
+      (await screen.findAllByText("All backups deleted.")).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("keeps the delete dialog open when the command fails", async () => {
+    vi.mocked(purgeBackups).mockRejectedValue({
+      code: "MSW-BACKUP-003",
+      message:
+        "The app could not delete every backup. Check that the drive is connected and has free space, and that the folder is writable. Then choose Delete all backups again.",
+      detail: "The folder is read-only.",
+    });
+    renderCard();
+    await screen.findByText("Swap backups");
+    fireEvent.click(screen.getByRole("button", { name: "Delete all backups" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Delete all backups?",
+    });
+    const input = within(dialog).getByLabelText("Confirmation");
+    fireEvent.change(input, { target: { value: "PURGE" } });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Delete all backups" }),
+    );
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent("MSW-BACKUP-003");
+    expect(
+      screen.getByRole("dialog", { name: "Delete all backups?" }),
+    ).toBeInTheDocument();
+  });
+
+  it("announces a matching preview without a warning", async () => {
+    vi.mocked(previewRestore).mockResolvedValue({
+      ...preview,
+      staleness: "same",
+    });
+    renderCard();
+    const dialog = await openRestoreList();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
+    expect(
+      await within(dialog).findByText(
+        /The backup matches the event data/i,
+        { selector: "#restore-preview-warning p" },
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("restore-live")).toHaveTextContent(
+      "Check passed.",
+    );
+  });
+
+  it("keeps a long folder name on one line with a middle ellipsis", async () => {
+    const longName =
+      "Samsung_T9_Shield_Backups_2026_11_28_Night_Shift_Vol_2";
+    vi.mocked(loadBackupStatus).mockResolvedValue(
+      status({ folderName: longName }),
+    );
+    renderCard();
+    const value = await screen.findByTitle(longName);
+    expect(value).toHaveTextContent("…");
+    expect(value.className).toContain("folder-name");
+    expect(value).not.toHaveTextContent(longName);
+  });
+
+  it("keeps the action row above the history", async () => {
+    renderCard();
+    const actions = await screen.findByRole("button", { name: "Back up now" });
+    const history = screen.getByRole("heading", { name: "Backup history" });
+    const row = actions.closest(".backup-card__actions");
+    expect(row).not.toBeNull();
+    expect(
+      row!.compareDocumentPosition(history) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("makes the app shell inert while a dialog is open", async () => {
+    const root = document.createElement("div");
+    root.id = "root";
+    document.body.appendChild(root);
+    render(
+      <BackupCard
+        timezone="Europe/Stockholm"
+        tokenConfigured
+        onRestored={vi.fn()}
+        onEnterToken={vi.fn()}
+        onBotStopped={vi.fn()}
+        onBotLock={vi.fn()}
+      />,
+      { container: root },
+    );
+    const dialog = await openRestore();
+    expect(root).toHaveAttribute("inert");
+    expect(root).toHaveAttribute("aria-hidden", "true");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(root).not.toHaveAttribute("inert"));
+    root.remove();
+  });
+
+  it("keeps the layout busy while the status loads", () => {
+    vi.mocked(loadBackupStatus).mockImplementation(
+      () => new Promise<BackupStatus>(() => undefined),
+    );
+    const { container } = renderCard();
+    expect(screen.getAllByText("Loading").length).toBeGreaterThan(0);
+    expect(container.querySelector(".backup-card")).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
+  });
+});

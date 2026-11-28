@@ -1,6 +1,8 @@
-import type { HostSettings } from "../types";
+import { useState } from "react";
+import type { HostSettings, WriterStatus } from "../types";
 import { Button, Field, PageHeader, Skeleton, StatusPill, Toggle } from "../components";
 import { Icon } from "../icons";
+import { BackupCard } from "./Backups";
 
 const timezones = [
   "Europe/Stockholm",
@@ -36,6 +38,10 @@ export function SettingsView({
   onConfigureBot,
   onDiscard,
   onTestNotification,
+  onRestored,
+  onBotStopped,
+  onBotLock,
+  botOffReason,
 }: {
   settings: HostSettings;
   eventName: string;
@@ -47,7 +53,13 @@ export function SettingsView({
   onConfigureBot: () => void;
   onDiscard: () => void;
   onTestNotification: () => void;
+  onRestored: () => void;
+  onBotStopped: () => void;
+  onBotLock: (writer: WriterStatus) => void;
+  botOffReason: "stopped" | "foreign" | "lost" | null;
 }) {
+  const [backupDialogOpen, setBackupDialogOpen] = useState(false);
+  const [deleteAvailable, setDeleteAvailable] = useState(false);
   function update<K extends keyof HostSettings>(
     key: K,
     value: HostSettings[K],
@@ -55,25 +67,41 @@ export function SettingsView({
     onSettings({ ...settings, [key]: value });
   }
 
+  const gateway = botOffReason
+    ? {
+        state: "stopped" as const,
+        attempt: 0,
+        lastError: null,
+        connectedAt: null,
+        handlerErrors: 0,
+      }
+    : settings.gateway;
+  const gatewayHelp = botOffReason
+    ? botOffReason === "foreign"
+      ? "The bot stays off on this computer while another computer holds the bot lock. Choose Take over or wait 5 minutes."
+      : botOffReason === "lost"
+        ? "The bot stopped after another computer took over. Choose Check bot lock, then Reconnect bot."
+        : "The bot is off. Choose Reconnect bot to start it."
+    : null;
   const connectionTone = !settings.botConfigured
     ? ("warn" as const)
-    : settings.gateway?.state === "online"
+    : gateway?.state === "online"
       ? ("ok" as const)
-      : settings.gateway?.state === "reconnecting" ||
-          settings.gateway?.state === "starting"
+      : gateway?.state === "reconnecting" ||
+          gateway?.state === "starting"
         ? ("warn" as const)
-        : settings.gateway
+        : gateway
           ? ("danger" as const)
           : ("muted" as const);
   const connectionLabel = !settings.botConfigured
     ? "Not configured"
-    : settings.gateway?.state === "online"
+    : gateway?.state === "online"
       ? "Connected"
-      : settings.gateway?.state === "starting"
+      : gateway?.state === "starting"
         ? "Connecting"
-        : settings.gateway?.state === "reconnecting"
+        : gateway?.state === "reconnecting"
           ? "Reconnecting"
-          : settings.gateway
+          : gateway
             ? "Offline"
             : "Token stored";
 
@@ -87,7 +115,7 @@ export function SettingsView({
       >
         <PageHeader
           title="Settings"
-          description="Connection, channels, schedule defaults, and retention. The app never shows the bot token again after you save it."
+          description="Connection, channels, schedule defaults, retention, and backups. The app never shows the bot token again after you save it."
           actions={
             dirty ? (
               <div className="settings-header-actions">
@@ -98,7 +126,7 @@ export function SettingsView({
                   Save changes
                 </Button>
               </div>
-            ) : (
+            ) : backupDialogOpen ? null : (
               <Button
                 variant={settings.botConfigured ? "secondary" : "primary"}
                 icon="bot"
@@ -166,35 +194,36 @@ export function SettingsView({
               <div className="connection-row__copy">
                 <span className="field-label">Gateway</span>
                 <span className="field-help">
-                  {settings.gateway
-                    ? settings.gateway.state === "online"
-                      ? `Connected to Discord.${settings.gateway.attempt > 0 ? ` Connected after ${settings.gateway.attempt} ${settings.gateway.attempt === 1 ? "retry" : "retries"}.` : ""}`
-                      : settings.gateway.state === "starting"
-                        ? "Starting the gateway."
-                        : settings.gateway.state === "reconnecting"
-                          ? `Attempt ${settings.gateway.attempt}. Offers and replies wait in the local queue until the gateway reconnects.${settings.gateway.lastError ? ` ${settings.gateway.lastError}` : ""}`
-                          : settings.gateway.lastError ?? "The gateway is not running."
-                    : "The gateway is not running."}
+                  {gatewayHelp ??
+                    (gateway
+                      ? gateway.state === "online"
+                        ? `Connected to Discord.${gateway.attempt > 0 ? ` Connected after ${gateway.attempt} ${gateway.attempt === 1 ? "retry" : "retries"}.` : ""}`
+                        : gateway.state === "starting"
+                          ? "Starting the gateway."
+                          : gateway.state === "reconnecting"
+                            ? `Attempt ${gateway.attempt}. Offers and replies wait in the local queue until the gateway reconnects.${gateway.lastError ? ` ${gateway.lastError}` : ""}`
+                            : gateway.lastError ?? "The gateway is not running."
+                      : "The gateway is not running.")}
                 </span>
               </div>
               <StatusPill
                 tone={
-                  !settings.gateway
+                  !gateway
                     ? "muted"
-                    : settings.gateway.state === "online"
+                    : gateway.state === "online"
                       ? "ok"
-                      : settings.gateway.state === "failed" ||
-                          settings.gateway.state === "stopped"
+                      : gateway.state === "failed" ||
+                          gateway.state === "stopped"
                         ? "danger"
                         : "warn"
                 }
               >
-                {!settings.gateway
+                {!gateway
                   ? "Not started"
-                  : settings.gateway.state === "online"
+                  : gateway.state === "online"
                     ? "Online"
-                    : settings.gateway.state === "reconnecting" ||
-                        settings.gateway.state === "starting"
+                    : gateway.state === "reconnecting" ||
+                        gateway.state === "starting"
                       ? "Reconnecting"
                       : "Offline"}
               </StatusPill>
@@ -325,7 +354,7 @@ export function SettingsView({
                 label="Keep files for"
                 htmlFor="retention"
                 helpId="retention-help"
-                help="Days after the reveal. Backups follow the same window."
+                help="Days after the reveal. This setting does not change backup retention."
               >
                 <div className="number-control">
                   <input
@@ -461,6 +490,17 @@ export function SettingsView({
             </div>
           </section>
 
+          <BackupCard
+            timezone={settings.timezone}
+            tokenConfigured={settings.botConfigured}
+            onEnterToken={onConfigureBot}
+            onRestored={onRestored}
+            onBotStopped={onBotStopped}
+            onBotLock={onBotLock}
+            onDialogChange={setBackupDialogOpen}
+            onDeleteAvailable={setDeleteAvailable}
+          />
+
           <section
             className="card danger-zone"
             aria-labelledby="danger-title"
@@ -479,9 +519,12 @@ export function SettingsView({
                   Delete {eventName} from this computer
                 </span>
                 <span className="field-help">
-                  Removes the local database, every track version, and every local
-                  backup for {eventName}. Other events are not touched. Discord
-                  messages and exported albums stay.
+                  Removes the local event data and every stored track version
+                  for {eventName}. Other events are not touched.
+                  {deleteAvailable
+                    ? " The app does not delete backups."
+                    : ""}{" "}
+                  Discord messages and exported albums stay.
                 </span>
               </div>
               <Button variant="danger" icon="trash" onClick={onDelete}>

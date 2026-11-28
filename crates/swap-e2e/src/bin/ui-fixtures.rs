@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use monsquaz_swap_lib::e2e_api::{BotMapping, E2eDefaults, E2eHost};
 use serde_json::{Value, json};
 use swap_core::AssignmentStatus;
-use swap_db::{AssignmentRecord, AssignmentRepo, Db};
+use swap_db::{AssignmentRecord, AssignmentRepo, Db, EventRepo};
 use swap_discord::{GatewayHealth, GatewayState};
 use swap_engine::{
     JoinRequest, PassthroughPreparer, SubmitRequest, add_availability, add_track_comment,
@@ -265,6 +265,7 @@ impl World {
             "asyncClaimsPerParticipant": if shape.mode == "Async" { json!(4) } else { Value::Null },
             "asyncReleaseTime": "18:00",
             "asyncLateSeeds": false,
+            "hostTimezone": "Europe/Stockholm",
         });
         let summary = self.call(
             "host_create_event",
@@ -569,11 +570,35 @@ fn review(shape: Shape, state: &str, note: &str, low_cap: bool) -> Result<Value>
     world.at(CREATED + 7 * DAY + 600)?;
     // A strict event with a low cap cannot build a plan. The host sees why.
     let plan = world.call("host_generate_plan", json!({}));
-    if plan.is_err() && !low_cap {
-        plan?;
+    let plan_error = plan.err();
+    if plan_error.is_some() && !low_cap {
+        return Err(plan_error.unwrap_or_default());
     }
     world.at(CREATED + 7 * DAY + HOUR)?;
-    world.snapshot(state, note)
+    let mut value = world.snapshot(state, note)?;
+    if let Some(error) = plan_error {
+        let plan = value
+            .get_mut("views")
+            .and_then(|views| views.get_mut("plan"))
+            .ok_or_else(|| "the plan view is missing".to_string())?;
+        plan["status"] = json!("Infeasible");
+        plan["gaps"] = json!(0);
+        plan["warnings"] = json!([
+            {
+                "id": "infeasible-strict",
+                "severity": "danger",
+                "title": "The strict plan cannot place every turn",
+                "detail": format!("The engine refused the plan: {error}")
+            },
+            {
+                "id": "infeasible-fix",
+                "severity": "info",
+                "title": "What can change",
+                "detail": "Raise the handoff caps in Participants, or switch to Flexible participation in Setup. The earlier rounds keep their assignments."
+            }
+        ]);
+    }
+    Ok(value)
 }
 
 /// A running classic event in Round 3. Round 2 had one gap.
@@ -806,6 +831,62 @@ fn dense() -> Result<Value> {
     world.snapshot("dense", "20 tracks and 26 people in Round 6 of 11.")
 }
 
+fn set_expiry_review(world: &World) -> Result<()> {
+    let event = EventRepo::get(world.db.conn(), &world.event)
+        .map_err(err)?
+        .ok_or_else(|| "the event is missing".to_string())?;
+    let mut settings: Value = serde_json::from_str(&event.settings_json).map_err(err)?;
+    settings["expiry_protection"] = json!("host_review");
+    settings["reoffer_after_expiry"] = json!("host_decides");
+    world
+        .db
+        .conn()
+        .execute(
+            "UPDATE events SET settings_json = ?1 WHERE id = ?2",
+            [settings.to_string(), world.event.clone()],
+        )
+        .map_err(err)?;
+    Ok(())
+}
+
+/// One expired offer with a host decision, without a round.
+fn expiry_active() -> Result<Value> {
+    let shape = Shape {
+        name: "Async Autumn Queue",
+        mode: "Async",
+        seeded: 10,
+        fill_ins: 0,
+        rounds: None,
+        groups: 1,
+        policy: "Flexible",
+        long: false,
+    };
+    let mut world = World::new()?;
+    world.create(&shape)?;
+    set_expiry_review(&world)?;
+    world.at(CREATED + HOUR)?;
+    world.pack_and_open(CREATED + 7 * DAY)?;
+    for index in 0..world.people.len() {
+        world.join(index, CREATED + 2 * HOUR + index as i64 * 4 * HOUR)?;
+    }
+    world.at(CREATED + 7 * DAY)?;
+    world.call("host_lock_roster", json!({}))?;
+    world.at(CREATED + 7 * DAY + HOUR)?;
+    world.call("host_start_async_event", json!({}))?;
+    for person in world.people.clone() {
+        let _ = set_participant_ready(&world.db, &world.event, &person.id, true, world.now);
+    }
+    world.at(CREATED + 8 * DAY)?;
+    world.call("host_async_dispatch", json!({}))?;
+    // Leave every offer unclaimed past the 24-hour claim window.
+    world.at(CREATED + 9 * DAY + 2 * HOUR)?;
+    tick_deadlines(&world.db, world.now).map_err(err)?;
+    world.snapshot(
+        "expiry",
+        "One async offer expired. The host must pause, cool down, ignore, or re-offer.",
+    )
+}
+
 fn async_active() -> Result<Value> {
     let shape = Shape {
         name: "Async Autumn Queue",
@@ -975,7 +1056,7 @@ fn stable_hex(input: &str) -> String {
 
 fn run(out: &Path) -> Result<()> {
     fs::create_dir_all(out).map_err(err)?;
-    let phases: [(&str, Phase); 15] = [
+    let phases: [(&str, Phase); 16] = [
         ("first-run", first_run),
         ("draft", draft),
         ("join-phase", join_phase),
@@ -1013,6 +1094,7 @@ fn run(out: &Path) -> Result<()> {
         ("long", long),
         ("dense", dense),
         ("async", async_active),
+        ("expiry", expiry_active),
         ("reveal-ready", reveal_ready),
     ];
     let mut names = Vec::new();

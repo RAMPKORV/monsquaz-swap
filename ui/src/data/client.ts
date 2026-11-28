@@ -119,12 +119,6 @@ export function initialTheme(): Theme {
   return media?.matches ? "light" : "dark";
 }
 
-export function initialDialog(): "delete" | null {
-  return new URLSearchParams(window.location.search).get("dialog") === "delete"
-    ? "delete"
-    : null;
-}
-
 function pause(milliseconds: number): Promise<void> {
   return new Promise((resolve) => {
     window.setTimeout(resolve, milliseconds);

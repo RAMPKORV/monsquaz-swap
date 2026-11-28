@@ -357,6 +357,7 @@ struct EventFactDto {
 pub struct AuditEntryDto {
     id: String,
     at: String,
+    at_seconds: i64,
     actor: String,
     action: String,
     subject: String,
@@ -581,8 +582,6 @@ pub struct PlanDataDto {
     groups: Vec<PlannerGroupDto>,
     phases: Vec<PlannerPhaseDto>,
     warnings: Vec<PlannerWarningDto>,
-    fun_score: Option<u32>,
-    fun_guardrails: Vec<GuardrailDto>,
 }
 
 #[derive(Debug, Serialize)]
@@ -679,13 +678,6 @@ struct PlannerWarningDto {
     severity: String,
     title: String,
     detail: String,
-}
-
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct GuardrailDto {
-    label: String,
-    value: String,
 }
 
 fn default_draft() -> EventDraftDto {
@@ -1361,8 +1353,6 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
             groups: Vec::new(),
             phases: Vec::new(),
             warnings: Vec::new(),
-            fun_score: None,
-            fun_guardrails: Vec::new(),
         });
     };
     let summary = summary(db, &event)?;
@@ -1400,8 +1390,6 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
             groups: Vec::new(),
             phases: Vec::new(),
             warnings: Vec::new(),
-            fun_score: None,
-            fun_guardrails: Vec::new(),
         });
     };
     let assignments = PlanRepo::list_assignments(db.conn(), &event.id, plan.version)
@@ -1517,8 +1505,6 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
                 .unwrap_or_else(|| track.owner_id.clone()),
         })
         .collect();
-    let (fun_score, fun_guardrails) =
-        fun_estimate(&assignments, &participants, tracks.len(), plan.rounds);
     Ok(PlanDataDto {
         status: if committed { "Committed" } else { "Draft" }.to_string(),
         event: Some(summary),
@@ -1541,67 +1527,11 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
         groups,
         phases,
         warnings,
-        fun_score,
-        fun_guardrails,
     })
 }
 
 /// A deterministic planning heuristic for the host. It estimates coverage,
 /// reach, balance, and variety. It does not predict edits or quality.
-fn fun_estimate(
-    assignments: &[swap_db::PlanAssignmentRecord],
-    participants: &[swap_db::ParticipantRecord],
-    tracks: usize,
-    rounds: u32,
-) -> (Option<u32>, Vec<GuardrailDto>) {
-    let potential = rounds as usize * tracks;
-    if potential == 0 || assignments.is_empty() {
-        return (None, Vec::new());
-    }
-    let active_seeders = participants
-        .iter()
-        .filter(|participant| participant.role == Role::Participant)
-        .count()
-        .max(1);
-    let coverage = assignments.len() * 100 / potential;
-    let mut holders = std::collections::BTreeMap::<&str, usize>::new();
-    let mut turns = std::collections::BTreeMap::<&str, usize>::new();
-    for assignment in assignments {
-        *holders.entry(assignment.track_code.as_str()).or_default() += 1;
-        *turns.entry(assignment.participant_id.as_str()).or_default() += 1;
-    }
-    let reach = (turns.len() * 100 / active_seeders).min(100);
-    let variety =
-        (holders.values().filter(|count| **count >= 2).count() * 100 / tracks.max(1)).min(100);
-    let balance = if rounds == 0 || turns.is_empty() {
-        100
-    } else {
-        let most = turns.values().copied().max().unwrap_or(0);
-        let least = turns.values().copied().min().unwrap_or(0);
-        (100usize.saturating_sub((most - least) * 100 / rounds as usize)).min(100)
-    };
-    let score = (coverage * 40 + reach * 20 + balance * 20 + variety * 20) / 100;
-    let parts = vec![
-        GuardrailDto {
-            label: "Coverage".to_string(),
-            value: format!("{coverage}% of cells"),
-        },
-        GuardrailDto {
-            label: "Reach".to_string(),
-            value: format!("{reach}% of people"),
-        },
-        GuardrailDto {
-            label: "Balance".to_string(),
-            value: format!("{balance}% even"),
-        },
-        GuardrailDto {
-            label: "Variety".to_string(),
-            value: format!("{variety}% multi-edit"),
-        },
-    ];
-    (Some(score.min(100) as u32), parts)
-}
-
 fn planner_groups(
     settings: &EventSettings,
     participants: &[swap_db::ParticipantRecord],
@@ -3528,9 +3458,13 @@ fn audit_log(db: &Db, settings: &SettingsDto) -> Result<Vec<AuditEntryDto>, Stri
         .map(|entry| AuditEntryDto {
             id: format!("audit-{}", entry.id),
             at: format_local_time(entry.at, &settings.timezone),
+            at_seconds: entry.at,
             actor: entry.actor,
             action: entry.action,
-            subject: entry.subject.unwrap_or_default(),
+            subject: entry
+                .subject
+                .or_else(|| audit_subject(&entry.detail_json))
+                .unwrap_or_default(),
             reason: audit_reason(&entry.detail_json),
             code: format!("A-{:04}", entry.id),
         })
@@ -3539,6 +3473,14 @@ fn audit_log(db: &Db, settings: &SettingsDto) -> Result<Vec<AuditEntryDto>, Stri
 
 /// The worker stores the offer or skip reason in the audit detail. The host
 /// log and the CSV export show it in the Reason column.
+fn audit_subject(detail_json: &str) -> Option<String> {
+    let detail = serde_json::from_str::<serde_json::Value>(detail_json).ok()?;
+    ["trackCode", "track_code", "track"]
+        .into_iter()
+        .find_map(|key| detail.get(key).and_then(serde_json::Value::as_str))
+        .map(str::to_string)
+}
+
 fn audit_reason(detail_json: &str) -> String {
     serde_json::from_str::<serde_json::Value>(detail_json)
         .ok()
@@ -3659,36 +3601,6 @@ mod tests {
     fn the_reveal_blocked_label_uses_the_round_number() {
         assert_eq!(blocked_label("SUENNZ", 0), "Track SUENNZ · R02");
         assert_eq!(blocked_label("SUENNZ", 10), "Track SUENNZ · R12");
-    }
-
-    #[test]
-    fn the_fun_estimate_reports_its_parts() {
-        let people = vec![
-            person("a", Role::Participant, Membership::Active),
-            person("b", Role::Participant, Membership::Active),
-        ];
-        let mut assignments = Vec::new();
-        for round in 0..2u32 {
-            for (index, track) in ["T1", "T2"].iter().enumerate() {
-                assignments.push(swap_db::PlanAssignmentRecord {
-                    event_id: "e".to_string(),
-                    plan_version: 1,
-                    round,
-                    track_code: track.to_string(),
-                    participant_id: if (round as usize + index).is_multiple_of(2) {
-                        "a".to_string()
-                    } else {
-                        "b".to_string()
-                    },
-                });
-            }
-        }
-        let (score, parts) = fun_estimate(&assignments, &people, 2, 2);
-        assert_eq!(score, Some(100));
-        assert_eq!(parts.len(), 4);
-        assert!(parts.iter().any(|part| part.label == "Coverage"));
-        assert!(parts.iter().any(|part| part.value == "100% of people"));
-        assert_eq!(fun_estimate(&[], &people, 2, 2).0, None);
     }
 
     #[test]

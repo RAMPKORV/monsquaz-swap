@@ -40,7 +40,7 @@ test("the host runs an async queue from intake to the reveal", async ({
   ).toBeVisible();
 
   // Open seed intake and collect four seeds.
-  await page.getByRole("button", { name: /Upload host pack/ }).click();
+  await page.getByRole("button", { name: /Upload (the )?starter pack/ }).click();
   await expect(page.getByText(/pack\.zip/)).toBeVisible();
   await page.getByRole("button", { name: "Open seed intake" }).click();
   for (const user of PEOPLE) {

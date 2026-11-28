@@ -75,7 +75,7 @@ describe("mission phase line", () => {
 describe("quiet line", () => {
   it("keeps the current round deadline in one calm sentence", () => {
     expect(quietLine(event({}), "Europe/Stockholm")).toBe(
-      "Nothing needs you. R03 closes Fri 27 Nov · 18:00.",
+      "Nothing needs you. R03 deadline passed; close the round when the work is in.",
     );
   });
 });

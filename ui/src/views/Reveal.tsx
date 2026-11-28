@@ -58,6 +58,7 @@ export function RevealView({
   onPublish,
   onAction,
   onExport,
+  onGoToMission,
 }: {
   data: RevealPackage;
   streamSafe: boolean;
@@ -73,6 +74,7 @@ export function RevealView({
   onPublish: () => Promise<{ published: boolean; blocked: string[] }>;
   onAction: (message: string) => void;
   onExport: () => Promise<void>;
+  onGoToMission: (blocked: string[]) => void;
 }) {
   const [selectedCode, setSelectedCode] = useState(
     () =>
@@ -97,11 +99,18 @@ export function RevealView({
   const [confirmPublish, setConfirmPublish] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "publish",
   );
-  const [redactTarget, setRedactTarget] = useState<RevealComment | null>(() =>
-    new URLSearchParams(window.location.search).get("dialog") === "redact"
-      ? (data.album[0]?.comments[0] ?? null)
-      : null,
-  );
+  const [redactTarget, setRedactTarget] = useState<RevealComment | null>(() => {
+    if (new URLSearchParams(window.location.search).get("dialog") !== "redact") {
+      return null;
+    }
+    const track =
+      data.album.find(
+        (item) =>
+          item.trackCode ===
+          new URLSearchParams(window.location.search).get("track"),
+      ) ?? data.album[0];
+    return track?.comments[0] ?? null;
+  });
   const [busy, setBusy] = useState(false);
 
   const selected =
@@ -144,12 +153,6 @@ export function RevealView({
     }
   }, [data]);
 
-  useEffect(() => {
-    if (!commentChoices.some((person) => person.id === commentAuthor)) {
-      setCommentAuthor(commentChoices[0]?.id ?? "");
-    }
-  }, [commentAuthor, commentChoices]);
-
   const seedVersion = selected?.versions[0];
   const finalVersion = selected?.versions[selected.versions.length - 1];
 
@@ -165,7 +168,7 @@ export function RevealView({
         entry.participantId === participantId && entry.status === "Submitted",
     );
     if (credit) {
-      return `R${credit.round + 2} editor`;
+      return `R${String(credit.round + 2).padStart(2, "0")} editor`;
     }
     const unknown = Array.from(
       new Set(
@@ -310,7 +313,6 @@ export function RevealView({
           <Button
             variant="secondary"
             icon={streamSafe ? "eye-off" : "monitor"}
-            pressed={streamSafe}
             describedBy="stream-safe-help"
             onClick={() => {
               if (streamSafe) {
@@ -320,7 +322,7 @@ export function RevealView({
               }
             }}
           >
-            {streamSafe ? "Show names" : "Names visible"}
+            {streamSafe ? "Show names" : "Hide names"}
           </Button>
           <Button
             variant="secondary"
@@ -334,8 +336,9 @@ export function RevealView({
               variant="primary"
               icon="sparkles"
               onClick={() => setConfirmPublish(true)}
+              disabled={publishBlocked.length > 0}
             >
-              Publish reveal
+              {publishBlocked.length > 0 ? "Publish blocked" : "Publish reveal"}
             </Button>
           ) : null}
         </div>
@@ -350,9 +353,6 @@ export function RevealView({
         </p>
       ) : (
         <p className="reveal-names-note" role="status">
-          <StatusChip tone="info" icon="eye-off">
-            Names visible
-          </StatusChip>
           <span>
             {data.published
               ? "The reveal is public. This window shows the credits for the stream."
@@ -393,7 +393,8 @@ export function RevealView({
                   <span className="reveal-album__title">
                     <strong>{track.title ?? "Untitled"}</strong>
                     <span>
-                      {track.trackCode} · {track.stats.edits} edits
+                      {track.trackCode} · {track.stats.edits}{" "}
+                      {track.stats.edits === 1 ? "edit" : "edits"}
                     </span>
                   </span>
                   <Icon name="arrow-right" size={15} />
@@ -479,7 +480,7 @@ export function RevealView({
                       </strong>
                       <span>
                         {roleFor(version.holderId, version.holderName)}
-                        {version.round !== null ? ` · R${version.round + 2}` : ""}
+                        {version.round !== null ? ` · R${String(version.round + 2).padStart(2, "0")}` : ""}
                         {version.finalVersion ? " · Final" : ""}
                       </span>
                     </div>
@@ -646,6 +647,9 @@ export function RevealView({
                             setCommentAuthor(event.target.value)
                           }
                         >
+                          <option value="" disabled>
+                            Choose a person
+                          </option>
                           {commentChoices.map((person) => (
                             <option key={person.id} value={person.id}>
                               {person.name}
@@ -750,6 +754,7 @@ export function RevealView({
                 variant="danger"
                 className="dialog__danger-action"
                 onClick={() => void publish()}
+                disabled={publishBlocked.length > 0}
               >
                 Publish reveal
               </Button>
@@ -772,7 +777,18 @@ export function RevealView({
                   <li key={blocked}>{blocked}</li>
                 ))}
               </ul>
-              <span>Resolve these assignments in mission control.</span>
+              <span>
+                Resolve these assignments in mission control before you publish.
+              </span>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setConfirmPublish(false);
+                  onGoToMission(publishBlocked);
+                }}
+              >
+                Go to mission control
+              </Button>
             </div>
           ) : null}
         </Dialog>

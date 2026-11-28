@@ -178,6 +178,30 @@ Feature: Skips and fill-ins
     When the host appoints that fill-in after the cooldown ends
     Then the app sends a new offer for the same track
 
+
+  Scenario: The host passes a stranded track unchanged
+    Given a track with a stranded holder in an open round
+    When the host passes the track unchanged
+    Then the app stops any active fill-in chain
+    And the app closes the fill-in decision
+    And the track keeps no holder
+    And the audit log records the pass
+
+  Scenario: The fill-in review explains each ineligible person
+    Given a stranded track and a fill-in volunteer
+    When the host opens the fill-in review
+    Then the eligible people are in rank order
+    And every ineligible person has a reason
+    And the reasons include the held track and the missing own turn
+
+  Scenario: A fill-in is available only from a stranded cell in an open round
+    Given a running event with an active holder
+    When the host asks for fill-in availability
+    Then the app refuses the active holder
+    When the holder skips after the claim
+    Then the same round accepts a fill-in
+    And a later closed round refuses one
+
   @pending
   Scenario: A fill-in wins over a late original holder
     Given a fill-in who claimed a skipped slot

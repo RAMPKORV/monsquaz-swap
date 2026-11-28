@@ -27,22 +27,18 @@ const themes: Array<{
 
 export function SettingsView({
   settings,
-  eventName,
   dirty,
   onSettings,
   onSave,
-  onDelete,
   onTheme,
   onConfigureBot,
   onDiscard,
   onTestNotification,
 }: {
   settings: HostSettings;
-  eventName: string;
   dirty: boolean;
   onSettings: (next: HostSettings) => void;
   onSave: () => void;
-  onDelete: () => void;
   onTheme: (theme: HostSettings["theme"]) => void;
   onConfigureBot: () => void;
   onDiscard: () => void;
@@ -121,12 +117,12 @@ export function SettingsView({
             size={16}
           />
           {dirty
-            ? "Unsaved changes. Save before you leave this page."
+            ? "Unsaved changes. Save before you quit the app."
             : !settings.botConfigured
               ? "No bot token is stored."
               : settings.tokenStorage === "session"
                 ? "Settings are saved. The bot token lasts for this session only."
-                : "All changes are saved on this computer."}
+                : "Your data stays on this computer."}
         </p>
 
         <div className="settings-grid">
@@ -220,9 +216,7 @@ export function SettingsView({
               <div>
                 <span className="field-label">Server</span>
                 <span className="field-help">
-                  {settings.guildName
-                    ? `${settings.guildName} (${settings.guildId})`
-                    : "No server selected yet."}
+                  {settings.guildName || "No server selected yet."}
                 </span>
               </div>
             </div>
@@ -265,9 +259,6 @@ export function SettingsView({
                   {settings.announcementChannelName
                     ? `#${settings.announcementChannelName}`
                     : "Not selected"}
-                  {settings.announcementChannelId ? (
-                    <small>{settings.announcementChannelId}</small>
-                  ) : null}
                 </span>
               </div>
               <div className="channel-map__row">
@@ -281,9 +272,6 @@ export function SettingsView({
                   {settings.revealChannelName
                     ? `#${settings.revealChannelName}`
                     : "Not selected"}
-                  {settings.revealChannelId ? (
-                    <small>{settings.revealChannelId}</small>
-                  ) : null}
                 </span>
               </div>
             </div>
@@ -458,35 +446,6 @@ export function SettingsView({
                   ) : null}
                 </label>
               ))}
-            </div>
-          </section>
-
-          <section
-            className="card danger-zone"
-            aria-labelledby="danger-title"
-          >
-            <div className="card__header">
-              <div>
-                <h2 id="danger-title">Danger zone</h2>
-                <p className="card__subtitle">
-                  This removes local data. Discord messages stay where they are.
-                </p>
-              </div>
-            </div>
-            <div className="danger-zone__row">
-              <div>
-                <span className="field-label">
-                  Delete {eventName} from this computer
-                </span>
-                <span className="field-help">
-                  Removes the local database, every track version, and every local
-                  backup for {eventName}. Other events are not touched. Discord
-                  messages and exported albums stay.
-                </span>
-              </div>
-              <Button variant="danger" icon="trash" onClick={onDelete}>
-                Delete event data
-              </Button>
             </div>
           </section>
         </div>

@@ -24,7 +24,6 @@ export function PlannerView({
   onStartFillInList,
   onRepairGroups,
   onStartEvent,
-  onOpenSetup,
   onRedactionChange,
 }: {
   data: PlanData;
@@ -59,7 +58,6 @@ export function PlannerView({
   ) => Promise<void>;
   onRepairGroups: () => void;
   onStartEvent: () => void;
-  onOpenSetup: () => void;
   onRedactionChange: (active: boolean) => void;
 }) {
   const [viewAsParticipant, setViewAsParticipant] = useState(
@@ -268,11 +266,14 @@ export function PlannerView({
     fallbackPhases.length === 1
       ? `phase ${fallbackPhases[0]}`
       : `phases ${fallbackPhases.slice(0, -1).join(", ")} and ${fallbackPhases[fallbackPhases.length - 1]}`;
+  const roundLabel = (round: number) => `R${String(round).padStart(2, "0")}`;
   const phaseRanges = data.phases
-    .map(
-      (phase) =>
-        `R${phase.startRound + 2}–${phase.startRound + phase.rounds + 1}`,
-    )
+    .map((phase) => {
+      const start = phase.startRound + 2;
+      return phase.rounds <= 1
+        ? roundLabel(start)
+        : `${roundLabel(start)}–${roundLabel(start + phase.rounds - 1)}`;
+    })
     .join(" · ");
 
   function moveMatrixFocus(
@@ -301,7 +302,7 @@ export function PlannerView({
       ?.focus();
   }
 
-  const visibleWarnings = infeasible ? data.warnings.slice(1) : data.warnings;
+  const visibleWarnings = infeasible ? [] : data.warnings;
   const warningNeedsAction = visibleWarnings.some(
     (warning) => warning.severity !== "info",
   );
@@ -389,8 +390,9 @@ export function PlannerView({
             {data.handoffPolicy === "Flexible"
               ? "A lower handoff cap or a stranded turn can leave a cell empty."
               : "A handoff cap is lower than the exchange count. Each person gets the earliest rounds up to the cap."}{" "}
-            Fill {data.gaps === 1 ? "the gap" : "the gaps"} with a{" "}
-            <span className="nowrap">fill-in</span> or a manual edit.
+            {data.status === "Draft"
+              ? `Fill ${data.gaps === 1 ? "the gap" : "the gaps"} with a manual edit.`
+              : `Fill ${data.gaps === 1 ? "the gap" : "the gaps"} by appointing a fill-in.`}
           </div>
         </div>
       ) : null}
@@ -489,6 +491,15 @@ export function PlannerView({
               {data.warnings[0]?.detail ??
                 "The planner cannot fill this round with the current pool."}
             </p>
+            {data.warnings.length > 1 ? (
+              <ul className="infeasible-panel__reasons">
+                {data.warnings.slice(1).map((warning) => (
+                  <li key={warning.id}>
+                    <strong>{warning.title}</strong> {warning.detail}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </div>
           <div className="infeasible-panel__actions">
             <div className="infeasible-panel__action-copy">
@@ -645,7 +656,7 @@ export function PlannerView({
                         R01<span className="visually-hidden"> seeds</span>
                       </th>
                       {Array.from({ length: matrixRounds }, (_, index) => (
-                        <th scope="col" key={index}>R{index + 2}</th>
+                        <th scope="col" key={index}>{roundLabel(index + 2)}</th>
                       ))}
                     </tr>
                   </thead>
@@ -708,7 +719,7 @@ export function PlannerView({
                                     type="button"
                                     className="matrix-gap matrix-gap--action"
                                     aria-haspopup="dialog"
-                                    aria-label={`Assign a fill-in for Round ${cell.round + 2} track ${cell.trackCode}`}
+                                    aria-label={`Gap: assign a fill-in for ${roundLabel(cell.round + 2)} track ${cell.trackCode}`}
                                     onClick={() =>
                                       setFillInTarget({
                                         trackCode: cell.trackCode,
@@ -724,15 +735,32 @@ export function PlannerView({
                                   >
                                     Gap
                                   </button>
+                                ) : canEdit ? (
+                                  <button
+                                    type="button"
+                                    className="matrix-edit matrix-gap--action"
+                                    aria-haspopup="dialog"
+                                    aria-label={`Edit ${roundLabel(cell.round + 2)} track ${cell.trackCode}, gap with no holder`}
+                                    onClick={() =>
+                                      setEditCell({
+                                        round: cell.round,
+                                        trackCode: cell.trackCode,
+                                      })
+                                    }
+                                  >
+                                    <span className="matrix-gap">Gap</span>
+                                  </button>
                                 ) : (
-                                  <span className="matrix-gap">Gap</span>
+                                  <span className="matrix-gap" aria-label="Gap: no holder">
+                                    Gap
+                                  </span>
                                 )
                               ) : canFillIn && cell.fillInAvailable ? (
                                 <button
                                   type="button"
                                   className="matrix-edit matrix-edit--fill-in"
                                   aria-haspopup="dialog"
-                                  aria-label={`Assign a fill-in for Round ${cell.round + 2} track ${cell.trackCode}, holder ${cell.participantName}${cell.assignmentState ? `, ${cell.assignmentState}` : ""}`}
+                                  aria-label={`Assign a fill-in for ${roundLabel(cell.round + 2)} track ${cell.trackCode}, holder ${cell.participantName}${cell.assignmentState ? `, ${cell.assignmentState}` : ""}`}
                                   onClick={() =>
                                     setFillInTarget({
                                       trackCode: cell.trackCode,
@@ -763,7 +791,7 @@ export function PlannerView({
                                   tabIndex={
                                     trackIndex === 0 && roundIndex === 0 ? 0 : -1
                                   }
-                                  aria-label={`Edit Round ${cell.round + 2} track ${cell.trackCode}, current holder ${cell.participantName}`}
+                                  aria-label={`Edit ${roundLabel(cell.round + 2)} track ${cell.trackCode}, current holder ${cell.participantName}`}
                                   onKeyDown={(event) =>
                                     moveMatrixFocus(
                                       event,
@@ -812,7 +840,7 @@ export function PlannerView({
                 <div>
                   <h2 id="graph-title">
                     {data.committed
-                      ? `Round ${data.graph.round + 2} graph`
+                      ? `${roundLabel(data.graph.round + 2)} graph`
                       : `Preview: round ${data.graph.round + 2}`}
                   </h2>
                   <p className="card__subtitle">
@@ -876,52 +904,6 @@ export function PlannerView({
           {!viewAsParticipant ? (
             <aside className="planner-aside" aria-label="Planner details">
             {!viewAsParticipant ? (
-              <section className="card fun-card" aria-labelledby="fun-title">
-                <div className="card__header">
-                  <div>
-                    <h2 id="fun-title">Fun estimate</h2>
-                    <p className="card__subtitle">Host-only planning aid.</p>
-                  </div>
-                  {data.funScore === null ? (
-                    <span className="fun-score fun-score--empty">Not scored</span>
-                  ) : (
-                    <span className="fun-score">
-                      {data.funScore}
-                      <small>/100</small>
-                    </span>
-                  )}
-                </div>
-                {data.funScore === null ? null : (
-                  <div className="fun-meter">
-                    <div
-                      className="fun-meter__track"
-                      role="img"
-                      aria-label={`Fun estimate ${data.funScore} of 100`}
-                    >
-                      <span
-                        className="fun-meter__fill"
-                        style={{ width: `${data.funScore}%` }}
-                      />
-                    </div>
-                  </div>
-                )}
-                <dl className="facts fun-parts">
-                  {data.funGuardrails.map((guardrail) => (
-                    <div className="facts__row" key={guardrail.label}>
-                      <dt>{guardrail.label}</dt>
-                      <dd>{guardrail.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <p className="field-help">
-                  {infeasible
-                    ? "The planner reports why this round is blocked. No score is available."
-                    : "A heuristic for the host. It estimates coverage, reach, balance, and variety. It does not predict edits."}
-                </p>
-              </section>
-            ) : null}
-
-            {!viewAsParticipant ? (
               <section className="card groups-card" aria-labelledby="groups-title">
                 <div className="card__header">
                   <h2 id="groups-title">Groups</h2>
@@ -934,8 +916,10 @@ export function PlannerView({
                       {data.phases.map((phase) => (
                         <li key={phase.index}>
                           <span>
-                            Phase {phase.index + 1} · rounds {phase.startRound + 2}
-                            –{phase.startRound + phase.rounds + 1}
+                            Phase {phase.index + 1} · {roundLabel(phase.startRound + 2)}
+                            {phase.rounds > 1
+                              ? `–${roundLabel(phase.startRound + phase.rounds + 1)}`
+                              : ""}
                           </span>
                           <span
                             className={
@@ -991,7 +975,7 @@ export function PlannerView({
 
       {editCell ? (
         <Dialog
-          title={`Change Round ${editCell.round + 2} assignment`}
+          title={`Change ${roundLabel(editCell.round + 2)} assignment`}
           initialFocusId="edit-holder"
           onClose={() => {
             setEditCell(null);
@@ -1266,10 +1250,6 @@ export function PlannerView({
             );
           }}
           onClose={() => setFillInTarget(null)}
-          onChangeFlow={() => {
-            setFillInTarget(null);
-            onOpenSetup();
-          }}
           onPassUnchanged={async () => {
             await onPassFillIn(
               fillInTarget.trackCode,

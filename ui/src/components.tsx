@@ -16,6 +16,7 @@ type ButtonProps = {
   ariaLabel?: string;
   describedBy?: string;
   pressed?: boolean;
+  ariaDisabled?: boolean;
 };
 
 export function Button({
@@ -30,6 +31,7 @@ export function Button({
   ariaLabel,
   describedBy,
   pressed,
+  ariaDisabled,
 }: ButtonProps) {
   return (
     <button
@@ -41,6 +43,7 @@ export function Button({
       aria-label={ariaLabel}
       aria-describedby={describedBy}
       aria-pressed={pressed}
+      aria-disabled={ariaDisabled || undefined}
     >
       {icon ? <Icon name={icon} size={16} /> : null}
       <span>{children}</span>
@@ -103,17 +106,6 @@ export function Eyebrow({
   );
 }
 
-/** Track codes, round labels, and other mono identifiers. */
-export function Code({
-  children,
-  className = "",
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
-  return <span className={`code ${className}`.trim()}>{children}</span>;
-}
-
 /**
  * The Monsquaz Swap mark: a pink down-arrow beside a green up-arrow. Each
  * arrow has one darker bevel facet. The offset pair reads as "swap".
@@ -161,30 +153,6 @@ export function PageHeader({
   );
 }
 
-export function Meter({
-  value,
-  max,
-  label,
-}: {
-  value: number;
-  max: number;
-  label: string;
-}) {
-  const percent = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0;
-  return (
-    <div
-      className="meter"
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={max}
-      aria-valuenow={value}
-      aria-valuetext={`${value} of ${max}`}
-    >
-      <span className="meter__fill" style={{ width: `${percent}%` }} />
-    </div>
-  );
-}
 
 export function Toggle({
   checked,

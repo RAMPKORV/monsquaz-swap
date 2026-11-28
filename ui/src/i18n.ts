@@ -13,11 +13,13 @@ export const messages = {
     commandLabel: "In the server, run /swap join.",
     command: "/swap join",
     options:
-      "Choose your timezone (for example {timezone}). Choose how many exchange tracks you will edit (1 to 20). The seed is not an edit.",
+      "Choose your timezone (for example {timezone}). Choose between {minimum} and 20 exchange tracks. The seed is not an edit.",
+    strictOptions:
+      "Choose your timezone (for example {timezone}). Choose between {minimum} and 20 exchange tracks. A lower number blocks the strict schedule.",
     asyncOptions:
       "Choose your timezone (for example {timezone}). The host sets the number of tracks you claim. You do not choose a handoff cap. The seed is not an edit.",
     seedLabel:
-      "Make one track from the host pack and send it to the bot in a direct message before the seed deadline.",
+      "Make one track from the starter pack and send it to the bot in a direct message before the seed deadline.",
     seedHelp: "A seed is a track you made. Round 1 is the seed round.",
     formats: "Allowed formats:",
     size: "Maximum size: {size} MiB.",
@@ -70,15 +72,20 @@ export function joinInstructions(
   formats: string[],
   maxMib: number,
   mode: "Classic" | "Async" = "Classic",
+  exchangeRounds = 0,
+  handoffPolicy: "Strict" | "Flexible" = "Strict",
 ): string {
   const asyncMode = mode === "Async";
+  const minimum = Math.max(1, exchangeRounds);
+  const options = asyncMode
+    ? messages.join.asyncOptions
+    : handoffPolicy === "Strict" && exchangeRounds > 0
+      ? messages.join.strictOptions
+      : messages.join.options;
   return [
     messages.join.intro,
     `1. ${messages.join.commandLabel}`,
-    `2. ${format(
-      asyncMode ? messages.join.asyncOptions : messages.join.options,
-      { timezone: exampleTimezone },
-    )}`,
+    `2. ${format(options, { timezone: exampleTimezone, minimum })}`,
     `3. ${messages.join.seedLabel} ${messages.join.seedHelp}`,
     `${messages.join.formats} ${formats.map((item) => `.${item}`).join(", ")}`,
     format(messages.join.size, { size: maxMib }),

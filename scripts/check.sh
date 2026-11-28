@@ -24,6 +24,7 @@ node --test scripts/tests/
 node scripts/ste-lint.mjs
 node scripts/trace-scenarios.mjs --check
 node scripts/shortcut-debt.mjs --check
+node scripts/check-screenshots.mjs
 scripts/requirements-check.sh --check
 
 echo "== ui fixtures =="

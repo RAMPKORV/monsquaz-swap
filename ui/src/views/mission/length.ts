@@ -21,14 +21,18 @@ function plural(count: number, one: string, other: string): string {
   return `${count} ${count === 1 ? one : other}`;
 }
 
+function roundLabel(round: number): string {
+  return `R${String(round).padStart(2, "0")}`;
+}
+
 function exchangeSpan(exchange: number): string {
   if (exchange <= 0) {
-    return "R1 seeds";
+    return `${roundLabel(1)} seeds`;
   }
   if (exchange === 1) {
-    return "R1 seeds · R2 exchange";
+    return `${roundLabel(1)} seeds · ${roundLabel(2)} exchange`;
   }
-  return `R1 seeds · R2–R${exchange + 1} exchanges`;
+  return `${roundLabel(1)} seeds · ${roundLabel(2)}–${roundLabel(exchange + 1)} exchanges`;
 }
 
 /**

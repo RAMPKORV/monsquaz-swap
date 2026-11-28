@@ -92,9 +92,8 @@ social-diversity objective. Optional genre/mood content tags can come later.
 ## 3a. Fill-in cover
 
 These settings describe how the bot finds a person for a stranded classic
-slot. The app stores the contract. The bot applies the flow and the windows
-when the fill-in scheduler lands. Until then, a host appointment keeps the
-round deadline.
+slot. The bot applies the flow and both windows. A host appointment uses the
+later of the round deadline and the fill-in edit window.
 
 | Setting | Default | Options | Lock at commit |
 |---|---|---|---|

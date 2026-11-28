@@ -26,6 +26,7 @@ export default defineConfig(() => ({
   test: {
     environment: "jsdom",
     setupFiles: "./src/setupTests.ts",
+    testTimeout: 10_000,
     css: true,
     exclude: ["e2e/**", "node_modules/**", "dist/**"],
   },

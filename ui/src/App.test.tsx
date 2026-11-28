@@ -6,7 +6,8 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import App from "./App";
+import App, { lifecycleState } from "./App";
+import { demoMissionControl } from "./data/demo";
 import {
   loadRevealPackage,
   resetDemoPlan,
@@ -232,9 +233,9 @@ describe("App", () => {
   it("starts stream-safe and confirms before showing names", async () => {
     setUrl("?demo=1&view=reveal");
     render(<App />);
-    await screen.findByRole("button", { name: /Show names|Names visible/ });
-    const toggle = screen.getByRole("button", { name: /Show names|Names visible/ });
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await screen.findByRole("button", { name: /Show names|Hide names/ });
+    const toggle = screen.getByRole("button", { name: /Show names|Hide names/ });
+    expect(toggle).toHaveTextContent("Show names");
     expect(screen.getByText(/seeded by Seed owner/)).toBeInTheDocument();
     expect(screen.queryByText("Host tools")).not.toBeInTheDocument();
     expect(screen.queryByText("Zeynep")).not.toBeInTheDocument();
@@ -247,16 +248,16 @@ describe("App", () => {
     );
     expect(screen.getByText(/seeded by Zeynep/)).toBeInTheDocument();
     expect(screen.getByText("Host tools")).toBeInTheDocument();
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(toggle).toHaveTextContent("Hide names");
     fireEvent.click(toggle);
     expect(screen.getByText(/seeded by Seed owner/)).toBeInTheDocument();
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(toggle).toHaveTextContent("Show names");
   });
 
   it("keeps the full event name in the topbar title", async () => {
     setUrl("?demo=1&state=long&view=reveal&stream=0");
     render(<App />);
-    await screen.findByRole("button", { name: /Show names|Names visible/ });
+    await screen.findByRole("button", { name: /Show names|Hide names/ });
     const topbar = document.querySelector(".topbar");
     expect(topbar).not.toBeNull();
     const title = within(topbar as HTMLElement).getByTitle(/Extended Director/);
@@ -266,7 +267,7 @@ describe("App", () => {
   it("saves a title from the reveal show", async () => {
     setUrl("?demo=1&view=reveal&stream=0");
     render(<App />);
-    await screen.findByRole("button", { name: /Show names|Names visible/ });
+    await screen.findByRole("button", { name: /Show names|Hide names/ });
     const field = screen.getByLabelText("Track title");
     fireEvent.change(field, { target: { value: "New Name" } });
     fireEvent.click(screen.getByRole("button", { name: "Save title" }));
@@ -279,7 +280,7 @@ describe("App", () => {
   it("redacts a comment before the reveal", async () => {
     setUrl("?demo=1&state=reveal-ready&view=reveal&stream=0");
     render(<App />);
-    await screen.findByRole("button", { name: /Show names|Names visible/ });
+    await screen.findByRole("button", { name: /Show names|Hide names/ });
     fireEvent.click(screen.getByRole("button", { name: /S37GD2/ }));
     const text = "The bassline answer in the second half is the best thing I heard all week.";
     expect(await screen.findByText(text)).toBeInTheDocument();
@@ -301,7 +302,7 @@ describe("App", () => {
   it("publishes the reveal from the presenter", async () => {
     setUrl("?demo=1&state=reveal-ready&view=reveal");
     render(<App />);
-    await screen.findByRole("button", { name: /Show names|Names visible/ });
+    await screen.findByRole("button", { name: /Show names|Hide names/ });
     fireEvent.click(screen.getByRole("button", { name: "Publish reveal" }));
     const dialog = await screen.findByRole("dialog", {
       name: "Publish the reveal?",
@@ -319,7 +320,7 @@ describe("App", () => {
     expect(
       screen.getByText(/Stream-safe hides the public credits/),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Show names|Names visible/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Show names|Hide names/ }));
     const off = await screen.findByRole("dialog", {
       name: "Turn off stream-safe mode?",
     });
@@ -332,24 +333,29 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
-  it("keeps the publish dialog open when the reveal is blocked", async () => {
-    setUrl("?demo=1&view=reveal&blocked=1");
+  it("disables publish and routes the host to the blocking assignment", async () => {
+    setUrl("?demo=1&view=reveal&blocked=1&dialog=publish");
     render(<App />);
-    await screen.findByRole("button", { name: /Show names|Names visible/ });
-    fireEvent.click(screen.getByRole("button", { name: "Publish reveal" }));
+    await screen.findByRole("button", { name: /Show names|Hide names/ });
+    expect(
+      screen.getByRole("button", { name: "Publish blocked" }),
+    ).toBeDisabled();
     const dialog = await screen.findByRole("dialog", {
       name: "Publish the reveal?",
     });
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Publish reveal" }),
-    );
     expect(
-      await within(dialog).findByText("The reveal is still blocked."),
+      within(dialog).getByRole("button", { name: "Publish reveal" }),
+    ).toBeDisabled();
+    expect(
+      within(dialog).getByText("The reveal is still blocked."),
     ).toBeInTheDocument();
     expect(within(dialog).getByText("Track SUENNZ · R12")).toBeInTheDocument();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Go to mission control" }),
+    );
     expect(
-      screen.queryByText("Reveal published to the reveal channel."),
-    ).not.toBeInTheDocument();
+      await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" }),
+    ).toBeInTheDocument();
   });
 
   it("changes one assignment before the schedule is locked", async () => {
@@ -357,14 +363,14 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
     const firstCell = screen.getAllByRole("button", {
-      name: /Edit Round 2 track/,
+      name: /Edit R02 track/,
     })[0];
     firstCell.focus();
     fireEvent.keyDown(firstCell, { key: "ArrowRight" });
-    expect(document.activeElement).toHaveAccessibleName(/Edit Round 3 track/);
+    expect(document.activeElement).toHaveAccessibleName(/Edit R03 track/);
     fireEvent.click(firstCell);
     const dialog = await screen.findByRole("dialog", {
-      name: "Change Round 2 assignment",
+      name: "Change R02 assignment",
     });
     const select = await within(dialog).findByLabelText("New holder");
     expect((select as HTMLSelectElement).value).toBe("");
@@ -382,7 +388,7 @@ describe("App", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Plan v2")).toBeInTheDocument();
     expect(
-      screen.queryByRole("dialog", { name: "Change Round 2 assignment" }),
+      screen.queryByRole("dialog", { name: "Change R02 assignment" }),
     ).not.toBeInTheDocument();
   });
 
@@ -390,7 +396,7 @@ describe("App", () => {
     setUrl("?demo=1&view=plan&state=dense&dialog=edit&nocandidates=1");
     render(<App />);
     const dialog = await screen.findByRole("dialog", {
-      name: "Change Round 2 assignment",
+      name: "Change R02 assignment",
     });
     expect(
       await within(dialog).findByText(
@@ -426,7 +432,7 @@ describe("App", () => {
       expect.stringContaining("20 MiB"),
     );
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
-      expect.stringContaining("3. Make one track from the host pack"),
+      expect.stringContaining("3. Make one track from the starter pack"),
     );
   });
 
@@ -473,11 +479,11 @@ describe("App", () => {
       }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /start setup/i }),
+      screen.getByRole("button", { name: "Connect the bot" }),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /start setup/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect the bot" }));
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Event setup" }),
+      await screen.findByRole("heading", { name: "Connect the Discord bot" }),
     ).toBeInTheDocument();
   });
 
@@ -494,10 +500,10 @@ describe("App", () => {
     fireEvent.change(screen.getByLabelText("Search the audit log"), {
       target: { value: "SCZ7MH" },
     });
-    expect(screen.getByText("1 of 20 entries")).toBeInTheDocument();
+    expect(screen.getByText("2 of 20 entries")).toBeInTheDocument();
   });
 
-  it("confirms destructive deletion with a typed word", async () => {
+  it("does not offer local data deletion until the command exists", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
@@ -505,15 +511,10 @@ describe("App", () => {
       level: 1,
       name: "Settings",
     });
-    fireEvent.click(screen.getByRole("button", { name: "Delete event data" }));
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-    const confirm = screen.getByRole("button", { name: "Delete local data" });
-    expect(confirm).toBeDisabled();
-    const input = screen.getByLabelText("Type delete to confirm");
-    input.focus();
-    fireEvent.change(input, { target: { value: "delete" } });
-    expect(input).toHaveFocus();
-    expect(confirm).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: "Delete event data" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Danger zone")).not.toBeInTheDocument();
   });
 
   it("switches between dark and light themes", async () => {
@@ -733,7 +734,7 @@ describe("App", () => {
   it("clears the expiry strikes when the host resumes a participant", async () => {
     setUrl("?demo=1&state=expiry");
     render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    await screen.findByRole("heading", { level: 1, name: "Async Autumn Queue" });
     fireEvent.click(screen.getByRole("button", { name: "Participants" }));
     await screen.findByRole("heading", { level: 1, name: "Participants" });
     expect(screen.getByText("2 expired offers")).toBeInTheDocument();
@@ -802,7 +803,7 @@ describe("App", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Schedule planner" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Fun estimate")).toBeInTheDocument();
+    expect(screen.queryByText("Fun estimate")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Group A" }));
     expect(
       document.querySelectorAll(".matrix__row--match").length,
@@ -813,7 +814,6 @@ describe("App", () => {
     expect(
       screen.getByText(/only this sample participant's assignments are visible/i),
     ).toBeInTheDocument();
-    expect(screen.queryByText("Fun estimate")).not.toBeInTheDocument();
     expect(screen.queryByText("Groups")).not.toBeInTheDocument();
     expect(document.querySelectorAll(".matrix__row--match").length).toBe(0);
     expect(
@@ -826,7 +826,7 @@ describe("App", () => {
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
     await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
-    expect(screen.getByText(/Phase 1 · rounds/)).toBeInTheDocument();
+    expect(screen.getByText(/Phase 1 · R/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Group A" }));
     expect(screen.getByRole("button", { name: "Group A" })).toHaveAttribute(
       "aria-pressed",
@@ -1027,9 +1027,15 @@ describe("App", () => {
     expect(
       await screen.findByText(/does not provide a keychain/i),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Save connection" }),
+    ).toBeDisabled();
     fireEvent.click(
       screen.getByRole("checkbox", { name: /use this session only/i }),
     );
+    expect(
+      screen.getByRole("button", { name: "Save for this session" }),
+    ).toBeEnabled();
     fireEvent.click(
       screen.getByRole("button", { name: "Save for this session" }),
     );
@@ -1095,7 +1101,7 @@ describe("classic seed round", () => {
     expect(
       await screen.findByRole("heading", { name: "Round 1 · Seed round" }),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Upload host pack…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Upload the starter pack…" }));
     expect(
       await screen.findByText("demo-pack.zip · 11.8 MiB"),
     ).toBeInTheDocument();
@@ -1254,14 +1260,14 @@ describe("async queue", () => {
       await within(dialog).findByText("No one can take this track now."),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText(/the person already holds a track/),
+      within(dialog).getByText(/Already holds a track this round/),
     ).toBeInTheDocument();
     expect(
       within(dialog).getByRole("button", { name: "Pass unchanged" }),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByRole("button", { name: "Change fill-in flow" }),
-    ).toBeInTheDocument();
+      within(dialog).queryByRole("button", { name: "Change fill-in flow" }),
+    ).not.toBeInTheDocument();
   });
 
   it("passes a stranded track unchanged", async () => {
@@ -1289,7 +1295,7 @@ describe("async queue", () => {
     setUrl("?demo=1&state=stranded&view=plan");
     render(<App />);
     const cells = await screen.findAllByRole("button", {
-      name: /Assign a fill-in for Round 3 track/,
+      name: /fill-in for R03 track/i,
     });
     expect(cells).toHaveLength(2);
     fireEvent.click(cells[0]!);
@@ -1307,7 +1313,7 @@ describe("async queue", () => {
     setUrl("?demo=1&state=stranded&view=plan");
     render(<App />);
     const cells = await screen.findAllByRole("button", {
-      name: /Assign a fill-in for Round 3 track/,
+      name: /fill-in for R03 track/i,
     });
     fireEvent.click(cells[1]!);
     const dialog = await screen.findByRole("dialog", {
@@ -1329,7 +1335,7 @@ describe("async queue", () => {
       screen.queryByRole("button", { name: /Assign a fill-in/ }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getAllByRole("button", { name: /Edit Round/ }).length,
+      screen.getAllByRole("button", { name: /Edit R\d+ track/ }).length,
     ).toBeGreaterThan(0);
   });
 
@@ -1349,3 +1355,115 @@ describe("async queue", () => {
       within(dialog).queryByText(/seed track stays in the event/),
     ).not.toBeInTheDocument();
   });
+
+  it("routes an expiry decision to the four host actions", async () => {
+    setUrl("?demo=1&state=expiry&view=mission");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Async Autumn Queue" });
+    expect(
+      screen.getByText("Expiry", { selector: ".queue__meta span" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Review expiry" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Expiry decision",
+    });
+    expect(
+      within(dialog).getByRole("button", { name: "Pause participant" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "24-hour cooldown" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Re-offer the track" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Ignore the expiry" }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the participant menu in the viewport and returns focus on escape", async () => {
+    setUrl("?demo=1&state=dense&view=people");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    const triggers = screen.getAllByRole("button", { name: /Actions for/ });
+    const last = triggers[triggers.length - 1]!;
+    fireEvent.click(last);
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    expect(last).toHaveFocus();
+  });
+
+  it("puts focus inside the fill-in dialog", async () => {
+    setUrl("?demo=1&dialog=fillin&fillinFlow=host_appoints");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", { name: "Assign a fill-in" });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+  });
+
+  it("keeps boundary host-list controls focusable and announces the move", async () => {
+    setUrl("?demo=1&dialog=fillin&fillinFlow=host_list");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", { name: "Assign a fill-in" });
+    const up = await within(dialog).findByRole("button", {
+      name: "Move Tove up",
+    });
+    expect(up).toHaveAttribute("aria-disabled", "true");
+    up.focus();
+    fireEvent.click(up);
+    expect(up).toHaveFocus();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Move Tove down" }),
+    );
+    expect(
+      within(dialog).getByText("Tove moved to position 2 of 2."),
+    ).toBeInTheDocument();
+  });
+
+  it("marks the selected fill-in candidate with a check and text", async () => {
+    setUrl("?demo=1&dialog=fillin&fillinFlow=auto_chain");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", { name: "Assign a fill-in" });
+    fireEvent.click(
+      await within(dialog).findByText("Choose another person"),
+    );
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: /Jules/ }),
+    );
+    expect(within(dialog).getAllByText("Selected").length).toBeGreaterThan(0);
+  });
+
+  it("names a gap cell in the accessible name", async () => {
+    setUrl("?demo=1&state=stranded&view=plan");
+    render(<App />);
+    expect(
+      await screen.findByRole("button", {
+        name: /Gap: assign a fill-in for R03 track/,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens a manual edit from a draft gap cell", async () => {
+    setUrl("?demo=1&state=flexible&view=plan");
+    render(<App />);
+    const gaps = await screen.findAllByLabelText(/gap with no holder/);
+    fireEvent.click(gaps[0]!);
+    expect(
+      await screen.findByRole("dialog", { name: /Change R\d+ assignment/ }),
+    ).toBeInTheDocument();
+  });
+
+
+describe("lifecycleState", () => {
+  it("maps setup, review, running, and reveal", async () => {
+    const setup = await demoMissionControl("empty");
+    expect(setup.event).toBeNull();
+    expect(lifecycleState(setup)).toEqual(["current", "next", "next", "next"]);
+    const review = await demoMissionControl("flexible");
+    expect(lifecycleState(review)).toEqual(["done", "done", "current", "next"]);
+    const running = await demoMissionControl("default");
+    expect(lifecycleState(running)).toEqual(["done", "done", "done", "next"]);
+    const reveal = await demoMissionControl("reveal-ready");
+    expect(lifecycleState(reveal)[3]).not.toBe("next");
+  });
+});

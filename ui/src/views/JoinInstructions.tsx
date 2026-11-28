@@ -42,12 +42,7 @@ export function JoinInstructions({
     localZone() ||
     "Europe/Stockholm";
   const text = [
-    joinInstructions(zone, formats, maxMib, mode),
-    mode === "Classic" && exchangeRounds > 0
-      ? handoffPolicy === "Strict"
-        ? `For this event, choose at least ${exchangeRounds} exchange tracks. A lower number blocks the schedule. The command accepts 1 to 20.`
-        : `For this event, choose 1 to 20 exchange tracks. The planner gives you your earliest exchange rounds up to your number.`
-      : "",
+    joinInstructions(zone, formats, maxMib, mode, exchangeRounds, handoffPolicy),
     openSchedule
       ? "Open schedule: everyone can see the full matrix, seed owners, editor names, titles, and comments. This event has no anonymity."
       : "",

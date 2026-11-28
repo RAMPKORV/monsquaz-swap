@@ -5,9 +5,7 @@ import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import "./App.css";
 import {
   Button,
-  Dialog,
   ErrorState,
-  Field,
   BrandMark,
   Eyebrow,
   StatusChip,
@@ -33,7 +31,6 @@ import type {
 import {
   exportAuditCsv,
   HostError,
-  initialDialog,
   initialScenario,
   initialView,
   isDemoMode,
@@ -155,11 +152,9 @@ export default function App() {
   });
   const [systemTheme, setSystemTheme] = useState<Theme>("dark");
   const [toast, setToast] = useState<string | null>(null);
-  const [dialogOpen, setDialogOpen] = useState(() => initialDialog() === "delete");
   const [botDialogOpen, setBotDialogOpen] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "bot",
   );
-  const [confirmText, setConfirmText] = useState("");
   const [redactionPreview, setRedactionPreview] = useState(false);
   const initialStatusMenuOpen =
     isDemoMode() &&
@@ -306,10 +301,10 @@ export default function App() {
   useEffect(() => {
     document.body.classList.toggle(
       "no-scroll",
-      dialogOpen || botDialogOpen || paletteOpen,
+      botDialogOpen || paletteOpen,
     );
     return () => document.body.classList.remove("no-scroll");
-  }, [dialogOpen, botDialogOpen, paletteOpen]);
+  }, [botDialogOpen, paletteOpen]);
 
   useEffect(() => {
     if (view !== "mission") {
@@ -365,6 +360,11 @@ export default function App() {
     }
     if (label === "Open event setup" || label === "Start setup") {
       setView("setup");
+      return;
+    }
+    if (label === "Connect the bot") {
+      setView("settings");
+      setBotDialogOpen(true);
       return;
     }
     if (label === "Open schedule planner") {
@@ -908,6 +908,7 @@ export default function App() {
       <MissionControlView
         data={mission}
         timezone={settings?.timezone}
+        botConfigured={settings ? settings.botConfigured : true}
         onAction={notify}
         onDecision={handleDecision}
         onNavigate={(next) => setView(next)}
@@ -952,7 +953,6 @@ export default function App() {
         onStartFillInList={handleStartFillInList}
         onRepairGroups={handleRepairGroups}
         onStartEvent={handleStartEvent}
-        onOpenSetup={() => setView("setup")}
         onRedactionChange={setRedactionPreview}
       />
     ) : view === "reveal" && revealPackage ? (
@@ -960,8 +960,23 @@ export default function App() {
         data={revealPackage}
         streamSafe={streamSafe}
         onStreamSafeChange={setStreamSafe}
-        onAction={setToast}
+        onAction={(message) => {
+          if (message === "Open event setup") {
+            void notify(message);
+          } else {
+            setToast(message);
+          }
+        }}
         onExport={handleExportReveal}
+        onGoToMission={(blocked) => {
+          setView("mission");
+          setToast(`Resolve ${blocked.join(", ")} in mission control.`);
+          requestAnimationFrame(() => {
+            document
+              .querySelector<HTMLElement>(".queue-row button, .next-call button")
+              ?.focus();
+          });
+        }}
         onSetTitle={async (trackCode, title) => {
           try {
             setRevealPackage(await setTrackTitle(trackCode, title));
@@ -1009,17 +1024,12 @@ export default function App() {
     ) : view === "settings" && settings ? (
       <SettingsView
         settings={settings}
-        eventName={mission?.event?.name ?? "this event"}
         dirty={dirty}
         onSettings={(next) => {
           setSettings(next);
           setDirty(true);
         }}
         onSave={persistSettings}
-        onDelete={() => {
-          setConfirmText("");
-          setDialogOpen(true);
-        }}
         onTheme={changeTheme}
         onConfigureBot={() => setBotDialogOpen(true)}
         onDiscard={resetSettings}
@@ -1086,6 +1096,7 @@ export default function App() {
               mission={mission}
               status={status}
               timezone={settings?.timezone}
+              botConfigured={settings ? settings.botConfigured : true}
               initiallyOpen={initialStatusMenuOpen}
               onOpenSettings={() => setView("settings")}
             />
@@ -1169,54 +1180,6 @@ export default function App() {
             }
           }}
         />
-      ) : null}
-
-      {dialogOpen ? (
-        <Dialog
-          title={`Delete ${mission?.event?.name ?? "local event data"} from this computer?`}
-          onClose={() => setDialogOpen(false)}
-          footer={
-            <>
-              <Button
-                variant="secondary"
-                onClick={() => setDialogOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="danger"
-                icon="trash"
-                disabled={confirmText !== "delete"}
-                onClick={() => {
-                  setDialogOpen(false);
-                  setConfirmText("");
-                  notify("Delete local data");
-                }}
-              >
-                Delete local data
-              </Button>
-            </>
-          }
-        >
-          <p>
-            This deletes the local database, every stored track version, and
-            every local backup for{" "}
-            {mission?.event?.name ?? "this event"}. Other events are not touched.
-            Discord messages and exported albums stay.
-          </p>
-          <p className="dialog__warning">
-            This cannot be undone. Type <code>delete</code> to continue.
-          </p>
-          <Field label="Type delete to confirm" htmlFor="delete-confirm">
-            <input
-              id="delete-confirm"
-              className="input"
-              value={confirmText}
-              onChange={(event) => setConfirmText(event.target.value)}
-              autoComplete="off"
-            />
-          </Field>
-        </Dialog>
       ) : null}
     </>
   );
@@ -1422,12 +1385,14 @@ function StatusMenu({
   mission,
   status,
   timezone,
+  botConfigured,
   initiallyOpen,
   onOpenSettings,
 }: {
   mission: MissionControl | null;
   status: LoadStatus;
   timezone?: string;
+  botConfigured: boolean;
   initiallyOpen: boolean;
   onOpenSettings: () => void;
 }) {
@@ -1441,7 +1406,7 @@ function StatusMenu({
       ? "danger"
       : status === "loading"
         ? "muted"
-        : bot?.status === "Online"
+        : bot?.status === "Online" && botConfigured
           ? "ok"
           : bot?.status === "Offline"
             ? "danger"
@@ -1453,7 +1418,9 @@ function StatusMenu({
       ? "Checking"
       : status === "error"
         ? "Service down"
-        : bot?.status === "Online"
+        : !botConfigured
+          ? "No bot"
+          : bot?.status === "Online"
           ? "Bot ok"
           : bot?.status === "Connecting"
             ? "Bot connecting"

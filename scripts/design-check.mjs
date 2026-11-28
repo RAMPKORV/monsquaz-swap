@@ -321,7 +321,132 @@ for (const pageDef of pages.pages) {
         `${pageDef.id} ${item.selector} "${item.text}" missing ${item.missing}`,
       );
     }
+    if (pageDef.id === "mission-fill-in") {
+      const ratio = await page.evaluate(() => {
+        const selected = document.querySelector(".eligible-person--selected");
+        if (!selected) {
+          return null;
+        }
+        const parse = (value) => {
+          const match = value.match(/rgba?\(([^)]+)\)/);
+          if (!match) {
+            return null;
+          }
+          const [r, g, b, a = 1] = match[1].split(",").map(Number);
+          return { r, g, b, a };
+        };
+        const luminance = ({ r, g, b }) => {
+          const channel = (value) => {
+            const unit = value / 255;
+            return unit <= 0.03928 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+          };
+          return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+        };
+        const border = parse(getComputedStyle(selected).borderTopColor);
+        let background = null;
+        let node = selected;
+        while (node && !background) {
+          const color = parse(getComputedStyle(node).backgroundColor);
+          if (color && color.a >= 1) {
+            background = color;
+          }
+          node = node.parentElement;
+        }
+        if (!border || !background) {
+          return null;
+        }
+        const a = luminance(border);
+        const b = luminance(background);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      });
+      if (ratio !== null && ratio < 3) {
+        emit(
+          "selection-contrast",
+          `${pageDef.id}|selected-border`,
+          `${pageDef.id} selected candidate border is ${ratio.toFixed(2)}:1`,
+        );
+      }
+    }
+    if (pageDef.id === "people-menu") {
+      const menu = await page.evaluate(() => {
+        const panel = document.querySelector(".row-menu__panel");
+        if (!panel) {
+          return "missing";
+        }
+        const rect = panel.getBoundingClientRect();
+        if (
+          rect.left < 0 ||
+          rect.top < 0 ||
+          rect.right > window.innerWidth ||
+          rect.bottom > window.innerHeight
+        ) {
+          return `${Math.round(rect.left)},${Math.round(rect.top)}..${Math.round(rect.right)},${Math.round(rect.bottom)}`;
+        }
+        return null;
+      });
+      if (menu) {
+        emit(
+          "menu-clipped",
+          `${pageDef.id}|row-menu`,
+          `${pageDef.id} participant menu is outside the viewport: ${menu}`,
+        );
+      }
+    }
+    if (pageDef.id.startsWith("plan")) {
+      const overlap = await page.evaluate(() => {
+        const card = document.querySelector(".matrix-card");
+        const table = card?.querySelector("table");
+        const aside = document.querySelector(".planner-aside");
+        if (!card || !table || !aside) {
+          return null;
+        }
+        const left = table.getBoundingClientRect();
+        const right = aside.getBoundingClientRect();
+        const intersects =
+          left.right > right.left + 1 &&
+          left.left < right.right - 1 &&
+          left.bottom > right.top + 1 &&
+          left.top < right.bottom - 1;
+        return intersects
+          ? {
+              table: `${Math.round(left.left)}..${Math.round(left.right)}`,
+              aside: `${Math.round(right.left)}..${Math.round(right.right)}`,
+            }
+          : null;
+      });
+      if (overlap) {
+        emit(
+          "planner-overlap",
+          `${pageDef.id}|matrix-aside`,
+          `${pageDef.id} matrix ${overlap.table} overlaps the Groups rail ${overlap.aside}`,
+        );
+      }
+    }
     await context.close();
+    if (pageDef.id === "mission-fill-in") {
+      const forced = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        forcedColors: "active",
+      });
+      const forcedPage = await forced.newPage();
+      await ready(forcedPage, url);
+      const ok = await forcedPage.evaluate(() => {
+        const selected = document.querySelector(".eligible-person--selected");
+        if (!selected) {
+          return true;
+        }
+        const style = getComputedStyle(selected);
+        return Number.parseFloat(style.borderTopWidth) >= 2;
+      });
+      if (!ok) {
+        emit(
+          "selection-forced-colors",
+          `${pageDef.id}|selected-border`,
+          `${pageDef.id} selected candidate loses its border in forced colors`,
+        );
+      }
+      await forced.close();
+    }
   }
 
   if (pageDef.contrast) {
@@ -667,7 +792,9 @@ function contrastInPage() {
       }
       node = node.parentElement;
     }
-    let result = { r: 255, g: 255, b: 255, a: 1 };
+    const page = parse(getComputedStyle(document.body).backgroundColor) ??
+      parse(getComputedStyle(document.documentElement).backgroundColor);
+    let result = page && page.a > 0 ? page : { r: 24, g: 26, b: 23, a: 1 };
     for (let index = layers.length - 1; index >= 0; index -= 1) {
       result = over(layers[index], result);
     }

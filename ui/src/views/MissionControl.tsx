@@ -35,6 +35,7 @@ import { lengthSummary } from "./mission/length";
 export function MissionControlView({
   data,
   timezone,
+  botConfigured,
   onAction,
   onDecision,
   onNavigate,
@@ -51,6 +52,7 @@ export function MissionControlView({
 }: {
   data: MissionControl;
   timezone?: string;
+  botConfigured: boolean;
   onAction: (label: string) => void;
   onDecision: (decision: Decision, action: string) => void;
   onNavigate: (view: "audit" | "settings" | "setup") => void;
@@ -88,7 +90,11 @@ export function MissionControlView({
   const [confirmLock, setConfirmLock] = useState(query.get("dialog") === "lock");
   const [confirmMiss, setConfirmMiss] = useState<QueueItem | null>(null);
   const [moveDeadline, setMoveDeadline] = useState<string | null>(null);
-  const [moveReason, setMoveReason] = useState("");
+  const [expiryDecision, setExpiryDecision] = useState<QueueItem | null>(() =>
+    query.get("dialog") === "expiry"
+      ? (buildQueue(data).find((entry) => entry.kind === "Expiry") ?? null)
+      : null,
+  );
   const [fillInTarget, setFillInTarget] = useState<FillInTarget | null>(() => {
     if (query.get("dialog") !== "fillin") {
       return null;
@@ -111,12 +117,19 @@ export function MissionControlView({
   });
 
   if (data.firstRun || !data.event) {
-    return <FirstRun onAction={onAction} />;
+    return <FirstRun botConfigured={botConfigured} onAction={onAction} />;
   }
 
   const event = data.event;
   const queue = buildQueue(data);
   const zone = timezone;
+  const moveDeadlineAt = moveDeadline
+    ? parseZonedInput(moveDeadline, zone)
+    : Number.NaN;
+  const moveDeadlineValid =
+    Number.isFinite(moveDeadlineAt) &&
+    moveDeadlineAt > (event?.roundDeadlineAt ?? nowSecs()) + 60 &&
+    moveDeadlineAt <= nowSecs() + 365 * 86_400;
   const joinCopyPrimary =
     event.phase === "seed-round" &&
     !(
@@ -134,6 +147,7 @@ export function MissionControlView({
       }
     },
     onMarkMissed: (item) => setConfirmMiss(item),
+    onReviewExpiry: (item) => setExpiryDecision(item),
     onAppointFillIn: (item) => {
       const roundNo = item.roundNo ?? 2;
       setFillInTarget({
@@ -159,7 +173,7 @@ export function MissionControlView({
     <div className="view mission">
       <PageHeader
         title={event.name}
-        description={missionPhaseLine(event, zone)}
+        description={missionPhaseLine(event, zone, data.asyncOverview)}
       />
 
       <p
@@ -172,20 +186,6 @@ export function MissionControlView({
           ? "Open schedule is on. Everyone can see the matrix, owners, names, titles, and comments. The event has no anonymity."
           : "Participants are anonymous to each other until the reveal. You can see the mapping."}
       </p>
-
-      {event.stage === "Setup" || event.stage === "Join phase" ? (
-        <SeedRoundCard
-          event={event}
-          lateSeeds={data.lateSeeds}
-          zone={zone}
-          joinCopyPrimary={joinCopyPrimary}
-          onUploadPack={onUploadPack}
-          onOpenSeedRound={onOpenSeedRound}
-          onCloseSeedRound={onCloseSeedRound}
-          onExtendSeedDeadline={onExtendSeedDeadline}
-          onDecideLateSeed={onDecideLateSeed}
-        />
-      ) : null}
 
       {event.stage === "Join phase" ? (
         <JoinInstructions
@@ -201,6 +201,20 @@ export function MissionControlView({
         />
       ) : null}
 
+      {event.stage === "Setup" || event.stage === "Join phase" ? (
+        <SeedRoundCard
+          event={event}
+          lateSeeds={data.lateSeeds}
+          zone={zone}
+          joinCopyPrimary={joinCopyPrimary}
+          onUploadPack={onUploadPack}
+          onOpenSeedRound={onOpenSeedRound}
+          onCloseSeedRound={onCloseSeedRound}
+          onExtendSeedDeadline={onExtendSeedDeadline}
+          onDecideLateSeed={onDecideLateSeed}
+        />
+      ) : null}
+
       <div className="mission-grid">
         <div className="mission-main">
           <Queue
@@ -211,6 +225,7 @@ export function MissionControlView({
               <QuietState
                 event={event}
                 zone={zone}
+                overview={data.asyncOverview}
                 nextAction={data.nextAction}
                 onAction={onAction}
                 onConfirmReveal={() => setConfirmReveal(true)}
@@ -249,7 +264,7 @@ export function MissionControlView({
                             zone,
                           ),
                         );
-                        setMoveReason("");
+
                       }}
                     >
                       Move deadline
@@ -418,6 +433,70 @@ export function MissionControlView({
         </Dialog>
       ) : null}
 
+      {expiryDecision?.decision ? (
+        <Dialog
+          title="Expiry decision"
+          initialFocusId="expiry-pause"
+          onClose={() => setExpiryDecision(null)}
+          footer={
+            <>
+              <Button variant="quiet" onClick={() => setExpiryDecision(null)}>
+                Cancel
+              </Button>
+              <Button
+                id="expiry-pause"
+                variant="primary"
+                icon="pause"
+                onClick={() => {
+                  onDecision(expiryDecision.decision!, "pause");
+                  setExpiryDecision(null);
+                }}
+              >
+                Pause participant
+              </Button>
+            </>
+          }
+        >
+          <p>{expiryDecision.decision.detail}</p>
+          <p className="dialog__meta">
+            The pair is not seen. Pause the participant, set a 24-hour cooldown,
+            ignore the expiry, or re-offer the same track when the rule allows.
+          </p>
+          <div className="header-actions">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                onDecision(expiryDecision.decision!, "cooldown");
+                setExpiryDecision(null);
+              }}
+            >
+              24-hour cooldown
+            </Button>
+            {expiryDecision.decision.canReoffer ? (
+              <Button
+                variant="secondary"
+                icon="shuffle"
+                onClick={() => {
+                  onDecision(expiryDecision.decision!, "reoffer");
+                  setExpiryDecision(null);
+                }}
+              >
+                Re-offer the track
+              </Button>
+            ) : null}
+            <Button
+              variant="quiet"
+              onClick={() => {
+                onDecision(expiryDecision.decision!, "ignore");
+                setExpiryDecision(null);
+              }}
+            >
+              Ignore the expiry
+            </Button>
+          </div>
+        </Dialog>
+      ) : null}
+
       {fillInTarget ? (
         <FillInLauncher
           key={`${fillInTarget.trackCode}-${fillInTarget.roundNo}`}
@@ -446,10 +525,6 @@ export function MissionControlView({
             );
           }}
           onClose={() => setFillInTarget(null)}
-          onChangeFlow={() => {
-            setFillInTarget(null);
-            onNavigate("setup");
-          }}
           onPassUnchanged={async () => {
             await onPassFillIn(
               fillInTarget.trackCode,
@@ -470,15 +545,15 @@ export function MissionControlView({
               </Button>
               <Button
                 variant="primary"
+                disabled={!moveDeadlineValid}
                 onClick={async () => {
-                  const deadlineAt = parseZonedInput(moveDeadline, zone);
-                  if (!Number.isFinite(deadlineAt)) {
+                  if (!moveDeadlineValid) {
                     return;
                   }
                   await onMoveRoundDeadline(
                     event.round,
-                    deadlineAt,
-                    moveReason || "host moved the round deadline",
+                    moveDeadlineAt,
+                    "host moved the round deadline",
                   );
                   setMoveDeadline(null);
                 }}
@@ -504,25 +579,18 @@ export function MissionControlView({
               className="input"
               type="datetime-local"
               aria-describedby="move-round-deadline-help"
+              aria-invalid={!moveDeadlineValid}
+              min={toZonedInput((event.roundDeadlineAt ?? nowSecs()) + 60, zone)}
+              max={toZonedInput(nowSecs() + 365 * 86_400, zone)}
               value={moveDeadline}
               onChange={(event) => setMoveDeadline(event.target.value)}
             />
           </Field>
-          <Field
-            label="Reason"
-            htmlFor="move-round-reason"
-            helpId="move-round-reason-help"
-            help="The reason appears in the audit log. It is not sent to participants."
-          >
-            <input
-              id="move-round-reason"
-              className="input"
-              aria-describedby="move-round-reason-help"
-              value={moveReason}
-              onChange={(event) => setMoveReason(event.target.value)}
-              placeholder="A server outage delayed three edits"
-            />
-          </Field>
+          {!moveDeadlineValid ? (
+            <p className="field-help field-help--danger" role="alert">
+              Choose a deadline after the current one and within the next year.
+            </p>
+          ) : null}
         </Dialog>
       ) : null}
     </div>
@@ -538,6 +606,7 @@ function allSeedsIn(event: EventSummary): boolean {
 function QuietState({
   event,
   zone,
+  overview,
   nextAction,
   onAction,
   onConfirmReveal,
@@ -545,6 +614,7 @@ function QuietState({
 }: {
   event: EventSummary;
   zone?: string;
+  overview?: MissionControl["asyncOverview"];
   nextAction: MissionControl["nextAction"];
   onAction: (label: string) => void;
   onConfirmReveal: () => void;
@@ -554,6 +624,15 @@ function QuietState({
     ? { label: nextAction.actionLabel, detail: nextAction.detail }
     : quietAction(event);
   function run(label: string) {
+    if (label === "Upload the starter pack") {
+      document.getElementById("upload-host-pack")?.focus();
+      document.getElementById("upload-host-pack")?.click();
+      return;
+    }
+    if (label === "Open Round 1") {
+      document.getElementById("open-seed-round")?.focus();
+      return;
+    }
     if (label === "Reveal event") {
       onConfirmReveal();
       return;
@@ -571,7 +650,7 @@ function QuietState({
       </div>
       <div>
         <Eyebrow>Next call</Eyebrow>
-        <h2 id="quiet-title">{quietLine(event, zone)}</h2>
+        <h2 id="quiet-title">{quietLine(event, zone, overview)}</h2>
         {action?.detail ? <p className="queue__consequence">{action.detail}</p> : null}
         {action && event.phase !== "setup" ? (
           <div className="queue__actions">
@@ -594,7 +673,15 @@ function quietAction(
 ): { label: string; detail: string | null } | null {
   switch (event.phase) {
     case "setup":
-      return { label: "Set up Round 1", detail: null };
+      return event.packId
+        ? {
+            label: "Open Round 1",
+            detail: "The starter pack is ready. Choose the seed deadline, then open Round 1.",
+          }
+        : {
+            label: "Upload the starter pack",
+            detail: "Choose the starter pack before you open Round 1.",
+          };
     case "seed-complete":
     case "between-rounds":
       return {
@@ -719,7 +806,13 @@ function ActivityCard({
   );
 }
 
-function FirstRun({ onAction }: { onAction: (label: string) => void }) {
+function FirstRun({
+  botConfigured,
+  onAction,
+}: {
+  botConfigured: boolean;
+  onAction: (label: string) => void;
+}) {
   return (
     <div className="view">
       <PageHeader
@@ -731,10 +824,11 @@ function FirstRun({ onAction }: { onAction: (label: string) => void }) {
           <li>
             <span className="setup-steps__index">01</span>
             <div>
-              <h2>Connect the bot</h2>
+              <h2>{botConfigured ? "Bot connected" : "Connect the bot"}</h2>
               <p>
-                Add your own Discord bot token. It stays in secure system storage
-                and never appears in this window.
+                {botConfigured
+                  ? "The bot token is in secure system storage. Map the server and channels next."
+                  : "Add your own Discord bot token. It stays in secure system storage and never appears in this window."}
               </p>
             </div>
           </li>
@@ -763,13 +857,16 @@ function FirstRun({ onAction }: { onAction: (label: string) => void }) {
           <Button
             variant="primary"
             icon="arrow-right"
-            onClick={() => onAction("Start setup")}
+            onClick={() =>
+              onAction(botConfigured ? "Start setup" : "Connect the bot")
+            }
           >
-            Start setup
+            {botConfigured ? "Start setup" : "Connect the bot"}
           </Button>
           <p>
-            You can run a dry run with fake participants before anything touches
-            Discord.
+            {botConfigured
+              ? "Choose the event shape next. Nothing is sent until you open a round."
+              : "The bot is the only step that needs Discord. Event setup stays local."}
           </p>
         </div>
       </div>
@@ -863,6 +960,11 @@ function SeedRoundCard({
       : null,
   );
   const [deadlineError, setDeadlineError] = useState<string | null>(null);
+  const seedDeadlineAt = parseZonedInput(deadline, zone);
+  const seedDeadlineValid =
+    Number.isFinite(seedDeadlineAt) &&
+    seedDeadlineAt > nowSecs() + 60 &&
+    seedDeadlineAt <= nowSecs() + 365 * 86_400;
 
   useEffect(() => {
     if (extending) {
@@ -883,7 +985,7 @@ function SeedRoundCard({
         directory: false,
         filters: [
           {
-            name: "Host pack",
+            name: "Starter pack",
             extensions: ["zip", "7z", "rar", "it", "xm", "mod", "s3m"],
           },
         ],
@@ -901,7 +1003,7 @@ function SeedRoundCard({
       setError(
         uploadError instanceof Error
           ? uploadError.message
-          : "The host pack could not be uploaded.",
+          : "The starter pack could not be uploaded.",
       );
     } finally {
       setBusy(false);
@@ -910,8 +1012,10 @@ function SeedRoundCard({
 
   async function openRound() {
     const deadlineAt = parseZonedInput(deadline, zone);
-    if (!Number.isFinite(deadlineAt)) {
-      setDeadlineError("Choose a date and a time for the seed deadline.");
+    if (!seedDeadlineValid) {
+      setDeadlineError(
+        "Choose a future seed deadline within the next year.",
+      );
       return;
     }
     setDeadlineError(null);
@@ -965,8 +1069,8 @@ function SeedRoundCard({
           </h2>
           <p className="card__subtitle">
             {asyncMode
-              ? "Each participant makes one track from the host pack. When intake closes, the roster locks and the queue opens."
-              : `Each seeded participant makes one track from the host pack. Round 1 is the seed round and counts in the event length. Rounds 2 to ${
+              ? "Each participant makes one track from the starter pack. When intake closes, the roster locks and the queue opens."
+              : `Each seeded participant makes one track from the starter pack. Round 1 is the seed round and counts in the event length. Rounds 2 to ${
                   event.totalRounds || "N"
                 } are exchanges. Unseeded signups become fill-ins.`}
           </p>
@@ -980,7 +1084,7 @@ function SeedRoundCard({
         <div className="banner banner--danger" role="alert">
           <Icon name="alert" size={20} />
           <div>
-            <strong>The host pack could not be uploaded.</strong> {error} Try
+            <strong>The starter pack could not be uploaded.</strong> {error} Try
             again, or choose a different file.
           </div>
         </div>
@@ -990,7 +1094,7 @@ function SeedRoundCard({
         <>
           <div className="seed-round-row">
             <div>
-              <strong>Host pack</strong>
+              <strong>Starter pack</strong>
               <p className="field-help">
                 Samples and an empty module. Allowed files: zip, 7z, rar, it,
                 xm, mod, s3m. Bring-your-own is a separate option in setup.
@@ -999,17 +1103,18 @@ function SeedRoundCard({
                 {pack
                   ? `${pack.filename} · ${(pack.size / (1024 * 1024)).toFixed(1)} MiB`
                   : event.packId
-                    ? `Pack ${event.packId} is ready`
+                    ? "Starter pack uploaded"
                     : "No pack uploaded yet"}
               </p>
             </div>
             <Button
+              id="upload-host-pack"
               variant="secondary"
               icon="file"
               onClick={choosePack}
               disabled={busy}
             >
-              {pack || event.packId ? "Replace host pack…" : "Upload host pack…"}
+              {pack || event.packId ? "Replace starter pack…" : "Upload the starter pack…"}
             </Button>
           </div>
 
@@ -1029,15 +1134,18 @@ function SeedRoundCard({
                 type="datetime-local"
                 aria-describedby="seed-deadline-help"
                 aria-invalid={deadlineError ? true : undefined}
+                min={toZonedInput(nowSecs() + 60, zone)}
+                max={toZonedInput(nowSecs() + 365 * 86_400, zone)}
                 value={deadline}
                 onChange={(event) => setDeadline(event.target.value)}
               />
             </Field>
             <Button
+              id="open-seed-round"
               variant="primary"
               icon="play"
               onClick={openRound}
-              disabled={busy || !ready}
+              disabled={busy || !ready || !seedDeadlineValid}
               describedBy={!ready ? "seed-open-help" : undefined}
             >
               {asyncMode ? "Open seed intake" : "Open Round 1"}
@@ -1050,7 +1158,7 @@ function SeedRoundCard({
           ) : null}
           {!ready ? (
             <p className="field-help" id="seed-open-help">
-              Upload the host pack to open Round 1. The pack is stored locally
+              Upload the starter pack to open Round 1. The pack is stored locally
               and sent by DM. It never travels through the app window.
             </p>
           ) : null}
@@ -1159,7 +1267,7 @@ function SeedRoundCard({
             </div>
             <div>
               <dt>Pack</dt>
-              <dd>{event.packId ? `Uploaded · ${event.packId}` : "Bring your own"}</dd>
+              <dd>{event.packId ? "Starter pack uploaded" : "Bring your own"}</dd>
             </div>
           </dl>
 

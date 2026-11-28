@@ -55,10 +55,30 @@ export function SetupView({
       firstStep.current = false;
       return;
     }
-    titleRef.current?.focus();
+    titleRef.current?.focus({ preventScroll: true });
   }, [step]);
 
-  const [draft, setDraft] = useState<EventDraft>(data.draft);
+  const draftKey = `msw.setup.draft.${data.event?.id ?? "new"}`;
+  const [draft, setDraft] = useState<EventDraft>(() => {
+    const stored = window.sessionStorage.getItem(draftKey);
+    if (stored) {
+      try {
+        return { ...data.draft, ...(JSON.parse(stored) as EventDraft) };
+      } catch {
+        // A corrupt draft is ignored. The engine draft is the source.
+      }
+    }
+    return data.draft;
+  });
+
+  useEffect(() => {
+    window.sessionStorage.setItem(draftKey, JSON.stringify(draft));
+  }, [draft, draftKey]);
+
+  function create() {
+    window.sessionStorage.removeItem(draftKey);
+    onCreate(draft);
+  }
 
   useEffect(() => {
     if (
@@ -153,10 +173,24 @@ export function SetupView({
           draft.mode === "Async" ? (
             <div className="wizard-grid">
               <p className="field-help">
-                The queue has no rounds and no groups. The host sets the claim
-                window, edit window, expected songs, claims per participant,
-                release time, and late-seed policy in Basics.
+                The queue has no rounds and no groups. The claim window, edit
+                window, expected songs, claims per participant, release time,
+                and late-seed policy are in Basics.
               </p>
+              <p className="field-help">
+                Claim reminder:{" "}
+                {draft.claimReminderHours === null
+                  ? "none"
+                  : `${draft.claimReminderHours} hours after the offer`}
+                . Release time: {draft.asyncReleaseTime}. Expiry:{" "}
+                {draft.expiryProtection === "host_review"
+                  ? "host review"
+                  : "strike and cooldown"}
+                .
+              </p>
+              <Button variant="secondary" onClick={() => setStep(0)}>
+                Edit async settings
+              </Button>
             </div>
           ) : (
             <GroupsStep draft={draft} update={update} />
@@ -178,7 +212,7 @@ export function SetupView({
             <Button
               variant="primary"
               icon="check"
-              onClick={() => onCreate(draft)}
+              onClick={create}
               disabled={draft.name.trim().length === 0 || reminderInvalid}
             >
               Create event
@@ -758,7 +792,7 @@ function FilesStep({
   return (
     <div className="wizard-grid">
       <div className="form-grid">
-        <Field label="Host pack" htmlFor="pack-type" help="The module template and samples people start from." helpId="pack-help">
+        <Field label="Starter pack type" htmlFor="pack-type" help="The module template and samples people start from." helpId="pack-help">
           <select
             id="pack-type"
           aria-describedby="pack-help"

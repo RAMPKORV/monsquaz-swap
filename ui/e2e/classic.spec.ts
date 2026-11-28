@@ -65,7 +65,7 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   ).toBeVisible();
 
   // Upload the pack and open the seed round.
-  await page.getByRole("button", { name: /Upload host pack/ }).click();
+  await page.getByRole("button", { name: /Upload (the )?starter pack/ }).click();
   await expect(page.getByText(/pack\.zip/)).toBeVisible();
   await page.getByRole("button", { name: "Open Round 1" }).click();
   await expect(page.getByText(/Round 1 · Seed round/)).toBeVisible();
@@ -122,7 +122,6 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
 
   // Move the open deadline through the dialog.
   await page.getByRole("button", { name: "Move deadline" }).click();
-  await page.locator("#move-round-reason").fill("A server outage delayed edits");
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Move deadline" })
@@ -159,7 +158,7 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   ).toBeVisible();
   await page
     .getByRole("button", {
-      name: new RegExp(`^Assign a fill-in for Round 2 track ${skippedTrack}`),
+      name: new RegExp(`^Assign a fill-in for R02 track ${skippedTrack}`),
     })
     .click();
   const fillInDialog = page.getByRole("dialog", { name: "Assign a fill-in" });

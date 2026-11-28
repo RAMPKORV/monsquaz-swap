@@ -174,6 +174,7 @@ export function BotSetupDialog({
     announcementId.length > 0 &&
     revealId.length > 0 &&
     announcementId !== revealId &&
+    (!keychainBlocked || sessionOnly) &&
     busy === null;
   const showSave = !saved || token.trim().length > 0;
 
@@ -867,30 +868,41 @@ export function BotSetupDialog({
       ) : null}
 
       {confirmClear ? (
-        <div className="bot-confirm" role="alert">
-          <div>
-            <strong>Remove the bot connection?</strong>
-            <span className="field-help">
-              The bot goes offline and stops sending event messages until you
-              connect it again. Discord messages stay on Discord.
-            </span>
-          </div>
-          <div className="bot-confirm__actions">
-            <Button variant="secondary" onClick={cancelRemove}>
-              Keep connection
-            </Button>
-            <Button
-              id="bot-confirm-remove"
-              variant="danger"
-              icon="trash"
-              ariaLabel="Confirm remove connection"
-              onClick={handleClear}
-              disabled={busy !== null}
-            >
-              {busy === "clear" ? "Removing…" : "Remove connection"}
-            </Button>
-          </div>
-        </div>
+        <Dialog
+          title="Remove the bot connection?"
+          initialFocusId="bot-confirm-keep"
+          onClose={cancelRemove}
+          footer={
+            <>
+              <Button
+                id="bot-confirm-keep"
+                variant="secondary"
+                onClick={cancelRemove}
+              >
+                Keep connection
+              </Button>
+              <Button
+                id="bot-confirm-remove"
+                variant="danger"
+                icon="trash"
+                ariaLabel="Confirm remove connection"
+                onClick={handleClear}
+                disabled={busy !== null}
+              >
+                {busy === "clear" ? "Removing…" : "Remove connection"}
+              </Button>
+            </>
+          }
+        >
+          <p>
+            The bot goes offline and stops sending event messages until you
+            connect it again.
+          </p>
+          <p className="field-help">
+            Discord messages stay on Discord. The stored token and the channel
+            choices are deleted from this computer.
+          </p>
+        </Dialog>
       ) : null}
       {error?.where === "remove" ? <ErrorNote error={error} /> : null}
 

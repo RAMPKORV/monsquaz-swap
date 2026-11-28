@@ -6,6 +6,7 @@ import type { Decision, MissionControl } from "../../types";
 export type QueueKind =
   | "Bot"
   | "Deadline"
+  | "Expiry"
   | "Extension"
   | "Fill-in"
   | "Late seed"
@@ -33,13 +34,14 @@ export type QueueItem = {
 const priority: Record<QueueKind, number> = {
   Bot: 0,
   Deadline: 1,
-  Extension: 2,
-  "Fill-in": 3,
-  "Late seed": 4,
-  Offer: 5,
-  Delivery: 6,
-  Seeds: 7,
-  Schedule: 8,
+  Expiry: 2,
+  Extension: 3,
+  "Fill-in": 4,
+  "Late seed": 5,
+  Offer: 6,
+  Delivery: 7,
+  Seeds: 8,
+  Schedule: 9,
 };
 
 function fromDecision(decision: Decision, mode: "Classic" | "Async"): QueueItem {
@@ -54,6 +56,8 @@ function fromDecision(decision: Decision, mode: "Classic" | "Async"): QueueItem 
     consequence = `${decision.detail} Approve moves the deadline${
       decision.newDeadline ? ` to ${decision.newDeadline}` : ""
     }. Refuse keeps it. The holder gets a message either way.`;
+  } else if (kind === "Expiry") {
+    consequence = `${decision.detail} Pause the participant, set a 24-hour cooldown, ignore the expiry, or re-offer when the rule allows.`;
   }
   return {
     id: decision.id,
@@ -90,7 +94,7 @@ export function buildQueue(mission: MissionControl): QueueItem[] {
   for (const decision of mission.decisions) {
     const item = fromDecision(decision, event.mode);
     if (item.trackCode) {
-      decided.add(item.trackCode);
+      decided.add(`${item.trackCode}|${item.roundNo ?? 0}`);
     }
     items.push(item);
   }
@@ -98,7 +102,11 @@ export function buildQueue(mission: MissionControl): QueueItem[] {
   if (current && current.kind === "exchange") {
     current.cells.forEach((cell, index) => {
       const code = current.trackCodes[index];
-      if (cell !== "gap" || !code || decided.has(code)) {
+      if (
+        cell !== "gap" ||
+        !code ||
+        decided.has(`${code}|${current.round}`)
+      ) {
         return;
       }
       items.push({
@@ -112,19 +120,6 @@ export function buildQueue(mission: MissionControl): QueueItem[] {
         trackCode: code,
         roundNo: current.round,
       });
-    });
-  }
-  for (const seed of mission.lateSeeds) {
-    items.push({
-      id: `late-${seed.id}`,
-      kind: "Late seed",
-      title: `${seed.displayName} sent a late seed`,
-      summary: `Track ${seed.trackCode} arrived after the seed deadline`,
-      consequence:
-        "Accept adds the seed and one round to the event. Decline keeps the roster as it is. The sender gets a message either way.",
-      at: seed.createdAt,
-      lateSeedId: seed.id,
-      trackCode: seed.trackCode,
     });
   }
   return items.sort((left, right) => {
@@ -143,9 +138,21 @@ import { Icon, type IconName } from "../../icons";
 import { formatRelative } from "../../format";
 
 export type QueueHandlers = {
-  onDecision: (item: QueueItem, action: "extend" | "wait" | "approve" | "refuse") => void;
+  onDecision: (
+    item: QueueItem,
+    action:
+      | "extend"
+      | "wait"
+      | "approve"
+      | "refuse"
+      | "pause"
+      | "cooldown"
+      | "ignore"
+      | "reoffer",
+  ) => void;
   onMarkMissed: (item: QueueItem) => void;
   onAppointFillIn: (item: QueueItem) => void;
+  onReviewExpiry: (item: QueueItem) => void;
   onLateSeed: (item: QueueItem, accept: boolean) => void;
   onOpenSettings: () => void;
   onOpenPlanner: () => void;
@@ -155,6 +162,7 @@ export type QueueHandlers = {
 const kindIcon: Record<string, IconName> = {
   Bot: "bot",
   Deadline: "clock",
+  Expiry: "alert",
   Extension: "clock",
   "Fill-in": "shuffle",
   "Late seed": "disc",
@@ -205,6 +213,16 @@ function Actions({
         </>
       );
     }
+    case "Expiry":
+      return (
+        <Button
+          variant={main}
+          icon="alert"
+          onClick={() => handlers.onReviewExpiry(item)}
+        >
+          Review expiry
+        </Button>
+      );
     case "Extension":
       return (
         <>

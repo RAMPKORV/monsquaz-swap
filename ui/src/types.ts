@@ -239,6 +239,7 @@ export type EventFact = {
 export type AuditEntry = {
   id: string;
   at: string;
+  atSeconds: number;
   actor: string;
   action: string;
   subject: string;
@@ -513,8 +514,6 @@ export type PlanData = {
   groups: PlannerGroup[];
   phases: PlannerPhase[];
   warnings: PlannerWarning[];
-  funScore: number | null;
-  funGuardrails: Array<{ label: string; value: string }>;
 };
 
 export type RevealPackage = {

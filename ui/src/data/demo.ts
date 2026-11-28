@@ -65,7 +65,7 @@ const scenarioFixture: Record<Scenario, string> = {
   flexible: "flexible",
   async: "async",
   "async-invalid": "async",
-  expiry: "active",
+  expiry: "expiry",
   stranded: "active",
   quiet: "active-quiet",
   published: "published",
@@ -103,6 +103,14 @@ export async function demoMissionControl(
     (flow === "host_appoints" || flow === "auto_chain" || flow === "host_list")
   ) {
     mission.event.fillInFlow = flow;
+  }
+  if (scenario === "empty") {
+    mission.bot = {
+      status: "Not configured",
+      label: "No bot connected",
+      detail: "Connect a bot token to send offers and collect files.",
+      lastSeen: null,
+    };
   }
   if (scenario === "offline") {
     mission.bot = {
@@ -167,7 +175,11 @@ export async function demoSettings(scenario: Scenario): Promise<HostSettings> {
 }
 
 export async function demoSetup(scenario: Scenario): Promise<SetupData> {
-  return (await loadFixture(scenario)).views.setup;
+  const setup = (await loadFixture(scenario)).views.setup;
+  if (scenario === "async-invalid") {
+    setup.draft.claimReminderHours = setup.draft.claimWindowHours;
+  }
+  return setup;
 }
 
 export async function demoPeople(scenario: Scenario): Promise<PeopleData> {

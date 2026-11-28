@@ -430,6 +430,7 @@ fn the_default_fill_in_due_time_keeps_a_later_round_deadline() {
     assert_eq!(outcome.due_at, T4 + DAY);
 }
 
+// scenario: The fill-in review explains each ineligible person
 #[test]
 fn the_fill_in_review_explains_every_ineligible_person() {
     let fixture = Fixture::started(4, EventSettings::default());
@@ -467,6 +468,7 @@ fn the_fill_in_review_explains_every_ineligible_person() {
     );
 }
 
+// scenario: A fill-in is available only from a stranded cell in an open round
 #[test]
 fn a_fill_in_is_available_only_for_a_stranded_cell_in_an_open_round() {
     let fixture = Fixture::started(4, EventSettings::default());
@@ -1610,6 +1612,17 @@ fn an_auto_chain_with_one_volunteer_falls_to_tier_two() {
     assert_eq!(fill_in_decisions(&fixture.db), 0);
 }
 
+#[test]
+fn pass_refuses_a_track_with_an_active_holder() {
+    let fixture = Fixture::started(4, EventSettings::default());
+    let (_, _, track) = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects)[0].clone();
+    assert!(
+        pass_fill_in_unchanged(&fixture.db, EVENT, &track, 2, T4 + 1).is_err(),
+        "an active holder is not a pass-unchanged target"
+    );
+}
+
+// scenario: The host passes a stranded track unchanged
 #[test]
 fn the_host_can_pass_a_stranded_track_unchanged() {
     let fixture = Fixture::started(4, flow(FillInFlow::AutoChain));

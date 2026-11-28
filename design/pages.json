@@ -1,7 +1,16 @@
 {
-  "viewports": ["1280x800", "1024x700", "640x400"],
-  "contrastViewports": ["1280x800", "1024x700"],
-  "focusViewports": ["1280x800"],
+  "viewports": [
+    "1280x800",
+    "1024x700",
+    "640x400"
+  ],
+  "contrastViewports": [
+    "1280x800",
+    "1024x700"
+  ],
+  "focusViewports": [
+    "1280x800"
+  ],
   "pages": [
     {
       "id": "mission",
@@ -30,6 +39,21 @@
     {
       "id": "mission-fill-in-list",
       "query": "demo=1&static=1&view=mission&dialog=fillin&fillinFlow=host_list",
+      "contrast": true
+    },
+    {
+      "id": "mission-expiry",
+      "query": "demo=1&static=1&view=mission&state=expiry",
+      "contrast": true
+    },
+    {
+      "id": "mission-expiry-decision",
+      "query": "demo=1&static=1&view=mission&state=expiry&dialog=expiry",
+      "contrast": true
+    },
+    {
+      "id": "people-menu",
+      "query": "demo=1&static=1&view=people&menu=first",
       "contrast": true
     },
     {
@@ -69,11 +93,6 @@
       "query": "demo=1&static=1&view=plan&state=dense",
       "contrast": true,
       "focus": true
-    },
-    {
-      "id": "plan-groups",
-      "query": "demo=1&static=1&view=plan",
-      "contrast": true
     },
     {
       "id": "plan-group-filter",
@@ -128,7 +147,7 @@
     },
     {
       "id": "reveal-gap",
-      "query": "demo=1&static=1&view=reveal&track=S1P7J&section=lineage&stream=0"
+      "query": "demo=1&static=1&view=reveal&state=reveal-ready&track=S37GD2&section=lineage&stream=0"
     },
     {
       "id": "reveal-publish",
@@ -140,7 +159,7 @@
     },
     {
       "id": "reveal-redact",
-      "query": "demo=1&static=1&view=reveal&dialog=redact&stream=0"
+      "query": "demo=1&static=1&view=reveal&state=reveal-ready&track=S37GD2&dialog=redact&stream=0"
     },
     {
       "id": "reveal-published",

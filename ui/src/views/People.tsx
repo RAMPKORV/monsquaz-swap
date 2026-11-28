@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { PeopleData, PersonRow } from "../types";
 import {
   Button,
@@ -46,7 +47,12 @@ export function PeopleView({
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("all");
   const [status, setStatus] = useState("all");
-  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [menuFor, setMenuFor] = useState<string | null>(() => {
+    if (new URLSearchParams(window.location.search).get("menu") !== "first") {
+      return null;
+    }
+    return data.rows[0]?.id ?? null;
+  });
   const [leaveFor, setLeaveFor] = useState<{
     row: PersonRow;
     leave: boolean;
@@ -298,7 +304,6 @@ export function PeopleView({
         </div>
         <p className="filter-count" role="status">
           {filtered.length} of {rows.length}
-          {filtered.length > 16 ? ", scroll for more" : ""}
         </p>
       </section>
 
@@ -388,7 +393,6 @@ export function PeopleView({
                             </span>
                           ) : null}
                         </span>
-                        <small>{row.id}</small>
                         {row.away.length > 0 ? (
                           <small className="person-meta person-away">
                             <Icon name="calendar" size={13} /> Away{" "}
@@ -684,38 +688,82 @@ function RowActions({
   onLeave: () => void;
   onRestore: () => void;
 }) {
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const [position, setPosition] = useState({ top: 0, left: 0 });
+
+  useLayoutEffect(() => {
+    if (!open) {
+      return;
+    }
+    const trigger = triggerRef.current;
+    const panel = panelRef.current;
+    if (!trigger || !panel) {
+      return;
+    }
+    const rect = trigger.getBoundingClientRect();
+    const width = panel.offsetWidth || 176;
+    const height = panel.offsetHeight || 160;
+    const left = Math.min(
+      Math.max(8, rect.right - width),
+      Math.max(8, window.innerWidth - width - 8),
+    );
+    const below = rect.bottom + 4;
+    const top =
+      below + height > window.innerHeight - 8
+        ? Math.max(8, rect.top - height - 4)
+        : below;
+    setPosition({ top, left });
+    panel.querySelector<HTMLButtonElement>("button")?.focus();
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onToggle();
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      if (trigger.isConnected) {
+        trigger.focus();
+      }
+    };
+  }, [open, onToggle]);
+
   if (row.status === "Removed") {
     return <span className="muted">No action</span>;
   }
-  if (row.status === "Left") {
-    if (row.restorePending) {
-      return <span className="muted">Restore asked</span>;
-    }
-    return (
-      <div className="row-menu">
-        <button
-          type="button"
-          className="row-menu__trigger"
-          aria-haspopup="menu"
-          aria-expanded={open}
-          aria-label={`Actions for ${row.displayName}`}
-          onClick={onToggle}
-        >
-          <span aria-hidden="true">⋯</span>
-        </button>
-        {open ? (
-          <div className="row-menu__panel" role="menu">
-            <button type="button" role="menuitem" onClick={onRestore}>
-              <Icon name="users" size={15} /> Restore
-            </button>
-          </div>
-        ) : null}
-      </div>
-    );
+
+  const items =
+    row.status === "Left"
+      ? row.restorePending
+        ? null
+        : [{ label: "Restore", icon: "users" as const, run: onRestore }]
+      : [
+          { label: "Away dates", icon: "calendar" as const, run: onAway },
+          {
+            label: row.status === "Paused" ? "Resume" : "Pause",
+            icon: row.status === "Paused" ? ("play" as const) : ("pause" as const),
+            run: onPause,
+          },
+          { label: "Mark as left", icon: "minus" as const, run: onLeave },
+          {
+            label: "Copy user ID",
+            icon: "copy" as const,
+            run: () => {
+              void navigator.clipboard?.writeText(row.id);
+            },
+          },
+        ];
+
+  if (!items) {
+    return <span className="muted">Restore asked</span>;
   }
+
   return (
     <div className="row-menu">
       <button
+        ref={triggerRef}
         type="button"
         className="row-menu__trigger"
         aria-haspopup="menu"
@@ -725,20 +773,31 @@ function RowActions({
       >
         <span aria-hidden="true">⋯</span>
       </button>
-      {open ? (
-        <div className="row-menu__panel" role="menu">
-          <button type="button" role="menuitem" onClick={onAway}>
-            <Icon name="calendar" size={15} /> Away dates
-          </button>
-          <button type="button" role="menuitem" onClick={onPause}>
-            <Icon name={row.status === "Paused" ? "play" : "pause"} size={15} />
-            {row.status === "Paused" ? "Resume" : "Pause"}
-          </button>
-          <button type="button" role="menuitem" onClick={onLeave}>
-            <Icon name="minus" size={15} /> Mark as left
-          </button>
-        </div>
-      ) : null}
+      {open
+        ? createPortal(
+            <div
+              ref={panelRef}
+              className="row-menu__panel"
+              role="menu"
+              style={{ position: "fixed", top: position.top, left: position.left }}
+            >
+              {items.map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    onToggle();
+                    item.run();
+                  }}
+                >
+                  <Icon name={item.icon} size={15} /> {item.label}
+                </button>
+              ))}
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

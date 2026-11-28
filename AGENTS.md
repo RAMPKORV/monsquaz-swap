@@ -105,6 +105,10 @@ scripts/check.sh
 scripts/design-check.sh   # Refract + contrast + focus + token policy
 scripts/mutants.sh --check         # nightly mutation scope (cargo-mutants 27.1.0)
 scripts/requirements-check.sh     # Z3 requirement consistency gate
+scripts/miri.sh --all             # undefined behaviour (Miri, pinned nightly)
+scripts/kani.sh                   # bounded panic, overflow, bounds proofs
+scripts/fuzz.sh --check           # build the fuzz targets; --run fuzzes 60s each
+scripts/loom.sh                   # exhaustive queue interleavings (Loom)
 node scripts/ste-lint.mjs          # STE gate
 node scripts/trace-scenarios.mjs   # Gherkin traceability gate
 node scripts/shortcut-debt.mjs --check  # shortcut form + report gate
@@ -204,6 +208,9 @@ missing trigger, or a stale report.
   `scripts/requirements-check.sh` passes. A contradiction, an unsatisfiable
   scenario, a missing entailment, an unsatisfiable premise, a rule without a
   necessity witness, or a coverage gap blocks the change.
+- A change to a parser, a codec, or a synchronization primitive runs the
+  matching assurance check and records the result: `scripts/miri.sh`,
+  `scripts/kani.sh`, `scripts/fuzz.sh --run`, or `scripts/loom.sh`.
 - For UI work, the UI quality gate passes with screenshots and review evidence.
 - Every new user-facing field, step, dialog, command, or confirmation has a
   `REMOVE`/`DERIVE`/`DEFAULT`/`CARRY`/`PICK`/`KEEP` justification in the PR.
@@ -248,6 +255,7 @@ missing trigger, or a stale report.
 | `docs/RESEARCH.md` | evidence and sources behind the design |
 | `docs/ROADMAP.md` | milestones and exit criteria |
 | `specs/features/` | hand-written Gherkin, executable later with cucumber-rs |
+| `fuzz/` | cargo-fuzz targets and seed corpus; a separate workspace |
 | `crates/swap-core/` | pure domain; no I/O, no async, no Discord/Tauri |
 | `src-tauri/` | Tauri shell and future app services |
 | `ui/` | React/TypeScript host UI |

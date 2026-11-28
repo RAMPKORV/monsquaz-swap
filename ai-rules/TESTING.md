@@ -18,6 +18,10 @@ live.
 | UI component | Vitest + Testing Library | views, states, accessibility basics | every PR |
 | E2E engine | `swap-e2e` + local Discord simulator | classic and async journeys through Twilight, SQLite, files, and the scheduler | every PR |
 | E2E browser | Playwright + HTTP bridge | the real React UI with real host commands, state, and Discord transport | every PR + release gate |
+| Undefined behaviour | Miri | unsafe code, aliasing, and out-of-bounds use in pure and codec code | nightly + path-filtered PR |
+| Bounded safety | Kani | no panic, overflow, or out-of-bounds use inside an explicit input bound | nightly + path-filtered PR |
+| Parser fuzzing | cargo-fuzz | panics, hangs, and memory blowups on hostile module, zip, and ID input | nightly run; PR builds only |
+| Concurrency model | Loom | the inbound queue registry under every thread interleaving | nightly + path-filtered PR |
 | Live smoke | dedicated test guild | bot-side Discord truth only | manual |
 
 No live Discord bot in pull-request CI. Use the local Discord simulator and
@@ -137,6 +141,37 @@ Use a timeout exclusion only when the mutation makes a loop non-terminating and
 the original code terminates. Raise a timeout only when the code is correct but
 slow. Do not exclude a module to make the job green.
 
+## Assurance tools
+
+These checks are too slow for every pull request. CI runs them in
+`.github/workflows/assurance.yml`: a pull-request job when the matching path
+changes, and an unconditional nightly job. A skipped job counts as a success
+in `ci-gate`.
+
+| Tool | Scope | Bound | Trust boundary |
+|---|---|---|---|
+| Miri | `swap-core` ledger, state, reveal, async queue, groups, one full schedule; the `swap-db` string codec; `swap-discord` custom IDs; `swap-files` scrub and intake policy | fixed cases; 4 proptest cases | The pinned nightly and Miri. Miri runs with `-Zmiri-disable-isolation` because proptest reads the current directory. SQLite FFI and child processes are outside Miri. |
+| Kani | custom-ID segment predicate; `detect_kind`; checked size arithmetic; the in-bounds range clear; group sizes and cadence | 8-byte segment, 32-byte prefix, 64-person roster, 10,000 rounds, 16-byte slice | Kani 0.68.0, CBMC 6.11.0, the pinned toolchain, and the harness bounds. It proves safety, not functional correctness at scale. |
+| cargo-fuzz | module-header scrub, zip intake, custom-ID parse | 60 seconds per target locally, 120 seconds nightly | In-memory bytes only. The targets read no file and open no socket. |
+| Loom | `QueueRegistry` registration, stop, and drain | 2 threads | The product type is compiled with `--cfg loom`. Tokio tasks, `Notify`, and SQLite are outside the model; `SwapDelivery.tla` covers the durable outbox. |
+
+Each tool has a known-bad demonstration that fails and is not committed:
+
+- Miri: an out-of-bounds `get_unchecked` read aborts with "unsafe precondition
+  violated".
+- Kani: dropping the overflow participants makes the roster proof fail with
+  "no participant disappears".
+- cargo-fuzz: a seeded panic is found by the corpus entry.
+- Loom: a stopped-flag check before the lock lets a queue survive the stop.
+
+A check is not covered until its known-bad input fails. Record the run time and
+the tool version in the pull request. Do not commit the bad input.
+
+Local runtimes on a 24-core Linux host with a warm build cache: Miri `--all`
+about 2 minutes 40 seconds; Kani all six harnesses about 3 minutes; Loom under
+one second after its first build; cargo-fuzz about 61 seconds per target. The
+first Miri build is much slower.
+
 ## Simulation
 
 `swap-sim` is both a test harness and (later) a host dry-run.
@@ -197,6 +232,11 @@ cargo test -p swap-acceptance --test cucumber
 node scripts/trace-scenarios.mjs     # writes docs/generated/SCENARIO_COVERAGE.md
 node scripts/shortcut-debt.mjs --check # shortcut form + current report
 scripts/requirements-check.sh        # writes docs/generated/REQUIREMENT_CONSISTENCY.md
+scripts/miri.sh --all                # Miri, pinned nightly-2026-11-20
+scripts/kani.sh                      # Kani 0.68.0, bounded harnesses
+scripts/fuzz.sh --check              # build the fuzz targets
+scripts/fuzz.sh --run                # 60 seconds per target
+scripts/loom.sh                      # Loom queue model
 ```
 
 ## CI split
@@ -219,8 +259,13 @@ when a workflow changes.
   - formal (`formal.yml`, called from `ci.yml` and part of `ci-gate`): the
     TLA+ PR models and the mutation set when `scripts/formal/changed.mjs`
     reports a mapped change (pull requests only); otherwise the job is
-    skipped and counts as success.
+    skipped and counts as success;
+  - assurance (`assurance.yml`, called from `ci.yml` and part of `ci-gate`):
+    Miri, Kani, the fuzz target build, and Loom when the matching path
+    changes; otherwise the job is skipped and counts as success.
 - **Nightly (`formal.yml`):** the TLA+ nightly models.
+- **Nightly (`assurance.yml`):** Miri `--all`, all Kani harnesses, 120
+  seconds of fuzzing per target with a crash artifact, and the Loom model.
 - **Nightly (`mutants.yml`):** cargo-mutants 27.1.0 on `crates/swap-core/src`
   and the scheduler. The job fails on a survivor and uploads `mutants.out/`.
 - **Nightly (`endgame.yml`):** the full deterministic event matrix in
@@ -233,6 +278,12 @@ when a workflow changes.
 Not in CI yet: a secret scan, a dependency audit, long random simulation seed
 runs, the chaos and DST matrices, the restore drill, packaged smoke on clean
 VMs, and a live test-guild run.
+
+Not covered by the assurance sweep: the SQLite FFI and SQL statements (Miri
+cannot execute foreign code), the Tokio scheduler and `Notify` wakeups (Loom
+cannot run Tokio), the full `scrub_metadata` call graph in Kani (CBMC does not
+bound the standard allocation), and the Discord HTTP and gateway shapes
+(`swap-discord/tests/setup_http.rs` and the simulator cover them).
 
 ## Flake policy
 

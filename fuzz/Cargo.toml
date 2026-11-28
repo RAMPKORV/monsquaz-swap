@@ -1,0 +1,37 @@
+[package]
+name = "swap-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+swap-discord = { path = "../crates/swap-discord", default-features = false }
+swap-files = { path = "../crates/swap-files" }
+
+[[bin]]
+name = "module_header"
+path = "fuzz_targets/module_header.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "zip_intake"
+path = "fuzz_targets/zip_intake.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "custom_id"
+path = "fuzz_targets/custom_id.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
+members = ["."]

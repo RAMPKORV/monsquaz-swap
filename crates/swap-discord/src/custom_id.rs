@@ -288,3 +288,34 @@ mod tests {
         }
     }
 }
+
+// Kani bounded check (MSW-135). The codec has no unsafe code, so the proof
+// target is panic and overflow safety inside the documented size bound. Run
+// `scripts/kani.sh`. The full String round-trip stays with the proptest and
+// fuzz tests: CBMC does not bound std String allocation well.
+#[cfg(kani)]
+mod kani_proofs {
+    use super::*;
+
+    /// The segment predicate is a total function. A safe segment is never
+    /// empty, fits the bound, and contains only the documented characters.
+    #[kani::proof]
+    #[kani::unwind(12)]
+    fn a_safe_segment_is_total_and_sound() {
+        let len: usize = kani::any();
+        kani::assume(len <= 8);
+        let bytes: [u8; 8] = kani::any();
+        let Ok(text) = std::str::from_utf8(&bytes[..len]) else {
+            return;
+        };
+        if is_safe_segment(text, 8) {
+            kani::assert(!text.is_empty(), "a safe segment is not empty");
+            kani::assert(text.len() <= 8, "a safe segment fits the bound");
+            kani::assert(
+                text.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'),
+                "a safe segment uses only the documented characters",
+            );
+        }
+    }
+}

@@ -49,9 +49,24 @@ This file describes the current tools, the planned routes, and the gates.
   `specs/requirements/` formalizes the normative fill-in, leave, handoff, and
   scheduling rules. `scripts/requirements-check.sh` runs the checks. CI
   installs the pinned package from `specs/requirements/requirements.txt`.
-- **Kani** was spiked for the header parser and custom-ID codec. The current
-  harnesses exhaust CBMC on standard allocation, so Kani is not in CI. Parser
-  and codec safety use property tests instead.
+- **Kani 0.68.0** proves bounded safety for small pure functions: the custom-ID
+  segment predicate, `detect_kind`, the checked size arithmetic, the in-bounds
+  range clear, the group sizes, and the cadence (MSW-135). Every harness has an
+  explicit bound. Kani proves panic, overflow, and out-of-bounds safety inside
+  that bound; it does not prove functional correctness at scale. The full
+  String round-trip stays with the proptest and fuzz tests because CBMC does
+  not bound the standard allocation. `scripts/kani.sh` is the runner.
+- **Miri** (pinned nightly-2026-11-20) is the undefined-behaviour backstop for
+  the pure and codec tests. It does not run SQLite FFI, child processes, or the
+  full schedule generator. `scripts/miri.sh` owns the bounded scope.
+- **cargo-fuzz 0.13.2** fuzzes the module-header parser, the zip intake, and
+  the custom-ID codec with in-memory bytes. The targets read no file and open
+  no socket. `scripts/fuzz.sh` builds on every matching pull request and runs
+  for 120 seconds per target nightly.
+- **Loom 0.7** checks every interleaving of the inbound queue registry. The
+  product type compiles with `--cfg loom` for the test. Loom cannot run Tokio,
+  `Notify`, or SQLite, so the durable outbox stays with `SwapDelivery.tla` and
+  the DB tests. `scripts/loom.sh` is the runner.
 - **ITF replay** spike: TLC can dump a JSON counterexample with `-dumpTrace
   json`. That JSON is not the ITF schema, and the pinned jar has no ITF
   converter. Use NDJSON trace validation for Tier 3 until a pinned converter
@@ -109,8 +124,10 @@ describes.
 | Claim, offer, custody, expiry | `specs/tla/SwapClaim.tla` | — | implemented |
 | Fill-in chain and leave/restore | `specs/tla/SwapFillIn.tla` | MSW-131 | implemented |
 | Assignment lifecycle | `crates/swap-core/tests/assignment_machine.rs` | — | implemented |
-| Parser and custom-ID codec | `custom_id.rs` and `scrub.rs` property tests | — | implemented |
-| Delivery terminal safety | `specs/tla/SwapDelivery.tla` | — | implemented |
+| Parser and custom-ID codec | `custom_id.rs` and `scrub.rs` property tests; Kani bounds; fuzz targets | MSW-135 | implemented |
+| Delivery terminal safety | `specs/tla/SwapDelivery.tla`; Loom queue model | MSW-135 | implemented |
+| Undefined behavior | Miri bounded set | MSW-135 | implemented |
+| Hostile parser input | cargo-fuzz targets | MSW-135 | implemented |
 | Requirement consistency | `specs/requirements/` (Z3) | MSW-137 | implemented |
 | Anonymity projections | `swap-sim` outbound audit | — | partial |
 | DB-enforced invariants | SQLite constraints and triggers | MSW-081 | planned |
@@ -121,7 +138,7 @@ describes.
 | Classic schedule | `specs/tla/SwapSchedule.tla` | MSW-037 | implemented |
 | Async queue | `SwapAsync.tla` | MSW-038 | planned |
 | Reveal gate | `specs/tla/SwapReveal.tla` | MSW-041 | implemented |
-| Rust mutation testing | `cargo-mutants` nightly | MSW-097 | planned |
+| Rust mutation testing | `cargo-mutants` nightly | MSW-097 | implemented |
 
 ## Gates
 
@@ -144,6 +161,11 @@ describes.
   if the release gate must cover direct pushes.
 - `scripts/check.sh` runs `scripts/formal/check.sh` when `java` is on `PATH`.
   Otherwise it prints `formal: SKIPPED (no java)`.
+- `ci.yml` calls `.github/workflows/assurance.yml` for every pull request, so
+  the Miri, Kani, fuzz-build, and Loom jobs are part of `ci-gate`. Each job is
+  path-filtered; a skipped job counts as success. The nightly run is
+  unconditional. The four checks are not in `scripts/check.sh` because the
+  toolchains and the run time are out of scope for a local quick gate.
 - The "Model" step in `ai-rules/WORKFLOW.md` applies to every change to a
   mapped file. A `full` ceremony issue records the formal evidence.
 - `formal.yml` has a `verus-pr` job for changes under `crates/swap-plan-check/`
@@ -237,6 +259,47 @@ conjunction check covers all must rules together and is the authoritative
 global check. The model does not prove the product code, the SQLite schema,
 Discord delivery, or wall-clock time. It does not replace the TLA+ protocol
 models or the tests.
+
+## Code-tier assurance
+
+The assurance sweep is the code tier for tools that check the shipped Rust
+without a model. The gate is `.github/workflows/assurance.yml`. It is called by
+`ci.yml`, so its jobs are part of `ci-gate`. Each job is path-filtered on a pull
+request; a skipped job counts as success. The nightly run is unconditional.
+
+| Check | Scope | Bound | Time |
+|---|---|---|---|
+| Miri `--all` | `swap-core` ledger, state, reveal, async queue, groups, one full schedule; the `swap-db` string codec; `swap-discord` custom IDs; `swap-files` scrub and policy | fixed cases, 4 proptest cases | about 2 min 40 s warm |
+| Kani | six harnesses in `swap-core`, `swap-files`, and `swap-discord` | 8-byte segment, 32-byte prefix, 64-person roster, 10,000 rounds, 16-byte slice | about 3 min |
+| cargo-fuzz | module header, zip intake, custom ID | 60 s per target locally, 120 s nightly | 3 min 4 s for 60 s per target |
+| Loom | `QueueRegistry` registration, stop, and drain | 2 threads | about 1 min cold, under 1 s warm |
+
+The trust boundaries are:
+
+- Miri, the pinned nightly, and the standard library. Miri runs with
+  `-Zmiri-disable-isolation` because proptest reads the current directory. A
+  pass covers only the tests in the script.
+- Kani 0.68.0, CBMC 6.11.0, the pinned toolchain, and the harness bounds. A
+  pass says nothing about inputs outside the bound.
+- libFuzzer, the seed corpus, and the in-memory target. A pass is not a proof;
+  it is a search with a time budget.
+- Loom and the `--cfg loom` build of `QueueRegistry`. A pass covers the queue
+  registry only.
+
+Each check has a known-bad input that fails and is not committed. The rule is
+D-075: a proof stays only when a deliberately broken variant fails. The known
+bad results are recorded in the MSW-135 evidence.
+
+The Miri scope deliberately leaves out:
+
+- SQLite through `rusqlite` (foreign code is not executable under Miri);
+- `openmpt123` renders and every test that spawns a process;
+- the generated schedule set and the model-based state machine (they are too
+  slow under the interpreter).
+
+The Kani scope deliberately leaves out the full `scrub_metadata` call graph.
+CBMC does not bound the standard allocation and the byte loops; the fuzzer and
+the proptest cover that path instead.
 
 ## Invariants
 
@@ -672,6 +735,11 @@ cargo run -p swap-sim --bin emit-trace -- --out specs/tla/traces
 cargo test -p swap-core --test assignment_machine
 cargo test -p swap-discord custom_id   # custom-ID property tests
 cargo test -p swap-files scrub         # module-scrub property tests
+scripts/miri.sh --all                  # Miri, nightly-2026-11-20
+scripts/kani.sh                        # Kani 0.68.0
+scripts/fuzz.sh --check                # build the fuzz targets
+scripts/fuzz.sh --run                  # 60 seconds per target
+scripts/loom.sh                        # Loom queue model
 ```
 
 ## Change rules

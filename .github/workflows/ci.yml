@@ -208,10 +208,16 @@ jobs:
     # counts as success in ci-gate.
     uses: ./.github/workflows/formal.yml
 
+  assurance:
+    name: Assurance
+    # Miri, Kani, fuzzing, and Loom. Each job is path-filtered on a pull
+    # request; a skipped job counts as success in ci-gate.
+    uses: ./.github/workflows/assurance.yml
+
   ci-gate:
     name: ci-gate
     if: always()
-    needs: [tracker, spec-gates, ui, design, rust, tauri-smoke, e2e, formal]
+    needs: [tracker, spec-gates, ui, design, rust, tauri-smoke, e2e, formal, assurance]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

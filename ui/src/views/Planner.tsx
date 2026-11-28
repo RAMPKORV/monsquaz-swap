@@ -386,10 +386,11 @@ export function PlannerView({
                 ? "1 assignment is empty."
                 : `${data.gaps} assignments are empty.`}
             </strong>{" "}
-            A handoff cap is
-            lower than the exchange count. Each person gets the earliest rounds
-            up to the cap. Fill the gaps with a <span className="nowrap">fill-in</span>{" "}
-            or a manual edit.
+            {data.handoffPolicy === "Flexible"
+              ? "A lower handoff cap or a stranded turn can leave a cell empty."
+              : "A handoff cap is lower than the exchange count. Each person gets the earliest rounds up to the cap."}{" "}
+            Fill {data.gaps === 1 ? "the gap" : "the gaps"} with a{" "}
+            <span className="nowrap">fill-in</span> or a manual edit.
           </div>
         </div>
       ) : null}

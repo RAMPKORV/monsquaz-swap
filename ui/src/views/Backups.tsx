@@ -1,0 +1,2033 @@
+import { useEffect, useRef, useState } from "react";
+import type {
+  BackupItem,
+  BackupStatus,
+  HostProblem,
+  RestoreDone,
+  RestorePreview,
+  RestoreSource,
+  WriterStatus,
+} from "../types";
+import { Button, Dialog, Field, Skeleton, StatusPill } from "../components";
+import { Icon } from "../icons";
+import {
+  backupNow,
+  chooseBackupFolder,
+  chooseRestoreFolder,
+  describeHostError,
+  isDemoMode,
+  loadBackupStatus,
+  loadRestoreSource,
+  openRecoveryFolder,
+  previewRestore,
+  purgeBackups,
+  restoreBackup,
+  revealBackupFolder,
+  takeOverWriter,
+} from "../data/client";
+import { formatDateTime } from "../i18n";
+
+const kindLabel: Record<string, string> = {
+  transition: "Before a stage change",
+  daily: "Daily",
+  manual: "Manual",
+};
+
+const kindSentence: Record<string, string> = {
+  transition: "a backup from before a stage change",
+  daily: "the daily backup",
+  manual: "the manual backup",
+};
+
+function kindSentenceFor(kind: string | undefined): string {
+  return kindSentence[kind ?? ""] ?? `the ${kind ?? "backup"} backup`;
+}
+
+const stateLabel: Record<string, string> = {
+  draft: "Draft",
+  signup: "Signup",
+  schedule_review: "Schedule review",
+  active: "Active",
+  paused: "Paused",
+  reveal: "Reveal",
+  archived: "Archived",
+};
+
+const lastFailureFix =
+  "Check that the drive is connected and has free space, and that the folder is writable. Then choose Back up now.";
+const fullDriveFix =
+  "The backup drive is full. Free space, then choose Back up now.";
+const APP_VERSION = "0.1.1";
+
+function versionParts(value: string): number[] {
+  return value.split(".").map((part) => Number(part) || 0);
+}
+
+function isNewerVersion(value: string, current: string): boolean {
+  const left = versionParts(value);
+  const right = versionParts(current);
+  for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
+    const a = left[index] ?? 0;
+    const b = right[index] ?? 0;
+    if (a !== b) {
+      return a > b;
+    }
+  }
+  return false;
+}
+
+function lastFailureFixFor(failure: { message: string; detail: string | null }) {
+  const text = `${failure.message} ${failure.detail ?? ""}`.toLowerCase();
+  return text.includes("full") || text.includes("no space")
+    ? fullDriveFix
+    : lastFailureFix;
+}
+const restoreFolderError =
+  "The app could not read the restore folder. The app did not change your event data. Choose Retry to read the same folder, or choose another folder.";
+const statusLoadError =
+  "The app could not read the backup and bot lock status. The app did not change your event data. Choose Retry.";
+
+function eventsText(item: { events: { name: string; state: string }[] }) {
+  if (item.events.length === 0) {
+    return "No events";
+  }
+  return item.events
+    .map((event) => `${event.name} (${stateLabel[event.state] ?? event.state})`)
+    .join(", ");
+}
+
+function backupCount(count: number): string {
+  return `${count} ${count === 1 ? "backup" : "backups"}`;
+}
+
+function eventCount(count: number): string {
+  return `${count} ${count === 1 ? "event" : "events"}`;
+}
+
+/** Keep both ends of a long folder name on one line. */
+function middleEllipsis(value: string, max = 38): string {
+  if (value.length <= max) {
+    return value;
+  }
+  const head = Math.ceil((max - 1) / 2);
+  const tail = max - 1 - head;
+  return `${value.slice(0, head)}…${value.slice(-tail)}`;
+}
+
+function FolderName({ name, max }: { name: string; max?: number }) {
+  return (
+    <span className="folder-name" title={name}>
+      {middleEllipsis(name, max)}
+    </span>
+  );
+}
+
+function previewLive(preview: RestorePreview): string {
+  return `Check passed. ${stalenessText[preview.staleness]}`;
+}
+
+function doneLive(done: RestoreDone, preview: RestorePreview | null): string {
+  return `Restore complete. ${eventCount(done.events.length)} restored from ${kindSentenceFor(preview?.kind)}. The bot is stopped.`;
+}
+
+/** Keep Enter in a dialog field from submitting the settings form. */
+function stopEnter(event: React.KeyboardEvent<HTMLInputElement>) {
+  if (event.key === "Enter") {
+    event.preventDefault();
+  }
+}
+
+function ProblemView({
+  problem,
+  tone = "error",
+  id,
+}: {
+  problem: HostProblem;
+  tone?: "error" | "warning";
+  id?: string;
+}) {
+  if (tone === "warning") {
+    return (
+      <div
+        className="warning warning--warn"
+        role="status"
+        id={id}
+        tabIndex={id ? -1 : undefined}
+      >
+        <Icon name="alert" size={18} />
+        <div>
+          <p>{problem.message}</p>
+          <p className="problem-detail">
+            Error code <code>{problem.code}</code>
+          </p>
+          {problem.detail ? (
+            <p className="problem-detail">
+              Details for support: {problem.detail}
+            </p>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div
+      className="field-error"
+      role="alert"
+      id={id}
+      tabIndex={id ? -1 : undefined}
+    >
+      <p>{problem.message}</p>
+      <p className="error-code">
+        Error code <code>{problem.code}</code>
+      </p>
+      {problem.detail ? (
+        <p className="problem-detail">
+          Details for support: {problem.detail}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export function BackupCard({
+  timezone,
+  tokenConfigured,
+  onEnterToken,
+  onRestored,
+  onBotStopped,
+  onBotLock,
+  onDialogChange,
+  refreshToken = 0,
+  botOnline = false,
+}: {
+  timezone: string;
+  tokenConfigured: boolean;
+  onEnterToken: () => void;
+  onRestored: () => void;
+  onBotStopped: () => void;
+  onBotLock: (writer: WriterStatus | "unknown") => void;
+  onDialogChange?: (open: boolean) => void;
+  refreshToken?: number;
+  botOnline?: boolean;
+}) {
+  const [status, setStatus] = useState<BackupStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [reload, setReload] = useState(0);
+  const [restored, setRestored] = useState(false);
+  const [problem, setProblem] = useState<HostProblem | null>(null);
+  const [notice, setNotice] = useState<string | null>(() =>
+    isDemoMode() &&
+    new URLSearchParams(window.location.search).get("notice") ===
+      "folder-changed"
+      ? "Backup folder changed. The backups in the old folder stay there. The app does not move them."
+      : null,
+  );
+  const [live, setLive] = useState("");
+  const [liveRevision, setLiveRevision] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [focusTarget, setFocusTarget] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<"restore" | "purge" | "takeover" | null>(
+    () => {
+      const value = new URLSearchParams(window.location.search).get("dialog");
+      return value === "restore" || value === "purge" || value === "takeover"
+        ? value
+        : null;
+    },
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    loadBackupStatus()
+      .then((next) => {
+        if (!cancelled) {
+          setStatus(next);
+          setProblem(null);
+        }
+      })
+      .catch((reason: unknown) => {
+        if (!cancelled) {
+          const next = describeHostError(reason);
+          if (!status) {
+            onBotLock("unknown");
+          }
+          setProblem(
+            status
+              ? next
+              : {
+                  ...next,
+                  message: statusLoadError,
+                },
+          );
+          setLive(statusLoadError);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [reload, refreshToken]);
+
+  useEffect(() => {
+    if (status) {
+      onBotLock(status.writer);
+    }
+  }, [status, onBotLock]);
+
+  useEffect(() => {
+    onDialogChange?.(dialog !== null);
+  }, [dialog, onDialogChange]);
+
+  useEffect(() => {
+    if (isDemoMode()) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      loadBackupStatus()
+        .then(setStatus)
+        .catch(() => undefined);
+    }, 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("scroll") !== "backups") {
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => {
+      const target = document.getElementById("backups-title");
+      const content = document.getElementById("main");
+      if (!target || !content) {
+        return;
+      }
+      const top =
+        target.getBoundingClientRect().top -
+        content.getBoundingClientRect().top +
+        content.scrollTop -
+        16;
+      if (typeof content.scrollTo === "function") {
+        content.scrollTo({ top, behavior: "instant" });
+      } else {
+        content.scrollTop = top;
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+
+  useEffect(() => {
+    if (!focusTarget || busy || loading) {
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => {
+      const target =
+        document.getElementById(focusTarget) ??
+        document.getElementById("backups-title");
+      target?.focus();
+      setFocusTarget(null);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [focusTarget, busy, loading]);
+
+  function announce(message: string) {
+    setLive("");
+    setLiveRevision((value) => value + 1);
+    window.setTimeout(() => setLive(message), 0);
+  }
+
+  async function apply(action: () => Promise<BackupStatus>): Promise<BackupStatus> {
+    setBusy(true);
+    setProblem(null);
+    setNotice(null);
+    try {
+      const next = await action();
+      setStatus(next);
+      return next;
+    } catch (reason) {
+      const next = describeHostError(reason);
+      setProblem(next);
+      setLive(next.message);
+      loadBackupStatus().then(setStatus).catch(() => undefined);
+      throw next;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function run(action: () => Promise<BackupStatus>) {
+    try {
+      return await apply(action);
+    } catch {
+      return null;
+    }
+  }
+
+  async function handleChooseFolder() {
+    if (writeBlocked) {
+      return;
+    }
+    const previous = status?.folderName ?? null;
+    setFocusTarget("backup-folder-button");
+    const next = await run(chooseBackupFolder);
+    if (!next) {
+      return;
+    }
+    if (next.folderName !== previous) {
+      const message = previous
+        ? `Backup folder changed to ${next.folderName ?? "the new folder"}. The backups in ${previous} stay there. The app does not move them.`
+        : "Backup folder changed. The backups in the old folder stay there. The app does not move them.";
+      setNotice(message);
+      announce(message);
+    } else {
+      announce("The backup folder did not change.");
+    }
+  }
+
+  async function handleBackupNow() {
+    if (writeBlocked) {
+      return;
+    }
+    setFocusTarget("backup-now-button");
+    if (!(await run(backupNow))) {
+      setFocusTarget("backup-problem");
+      return;
+    }
+    setNotice("Backup written.");
+    announce("Backup written.");
+  }
+
+  async function handleCheckLock() {
+    setFocusTarget("check-bot-lock");
+    const next = await run(loadBackupStatus);
+    if (!next) {
+      return;
+    }
+    setNotice("Bot lock checked.");
+    announce(
+      next.writer.state === "foreign"
+        ? "Bot lock checked. Another computer holds the bot lock."
+        : next.writer.state === "own"
+          ? "Bot lock checked. This computer holds the bot lock."
+          : "Bot lock checked. No computer holds the bot lock.",
+    );
+  }
+
+  async function handleRevealFolder() {
+    setProblem(null);
+    try {
+      await revealBackupFolder();
+    } catch (reason) {
+      const next = describeHostError(reason);
+      setProblem(next);
+      setLive(next.message);
+    }
+  }
+
+  const backups = status?.backups ?? [];
+  const complete = backups.filter((item) => item.complete);
+  const incomplete = backups.length - complete.length;
+  const folderError = status?.folderError ?? null;
+  const lastFailure = status?.lastFailure ?? null;
+  const writer = status?.writer;
+  const writerState = writer?.state ?? null;
+  const lostLockAt = writer?.lostLockAt ?? null;
+  const foreign = writerState === "foreign";
+  const writerLabel = loading
+    ? "Loading"
+    : !writer
+      ? "Unknown"
+      : foreign
+        ? "Another computer"
+        : writerState === "own"
+          ? "This computer"
+          : "No computer";
+  const writerTone = loading
+    ? ("muted" as const)
+    : foreign
+      ? ("danger" as const)
+      : lostLockAt
+        ? ("warn" as const)
+        : !writer
+          ? ("warn" as const)
+          : ("muted" as const);
+  const writerHelp = loading
+    ? "The app checks which computer holds the bot lock."
+    : !writer
+      ? "The app could not read the bot lock. Choose Check bot lock."
+      : foreign
+        ? `Another computer checked in at ${formatDateTime(writer.heartbeatAt ?? 0, timezone)}. The bot stays off on this computer while the other computer checks in. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait.`
+        : writerState === "own"
+          ? tokenConfigured
+            ? botOnline
+              ? `This computer holds the bot lock. The bot is online. Checked at ${formatDateTime(status?.checkedAt ?? 0, timezone)}.`
+              : `This computer holds the bot lock. The bot is not online. Choose Reconnect bot to start it. Checked at ${formatDateTime(status?.checkedAt ?? 0, timezone)}.`
+            : "This computer holds the bot lock. Add the bot token to start the bot."
+          : tokenConfigured
+            ? `No computer holds the bot lock. The bot is not started. Choose Reconnect bot to start it. Checked at ${formatDateTime(status?.checkedAt ?? 0, timezone)}.`
+            : "No computer holds the bot lock. The bot is not started. Add the bot token to start the bot.";
+  const writeBlocked = foreign || Boolean(lostLockAt);
+  const writeBlockReason = foreign
+    ? "Another computer holds the bot lock and writes the backups. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait."
+    : lostLockAt
+      ? `Another computer took over. Check bot lock to clear the takeover. Then ${tokenConfigured ? "Reconnect bot" : "add the bot token"} to start the bot, or Back up now.`
+      : null;
+  const statusTone = loading
+    ? ("muted" as const)
+    : folderError
+      ? ("danger" as const)
+      : problem && !status
+        ? ("danger" as const)
+        : lastFailure || lostLockAt || foreign
+          ? ("warn" as const)
+          : status?.folderName
+            ? ("ok" as const)
+            : ("warn" as const);
+  const statusLabel = loading
+    ? "Loading"
+    : folderError
+      ? "Backup folder error"
+      : problem && !status
+        ? "Backup status unavailable"
+        : lastFailure
+          ? "Backups need attention"
+          : foreign
+            ? "Backups on another computer"
+            : lostLockAt
+              ? "Backups need attention"
+              : status?.folderName
+                ? "Backups on"
+                : "No backup folder";
+
+  function closeRestore() {
+    const changed = restored;
+    setDialog(null);
+    if (changed) {
+      setRestored(false);
+      setReload((value) => value + 1);
+      onRestored();
+    }
+  }
+
+  function finishRestoreWithToken() {
+    const changed = restored;
+    setDialog(null);
+    if (changed) {
+      setRestored(false);
+      setReload((value) => value + 1);
+      onRestored();
+    }
+    onEnterToken();
+  }
+
+  return (
+    <section
+      className="card backup-card"
+      aria-labelledby="backups-title"
+      aria-busy={loading || busy}
+    >
+      <div className="card__header">
+        <div>
+          <h2 id="backups-title" tabIndex={-1}>
+            Backups and restore
+          </h2>
+          <p className="card__subtitle">
+            Each backup holds participant data, stored track files, and the
+            audit log. The app backs up before the event moves to a new stage
+            and once a day while the app runs. Backups never hold the bot token.
+            Do not use a cloud-synced folder. The cloud service can change files
+            while the app writes them. Times show in {timezone}.
+          </p>
+        </div>
+        <StatusPill tone={statusTone}>{statusLabel}</StatusPill>
+      </div>
+
+      <p
+        className="visually-hidden"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="backup-live"
+        data-live-revision={liveRevision}
+      >
+        {live}
+      </p>
+
+      {notice ? (
+        <p className="save-state">
+          <Icon name="check" size={16} />
+          {notice}
+        </p>
+      ) : null}
+
+      {folderError ? (
+        <ProblemView problem={folderError} id="backup-problem" />
+      ) : null}
+      {problem && !folderError ? (
+        <ProblemView problem={problem} id="backup-problem" />
+      ) : null}
+      {lastFailure && !folderError && !problem ? (
+        <ProblemView
+          problem={{
+            code: lastFailure.code,
+            message: `The last backup failed at ${formatDateTime(lastFailure.at, timezone)}. The app did not change your event data. ${lastFailureFixFor(lastFailure)}`,
+            detail: lastFailure.detail,
+          }}
+          tone="warning"
+        />
+      ) : null}
+
+      <div className="channel-map">
+        <div className="channel-map__row">
+          <div>
+            <span className="field-label">Backup folder</span>
+            <span className="field-help">
+              {loading
+                ? "The app reads the backup folder."
+                : folderError
+                  ? "The app cannot read the chosen folder."
+                  : problem && !status
+                    ? "The app cannot read the backup folder until the status loads. Choose Retry."
+                    : status?.folderName
+                      ? writeBlocked
+                        ? "The app does not write to this folder while the bot lock is not yours. Backups in an earlier folder stay there. Keep one copy off this computer."
+                        : "The app writes to the chosen folder. Backups in an earlier folder stay there. Keep one copy off this computer. A cloud-synced folder can change files during a backup."
+                      : "Choose a folder on another disk or a USB drive. Automatic backups are off until you choose a folder."}
+              {status?.folderName && !folderError && !(problem && !status) ? (
+                <>
+                  {" "}
+                  The app keeps the newest {status.keepTransition} backups from
+                  stage changes and manual backups, and the newest{" "}
+                  {status.keepDaily} daily backups.
+                </>
+              ) : null}
+            </span>
+          </div>
+          <span className="channel-map__value channel-map__value--path">
+            {loading ? (
+              <Skeleton width="128px" height={14} />
+            ) : folderError ? (
+              "Unavailable"
+            ) : problem && !status ? (
+              "Unknown"
+            ) : status?.folderName ? (
+              <FolderName name={status.folderName} />
+            ) : (
+              "No folder chosen"
+            )}
+          </span>
+        </div>
+        <div className="channel-map__row">
+          <div>
+            <span className="field-label">Bot lock</span>
+            <span className="field-help">{writerHelp}</span>
+            {lostLockAt ? (
+              <p className="bot-lock__history">
+                <Icon name="alert" size={14} />
+                <span>
+                  Last lock: another computer took over at{" "}
+                  {formatDateTime(lostLockAt, timezone)}. The bot stopped on
+                  this computer.{" "}
+                  {foreign
+                    ? "The other computer still checks in. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait."
+                    : `Check bot lock to clear the takeover. Then ${tokenConfigured ? "Reconnect bot" : "add the bot token"} to start the bot, or Back up now.`}
+                </span>
+              </p>
+            ) : null}
+          </div>
+          <div className="bot-lock">
+            <StatusPill tone={writerTone} icon="lock">
+              {writerLabel}
+            </StatusPill>
+            {!loading ? (
+              <div className="bot-lock__actions">
+                <Button
+                  id="check-bot-lock"
+                  variant="secondary"
+                  icon="refresh"
+                  disabled={busy}
+                  onClick={handleCheckLock}
+                >
+                  Check bot lock
+                </Button>
+                {foreign ? (
+                  <button
+                    id="takeover-open"
+                    type="button"
+                    className="link-button link-button--danger"
+                    disabled={busy}
+                    onClick={() => setDialog("takeover")}
+                  >
+                    Take over
+                  </button>
+                ) : writer ? (
+                  <button
+                    id="reconnect-bot"
+                    type="button"
+                    className="link-button"
+                    disabled={busy}
+                    onClick={onEnterToken}
+                  >
+                    {tokenConfigured ? "Reconnect bot" : "Add bot token"}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      <div className="settings-header-actions backup-card__actions">
+        <Button
+          id="backup-folder-button"
+          variant={
+            !status?.folderName && !folderError && !(problem && !status)
+              ? "primary"
+              : "secondary"
+          }
+          icon="folder"
+          disabled={busy || loading || writeBlocked}
+          describedBy={writeBlocked ? "backup-write-block" : undefined}
+          onClick={handleChooseFolder}
+        >
+          {status?.folderName ? "Change folder" : "Choose folder"}
+        </Button>
+        <Button
+          id="backup-now-button"
+          variant={status?.folderName && !folderError ? "primary" : "secondary"}
+          icon="download"
+          disabled={
+            busy ||
+            loading ||
+            writeBlocked ||
+            !status?.folderName ||
+            Boolean(folderError)
+          }
+          describedBy={writeBlocked ? "backup-write-block" : undefined}
+          onClick={handleBackupNow}
+        >
+          Back up now
+        </Button>
+        {!folderError && status?.folderName ? (
+          <Button
+            variant="secondary"
+            icon="folder"
+            disabled={busy || loading}
+            onClick={handleRevealFolder}
+          >
+            Reveal backup folder
+          </Button>
+        ) : null}
+        <Button
+          id="restore-open-button"
+          variant="secondary"
+          icon="refresh"
+          disabled={busy || loading || writeBlocked}
+          describedBy={writeBlocked ? "backup-write-block" : undefined}
+          onClick={() => setDialog("restore")}
+        >
+          {status?.folderName
+            ? "Restore from a backup"
+            : "Restore from another computer's backup"}
+        </Button>
+        {folderError || (problem && !status) ? (
+          <Button
+            id="backup-retry-button"
+            variant="primary"
+            icon="refresh"
+            disabled={busy || loading}
+            onClick={() => {
+              setFocusTarget("backup-retry-button");
+              setReload((value) => value + 1);
+            }}
+          >
+            Retry
+          </Button>
+        ) : null}
+        {loading ? (
+          <Button variant="quiet" icon="trash" disabled>
+            Delete all backups
+          </Button>
+        ) : null}
+        {backups.length > 0 && !writeBlocked && !folderError ? (
+          <Button
+            variant="quiet"
+            icon="trash"
+            disabled={busy || loading}
+            onClick={() => setDialog("purge")}
+          >
+            Delete all backups
+          </Button>
+        ) : null}
+      </div>
+
+      {writeBlockReason ? (
+        <p className="field-help backup-write-block" id="backup-write-block">
+          <Icon name="lock" size={14} />
+          {writeBlockReason}
+        </p>
+      ) : null}
+
+      <div className="backup-history">
+        <div className="backup-history__head">
+          <h3 id="backup-history-title">Backup history</h3>
+          {loading ? (
+            <Skeleton width="72px" height={12} />
+          ) : status && !folderError ? (
+            <span>
+              {incomplete > 0
+                ? `${complete.length} complete, ${incomplete} incomplete`
+                : backupCount(backups.length)}
+            </span>
+          ) : null}
+        </div>
+        {loading ? (
+          <div className="backup-history__list" aria-hidden="true">
+            {[0, 1, 2].map((row) => (
+              <div className="backup-history__row" key={row}>
+                <div className="backup-history__copy">
+                  <Skeleton width="34%" height={12} />
+                  <Skeleton width="52%" height={12} />
+                </div>
+                <Skeleton width="112px" height={12} />
+              </div>
+            ))}
+          </div>
+        ) : folderError ? (
+          <p className="backup-history__empty">
+            The app cannot show the backups until it reads the folder.
+          </p>
+        ) : problem && !status ? (
+          <p className="backup-history__empty">
+            The app cannot show the backups until it reads the status.
+          </p>
+        ) : !status?.folderName ? (
+          <p className="backup-history__empty">
+            No backups yet. Choose a folder, then choose Back up now. To start
+            on a new computer, choose Restore from another computer's backup.
+          </p>
+        ) : backups.length === 0 ? (
+          <p className="backup-history__empty">
+            No backups in this folder. Choose Back up now to write the first
+            backup.
+          </p>
+        ) : (
+          <>
+            {incomplete > 0 ? (
+              <p className="backup-history__note">
+                The last backup did not finish. The app cannot restore it. It
+                stays in the folder until you choose Delete all backups.
+              </p>
+            ) : null}
+            <ul
+              className="backup-history__list"
+              role="list"
+              aria-labelledby="backup-history-title"
+            >
+              {backups.map((item) => (
+                <li className="backup-history__row" key={item.id}>
+                  <div className="backup-history__copy">
+                    <span className="field-label">
+                      {kindLabel[item.kind] ?? item.kind}
+                      {item.complete ? "" : " · Incomplete"}
+                    </span>
+                    <span className="field-help">{eventsText(item)}</span>
+                  </div>
+                  <span className="backup-history__time">
+                    {item.complete
+                      ? formatDateTime(item.createdAt, timezone)
+                      : "Not written"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+
+      {dialog === "restore" ? (
+        <RestoreWizard
+          timezone={timezone}
+          tokenConfigured={tokenConfigured}
+          returnFocusId={
+            restored ? "backups-title" : "restore-open-button"
+          }
+          onApplied={() => setRestored(true)}
+          onBotStopped={onBotStopped}
+          onClose={closeRestore}
+          onEnterToken={finishRestoreWithToken}
+        />
+      ) : null}
+      {dialog === "purge" ? (
+        <TypedConfirm
+          title="Delete all backups?"
+          word="DELETE"
+          action="Delete all backups"
+          busyText="The app deletes every backup. Wait."
+          returnFocusId="backups-title"
+          onClose={() => setDialog(null)}
+          onSuccess={() => {
+            setNotice("All backups deleted.");
+            announce("All backups deleted.");
+          }}
+          onConfirm={async (word) => {
+            await apply(() => purgeBackups(word));
+          }}
+        >
+          <p>
+            This deletes {backupCount(backups.length)} in{" "}
+            {status?.folderName ?? "the backup folder"} for every event,
+            including backups for other events. The current event data stays.
+            You cannot undo this.
+          </p>
+        </TypedConfirm>
+      ) : null}
+      {dialog === "takeover" ? (
+        <TypedConfirm
+          title="Take over the bot lock?"
+          word="TAKE OVER"
+          action="Take over"
+          busyText="The app takes over the bot lock. Wait."
+          returnFocusId="backups-title"
+          onClose={() => setDialog(null)}
+          onSuccess={() => {
+            setNotice("This computer now holds the bot lock.");
+            announce("This computer now holds the bot lock.");
+            onBotStopped();
+          }}
+          onConfirm={async (word) => {
+            await apply(() => takeOverWriter(word));
+          }}
+        >
+          <p>
+            Stop the bot on the other computer first. Two bots for the same
+            event send duplicate messages. The app records the takeover for
+            every event on this computer. If you stopped the other bot, wait 5
+            minutes, then choose Check bot lock. Take over only if you cannot
+            wait. Then choose{" "}
+            {tokenConfigured ? "Reconnect bot" : "Add bot token"} to start the
+            bot.
+          </p>
+        </TypedConfirm>
+      ) : null}
+    </section>
+  );
+}
+
+function TypedConfirm({
+  title,
+  word,
+  action,
+  busyText,
+  children,
+  returnFocusId,
+  onClose,
+  onSuccess,
+  onConfirm,
+}: {
+  title: string;
+  word: string;
+  action: string;
+  busyText: string;
+  children: React.ReactNode;
+  returnFocusId: string;
+  onClose: () => void;
+  onSuccess: () => void;
+  onConfirm: (word: string) => Promise<void>;
+}) {
+  const [typed, setTyped] = useState(
+    isDemoMode() &&
+      (new URLSearchParams(window.location.search).get("busy") === "1" ||
+        new URLSearchParams(window.location.search).get("armed") === "1")
+      ? word
+      : "",
+  );
+  const [busy, setBusy] = useState(
+    isDemoMode() &&
+      new URLSearchParams(window.location.search).get("busy") === "1",
+  );
+  const [problem, setProblem] = useState<HostProblem | null>(null);
+  const matches = typed.trim() === word;
+
+  useEffect(() => {
+    if (busy) {
+      document.getElementById("typed-confirm-title")?.focus();
+    }
+  }, [busy]);
+
+  function requestClose() {
+    if (!busy) {
+      onClose();
+    }
+  }
+
+  async function submit() {
+    if (!matches || busy) {
+      return;
+    }
+    setBusy(true);
+    setProblem(null);
+    try {
+      await onConfirm(typed.trim());
+      onClose();
+      window.setTimeout(onSuccess, 0);
+    } catch (reason) {
+      setProblem(describeHostError(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      title={title}
+      labelledBy="typed-confirm-title"
+      describedBy="typed-confirm-scope typed-confirm-instructions"
+      onClose={requestClose}
+      closeDisabled={busy}
+      returnFocusId={returnFocusId}
+      busy={busy}
+      footer={
+        <>
+          <Button variant="secondary" disabled={busy} onClick={requestClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="danger"
+            disabled={busy || !matches}
+            onClick={submit}
+          >
+            {action}
+          </Button>
+        </>
+      }
+    >
+      <div id="typed-confirm-scope">{children}</div>
+      <p
+        className="field-help"
+        id="typed-confirm-busy"
+        tabIndex={-1}
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      >
+        {busy ? busyText : ""}
+      </p>
+      {problem ? <ProblemView problem={problem} /> : null}
+      {!busy ? (
+        <p className="dialog__warning" id="typed-confirm-instructions">
+          Type <code>{word}</code> in capital letters to continue.
+        </p>
+      ) : null}
+      <Field label="Confirmation" htmlFor="typed-confirm">
+        <input
+          id="typed-confirm"
+          className="input"
+          value={typed}
+          autoComplete="off"
+          disabled={busy}
+          aria-invalid={typed.length > 0 && !matches}
+          aria-describedby={[
+            "typed-confirm-scope",
+            !busy ? "typed-confirm-instructions" : null,
+            typed.length > 0 && !matches ? "typed-confirm-hint" : null,
+          ]
+            .filter(Boolean)
+            .join(" ")}
+          onKeyDown={(event) => {
+            stopEnter(event);
+            if (event.key === "Enter" && matches) {
+              void submit();
+            }
+          }}
+          onChange={(event) => setTyped(event.target.value)}
+        />
+      </Field>
+      {typed.length > 0 && !matches ? (
+        <p className="field-error" id="typed-confirm-hint" role="alert">
+          Type {word} in capital letters.
+        </p>
+      ) : null}
+    </Dialog>
+  );
+}
+
+const stalenessText: Record<RestorePreview["staleness"], string> = {
+  none: "This computer has no event data. The app installs the backup. The bot stops. There is no current data to replace, so the app makes no recovery folder.",
+  same: "The backup matches the event data on this computer.",
+  older:
+    "This backup is older than the event data on this computer. The restore removes claims and submissions after the backup. A participant can receive a track that they already had. Restore only if you must.",
+  newer: "This backup has changes that this computer does not have.",
+  diverged:
+    "This backup comes from a different history. The record of who had which track can be wrong. A participant can receive a track that they already had. Restore only if you must.",
+};
+
+function RestoreWizard({
+  timezone,
+  tokenConfigured,
+  returnFocusId,
+  onClose,
+  onApplied,
+  onBotStopped,
+  onEnterToken,
+}: {
+  timezone: string;
+  tokenConfigured: boolean;
+  returnFocusId?: string;
+  onClose: () => void;
+  onApplied: () => void;
+  onBotStopped: () => void;
+  onEnterToken: () => void;
+}) {
+  const [source, setSource] = useState<RestoreSource | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [preview, setPreview] = useState<RestorePreview | null>(null);
+  const [done, setDone] = useState<RestoreDone | null>(null);
+  const [typed, setTyped] = useState(() =>
+    isDemoMode() &&
+    new URLSearchParams(window.location.search).get("armed") === "1"
+      ? "RESTORE"
+      : "",
+  );
+  const [busy, setBusy] = useState<"folder" | "preview" | "restore" | null>(
+    null,
+  );
+  const [problem, setProblem] = useState<HostProblem | null>(null);
+  const [recoveryProblem, setRecoveryProblem] = useState<HostProblem | null>(
+    null,
+  );
+  const [restoreFailed, setRestoreFailed] = useState(false);
+  const [restoreApplied, setRestoreApplied] = useState(false);
+  const [sourceFailed, setSourceFailed] = useState(false);
+  const [damaged, setDamaged] = useState<string | null>(null);
+  const [live, setLive] = useState("");
+  const [focusTarget, setFocusTarget] = useState<string | null>(null);
+  const [overflowing, setOverflowing] = useState(false);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function start() {
+      try {
+        const next = await loadRestoreSource();
+        if (cancelled) {
+          return;
+        }
+        setSource(next);
+        setLoading(false);
+        const first = next.backups.find((item) => item.complete);
+        const pick = isDemoMode()
+          ? new URLSearchParams(window.location.search).get("pick")
+          : null;
+        const chosen =
+          pick === "transition"
+            ? (next.backups.find(
+                (item) => item.complete && item.kind === "transition",
+              ) ?? first)
+            : first;
+        if (chosen) {
+          setSelected(chosen.id);
+        }
+        const step = isDemoMode()
+          ? new URLSearchParams(window.location.search).get("restore")
+          : null;
+        if (
+          !chosen ||
+          (step !== "preview" &&
+            step !== "done" &&
+            step !== "error" &&
+            step !== "failed" &&
+            step !== "applied" &&
+            step !== "busy" &&
+            step !== "none")
+        ) {
+          return;
+        }
+        let checked: RestorePreview | null = null;
+        setBusy("preview");
+        setLive("The app checks the backup. This can take a minute.");
+        try {
+          checked = await previewRestore(chosen.id);
+          if (!cancelled) {
+            setPreview(checked);
+            setLive(previewLive(checked));
+          }
+        } catch (reason) {
+          if (!cancelled) {
+            const nextProblem = describeHostError(reason);
+            setProblem(nextProblem);
+            setLive(`Check failed. ${nextProblem.message}`);
+            if (nextProblem.code === "MSW-BACKUP-002") {
+              setDamaged(chosen.id);
+              setSelected(null);
+            }
+          }
+        } finally {
+          if (!cancelled) {
+            setBusy(null);
+          }
+        }
+        if (cancelled || !checked) {
+          return;
+        }
+        if (step === "done") {
+          onBotStopped();
+          setBusy("restore");
+          setLive("The app restores the backup. Do not close the app.");
+          try {
+            const result = await restoreBackup(chosen.id, "RESTORE");
+            if (!cancelled) {
+              setDone(result);
+              setLive(doneLive(result, checked));
+              onApplied();
+              onBotStopped();
+            }
+          } catch (reason) {
+            if (!cancelled) {
+              const nextProblem = describeHostError(reason);
+              setProblem(nextProblem);
+              setRestoreFailed(true);
+              const applied = nextProblem.code === "MSW-BACKUP-006";
+              setRestoreApplied(applied);
+              setLive(
+                applied
+                  ? "Backup restored with a warning. The backup is on this computer. The audit log is missing this restore."
+                  : `Restore failed. ${nextProblem.message}`,
+              );
+              onBotStopped();
+              if (nextProblem.code === "MSW-BACKUP-006") {
+                onApplied();
+              }
+            }
+          } finally {
+            if (!cancelled) {
+              setBusy(null);
+            }
+          }
+        } else if (
+          step === "failed" ||
+          step === "applied" ||
+          step === "busy"
+        ) {
+          onBotStopped();
+          setBusy("restore");
+          setLive("The app restores the backup. Do not close the app.");
+          try {
+            await restoreBackup(chosen.id, "RESTORE");
+          } catch (reason) {
+            if (!cancelled) {
+              const nextProblem = describeHostError(reason);
+              setProblem(nextProblem);
+              setRestoreFailed(true);
+              const applied = nextProblem.code === "MSW-BACKUP-006";
+              setRestoreApplied(applied);
+              setLive(
+                applied
+                  ? "Backup restored with a warning. The backup is on this computer. The audit log is missing this restore."
+                  : `Restore failed. ${nextProblem.message}`,
+              );
+              onBotStopped();
+              if (nextProblem.code === "MSW-BACKUP-006") {
+                onApplied();
+              }
+            }
+          } finally {
+            if (!cancelled) {
+              setBusy(null);
+            }
+          }
+        }
+      } catch (reason) {
+        if (!cancelled) {
+          const next = describeHostError(reason);
+          setProblem({ ...next, message: restoreFolderError });
+          setSourceFailed(true);
+          setLoading(false);
+          setBusy(null);
+          setLive(`The app could not read the restore folder. ${next.message}`);
+        }
+      }
+    }
+    void start();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!body) {
+      return;
+    }
+    const check = () => {
+      setOverflowing(body.scrollHeight > body.clientHeight + 1);
+    };
+    check();
+    const frame = window.requestAnimationFrame(check);
+    return () => window.cancelAnimationFrame(frame);
+  }, [loading, source, preview, done, restoreApplied, problem, damaged]);
+
+  const complete: BackupItem[] =
+    source?.backups.filter((item) => item.complete) ?? [];
+  const incomplete = (source?.backups.length ?? 0) - complete.length;
+  const previewWarning =
+    preview &&
+    (preview.staleness === "older" || preview.staleness === "diverged");
+
+  useEffect(() => {
+    if (!focusTarget || busy) {
+      return;
+    }
+    const frame = window.requestAnimationFrame(() => {
+      const target =
+        document.getElementById(focusTarget) ??
+        document.getElementById("restore-title");
+      target?.focus();
+      setFocusTarget(null);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [focusTarget, busy]);
+
+  useEffect(() => {
+    if (!loading && source && complete.length === 0 && !done && !preview) {
+      setFocusTarget("restore-choose-folder");
+    }
+  }, [loading, source, complete.length, done, preview]);
+
+  useEffect(() => {
+    if (
+      !loading &&
+      source &&
+      complete.length > 0 &&
+      !preview &&
+      !done &&
+      !restoreApplied
+    ) {
+      document.getElementById(`restore-backup-${selected}`)?.focus();
+    }
+  }, [loading, source, complete.length, selected, preview, done, restoreApplied]);
+
+  useEffect(() => {
+    if (preview && !done && !problem && busy === null) {
+      document.getElementById("restore-preview-heading")?.focus();
+    }
+  }, [preview, done, problem, busy]);
+
+  useEffect(() => {
+    if (done) {
+      document.getElementById("restore-title")?.focus();
+    }
+  }, [done]);
+
+  useEffect(() => {
+    if (problem && busy === null && !restoreApplied) {
+      const frame = window.requestAnimationFrame(() => {
+        document.getElementById("restore-problem")?.focus();
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+  }, [problem, busy, restoreApplied]);
+
+  useEffect(() => {
+    if (restoreApplied) {
+      document.getElementById("restore-title")?.focus();
+    }
+  }, [restoreApplied]);
+
+  useEffect(() => {
+    if (busy) {
+      document.getElementById("restore-title")?.focus();
+    }
+  }, [busy]);
+
+  function requestClose() {
+    if (!busy) {
+      onClose();
+    }
+  }
+
+  async function step<T>(
+    phase: "folder" | "preview" | "restore",
+    action: () => Promise<T>,
+    apply: (value: T) => void,
+  ) {
+    setBusy(phase);
+    setProblem(null);
+    setRestoreFailed(false);
+    setRestoreApplied(false);
+    setLive(
+      phase === "folder"
+        ? "The app reads the restore folder."
+        : phase === "preview"
+          ? "The app checks the backup. This can take a minute."
+          : "The app restores the backup. Do not close the app.",
+    );
+    try {
+      apply(await action());
+    } catch (reason) {
+      const next = describeHostError(reason);
+      if (phase === "folder") {
+        setProblem({ ...next, message: restoreFolderError });
+        setSourceFailed(true);
+        setLive(`The app could not read the restore folder. ${next.message}`);
+      } else if (phase === "restore") {
+        setProblem(next);
+        setRestoreFailed(true);
+        const applied = next.code === "MSW-BACKUP-006";
+        setRestoreApplied(applied);
+        setLive(
+          applied
+            ? "Backup restored with a warning. The backup is on this computer. The audit log is missing this restore."
+            : `Restore failed. ${next.message}`,
+        );
+        onBotStopped();
+        if (next.code === "MSW-BACKUP-006") {
+          onApplied();
+        }
+      } else {
+        setProblem(next);
+        setLive(`Check failed. ${next.message}`);
+        if (next.code === "MSW-BACKUP-002") {
+          setDamaged(selected);
+          setSelected(null);
+        }
+      }
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function chooseFolder() {
+    await step("folder", chooseRestoreFolder, (next) => {
+      setSource(next);
+      setSourceFailed(false);
+      setDamaged(null);
+      const first = next.backups.find((item) => item.complete);
+      setSelected(first?.id ?? null);
+      setPreview(null);
+      setTyped("");
+      setFocusTarget(
+        first ? "restore-check-button" : "restore-choose-folder",
+      );
+      setLive(
+        next.folderName
+          ? `Restore folder changed to ${next.folderName}. The backup folder does not change.`
+          : "No restore folder is selected.",
+      );
+    });
+  }
+
+  async function retrySource() {
+    setLoading(true);
+    setProblem(null);
+    setSourceFailed(false);
+    setLive("The app reads the restore folder.");
+    try {
+      const next = await loadRestoreSource();
+      setSource(next);
+      setDamaged(null);
+      const first = next.backups.find((item) => item.complete);
+      setSelected(first?.id ?? null);
+      setLoading(false);
+      setLive(
+        next.folderName
+          ? "The restore folder is loaded."
+          : "No restore folder is selected.",
+      );
+    } catch (reason) {
+      const next = describeHostError(reason);
+      setProblem({ ...next, message: restoreFolderError });
+      setSourceFailed(true);
+      setLoading(false);
+      setLive(`The app could not read the restore folder. ${next.message}`);
+    }
+  }
+
+  function backToChoice() {
+    setPreview(null);
+    setProblem(null);
+    setRestoreFailed(false);
+    setRestoreApplied(false);
+    setTyped("");
+    setLive("");
+    const next = complete.find((item) => item.id !== damaged);
+    setFocusTarget(
+      selected
+        ? `restore-backup-${selected}`
+        : next
+          ? `restore-backup-${next.id}`
+          : "restore-choose-folder",
+    );
+  }
+
+  async function submitRestore() {
+    if (!preview || typed.trim() !== "RESTORE") {
+      return;
+    }
+    onBotStopped();
+    await step(
+      "restore",
+      () => restoreBackup(preview.id, typed.trim()),
+      (result) => {
+        setDone(result);
+        setLive(doneLive(result, preview));
+        onApplied();
+        onBotStopped();
+      },
+    );
+  }
+
+  const applied = restoreFailed && restoreApplied;
+  const footer = done || applied ? (
+    <>
+      <Button variant="secondary" onClick={onClose}>
+        Close
+      </Button>
+      <Button
+        id="restore-add-token"
+        variant="primary"
+        icon="bot"
+        onClick={onEnterToken}
+      >
+        {tokenConfigured ? "Reconnect bot" : "Add bot token"}
+      </Button>
+    </>
+  ) : restoreFailed ? (
+    <>
+      <Button variant="secondary" disabled={busy !== null} onClick={onEnterToken}>
+        {tokenConfigured ? "Reconnect bot" : "Add bot token"}
+      </Button>
+      <Button variant="primary" disabled={busy !== null} onClick={backToChoice}>
+        Choose another backup
+      </Button>
+    </>
+  ) : preview ? (
+    <>
+      <Button variant="secondary" disabled={busy !== null} onClick={backToChoice}>
+        Back
+      </Button>
+      <Button
+        variant="danger"
+        disabled={
+          busy !== null ||
+          typed.trim() !== "RESTORE" ||
+          isNewerVersion(preview.appVersion, APP_VERSION)
+        }
+        describedBy={
+          isNewerVersion(preview.appVersion, APP_VERSION)
+            ? "restore-version-warning"
+            : undefined
+        }
+        onClick={submitRestore}
+      >
+        Restore
+      </Button>
+    </>
+  ) : (
+    <>
+      <Button variant="secondary" disabled={busy !== null} onClick={requestClose}>
+        Cancel
+      </Button>
+      {sourceFailed ? (
+        <>
+          <Button
+            variant="secondary"
+            disabled={busy !== null || loading}
+            onClick={chooseFolder}
+          >
+            Choose another folder
+          </Button>
+          <Button
+            id="restore-retry-source"
+            variant="primary"
+            icon="refresh"
+            disabled={busy !== null || loading}
+            onClick={retrySource}
+          >
+            Retry
+          </Button>
+        </>
+      ) : source && complete.length > 0 ? (
+        <>
+          <Button
+            variant="secondary"
+            disabled={busy !== null || loading}
+            onClick={chooseFolder}
+          >
+            Choose another folder
+          </Button>
+          <Button
+            id="restore-check-button"
+            variant="primary"
+            disabled={busy !== null || loading || !selected}
+            describedBy={!selected ? "restore-check-help" : undefined}
+            onClick={() =>
+              selected
+                ? step("preview", () => previewRestore(selected), (checked) => {
+                    setPreview(checked);
+                    setLive(previewLive(checked));
+                  })
+                : undefined
+            }
+          >
+            Check backup
+          </Button>
+        </>
+      ) : (
+        <Button
+          id="restore-choose-folder"
+          variant="primary"
+          icon="folder"
+          disabled={busy !== null || loading}
+          onClick={chooseFolder}
+        >
+          {source?.folderName ? "Choose another folder" : "Choose folder"}
+        </Button>
+      )}
+    </>
+  );
+
+  const doneKind = preview?.kind ?? null;
+  const describedBy = preview
+    ? [
+        "restore-preview-summary",
+        "restore-preview-events",
+        "restore-preview-warning",
+        preview && isNewerVersion(preview.appVersion, APP_VERSION)
+          ? "restore-version-warning"
+          : null,
+        "restore-consequence",
+        typed.length > 0 && typed.trim() !== "RESTORE"
+          ? "restore-confirm-hint"
+          : null,
+      ]
+        .filter(Boolean)
+        .join(" ")
+    : undefined;
+  const dense = overflowing && !preview && !done && !restoreApplied;
+
+  return (
+    <Dialog
+      title={done || applied ? "Backup restored" : "Restore from a backup"}
+      labelledBy="restore-title"
+      describedBy="restore-instructions"
+      onClose={requestClose}
+      closeDisabled={busy !== null}
+      returnFocusId={returnFocusId}
+      busy={busy !== null}
+      bodyRef={bodyRef}
+      footer={footer}
+    >
+      <p
+        className="visually-hidden"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="restore-live"
+      >
+        {live}
+      </p>
+      {!applied && problem ? (
+        <ProblemView problem={problem} id="restore-problem" />
+      ) : null}
+      {applied ? (
+        <p id="restore-instructions">
+          The backup is on this computer. The bot is off.
+        </p>
+      ) : done ? (
+        <p id="restore-instructions">
+          The app restored the backup. The bot is off.
+        </p>
+      ) : loading ? (
+        <p id="restore-instructions">The app reads the backup folder.</p>
+      ) : problem ? (
+        <p className="visually-hidden" id="restore-instructions">
+          The app reports a problem with the restore.
+        </p>
+      ) : (
+        <p id="restore-instructions">
+          The app checks the backup before it changes anything. The bot stops
+          during the restore. Times show in {timezone}.
+        </p>
+      )}
+      {busy === "folder" ? <p>The app reads the folder.</p> : null}
+      {busy === "preview" ? (
+        <p>The app checks the backup. This can take a minute.</p>
+      ) : null}
+      {busy === "restore" ? (
+        <p>Restoring… Do not close the app.</p>
+      ) : null}
+
+      {applied ? (
+        <>
+          <div className="warning warning--warn" role="status">
+            <Icon name="alert" size={18} />
+            <div>
+              <p>
+                The app could not write the audit entry. The audit log is
+                missing this restore.
+              </p>
+              <p className="problem-detail">
+                Error code <code>MSW-BACKUP-006</code>
+              </p>
+              {problem?.detail ? (
+                <p className="problem-detail">
+                  Details for support: {problem.detail}
+                </p>
+              ) : null}
+            </div>
+          </div>
+          <p>
+            {eventCount(preview?.events.length ?? 0)} restored from{" "}
+            {kindSentenceFor(preview?.kind)} at{" "}
+            {formatDateTime(preview?.createdAt ?? 0, timezone)} ({timezone})
+            {source?.folderName ? (
+              <>
+                {" "}
+                in{" "}
+                <span className="folder-name-sentence">
+                  <FolderName name={source.folderName} max={44} />.
+                </span>
+              </>
+            ) : (
+              "."
+            )}{" "}
+            The bot is off.
+          </p>
+          {preview && preview.events.length === 1 ? (
+            <p>
+              {preview.events[0].name} (
+              {stateLabel[preview.events[0].state] ?? preview.events[0].state})
+            </p>
+          ) : preview && preview.events.length > 1 ? (
+            <ul className="restore-events">
+              {preview.events.map((event) => (
+                <li key={`${event.name}-${event.state}`}>
+                  {event.name} ({stateLabel[event.state] ?? event.state})
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {tokenConfigured ? (
+            <p>
+              Choose Reconnect bot to start the bot. The bot token stays in the
+              operating system keychain.
+            </p>
+          ) : (
+            <p>
+              Add the bot token to start the bot. The app can start the bot
+              after the token is added.
+            </p>
+          )}
+          {preview?.staleness !== "none" ? (
+            <p>
+              The app kept the replaced event data in a recovery folder.{" "}
+              <button
+                type="button"
+                className="link-button"
+                onClick={async () => {
+                  setRecoveryProblem(null);
+                  try {
+                    await openRecoveryFolder();
+                  } catch (reason) {
+                    setRecoveryProblem(describeHostError(reason));
+                  }
+                }}
+              >
+                Open recovery folder
+              </button>
+            </p>
+          ) : null}
+          {recoveryProblem ? <ProblemView problem={recoveryProblem} /> : null}
+        </>
+      ) : done ? (
+        <>
+          <p>
+            {eventCount(done.events.length)} restored from{" "}
+            {kindSentenceFor(doneKind ?? undefined)} at{" "}
+            {formatDateTime(preview?.createdAt ?? 0, timezone)} ({timezone})
+            {source?.folderName ? (
+              <>
+                {" "}
+                in{" "}
+                <span className="folder-name-sentence">
+                  <FolderName name={source.folderName} max={44} />.
+                </span>
+              </>
+            ) : (
+              "."
+            )}{" "}
+            The bot is off.
+          </p>
+          {done.events.length === 1 ? (
+            <p>
+              {done.events[0].name} (
+              {stateLabel[done.events[0].state] ?? done.events[0].state})
+            </p>
+          ) : done.events.length > 1 ? (
+            <ul className="restore-events">
+              {done.events.map((event) => (
+                <li key={`${event.name}-${event.state}`}>
+                  {event.name} ({stateLabel[event.state] ?? event.state})
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {preview?.staleness === "none" ? (
+            <>
+              <p>
+                The app installed the backup. There was no current event data to
+                replace, so the app made no recovery folder.
+              </p>
+              <p>
+                This does not set the backup folder. After the restore, choose a
+                backup folder to turn on automatic backups.
+              </p>
+            </>
+          ) : null}
+          {tokenConfigured ? (
+            <>
+              <p>
+                The app stopped the bot. Choose Reconnect bot to start the bot.
+                The bot token stays in the operating system keychain.
+              </p>
+              <p>
+                If the bot does not start, find Bot lock in this card. If you
+                stopped the other bot, wait 5 minutes, then choose Check bot
+                lock. Take over only if you cannot wait.
+              </p>
+            </>
+          ) : (
+            <p>
+              This computer has no bot token. Add the token to connect the bot.
+              The app can start the bot after the token is added.
+            </p>
+          )}
+          {done.keptPrevious && preview?.staleness !== "none" ? (
+            <p>
+              The app kept the replaced event data in a recovery folder.{" "}
+              <button
+                type="button"
+                className="link-button"
+                onClick={async () => {
+                  setRecoveryProblem(null);
+                  try {
+                    await openRecoveryFolder();
+                  } catch (reason) {
+                    setRecoveryProblem(describeHostError(reason));
+                  }
+                }}
+              >
+                Open recovery folder
+              </button>
+            </p>
+          ) : null}
+          {recoveryProblem ? <ProblemView problem={recoveryProblem} /> : null}
+        </>
+      ) : preview ? (
+        <>
+          <h3
+            className="dialog__step-title"
+            id="restore-preview-heading"
+            tabIndex={-1}
+          >
+            Check result
+          </h3>
+          <p id="restore-preview-summary">
+            {kindSentenceFor(preview.kind).replace(/^./, (c) => c.toUpperCase())}{" "}
+            made at {formatDateTime(preview.createdAt, timezone)} ({timezone})
+            {source?.folderName ? (
+              <>
+                {" "}
+                in{" "}
+                <span className="folder-name-sentence">
+                  <FolderName name={source.folderName} max={44} />.
+                </span>
+              </>
+            ) : (
+              "."
+            )}{" "}
+            The check passed for the event data and {preview.files}{" "}
+            {preview.files === 1 ? "file" : "files"}.
+            {preview.appVersion !== APP_VERSION
+              ? ` This backup was made by app version ${preview.appVersion}. The app is version ${APP_VERSION}.`
+              : ""}
+          </p>
+          <p id="restore-preview-events">Events: {eventsText(preview)}.</p>
+          {isNewerVersion(preview.appVersion, APP_VERSION) ? (
+            <p className="dialog__warning" id="restore-version-warning">
+              This backup was made by a newer app version. Update Monsquaz
+              Swap, then check again.
+            </p>
+          ) : null}
+          <div id="restore-preview-warning">
+            {previewWarning ? (
+              <div
+                className={`warning warning--${
+                  preview.staleness === "diverged" ? "danger" : "warn"
+                }`}
+              >
+                <Icon name="alert" size={18} />
+                <div>
+                  <p>
+                    {stalenessText[preview.staleness]}
+                    {preview.staleness === "older"
+                      ? ` The current event data has ${preview.newerEntries} newer audit ${preview.newerEntries === 1 ? "entry" : "entries"}.`
+                      : ""}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <p className="field-help">{stalenessText[preview.staleness]}</p>
+            )}
+          </div>
+          {!restoreFailed && busy !== "restore" ? (
+            <>
+              <p className="dialog__warning" id="restore-consequence">
+                {preview.staleness === "none" ? (
+                  <>
+                    The app stops the bot and installs the backup for{" "}
+                    {eventsText(preview)}. This computer has no event data, so
+                    there is no recovery folder. Type <code>RESTORE</code> in
+                    capital letters to continue.
+                  </>
+                ) : (
+                  <>
+                    The app stops the bot and replaces the event data for{" "}
+                    {eventsText(preview)}. The app keeps the replaced event data
+                    in a recovery folder. Type <code>RESTORE</code> in capital
+                    letters to continue.
+                  </>
+                )}
+              </p>
+              <Field label="Confirmation" htmlFor="restore-confirm">
+                <input
+                  id="restore-confirm"
+                  className="input"
+                  value={typed}
+                  autoComplete="off"
+                  disabled={busy !== null}
+                  aria-invalid={typed.length > 0 && typed.trim() !== "RESTORE"}
+                  aria-describedby={describedBy}
+                  onKeyDown={(event) => {
+                    stopEnter(event);
+                    if (event.key === "Enter" && typed.trim() === "RESTORE") {
+                      void submitRestore();
+                    }
+                  }}
+                  onChange={(event) => setTyped(event.target.value)}
+                />
+              </Field>
+              {typed.length > 0 && typed.trim() !== "RESTORE" ? (
+                <p
+                  className="field-error"
+                  id="restore-confirm-hint"
+                  role="alert"
+                >
+                  Type RESTORE in capital letters.
+                </p>
+              ) : null}
+            </>
+          ) : null}
+        </>
+      ) : (
+        <>
+          {source?.folderName ? (
+            <>
+              <p>
+                Restore folder: <FolderName name={source.folderName} max={52} />.
+              </p>
+              <p className="field-help">
+                Choose a different restore folder. The backup folder does not
+                change.
+              </p>
+            </>
+          ) : null}
+          {complete.length === 0 ? (
+            <p>
+              {sourceFailed
+                ? "If the folder is on another computer, copy it to this computer first. The app lists only backups it can check."
+                : source?.folderName
+                  ? "This folder has no complete backup. Choose another folder. If the backup is on another computer, copy the folder to this computer first. The app lists only backups it can check."
+                  : "No restore folder is selected. On a new computer, choose the folder that holds the backups. This does not set the backup folder. After the restore, choose a backup folder to turn on automatic backups."}
+            </p>
+          ) : (
+            <>
+              <p className="field-help" id="restore-check-help">
+                Choose a backup to check.
+                {selected ? " The newest complete backup is selected." : ""}
+                {damaged
+                  ? " A damaged backup is marked. Choose another backup."
+                  : ""}
+                {dense
+                  ? ` ${complete.length} complete ${
+                      complete.length === 1 ? "backup" : "backups"
+                    } in this folder.${
+                      incomplete > 0
+                        ? ` The app does not list ${incomplete} ${
+                            incomplete === 1
+                              ? "incomplete backup"
+                              : "incomplete backups"
+                          }.`
+                        : ""
+                    }`
+                  : ""}
+              </p>
+              <fieldset className="restore-options">
+                <legend className="field-label">Backup</legend>
+                {complete.map((item, index) => {
+                  const isDamaged = damaged === item.id;
+                  const isSelected = selected === item.id;
+                  const isHover =
+                    isDemoMode() &&
+                    new URLSearchParams(window.location.search).get("hover") ===
+                      "1" &&
+                    index === 1;
+                  return (
+                    <label
+                      key={item.id}
+                      className={`restore-option${
+                        isSelected ? " restore-option--selected" : ""
+                      }${isDamaged ? " restore-option--damaged" : ""}${
+                        isHover ? " restore-option--hover" : ""
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        id={`restore-backup-${item.id}`}
+                        name="restore-backup"
+                        value={item.id}
+                        checked={selected === item.id}
+                        disabled={isDamaged}
+                        onChange={() => {
+                          setSelected(item.id);
+                          setProblem(null);
+                          setRestoreFailed(false);
+                          setRestoreApplied(false);
+                          setLive("");
+                        }}
+                      />
+                      <span>
+                        {formatDateTime(item.createdAt, timezone)} ·{" "}
+                        {kindLabel[item.kind] ?? item.kind} · {eventsText(item)}
+                        {isDamaged ? (
+                          <span className="restore-option__damaged">
+                            <Icon name="alert" size={13} />
+                            Damaged
+                          </span>
+                        ) : null}
+                      </span>
+                    </label>
+                  );
+                })}
+              </fieldset>
+            </>
+          )}
+        </>
+      )}
+    </Dialog>
+  );
+}

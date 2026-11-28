@@ -3,10 +3,7 @@ import type { ReactNode } from "react";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import "./App.css";
 import {
-  Button,
-  Dialog,
   ErrorState,
-  Field,
   StatusPill,
 } from "./components";
 import { Icon, type IconName } from "./icons";
@@ -24,11 +21,12 @@ import type {
   Theme,
   ViewKey,
   Decision,
+  WriterStatus,
 } from "./types";
 import {
   exportAuditCsv,
+  describeHostError,
   HostError,
-  initialDialog,
   initialScenario,
   initialView,
   isDemoMode,
@@ -116,6 +114,30 @@ export default function App() {
   const [view, setView] = useState<ViewKey>(() => initialView());
   const [status, setStatus] = useState<LoadStatus>("loading");
   const [mission, setMission] = useState<MissionControl | null>(null);
+  const [botStopped, setBotStopped] = useState(false);
+  const [backupRefresh, setBackupRefresh] = useState(0);
+  const [botLock, setBotLock] = useState<WriterStatus | "unknown" | null>(() => {
+    if (!isDemoMode()) {
+      return null;
+    }
+    // Demo capture state for the chrome before the Settings card loads.
+    const backup = new URLSearchParams(window.location.search).get("backup");
+    const now = Math.floor(Date.now() / 1000);
+    if (backup === "foreign") {
+      return { state: "foreign", heartbeatAt: now - 42, lostLockAt: null };
+    }
+    if (backup === "locked") {
+      return { state: "foreign", heartbeatAt: now - 120, lostLockAt: now - 60 };
+    }
+    if (backup === "lost") {
+      return { state: "free", heartbeatAt: null, lostLockAt: now - 60 };
+    }
+    if (backup === "no-lock") {
+      return { state: "free", heartbeatAt: null, lostLockAt: null };
+    }
+    return null;
+  });
+  const lastBotLock = useRef<string | null>(null);
   const [setup, setSetup] = useState<SetupData | null>(null);
   const [people, setPeople] = useState<PeopleData | null>(null);
   const [plan, setPlan] = useState<PlanData | null>(null);
@@ -156,11 +178,9 @@ export default function App() {
   });
   const [systemTheme, setSystemTheme] = useState<Theme>("dark");
   const [toast, setToast] = useState<string | null>(null);
-  const [dialogOpen, setDialogOpen] = useState(() => initialDialog() === "delete");
   const [botDialogOpen, setBotDialogOpen] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "bot",
   );
-  const [confirmText, setConfirmText] = useState("");
   const [redactionPreview, setRedactionPreview] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(
     () =>
@@ -229,6 +249,9 @@ export default function App() {
           setThemeChoice(nextSettings.theme);
         }
         setMission(nextMission);
+        if (nextMission.bot.status === "Online") {
+          setBotStopped(false);
+        }
         setSettings(nextSettings);
         setOriginalSettings(nextSettings);
         setAudit(nextAudit);
@@ -291,12 +314,23 @@ export default function App() {
   }, [view]);
 
   useEffect(() => {
+    if (status !== "ready" || view !== "settings") {
+      return;
+    }
+    if (new URLSearchParams(window.location.search).get("focus") !== "backups") {
+      return;
+    }
+    const timer = window.setTimeout(focusBackups, 0);
+    return () => window.clearTimeout(timer);
+  }, [status, view]);
+
+  useEffect(() => {
     document.body.classList.toggle(
       "no-scroll",
-      dialogOpen || botDialogOpen || paletteOpen,
+      botDialogOpen || paletteOpen,
     );
     return () => document.body.classList.remove("no-scroll");
-  }, [dialogOpen, botDialogOpen, paletteOpen]);
+  }, [botDialogOpen, paletteOpen]);
 
   useEffect(() => {
     if (view !== "mission") {
@@ -343,11 +377,40 @@ export default function App() {
     setReloadToken((value) => value + 1);
   }
 
+  function focusBackups() {
+    const target = document.getElementById("backups-title");
+    const content = document.getElementById("main");
+    if (!target || !content) {
+      return false;
+    }
+    const top =
+      target.getBoundingClientRect().top -
+      content.getBoundingClientRect().top +
+      content.scrollTop -
+      16;
+    if (typeof content.scrollTo === "function") {
+      content.scrollTo({ top, behavior: "instant" });
+    } else {
+      content.scrollTop = top;
+    }
+    target.focus();
+    return true;
+  }
+
   async function notify(label: string) {
     if (label === "Set up Round 1") {
       const heading = document.getElementById("seed-round-title");
       heading?.scrollIntoView({ block: "start" });
       setToast("Choose the pack and the seed deadline, then open Round 1.");
+      return;
+    }
+    if (label === "Open backups") {
+      setView("settings");
+      window.setTimeout(() => {
+        if (!focusBackups()) {
+          window.setTimeout(focusBackups, 80);
+        }
+      }, 0);
       return;
     }
     if (label === "Open event setup" || label === "Start setup") {
@@ -454,11 +517,10 @@ export default function App() {
   }
 
   function errorDetail(error: unknown) {
-    return typeof error === "string"
-      ? error
-      : error instanceof Error
-        ? error.message
-        : "The command failed.";
+    const problem = describeHostError(error, "");
+    return problem.code
+      ? `${problem.message} (${problem.code})`
+      : problem.message;
   }
 
   async function handleGeneratePlan() {
@@ -827,6 +889,60 @@ export default function App() {
     }
   }
 
+  async function refreshBotStatus() {
+    try {
+      const next = await loadSettings(scenario);
+      setSettings((current) =>
+        current
+          ? {
+              ...current,
+              botConfigured: next.botConfigured,
+              botIdentity: next.botIdentity,
+              tokenStorage: next.tokenStorage,
+              keychainError: next.keychainError,
+              gateway: next.gateway,
+              guildId: next.guildId,
+              guildName: next.guildName,
+              announcementChannelId: next.announcementChannelId,
+              announcementChannelName: next.announcementChannelName,
+              revealChannelId: next.revealChannelId,
+              revealChannelName: next.revealChannelName,
+            }
+          : next,
+      );
+    } catch {
+      // The restore already refreshed the backup status. Keep the last settings.
+    }
+  }
+
+  async function refreshMissionStatus() {
+    try {
+      setMission(await loadMissionControl(scenario));
+    } catch {
+      // Keep the stopped state until the supervisor answers again.
+    }
+  }
+
+  function handleBotStopped() {
+    setBotStopped(true);
+    void refreshBotStatus();
+    void refreshMissionStatus();
+  }
+
+  function handleBotLock(writer: WriterStatus | "unknown") {
+    if (writer === "unknown") {
+      setBotLock("unknown");
+      return;
+    }
+    const key = `${writer.state}:${writer.lostLockAt ?? ""}:${writer.heartbeatAt ?? ""}`;
+    setBotLock(writer);
+    if (lastBotLock.current === key) {
+      return;
+    }
+    lastBotLock.current = key;
+    void refreshMissionStatus();
+  }
+
   function resetSettings() {
     if (!originalSettings) {
       return;
@@ -859,6 +975,69 @@ export default function App() {
       ? "Local service unavailable"
       : mission?.event?.name ??
         (status === "loading" ? "Loading event…" : "Choose an event");
+  const unknownLock = botLock === "unknown";
+  const foreignLock = botLock !== "unknown" && botLock?.state === "foreign";
+  const lostLock =
+    botLock !== "unknown" && !foreignLock && Boolean(botLock?.lostLockAt);
+  const freeLock =
+    botLock !== "unknown" &&
+    !foreignLock &&
+    !lostLock &&
+    botLock?.state === "free";
+  const botOff = botStopped || foreignLock || lostLock || freeLock || unknownLock;
+  const botOffReason:
+    | "stopped"
+    | "foreign"
+    | "lost"
+    | "free"
+    | "unknown"
+    | null = foreignLock
+    ? "foreign"
+    : lostLock
+      ? "lost"
+      : freeLock
+        ? "free"
+        : unknownLock
+          ? "unknown"
+          : botStopped
+            ? "stopped"
+            : null;
+  const botOffLabel = foreignLock
+    ? "Bot lock held by another computer"
+    : unknownLock
+      ? "Bot status unknown"
+      : freeLock
+        ? "Bot not started"
+        : "Bot off";
+  const botSidebarLabel = foreignLock
+    ? "Bot lock held"
+    : unknownLock
+      ? "Bot unknown"
+      : botOffLabel;
+  const botStartAction = settings?.botConfigured
+    ? "Reconnect bot"
+    : "add the bot token";
+  const botOffDetail = foreignLock
+    ? "Another computer holds the bot lock. The bot stays off on this computer. Choose Check bot lock in Settings."
+    : lostLock
+      ? `Another computer took over. The bot stopped on this computer. Choose Check bot lock, then ${botStartAction} in Settings.`
+      : freeLock
+        ? `No computer holds the bot lock. The bot is not started. Choose ${botStartAction} in Settings.`
+        : unknownLock
+          ? "The app could not read the bot lock status. Choose Check bot lock in Settings."
+          : `The bot is off. Choose ${botStartAction} in Settings.`;
+  const displayMission: MissionControl | null =
+    mission && botOff
+      ? {
+          ...mission,
+          bot: {
+            status: "Offline",
+            label: botOffLabel,
+            detail: botOffDetail,
+            lastSeen: mission.bot.lastSeen,
+          },
+        }
+      : mission;
 
   const content: ReactNode =
     status === "loading" ? (
@@ -881,9 +1060,9 @@ export default function App() {
       <div className="view">
         <ErrorState code={errorCode} onRetry={retry} />
       </div>
-    ) : view === "mission" && mission ? (
+    ) : view === "mission" && displayMission ? (
       <MissionControlView
-        data={mission}
+        data={displayMission}
         timezone={settings?.timezone}
         onAction={notify}
         onDecision={handleDecision}
@@ -979,19 +1158,23 @@ export default function App() {
     ) : view === "settings" && settings ? (
       <SettingsView
         settings={settings}
-        eventName={mission?.event?.name ?? "this event"}
         dirty={dirty}
         onSettings={(next) => {
           setSettings(next);
           setDirty(true);
         }}
         onSave={persistSettings}
-        onDelete={() => {
-          setConfirmText("");
-          setDialogOpen(true);
-        }}
         onTheme={changeTheme}
         onConfigureBot={() => setBotDialogOpen(true)}
+        onRestored={() => {
+          if (!demo) {
+            reloadView();
+          }
+        }}
+        onBotStopped={handleBotStopped}
+        onBotLock={handleBotLock}
+        botOffReason={botOffReason}
+        backupRefresh={backupRefresh}
         onDiscard={resetSettings}
         onTestNotification={async () => {
           try {
@@ -1033,8 +1216,11 @@ export default function App() {
         <Sidebar
           view={view}
           onNavigate={setView}
-          mission={mission}
+          mission={displayMission}
           status={status}
+          botOff={botOff}
+          botOffLabel={botSidebarLabel}
+          botName={settings?.botIdentity ?? null}
         />
         <div className="workspace">
           <header className="topbar">
@@ -1098,16 +1284,27 @@ export default function App() {
           </main>
           <footer className="statusbar">
             <span className="statusbar__item">SQLite, local</span>
-            <span className="statusbar__item statusbar__bot">
-              {mission?.bot?.status === "Online"
-                ? "Bot online"
-                : mission?.bot?.status === "Connecting"
-                  ? "Bot connecting"
-                  : mission?.bot?.status === "Reconnecting"
-                    ? "Bot reconnecting"
-                  : mission?.bot?.status === "Offline"
-                    ? "Bot offline"
-                    : "No bot"}
+            <span
+              className="statusbar__item statusbar__bot"
+              title={
+                botOff
+                  ? botOffLabel
+                  : mission?.bot?.status
+                    ? `Bot ${mission.bot.status.toLowerCase()}`
+                    : "No bot"
+              }
+            >
+              {botOff
+                ? botOffLabel
+                : mission?.bot?.status === "Online"
+                  ? "Bot online"
+                  : mission?.bot?.status === "Connecting"
+                    ? "Bot connecting"
+                    : mission?.bot?.status === "Reconnecting"
+                      ? "Bot reconnecting"
+                      : mission?.bot?.status === "Offline"
+                        ? "Bot offline"
+                        : "No bot"}
             </span>
             <span className="statusbar__spacer" />
             <span className="statusbar__item">
@@ -1159,6 +1356,7 @@ export default function App() {
       {botDialogOpen && settings ? (
         <BotSetupDialog
           settings={settings}
+          lockReason={botOffReason}
           onSaved={(next) => {
             setSettings((current) =>
               current ? mergeBotSettings(current, next) : next,
@@ -1167,63 +1365,20 @@ export default function App() {
               current ? mergeBotSettings(current, next) : next,
             );
             setToast("Discord connection saved.");
+            if (!demo) {
+              setBackupRefresh((value) => value + 1);
+            }
           }}
           onClose={() => {
             setBotDialogOpen(false);
             if (!demo) {
+              setBackupRefresh((value) => value + 1);
               reloadView();
             }
           }}
         />
       ) : null}
 
-      {dialogOpen ? (
-        <Dialog
-          title={`Delete ${mission?.event?.name ?? "local event data"} from this computer?`}
-          onClose={() => setDialogOpen(false)}
-          footer={
-            <>
-              <Button
-                variant="secondary"
-                onClick={() => setDialogOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="danger"
-                icon="trash"
-                disabled={confirmText !== "delete"}
-                onClick={() => {
-                  setDialogOpen(false);
-                  setConfirmText("");
-                  notify("Delete local data");
-                }}
-              >
-                Delete local data
-              </Button>
-            </>
-          }
-        >
-          <p>
-            This deletes the local database, every stored track version, and
-            every local backup for{" "}
-            {mission?.event?.name ?? "this event"}. Other events are not touched.
-            Discord messages and exported albums stay.
-          </p>
-          <p className="dialog__warning">
-            This cannot be undone. Type <code>delete</code> to continue.
-          </p>
-          <Field label="Type delete to confirm" htmlFor="delete-confirm">
-            <input
-              id="delete-confirm"
-              className="input"
-              value={confirmText}
-              onChange={(event) => setConfirmText(event.target.value)}
-              autoComplete="off"
-            />
-          </Field>
-        </Dialog>
-      ) : null}
     </>
   );
 }
@@ -1252,15 +1407,22 @@ function Sidebar({
   onNavigate,
   mission,
   status,
+  botOff,
+  botOffLabel,
+  botName,
 }: {
   view: ViewKey;
   onNavigate: (view: ViewKey) => void;
   mission: MissionControl | null;
   status: LoadStatus;
+  botOff: boolean;
+  botOffLabel: string;
+  botName: string | null;
 }) {
   const bot = mission?.bot;
-  const botTone =
-    bot?.status === "Online"
+  const botTone = botOff
+    ? "danger"
+    : bot?.status === "Online"
       ? "ok"
       : bot?.status === "Offline"
         ? "danger"
@@ -1325,27 +1487,47 @@ function Sidebar({
 
       <div className="sidebar__footer">
         <div className="sidebar-bot">
-          <StatusPill tone={status === "error" ? "muted" : botTone}>
+          <StatusPill
+            tone={status === "error" ? "muted" : botTone}
+            title={
+              botOff
+                ? botOffLabel
+                : bot?.status
+                  ? `Bot ${bot.status.toLowerCase()}`
+                  : "No bot"
+            }
+          >
             {status === "loading"
               ? "Connecting"
               : status === "error"
                 ? "Status unavailable"
-                : bot?.status === "Online"
-                  ? "Bot online"
-                  : bot?.status === "Connecting"
-                    ? "Bot connecting"
-                    : bot?.status === "Reconnecting"
-                      ? "Bot reconnecting"
-                    : bot?.status === "Offline"
-                      ? "Bot offline"
-                      : "No bot"}
+                : botOff
+                  ? botOffLabel
+                  : bot?.status === "Online"
+                    ? "Bot online"
+                    : bot?.status === "Connecting"
+                      ? "Bot connecting"
+                      : bot?.status === "Reconnecting"
+                        ? "Bot reconnecting"
+                        : bot?.status === "Offline"
+                          ? "Bot offline"
+                          : "No bot"}
           </StatusPill>
-          <span className="sidebar-bot__name">
+          <span
+            className="sidebar-bot__name"
+            title={
+              status === "loading"
+                ? undefined
+                : status === "error"
+                  ? undefined
+                  : botName ?? "No bot token"
+            }
+          >
             {status === "loading"
               ? "Checking the local service…"
               : status === "error"
                 ? "The bot state is unknown."
-                : bot?.label ?? "Not configured"}
+                : botName ?? "No bot token"}
           </span>
         </div>
       </div>

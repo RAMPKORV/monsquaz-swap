@@ -38,7 +38,6 @@ Additional states:
 - `mission-expiry-decision-*` — the expiry decision dialog with Ignore,
   Cooldown 24h, Pause, and Re-offer.
 - `mission-bot-offline-dark-1280` — gateway offline.
-- `settings-delete-dialog-dark-1280` — destructive confirmation.
 - `settings-dirty-dark-1280` and `settings-dirty-dark-1024` — unsaved save bar.
 - `plan-infeasible-dark-1280` — refused round and recovery actions.
 - `plan-participant-view-dark-1280` — host preview of the participant view.

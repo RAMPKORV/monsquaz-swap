@@ -237,6 +237,17 @@ mod tests {
     }
 
     #[test]
+    fn a_65_byte_event_id_is_refused() {
+        let event = "e".repeat(65);
+        assert_eq!(
+            CustomId::new(event, Action::Claim, None),
+            Err(CustomIdError::InvalidEventId)
+        );
+        let accepted = "e".repeat(64);
+        assert!(CustomId::new(accepted, Action::Claim, None).is_ok());
+    }
+
+    #[test]
     fn ids_over_the_discord_limit_are_refused() {
         let event = "e".repeat(64);
         let token = "t".repeat(64);
@@ -285,6 +296,39 @@ mod tests {
             let id = CustomId::new(event, actions[action_index], token).unwrap();
             let parsed = CustomId::parse(&id.to_string()).unwrap();
             proptest::prop_assert_eq!(parsed, id);
+        }
+    }
+}
+
+// Kani bounded check (MSW-135). The codec has no unsafe code, so the proof
+// target is panic and overflow safety inside the documented size bound. Run
+// `scripts/kani.sh`. The full String round-trip stays with the proptest and
+// fuzz tests: CBMC does not bound std String allocation well.
+#[cfg(kani)]
+mod kani_proofs {
+    use super::*;
+
+    /// The segment predicate is a total function. The input allows 9 bytes and
+    /// the product bound is 8, so the harness can observe a rejected 9-byte
+    /// segment. A safe segment is never empty, fits the bound, and contains
+    /// only the documented characters.
+    #[kani::proof]
+    #[kani::unwind(16)]
+    fn a_safe_segment_is_total_and_sound() {
+        let len: usize = kani::any();
+        kani::assume(len <= 9);
+        let bytes: [u8; 9] = kani::any();
+        let Ok(text) = std::str::from_utf8(&bytes[..len]) else {
+            return;
+        };
+        if is_safe_segment(text, 8) {
+            kani::assert(!text.is_empty(), "a safe segment is not empty");
+            kani::assert(text.len() <= 8, "a safe segment fits the bound");
+            kani::assert(
+                text.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'),
+                "a safe segment uses only the documented characters",
+            );
         }
     }
 }

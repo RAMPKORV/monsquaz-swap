@@ -467,3 +467,22 @@ mod tests {
         ));
     }
 }
+
+// Kani bounded check (MSW-135). `detect_kind` is a byte-sniffing function with
+// no unsafe code. The proof covers every 32-byte prefix and the two documented
+// extensions that change a decision (`it` and `zip`). Run `scripts/kani.sh`.
+#[cfg(kani)]
+mod kani_proofs {
+    use super::*;
+
+    #[kani::proof]
+    #[kani::unwind(24)]
+    fn detect_kind_is_total_for_a_short_prefix() {
+        let len: usize = kani::any();
+        kani::assume(len <= 32);
+        let bytes: [u8; 32] = kani::any();
+        let prefix = &bytes[..len];
+        let _ = detect_kind(prefix, "it");
+        let _ = detect_kind(prefix, "zip");
+    }
+}

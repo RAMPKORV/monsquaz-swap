@@ -708,3 +708,46 @@ mod tests {
         );
     }
 }
+
+// Kani bounded checks (MSW-135). These helpers are pure. The proofs cover the
+// arithmetic that turns a roster into groups and a round count into a cadence.
+// Run `scripts/kani.sh`.
+#[cfg(kani)]
+mod kani_proofs {
+    use super::*;
+
+    /// `group_sizes` never loses a participant and never returns more than the
+    /// maximum number of groups. The roster bound is 64, well above the
+    /// documented maximum of 40.
+    #[kani::proof]
+    #[kani::unwind(8)]
+    fn group_sizes_cover_the_roster() {
+        let participants: usize = kani::any();
+        kani::assume(participants <= 64);
+        let count: u32 = kani::any();
+        let size: u32 = kani::any();
+        let sizes = group_sizes(participants, count, size);
+        let total: u64 = sizes.iter().map(|value| u64::from(*value)).sum();
+        kani::assert(total == participants as u64, "no participant disappears");
+        kani::assert(
+            sizes.len() <= MAX_GROUP_COUNT as usize,
+            "the group count stays bounded",
+        );
+    }
+
+    /// The default cadence stays between one round and the round count, and it
+    /// cannot overflow the `rounds + 2` arithmetic inside the documented bound.
+    #[kani::proof]
+    fn the_default_cadence_stays_in_range() {
+        let rounds: u32 = kani::any();
+        kani::assume(rounds <= 10_000);
+        let cadence = default_cadence(rounds);
+        kani::assert(cadence >= 1, "a cadence is at least one round");
+        kani::assert(
+            cadence <= rounds.max(1),
+            "a cadence never exceeds the event",
+        );
+        let phases = phase_count(rounds, cadence);
+        kani::assert(rounds == 0 || phases >= 1, "a started event has a phase");
+    }
+}

@@ -15,3 +15,35 @@ pub fn to_db<T: Serialize>(value: &T) -> Result<String, DbError> {
 pub fn from_db<T: DeserializeOwned>(value: &str) -> Result<T, DbError> {
     Ok(serde_json::from_value(Value::String(value.to_owned()))?)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde::Deserialize;
+
+    #[derive(Debug, PartialEq, Serialize, Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    enum Status {
+        Pending,
+        Sent,
+    }
+
+    #[test]
+    fn a_scalar_enum_round_trips_through_a_plain_string() {
+        let stored = to_db(&Status::Sent).unwrap();
+        assert_eq!(stored, "sent");
+        let loaded: Status = from_db("sent").unwrap();
+        assert_eq!(loaded, Status::Sent);
+    }
+
+    #[test]
+    fn a_non_string_value_is_refused() {
+        assert!(to_db(&5u8).is_err());
+    }
+
+    #[test]
+    fn malformed_text_is_an_error() {
+        assert!(from_db::<Status>("\"sent\"").is_err());
+        assert!(from_db::<Status>("other").is_err());
+    }
+}

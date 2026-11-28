@@ -15,6 +15,11 @@ pub mod ids;
 pub mod inbound;
 pub mod leave;
 pub mod prepare;
+#[cfg(not(loom))]
+mod queues;
+#[cfg(loom)]
+#[doc(hidden)]
+pub mod queues;
 pub mod settings;
 
 pub use clock::{Clock, FixedClock, SystemClock};

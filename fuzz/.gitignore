@@ -1,0 +1,6 @@
+target/
+corpus/**/crash-*
+corpus/**/timeout-*
+corpus/**/oom-*
+artifacts/
+coverage/

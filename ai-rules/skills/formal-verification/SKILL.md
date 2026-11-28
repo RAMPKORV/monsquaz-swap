@@ -109,8 +109,22 @@ node --test scripts/tests/formal-changed.test.mjs
 it prints `formal: SKIPPED (no java)`. CI runs the PR models when
 `scripts/formal/changed.mjs` reports a mapped change.
 
-Kani is not a CI gate. Parser and codec changes use the property tests in
-`crates/swap-discord/src/custom_id.rs` and `crates/swap-files/src/scrub.rs`.
+Kani, Miri, cargo-fuzz, and Loom are assurance jobs, not TLA+ models. They
+run from `.github/workflows/assurance.yml` (path-filtered on a pull request,
+unconditional nightly). Run them directly:
+
+```bash
+scripts/miri.sh --all       # undefined behaviour, pinned nightly
+scripts/kani.sh             # bounded panic/overflow/bounds proofs
+scripts/fuzz.sh --run       # 60 seconds per target
+scripts/loom.sh             # queue-registry interleavings
+scripts/kani.sh --mutations # one broken guard per harness (D-075)
+```
+
+Each script has a known-bad input that must fail (D-075). The scope and the
+trust boundaries are in `docs/FORMAL_METHODS.md`. Do not claim that Kani proves
+the parser at scale: it proves safety inside the harness bound. The full scrub
+and codec round-trip stay with the proptest and fuzz tests.
 
 ## D-037 routes
 

@@ -59,6 +59,7 @@ describe("App", () => {
     expect(packageData?.album).toHaveLength(12);
   });
 
+  // scenario: The host sees one next call
   it("shows the mission control next action", async () => {
     render(<App />);
     expect(
@@ -75,6 +76,16 @@ describe("App", () => {
     expect(
       screen.getByRole("button", { name: "Extend 6 hours" }),
     ).toBeInTheDocument();
+  });
+
+  // scenario: The host sees the round numbering
+  it("shows the domain round numbering", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    expect(screen.getByText("R01 SEEDS")).toBeInTheDocument();
+    expect(screen.getByText("R02")).toBeInTheDocument();
+    expect(screen.getByText("R04–R12")).toBeInTheDocument();
+    expect(screen.getByText(/8\/12 · 2 working · 1 offered · 1 gap/)).toBeInTheDocument();
   });
 
   it("shows the reveal estimate as an estimate", async () => {
@@ -95,6 +106,16 @@ describe("App", () => {
     );
     expect(screen.getByLabelText("Due time (optional)")).toBeInTheDocument();
     expect(screen.getByText(/6-hour claim window/)).toBeInTheDocument();
+  });
+
+  // scenario: The decision queue is empty
+  it("shows the calm empty queue line", async () => {
+    setUrl("?demo=1&state=quiet");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    expect(
+      screen.getByText(/Nothing needs you\. R03 closes/),
+    ).toBeInTheDocument();
   });
 
   it("opens the next round from mission control", async () => {
@@ -181,6 +202,7 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  // scenario: The reveal opens stream-safe
   it("starts stream-safe and confirms before showing names", async () => {
     setUrl("?demo=1&view=reveal");
     render(<App />);
@@ -357,6 +379,7 @@ describe("App", () => {
     ).toBeDisabled();
   });
 
+  // scenario: The join phase starts with the copy action
   it("copies the join instructions during the join phase", async () => {
     setUrl("?demo=1&state=join-phase&view=mission");
     render(<App />);

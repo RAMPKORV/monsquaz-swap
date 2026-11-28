@@ -2958,7 +2958,7 @@ select.input {
 
 .dialog-list {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
   padding-left: 18px;
   list-style: disc;

@@ -10,6 +10,7 @@ const fixtures: Fixture[] = readdirSync(directory)
   .map((name) => JSON.parse(readFileSync(join(directory, name), "utf8")));
 
 describe("engine fixtures", () => {
+  // scenario: The demo fixtures come from the engine
   it("covers the event phases", () => {
     const states = fixtures.map((fixture) => fixture.state).sort();
     for (const state of [

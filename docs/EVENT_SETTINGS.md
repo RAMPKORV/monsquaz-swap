@@ -101,12 +101,12 @@ round deadline.
 | Fill-in flow | Host appoints | Host appoints; auto-chain with 3 offers; host orders a list | Yes |
 | Fill-in claim window | 6 hours | 1–48 hours | Yes |
 | Fill-in edit window | 24 hours from the claim | 1–336 hours | Yes |
-| Fill-in order | Empty | Any number of people, in order; no size cap | Yes |
 
 Rules:
 
 - The bot offers the slot to one person at a time.
-- A host-ordered list has no size limit (D-070).
+- The host orders the people for one stranded slot. The list has no size
+  limit (D-070). It is not an event setting.
 - The claim window starts when the bot sends the offer. The edit window starts
   when the person claims (D-069).
 - A seeded participant takes at most one extra fill-in turn in one round

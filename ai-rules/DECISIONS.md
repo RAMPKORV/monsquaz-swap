@@ -1,10 +1,11 @@
 # Decision log
 
 This file is the single human-readable decision log. It holds the
-hand-written decisions D-001..D-028 and the tracker decisions D-029..D-076.
-The tracker (`./bin/project decision`) is the durable record for D-029 and
-later. The repository does not keep a generated decision dump. Read the
-tracker only to confirm a code, a status, or a supersession link.
+hand-written decisions D-001..D-028 and the tracker decisions D-029..D-085.
+The entries D-077..D-084 are tracker-only; the tracker is their only record in
+this repository. The tracker (`./bin/project decision`) is the durable record
+for D-029 and later. The repository does not keep a generated decision dump.
+Read the tracker only to confirm a code, a status, or a supersession link.
 
 Accepted decisions are immutable. A later decision supersedes an earlier one.
 A superseded entry keeps its text and gets a **Status** line that names the

@@ -107,7 +107,7 @@ AUTO_CHAIN_MAX_OFFERS = 3
 CLAIM_WINDOW_MIN_H = 1
 CLAIM_WINDOW_MAX_H = 48
 
-SourceKind = Literal["decision", "prd", "setting", "scenario"]
+SourceKind = Literal["decision", "prd", "setting", "scenario", "rule"]
 
 
 @dataclass(frozen=True)
@@ -156,6 +156,11 @@ class Scenario:
     postcondition: object
     rules: tuple[str, ...]
     pending: bool = False
+    source_name: str = ""
+
+    def source(self) -> str:
+        """The exact Gherkin scenario name in the source feature file."""
+        return self.source_name or self.name
 
     @property
     def formula(self):

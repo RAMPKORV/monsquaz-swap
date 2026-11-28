@@ -5,7 +5,7 @@ This directory holds the finite Z3 model for the normative rules (D-076).
 `docs/generated/REQUIREMENT_CONSISTENCY.md`.
 
 The pilot scope is the fill-in, leave, handoff, and scheduling rules. The
-model has 22 formalized scenarios from 21 source scenarios. The other scenarios are
+model has 23 formalized scenarios from 22 source scenarios. The other scenarios are
 outside the modeled scope. PASS means model satisfiability and entailment, not
 implementation.
 
@@ -71,7 +71,7 @@ The replan opt-in in REQ-JOIN-006 is a documented exception. The rule
    formula, a short paraphrase in ASD-STE100, and a kind
    (`behaviour`, `setting`, `invariant`, or `definition`).
 2. Add or update a formalized scenario in `build_scenarios`. Set the source
-   `@pending` flag. Link the rule.
+   scenario name and the source `@pending` flag. Link the rule.
 3. Add the rule to `LINK_MANIFEST` in `tests/test_consistency.py`.
 4. Run `scripts/requirements-check.sh`.
 5. Review the formula like a test. The natural-language source wins.

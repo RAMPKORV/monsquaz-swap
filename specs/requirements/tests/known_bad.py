@@ -16,7 +16,7 @@ import z3
 
 from ..checker import find_contradictions
 from ..model import World
-from ..schema import Flow, OfferKind, Rule, Source
+from ..schema import Rule, Source
 
 
 def _decision(ref: str) -> Source:
@@ -106,18 +106,12 @@ def claim_window_case(world: World) -> KnownBadResult:
         paraphrase="The default fill-in claim window must be 6 hours.",
         formula=world.default_fill_in_claim_window_h == 6,
     )
-    premise = world.offer_kind == OfferKind.FILL_IN
-    contradictions, _ = find_contradictions(
-        world.core,
-        [twelve, six],
-        premise=premise,
-        premise_id="premise:fill-in-offer",
-    )
+    contradictions, _ = find_contradictions(world.core, [twelve, six])
     return _result(
         "claim-window-12-vs-6",
         "A 12-hour fill-in claim window contradicts a 6-hour window",
         ("D-014", "D-069"),
-        "premise:fill-in-offer",
+        "none (direct)",
         contradictions,
         (twelve.id, six.id),
     )
@@ -144,18 +138,12 @@ def host_list_case(world: World) -> KnownBadResult:
         paraphrase="The host-ordered fill-in list must have no size limit.",
         formula=z3.Not(global_cap),
     )
-    premise = world.fill_in_flow == Flow.AUTO_CHAIN
-    contradictions, _ = find_contradictions(
-        world.core,
-        [capped, unlimited],
-        premise=premise,
-        premise_id="premise:auto-chain",
-    )
+    contradictions, _ = find_contradictions(world.core, [capped, unlimited])
     return _result(
         "max-3-vs-no-cap",
         "A global 3-offer cap contradicts an unlimited host list",
         ("D-014", "D-070"),
-        "premise:auto-chain",
+        "none (direct)",
         contradictions,
         (capped.id, unlimited.id),
     )

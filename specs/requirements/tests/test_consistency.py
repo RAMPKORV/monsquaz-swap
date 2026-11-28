@@ -36,7 +36,7 @@ LINK_MANIFEST = {
     "R-TIER1-OFFER-ELIGIBLE": ("S-FILL-APPOINT",),
     "R-TIER2-OFFER-ELIGIBLE": ("S-TIER2-EXTRA-TURN",),
     "R-TIER2-ONLY-NO-TIER1": ("S-TIER2-EXTRA-TURN", "S-FILL-POOL"),
-    "R-TIER2-ONE-PER-ROUND": ("S-TIER2-EXTRA-TURN",),
+    "R-TIER2-ONE-PER-ROUND": ("S-TIER2-EXTRA-TURN", "S-TIER2-SECOND-TURN"),
     "R-TIER2-NO-EVENT-CAP": ("S-TIER2-EXTRA-TURN",),
     "R-BUDGET-REGULAR": ("S-TIER2-EXTRA-TURN",),
     "R-BUDGET-TIER2-EXTRA": ("S-TIER2-EXTRA-TURN",),
@@ -141,7 +141,7 @@ class RequirementConsistencyTests(unittest.TestCase):
     def test_pending_flags_match_the_feature_tags(self):
         for scenario in self.scenarios:
             with self.subTest(scenario=scenario.id):
-                pending = _feature_pending(scenario.feature, scenario.name)
+                pending = _feature_pending(scenario.feature, scenario.source())
                 self.assertIsNotNone(pending, "source scenario is missing from the feature file")
                 self.assertEqual(scenario.pending, pending)
 
@@ -158,7 +158,11 @@ class RequirementConsistencyTests(unittest.TestCase):
                     set(item.rule_ids) <= set(item.core),
                     f"{item.case_id} core does not name both rules: {item.core}",
                 )
-                self.assertTrue(item.premise.startswith("premise:"))
+                self.assertTrue(
+                    item.premise == "none (direct)"
+                    or item.premise.startswith("premise:"),
+                    f"{item.case_id} premise is not labelled: {item.premise}",
+                )
                 self.assertNotIn("domain", item.premise)
 
     def test_corrected_model_does_not_contain_the_historical_pairs(self):

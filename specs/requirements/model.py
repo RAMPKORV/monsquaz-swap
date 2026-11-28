@@ -75,6 +75,10 @@ def _setting(ref: str) -> Source:
     return Source("setting", ref, "docs/EVENT_SETTINGS.md")
 
 
+def _rule(ref: str) -> Source:
+    return Source("rule", ref, "AGENTS.md")
+
+
 def _scenario(name: str, feature: str) -> Source:
     return Source("scenario", name, f"specs/features/{feature}")
 
@@ -554,7 +558,7 @@ def build_rules(world: World) -> list[Rule]:
                 _setting("Fill-in flow"),
                 _scenario("The automatic chain offers the slot to one person at a time", "fill_ins.feature"),
             ),
-            paraphrase="An auto-chain must make at most three offers before the host decides.",
+            paraphrase="The auto-chain offer cap must be 3 offers.",
             formula=z3.And(
                 world.fill_in_offer_cap[Flow.AUTO_CHAIN],
                 world.max_auto_chain_offers == AUTO_CHAIN_MAX_OFFERS,
@@ -997,7 +1001,7 @@ def build_rules(world: World) -> list[Rule]:
         Rule(
             id="R-NO-AUTO-ADVANCE",
             sources=(
-                _decision("D-010"),
+                _rule("AGENTS invariant 5"),
                 _decision("D-031"),
                 _prd("REQ-ASYNC-008"),
                 _scenario("A soft deadline does not move a track", "deadlines_and_extensions.feature"),
@@ -1274,8 +1278,9 @@ def build_scenarios(world: World) -> list[Scenario]:
     scenarios.append(
         Scenario(
             id="S-FILL-HOST-LIST",
-            name="The host orders a fill-in list",
+            name="A host-ordered fill-in list has no size limit",
             feature="specs/features/fill_ins.feature",
+            source_name="The host orders a fill-in list",
             precondition=z3.And(
                 world.fill_in_flow == Flow.HOST_LIST,
                 world.turn_kind[0] == TurnKind.FILL_IN,
@@ -1298,9 +1303,9 @@ def build_scenarios(world: World) -> list[Scenario]:
                 world.owner[2] == 2,
                 world.tier2_offer[1][0],
                 world.tier2_offer_round[1][0] == 1,
-                world.planned_edits[0] == 2,
-                world.tier2_rescues[0] == 1,
-                world.max_handoffs[0] == 4,
+                world.planned_edits[1] == 2,
+                world.tier2_rescues[1] == 1,
+                world.max_handoffs[1] == 4,
             ),
             action=world.tier2_offer[1][0],
             postcondition=z3.And(
@@ -1317,8 +1322,8 @@ def build_scenarios(world: World) -> list[Scenario]:
                 world.tier2_turns[1][1] <= 1,
                 world.tier2_turns[1][2] <= 1,
                 z3.Not(world.event_wide_tier2_cap),
-                world.budget_used[0] == world.planned_edits[0],
-                world.budget_after_tier2[0] == world.budget_used[0],
+                world.budget_used[1] == world.planned_edits[1],
+                world.budget_after_tier2[1] == world.budget_used[1],
             ),
             rules=(
                 "R-TIER2-OFFER-ELIGIBLE",
@@ -1328,6 +1333,23 @@ def build_scenarios(world: World) -> list[Scenario]:
                 "R-BUDGET-REGULAR",
                 "R-BUDGET-TIER2-EXTRA",
             ),
+            pending=False,
+        )
+    )
+    scenarios.append(
+        Scenario(
+            id="S-TIER2-SECOND-TURN",
+            name="A participant cannot take a second extra turn in the same round",
+            feature="specs/features/fill_ins.feature",
+            precondition=z3.And(
+                world.owner[0] == 0,
+                world.tier2_offer[1][0],
+                world.tier2_offer_round[1][0] == 2,
+                world.tier2_turns[1][1] >= 1,
+            ),
+            action=world.tier2_offer[1][0],
+            postcondition=world.tier2_turns[1][1] <= 1,
+            rules=("R-TIER2-ONE-PER-ROUND",),
             pending=False,
         )
     )
@@ -1626,8 +1648,9 @@ def build_scenarios(world: World) -> list[Scenario]:
     scenarios.append(
         Scenario(
             id="S-RESTORE-EXPIRY",
-            name="A restore invitation expires after 7 days",
+            name="An expired restore invitation blocks action",
             feature="specs/features/join_and_seed.feature",
+            source_name="A restore invitation expires after 7 days",
             precondition=z3.And(
                 world.invitation_sent_h[0] == 100,
                 world.invitation_expired[0],
@@ -1687,8 +1710,9 @@ def build_scenarios(world: World) -> list[Scenario]:
     scenarios.append(
         Scenario(
             id="S-CLAIM-24",
-            name="A claim delivers the file and starts the deadline",
+            name="A claim starts the edit due time",
             feature="specs/features/async_queue.feature",
+            source_name="A claim delivers the file and starts the deadline",
             precondition=z3.And(
                 world.offer_kind == OfferKind.REGULAR,
                 world.claim_window_h[OfferKind.REGULAR] == world.default_claim_window_h,

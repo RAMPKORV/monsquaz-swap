@@ -82,7 +82,8 @@ def _scenario_row(scenario: Scenario, result: ModelResult) -> str:
     rules = ", ".join(f"`{item}`" for item in scenario.rules) if scenario.rules else "**none**"
     feature = f"[`{scenario.feature}`]({REPORT_PREFIX}{scenario.feature})"
     return (
-        f"| `{scenario.id}` | {_table_cell(scenario.name)} | {feature} | {pending} | "
+        f"| `{scenario.id}` | {_table_cell(scenario.name)} | "
+        f"{_table_cell(scenario.source())} | {feature} | {pending} | "
         f"{witness} | {entailment} | {rules} |"
     )
 
@@ -230,8 +231,8 @@ def render_report(
         "postcondition). `FAIL` means an impossible scenario or a missing",
         "postcondition.",
         "",
-        "| ID | Scenario | Feature | Pending | Witness | Entailment | Rules |",
-        "|---|---|---|---|---|---|---|",
+        "| ID | Scenario | Source scenario | Feature | Pending | Witness | Entailment | Rules |",
+        "|---|---|---|---|---|---|---|---|",
         *[_scenario_row(scenario, result) for scenario in scenarios],
         "",
         "## Premises",

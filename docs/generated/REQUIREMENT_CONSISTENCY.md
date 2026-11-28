@@ -10,8 +10,8 @@ leave, handoff, and scheduling rules. The natural-language source wins.
 A stale model is a defect.
 
 **PASS means model satisfiability and entailment, not implementation.**
-Formalized scenarios marked `@pending`: **6/22**.
-The pilot has 22 formalized scenarios from 21 source scenarios.
+Formalized scenarios marked `@pending`: **6/23**.
+The pilot has 23 formalized scenarios from 22 source scenarios.
 The other Gherkin scenarios are outside the modeled scope.
 
 The base conjunction is the authoritative global check. Pair checks
@@ -25,7 +25,7 @@ Defaults are separate from the current event settings. A host-set
 
 - Solver: `z3 5.3.2`
 - Rules: **37** must rules.
-- Formalized scenarios: **22** (6 pending).
+- Formalized scenarios: **23** (6 pending).
 - Reachable premises: **14**.
 - Rule pairs checked: **666**.
 - Participants: **3**, tracks: **3**, rounds: **3**, turns: **6**, invitations: **2**.
@@ -39,7 +39,7 @@ Defaults are separate from the current event settings. A host-set
 | `R-CLAIM-REMINDER` | `setting` | [D-041](../../ai-rules/DECISIONS.md), [Claim reminder](../../docs/EVENT_SETTINGS.md), [The bot reminds the participant to claim](../../specs/features/async_queue.feature) | The default claim reminder must be 12 hours. The claim reminder must occur before the claim window ends. | `S-CLAIM-REMINDER` |
 | `R-EDIT-WINDOW` | `setting` | [D-033](../../ai-rules/DECISIONS.md), [D-069](../../ai-rules/DECISIONS.md), [Async handoff deadline](../../docs/EVENT_SETTINGS.md), [A chain offer has a separate claim and edit window](../../specs/features/fill_ins.feature) | The default edit window must be 24 hours. | `S-FILL-DUE-CLAIM`, `S-FILL-DUE-APPOINT`, `S-CLAIM-24` |
 | `R-CLAIM-EDIT-DUE` | `behaviour` | [REQ-ASYNC-002](../../docs/PRD.md), [D-033](../../ai-rules/DECISIONS.md), [A claim delivers the file and starts the deadline](../../specs/features/async_queue.feature) | A claimed assignment must start the edit due time at the claim. | `S-FILL-DUE-CLAIM`, `S-CLAIM-24` |
-| `R-FILL-AUTO-CHAIN` | `setting` | [D-014](../../ai-rules/DECISIONS.md), [D-064](../../ai-rules/DECISIONS.md), [D-069](../../ai-rules/DECISIONS.md), [REQ-FILL-003](../../docs/PRD.md), [Fill-in flow](../../docs/EVENT_SETTINGS.md), [The automatic chain offers the slot to one person at a time](../../specs/features/fill_ins.feature) | An auto-chain must make at most three offers before the host decides. | `S-FILL-SEQUENCE` |
+| `R-FILL-AUTO-CHAIN` | `setting` | [D-014](../../ai-rules/DECISIONS.md), [D-064](../../ai-rules/DECISIONS.md), [D-069](../../ai-rules/DECISIONS.md), [REQ-FILL-003](../../docs/PRD.md), [Fill-in flow](../../docs/EVENT_SETTINGS.md), [The automatic chain offers the slot to one person at a time](../../specs/features/fill_ins.feature) | The auto-chain offer cap must be 3 offers. | `S-FILL-SEQUENCE` |
 | `R-FILL-HOST-LIST` | `setting` | [D-070](../../ai-rules/DECISIONS.md), [REQ-FILL-003](../../docs/PRD.md), [Fill-in flow](../../docs/EVENT_SETTINGS.md), [The host orders a fill-in list](../../specs/features/fill_ins.feature) | A host-ordered fill-in list must have no size limit. | `S-FILL-HOST-LIST` |
 | `R-FILL-SEQUENTIAL` | `behaviour` | [D-014](../../ai-rules/DECISIONS.md), [REQ-FILL-003](../../docs/PRD.md), [The automatic chain offers the slot to one person at a time](../../specs/features/fill_ins.feature) | The bot must have at most one open fill-in offer at a time. | `S-FILL-SEQUENCE` |
 | `R-FILL-FIRST-ACCEPT` | `setting` | [D-014](../../ai-rules/DECISIONS.md), [REQ-FILL-003](../../docs/PRD.md), [The automatic chain offers the slot to one person at a time](../../specs/features/fill_ins.feature) | The first accept must win the fill-in offer. | `S-FILL-SEQUENCE` |
@@ -48,7 +48,7 @@ Defaults are separate from the current event settings. A host-set
 | `R-TIER1-OFFER-ELIGIBLE` | `behaviour` | [D-050](../../ai-rules/DECISIONS.md), [REQ-FILL-002](../../docs/PRD.md), [Fill-in flow](../../docs/EVENT_SETTINGS.md), [The fill-in pool has two tiers in classic mode](../../specs/features/fill_ins.feature) | A tier-1 offer must go to a person with the fill-in role who is active. The person must be ready, must have a fill-in source, and must not have seen the track. The person must not own the track. | `S-FILL-APPOINT` |
 | `R-TIER2-OFFER-ELIGIBLE` | `behaviour` | [D-050](../../ai-rules/DECISIONS.md), [REQ-FILL-002](../../docs/PRD.md), [A seeded participant can take one extra turn](../../specs/features/fill_ins.feature) | A tier-2 offer must go to an active seeded participant. The participant must have submitted their own turn in the current round. The plan must never give the track. The participant must not have seen the track and must not own it. The offer round must have at most one tier-2 turn. | `S-TIER2-EXTRA-TURN` |
 | `R-TIER2-ONLY-NO-TIER1` | `behaviour` | [D-050](../../ai-rules/DECISIONS.md), [REQ-FILL-002](../../docs/PRD.md), [A seeded participant can take one extra turn](../../specs/features/fill_ins.feature) | A tier-2 offer must occur only after tier 1, when no tier-1 person is eligible for the track. | `S-TIER2-EXTRA-TURN`, `S-FILL-POOL` |
-| `R-TIER2-ONE-PER-ROUND` | `behaviour` | [D-063](../../ai-rules/DECISIONS.md), [REQ-FILL-003](../../docs/PRD.md), [A seeded participant can take one extra turn](../../specs/features/fill_ins.feature) | A person must take at most one tier-2 fill-in turn in one round. | `S-TIER2-EXTRA-TURN` |
+| `R-TIER2-ONE-PER-ROUND` | `behaviour` | [D-063](../../ai-rules/DECISIONS.md), [REQ-FILL-003](../../docs/PRD.md), [A seeded participant can take one extra turn](../../specs/features/fill_ins.feature) | A person must take at most one tier-2 fill-in turn in one round. | `S-TIER2-EXTRA-TURN`, `S-TIER2-SECOND-TURN` |
 | `R-TIER2-NO-EVENT-CAP` | `setting` | [D-063](../../ai-rules/DECISIONS.md), [A seeded participant can take one extra turn](../../specs/features/fill_ins.feature) | The event must not cap the total number of tier-2 fill-in turns. | `S-TIER2-EXTRA-TURN` |
 | `R-BUDGET-REGULAR` | `behaviour` | [D-014](../../ai-rules/DECISIONS.md), [D-034](../../ai-rules/DECISIONS.md), [REQ-FILL-004](../../docs/PRD.md), [A seeded participant can take one extra turn](../../specs/features/fill_ins.feature) | A planned edit must count toward the shared handoff budget. | `S-TIER2-EXTRA-TURN` |
 | `R-BUDGET-TIER2-EXTRA` | `behaviour` | [D-050](../../ai-rules/DECISIONS.md), [REQ-FILL-004](../../docs/PRD.md), [A seeded participant can take one extra turn](../../specs/features/fill_ins.feature) | A tier-2 rescue must be an extra turn outside the shared handoff budget. | `S-TIER2-EXTRA-TURN` |
@@ -59,7 +59,7 @@ Defaults are separate from the current event settings. A host-set
 | `R-ONE-ASSIGNMENT-PER-TRACK-ROUND` | `behaviour` | [D-008](../../ai-rules/DECISIONS.md), [REQ-SCHED-003](../../docs/PRD.md), [Every participant receives one unseen track per round](../../specs/features/scheduling.feature) | A round must assign a track to at most one participant. | `S-SCHEDULE-ROUND` |
 | `R-CLASSIC-LENGTH` | `behaviour` | [D-030](../../ai-rules/DECISIONS.md), [REQ-SCHED-002](../../docs/PRD.md), [A default classic event runs N total rounds](../../specs/features/scheduling.feature) | A full classic event must run N total rounds and N minus one exchange rounds. | `S-CLASSIC-LENGTH` |
 | `R-ROUNDS-HOST-OPENED` | `invariant` | [D-031](../../ai-rules/DECISIONS.md), [D-010](../../ai-rules/DECISIONS.md), [REQ-DEADLINE-001](../../docs/PRD.md), [A default classic event runs N total rounds](../../specs/features/scheduling.feature) | An open round must have a host open action. | `S-CLASSIC-LENGTH` |
-| `R-NO-AUTO-ADVANCE` | `invariant` | [D-010](../../ai-rules/DECISIONS.md), [D-031](../../ai-rules/DECISIONS.md), [REQ-ASYNC-008](../../docs/PRD.md), [A soft deadline does not move a track](../../specs/features/deadlines_and_extensions.feature) | A passed deadline must not advance a round without a host action. | `S-SOFT-DEADLINE` |
+| `R-NO-AUTO-ADVANCE` | `invariant` | [AGENTS invariant 5](../../AGENTS.md), [D-031](../../ai-rules/DECISIONS.md), [REQ-ASYNC-008](../../docs/PRD.md), [A soft deadline does not move a track](../../specs/features/deadlines_and_extensions.feature) | A passed deadline must not advance a round without a host action. | `S-SOFT-DEADLINE` |
 | `R-ONE-OPEN-ROUND` | `behaviour` | [D-031](../../ai-rules/DECISIONS.md), [The host opens at most one round at a time](../../specs/features/deadlines_and_extensions.feature) | The host must open at most one round at a time. | `S-ONE-OPEN-ROUND` |
 | `R-STRICT-REFUSAL` | `behaviour` | [REQ-SCHED-012](../../docs/PRD.md), [Participation](../../docs/EVENT_SETTINGS.md), [Strict participation requires enough handoff budget](../../specs/features/participation.feature) | A strict event must refuse a plan when a handoff cap is below the exchange count. | `S-STRICT-REFUSAL` |
 | `R-REVEAL-AFTER-HOST` | `invariant` | [D-017](../../ai-rules/DECISIONS.md), [REQ-REVEAL-001](../../docs/PRD.md), [Reveal trigger](../../docs/EVENT_SETTINGS.md), [A reveal without the host action is refused](../../specs/features/reveal.feature) | The app must not publish the reveal before the host acts. | `S-REVEAL-NO-HOST` |
@@ -79,30 +79,31 @@ satisfiable) and entailment (the rules plus pre/action imply the
 postcondition). `FAIL` means an impossible scenario or a missing
 postcondition.
 
-| ID | Scenario | Feature | Pending | Witness | Entailment | Rules |
-|---|---|---|---|---|---|---|
-| `S-FILL-SEQUENCE` | The automatic chain offers the slot to one person at a time | [`specs/features/fill_ins.feature`](../../specs/features/fill_ins.feature) | no | PASS | PASS | `R-CLAIM-WINDOW-FILLIN`, `R-FILL-AUTO-CHAIN`, `R-FILL-SEQUENTIAL`, `R-FILL-FIRST-ACCEPT` |
-| `S-FILL-HOST-LIST` | The host orders a fill-in list | [`specs/features/fill_ins.feature`](../../specs/features/fill_ins.feature) | no | PASS | PASS | `R-FILL-HOST-LIST` |
-| `S-TIER2-EXTRA-TURN` | A seeded participant can take one extra turn | [`specs/features/fill_ins.feature`](../../specs/features/fill_ins.feature) | no | PASS | PASS | `R-TIER2-OFFER-ELIGIBLE`, `R-TIER2-ONLY-NO-TIER1`, `R-TIER2-ONE-PER-ROUND`, `R-TIER2-NO-EVENT-CAP`, `R-BUDGET-REGULAR`, `R-BUDGET-TIER2-EXTRA` |
-| `S-FILL-APPOINT` | The host appoints a fill-in by default | [`specs/features/fill_ins.feature`](../../specs/features/fill_ins.feature) | no | PASS | PASS | `R-TIER1-OFFER-ELIGIBLE` |
-| `S-FILL-POOL` | The fill-in pool has two tiers in classic mode | [`specs/features/fill_ins.feature`](../../specs/features/fill_ins.feature) | no | PASS | PASS | `R-TIER2-ONLY-NO-TIER1` |
-| `S-FILL-NO-ELIGIBLE` | No eligible fill-in exists | [`specs/features/fill_ins.feature`](../../specs/features/fill_ins.feature) | no | PASS | PASS | `R-FILL-PASS-UNCHANGED` |
-| `S-FILL-PASS-ASYNC` | No eligible fill-in exists | [`specs/features/fill_ins.feature`](../../specs/features/fill_ins.feature) | no | PASS | PASS | `R-FILL-PASS-UNCHANGED` |
-| `S-SCHEDULE-ROUND` | Every participant receives one unseen track per round | [`specs/features/scheduling.feature`](../../specs/features/scheduling.feature) | no | PASS | PASS | `R-NO-REPEAT`, `R-NO-OWN-TRACK`, `R-ONE-ASSIGNMENT-PER-PERSON-ROUND`, `R-ONE-ASSIGNMENT-PER-TRACK-ROUND` |
-| `S-CLASSIC-LENGTH` | A default classic event runs N total rounds | [`specs/features/scheduling.feature`](../../specs/features/scheduling.feature) | yes | PASS | PASS | `R-CLASSIC-LENGTH`, `R-ROUNDS-HOST-OPENED` |
-| `S-REVEAL-HOST` | The host triggers the reveal | [`specs/features/reveal.feature`](../../specs/features/reveal.feature) | yes | PASS | PASS | `R-REVEAL-HOST-TRIGGER` |
-| `S-REVEAL-NO-HOST` | A reveal without the host action is refused | [`specs/features/reveal.feature`](../../specs/features/reveal.feature) | yes | PASS | PASS | `R-REVEAL-AFTER-HOST` |
-| `S-REVEAL-PENDING` | The reveal is refused while work is pending | [`specs/features/reveal.feature`](../../specs/features/reveal.feature) | no | PASS | PASS | `R-REVEAL-NO-ACTIVE` |
-| `S-SOFT-DEADLINE` | A soft deadline does not move a track | [`specs/features/deadlines_and_extensions.feature`](../../specs/features/deadlines_and_extensions.feature) | no | PASS | PASS | `R-NO-AUTO-ADVANCE` |
-| `S-ONE-OPEN-ROUND` | The host opens at most one round at a time | [`specs/features/deadlines_and_extensions.feature`](../../specs/features/deadlines_and_extensions.feature) | yes | PASS | PASS | `R-ONE-OPEN-ROUND` |
-| `S-LEAVE-HOLDING` | A participant leaves while holding a track | [`specs/features/join_and_seed.feature`](../../specs/features/join_and_seed.feature) | no | PASS | PASS | `R-LEAVE-SEEN`, `R-LEAVE-NO-FUTURE` |
-| `S-LEAVER-RETURN` | A confirmed restore starts at the next round | [`specs/features/join_and_seed.feature`](../../specs/features/join_and_seed.feature) | no | PASS | PASS | `R-RESTORE-FILLIN-ONLY`, `R-RESTORE-EXPIRY`, `R-RESTORE-EXPIRY-SETTING` |
-| `S-RESTORE-EXPIRY` | A restore invitation expires after 7 days | [`specs/features/join_and_seed.feature`](../../specs/features/join_and_seed.feature) | no | PASS | PASS | `R-RESTORE-EXPIRED-BLOCKS`, `R-RESTORE-EXPIRY-SETTING` |
-| `S-FILL-DUE-CLAIM` | A chain offer has a separate claim and edit window | [`specs/features/fill_ins.feature`](../../specs/features/fill_ins.feature) | no | PASS | PASS | `R-FILL-DUE-CLAIM`, `R-CLAIM-EDIT-DUE`, `R-EDIT-WINDOW` |
-| `S-FILL-DUE-APPOINT` | The host sets the fill-in due time | [`specs/features/fill_ins.feature`](../../specs/features/fill_ins.feature) | no | PASS | PASS | `R-FILL-DUE-APPOINT`, `R-EDIT-WINDOW` |
-| `S-CLAIM-24` | A claim delivers the file and starts the deadline | [`specs/features/async_queue.feature`](../../specs/features/async_queue.feature) | yes | PASS | PASS | `R-CLAIM-WINDOW-REGULAR`, `R-CLAIM-EDIT-DUE`, `R-EDIT-WINDOW` |
-| `S-CLAIM-REMINDER` | The bot reminds the participant to claim | [`specs/features/async_queue.feature`](../../specs/features/async_queue.feature) | no | PASS | PASS | `R-CLAIM-REMINDER` |
-| `S-STRICT-REFUSAL` | Strict participation requires enough handoff budget | [`specs/features/participation.feature`](../../specs/features/participation.feature) | yes | PASS | PASS | `R-STRICT-REFUSAL` |
+| ID | Scenario | Source scenario | Feature | Pending | Witness | Entailment | Rules |
+|---|---|---|---|---|---|---|---|
+| `S-FILL-SEQUENCE` | The automatic chain offers the slot to one person at a time | The automatic chain offers the slot to one person at a time | [`specs/features/fill_ins.feature`](../../specs/features/fill_ins.feature) | no | PASS | PASS | `R-CLAIM-WINDOW-FILLIN`, `R-FILL-AUTO-CHAIN`, `R-FILL-SEQUENTIAL`, `R-FILL-FIRST-ACCEPT` |
+| `S-FILL-HOST-LIST` | A host-ordered fill-in list has no size limit | The host orders a fill-in list | [`specs/features/fill_ins.feature`](../../specs/features/fill_ins.feature) | no | PASS | PASS | `R-FILL-HOST-LIST` |
+| `S-TIER2-EXTRA-TURN` | A seeded participant can take one extra turn | A seeded participant can take one extra turn | [`specs/features/fill_ins.feature`](../../specs/features/fill_ins.feature) | no | PASS | PASS | `R-TIER2-OFFER-ELIGIBLE`, `R-TIER2-ONLY-NO-TIER1`, `R-TIER2-ONE-PER-ROUND`, `R-TIER2-NO-EVENT-CAP`, `R-BUDGET-REGULAR`, `R-BUDGET-TIER2-EXTRA` |
+| `S-TIER2-SECOND-TURN` | A participant cannot take a second extra turn in the same round | A participant cannot take a second extra turn in the same round | [`specs/features/fill_ins.feature`](../../specs/features/fill_ins.feature) | no | PASS | PASS | `R-TIER2-ONE-PER-ROUND` |
+| `S-FILL-APPOINT` | The host appoints a fill-in by default | The host appoints a fill-in by default | [`specs/features/fill_ins.feature`](../../specs/features/fill_ins.feature) | no | PASS | PASS | `R-TIER1-OFFER-ELIGIBLE` |
+| `S-FILL-POOL` | The fill-in pool has two tiers in classic mode | The fill-in pool has two tiers in classic mode | [`specs/features/fill_ins.feature`](../../specs/features/fill_ins.feature) | no | PASS | PASS | `R-TIER2-ONLY-NO-TIER1` |
+| `S-FILL-NO-ELIGIBLE` | No eligible fill-in exists | No eligible fill-in exists | [`specs/features/fill_ins.feature`](../../specs/features/fill_ins.feature) | no | PASS | PASS | `R-FILL-PASS-UNCHANGED` |
+| `S-FILL-PASS-ASYNC` | No eligible fill-in exists | No eligible fill-in exists | [`specs/features/fill_ins.feature`](../../specs/features/fill_ins.feature) | no | PASS | PASS | `R-FILL-PASS-UNCHANGED` |
+| `S-SCHEDULE-ROUND` | Every participant receives one unseen track per round | Every participant receives one unseen track per round | [`specs/features/scheduling.feature`](../../specs/features/scheduling.feature) | no | PASS | PASS | `R-NO-REPEAT`, `R-NO-OWN-TRACK`, `R-ONE-ASSIGNMENT-PER-PERSON-ROUND`, `R-ONE-ASSIGNMENT-PER-TRACK-ROUND` |
+| `S-CLASSIC-LENGTH` | A default classic event runs N total rounds | A default classic event runs N total rounds | [`specs/features/scheduling.feature`](../../specs/features/scheduling.feature) | yes | PASS | PASS | `R-CLASSIC-LENGTH`, `R-ROUNDS-HOST-OPENED` |
+| `S-REVEAL-HOST` | The host triggers the reveal | The host triggers the reveal | [`specs/features/reveal.feature`](../../specs/features/reveal.feature) | yes | PASS | PASS | `R-REVEAL-HOST-TRIGGER` |
+| `S-REVEAL-NO-HOST` | A reveal without the host action is refused | A reveal without the host action is refused | [`specs/features/reveal.feature`](../../specs/features/reveal.feature) | yes | PASS | PASS | `R-REVEAL-AFTER-HOST` |
+| `S-REVEAL-PENDING` | The reveal is refused while work is pending | The reveal is refused while work is pending | [`specs/features/reveal.feature`](../../specs/features/reveal.feature) | no | PASS | PASS | `R-REVEAL-NO-ACTIVE` |
+| `S-SOFT-DEADLINE` | A soft deadline does not move a track | A soft deadline does not move a track | [`specs/features/deadlines_and_extensions.feature`](../../specs/features/deadlines_and_extensions.feature) | no | PASS | PASS | `R-NO-AUTO-ADVANCE` |
+| `S-ONE-OPEN-ROUND` | The host opens at most one round at a time | The host opens at most one round at a time | [`specs/features/deadlines_and_extensions.feature`](../../specs/features/deadlines_and_extensions.feature) | yes | PASS | PASS | `R-ONE-OPEN-ROUND` |
+| `S-LEAVE-HOLDING` | A participant leaves while holding a track | A participant leaves while holding a track | [`specs/features/join_and_seed.feature`](../../specs/features/join_and_seed.feature) | no | PASS | PASS | `R-LEAVE-SEEN`, `R-LEAVE-NO-FUTURE` |
+| `S-LEAVER-RETURN` | A confirmed restore starts at the next round | A confirmed restore starts at the next round | [`specs/features/join_and_seed.feature`](../../specs/features/join_and_seed.feature) | no | PASS | PASS | `R-RESTORE-FILLIN-ONLY`, `R-RESTORE-EXPIRY`, `R-RESTORE-EXPIRY-SETTING` |
+| `S-RESTORE-EXPIRY` | An expired restore invitation blocks action | A restore invitation expires after 7 days | [`specs/features/join_and_seed.feature`](../../specs/features/join_and_seed.feature) | no | PASS | PASS | `R-RESTORE-EXPIRED-BLOCKS`, `R-RESTORE-EXPIRY-SETTING` |
+| `S-FILL-DUE-CLAIM` | A chain offer has a separate claim and edit window | A chain offer has a separate claim and edit window | [`specs/features/fill_ins.feature`](../../specs/features/fill_ins.feature) | no | PASS | PASS | `R-FILL-DUE-CLAIM`, `R-CLAIM-EDIT-DUE`, `R-EDIT-WINDOW` |
+| `S-FILL-DUE-APPOINT` | The host sets the fill-in due time | The host sets the fill-in due time | [`specs/features/fill_ins.feature`](../../specs/features/fill_ins.feature) | no | PASS | PASS | `R-FILL-DUE-APPOINT`, `R-EDIT-WINDOW` |
+| `S-CLAIM-24` | A claim starts the edit due time | A claim delivers the file and starts the deadline | [`specs/features/async_queue.feature`](../../specs/features/async_queue.feature) | yes | PASS | PASS | `R-CLAIM-WINDOW-REGULAR`, `R-CLAIM-EDIT-DUE`, `R-EDIT-WINDOW` |
+| `S-CLAIM-REMINDER` | The bot reminds the participant to claim | The bot reminds the participant to claim | [`specs/features/async_queue.feature`](../../specs/features/async_queue.feature) | no | PASS | PASS | `R-CLAIM-REMINDER` |
+| `S-STRICT-REFUSAL` | Strict participation requires enough handoff budget | Strict participation requires enough handoff budget | [`specs/features/participation.feature`](../../specs/features/participation.feature) | yes | PASS | PASS | `R-STRICT-REFUSAL` |
 
 ## Premises
 
@@ -167,7 +168,7 @@ independently exercised by its scenarios.
 | `R-TIER1-OFFER-ELIGIBLE` | yes | `S-FILL-APPOINT` | `S-FILL-APPOINT` |
 | `R-TIER2-OFFER-ELIGIBLE` | yes | `S-TIER2-EXTRA-TURN` | `S-TIER2-EXTRA-TURN` |
 | `R-TIER2-ONLY-NO-TIER1` | yes | `S-TIER2-EXTRA-TURN`, `S-FILL-POOL` | `S-TIER2-EXTRA-TURN`, `S-FILL-POOL` |
-| `R-TIER2-ONE-PER-ROUND` | yes | `S-TIER2-EXTRA-TURN` | `S-TIER2-EXTRA-TURN` |
+| `R-TIER2-ONE-PER-ROUND` | yes | `S-TIER2-EXTRA-TURN`, `S-TIER2-SECOND-TURN` | `S-TIER2-SECOND-TURN` |
 | `R-TIER2-NO-EVENT-CAP` | yes | `S-TIER2-EXTRA-TURN` | `S-TIER2-EXTRA-TURN` |
 | `R-BUDGET-REGULAR` | yes | `S-TIER2-EXTRA-TURN` | `S-TIER2-EXTRA-TURN` |
 | `R-BUDGET-TIER2-EXTRA` | yes | `S-TIER2-EXTRA-TURN` | `S-TIER2-EXTRA-TURN` |
@@ -203,9 +204,9 @@ separate from the domain definitions.
 
 | Case | Premise | Expected sources | Actual sources | Result | Unsat core |
 |---|---|---|---|---|---|
-| `claim-window-12-vs-6` | `premise:fill-in-offer` | [D-014](../../ai-rules/DECISIONS.md), [D-069](../../ai-rules/DECISIONS.md) | [D-014](../../ai-rules/DECISIONS.md), [Fill-in offer claim window](../../docs/EVENT_SETTINGS.md), [D-069](../../ai-rules/DECISIONS.md) | DETECTED | KB-CLAIM-6, KB-CLAIM-12 |
-| `max-3-vs-no-cap` | `premise:auto-chain` | [D-014](../../ai-rules/DECISIONS.md), [D-070](../../ai-rules/DECISIONS.md) | [D-014](../../ai-rules/DECISIONS.md), [Fill-in flow](../../docs/EVENT_SETTINGS.md), [D-070](../../ai-rules/DECISIONS.md) | DETECTED | KB-HOST-LIST-UNLIMITED, KB-GLOBAL-CAP-3 |
-| `shared-budget-vs-extra-turn` | `premise:rescue` | [D-014](../../ai-rules/DECISIONS.md), [D-050](../../ai-rules/DECISIONS.md) | [D-014](../../ai-rules/DECISIONS.md), [Fill-in flow](../../docs/EVENT_SETTINGS.md), [D-050](../../ai-rules/DECISIONS.md) | DETECTED | KB-EXTRA-TURN, KB-SHARED-BUDGET, premise:rescue |
+| `claim-window-12-vs-6` | `none (direct)` | [D-014](../../ai-rules/DECISIONS.md), [D-069](../../ai-rules/DECISIONS.md) | [D-014](../../ai-rules/DECISIONS.md), [Fill-in offer claim window](../../docs/EVENT_SETTINGS.md), [D-069](../../ai-rules/DECISIONS.md) | DETECTED | KB-CLAIM-12, KB-CLAIM-6 |
+| `max-3-vs-no-cap` | `none (direct)` | [D-014](../../ai-rules/DECISIONS.md), [D-070](../../ai-rules/DECISIONS.md) | [D-014](../../ai-rules/DECISIONS.md), [Fill-in flow](../../docs/EVENT_SETTINGS.md), [D-070](../../ai-rules/DECISIONS.md) | DETECTED | KB-GLOBAL-CAP-3, KB-HOST-LIST-UNLIMITED |
+| `shared-budget-vs-extra-turn` | `premise:rescue` | [D-014](../../ai-rules/DECISIONS.md), [D-050](../../ai-rules/DECISIONS.md) | [D-014](../../ai-rules/DECISIONS.md), [Fill-in flow](../../docs/EVENT_SETTINGS.md), [D-050](../../ai-rules/DECISIONS.md) | DETECTED | KB-EXTRA-TURN, premise:rescue, KB-SHARED-BUDGET |
 
 ## Trusted gap
 

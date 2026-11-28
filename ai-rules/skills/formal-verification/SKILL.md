@@ -39,7 +39,7 @@ Update the model before you add or change any of these in the modeled scope:
 - a Gherkin scenario in `specs/features/`.
 
 The modeled scope is the fill-in, leave, handoff, and scheduling rules. The
-pilot has 22 formalized scenarios from 21 source scenarios. The other scenarios are
+pilot has 23 formalized scenarios from 22 source scenarios. The other scenarios are
 outside the modeled scope.
 
 ### File format
@@ -51,9 +51,9 @@ outside the modeled scope.
 - A `Rule` has a stable id, source links, a Z3 formula, a paraphrase in
   ASD-STE100, and a kind (`behaviour`, `setting`, `invariant`, or
   `definition`).
-- A `Scenario` has an id, the source scenario name and feature file, a
-  precondition, an action, a postcondition, rule links, and the source
-  `@pending` flag.
+- A `Scenario` has an id, a formalized name, a source scenario name and
+  feature file, a precondition, an action, a postcondition, rule links, and
+  the source `@pending` flag.
 - `checker.py` runs the base conjunction, the rule pairs, the scenario
   witnesses, the scenario entailment, the premises, the necessity checks, the
   coverage links, and the fail-closed solver check.

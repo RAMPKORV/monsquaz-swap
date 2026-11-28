@@ -179,8 +179,8 @@ rule table, the scenario results, the premises, the contradiction pairs, the
 unsat cores, the rule necessity, the coverage gaps, the known-bad results, and
 the solver version.
 
-The pilot has 22 formalized scenarios from 21 source scenarios. The other
-scenarios are outside the modeled scope. Six of the 22 formalized scenarios
+The pilot has 23 formalized scenarios from 22 source scenarios. The other
+scenarios are outside the modeled scope. Six of the 23 formalized scenarios
 are `@pending`. PASS means model satisfiability and entailment, not
 implementation.
 

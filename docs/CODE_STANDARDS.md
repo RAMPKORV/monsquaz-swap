@@ -33,14 +33,15 @@ request. A rule without an owner and a check is advice, not a standard.
 | [`LINTING.md`](LINTING.md) | tool matrix, blocking policy, CI job, hook, security, suppressions | `scripts/lint.sh` and the `lint` CI job | MSW-146 |
 | [`UI_REVIEW.md`](UI_REVIEW.md) | screenshot matrix, review waves, UX contract checks, stop condition | design gate and fresh review waves | ongoing |
 | [`FORMAL_METHODS.md`](FORMAL_METHODS.md) | TLA+, Verus, Z3, models, gates, trusted gap | `scripts/formal/check.sh` and `scripts/requirements-check.sh` | D-037, D-076 |
-| [`../ai-rules/STE.md`](../ai-rules/STE.md) | ASD-STE100 for the PRD, requirements, Gherkin, settings, test plans, runbooks, CLI/release instructions, errors, and architecture/security instructions | `node scripts/ste-lint.mjs` | D-038 |
+| [`../ai-rules/STE.md`](../ai-rules/STE.md) | ASD-STE100. The linter gates `specs/features/**` and `docs/EVENT_SETTINGS.md`; `docs/PRD.md`, `docs/RUNBOOK.md`, and `ai-rules/**` are advisory | `node scripts/ste-lint.mjs` | D-038 |
 | [`../ai-rules/DESIGN.md`](../ai-rules/DESIGN.md) | design policy, Refract gate, baseline, locked rules | `scripts/design-check.sh` | D-029, D-046, D-047, D-048 |
-| [`../ai-rules/TESTING.md`](../ai-rules/TESTING.md) | test layers, fixtures, properties, mutation, flake policy | CI, `scripts/check.sh`, and `scripts/mutants.sh` | MSW-097, MSW-137 |
+| [`../ai-rules/TESTING.md`](../ai-rules/TESTING.md) | test layers, fixtures, properties, mutation, flake policy | CI, `scripts/check.sh`, and `scripts/mutants.sh` | MSW-097 |
 | [`../ai-rules/DECISIONS.md`](../ai-rules/DECISIONS.md) | the decision log | review | - |
 | [`../ai-rules/SIMPLICITY.md`](../ai-rules/SIMPLICITY.md) | code simplicity and shortcut debt | review and `scripts/shortcut-debt.mjs` | MSW-143 |
 
 `ai-rules/SIMPLICITY.md` is the code-simplicity owner. Do not copy its rules
-here.
+here. The code standards docs are outside the linter file set. Review them
+against STE by hand.
 
 ## Decisions encoded
 

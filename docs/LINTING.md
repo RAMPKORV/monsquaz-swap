@@ -226,12 +226,12 @@ Rules:
   the standard library today. Add `/tools/project` when it gains a manifest.
 - Keep the existing cargo and npm groups. A grouped update is one pull request
   and one CI run.
-- `cargo-deny` runs on the committed `Cargo.lock`. It has no separate issue or
-  expiry field. Put the issue and the review date in `reason`:
+- `cargo-deny` runs on the committed `Cargo.lock`. Put the issue in `reason`
+  and the review date in `expiry`:
   ```toml
   [advisories]
   ignore = [
-    { id = "RUSTSEC-0000-0000", reason = "MSW-###: not reachable; review by 2027-06-30" },
+    { id = "RUSTSEC-0000-0000", reason = "MSW-###: not reachable", expiry = "2027-06-30" },
   ]
   ```
 - Run `pnpm audit` with the frozen lockfile. Do not run an unfrozen install in

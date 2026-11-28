@@ -218,7 +218,8 @@ Rules:
 - A state class starts with `is-` or `has-`. Prefer an ARIA attribute or a
   `data-` attribute when CSS only needs the state.
 - A utility starts with `u-` and lives in `utilities/`. Do not use a utility
-  for a one-off component style.
+  for a one-off component style. The existing `.nowrap` and `.visually-hidden`
+  utilities are grandfathered; MSW-144 reconciles them with this rule.
 - Do not use an ID selector. The current `#root` rule in the reset is debt.
   Add a class to the mount element when the split lands.
 - Do not qualify a class with a tag in a component partial. Write `.button`,

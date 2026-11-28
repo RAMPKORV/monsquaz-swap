@@ -153,9 +153,9 @@ Rules:
   transient transport error and stops on a fatal error; it does not restart a
   panicked task. The release profile keeps `panic = "unwind"` for this reason.
   An automatic restart is a target, not current behaviour.
-- The survey counted 478 lines that contain `unwrap` or `expect` outside test
-  modules in `crates/` and `src-tauri/`. MSW-145 enables the restriction lints
-  and fixes them.
+- The 2026-11-28 survey counted 496 lines that contain `unwrap` or `expect`
+  outside test modules in `crates/` and `src-tauri/`. MSW-145 enables the
+  restriction lints and fixes them.
 
 ## Time, UTC, and zones
 
@@ -188,9 +188,9 @@ Rules:
 - `tokio::time::sleep` is not allowed in domain or engine logic. Sleep through
   the clock port so a test can advance time.
 - Discord copy uses `<t:...>` timestamps. It must not print a raw epoch.
-  Current debt: the copy sites in MSW-130 (in `engine.rs`, `inbound.rs`,
-  `delivery.rs`, and `effects.rs`) still print epoch seconds. MSW-130 and
-  D-084 fix them. Do not copy the pattern.
+  Current debt: `engine.rs:719`, `752`, `3366`, and `3448`, and
+  `inbound.rs:548` still print epoch seconds. MSW-130 and D-084 fix them, and
+  MSW-130 covers the remaining sites. Do not copy the pattern.
 
 ## Database and transactions
 
@@ -214,11 +214,12 @@ Rules:
 - Every enum stored as `TEXT` has a `CHECK (column IN (...))` in the schema and
   a `from_db` decoder in `swap-db/src/codec.rs`. A new variant updates the Rust
   enum, the CHECK, and the decoder in one change. `InvalidEnum` is the guard.
-- `settings_json` is a boundary blob. The target is a versioned blob that
-  validates on write and on read. The current code stores an unversioned JSON
-  string, decodes it with `serde(default)`, and does not validate on write. The
-  settings-enum work in the deferred table adds the version field and the typed
-  schema. Do not add a new untyped JSON column.
+- `settings_json` is a boundary blob. Creation validates the settings before the
+  insert (`engine.rs:507` and `518`; `host.rs:1548`). The gaps are read
+  validation (`engine.rs:5495` and `inbound.rs:921`) and the plan blob write
+  (`engine.rs:1777`). The blob has no version field. Do not add a new untyped
+  JSON column. The deferred settings-enum row adds typed enums and a validated
+  local time; it does not add a version field.
 - Name every column in a query. `SELECT *` is forbidden; the code has zero
   today. Map a row to a private `Raw*` struct at the boundary.
 - Use parameters for every value. Table and column names are constants.
@@ -347,8 +348,7 @@ Rules:
 ## Documentation
 
 - Every library crate must have a `//!` crate comment. It states the purpose,
-  the invariants, and the layer boundary. `crates/swap-plan-check/src/lib.rs`
-  lacks one today; MSW-145 adds it.
+  the invariants, and the layer boundary.
 - The target is `#![deny(missing_docs)]` on `swap-core`, `swap-db`,
   `swap-files`, `swap-discord`, `swap-engine`, `swap-privacy`, and
   `swap-plan-check`. No crate enables it today. MSW-145 adds the attributes and
@@ -423,8 +423,10 @@ Restriction lints:
 - `clippy::dbg_macro`
 - `clippy::print_stdout` and `clippy::print_stderr` for libraries
 - `clippy::map_err_ignore`
-- `clippy::too_many_lines`
 - `clippy::cognitive_complexity`
+
+`clippy::too_many_lines` is in the pedantic group, so the body length limit
+comes from that group and `too-many-lines-threshold`.
 
 `clippy.toml` sets the thresholds from "Function shape":
 `too-many-arguments-threshold = 6`, `too-many-lines-threshold = 200`, and
@@ -440,8 +442,7 @@ Rules:
 - A new stable Rust release can add a lint. The bump pull request fixes it or
   records a narrow allow. Do not pin an older compiler to hide a lint.
 - `cargo deny` runs on the committed `Cargo.lock`. An advisory ignore has an id.
-  The issue and the review date go in `reason`, because cargo-deny has no
-  separate field for them.
+  Put the issue in `reason` and the review date in `expiry`.
 - `typos` runs on source, docs, and identifiers. Add a word to the allowlist
   only with a reason.
 - `cargo fmt` and `clippy` are not optional. A formatting-only change is its
@@ -485,7 +486,7 @@ deferred structural table closes the size and complexity gaps.
 | `host.rs` | 3,836 lines |
 | `tick_deadlines` | 300 lines; Clippy complexity 28; survey 252 |
 | `DeliveryWorker::drain` | 205 lines; Clippy complexity 37; survey 152 |
-| `unwrap` or `expect` lines outside tests | 478 |
+| `unwrap` or `expect` lines outside tests | 496 (2026-11-28) |
 | `Result<_, String>` in `src-tauri` | 91 |
 | Tauri commands | 49 |
 | `open_db` calls in `host.rs` | 40 |

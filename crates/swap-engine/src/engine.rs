@@ -24,8 +24,8 @@ use crate::delivery::{DeliveryError, PendingDelivery, enqueue_effect, enqueue_pe
 use crate::effects::Effect;
 use crate::fill_in::is_fill_in_turn;
 use crate::ids::{
-    CommitmentInputs, assignment_id, plan_commitment, plan_commitment_v2, random_hex_128,
-    track_code, track_code_from_secret,
+    CommitmentInputs, RandomError, assignment_id, plan_commitment, plan_commitment_v2,
+    random_hex_128, track_code, track_code_from_secret,
 };
 use crate::prepare::{DeliveryPreparer, PreparedBytes};
 use crate::settings::{EventSettings, ExpiryProtection, Mode, ReofferAfterExpiry, SettingsError};
@@ -50,6 +50,8 @@ pub enum EngineError {
     Delivery(#[from] DeliveryError),
     #[error(transparent)]
     State(#[from] StateError),
+    #[error(transparent)]
+    Random(#[from] RandomError),
     #[error("event not found: {0}")]
     EventNotFound(String),
     #[error("event already exists: {0}")]
@@ -522,6 +524,16 @@ pub fn create_event_with_secret(
     if EventRepo::get(db.conn(), id)?.is_some() {
         return Err(EngineError::EventExists(id.to_string()));
     }
+    // Generate the secret before the first write, so a random failure leaves
+    // no event without a secret.
+    let generated_secret;
+    let secret = match secret_hex {
+        Some(secret) => secret,
+        None => {
+            generated_secret = random_hex_128()?;
+            generated_secret.as_str()
+        }
+    };
     EventRepo::insert(
         db.conn(),
         &EventRecord {
@@ -534,7 +546,7 @@ pub fn create_event_with_secret(
             updated_at: now,
         },
     )?;
-    EventRepo::set_secret_hex(db.conn(), id, secret_hex.unwrap_or(&random_hex_128()))?;
+    EventRepo::set_secret_hex(db.conn(), id, secret)?;
     EventRepo::set_round_model(db.conn(), id, 1)?;
     Ok(())
 }
@@ -1800,7 +1812,7 @@ fn generate_schedule_internal(
         })
         .collect();
     let pack = PackRepo::get_for_event(db.conn(), event_id)?;
-    let nonce = random_hex_128();
+    let nonce = random_hex_128()?;
     let seed_owners: Vec<(String, String)> = tracks
         .iter()
         .map(|track| (track.code.clone(), track.owner_id.clone()))
@@ -2216,7 +2228,7 @@ pub fn edit_plan_assignment(
     let round_model = EventRepo::round_model(db.conn(), event_id)?;
     let secret_hex = EventRepo::secret_hex(db.conn(), event_id)?;
     let pack = PackRepo::get_for_event(db.conn(), event_id)?;
-    let nonce = random_hex_128();
+    let nonce = random_hex_128()?;
     let seed_owners = if round_model == 1 {
         SeedOwnerRepo::list(db.conn(), event_id, plan.version)?
     } else {
@@ -6434,5 +6446,83 @@ mod reveal_tests {
         assert!(text.contains("@ everyone"));
         assert!(text.contains("@ here"));
         assert!(text.contains("< @123>"));
+    }
+}
+
+#[cfg(test)]
+mod random_tests {
+    use super::*;
+    use crate::ids::fail_next_random;
+    use crate::prepare::PassthroughPreparer;
+
+    fn seed_settings() -> EventSettings {
+        EventSettings {
+            pack_required: Some(false),
+            ..EventSettings::default()
+        }
+    }
+
+    fn seed(db: &Db, store: &BlobStore, index: u8, now: i64) {
+        let user = format!("user-{index}");
+        let mut bytes = b"IMPM".to_vec();
+        bytes.push(index);
+        bytes.resize(64, index);
+        join_with_seed(
+            db,
+            store,
+            &PassthroughPreparer,
+            &JoinRequest {
+                event_id: "evt-1",
+                user_id: &user,
+                display_name: &user,
+                timezone: "Europe/Stockholm",
+                max_handoffs: 5,
+                filename: "seed.it",
+                bytes: &bytes,
+            },
+            now,
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn event_creation_fails_when_the_os_random_source_fails() {
+        let db = Db::open_in_memory().unwrap();
+        fail_next_random();
+        let result = create_event(
+            &db,
+            "evt-1",
+            "Test Swap",
+            42,
+            &EventSettings::default(),
+            1_000,
+        );
+        assert!(matches!(result, Err(EngineError::Random(_))));
+        assert!(EventRepo::get(db.conn(), "evt-1").unwrap().is_none());
+    }
+
+    #[test]
+    fn schedule_commitment_fails_when_the_os_random_source_fails() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(directory.path().join("files"));
+        let db = Db::open_in_memory().unwrap();
+        create_event_with_secret(
+            &db,
+            "evt-1",
+            "Test Swap",
+            42,
+            &seed_settings(),
+            Some("0000000000000000000000000000002a"),
+            1_000,
+        )
+        .unwrap();
+        open_seed_round(&db, "evt-1", 2_000, None, 1_000).unwrap();
+        seed(&db, &store, 1, 1_100);
+        seed(&db, &store, 2, 1_100);
+        lock_roster(&db, "evt-1", 1_500).unwrap();
+        fail_next_random();
+        let result = generate_schedule(&db, "evt-1", 1_600);
+        assert!(matches!(result, Err(EngineError::Random(_))));
+        assert!(PlanRepo::latest(db.conn(), "evt-1").unwrap().is_none());
     }
 }

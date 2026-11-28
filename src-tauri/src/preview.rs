@@ -33,8 +33,8 @@ fn registry() -> &'static Mutex<PreviewRegistry> {
 }
 
 /// Register a file for the current app process and return an opaque token.
-/// The token is stable for one file in one process. It never contains the
-/// event, track, or storage path.
+/// The token is stable for one file while the secret is unchanged, including
+/// across a restart. It never contains the event, track, or storage path.
 pub fn register(file_id: &str, secret: &[u8; 32]) -> String {
     let mut registry = registry()
         .lock()
@@ -79,10 +79,27 @@ fn token_for(file_id: &str, secret: &[u8; 32]) -> String {
 }
 
 /// The per-installation preview secret. The secret is 32 random bytes from
-/// the operating system and is readable only by the current user.
+/// the operating system.
+///
+/// On Unix, the file is created with mode 0600 and the mode is tightened on
+/// every load. Only the current user can read it.
+///
+/// On Windows and other non-Unix targets, the file inherits the access
+/// control list of the app-data directory. The code sets no explicit DACL,
+/// so the operating system ACL protects the file (D-085).
+///
+/// The app-data directory is created with the process umask. On Unix it can
+/// be 0755, so other local users can list it. The file mode is the boundary.
 pub fn secret<R: Runtime>(app: &AppHandle<R>) -> Result<[u8; 32], String> {
-    let path = data_dir(app)?.join(SECRET_FILE);
-    load_or_create_secret(&path)
+    secret_in(&data_dir(app)?)
+}
+
+/// Load or create the preview secret in one data directory.
+///
+/// The browser E2E bridge has no `AppHandle`, so it calls this function with
+/// `E2eHost::data_dir`. The permission rules in [`secret`] also apply.
+pub(crate) fn secret_in(data_dir: &Path) -> Result<[u8; 32], String> {
+    load_or_create_secret(&data_dir.join(SECRET_FILE))
         .map_err(|error| format!("the preview secret is unavailable: {error}"))
 }
 
@@ -112,15 +129,25 @@ fn load_or_create_secret(path: &Path) -> io::Result<[u8; 32]> {
 }
 
 fn read_secret(path: &Path) -> io::Result<Option<[u8; 32]>> {
-    let bytes = match fs::read(path) {
-        Ok(bytes) => bytes,
+    // Check the length before the read, so a large or corrupt file does not
+    // allocate memory. A file that is not 32 bytes fails closed. Recovery is
+    // manual: delete the file, then the next start creates a new secret.
+    let length = match fs::metadata(path) {
+        Ok(metadata) => metadata.len(),
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
     };
+    if length != 32 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "the preview secret must be 32 bytes; delete the file to create a new secret",
+        ));
+    }
+    let bytes = fs::read(path)?;
     let secret: [u8; 32] = bytes.try_into().map_err(|_| {
         io::Error::new(
             io::ErrorKind::InvalidData,
-            "the preview secret must be 32 bytes",
+            "the preview secret must be 32 bytes; delete the file to create a new secret",
         )
     })?;
     restrict_permissions(path)?;
@@ -152,6 +179,9 @@ fn restrict_permissions(path: &Path) -> io::Result<()> {
     fs::set_permissions(path, fs::Permissions::from_mode(0o600))
 }
 
+/// Windows and other non-Unix targets have no mode bits. This function is a
+/// no-op there. The file keeps the ACL that it inherits from the app-data
+/// directory, and no explicit DACL is set (D-085).
 #[cfg(not(unix))]
 fn restrict_permissions(_path: &Path) -> io::Result<()> {
     Ok(())
@@ -392,7 +422,32 @@ mod tests {
         reset();
         assert_eq!(resolve(&first), None);
         let next = register("evt-1:SAAAA:1", &secret);
+        assert_eq!(next, first, "the same secret gives the same token");
         assert_eq!(resolve(&next).as_deref(), Some("evt-1:SAAAA:1"));
+    }
+
+    #[test]
+    fn a_restart_with_the_same_secret_reuses_the_token() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("preview.secret");
+        let first_secret = load_or_create_secret(&path).unwrap();
+        let token = register("evt-restart:SAAAA:1", &first_secret);
+        reset();
+        let second_secret = load_or_create_secret(&path).unwrap();
+        assert_eq!(first_secret, second_secret);
+        assert_eq!(register("evt-restart:SAAAA:1", &second_secret), token);
+    }
+
+    #[test]
+    fn a_different_secret_gives_a_different_token() {
+        let first = tempfile::tempdir().unwrap();
+        let second = tempfile::tempdir().unwrap();
+        let left = load_or_create_secret(&first.path().join("preview.secret")).unwrap();
+        let right = load_or_create_secret(&second.path().join("preview.secret")).unwrap();
+        let left_token = register("evt-different:SAAAA:1", &left);
+        reset();
+        let right_token = register("evt-different:SAAAA:1", &right);
+        assert_ne!(left_token, right_token);
     }
 
     #[test]

@@ -2085,8 +2085,11 @@ fn reveal_track_dto(track: TrackCredits) -> RevealTrackDto {
     }
 }
 
-fn reveal_package_dto(app: &AppHandle, db: &Db) -> Result<RevealPackageDto, String> {
-    let secret = crate::preview::secret(app)?;
+/// Build the reveal package and register each version for the preview
+/// protocol. The caller loads the preview secret before this function checks
+/// the current event, so a call on an install without an event creates the
+/// secret file.
+fn reveal_package_dto(secret: &[u8; 32], db: &Db) -> Result<RevealPackageDto, String> {
     let Some(event) = current_event(db)? else {
         return Ok(RevealPackageDto {
             event_name: String::new(),
@@ -2144,7 +2147,7 @@ fn reveal_package_dto(app: &AppHandle, db: &Db) -> Result<RevealPackageDto, Stri
                             swap_engine::RevealVersionRole::Edit => "edit".to_string(),
                         },
                         round: version.round,
-                        file_id: crate::preview::register(&version.file_id, &secret),
+                        file_id: crate::preview::register(&version.file_id, secret),
                         extension: version.extension,
                         created_at: version.created_at,
                         playable: version.playable,
@@ -2165,7 +2168,8 @@ fn reveal_package_dto(app: &AppHandle, db: &Db) -> Result<RevealPackageDto, Stri
 #[tauri::command]
 pub fn host_reveal_package(app: AppHandle) -> Result<RevealPackageDto, String> {
     let db = open_db(&app)?;
-    reveal_package_dto(&app, &db)
+    let secret = crate::preview::secret(&app)?;
+    reveal_package_dto(&secret, &db)
 }
 
 #[tauri::command]
@@ -2178,7 +2182,8 @@ pub fn host_set_track_title(
     let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
     set_track_title(&db, &event.id, &track_code, &title, "host", now_secs())
         .map_err(|error| error.to_string())?;
-    reveal_package_dto(&app, &db)
+    let secret = crate::preview::secret(&app)?;
+    reveal_package_dto(&secret, &db)
 }
 
 #[tauri::command]
@@ -2201,7 +2206,8 @@ pub fn host_add_track_comment(
         now_secs(),
     )
     .map_err(|error| error.to_string())?;
-    reveal_package_dto(&app, &db)
+    let secret = crate::preview::secret(&app)?;
+    reveal_package_dto(&secret, &db)
 }
 
 #[tauri::command]
@@ -2211,7 +2217,8 @@ pub fn host_redact_track_comment(
 ) -> Result<RevealPackageDto, String> {
     let db = open_db(&app)?;
     redact_track_comment(&db, &comment_id, now_secs()).map_err(|error| error.to_string())?;
-    reveal_package_dto(&app, &db)
+    let secret = crate::preview::secret(&app)?;
+    reveal_package_dto(&secret, &db)
 }
 
 #[tauri::command]

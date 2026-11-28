@@ -6485,6 +6485,34 @@ mod random_tests {
         .unwrap();
     }
 
+    /// An event with five seeds, a locked roster, and a committed plan of two
+    /// rounds. The event is in schedule review and no round is open.
+    fn scheduled_event(db: &Db, store: &BlobStore) {
+        let settings = EventSettings {
+            pack_required: Some(false),
+            rounds: Some(2),
+            ..EventSettings::default()
+        };
+        create_event_with_secret(
+            db,
+            "evt-1",
+            "Test Swap",
+            42,
+            &settings,
+            Some("0000000000000000000000000000002a"),
+            1_000,
+        )
+        .unwrap();
+        open_seed_round(db, "evt-1", 2_000, None, 1_000).unwrap();
+        seed(db, store, 1, 1_100);
+        seed(db, store, 2, 1_100);
+        seed(db, store, 3, 1_100);
+        seed(db, store, 4, 1_100);
+        seed(db, store, 5, 1_100);
+        lock_roster(db, "evt-1", 1_500).unwrap();
+        generate_schedule(db, "evt-1", 1_600).unwrap();
+    }
+
     #[test]
     fn event_creation_fails_when_the_os_random_source_fails() {
         let db = Db::open_in_memory().unwrap();
@@ -6524,5 +6552,84 @@ mod random_tests {
         let result = generate_schedule(&db, "evt-1", 1_600);
         assert!(matches!(result, Err(EngineError::Random(_))));
         assert!(PlanRepo::latest(db.conn(), "evt-1").unwrap().is_none());
+    }
+
+    #[test]
+    fn plan_edit_fails_when_the_os_random_source_fails() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(directory.path().join("files"));
+        let db = Db::open_in_memory().unwrap();
+        scheduled_event(&db, &store);
+        let plan = PlanRepo::latest(db.conn(), "evt-1").unwrap().unwrap();
+        let assignments = PlanRepo::list_assignments(db.conn(), "evt-1", plan.version).unwrap();
+        let target = assignments
+            .iter()
+            .find(|row| row.round == 0)
+            .cloned()
+            .unwrap();
+        let candidate = plan_edit_candidates(&db, "evt-1", 0, &target.track_code)
+            .unwrap()
+            .into_iter()
+            .next()
+            .unwrap();
+        fail_next_random();
+        let result = edit_plan_assignment(
+            &db,
+            "evt-1",
+            0,
+            &target.track_code,
+            &candidate.participant_id,
+            plan.version,
+            1_700,
+        );
+        assert!(
+            matches!(result, Err(EngineError::Random(_))),
+            "unexpected result: {result:?}"
+        );
+        let latest = PlanRepo::latest(db.conn(), "evt-1").unwrap().unwrap();
+        assert_eq!(
+            latest.version, plan.version,
+            "the failed edit writes no plan version"
+        );
+    }
+
+    #[test]
+    fn fill_in_list_start_fails_when_the_os_random_source_fails() {
+        use crate::fill_in_chain::start_fill_in_list;
+
+        let directory = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(directory.path().join("files"));
+        let db = Db::open_in_memory().unwrap();
+        scheduled_event(&db, &store);
+        let plan = PlanRepo::latest(db.conn(), "evt-1").unwrap().unwrap();
+        let assignments = PlanRepo::list_assignments(db.conn(), "evt-1", plan.version).unwrap();
+        let target = assignments
+            .iter()
+            .find(|row| row.round == 0)
+            .cloned()
+            .unwrap();
+        let incoming = assignments
+            .iter()
+            .find(|row| row.round == 0 && row.track_code != target.track_code)
+            .unwrap();
+        start_event(&db, "evt-1", 1_700).unwrap();
+        open_round(&db, "evt-1", 0, 2_000).unwrap();
+        skip(&db, "evt-1", &target.participant_id, 2_100).unwrap();
+        fail_next_random();
+        let result = start_fill_in_list(
+            &db,
+            "evt-1",
+            &target.track_code,
+            2,
+            std::slice::from_ref(&incoming.participant_id),
+            2_200,
+        );
+        assert!(matches!(result, Err(EngineError::Random(_))));
+        assert!(
+            FillInChainRepo::list_for_event(db.conn(), "evt-1")
+                .unwrap()
+                .is_empty(),
+            "the failed chain leaves no row"
+        );
     }
 }

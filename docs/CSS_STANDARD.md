@@ -284,17 +284,16 @@ Rules:
 
 ## `!important`
 
-- `design/policy.json` allows `!important` only for `animation`, `transition`,
-  and `scroll-behavior`. The reduced-motion block and the `.app--static`
-  static-capture block use it.
+- `ai-rules/DESIGN.md` owns the rule: do not use `!important`. The current
+  `design/policy.json` allows a motion exception for `animation`, `transition`,
+  and `scroll-behavior`. The owner rule wins until a decision aligns the policy
+  and the gate. MSW-144 resolves the mismatch.
 - Do not use `!important` for layout, color, spacing, display, visibility, or a
   component override.
-- The design gate blocks any other use. Do not add a disable for it.
-- `ai-rules/DESIGN.md` owns the design policy. Its earlier "no `!important`"
-  line predated the motion exception. This change corrects the line to match
-  the policy file and the gate.
-- The current stylesheet has six uses: four in the reduced-motion block and
-  two in `.app--static`. All six use an allowed property and comply.
+- The design gate owns the current exception. Do not add a disable for any
+  other use.
+- The current stylesheet has six uses: four in the reduced-motion block and two
+  in `.app--static`. They are debt, not an approved exception.
 
 ## Gate ownership
 
@@ -385,7 +384,7 @@ exceptions.
 | uses of `var(--space-*)` | 0 | every non-zero spacing value |
 | unused tokens | 11 | 0 |
 | width breakpoints | 6 | 3 approved |
-| `!important` | 6: 4 reduced-motion, 2 static capture | 6, motion only |
+| `!important` | 6: 4 reduced-motion, 2 static capture | 0; MSW-144 aligns the policy and the gate |
 | top-level selectors | 653 | one block per file |
 
 The 11 unused tokens are `--space-1` to `--space-8`, `--bg-deep`,
@@ -413,6 +412,6 @@ Both must pass before a stylesheet change is done.
 - [ ] A breakpoint comes from the approved map.
 - [ ] A new variant has one source, and the TS union and the map agree.
 - [ ] A placeholder has no parameter and no media query.
-- [ ] `!important` is motion only.
+- [ ] The change uses no `!important`.
 - [ ] The design gate and Stylelint pass.
 - [ ] The split did not change a screenshot.

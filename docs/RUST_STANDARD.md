@@ -116,7 +116,7 @@ Rules:
   `code`. The UI must not parse `message` to decide what happened.
 - `message` is participant-safe or host-safe copy in ASD-STE100. Do not put a
   token, an absolute path, a Discord payload, or a SQL statement in it.
-- The survey found 91 `Result<_, String>` sites in `src-tauri`. They are debt.
+- The survey found 92 `Result<_, String>` sites in `src-tauri`. They are debt.
   New IPC commands use a typed error.
 - A failed random source returns an error. Never derive a secret from time, a
   counter, a process id, or an address. `random_hex_128` has a time fallback
@@ -153,9 +153,9 @@ Rules:
   transient transport error and stops on a fatal error; it does not restart a
   panicked task. The release profile keeps `panic = "unwind"` for this reason.
   An automatic restart is a target, not current behaviour.
-- The 2026-11-28 survey counted 496 lines that contain `unwrap` or `expect`
-  outside test modules in `crates/` and `src-tauri/`. MSW-145 enables the
-  restriction lints and fixes them.
+- The 2026-11-28 survey at `01d04c8` counted 533 lines that contain
+  `.unwrap()` or `.expect(` outside the `tests/` directories in `crates/` and
+  `src-tauri/`. MSW-145 enables the restriction lints and fixes them.
 
 ## Time, UTC, and zones
 
@@ -188,7 +188,7 @@ Rules:
 - `tokio::time::sleep` is not allowed in domain or engine logic. Sleep through
   the clock port so a test can advance time.
 - Discord copy uses `<t:...>` timestamps. It must not print a raw epoch.
-  Current debt: `engine.rs:719`, `752`, `3366`, and `3448`, and
+  Current debt: `engine.rs:733`, `766`, `3586`, and `3668`, and
   `inbound.rs:548` still print epoch seconds. MSW-130 and D-084 fix them, and
   MSW-130 covers the remaining sites. Do not copy the pattern.
 
@@ -196,7 +196,7 @@ Rules:
 
 - One long-lived `Db` handle per process. The Tauri app owns it. The bot and the
   delivery worker borrow it through the managed handle.
-- `src-tauri/src/host.rs` calls `open_db` in 40 places today. That is debt. A
+- `src-tauri/src/host.rs` calls `open_db` in 41 places today. That is debt. A
   command must not open a new connection.
 - All writes go through one writer. The bot must never open a second writer.
   Run synchronous `rusqlite` work on `spawn_blocking`.
@@ -215,9 +215,9 @@ Rules:
   a `from_db` decoder in `swap-db/src/codec.rs`. A new variant updates the Rust
   enum, the CHECK, and the decoder in one change. `InvalidEnum` is the guard.
 - `settings_json` is a boundary blob. Creation validates the settings before the
-  insert (`engine.rs:507` and `518`; `host.rs:1548`). The gaps are read
-  validation (`engine.rs:5495` and `inbound.rs:921`) and the plan blob write
-  (`engine.rs:1777`). The blob has no version field. Do not add a new untyped
+  insert (`engine.rs:521` and `532`; `host.rs:1630`). The gaps are read
+  validation (`engine.rs:6155` and `inbound.rs:921`) and the plan blob write
+  (`engine.rs:1791`). The blob has no version field. Do not add a new untyped
   JSON column. The deferred settings-enum row adds typed enums and a validated
   local time; it does not add a version field.
 - Name every column in a query. `SELECT *` is forbidden; the code has zero
@@ -272,22 +272,23 @@ Rules:
 - A boolean parameter that selects a mode is forbidden. It hides the call site.
   Use `enum DeadlineAction { Extend, Miss, Reassign }`.
 - A stringly action is forbidden. `decide_deadline(action: &str)` at
-  `crates/swap-engine/src/engine.rs:4817` matches `"extend"` and `"missed"`.
+  `crates/swap-engine/src/engine.rs:5053` matches `"extend"` and `"missed"`.
   Replace it with an enum.
 - One function does one job. A function that reads, validates, writes, and
   formats is four functions.
 - Prefer an exhaustive `match`. Do not use a catch-all arm to hide a new
   variant.
-- `tick_deadlines` in `crates/swap-engine/src/engine.rs` is 300 lines. Clippy
-  reports cognitive complexity 28; the code-health survey's Sonar-style metric
-  reports 252. `DeliveryWorker::drain` in
-  `crates/swap-engine/src/delivery.rs` is 205 lines. Clippy reports 37; the
-  survey reports 152. Both metrics exceed the limit of 25. The deferred
-  structural work splits them.
+- `tick_deadlines` in `crates/swap-engine/src/engine.rs` is 262 lines, above the
+  200-line body limit. Clippy's cognitive-complexity metric is below the limit
+  of 25. The code-health survey's Sonar-style metric reports 205, so the
+  function remains a hot spot in that scan. `DeliveryWorker::drain` in
+  `crates/swap-engine/src/delivery.rs` is 205 lines. Clippy reports 37 and the
+  survey reports 169; it fails the Clippy limit. The deferred structural work
+  splits them.
 - Do not add another match arm to a function that is already over the limit.
   Extract the new behaviour first.
-- `crates/swap-engine/src/engine.rs` is 5,777 lines and
-  `src-tauri/src/host.rs` is 3,836 lines. Do not grow them. Add a module and
+- `crates/swap-engine/src/engine.rs` is 6,438 lines and
+  `src-tauri/src/host.rs` is 4,181 lines. Do not grow them. Add a module and
   wire it from the existing entry point.
 
 ## Testing
@@ -431,9 +432,9 @@ comes from that group and `too-many-lines-threshold`.
 `clippy.toml` sets the thresholds from "Function shape":
 `too-many-arguments-threshold = 6`, `too-many-lines-threshold = 200`, and
 `cognitive-complexity-threshold = 25`. The exact keys and the test allowances
-land in MSW-145. Clippy reports `tick_deadlines` at 28 and `drain` at 37 under
-its cognitive-complexity metric. The 252 and 152 values in "Function shape"
-are the code-health survey's Sonar-style metric, not Clippy's.
+land in MSW-145. Clippy reports `drain` at 37; `tick_deadlines` is below the
+Clippy threshold. The 205 and 169 values in "Function shape" are the
+code-health survey's Sonar-style metric, not Clippy's.
 
 Rules:
 
@@ -464,35 +465,36 @@ These refactors are decided. Do not hide them with an allow or a larger file.
 
 | Item | Current | Target |
 |---|---|---|
-| engine split | `engine.rs` 5,777 lines | modules by use case: event, roster, plan, round, deadline, reveal, commitment |
-| host split | `host.rs` 3,836 lines | modules by view and DTO: setup, people, plan, round, reveal, audit, settings |
+| engine split | `engine.rs` 6,438 lines | modules by use case: event, roster, plan, round, deadline, reveal, commitment |
+| host split | `host.rs` 4,181 lines | modules by view and DTO: setup, people, plan, round, reveal, audit, settings |
 | settings enums | eight `Option<String>` fields; seven are modes and one is a wall-clock time | typed enums for the seven modes and a validated local time for `async_release_time` |
 | clock | engine `Clock` and Discord `Clock` | one `Clock` port for `now` and sleep |
-| delivery | `drain` 205 lines; Clippy complexity 37; survey 152 | one delivery path with small steps |
+| delivery | `drain` 205 lines; Clippy complexity 37; survey 169 | one delivery path with small steps |
 
-`repos.rs` is 3,217 lines and `crates/swap-engine/src/inbound.rs` is 1,728
+`repos.rs` is 3,479 lines and `crates/swap-engine/src/inbound.rs` is 1,728
 lines. They are monitored hot spots. A change that adds a new section to them
 needs a module split first.
 
 ## Survey baseline
 
-This table is a target, not an excuse. MSW-145 closes the lint gap. The
-deferred structural table closes the size and complexity gaps.
+The snapshot is code at `01d04c8` on 2026-11-28. This table is a target, not an
+excuse. MSW-145 closes the lint gap. The deferred structural table closes the
+size and complexity gaps.
 
-| Metric | Today |
+| Metric | At `01d04c8` |
 |---|---|
-| Rust lines in `crates/` and `src-tauri/` | 53,075 |
-| `engine.rs` | 5,777 lines |
-| `host.rs` | 3,836 lines |
-| `tick_deadlines` | 300 lines; Clippy complexity 28; survey 252 |
-| `DeliveryWorker::drain` | 205 lines; Clippy complexity 37; survey 152 |
-| `unwrap` or `expect` lines outside tests | 496 (2026-11-28) |
-| `Result<_, String>` in `src-tauri` | 91 |
-| Tauri commands | 49 |
-| `open_db` calls in `host.rs` | 40 |
+| Rust lines in `crates/` and `src-tauri/` | 55,894 |
+| `engine.rs` | 6,438 lines |
+| `host.rs` | 4,181 lines |
+| `tick_deadlines` | 262 lines; Clippy below 25; Sonar 205 |
+| `DeliveryWorker::drain` | 205 lines; Clippy 37; Sonar 169 |
+| `unwrap` or `expect` lines outside `tests/` | 533 |
+| `Result<_, String>` in `src-tauri` | 92 |
+| Tauri commands | 50 |
+| `open_db` calls in `host.rs` | 41 |
 | clocks | 2 |
-| stringly `Option<String>` settings | 8 |
-| Clippy pedantic findings | 3,669 |
+| stringly `Option<String>` settings | 9 |
+| Clippy pedantic findings (D-082 baseline) | 3,669 |
 
 ## Review checklist
 

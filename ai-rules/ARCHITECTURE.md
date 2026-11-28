@@ -50,7 +50,7 @@ Target Cargo workspace:
 |---|---|---|
 | `swap-core` | domain types, invariants, scheduling, state machines | pure, sync, no I/O, no async, no Discord/Tauri |
 | `swap-db` | rusqlite repositories, migrations, ledger projection | one writer, `user_version`, in-memory tests |
-| `swap-engine` | event commands, classic loop, plan commitment, effects, async inbound/delivery edge | command layer sync; no Tauri; returns effects; the edge uses `DiscordPort` only |
+| `swap-engine` | event commands, classic loop, plan commitment, effects | sync, no transport, no Tauri; returns effects |
 | `swap-discord` | Twilight adapter contract, command router, DM/claim delivery | maps Discord payloads to domain DTOs; no domain rules |
 | `swap-files` | quarantine, hashing, validation, scrub, preview, export | never trusts filenames; no auto-open |
 | `swap-sim` | fake Discord/clock/FS, synthetic participants, adversarial scenarios | deterministic seeds; used by tests and host dry-run |

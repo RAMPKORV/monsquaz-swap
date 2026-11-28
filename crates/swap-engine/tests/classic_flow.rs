@@ -14,7 +14,8 @@ use swap_engine::{
     assign_fill_in, async_coverage, claim, create_event, create_event_with_secret, dispatch,
     dispatch_async_release, dispatch_async_wave, dispatch_pending, edit_plan_assignment,
     event_status, expire_offer, fill_in_candidates, generate_schedule, join_with_seed,
-    late_seed_feasibility, lock_roster, move_round_deadline, next_async_release, open_round,
+    late_seed_feasibility, leave_event, lock_roster, move_round_deadline, next_async_release,
+    open_round, LeaveActor,
     open_seed_round, participant_schedule, pending_late_seeds, plan_edit_candidates,
     redact_track_comment, reveal, reveal_package, reveal_with_channel, reveal_zip,
     set_participant_ready, set_track_title, set_track_title_for_user,
@@ -1108,6 +1109,59 @@ async fn a_claim_command_delivers_the_claimed_file_from_the_outbox() {
     service.drain_pending().await.unwrap();
 
     assert_eq!(discord.sent_files().len(), 1);
+}
+
+// scenario: The async schedule command prints waves
+#[tokio::test]
+async fn the_async_schedule_command_prints_wave_labels() {
+    use std::sync::{Arc, Mutex};
+
+    use swap_discord::{
+        DiscordUserId, FakeAttachmentFetcher, InboundEvent, InteractionRef, SlashCommand,
+    };
+    use swap_engine::{FixedClock, InboundService};
+
+    let settings = EventSettings {
+        mode: Mode::Async,
+        async_expected_songs: Some(4),
+        async_claims_per_participant: Some(2),
+        async_release_time: Some("00:00".to_string()),
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(4, 0, settings);
+    fixture.lock_roster_only();
+    start_async_event(&fixture.db, EVENT, T3).unwrap();
+    let wave = dispatch_async_wave(&fixture.db, EVENT, T4).unwrap();
+    let user_id = match &wave.effects[0] {
+        Effect::Offer { user_id, .. } => user_id.clone(),
+        other => panic!("expected an offer, got {other:?}"),
+    };
+
+    let discord = Arc::new(swap_discord::FakeDiscord::new());
+    let service = InboundService::new(
+        Arc::new(Mutex::new(fixture.db)),
+        fixture.store.clone(),
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        Arc::new(FakeAttachmentFetcher::new()),
+        Arc::new(FixedClock(T5)),
+    );
+    service
+        .process(InboundEvent::SlashCommand {
+            interaction: InteractionRef::new("i-wave", "token"),
+            user_id: DiscordUserId::new(user_id),
+            guild_id: None,
+            command: SlashCommand::Schedule,
+            options: Default::default(),
+        })
+        .await
+        .unwrap();
+    service.drain_pending().await.unwrap();
+
+    let content = &discord.sent_dms()[0].message.content;
+    assert!(content.contains("Wave 1"), "{content}");
+    assert!(!content.contains("R1"), "{content}");
+    assert!(!content.contains("(round 1)"), "{content}");
 }
 
 #[tokio::test]
@@ -3431,6 +3485,44 @@ fn a_late_seed_is_held_and_the_host_can_accept_it() {
     assert_eq!(locked.active, 3);
 }
 
+// scenario: Two late seeds never share a track code
+#[test]
+fn two_pending_late_seeds_get_distinct_track_codes() {
+    let fixture = Fixture::new(2, 0);
+    for (index, tag) in [(2, 22_u8), (3, 23_u8)] {
+        let user_id = user(index);
+        let outcome = join_with_seed(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &JoinRequest {
+                event_id: EVENT,
+                user_id: &user_id,
+                display_name: "Late Person",
+                timezone: "Europe/Stockholm",
+                max_handoffs: 20,
+                filename: "seed.it",
+                bytes: &seed_bytes(tag),
+            },
+            T0 + 2_000_000 + index as i64,
+        )
+        .unwrap();
+        assert!(outcome.held);
+    }
+    let held = pending_late_seeds(&fixture.db, EVENT).unwrap();
+    assert_eq!(held.len(), 2);
+    assert_ne!(held[0].track_code, held[1].track_code);
+
+    accept_late_seed(&fixture.db, EVENT, &held[0].id, T0 + 2_000_010).unwrap();
+    accept_late_seed(&fixture.db, EVENT, &held[1].id, T0 + 2_000_011).unwrap();
+    assert_eq!(
+        TrackRepo::list_for_event(fixture.db.conn(), EVENT)
+            .unwrap()
+            .len(),
+        4
+    );
+}
+
 #[test]
 fn a_classic_round_has_one_shared_deadline_and_a_final_48_hours() {
     let fixture = Fixture::new(4, 0);
@@ -4170,8 +4262,14 @@ fn an_async_late_seed_gets_a_quota_and_a_minimum_editor_target() {
     assert!(feasibility.allowed, "{:?}", feasibility.reason);
     assert_eq!(feasibility.late_joiner_quota, 3);
     assert_eq!(feasibility.track_min_editors, 2);
-    assert_eq!(feasibility.tracks, 5);
-    assert_eq!(feasibility.participants, 5);
+    assert_eq!(feasibility.added_tracks, 1);
+    assert_eq!(feasibility.added_participants, 1);
+
+    let blocked = reveal(&fixture.db, EVENT, T4 + 1).unwrap_err();
+    assert!(matches!(
+        blocked,
+        EngineError::LateSeedsPending { count: 1 }
+    ));
 
     accept_late_seed(&fixture.db, EVENT, &seed[0].id, T5).unwrap();
     let participant = ParticipantRepo::get(fixture.db.conn(), EVENT, &late_user)
@@ -4196,6 +4294,78 @@ fn an_async_late_seed_gets_a_quota_and_a_minimum_editor_target() {
         effect,
         Effect::Offer { track_code, .. } if track_code == &coverage.late_tracks[0].track_code
     )));
+}
+
+// scenario: A late seed is refused when the claim capacity is full
+#[test]
+fn a_capped_late_seed_is_refused_when_every_editor_is_at_the_claim_cap() {
+    let settings = EventSettings {
+        mode: Mode::Async,
+        async_expected_songs: Some(4),
+        async_claims_per_participant: Some(2),
+        async_late_seeds: Some(true),
+        async_release_time: Some("00:00".to_string()),
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(4, 0, settings);
+    fixture.lock_roster_only();
+    start_async_event(&fixture.db, EVENT, T3).unwrap();
+
+    let tracks = TrackRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    for index in 0..4 {
+        let user_id = user(index);
+        let choices: Vec<_> = tracks
+            .iter()
+            .filter(|track| track.owner_id != user_id)
+            .take(2)
+            .collect();
+        for (offset, track) in choices.iter().enumerate() {
+            SeenRepo::record(
+                fixture.db.conn(),
+                EVENT,
+                &track.code,
+                &user_id,
+                &format!("seen-{index}-{offset}"),
+                "test",
+                T3 + offset as i64,
+            )
+            .unwrap();
+        }
+    }
+
+    let late_user = user(4);
+    join_with_seed(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: &late_user,
+            display_name: "Late Async",
+            timezone: "Europe/Stockholm",
+            max_handoffs: 1,
+            filename: "late.it",
+            bytes: &seed_bytes(79),
+        },
+        T4,
+    )
+    .unwrap();
+    let seed = pending_late_seeds(&fixture.db, EVENT).unwrap();
+    let feasibility = late_seed_feasibility(&fixture.db, EVENT, &seed[0].id).unwrap();
+    assert!(!feasibility.allowed);
+    assert!(
+        feasibility
+            .reason
+            .as_deref()
+            .is_some_and(|reason| reason.contains("can still claim")),
+        "{:?}",
+        feasibility.reason
+    );
+    assert_eq!(feasibility.track_min_editors, 2);
+    assert!(matches!(
+        accept_late_seed(&fixture.db, EVENT, &seed[0].id, T5),
+        Err(EngineError::LateSeedInfeasible(_))
+    ));
 }
 
 // scenario: Late async seeds can be disabled
@@ -4410,6 +4580,101 @@ fn reveal_gaps_count_expired_offers() {
         track.stats.skips + track.stats.expired + track.stats.planned_gaps
     );
     assert!(track.stats.gaps >= 1);
+}
+
+// scenario: A fill-in that submits closes the expired gap
+#[test]
+fn a_fill_in_submission_removes_the_expired_gap() {
+    let fixture = Fixture::new(2, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let round = fixture.open(0);
+    let (submitter, submit_assignment, _) = round[0].clone();
+    let (expired_holder, expired_assignment, expired_track) = round[1].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &submit_assignment,
+        &submitter,
+        T5,
+    )
+    .unwrap();
+    submit(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &submitter,
+            filename: "edit.it",
+            bytes: &seed_bytes(171),
+        },
+        T6,
+    )
+    .unwrap();
+    expire_offer(&fixture.db, EVENT, &expired_assignment, T4 + 180_000).unwrap();
+
+    // A fill-in turn has an id that differs from the planned assignment.
+    AssignmentRepo::insert(
+        fixture.db.conn(),
+        &swap_db::AssignmentRecord {
+            id: "fill-in-1".to_string(),
+            event_id: EVENT.to_string(),
+            track_code: expired_track.clone(),
+            participant_id: expired_holder.clone(),
+            round: 0,
+            status: AssignmentStatus::Submitted,
+            offered_at: T4 + 180_001,
+            claimed_at: Some(T4 + 180_002),
+            due_at: Some(T4 + 190_000),
+            submitted_at: Some(T4 + 180_500),
+            created_at: T4 + 180_001,
+            updated_at: T4 + 180_500,
+            extension_secs: 0,
+            claim_deadline_at: Some(T4 + 180_100),
+        },
+    )
+    .unwrap();
+
+    let package = reveal_package(&fixture.db, EVENT).unwrap();
+    let track = package
+        .album
+        .iter()
+        .find(|track| track.track_code == expired_track)
+        .unwrap();
+    assert_eq!(track.stats.expired, 0);
+    assert_eq!(
+        track.stats.gaps,
+        track.stats.skips + track.stats.expired + track.stats.planned_gaps
+    );
+}
+
+// scenario: A leaver does not hide planned gaps
+#[test]
+fn a_leaver_keeps_the_planned_gap_count() {
+    let settings = EventSettings {
+        rounds: Some(4),
+        handoff_policy: Some("Flexible".to_string()),
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(5, 0, settings);
+    let mut participant = ParticipantRepo::get(fixture.db.conn(), EVENT, &user(0))
+        .unwrap()
+        .unwrap();
+    participant.max_handoffs = 2;
+    ParticipantRepo::upsert(fixture.db.conn(), &participant).unwrap();
+    lock_roster(&fixture.db, EVENT, T1).unwrap();
+    generate_schedule(&fixture.db, EVENT, T2).unwrap();
+    leave_event(&fixture.db, EVENT, &user(4), LeaveActor::Host, T3).unwrap();
+
+    let package = reveal_package(&fixture.db, EVENT).unwrap();
+    let planned_gaps: u32 = package
+        .album
+        .iter()
+        .map(|track| track.stats.planned_gaps)
+        .sum();
+    assert_eq!(planned_gaps, 2);
 }
 
 // scenario: The classic skip DM names the round

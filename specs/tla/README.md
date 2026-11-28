@@ -26,8 +26,10 @@ The models describe the event rules, not the implementation. See
 - `SwapRotation.tla`: the three rotation modes on a small finite world. It
   checks the no-repeat, no-own-track, one-track-per-person, and group-rule
   invariants for `participants`, `track_pools`, and `merge_resplit`.
-- `SwapRotationPR.tla` and `.cfg`: 4 participants × 4 tracks × 3 rounds with
-  2 groups.
+- `SwapRotationPR.tla`: 4 participants × 4 tracks × 3 rounds with 2 groups.
+- `SwapRotationPR.cfg`, `SwapRotationTrackPoolsPR.cfg`, and
+  `SwapRotationMergeResplitPR.cfg`: one PR config for each rotation value. All
+  three run in the formal gate.
 - `SwapReveal.tla`: the host reveal gate, the event state, active assignments,
   the participant projection, and the stream-safe presenter.
 - `SwapRevealPR.tla`: 2 participants × 2 tracks, hidden schedule.
@@ -103,8 +105,6 @@ Rotation properties:
 | `AtMostOneTrackPerPerson` | A person holds at most one track in a round. | PRD REQ-SCHED-003 |
 | `AtMostOnePersonPerTrack` | A track has at most one holder in a round. | PRD REQ-SCHED-003 |
 | `GroupRule` | The group rule holds for the selected rotation. | PRD REQ-SCHED-014 |
-| `TypeOK` | Variables have the expected shape. | model hygiene |
-| `SealedPlanComplete` | A locked plan has every exchange round. | PRD REQ-SCHED-004 |
 | `TypeOK` | Variables have the expected shape. | model hygiene |
 
 Reveal properties:

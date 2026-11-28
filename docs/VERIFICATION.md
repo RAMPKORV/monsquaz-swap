@@ -54,6 +54,9 @@ sha256sum verify.txt
 For a v2 event, the first 32 hex characters must equal the commitment in the
 reveal post. The full digest must equal the value in `credits.json`.
 
+For a v1 event, the full 64-character digest must equal the commitment in the
+reveal post. The same digest is in `credits.json`.
+
 `/swap verify` recomputes the text from the stored plan, seed owner map, secret,
 and nonce. It reports a mismatch when one value changed. The reveal refuses to
 publish a seal that does not match the stored plan.

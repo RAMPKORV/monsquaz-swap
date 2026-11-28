@@ -84,10 +84,11 @@ export function joinInstructions(
   maxMib: number,
   mode: "Classic" | "Async" = "Classic",
   packType: "template_samples" | "samples_only" | "reference_track" | "none" = "template_samples",
+  packAvailable = true,
 ): string {
   const asyncMode = mode === "Async";
   const seed =
-    packType === "none"
+    packType === "none" || !packAvailable
       ? "Make one track and send it to the bot"
       : packType === "samples_only"
         ? "Make one track with the host samples and send it to the bot"

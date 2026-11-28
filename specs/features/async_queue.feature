@@ -292,3 +292,9 @@ Feature: Async per-person queue
     When a participant opens the season view
     Then the days remaining come from the remaining claims
     And the days remaining are not always zero
+
+  Scenario: The async schedule command prints waves
+    Given an async event with a wave of offers
+    When a participant runs /swap schedule
+    Then the reply names Wave 1
+    And the reply does not use round labels

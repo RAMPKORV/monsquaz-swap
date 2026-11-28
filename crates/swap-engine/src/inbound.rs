@@ -36,7 +36,7 @@ use crate::leave::{
 };
 use crate::prepare::DeliveryPreparer;
 use crate::queues::QueueRegistry;
-use crate::settings::EventSettings;
+use crate::settings::{EventSettings, Mode};
 
 type InboundQueue = (
     mpsc::UnboundedSender<InboundEvent>,
@@ -1097,10 +1097,20 @@ impl InboundService {
             "Your season: {} tracks seen, {} edited, {} days remaining.\n",
             view.seen, view.edited, view.days_remaining
         );
+        // Async assignments use wave ordinals. Classic assignments use round
+        // numbers (MSW-130).
+        let label = |round_no: u32| {
+            if view.mode == Mode::Async {
+                format!("Wave {round_no}")
+            } else {
+                format!("R{round_no}")
+            }
+        };
         if let Some(offer) = &view.current_offer {
             content.push_str(&format!(
-                "Open offer: {} (round {}).\n",
-                offer.track_code, offer.round_no
+                "Open offer: {} ({}).\n",
+                offer.track_code,
+                label(offer.round_no).to_lowercase()
             ));
         } else {
             content.push_str("No open offer.\n");
@@ -1111,8 +1121,10 @@ impl InboundService {
         } else {
             for turn in &view.own {
                 content.push_str(&format!(
-                    "R{} · {} · {:?}\n",
-                    turn.round_no, turn.track_code, turn.status
+                    "{} · {} · {:?}\n",
+                    label(turn.round_no),
+                    turn.track_code,
+                    turn.status
                 ));
             }
         }
@@ -1122,8 +1134,8 @@ impl InboundService {
             content.push_str("\nOpen schedule:\n");
             for cell in full.iter().take(30) {
                 content.push_str(&format!(
-                    "R{} · {} · {} · owner {}{}\n",
-                    cell.round_no,
+                    "{} · {} · {} · owner {}{}\n",
+                    label(cell.round_no),
                     cell.track_code,
                     cell.participant_name,
                     cell.owner_name,
@@ -1162,8 +1174,13 @@ impl InboundService {
         };
         match verification {
             Ok(view) if view.verified => {
+                let check = if view.recipe == "v2" {
+                    "The first 32 hex characters must equal the commitment."
+                } else {
+                    "The full 64-character SHA-256 must equal the commitment."
+                };
                 let caption = format!(
-                    "Seal for {}. Commitment: {}. The full SHA-256 is {}. Save verify.txt and run sha256sum on it. The first 32 hex characters must equal the commitment.",
+                    "Seal for {}. Commitment: {}. The full SHA-256 is {}. Save verify.txt and run sha256sum on it. {check}",
                     event.name, view.commitment, view.sha256
                 );
                 self.discord

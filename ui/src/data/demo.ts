@@ -361,7 +361,8 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
     return mission;
   }
 
-  if (scenario === "join-late") {
+  if (scenario === "join-late" || scenario === "join-late-blocked") {
+    const blocked = scenario === "join-late-blocked";
     mission.event = {
       ...mission.event!,
       stage: "Join phase",
@@ -381,15 +382,17 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
         trackCode: "S9X2Q",
         createdAt: Math.floor(Date.now() / 1000) - 600,
         feasibility: {
-          allowed: true,
-          reason: null,
+          allowed: !blocked,
+          reason: blocked
+            ? "only 0 active people can still claim; the late track needs 2 editors"
+            : null,
           lateJoinerQuota: 3,
           trackMinEditors: 2,
-          tracks: 13,
-          participants: 13,
+          addedTracks: 1,
+          addedParticipants: 1,
           exposedPairs: 64,
           possiblePairs: 156,
-          extraPairs: 12,
+          extraPairs: 24,
         },
       },
     ];

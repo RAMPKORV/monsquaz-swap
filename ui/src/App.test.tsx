@@ -1030,6 +1030,18 @@ describe("classic seed round", () => {
       await screen.findByText(/Seed round closed\./),
     ).toBeInTheDocument();
   });
+
+  it("disables accept when the late seed is infeasible", async () => {
+    setUrl("?demo=1&state=join-late-blocked&view=mission");
+    render(<App />);
+    const accept = await screen.findByRole("button", {
+      name: "Accept Tove's late seed",
+    });
+    expect(accept).toBeDisabled();
+    expect(
+      screen.getByText(/only 0 active people can still claim/),
+    ).toBeInTheDocument();
+  });
 });
 
 describe("flexible participation", () => {

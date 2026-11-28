@@ -108,11 +108,17 @@ run_schedule_mutation() {
 }
 
 run_rotation_mutation() {
-  run_named_mutation "$1" "$2" \
+  run_rotation_mutation_with_config \
+    specs/tla/SwapRotationPR.cfg "$1" "$2" "$3" "$4"
+}
+
+run_rotation_mutation_with_config() {
+  local config="$1"
+  run_named_mutation "$2" "$3" \
     specs/tla/SwapRotation.tla \
-    specs/tla/SwapRotationPR.cfg \
+    "$config" \
     specs/tla/SwapRotationPR.tla \
-    "$3" "$4"
+    "$4" "$5"
 }
 
 run_reveal_mutation() {
@@ -220,7 +226,7 @@ run_schedule_mutation "the plan locks before the last round" "SealedPlanComplete
   '    /\ nextRound = RoundCount + 1' \
   '    /\ nextRound <= RoundCount'
 
-echo "TLA+ rotation PR model"
+echo "TLA+ rotation PR model (participants)"
 run_tlc specs/tla/SwapRotationPR.cfg specs/tla/SwapRotationPR.tla
 run_rotation_mutation "rotation allows an own track" "NoOwnTrack" \
   '/\ p /= Owner[t]' '/\ TRUE'
@@ -228,6 +234,27 @@ run_rotation_mutation "rotation allows a repeated pair" "NoRepeat" \
   '/\ <<t, p>> \notin seen' '/\ TRUE'
 run_rotation_mutation "rotation ignores the group rule" "GroupRule" \
   '/\ GroupMatches(t, p)' '/\ TRUE'
+
+echo "TLA+ rotation PR model (track pools)"
+run_tlc specs/tla/SwapRotationTrackPoolsPR.cfg specs/tla/SwapRotationPR.tla
+run_rotation_mutation_with_config specs/tla/SwapRotationTrackPoolsPR.cfg \
+  "track pools allow an own track" "NoOwnTrack" \
+  '/\ p /= Owner[t]' '/\ TRUE'
+run_rotation_mutation_with_config specs/tla/SwapRotationTrackPoolsPR.cfg \
+  "track pools allow a repeated pair" "NoRepeat" \
+  '/\ <<t, p>> \notin seen' '/\ TRUE'
+run_rotation_mutation_with_config specs/tla/SwapRotationTrackPoolsPR.cfg \
+  "track pools ignore the group rule" "GroupRule" \
+  '/\ GroupMatches(t, p)' '/\ TRUE'
+
+echo "TLA+ rotation PR model (merge and re-split)"
+run_tlc specs/tla/SwapRotationMergeResplitPR.cfg specs/tla/SwapRotationPR.tla
+run_rotation_mutation_with_config specs/tla/SwapRotationMergeResplitPR.cfg \
+  "merge and re-split allow an own track" "NoOwnTrack" \
+  '/\ p /= Owner[t]' '/\ TRUE'
+run_rotation_mutation_with_config specs/tla/SwapRotationMergeResplitPR.cfg \
+  "merge and re-split allow a repeated pair" "NoRepeat" \
+  '/\ <<t, p>> \notin seen' '/\ TRUE'
 
 echo "TLA+ reveal PR model"
 run_tlc specs/tla/SwapRevealPR.cfg specs/tla/SwapRevealPR.tla

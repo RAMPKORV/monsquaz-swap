@@ -57,5 +57,16 @@ describe("i18n", () => {
     const none = joinInstructions("Europe/Stockholm", ["it"], 20, "Classic", "none");
     expect(none).toContain("3. Make one track and send it to the bot");
     expect(none).not.toContain("host pack");
+
+    const optional = joinInstructions(
+      "Europe/Stockholm",
+      ["it"],
+      20,
+      "Classic",
+      "template_samples",
+      false,
+    );
+    expect(optional).toContain("3. Make one track and send it to the bot");
+    expect(optional).not.toContain("host pack");
   });
 });

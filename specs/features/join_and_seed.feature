@@ -83,6 +83,18 @@ Feature: Joining and seeding
     When the queue sends offers
     Then the late track goes before older tracks until it meets the minimum
     And the late joiner can claim one more track than the base quota
+
+  Scenario: Two late seeds never share a track code
+    Given signup is open and two people send a seed after the deadline
+    When the app holds both late seeds
+    Then each late seed gets a different track code
+    And the host can accept both seeds
+
+  Scenario: A late seed is refused when the claim capacity is full
+    Given a capped async event where every active participant is at the claim quota
+    When a late participant sends a seed
+    Then the host sees that the late track cannot get its editors
+    And the app refuses to accept the late seed
     And the seen ledger still blocks a repeat
 
   Scenario: Late async seeds can be disabled

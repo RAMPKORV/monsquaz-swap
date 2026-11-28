@@ -197,6 +197,7 @@ export function MissionControlView({
           handoffPolicy={event.handoffPolicy}
           mode={event.mode}
           packType={event.packType}
+          packAvailable={event.packId !== null}
         />
       ) : null}
 
@@ -272,15 +273,28 @@ export function MissionControlView({
                           {seed.trackCode}
                         </strong>
                         {seed.feasibility ? (
-                          <p className="field-help">
+                          <p
+                            className="field-help"
+                            id={`late-async-${seed.id}-reason`}
+                          >
                             {seed.feasibility.allowed
-                              ? `Accepting adds ${seed.feasibility.tracks} tracks and ${seed.feasibility.participants} people. The late joiner gets ${seed.feasibility.lateJoinerQuota} claims. The late track needs ${seed.feasibility.trackMinEditors} editors. Coverage becomes ${seed.feasibility.exposedPairs} of ${seed.feasibility.possiblePairs} pairs.`
+                              ? `Accepting adds ${seed.feasibility.addedTracks} track and ${seed.feasibility.addedParticipants} person. The late joiner gets ${seed.feasibility.lateJoinerQuota} claims. The late track needs ${seed.feasibility.trackMinEditors} editors. Coverage is ${seed.feasibility.exposedPairs} of ${seed.feasibility.possiblePairs - seed.feasibility.extraPairs} pairs now; the late seed raises the ceiling to ${seed.feasibility.possiblePairs}.`
                               : `The seed cannot join: ${seed.feasibility.reason ?? "the host review refused it"}.`}
                           </p>
                         ) : null}
                         <div className="seed-round-actions">
                           <Button
                             variant="primary"
+                            disabled={
+                              seed.feasibility !== null &&
+                              !seed.feasibility.allowed
+                            }
+                            describedBy={
+                              seed.feasibility !== null &&
+                              !seed.feasibility.allowed
+                                ? `late-async-${seed.id}-reason`
+                                : undefined
+                            }
                             onClick={() =>
                               void onDecideLateSeed(seed.id, true)
                             }
@@ -450,7 +464,9 @@ export function MissionControlView({
                   {event.round === 0
                     ? "The seed round is not open."
                     : event.seedRoundOpen
-                      ? "Round 1 is the seed round. Each person makes one track from the host pack."
+                      ? event.packType === "none" || event.packId === null
+                        ? "Round 1 is the seed round. Each person makes one track."
+                        : "Round 1 is the seed round. Each person makes one track from the host pack."
                       : `${event.rounds - event.round} rounds remain after this one.`}
                 </p>
               </div>
@@ -1523,6 +1539,8 @@ function SeedRoundCard({
   }
 
   const noPack = event.packType === "none";
+  const packMissing = !noPack && event.packId === null;
+  const ownTrack = noPack || packMissing;
   const ready =
     !event.packRequired || noPack || pack !== null || event.packId !== null;
   const asyncMode = event.mode === "Async";
@@ -1536,11 +1554,11 @@ function SeedRoundCard({
           </h2>
           <p className="card__subtitle">
             {asyncMode
-              ? noPack
+              ? ownTrack
                 ? "Each participant makes one track. When intake closes, the roster locks and the queue opens."
                 : "Each participant makes one track from the host pack. When intake closes, the roster locks and the queue opens."
               : `${
-                  noPack
+                  ownTrack
                     ? "Each seeded participant makes one track."
                     : "Each seeded participant makes one track from the host pack."
                 } Round 1 is the seed round and counts in the event length: ${
@@ -1573,7 +1591,9 @@ function SeedRoundCard({
               <p className="field-help">
                 {noPack
                   ? "This event has no host pack. Participants make a track from their own template and samples."
-                  : event.packType === "samples_only"
+                  : packMissing
+                    ? "The host pack is optional and not uploaded. Participants make a track from their own template and samples."
+                    : event.packType === "samples_only"
                     ? "Samples only. Participants use their own module template."
                     : event.packType === "reference_track"
                       ? "One reference track. Participants make a new track in the same style."
@@ -1761,10 +1781,31 @@ function SeedRoundCard({
                     <p>
                       Track {seed.trackCode}. Accept it before you close Round 1.
                     </p>
+                    {seed.feasibility && !seed.feasibility.allowed ? (
+                      <p
+                        className="field-help"
+                        id={`late-${seed.id}-reason`}
+                      >
+                        The seed cannot join:{" "}
+                        {seed.feasibility.reason ??
+                          "the host review refused it"}
+                        .
+                      </p>
+                    ) : null}
                     <div className="header-actions">
                       <Button
                         variant="secondary"
                         ariaLabel={`Accept ${seed.displayName}'s late seed`}
+                        disabled={
+                          seed.feasibility !== null &&
+                          !seed.feasibility.allowed
+                        }
+                        describedBy={
+                          seed.feasibility !== null &&
+                          !seed.feasibility.allowed
+                            ? `late-${seed.id}-reason`
+                            : undefined
+                        }
                         onClick={() => onDecideLateSeed(seed.id, true)}
                       >
                         Accept seed

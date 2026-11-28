@@ -549,7 +549,9 @@ mutation.
 `scripts/formal/check.sh` applies the same rule to the schedule and reveal
 models. The schedule set breaks `TypeOK`, `CompleteRounds` (the seed round and
 the exchange matching), `NoRepeat`, `NoOwnTrack`, `GroupContainment`, and
-`SealedPlanComplete`. The reveal set breaks `TypeOK`,
+`SealedPlanComplete`. The rotation set runs the participants, track-pools, and
+merge-and-re-split configs. It breaks `NoOwnTrack`, `NoRepeat`, and `GroupRule`.
+The reveal set breaks `TypeOK`,
 `NoRevealBeforeHostAction`, `NoRevealWithActiveAssignments`,
 `NoIdentityBeforeReveal` (a hidden-mode assignment leak, open-mode owner,
 title, and comment leaks, and a seed owner as an open assignment),
@@ -570,6 +572,8 @@ distinct mutations: two entries replaced the same auto-chain tier guard. Each
 temporary config checks only the named invariant, because state exploration
 order varies with the worker count. A mutation that trips several properties
 still counts for the intended one.
+
+The full gate runs 77 mutations.
 
 ## Conformance
 

@@ -81,6 +81,7 @@ export function initialScenario(): Scenario {
     "reveal-ready",
     "join-phase",
     "join-late",
+    "join-late-blocked",
     "join-open",
     "seed-setup",
     "infeasible",

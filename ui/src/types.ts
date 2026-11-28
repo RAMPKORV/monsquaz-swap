@@ -23,6 +23,7 @@ export type Scenario =
   | "reveal-ready"
   | "join-phase"
   | "join-late"
+  | "join-late-blocked"
   | "join-open"
   | "seed-setup"
   | "infeasible"
@@ -113,8 +114,8 @@ export type LateSeedFeasibility = {
   reason: string | null;
   lateJoinerQuota: number;
   trackMinEditors: number;
-  tracks: number;
-  participants: number;
+  addedTracks: number;
+  addedParticipants: number;
   exposedPairs: number;
   possiblePairs: number;
   extraPairs: number;

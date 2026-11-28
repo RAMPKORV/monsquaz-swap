@@ -15,6 +15,7 @@ export function JoinInstructions({
   handoffPolicy = "Strict",
   mode = "Classic",
   packType = "template_samples",
+  packAvailable = true,
 }: {
   formats: string[];
   maxMib: number;
@@ -28,6 +29,7 @@ export function JoinInstructions({
   handoffPolicy?: "Strict" | "Flexible";
   mode?: "Classic" | "Async";
   packType?: "template_samples" | "samples_only" | "reference_track" | "none";
+  packAvailable?: boolean;
 }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
   const timer = useRef<number | null>(null);
@@ -40,7 +42,7 @@ export function JoinInstructions({
     Intl.DateTimeFormat().resolvedOptions().timeZone ||
     "Europe/Stockholm";
   const text = [
-    joinInstructions(zone, formats, maxMib, mode, packType),
+    joinInstructions(zone, formats, maxMib, mode, packType, packAvailable),
     mode === "Classic" && exchangeRounds > 0
       ? handoffPolicy === "Strict"
         ? `For this event, set max_handoffs to at least ${exchangeRounds}. A lower cap blocks the schedule. The command accepts 1 to 40.`

@@ -149,3 +149,13 @@ Feature: Reveal and album
     When the host reveals the event
     Then the reveal gap count includes the expired offer
     And the gap count also includes skips and planned flexible gaps
+
+  Scenario: A fill-in that submits closes the expired gap
+    Given a classic event where an offered track expired
+    When a fill-in submits an edit for the same slot
+    Then the reveal gap count does not include the expired offer
+
+  Scenario: A leaver does not hide planned gaps
+    Given a classic event with planned flexible gaps and a participant who left
+    When the host opens the reveal
+    Then the reveal reports the planned gaps

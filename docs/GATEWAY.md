@@ -146,7 +146,8 @@ and one acknowledgement.
   full SHA-256.
 - `/swap verify` sends `verify.txt` to the participant after the reveal. The
   file is the exact canonical text. A participant can run `sha256sum verify.txt`
-  and compare the first 32 hex characters with the commitment. The command
+  and compare the digest with the commitment: the first 32 hex characters for a
+  v2 event, the full 64-character SHA-256 for a v1 event. The command
   refuses before the reveal, because the text contains the seed owner map.
 - `/swap join` records the optional timezone and handoff budget, then sends the
   seed instructions. It refuses a user who is active in another event or seeded in an event that

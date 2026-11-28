@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../components";
-import { format, joinInstructions, messages } from "../i18n";
+import { format, joinInstructions, messages, seedInstruction } from "../i18n";
 
 export function JoinInstructions({
   formats,
@@ -120,16 +120,8 @@ export function JoinInstructions({
           </strong>
         </li>
         <li>
-          <strong>
-            {packType === "none"
-              ? "Make one track and send it to the bot in a direct message before the seed deadline."
-              : packType === "samples_only"
-                ? "Make one track with the host samples and send it to the bot in a direct message before the seed deadline."
-                : packType === "reference_track"
-                  ? "Make one track that uses the host reference track and send it to the bot in a direct message before the seed deadline."
-                  : messages.join.seedLabel}
-          </strong>
-          <p>{messages.join.seedHelp}</p>
+          <strong>{seedInstruction(packType, packAvailable, mode)}</strong>
+          <p>{mode === "Async" ? messages.join.asyncSeedHelp : messages.join.seedHelp}</p>
         </li>
       </ol>
       <div className="join-formats">

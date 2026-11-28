@@ -1,7 +1,16 @@
 {
-  "viewports": ["1280x800", "1024x700", "640x400"],
-  "contrastViewports": ["1280x800", "1024x700"],
-  "focusViewports": ["1280x800"],
+  "viewports": [
+    "1280x800",
+    "1024x700",
+    "640x400"
+  ],
+  "contrastViewports": [
+    "1280x800",
+    "1024x700"
+  ],
+  "focusViewports": [
+    "1280x800"
+  ],
   "pages": [
     {
       "id": "mission",
@@ -20,6 +29,58 @@
     {
       "id": "mission-join",
       "query": "demo=1&static=1&view=mission&state=join-phase",
+      "contrast": true
+    },
+    {
+      "id": "mission-seed-required-missing",
+      "query": "demo=1&static=1&view=mission&state=seed-setup-required-missing",
+      "contrast": true
+    },
+    {
+      "id": "mission-seed-optional-missing",
+      "query": "demo=1&static=1&view=mission&state=seed-setup-optional-missing",
+      "contrast": true
+    },
+    {
+      "id": "mission-classic-late",
+      "query": "demo=1&static=1&view=mission&state=join-late",
+      "contrast": true
+    },
+    {
+      "id": "mission-classic-late-blocked",
+      "query": "demo=1&static=1&view=mission&state=classic-late-blocked",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "mission-async-late",
+      "query": "demo=1&static=1&view=mission&state=async-late",
+      "contrast": true
+    },
+    {
+      "id": "mission-async-late-blocked",
+      "query": "demo=1&static=1&view=mission&state=async-late-blocked",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "mission-join-optional",
+      "query": "demo=1&static=1&view=mission&state=join-optional-pack",
+      "contrast": true
+    },
+    {
+      "id": "setup-files-no-pack",
+      "query": "demo=1&static=1&view=setup&step=1&state=setup-no-pack",
+      "contrast": true
+    },
+    {
+      "id": "setup-files-optional",
+      "query": "demo=1&static=1&view=setup&step=1&state=setup-optional-pack",
+      "contrast": true
+    },
+    {
+      "id": "setup-groups-draft",
+      "query": "demo=1&static=1&view=setup&step=2&state=setup-draft",
       "contrast": true
     },
     {

@@ -298,3 +298,15 @@ Feature: Async per-person queue
     When a participant runs /swap schedule
     Then the reply names Wave 1
     And the reply does not use round labels
+
+  Scenario: The async seed post says seed intake
+    Given an async event with a no-pack seed round
+    When the host opens seed intake
+    Then the channel post says seed intake is open
+    And the channel post does not say Round 1
+
+  Scenario: The classic schedule command prints rounds
+    Given a classic event with an open round
+    When a participant runs /swap schedule
+    Then the reply prints (R2)
+    And the reply does not use wave labels

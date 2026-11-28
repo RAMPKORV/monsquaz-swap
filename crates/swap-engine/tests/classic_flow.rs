@@ -1160,8 +1160,52 @@ async fn the_async_schedule_command_prints_wave_labels() {
 
     let content = &discord.sent_dms()[0].message.content;
     assert!(content.contains("Wave 1"), "{content}");
+    assert!(content.contains("(Wave 1)"), "{content}");
     assert!(!content.contains("R1"), "{content}");
     assert!(!content.contains("(round 1)"), "{content}");
+}
+
+// scenario: The classic schedule command prints rounds
+#[tokio::test]
+async fn the_classic_schedule_command_prints_round_labels() {
+    use std::sync::{Arc, Mutex};
+
+    use swap_discord::{
+        DiscordUserId, FakeAttachmentFetcher, InboundEvent, InteractionRef, SlashCommand,
+    };
+    use swap_engine::{FixedClock, InboundService};
+
+    let fixture = Fixture::new(4, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open(0);
+    let user_id = offers[0].0.clone();
+
+    let discord = Arc::new(swap_discord::FakeDiscord::new());
+    let service = InboundService::new(
+        Arc::new(Mutex::new(fixture.db)),
+        fixture.store.clone(),
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        Arc::new(FakeAttachmentFetcher::new()),
+        Arc::new(FixedClock(T5)),
+    );
+    service
+        .process(InboundEvent::SlashCommand {
+            interaction: InteractionRef::new("i-round", "token"),
+            user_id: DiscordUserId::new(user_id),
+            guild_id: None,
+            command: SlashCommand::Schedule,
+            options: Default::default(),
+        })
+        .await
+        .unwrap();
+    service.drain_pending().await.unwrap();
+
+    let content = &discord.sent_dms()[0].message.content;
+    assert!(content.contains("(R2)"), "{content}");
+    assert!(!content.contains("(r2)"), "{content}");
+    assert!(!content.contains("Wave"), "{content}");
 }
 
 #[tokio::test]
@@ -3523,6 +3567,34 @@ fn two_pending_late_seeds_get_distinct_track_codes() {
     );
 }
 
+// scenario: The roster lock waits for late seed decisions
+#[test]
+fn the_roster_lock_refuses_while_a_late_seed_is_pending() {
+    let fixture = Fixture::new(2, 0);
+    let user_id = user(2);
+    join_with_seed(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: &user_id,
+            display_name: "Late Person",
+            timezone: "Europe/Stockholm",
+            max_handoffs: 20,
+            filename: "seed.it",
+            bytes: &seed_bytes(24),
+        },
+        T0 + 2_000_000,
+    )
+    .unwrap();
+    let error = lock_roster(&fixture.db, EVENT, T1).unwrap_err();
+    assert!(
+        matches!(error, EngineError::LateSeedsPending { count: 1 }),
+        "{error:?}"
+    );
+}
+
 #[test]
 fn a_classic_round_has_one_shared_deadline_and_a_final_48_hours() {
     let fixture = Fixture::new(4, 0);
@@ -4258,7 +4330,7 @@ fn an_async_late_seed_gets_a_quota_and_a_minimum_editor_target() {
     assert!(held.held);
     let seed = pending_late_seeds(&fixture.db, EVENT).unwrap();
     assert_eq!(seed.len(), 1);
-    let feasibility = late_seed_feasibility(&fixture.db, EVENT, &seed[0].id).unwrap();
+    let feasibility = late_seed_feasibility(&fixture.db, EVENT, &seed[0].id, T4).unwrap();
     assert!(feasibility.allowed, "{:?}", feasibility.reason);
     assert_eq!(feasibility.late_joiner_quota, 3);
     assert_eq!(feasibility.track_min_editors, 2);
@@ -4297,6 +4369,7 @@ fn an_async_late_seed_gets_a_quota_and_a_minimum_editor_target() {
 }
 
 // scenario: A late seed is refused when the claim capacity is full
+// scenario: A full late-seed capacity refuses the seed
 #[test]
 fn a_capped_late_seed_is_refused_when_every_editor_is_at_the_claim_cap() {
     let settings = EventSettings {
@@ -4351,7 +4424,7 @@ fn a_capped_late_seed_is_refused_when_every_editor_is_at_the_claim_cap() {
     )
     .unwrap();
     let seed = pending_late_seeds(&fixture.db, EVENT).unwrap();
-    let feasibility = late_seed_feasibility(&fixture.db, EVENT, &seed[0].id).unwrap();
+    let feasibility = late_seed_feasibility(&fixture.db, EVENT, &seed[0].id, T4).unwrap();
     assert!(!feasibility.allowed);
     assert!(
         feasibility
@@ -4366,6 +4439,67 @@ fn a_capped_late_seed_is_refused_when_every_editor_is_at_the_claim_cap() {
         accept_late_seed(&fixture.db, EVENT, &seed[0].id, T5),
         Err(EngineError::LateSeedInfeasible(_))
     ));
+}
+
+// scenario: A paused or cooling-down participant does not count for the late track
+#[test]
+fn a_paused_or_cooling_down_participant_is_not_late_seed_capacity() {
+    let settings = EventSettings {
+        mode: Mode::Async,
+        async_expected_songs: Some(4),
+        async_claims_per_participant: Some(2),
+        async_late_seeds: Some(true),
+        async_release_time: Some("00:00".to_string()),
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(4, 0, settings);
+    fixture.lock_roster_only();
+    start_async_event(&fixture.db, EVENT, T3).unwrap();
+
+    set_participant_ready(&fixture.db, EVENT, &user(0), false, T4).unwrap();
+    set_participant_ready(&fixture.db, EVENT, &user(1), false, T4).unwrap();
+    ExpiryStateRepo::upsert(
+        fixture.db.conn(),
+        &swap_db::ExpiryStateRecord {
+            event_id: EVENT.to_string(),
+            participant_id: user(2),
+            strikes: 1,
+            cooldown_until: Some(T4 + 86_400),
+            paused_at: None,
+            updated_at: T4,
+        },
+    )
+    .unwrap();
+
+    let late_user = user(4);
+    join_with_seed(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: &late_user,
+            display_name: "Late Async",
+            timezone: "Europe/Stockholm",
+            max_handoffs: 1,
+            filename: "late.it",
+            bytes: &seed_bytes(80),
+        },
+        T4,
+    )
+    .unwrap();
+    let seed = pending_late_seeds(&fixture.db, EVENT).unwrap();
+    let feasibility = late_seed_feasibility(&fixture.db, EVENT, &seed[0].id, T4).unwrap();
+    assert!(!feasibility.allowed, "{:?}", feasibility.reason);
+    assert_eq!(feasibility.track_min_editors, 2);
+    assert!(
+        feasibility
+            .reason
+            .as_deref()
+            .is_some_and(|reason| reason.contains("only 1 active person")),
+        "{:?}",
+        feasibility.reason
+    );
 }
 
 // scenario: Late async seeds can be disabled
@@ -4408,6 +4542,31 @@ fn participant_copy_uses_timestamps_and_no_float_hours() {
     assert!(content.contains("13 hours and 30 minutes"));
     assert!(!content.contains("13.5"));
     assert!(!content.contains("UTC"));
+}
+
+// scenario: The async seed post says seed intake
+#[test]
+fn the_async_seed_post_never_says_round_one() {
+    let settings = EventSettings {
+        mode: Mode::Async,
+        pack_type: Some("none".to_string()),
+        pack_required: Some(false),
+        async_release_time: Some("00:00".to_string()),
+        ..EventSettings::default()
+    };
+    let db = Db::open_in_memory().unwrap();
+    create_event_with_secret(&db, EVENT, "Test Swap", 42, &settings, Some(SECRET), T0).unwrap();
+    let outcome = open_seed_round(&db, EVENT, T0 + 86_400, Some("channel-1"), T0).unwrap();
+    let content = outcome
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Channel { content, .. } => Some(content.clone()),
+            _ => None,
+        })
+        .expect("the seed post");
+    assert!(content.contains("Seed intake is open."), "{content}");
+    assert!(!content.contains("Round 1"), "{content}");
 }
 
 // scenario: /swap verify recomputes the seal

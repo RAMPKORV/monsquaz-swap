@@ -417,7 +417,7 @@ impl E2eHost {
                 to_value(
                     seeds
                         .into_iter()
-                        .map(|seed| late_seed_dto(db, seed))
+                        .map(|seed| late_seed_dto(db, seed, now_secs()))
                         .collect::<Vec<_>>(),
                 )
             }

@@ -6,14 +6,14 @@ import { JoinInstructions } from "./JoinInstructions";
 
 const steps = [
   { id: "basics", label: "Basics", detail: "Name, mode, windows" },
-  { id: "files", label: "Pack and files", detail: "Allowlist and review" },
+  { id: "files", label: "Pack and files", detail: "Allowlist and requirement" },
   { id: "groups", label: "Groups", detail: "Rotation and cadence" },
   { id: "review", label: "Review", detail: "Warnings and create" },
 ];
 
 const intros = [
   "Set the name, mode, and deadline windows.",
-  "Choose what people can submit and how the pack is reviewed.",
+  "Choose the pack and whether it is required.",
   "Decide how people rotate for a large classic event.",
   "Check the shape, then create the event.",
 ];
@@ -104,6 +104,29 @@ export function SetupView({
         }
       />
 
+      {data.warnings.length > 0 ? (
+        <div className="warnings">
+          {data.warnings.map((warning) => (
+            <div className={`warning warning--${warning.tone}`} key={warning.id}>
+              <Icon
+                name={
+                  warning.tone === "danger"
+                    ? "alert"
+                    : warning.tone === "warn"
+                      ? "clock"
+                      : "check"
+                }
+                size={18}
+              />
+              <div>
+                <strong>{warning.title}</strong>
+                <p>{warning.detail}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
       <ol className="wizard-steps" aria-label="Setup steps" role="list">
         {activeSteps.map((entry, index) => (
           <li key={entry.id}>
@@ -163,7 +186,7 @@ export function SetupView({
           )
         ) : null}
         {step === 3 ? (
-          <ReviewStep data={data} draft={draft} timezone={timezone} />
+          <ReviewStep draft={draft} timezone={timezone} />
         ) : null}
 
         <div className="wizard-actions">
@@ -748,6 +771,7 @@ function FilesStep({
         <Field
           label="Host pack"
           htmlFor="pack-type"
+          helpLive
           help={
             draft.packType === "None"
               ? "No pack. Participants make a track from their own template and samples."
@@ -776,17 +800,22 @@ function FilesStep({
         </Field>
         <div className="field">
           <span className="field-label">Pack requirement</span>
-          <Toggle
-            checked={draft.packRequired && draft.packType !== "None"}
-            onChange={(next) => update("packRequired", next)}
-            disabled={draft.packType === "None"}
-            label="Require the host pack"
-            description={
-              draft.packType === "None"
-                ? "A no-pack event opens without an upload."
-                : "The seed round cannot open until the host uploads the pack."
-            }
-          />
+          {draft.packType === "None" ? (
+            <p className="field-help" id="pack-requirement-help">
+              Not used for a no-pack event.
+            </p>
+          ) : (
+            <Toggle
+              checked={draft.packRequired}
+              onChange={(next) => update("packRequired", next)}
+              label="Require the host pack"
+              description={
+                draft.packRequired
+                  ? "The seed round cannot open until the host uploads the pack."
+                  : "The seed round can open without a pack. Participants use their own template."
+              }
+            />
+          )}
         </div>
       </div>
 
@@ -864,7 +893,8 @@ function GroupsStep({
         <Field
           label="Rotation"
           htmlFor="rotation"
-        helpId="rotation-help"
+          helpId="rotation-help"
+          helpLive
           help={
             draft.rotation === "Track pools"
               ? "Track pools move one group forward. People stay in their group."
@@ -992,11 +1022,9 @@ function GroupsStep({
 }
 
 function ReviewStep({
-  data,
   draft,
   timezone,
 }: {
-  data: SetupData;
   draft: EventDraft;
   timezone?: string;
 }) {
@@ -1153,38 +1181,26 @@ function ReviewStep({
           <dd>{draft.packType}</dd>
         </div>
         <div>
+          <dt>Pack requirement</dt>
+          <dd>
+            {draft.packType === "None"
+              ? "Not used"
+              : draft.packRequired
+                ? "Required"
+                : "Optional"}
+          </dd>
+        </div>
+        {draft.mode !== "Async" ? (
+          <div>
+            <dt>Rotation</dt>
+            <dd>{draft.rotation}</dd>
+          </div>
+        ) : null}
+        <div>
           <dt>Allowed types</dt>
           <dd>{draft.allowlist.length} selected</dd>
         </div>
       </dl>
-
-      <div className="warnings">
-        {data.warnings.map((warning) => (
-          <div className={`warning warning--${warning.tone}`} key={warning.id}>
-            <Icon
-              name={
-                warning.tone === "danger"
-                  ? "alert"
-                  : warning.tone === "warn"
-                    ? "clock"
-                    : "check"
-              }
-              size={18}
-            />
-            <div>
-              <span className="visually-hidden">
-                {warning.tone === "danger"
-                  ? "Danger: "
-                  : warning.tone === "warn"
-                    ? "Warning: "
-                    : "Note: "}
-              </span>
-              <strong>{warning.title}</strong>
-              <p>{warning.detail}</p>
-            </div>
-          </div>
-        ))}
-      </div>
 
       <details className="advanced-settings review-preview">
         <summary>Join copy preview</summary>

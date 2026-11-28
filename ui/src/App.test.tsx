@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App from "./App";
 import {
   loadRevealPackage,
@@ -353,6 +353,29 @@ describe("App", () => {
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
       expect.stringContaining("3. Make one track from the host pack"),
     );
+  });
+
+  it("shows the same optional-pack seed instruction in the list and the clipboard", async () => {
+    setUrl("?demo=1&state=join-optional-pack&view=mission");
+    render(<App />);
+    const instruction =
+      "Make one track and send it to the bot in a direct message before the seed deadline.";
+    expect(await screen.findByText(instruction)).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy join instructions" }),
+    );
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+      expect.stringContaining(instruction),
+    );
+  });
+
+  it("uses seed intake wording in async join copy", async () => {
+    setUrl("?demo=1&view=setup&step=review&state=async");
+    render(<App />);
+    expect(
+      await screen.findByText(/before the host closes seed intake/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Round 1/)).not.toBeInTheDocument();
   });
 
   it("shows the copy fallback when the clipboard fails", async () => {
@@ -1031,15 +1054,117 @@ describe("classic seed round", () => {
     ).toBeInTheDocument();
   });
 
-  it("disables accept when the late seed is infeasible", async () => {
+  it("shows the late seed facts as a labelled block", async () => {
+    setUrl("?demo=1&state=join-late&view=mission");
+    render(<App />);
+    expect(await screen.findByText("Late joiner claim cap")).toBeInTheDocument();
+    expect(screen.getByText("3 claims")).toBeInTheDocument();
+    expect(screen.getByText("Other editors")).toBeInTheDocument();
+    expect(screen.getByText("2 editors")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Accept late seed from Tove" }),
+    ).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("moves the next action from lock to the late seed decision", async () => {
+    setUrl("?demo=1&state=join-late&view=mission");
+    render(<App />);
+    expect(
+      await screen.findByRole("button", { name: "Decide the late seed" }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Decide the late seed" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Decline late seed from Tove" }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("shows the async late seed decision once", async () => {
+    setUrl("?demo=1&state=async-late&view=mission");
+    render(<App />);
+    expect(
+      await screen.findAllByRole("button", {
+        name: "Accept late seed from Tove",
+      }),
+    ).toHaveLength(1);
+    expect(
+      screen.getAllByRole("button", { name: "Decline late seed from Tove" }),
+    ).toHaveLength(1);
+  });
+
+  it("keeps blocked late seed accept focusable with the reason", async () => {
     setUrl("?demo=1&state=join-late-blocked&view=mission");
     render(<App />);
     const accept = await screen.findByRole("button", {
-      name: "Accept Tove's late seed",
+      name: "Accept late seed from Tove",
     });
-    expect(accept).toBeDisabled();
+    expect(accept).toHaveAttribute("aria-disabled", "true");
+    expect(accept).not.toBeDisabled();
+    expect(accept).toHaveAttribute(
+      "aria-describedby",
+      "late-async-late-seed-1-reason",
+    );
     expect(
       screen.getByText(/only 0 active people can still claim/),
+    ).toBeInTheDocument();
+    fireEvent.click(accept);
+    expect(screen.queryByText(/late seed accepted/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Decline late seed from Tove" }),
+    ).toBeInTheDocument();
+  });
+
+  it("names the resume fix for an inactive async event", async () => {
+    setUrl("?demo=1&state=async-paused-late-blocked&view=mission");
+    render(<App />);
+    expect(
+      await screen.findByText(/Resume the event, or decline this seed\./),
+    ).toBeInTheDocument();
+  });
+
+  it("blocks reveal while a late seed is pending", async () => {
+    setUrl("?demo=1&state=reveal-late-blocked&view=mission");
+    render(<App />);
+    const reveal = await screen.findByRole("button", {
+      name: "Reveal event",
+    });
+    expect(reveal).toHaveAttribute("aria-disabled", "true");
+    expect(
+      screen.getByText(/pending seed blocks the reveal/i),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a classic blocked late seed with a primary decline", async () => {
+    setUrl("?demo=1&state=classic-late-blocked&view=mission");
+    render(<App />);
+    expect(
+      await screen.findByRole("button", {
+        name: "Decline late seed from Tove",
+      }),
+    ).toHaveClass("button--primary");
+    expect(
+      screen.getByText(/Decline this seed before you close Round 1/),
+    ).toBeInTheDocument();
+  });
+
+  it("names the required pack and the optional pack", async () => {
+    setUrl("?demo=1&state=seed-setup-required-missing&view=mission");
+    render(<App />);
+    expect(
+      await screen.findByText("The host pack is required. Upload it to open Round 1."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/pack-demo/)).not.toBeInTheDocument();
+    cleanup();
+    setUrl("?demo=1&state=seed-setup-optional-missing&view=mission");
+    render(<App />);
+    expect(
+      await screen.findByText(/optional and not uploaded/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("No pack required. Upload one if you want to share samples."),
     ).toBeInTheDocument();
   });
 });

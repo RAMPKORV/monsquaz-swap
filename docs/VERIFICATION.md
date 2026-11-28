@@ -39,11 +39,25 @@ R<round>:<track code>:<participant user id>
 - The first exchange assignment is `R2`, because `R1` is the seed round.
 - Line endings are `\n`.
 - The last line ends with `\n`.
+- The fields above are the v2 recipe. The v2 commitment covers the event id,
+  plan version, model, round counts, secret, nonce, pack, policy, seed owner
+  map, and assignments.
 
-The v1 text is a legacy format. It starts with `msw-plan-v1` and hashes the
-event id, seed, round count, settings JSON, and assignment lines. The commitment
-is the full 64-character SHA-256. V2 uses the first 32 hex characters of the
-SHA-256.
+The v1 text is a legacy format. It starts with `msw-plan-v1` and hashes these
+fields, in this order:
+
+```text
+msw-plan-v1
+event=<event id>
+seed=<event seed>
+rounds=<exchange rounds>
+settings=<locked settings JSON>
+<round index>:<track code>:<participant user id>
+...
+```
+
+The v1 commitment is the full 64-character SHA-256. V2 uses the first 32 hex
+characters of the SHA-256.
 
 ## Check the seal
 

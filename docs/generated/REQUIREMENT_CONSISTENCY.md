@@ -10,8 +10,8 @@ leave, handoff, and scheduling rules. The natural-language source wins.
 A stale model is a defect.
 
 **PASS means model satisfiability and entailment, not implementation.**
-Formalized scenarios marked `@pending`: **6/62**.
-The pilot has 62 formalized scenarios from 54 source scenarios.
+Formalized scenarios marked `@pending`: **6/63**.
+The pilot has 63 formalized scenarios from 55 source scenarios.
 The other Gherkin scenarios are outside the modeled scope.
 
 The base conjunction is the authoritative global check. Pair checks
@@ -25,7 +25,7 @@ Defaults are separate from the current event settings. A host-set
 
 - Solver: `z3 5.3.2`
 - Rules: **70** must rules.
-- Formalized scenarios: **62** (6 pending).
+- Formalized scenarios: **63** (6 pending).
 - Reachable premises: **14**.
 - Rule pairs checked: **2415**.
 - Participants: **3**, tracks: **3**, rounds: **3**, turns: **6**, invitations: **2**.
@@ -101,7 +101,7 @@ Defaults are separate from the current event settings. A host-set
 | `R-MIGRATION-BACKFILL` | `invariant` | [D-041](../../ai-rules/DECISIONS.md), [Expiry protection](../../docs/EVENT_SETTINGS.md), [An old event keeps its expiry protection](../../specs/features/async_queue.feature), [An old classic event records no expiry state](../../specs/features/async_queue.feature) | The upgrade must backfill the expiry strikes, the pause, and the last expiry time from the expired history of an async event. The upgrade must not add expiry state to a classic event. | `S-MIGRATION-BACKFILL`, `S-MIGRATION-CLASSIC` |
 | `R-PACK-NONE-OPEN` | `setting` | [D-044](../../ai-rules/DECISIONS.md), [REQ-FILES-002](../../docs/PRD.md), [Pack type](../../docs/EVENT_SETTINGS.md), [A no-pack event opens without a pack](../../specs/features/join_and_seed.feature) | A none pack type must not require a pack and must not allow a pack file. A none event can open the seed round only after the host action and the deadline. | `S-PACK-NONE` |
 | `R-ROTATION-NO-BOTH` | `setting` | [D-012](../../ai-rules/DECISIONS.md), [D-044](../../ai-rules/DECISIONS.md), [REQ-SCHED-014](../../docs/PRD.md), [Rotation default](../../docs/EVENT_SETTINGS.md), [Rotate both is refused](../../specs/features/groups.feature) | The app must refuse rotate both. A rotate-both request is never accepted. The accepted rotation value must match the selection. | `S-ROTATION-BOTH` |
-| `R-LATE-ASYNC-QUOTA` | `setting` | [D-044](../../ai-rules/DECISIONS.md), [REQ-JOIN-007](../../docs/PRD.md), [Async late seeds](../../docs/EVENT_SETTINGS.md), [A late async seed waits for host review](../../specs/features/join_and_seed.feature) | A late async seed must need an active event with late seeds on. The seed must wait for host review. In a capped event the late joiner must get one extra claim. The late track must get a minimum editor quota, and enough claim capacity must remain. | `S-LATE-ASYNC` |
+| `R-LATE-ASYNC-QUOTA` | `setting` | [D-044](../../ai-rules/DECISIONS.md), [REQ-JOIN-007](../../docs/PRD.md), [Async late seeds](../../docs/EVENT_SETTINGS.md), [A late async seed waits for host review](../../specs/features/join_and_seed.feature) | A late async seed must need an active event with late seeds on. The seed must wait for host review. In a capped event the late joiner must get one extra claim. The late track must get a minimum editor quota, and enough claim capacity must remain. | `S-LATE-ASYNC`, `S-LATE-ASYNC-BLOCKED` |
 | `R-VERIFY-FILE` | `behaviour` | [D-043](../../ai-rules/DECISIONS.md), [REQ-SCHED-005](../../docs/PRD.md), [Verification file](../../docs/EVENT_SETTINGS.md), [The reveal publishes verify.txt](../../specs/features/scheduling.feature) | The reveal must publish verify.txt. A tampered plan must fail verification. The canonical text, owner map, secret, and nonce must all match. | `S-VERIFY-FILE` |
 | `R-DM-FORMAT` | `behaviour` | [D-042](../../ai-rules/DECISIONS.md), [REQ-DELIVERY-001](../../docs/PRD.md), [Participant DMs use Discord timestamps](../../specs/features/delivery.feature) | A participant DM must not print a raw epoch second. A participant DM must not print a fractional hour count. An async DM must print wave ordinals, not round labels. A late-seed DM must report the added counts, not totals. | `S-DM-FORMAT` |
 
@@ -174,6 +174,7 @@ postcondition.
 | `S-PACK-NONE` | A no-pack event opens without a pack | A no-pack event opens without a pack | [`specs/features/join_and_seed.feature`](../../specs/features/join_and_seed.feature) | no | PASS | PASS | `R-PACK-NONE-OPEN` |
 | `S-ROTATION-BOTH` | Rotate both is refused | Rotate both is refused | [`specs/features/groups.feature`](../../specs/features/groups.feature) | no | PASS | PASS | `R-ROTATION-NO-BOTH` |
 | `S-LATE-ASYNC` | A late async seed waits for host review | A late async seed waits for host review | [`specs/features/join_and_seed.feature`](../../specs/features/join_and_seed.feature) | no | PASS | PASS | `R-LATE-ASYNC-QUOTA` |
+| `S-LATE-ASYNC-BLOCKED` | A full late-seed capacity refuses the seed | A full late-seed capacity refuses the seed | [`specs/features/join_and_seed.feature`](../../specs/features/join_and_seed.feature) | no | PASS | PASS | `R-LATE-ASYNC-QUOTA` |
 | `S-VERIFY-FILE` | The reveal publishes verify.txt | The reveal publishes verify.txt | [`specs/features/scheduling.feature`](../../specs/features/scheduling.feature) | no | PASS | PASS | `R-VERIFY-FILE` |
 | `S-DM-FORMAT` | Participant DMs use Discord timestamps | Participant DMs use Discord timestamps | [`specs/features/delivery.feature`](../../specs/features/delivery.feature) | no | PASS | PASS | `R-DM-FORMAT` |
 
@@ -293,7 +294,7 @@ independently exercised by its scenarios.
 | `R-MIGRATION-BACKFILL` | yes | `S-MIGRATION-BACKFILL`, `S-MIGRATION-CLASSIC` | `S-MIGRATION-BACKFILL`, `S-MIGRATION-CLASSIC` |
 | `R-PACK-NONE-OPEN` | yes | `S-PACK-NONE` | `S-PACK-NONE` |
 | `R-ROTATION-NO-BOTH` | yes | `S-ROTATION-BOTH` | `S-ROTATION-BOTH` |
-| `R-LATE-ASYNC-QUOTA` | yes | `S-LATE-ASYNC` | `S-LATE-ASYNC` |
+| `R-LATE-ASYNC-QUOTA` | yes | `S-LATE-ASYNC`, `S-LATE-ASYNC-BLOCKED` | `S-LATE-ASYNC` |
 | `R-VERIFY-FILE` | yes | `S-VERIFY-FILE` | `S-VERIFY-FILE` |
 | `R-DM-FORMAT` | yes | `S-DM-FORMAT` | `S-DM-FORMAT` |
 
@@ -311,7 +312,7 @@ separate from the domain definitions.
 |---|---|---|---|---|---|
 | `claim-window-12-vs-6` | `none (direct)` | [D-014](../../ai-rules/DECISIONS.md), [D-069](../../ai-rules/DECISIONS.md) | [D-014](../../ai-rules/DECISIONS.md), [Fill-in offer claim window](../../docs/EVENT_SETTINGS.md), [D-069](../../ai-rules/DECISIONS.md) | DETECTED | KB-CLAIM-6, KB-CLAIM-12 |
 | `max-3-vs-no-cap` | `none (direct)` | [D-014](../../ai-rules/DECISIONS.md), [D-070](../../ai-rules/DECISIONS.md) | [D-014](../../ai-rules/DECISIONS.md), [Fill-in flow](../../docs/EVENT_SETTINGS.md), [D-070](../../ai-rules/DECISIONS.md) | DETECTED | KB-HOST-LIST-UNLIMITED, KB-GLOBAL-CAP-3 |
-| `shared-budget-vs-extra-turn` | `premise:rescue` | [D-014](../../ai-rules/DECISIONS.md), [D-050](../../ai-rules/DECISIONS.md) | [D-014](../../ai-rules/DECISIONS.md), [Fill-in flow](../../docs/EVENT_SETTINGS.md), [D-050](../../ai-rules/DECISIONS.md) | DETECTED | KB-EXTRA-TURN, KB-SHARED-BUDGET, premise:rescue |
+| `shared-budget-vs-extra-turn` | `premise:rescue` | [D-014](../../ai-rules/DECISIONS.md), [D-050](../../ai-rules/DECISIONS.md) | [D-014](../../ai-rules/DECISIONS.md), [Fill-in flow](../../docs/EVENT_SETTINGS.md), [D-050](../../ai-rules/DECISIONS.md) | DETECTED | premise:rescue, KB-EXTRA-TURN, KB-SHARED-BUDGET |
 
 ## Trusted gap
 
@@ -1658,9 +1659,12 @@ first_accept_wins
                    (- participant_count 1)))))
 (let ((a!2 (=> (and capped late_seed_allowed)
                (and (= late_joiner_quota (+ base_quota 1)) a!1))))
-  (and (= late_seed_allowed (and async_late_seeds event_active (= mode 1)))
+  (and (= late_seed_allowed
+          (and async_late_seeds
+               event_active
+               (= mode 1)
+               (>= late_capacity track_min_editors)))
        (=> late_seed_allowed late_seed_held_for_review)
-       (=> late_seed_allowed (>= late_capacity track_min_editors))
        a!2)))
 ```
 

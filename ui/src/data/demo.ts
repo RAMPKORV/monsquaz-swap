@@ -304,7 +304,11 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
     return mission;
   }
 
-  if (scenario === "seed-setup") {
+  if (
+    scenario === "seed-setup" ||
+    scenario === "seed-setup-required-missing" ||
+    scenario === "seed-setup-optional-missing"
+  ) {
     mission.event = {
       ...mission.event!,
       stage: "Setup",
@@ -318,7 +322,7 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
       seedDeadlineAt: null,
       packId: null,
       packType: "template_samples",
-      packRequired: true,
+      packRequired: scenario !== "seed-setup-optional-missing",
     };
     mission.nextAction = {
       eyebrow: "Next action",
@@ -361,8 +365,8 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
     return mission;
   }
 
-  if (scenario === "join-late" || scenario === "join-late-blocked") {
-    const blocked = scenario === "join-late-blocked";
+  if (scenario === "join-late" || scenario === "classic-late-blocked") {
+    const blocked = scenario === "classic-late-blocked";
     mission.event = {
       ...mission.event!,
       stage: "Join phase",
@@ -401,14 +405,86 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
       title: "One late seed waits",
       detail:
         "Tove sent a seed after the deadline. Accept or decline it before you close Round 1.",
-      actionLabel: "Set up Round 1",
+      actionLabel: "Decide the late seed",
       secondaryLabel: null,
       tone: "attention",
     };
     return mission;
   }
 
-  if (scenario === "join-phase") {
+  if (
+    scenario === "async-late" ||
+    scenario === "async-late-blocked" ||
+    scenario === "join-late-blocked"
+  ) {
+    const blocked = scenario !== "async-late";
+    const late = demoMissionControl("async");
+    late.nextAction = {
+      eyebrow: "Next action",
+      title: "One late seed waits",
+      detail:
+        "Tove sent a seed after seed intake closed. Accept or decline it before you reveal the event.",
+      actionLabel: "Decide the late seed",
+      secondaryLabel: null,
+      tone: "attention",
+    };
+    late.lateSeeds = [
+      {
+        id: "late-seed-1",
+        displayName: "Tove",
+        trackCode: "S9X2Q",
+        createdAt: Math.floor(Date.now() / 1000) - 600,
+        feasibility: {
+          allowed: !blocked,
+          reason: blocked
+            ? "only 0 active people can still claim; the late track needs 2 editors"
+            : null,
+          lateJoinerQuota: 3,
+          trackMinEditors: 2,
+          addedTracks: 1,
+          addedParticipants: 1,
+          exposedPairs: 64,
+          possiblePairs: 156,
+          extraPairs: 24,
+        },
+      },
+    ];
+    return late;
+  }
+
+  if (scenario === "async-paused-late-blocked") {
+    const late = demoMissionControl("async-late-blocked");
+    late.lateSeeds[0].feasibility!.reason =
+      "the async event is not active";
+    return late;
+  }
+
+  if (scenario === "reveal-late-blocked") {
+    const late = demoMissionControl("async-late-blocked");
+    late.asyncOverview = null;
+    late.event = {
+      ...late.event!,
+      rounds: 12,
+      exchangeRounds: 11,
+      round: 12,
+      stage: "Active",
+      seeded: 12,
+      participants: 12,
+    };
+    late.nextAction = {
+      eyebrow: "Next action",
+      title: "Reveal the event",
+      detail:
+        "Every planned round is complete. Reveal publishes the credits to the reveal channel.",
+      actionLabel: "Reveal event",
+      secondaryLabel: null,
+      tone: "attention",
+    };
+    return late;
+  }
+
+  if (scenario === "join-phase" || scenario === "join-optional-pack") {
+    const optional = scenario === "join-optional-pack";
     mission.event = {
       ...mission.event!,
       stage: "Join phase",
@@ -420,6 +496,9 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
       exchangeRounds: 11,
       seedRoundOpen: true,
       seedDeadlineAt: Math.floor(Date.now() / 1000) + 4 * 24 * 60 * 60,
+      packId: optional ? null : mission.event!.packId,
+      packType: optional ? "template_samples" : mission.event!.packType,
+      packRequired: optional ? false : mission.event!.packRequired,
     };
     mission.nextAction = {
       eyebrow: "Next action",
@@ -1137,6 +1216,38 @@ export function demoSetup(scenario: Scenario): SetupData {
         asyncReleaseTime: "18:00",
         asyncLateSeeds: false,
         claimReminderHours: 6,
+      },
+      warnings: [],
+    };
+  }
+  if (scenario === "setup-no-pack") {
+    return {
+      firstRun: false,
+      event: null,
+      draft: { ...draft, packType: "None", packRequired: false },
+      warnings: [],
+    };
+  }
+  if (scenario === "setup-optional-pack") {
+    return {
+      firstRun: false,
+      event: null,
+      draft: { ...draft, packType: "Samples only", packRequired: false },
+      warnings: [],
+    };
+  }
+  if (scenario === "setup-draft") {
+    return {
+      firstRun: false,
+      event: null,
+      draft: {
+        ...draft,
+        name: "Stored draft",
+        packType: "Samples only",
+        packRequired: false,
+        rotation: "Track pools",
+        groupCount: 2,
+        groupSize: 5,
       },
       warnings: [],
     };

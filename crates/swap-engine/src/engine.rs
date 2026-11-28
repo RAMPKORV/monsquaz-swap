@@ -114,7 +114,7 @@ pub enum EngineError {
     LateSeedNotPending,
     #[error("the late seed cannot join this event: {0}")]
     LateSeedInfeasible(String),
-    #[error("{count} late seeds are still pending; accept or decline them before the reveal")]
+    #[error("{count} late seeds are still pending; accept or decline them first")]
     LateSeedsPending { count: usize },
     #[error("the availability range is invalid")]
     InvalidAvailability,
@@ -771,8 +771,13 @@ pub fn open_seed_round(
                     filename: pack.filename.clone(),
                     sha256: pack.sha256.clone(),
                     caption: format!(
-                        "Monsquaz Swap pack {}. Round 1 seed deadline: <t:{deadline_at}:f>.",
-                        pack.id
+                        "Monsquaz Swap pack {}. {}: <t:{deadline_at}:f>.",
+                        pack.filename,
+                        if settings.mode == Mode::Async {
+                            "Seed intake closes"
+                        } else {
+                            "Round 1 seed deadline"
+                        }
                     ),
                 },
                 now,
@@ -799,7 +804,7 @@ pub fn open_seed_round(
     if let Some(channel_id) = channel_id.filter(|channel| !channel.trim().is_empty()) {
         let pack_line = pack
             .as_ref()
-            .map(|pack| format!(" Pack: {}.", pack.id))
+            .map(|pack| format!(" Pack: {}.", pack.filename))
             .unwrap_or_default();
         let instruction = match (settings.pack_type(), pack.is_some()) {
             (PackType::None, _) | (_, false) => {
@@ -819,7 +824,12 @@ pub fn open_seed_round(
         effects.push(Effect::Channel {
             channel_id: channel_id.to_string(),
             content: format!(
-                "Round 1 is open. {instruction} before <t:{deadline_at}:f> (<t:{deadline_at}:R>).{pack_line}"
+                "{} {instruction} before <t:{deadline_at}:f> (<t:{deadline_at}:R>).{pack_line}",
+                if settings.mode == Mode::Async {
+                    "Seed intake is open."
+                } else {
+                    "Round 1 is open."
+                }
             ),
         });
         for effect in &effects {
@@ -1248,6 +1258,12 @@ pub fn lock_roster(db: &Db, event_id: &str, now: i64) -> Result<LockOutcome, Eng
     if tracks.is_empty() {
         return Err(EngineError::NoSeededTracks);
     }
+    let pending_late = LateSeedRepo::list_pending(&transaction, event_id)?;
+    if !pending_late.is_empty() {
+        return Err(EngineError::LateSeedsPending {
+            count: pending_late.len(),
+        });
+    }
 
     let mut active = 0;
     let mut fill_ins = 0;
@@ -1333,14 +1349,16 @@ pub fn late_seed_feasibility(
     db: &Db,
     event_id: &str,
     late_seed_id: &str,
+    now: i64,
 ) -> Result<LateSeedFeasibility, EngineError> {
-    late_seed_feasibility_on(db.conn(), event_id, late_seed_id)
+    late_seed_feasibility_on(db.conn(), event_id, late_seed_id, now)
 }
 
 fn late_seed_feasibility_on(
     conn: &Connection,
     event_id: &str,
     late_seed_id: &str,
+    now: i64,
 ) -> Result<LateSeedFeasibility, EngineError> {
     let event = EventRepo::get(conn, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
@@ -1392,9 +1410,29 @@ fn late_seed_feasibility_on(
         .ok()
         .flatten()
         .and_then(|value| value.parse().ok());
+    let expiry_states = ExpiryStateRepo::list_for_event(conn, event_id)?;
+    let cooldown_by_person: HashMap<&str, Option<i64>> = expiry_states
+        .iter()
+        .map(|state| (state.participant_id.as_str(), state.cooldown_until))
+        .collect();
+    let active_assignments = AssignmentRepo::list_active(conn, event_id)?;
+    let active_offers: HashSet<&str> = active_assignments
+        .iter()
+        .map(|assignment| assignment.participant_id.as_str())
+        .collect();
     let eligible_editors = active
         .iter()
         .filter(|participant| {
+            if participant.readiness != Readiness::Ready
+                || cooldown_by_person
+                    .get(participant.user_id.as_str())
+                    .copied()
+                    .flatten()
+                    .is_some_and(|until| until > now)
+                || active_offers.contains(participant.user_id.as_str())
+            {
+                return false;
+            }
             let seen_count = seen
                 .iter()
                 .filter(|pair| pair.participant_id == participant.user_id)
@@ -1420,10 +1458,15 @@ fn late_seed_feasibility_on(
         } else if tracks.iter().any(|track| track.owner_id == seed.user_id) {
             (false, Some("the person already has a seed".to_string()))
         } else if eligible_editors < track_min_editors as usize {
+            let people = if eligible_editors == 1 {
+                "person"
+            } else {
+                "people"
+            };
             (
                 false,
                 Some(format!(
-                    "only {eligible_editors} active people can still claim; the late track needs {track_min_editors} editors"
+                    "only {eligible_editors} active {people} can still claim; the late track needs {track_min_editors} editors"
                 )),
             )
         } else {
@@ -1475,7 +1518,7 @@ pub fn accept_late_seed(
             expected: "signup or active async",
         });
     }
-    let feasibility = late_seed_feasibility_on(&transaction, event_id, late_seed_id)?;
+    let feasibility = late_seed_feasibility_on(&transaction, event_id, late_seed_id, now)?;
     if !feasibility.allowed {
         return Err(EngineError::LateSeedInfeasible(
             feasibility

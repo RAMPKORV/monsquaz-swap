@@ -549,8 +549,13 @@ impl InboundService {
             filename: pack.filename.clone(),
             sha256: pack.sha256.clone(),
             caption: format!(
-                "Monsquaz Swap pack {}. Round 1 seed deadline: <t:{deadline}:f>.",
-                pack.id
+                "Monsquaz Swap pack {}. {}: <t:{deadline}:f>.",
+                pack.filename,
+                if settings.mode == crate::settings::Mode::Async {
+                    "Seed intake closes"
+                } else {
+                    "Round 1 seed deadline"
+                }
             ),
         };
         enqueue_pending(db.conn(), event_id, &delivery, now).map_err(|error| error.to_string())?;
@@ -1110,7 +1115,7 @@ impl InboundService {
             content.push_str(&format!(
                 "Open offer: {} ({}).\n",
                 offer.track_code,
-                label(offer.round_no).to_lowercase()
+                label(offer.round_no)
             ));
         } else {
             content.push_str("No open offer.\n");

@@ -11,6 +11,8 @@ type ButtonProps = {
   icon?: IconName;
   onClick?: () => void;
   disabled?: boolean;
+  /** Keeps the button focusable while its action is unavailable. */
+  ariaDisabled?: boolean;
   type?: "button" | "submit";
   className?: string;
   ariaLabel?: string;
@@ -25,6 +27,7 @@ export function Button({
   icon,
   onClick,
   disabled,
+  ariaDisabled,
   type = "button",
   className = "",
   ariaLabel,
@@ -36,8 +39,15 @@ export function Button({
       id={id}
       type={type}
       className={`button button--${variant} ${className}`.trim()}
-      onClick={onClick}
+      onClick={(event) => {
+        if (ariaDisabled) {
+          event.preventDefault();
+          return;
+        }
+        onClick?.();
+      }}
       disabled={disabled}
+      aria-disabled={ariaDisabled ? "true" : undefined}
       aria-label={ariaLabel}
       aria-describedby={describedBy}
       aria-pressed={pressed}
@@ -366,12 +376,14 @@ export function Field({
   label,
   help,
   helpId,
+  helpLive = false,
   children,
   htmlFor,
 }: {
   label: string;
   help?: string;
   helpId?: string;
+  helpLive?: boolean;
   children: ReactNode;
   htmlFor: string;
 }) {
@@ -382,7 +394,11 @@ export function Field({
       </label>
       {children}
       {help ? (
-        <p className="field-help" id={helpId}>
+        <p
+          className="field-help"
+          id={helpId}
+          aria-live={helpLive ? "polite" : undefined}
+        >
           {help}
         </p>
       ) : null}

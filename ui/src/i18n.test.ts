@@ -57,6 +57,16 @@ describe("i18n", () => {
     const none = joinInstructions("Europe/Stockholm", ["it"], 20, "Classic", "none");
     expect(none).toContain("3. Make one track and send it to the bot");
     expect(none).not.toContain("host pack");
+    expect(none).toContain("in a direct message before the seed deadline");
+    const asyncCopy = joinInstructions(
+      "Europe/Stockholm",
+      ["it"],
+      20,
+      "Async",
+      "none",
+    );
+    expect(asyncCopy).toContain("in a direct message before the host closes seed intake");
+    expect(asyncCopy).not.toContain("Round 1");
 
     const optional = joinInstructions(
       "Europe/Stockholm",

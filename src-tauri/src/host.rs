@@ -162,8 +162,8 @@ pub struct LateSeedFeasibilityDto {
     extra_pairs: usize,
 }
 
-fn late_seed_dto(db: &Db, seed: swap_db::LateSeedRecord) -> LateSeedDto {
-    let feasibility = late_seed_feasibility(db, &seed.event_id, &seed.id)
+fn late_seed_dto(db: &Db, seed: swap_db::LateSeedRecord, now: i64) -> LateSeedDto {
+    let feasibility = late_seed_feasibility(db, &seed.event_id, &seed.id, now)
         .ok()
         .map(|feasibility| LateSeedFeasibilityDto {
             allowed: feasibility.allowed,
@@ -720,8 +720,9 @@ fn pack_type_label(value: &str) -> Result<&'static str, String> {
 
 fn rotation_label(value: &str) -> Result<&'static str, String> {
     match value {
-        // Old events stored the fixed rotation under this name.
-        "Fixed" | "fixed" => Ok("Participants"),
+        // Old events stored these values. Rotate both was never a supported
+        // plan; the fixed rotation maps to the participants rotation.
+        "Both" | "both" | "Fixed" | "fixed" => Ok("Participants"),
         _ => match swap_core::GroupRotation::parse(value) {
             Some(swap_core::GroupRotation::Participants) => Ok("Participants"),
             Some(swap_core::GroupRotation::TrackPools) => Ok("Track pools"),
@@ -988,11 +989,20 @@ fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, String> {
     let settings: EventSettings = serde_json::from_str::<EventSettings>(&event.settings_json)
         .unwrap_or_default()
         .normalized();
+    let mut warnings = Vec::new();
+    if matches!(settings.rotation.as_deref(), Some("Both" | "both")) {
+        warnings.push(SetupWarningDto {
+            id: "legacy-rotation".to_string(),
+            tone: "warn".to_string(),
+            title: "Legacy rotation".to_string(),
+            detail: "This event stored both rotation modes. Setup uses the participants rotation. Choose a rotation before you create the next event.".to_string(),
+        });
+    }
     Ok(SetupDataDto {
         first_run: false,
         event: Some(summary(db, &event)?),
         draft: draft_from(&event, &settings)?,
-        warnings: Vec::new(),
+        warnings,
     })
 }
 
@@ -1602,9 +1612,9 @@ fn planner_phases(
         .map(|phase| {
             let start_round = phase * cadence;
             let phase_rounds = cadence.min(rounds - start_round);
-            // Merge and re-split has no fixed group relation, so the phase
-            // uses the global pool.
-            let mut global_pool = rotation == swap_core::GroupRotation::MergeResplit;
+            // Only a real fallback phase uses the global pool. Merge and
+            // re-split is its own rotation, not a fallback.
+            let mut global_pool = false;
             if rotation != swap_core::GroupRotation::MergeResplit {
                 for assignment in assignments.iter().filter(|assignment| {
                     assignment.round >= start_round && assignment.round < start_round + phase_rounds
@@ -1677,14 +1687,15 @@ fn create_host_event(db: &Db, draft: EventDraftDto) -> Result<EventSummaryDto, S
     if draft.name.trim().is_empty() {
         return Err("the event name is empty".to_string());
     }
-    let pack_type = PackType::parse(&draft.pack_type).ok_or("unknown pack type")?;
+    let pack_type = PackType::parse(&draft.pack_type)
+        .ok_or("Choose one of the four pack types: template samples, samples only, reference track, or none.")?;
     let rotation = swap_core::GroupRotation::parse(&draft.rotation).ok_or(
-        "rotate both is not supported; choose participants, track pools, or merge/re-split",
+        "Choose participants, track pools, or merge/re-split. The app does not support rotate both.",
     )?;
     let mode = match draft.mode.as_str() {
         "Classic" => Mode::Classic,
         "Async" => Mode::Async,
-        other => return Err(format!("unknown event mode: {other}")),
+        other => return Err(format!("Choose Classic or Async. Got {other}.")),
     };
     let settings = EventSettings {
         mode,
@@ -2025,7 +2036,7 @@ pub fn host_pending_late_seeds(app: AppHandle) -> Result<Vec<LateSeedDto>, Strin
     Ok(pending_late_seeds(&db, &event.id)
         .map_err(|error| error.to_string())?
         .into_iter()
-        .map(|seed| late_seed_dto(&db, seed))
+        .map(|seed| late_seed_dto(&db, seed, now_secs()))
         .collect())
 }
 
@@ -2655,6 +2666,9 @@ fn mission_control_with_health(
     }
     let active_assignments =
         AssignmentRepo::list_active(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    let pending_late_count = LateSeedRepo::list_pending(db.conn(), &event.id)
+        .map_err(|error| error.to_string())?
+        .len();
     let next_action = if matches!(event.state, EventState::Reveal | EventState::Archived) {
         None
     } else if matches!(event.state, EventState::Draft) {
@@ -2707,6 +2721,21 @@ fn mission_control_with_health(
         }
     } else if matches!(event.state, EventState::Paused) {
         None
+    } else if pending_late_count > 0 && !roster_locked {
+        Some(NextActionDto {
+            eyebrow: "Next action".to_string(),
+            title: if pending_late_count == 1 {
+                "Decide the late seed".to_string()
+            } else {
+                format!("Decide {pending_late_count} late seeds")
+            },
+            detail:
+                "A late seed waits for host review. Accept or decline it before the roster locks."
+                    .to_string(),
+            action_label: "Decide the late seed".to_string(),
+            secondary_label: None,
+            tone: "attention".to_string(),
+        })
     } else if !roster_locked && event_summary.tracks > 0 {
         let missing = event_summary
             .participants
@@ -2994,7 +3023,7 @@ fn mission_control_with_health(
     let late_seeds = pending_late_seeds(db, &event.id)
         .map_err(|error| error.to_string())?
         .into_iter()
-        .map(|seed| late_seed_dto(db, seed))
+        .map(|seed| late_seed_dto(db, seed, now_secs()))
         .collect();
     let async_overview = if settings_json.mode == Mode::Async {
         let coverage = async_coverage(db, &event.id).map_err(|error| error.to_string())?;
@@ -3730,6 +3759,79 @@ mod tests {
         // The draft from the saved event is a valid new event draft.
         let next = create_host_event(&db, setup.draft).unwrap();
         assert_ne!(created.id, next.id);
+    }
+
+    #[test]
+    fn a_legacy_rotation_maps_to_participants_with_a_warning() {
+        let (db, _directory) = test_db("legacy-rotation");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Legacy".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let event = EventRepo::get(db.conn(), &created.id).unwrap().unwrap();
+        let mut settings: serde_json::Value = serde_json::from_str(&event.settings_json).unwrap();
+        settings["rotation"] = serde_json::Value::String("Both".to_string());
+        db.conn()
+            .execute(
+                "UPDATE events SET settings_json = ?1 WHERE id = ?2",
+                [settings.to_string(), created.id.clone()],
+            )
+            .unwrap();
+
+        let setup = setup_data(&db, "Europe/Stockholm").unwrap();
+        assert_eq!(setup.draft.rotation, "Participants");
+        assert!(
+            setup
+                .warnings
+                .iter()
+                .any(|warning| warning.id == "legacy-rotation")
+        );
+    }
+
+    #[test]
+    fn the_next_action_waits_for_a_late_seed_decision() {
+        let (db, _directory) = test_db("late-seed-next-action");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Late Decision".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        EventRepo::set_state(db.conn(), &created.id, EventState::Signup, 100).unwrap();
+        LateSeedRepo::insert(
+            db.conn(),
+            &swap_db::LateSeedRecord {
+                id: "late-1".to_string(),
+                event_id: created.id.clone(),
+                user_id: "u-tove".to_string(),
+                display_name: "Tove".to_string(),
+                timezone: "Europe/Stockholm".to_string(),
+                max_handoffs: 20,
+                track_code: "S9X2Q".to_string(),
+                filename: "late.it".to_string(),
+                sha256: "a".repeat(64),
+                original_sha256: "b".repeat(64),
+                size: 64,
+                extension: "it".to_string(),
+                storage_path: "blobs/late.it".to_string(),
+                original_storage_path: Some("blobs/late-original.it".to_string()),
+                audio_verified: true,
+                scrub_summary_json: "{}".to_string(),
+                status: "pending".to_string(),
+                created_at: 100,
+                decided_at: None,
+            },
+        )
+        .unwrap();
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        let next = mission.next_action.expect("a next action");
+        assert_eq!(next.action_label, "Decide the late seed");
     }
 
     #[test]

@@ -2307,12 +2307,9 @@ def build_rules(world: World) -> list[Rule]:
                     world.async_late_seeds,
                     world.event_active,
                     world.mode == Mode.ASYNC,
-                ),
-                z3.Implies(world.late_seed_allowed, world.late_seed_held_for_review),
-                z3.Implies(
-                    world.late_seed_allowed,
                     world.late_capacity >= world.track_min_editors,
                 ),
+                z3.Implies(world.late_seed_allowed, world.late_seed_held_for_review),
                 z3.Implies(
                     z3.And(world.capped, world.late_seed_allowed),
                     z3.And(
@@ -3521,6 +3518,26 @@ def build_scenarios(world: World) -> list[Scenario]:
                 world.late_joiner_quota == 3,
                 world.track_min_editors == 2,
             ),
+            rules=("R-LATE-ASYNC-QUOTA",),
+            pending=False,
+        )
+    )
+    scenarios.append(
+        Scenario(
+            id="S-LATE-ASYNC-BLOCKED",
+            name="A full late-seed capacity refuses the seed",
+            feature="specs/features/join_and_seed.feature",
+            precondition=z3.And(
+                world.mode == Mode.ASYNC,
+                world.async_late_seeds,
+                world.event_active,
+                world.capped,
+                world.base_quota == 2,
+                world.track_min_editors == 2,
+                world.late_capacity == 1,
+            ),
+            action=z3.Not(world.late_seed_allowed),
+            postcondition=z3.Not(world.late_seed_allowed),
             rules=("R-LATE-ASYNC-QUOTA",),
             pending=False,
         )

@@ -107,6 +107,7 @@ export function PeopleView({
   const ready = rows.filter((row) => row.status === "Ready").length;
   const fillIns = rows.filter((row) => row.role === "Fill-in").length;
   const paused = rows.filter((row) => row.status === "Paused").length;
+  const left = rows.filter((row) => row.status === "Left").length;
   const risk = rows.filter((row) => row.deliveryRisk).length;
   const riskRow = rows.find((row) => row.deliveryRisk);
   const awayStartAt = Math.floor(new Date(awayStart).getTime() / 1000);
@@ -164,6 +165,9 @@ export function PeopleView({
       ) : null}
 
       <div className="people-summary">
+        <p className="visually-hidden" role="status" aria-live="polite">
+          {rows.length} {rows.length === 1 ? "person" : "people"}, {left} left.
+        </p>
         <Fact label="Ready" value={ready} icon="users" />
         <Fact
           label="Seeds ready"
@@ -181,6 +185,7 @@ export function PeopleView({
           icon="alert"
           tone={paused > 0 ? "warn" : "ok"}
         />
+        <Fact label="Left" value={left} icon="users" tone={left > 0 ? "warn" : "ok"} />
       </div>
 
       {risk > 0 ? (

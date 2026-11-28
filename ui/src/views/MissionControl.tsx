@@ -22,6 +22,126 @@ function stageTone(stage: string) {
   return "muted" as const;
 }
 
+function claimsLabel(count: number) {
+  const shown = Math.min(count, 40);
+  return shown === 1 ? "1 claim" : `${shown} claims`;
+}
+
+function editorsLabel(count: number) {
+  return count === 1 ? "1 editor" : `${count} editors`;
+}
+
+function lateSeedFix(reason: string | null) {
+  const text = reason ?? "";
+  if (/claim|capacity/i.test(text)) {
+    return "No active person has a claim left. Decline this seed.";
+  }
+  if (/not active|resume|paused/i.test(text)) {
+    return "Resume the event, or decline this seed.";
+  }
+  return "Resolve the reason, or decline this seed.";
+}
+
+function LateSeedDecision({
+  seed,
+  anchor,
+  asyncMode,
+  departedPairs = 0,
+  onDecide,
+}: {
+  seed: MissionControl["lateSeeds"][number];
+  anchor: string;
+  asyncMode: boolean;
+  departedPairs?: number;
+  onDecide: (id: string, accept: boolean, displayName: string) => Promise<void>;
+}) {
+  const feasible = seed.feasibility;
+  const allowed = feasible === null || feasible.allowed;
+  const reasonId = `${anchor}-${seed.id}-reason`;
+  const deadline = asyncMode ? "seed intake" : "Round 1";
+  const acceptLabel = `Accept late seed from ${seed.displayName}`;
+  const declineLabel = `Decline late seed from ${seed.displayName}`;
+
+  return (
+    <div className="warning warning--warn" key={seed.id}>
+      <Icon name="clock" size={18} />
+      <div>
+        <strong>
+          {seed.displayName} sent a late seed for {seed.trackCode}
+        </strong>
+        {feasible === null ? null : allowed ? (
+          <dl className="late-seed-facts">
+            <div>
+              <dt>Adds</dt>
+              <dd>
+                {feasible.addedTracks} track and {feasible.addedParticipants}{" "}
+                person
+              </dd>
+            </div>
+            <div>
+              <dt>Late joiner claim cap</dt>
+              <dd>{claimsLabel(feasible.lateJoinerQuota)}</dd>
+            </div>
+            {feasible.trackMinEditors > 0 ? (
+              <div>
+                <dt>Other editors</dt>
+                <dd>{editorsLabel(feasible.trackMinEditors)}</dd>
+              </div>
+            ) : null}
+            <div>
+              <dt>Pairs</dt>
+              <dd>
+                {feasible.exposedPairs} of{" "}
+                {feasible.possiblePairs - feasible.extraPairs} now →{" "}
+                {feasible.possiblePairs} after
+              </dd>
+            </div>
+          </dl>
+        ) : (
+          <>
+            <p>
+              Decline this seed before you close {deadline}. A pending seed
+              blocks the roster lock and the reveal.
+            </p>
+            <p className="field-help" id={reasonId}>
+              The seed cannot join:{" "}
+              {feasible.reason ?? "the host review refused it"}.{" "}
+              {lateSeedFix(feasible.reason)}
+            </p>
+          </>
+        )}
+        {allowed && departedPairs > 0 ? (
+          <p className="field-help">
+            {departedPairs} more{" "}
+            {departedPairs === 1 ? "pair" : "pairs"} excluded (people left).
+          </p>
+        ) : null}
+        <div className="seed-round-actions">
+          <Button
+            variant={allowed ? "primary" : "secondary"}
+            id={`${anchor}-${seed.id}-accept`}
+            ariaLabel={acceptLabel}
+            ariaDisabled={!allowed}
+            describedBy={allowed ? undefined : reasonId}
+            onClick={() => void onDecide(seed.id, true, seed.displayName)}
+          >
+            {acceptLabel}
+          </Button>
+          <Button
+            variant={allowed ? "quiet" : "primary"}
+            id={`${anchor}-${seed.id}-decline`}
+            ariaLabel={declineLabel}
+            className="late-seed-action"
+            onClick={() => void onDecide(seed.id, false, seed.displayName)}
+          >
+            {declineLabel}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function MissionControlView({
   data,
   timezone,
@@ -47,7 +167,7 @@ export function MissionControlView({
   onOpenSeedRound: (deadlineAt: number, channelId: string | null) => Promise<void>;
   onCloseSeedRound: () => Promise<void>;
   onExtendSeedDeadline: (deadlineAt: number) => Promise<void>;
-  onDecideLateSeed: (id: string, accept: boolean) => Promise<void>;
+  onDecideLateSeed: (id: string, accept: boolean, displayName: string) => Promise<void>;
   onMoveRoundDeadline: (
     roundNo: number,
     deadlineAt: number,
@@ -106,11 +226,25 @@ export function MissionControlView({
     // The URL parameter is fixed for the life of this screen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("focus") !== "late-seed") {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      document
+        .querySelector<HTMLElement>(".late-seed-action")
+        ?.scrollIntoView?.({ block: "center" });
+    }, 100);
+    return () => window.clearTimeout(timer);
+  }, []);
   if (data.firstRun || !data.event) {
     return <FirstRun onAction={onAction} />;
   }
 
   const event = data.event;
+  const lateSeedsPending = data.lateSeeds.length > 0;
+  const revealBlocked =
+    data.nextAction?.actionLabel === "Reveal event" && lateSeedsPending;
   const botTone =
     data.bot.status === "Online"
       ? "ok"
@@ -211,12 +345,28 @@ export function MissionControlView({
           <div className="next-action__copy">
             <h2 id="next-action-title">{data.nextAction.title}</h2>
             <p>{data.nextAction.detail}</p>
+            {revealBlocked ? (
+              <p className="field-help" id="reveal-late-seed-reason">
+                Resolve the late seed first. A pending seed blocks the reveal.
+              </p>
+            ) : null}
           </div>
           <div className="next-action__actions">
             <Button
               variant="primary"
               icon="arrow-right"
+              ariaDisabled={revealBlocked}
+              describedBy={revealBlocked ? "reveal-late-seed-reason" : undefined}
               onClick={() => {
+                if (data.nextAction?.actionLabel === "Decide the late seed") {
+                  const target =
+                    document.querySelector<HTMLElement>(".late-seed-action") ??
+                    document.getElementById("seed-round-title") ??
+                    document.getElementById("async-overview-title");
+                  target?.focus();
+                  target?.scrollIntoView?.({ block: "center" });
+                  return;
+                }
                 if (data.nextAction?.actionLabel === "Reveal event") {
                   setConfirmReveal(true);
                   return;
@@ -254,7 +404,7 @@ export function MissionControlView({
             <section className="card" aria-labelledby="async-overview-title">
               <div className="card__header">
                 <div>
-                  <h2 id="async-overview-title">Async queue</h2>
+                  <h2 id="async-overview-title" tabIndex={-1}>Async queue</h2>
                   <p className="card__subtitle">
                     One global queue. People claim when they are ready. No
                     rounds and no group labels.
@@ -262,58 +412,26 @@ export function MissionControlView({
                 </div>
                 <StatusPill tone="info">Claim-first</StatusPill>
               </div>
-              {data.lateSeeds.length > 0 ? (
-                <div className="warnings" role="status" aria-live="polite">
-                  {data.lateSeeds.map((seed) => (
-                    <div className="warning warning--warn" key={seed.id}>
-                      <Icon name="clock" size={18} />
-                      <div>
-                        <strong>
-                          {seed.displayName} sent a late seed for{" "}
-                          {seed.trackCode}
-                        </strong>
-                        {seed.feasibility ? (
-                          <p
-                            className="field-help"
-                            id={`late-async-${seed.id}-reason`}
-                          >
-                            {seed.feasibility.allowed
-                              ? `Accepting adds ${seed.feasibility.addedTracks} track and ${seed.feasibility.addedParticipants} person. The late joiner gets ${seed.feasibility.lateJoinerQuota} claims. The late track needs ${seed.feasibility.trackMinEditors} editors. Coverage is ${seed.feasibility.exposedPairs} of ${seed.feasibility.possiblePairs - seed.feasibility.extraPairs} pairs now; the late seed raises the ceiling to ${seed.feasibility.possiblePairs}.`
-                              : `The seed cannot join: ${seed.feasibility.reason ?? "the host review refused it"}.`}
-                          </p>
-                        ) : null}
-                        <div className="seed-round-actions">
-                          <Button
-                            variant="primary"
-                            disabled={
-                              seed.feasibility !== null &&
-                              !seed.feasibility.allowed
-                            }
-                            describedBy={
-                              seed.feasibility !== null &&
-                              !seed.feasibility.allowed
-                                ? `late-async-${seed.id}-reason`
-                                : undefined
-                            }
-                            onClick={() =>
-                              void onDecideLateSeed(seed.id, true)
-                            }
-                          >
-                            Accept late seed
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            onClick={() =>
-                              void onDecideLateSeed(seed.id, false)
-                            }
-                          >
-                            Decline
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+              {event.stage === "Active" && data.lateSeeds.length > 0 ? (
+                <>
+                  <p className="visually-hidden" role="status" aria-live="polite">
+                    {data.lateSeeds.length === 1
+                      ? "1 late seed needs a decision."
+                      : `${data.lateSeeds.length} late seeds need a decision.`}
+                  </p>
+                  <div className="warnings">
+                    {data.lateSeeds.map((seed) => (
+                      <LateSeedDecision
+                        key={seed.id}
+                        seed={seed}
+                        anchor="late-async"
+                        asyncMode
+                        departedPairs={data.asyncOverview?.departedPairs ?? 0}
+                        onDecide={onDecideLateSeed}
+                      />
+                    ))}
+                  </div>
+                </>
               ) : null}
               {event.stage === "Schedule review" ? (
                 <div className="seed-round-actions">
@@ -464,7 +582,8 @@ export function MissionControlView({
                   {event.round === 0
                     ? "The seed round is not open."
                     : event.seedRoundOpen
-                      ? event.packType === "none" || event.packId === null
+                      ? event.packType === "none" ||
+                        (event.packId === null && !event.packRequired)
                         ? "Round 1 is the seed round. Each person makes one track."
                         : "Round 1 is the seed round. Each person makes one track from the host pack."
                       : `${event.rounds - event.round} rounds remain after this one.`}
@@ -1434,7 +1553,7 @@ function SeedRoundCard({
   onOpenSeedRound: (deadlineAt: number, channelId: string | null) => Promise<void>;
   onCloseSeedRound: () => Promise<void>;
   onExtendSeedDeadline: (deadlineAt: number) => Promise<void>;
-  onDecideLateSeed: (id: string, accept: boolean) => Promise<void>;
+  onDecideLateSeed: (id: string, accept: boolean, displayName: string) => Promise<void>;
 }) {
   const [pack, setPack] = useState<PackInfo | null>(null);
   const [deadline, setDeadline] = useState(() =>
@@ -1540,10 +1659,19 @@ function SeedRoundCard({
 
   const noPack = event.packType === "none";
   const packMissing = !noPack && event.packId === null;
-  const ownTrack = noPack || packMissing;
+  const requiredPackMissing = packMissing && event.packRequired;
+  const ownTrack = noPack || (packMissing && !event.packRequired);
   const ready =
     !event.packRequired || noPack || pack !== null || event.packId !== null;
   const asyncMode = event.mode === "Async";
+  const seedRounds =
+    event.seeded === 1 ? "1 seed" : `${event.seeded} seeds`;
+  const exchangeRounds =
+    event.rounds === 1 ? "1 round" : `${event.rounds} rounds`;
+  const seedLength =
+    event.seeded > 0
+      ? `${seedRounds} make ${exchangeRounds}`
+      : "Each seed adds one exchange round";
 
   return (
     <section className="card seed-round-card" aria-labelledby="seed-round-title">
@@ -1561,11 +1689,7 @@ function SeedRoundCard({
                   ownTrack
                     ? "Each seeded participant makes one track."
                     : "Each seeded participant makes one track from the host pack."
-                } Round 1 is the seed round and counts in the event length: ${
-                  event.seeded || "N"
-                } seeds make ${event.rounds || "N"} rounds. Rounds 2 to ${
-                  event.rounds || "N"
-                } are exchanges. Unseeded signups become fill-ins.`}
+                } Round 1 is the seed round and counts in the event length: ${seedLength}. Rounds 2 to ${event.rounds} are exchanges. Unseeded signups become fill-ins.`}
           </p>
         </div>
         <StatusPill tone={event.seedRoundOpen ? "ok" : "info"}>
@@ -1591,20 +1715,22 @@ function SeedRoundCard({
               <p className="field-help">
                 {noPack
                   ? "This event has no host pack. Participants make a track from their own template and samples."
-                  : packMissing
-                    ? "The host pack is optional and not uploaded. Participants make a track from their own template and samples."
-                    : event.packType === "samples_only"
-                    ? "Samples only. Participants use their own module template."
-                    : event.packType === "reference_track"
-                      ? "One reference track. Participants make a new track in the same style."
-                      : "A module template and samples. Participants start from this pack."}
+                  : requiredPackMissing
+                    ? `The host pack is required. Upload it to open ${asyncMode ? "seed intake" : "Round 1"}.`
+                    : packMissing
+                      ? "The host pack is optional and not uploaded. Participants make a track from their own template and samples."
+                      : event.packType === "samples_only"
+                        ? "Samples only. Participants use their own module template."
+                        : event.packType === "reference_track"
+                          ? "One reference track. Participants make a new track in the same style."
+                          : "A module template and samples. Participants start from this pack."}
               </p>
               {!noPack ? (
                 <p className="card__meta">
                   {pack
                     ? `${pack.filename} · ${(pack.size / (1024 * 1024)).toFixed(1)} MiB`
                     : event.packId
-                      ? `Pack ${event.packId} is ready`
+                      ? "Uploaded"
                       : event.packRequired
                         ? "No pack uploaded yet"
                         : "No pack required. Upload one if you want to share samples."}
@@ -1674,8 +1800,8 @@ function SeedRoundCard({
           {lateSeeds.length > 0 ? (
             <p className="field-help field-help--danger" id="late-seed-help">
               Accept or decline {lateSeeds.length} late{" "}
-              {lateSeeds.length === 1 ? "seed" : "seeds"} before you close Round
-              1.
+              {lateSeeds.length === 1 ? "seed" : "seeds"} before you close{" "}
+              {asyncMode ? "seed intake" : "Round 1"}.
             </p>
           ) : null}
           {extending ? (
@@ -1766,62 +1892,30 @@ function SeedRoundCard({
             <div>
               <dt>Pack</dt>
               <dd>
-                {event.packId ? `Uploaded · ${event.packId}` : "Bring your own"}
+                {event.packId ? "Uploaded" : "Bring your own"}
               </dd>
             </div>
           </dl>
 
           {lateSeeds.length > 0 ? (
-            <div className="warnings" role="status" aria-live="polite">
-              {lateSeeds.map((seed) => (
-                <div className="warning warning--warn" key={seed.id}>
-                  <Icon name="clock" size={18} />
-                  <div>
-                    <strong>{seed.displayName} sent a late seed</strong>
-                    <p>
-                      Track {seed.trackCode}. Accept it before you close Round 1.
-                    </p>
-                    {seed.feasibility && !seed.feasibility.allowed ? (
-                      <p
-                        className="field-help"
-                        id={`late-${seed.id}-reason`}
-                      >
-                        The seed cannot join:{" "}
-                        {seed.feasibility.reason ??
-                          "the host review refused it"}
-                        .
-                      </p>
-                    ) : null}
-                    <div className="header-actions">
-                      <Button
-                        variant="secondary"
-                        ariaLabel={`Accept ${seed.displayName}'s late seed`}
-                        disabled={
-                          seed.feasibility !== null &&
-                          !seed.feasibility.allowed
-                        }
-                        describedBy={
-                          seed.feasibility !== null &&
-                          !seed.feasibility.allowed
-                            ? `late-${seed.id}-reason`
-                            : undefined
-                        }
-                        onClick={() => onDecideLateSeed(seed.id, true)}
-                      >
-                        Accept seed
-                      </Button>
-                      <Button
-                        variant="quiet"
-                        ariaLabel={`Decline ${seed.displayName}'s late seed`}
-                        onClick={() => onDecideLateSeed(seed.id, false)}
-                      >
-                        Decline
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
+            <>
+              <p className="visually-hidden" role="status" aria-live="polite">
+                {lateSeeds.length === 1
+                  ? "1 late seed needs a decision."
+                  : `${lateSeeds.length} late seeds need a decision.`}
+              </p>
+              <div className="warnings">
+                {lateSeeds.map((seed) => (
+                  <LateSeedDecision
+                    key={seed.id}
+                    seed={seed}
+                    anchor="late-seed"
+                    asyncMode={asyncMode}
+                    onDecide={onDecideLateSeed}
+                  />
+                ))}
+              </div>
+            </>
           ) : null}
         </>
       )}

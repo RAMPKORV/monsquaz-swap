@@ -19,6 +19,7 @@ export const messages = {
     seedLabel:
       "Make one track from the host pack and send it to the bot in a direct message before the seed deadline.",
     seedHelp: "A seed is a track you made. Round 1 is the seed round.",
+    asyncSeedHelp: "A seed is a track you made. Seed intake is the first step.",
     formats: "Allowed formats:",
     size: "Maximum size: {size} MiB.",
     next: "The host closes the seed round, locks the roster, and opens the exchange rounds.",
@@ -78,6 +79,24 @@ export function formatDateTime(
   }).format(new Date(seconds * 1000));
 }
 
+export function seedInstruction(
+  packType: "template_samples" | "samples_only" | "reference_track" | "none",
+  packAvailable = true,
+  mode: "Classic" | "Async" = "Classic",
+): string {
+  const base =
+    packType === "none" || !packAvailable
+      ? "Make one track and send it to the bot"
+      : packType === "samples_only"
+        ? "Make one track with the host samples and send it to the bot"
+        : packType === "reference_track"
+          ? "Make one track that uses the host reference track and send it to the bot"
+          : "Make one track from the host pack and send it to the bot";
+  const when =
+    mode === "Async" ? "before the host closes seed intake" : "before the seed deadline";
+  return `${base} in a direct message ${when}.`;
+}
+
 export function joinInstructions(
   exampleTimezone: string,
   formats: string[],
@@ -87,14 +106,7 @@ export function joinInstructions(
   packAvailable = true,
 ): string {
   const asyncMode = mode === "Async";
-  const seed =
-    packType === "none" || !packAvailable
-      ? "Make one track and send it to the bot"
-      : packType === "samples_only"
-        ? "Make one track with the host samples and send it to the bot"
-        : packType === "reference_track"
-          ? "Make one track that uses the host reference track and send it to the bot"
-          : "Make one track from the host pack and send it to the bot";
+  const seed = seedInstruction(packType, packAvailable, mode);
   return [
     messages.join.intro,
     `1. ${messages.join.commandLabel}`,
@@ -102,7 +114,7 @@ export function joinInstructions(
       asyncMode ? messages.join.asyncOptions : messages.join.options,
       { timezone: exampleTimezone },
     )}`,
-    `3. ${seed} before the seed deadline. ${messages.join.seedHelp}`,
+    `3. ${seed} ${asyncMode ? messages.join.asyncSeedHelp : messages.join.seedHelp}`,
     `${messages.join.formats} ${formats.map((item) => `.${item}`).join(", ")}`,
     format(messages.join.size, { size: maxMib }),
     asyncMode ? messages.join.asyncNext : messages.join.next,

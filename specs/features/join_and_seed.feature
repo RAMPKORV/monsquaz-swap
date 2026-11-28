@@ -95,6 +95,25 @@ Feature: Joining and seeding
     When a late participant sends a seed
     Then the host sees that the late track cannot get its editors
     And the app refuses to accept the late seed
+
+  Scenario: A full late-seed capacity refuses the seed
+    Given a capped async event with late seeds on
+    And the remaining claim capacity is below the late track minimum
+    When the host reviews the late seed
+    Then the app marks the seed as refused
+    And the host rejects the seed
+
+  Scenario: A paused or cooling-down participant does not count for the late track
+    Given a capped async event with a paused participant and a participant in cooldown
+    When the host reviews a late seed
+    Then the app counts only the people who can claim
+    And the app refuses the seed when too few people remain
+
+  Scenario: The roster lock waits for late seed decisions
+    Given an event signup with a pending late seed
+    When the host tries to lock the roster
+    Then the app refuses the lock
+    And the host decides the late seed first
     And the seen ledger still blocks a repeat
 
   Scenario: Late async seeds can be disabled

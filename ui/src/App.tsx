@@ -771,11 +771,27 @@ export default function App() {
     }
   }
 
-  async function handleDecideLateSeed(id: string, accept: boolean) {
+  async function handleDecideLateSeed(
+    id: string,
+    accept: boolean,
+    displayName: string,
+  ) {
     try {
       await decideLateSeed(id, accept, accept ? "host approved" : "host declined");
-      setToast(accept ? "Late seed accepted." : "Late seed declined.");
+      setToast(
+        accept
+          ? `${displayName}'s late seed accepted.`
+          : `${displayName}'s late seed declined.`,
+      );
       reloadView();
+      window.setTimeout(() => {
+        const next = document.querySelector<HTMLElement>(".late-seed-action");
+        const fallback =
+          document.getElementById("async-overview-title") ??
+          document.getElementById("seed-round-title") ??
+          document.querySelector<HTMLElement>("main h1");
+        (next ?? fallback)?.focus();
+      }, 50);
     } catch (error) {
       setToast(`Could not decide the late seed. ${errorDetail(error)}`);
     }
@@ -1132,7 +1148,12 @@ export default function App() {
 
       {toast ? (
         <div
-          className="toast"
+          className={`toast${
+            toast.startsWith("Could not") ||
+            toast.startsWith("Notifications are blocked")
+              ? " toast--danger"
+              : ""
+          }`}
           role={
             toast.startsWith("Could not") ||
             toast.startsWith("Notifications are blocked")
@@ -1140,7 +1161,15 @@ export default function App() {
               : "status"
           }
         >
-          <Icon name="check" size={18} />
+          <Icon
+            name={
+              toast.startsWith("Could not") ||
+              toast.startsWith("Notifications are blocked")
+                ? "alert"
+                : "check"
+            }
+            size={18}
+          />
           <span>{toast}</span>
           <button
             type="button"

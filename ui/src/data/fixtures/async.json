@@ -9,10 +9,100 @@
         "action": "Async wave dispatched",
         "actor": "worker",
         "at": "24 Nov, 19:00",
-        "code": "A-0016",
-        "id": "audit-16",
+        "code": "A-0026",
+        "id": "audit-26",
         "reason": "",
         "subject": ""
+      },
+      {
+        "action": "Async offer",
+        "actor": "worker",
+        "at": "24 Nov, 19:00",
+        "code": "A-0025",
+        "id": "audit-25",
+        "reason": "eligible track",
+        "subject": "SHCB7Z"
+      },
+      {
+        "action": "Async offer",
+        "actor": "worker",
+        "at": "24 Nov, 19:00",
+        "code": "A-0024",
+        "id": "audit-24",
+        "reason": "eligible track",
+        "subject": "SCZ7MH"
+      },
+      {
+        "action": "Async offer",
+        "actor": "worker",
+        "at": "24 Nov, 19:00",
+        "code": "A-0023",
+        "id": "audit-23",
+        "reason": "eligible track",
+        "subject": "S3HP9J"
+      },
+      {
+        "action": "Async offer",
+        "actor": "worker",
+        "at": "24 Nov, 19:00",
+        "code": "A-0022",
+        "id": "audit-22",
+        "reason": "eligible track",
+        "subject": "SUENNZ"
+      },
+      {
+        "action": "Async offer",
+        "actor": "worker",
+        "at": "24 Nov, 19:00",
+        "code": "A-0021",
+        "id": "audit-21",
+        "reason": "eligible track",
+        "subject": "SG9DBL"
+      },
+      {
+        "action": "Async offer",
+        "actor": "worker",
+        "at": "24 Nov, 19:00",
+        "code": "A-0020",
+        "id": "audit-20",
+        "reason": "eligible track",
+        "subject": "SV76T6"
+      },
+      {
+        "action": "Async offer",
+        "actor": "worker",
+        "at": "24 Nov, 19:00",
+        "code": "A-0019",
+        "id": "audit-19",
+        "reason": "eligible track",
+        "subject": "SA5BPJ"
+      },
+      {
+        "action": "Async offer",
+        "actor": "worker",
+        "at": "24 Nov, 19:00",
+        "code": "A-0018",
+        "id": "audit-18",
+        "reason": "eligible track",
+        "subject": "SXPNS2"
+      },
+      {
+        "action": "Async offer",
+        "actor": "worker",
+        "at": "24 Nov, 19:00",
+        "code": "A-0017",
+        "id": "audit-17",
+        "reason": "eligible track",
+        "subject": "SUDJCA"
+      },
+      {
+        "action": "Async offer",
+        "actor": "worker",
+        "at": "24 Nov, 19:00",
+        "code": "A-0016",
+        "id": "audit-16",
+        "reason": "eligible track",
+        "subject": "SP6SB8"
       },
       {
         "action": "Participant ready",
@@ -156,43 +246,43 @@
           "action": "Async wave dispatched",
           "actor": "worker",
           "at": "24 Nov, 19:00",
-          "id": "activity-16",
+          "id": "activity-26",
           "subject": ""
         },
         {
-          "action": "Participant ready",
-          "actor": "Participant",
-          "at": "23 Nov, 20:00",
-          "id": "activity-15",
-          "subject": "284019376583657203"
+          "action": "Async offer",
+          "actor": "worker",
+          "at": "24 Nov, 19:00",
+          "id": "activity-25",
+          "subject": "SHCB7Z"
         },
         {
-          "action": "Participant ready",
-          "actor": "Participant",
-          "at": "23 Nov, 20:00",
-          "id": "activity-14",
-          "subject": "284019376575738072"
+          "action": "Async offer",
+          "actor": "worker",
+          "at": "24 Nov, 19:00",
+          "id": "activity-24",
+          "subject": "SCZ7MH"
         },
         {
-          "action": "Participant ready",
-          "actor": "Participant",
-          "at": "23 Nov, 20:00",
-          "id": "activity-13",
-          "subject": "284019376567818941"
+          "action": "Async offer",
+          "actor": "worker",
+          "at": "24 Nov, 19:00",
+          "id": "activity-23",
+          "subject": "S3HP9J"
         },
         {
-          "action": "Participant ready",
-          "actor": "Participant",
-          "at": "23 Nov, 20:00",
-          "id": "activity-12",
-          "subject": "284019376559899810"
+          "action": "Async offer",
+          "actor": "worker",
+          "at": "24 Nov, 19:00",
+          "id": "activity-22",
+          "subject": "SUENNZ"
         },
         {
-          "action": "Participant ready",
-          "actor": "Participant",
-          "at": "23 Nov, 20:00",
-          "id": "activity-11",
-          "subject": "284019376551980679"
+          "action": "Async offer",
+          "actor": "worker",
+          "at": "24 Nov, 19:00",
+          "id": "activity-21",
+          "subject": "SG9DBL"
         }
       ],
       "asyncOverview": {
@@ -611,8 +701,10 @@
       "rows": [
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Noor",
+          "expiryStrikes": 0,
           "handoffsUsed": 1,
           "id": "284019376512385024",
           "joinedAt": 1794859200,
@@ -625,8 +717,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Mateus",
+          "expiryStrikes": 0,
           "handoffsUsed": 1,
           "id": "284019376520304155",
           "joinedAt": 1794873600,
@@ -639,8 +733,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Aiko",
+          "expiryStrikes": 0,
           "handoffsUsed": 1,
           "id": "284019376528223286",
           "joinedAt": 1794888000,
@@ -653,8 +749,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Lena K",
+          "expiryStrikes": 0,
           "handoffsUsed": 1,
           "id": "284019376536142417",
           "joinedAt": 1794902400,
@@ -667,8 +765,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Kwame",
+          "expiryStrikes": 0,
           "handoffsUsed": 1,
           "id": "284019376544061548",
           "joinedAt": 1794916800,
@@ -681,8 +781,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Sofía",
+          "expiryStrikes": 0,
           "handoffsUsed": 0,
           "id": "284019376551980679",
           "joinedAt": 1794931200,
@@ -695,8 +797,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Ilya",
+          "expiryStrikes": 0,
           "handoffsUsed": 0,
           "id": "284019376559899810",
           "joinedAt": 1794945600,
@@ -709,8 +813,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Priya",
+          "expiryStrikes": 0,
           "handoffsUsed": 1,
           "id": "284019376567818941",
           "joinedAt": 1794960000,
@@ -723,8 +829,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Jonas",
+          "expiryStrikes": 0,
           "handoffsUsed": 1,
           "id": "284019376575738072",
           "joinedAt": 1794974400,
@@ -737,8 +845,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Zeynep",
+          "expiryStrikes": 0,
           "handoffsUsed": 1,
           "id": "284019376583657203",
           "joinedAt": 1794988800,
@@ -1234,7 +1344,9 @@
         "asyncExpectedSongs": 10,
         "asyncLateSeeds": false,
         "asyncReleaseTime": "18:00",
+        "claimReminderHours": null,
         "claimWindowHours": 24,
+        "expiryProtection": "strike_cooldown",
         "fillInClaimWindowHours": 6,
         "fillInFlow": "host_appoints",
         "fillInWindowHours": 24,
@@ -1242,12 +1354,14 @@
         "groupMode": "Single group",
         "groupSize": 7,
         "handoffPolicy": "Flexible",
+        "hostTimezone": "UTC",
         "mode": "Async",
         "name": "Async Autumn Queue",
         "packRequired": true,
         "packType": "Module template + samples",
         "quietHoursEnd": 8,
         "quietHoursStart": 22,
+        "reofferAfterExpiry": "never",
         "rotation": "Participants",
         "roundWindowHours": 48,
         "rounds": null,

@@ -843,8 +843,10 @@
       "rows": [
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Noor",
+          "expiryStrikes": 0,
           "handoffsUsed": 5,
           "id": "284019376512385024",
           "joinedAt": 1794859200,
@@ -857,8 +859,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Mateus",
+          "expiryStrikes": 0,
           "handoffsUsed": 5,
           "id": "284019376520304155",
           "joinedAt": 1794866400,
@@ -871,8 +875,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Aiko",
+          "expiryStrikes": 0,
           "handoffsUsed": 5,
           "id": "284019376528223286",
           "joinedAt": 1794873600,
@@ -885,8 +891,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Lena K",
+          "expiryStrikes": 0,
           "handoffsUsed": 5,
           "id": "284019376536142417",
           "joinedAt": 1794880800,
@@ -899,8 +907,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Kwame",
+          "expiryStrikes": 0,
           "handoffsUsed": 5,
           "id": "284019376544061548",
           "joinedAt": 1794888000,
@@ -913,8 +923,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Sofía",
+          "expiryStrikes": 0,
           "handoffsUsed": 5,
           "id": "284019376551980679",
           "joinedAt": 1794895200,
@@ -927,8 +939,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Ilya",
+          "expiryStrikes": 0,
           "handoffsUsed": 4,
           "id": "284019376559899810",
           "joinedAt": 1794902400,
@@ -941,8 +955,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Priya",
+          "expiryStrikes": 0,
           "handoffsUsed": 5,
           "id": "284019376567818941",
           "joinedAt": 1794909600,
@@ -955,8 +971,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Jonas",
+          "expiryStrikes": 0,
           "handoffsUsed": 5,
           "id": "284019376575738072",
           "joinedAt": 1794916800,
@@ -969,8 +987,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Zeynep",
+          "expiryStrikes": 0,
           "handoffsUsed": 5,
           "id": "284019376583657203",
           "joinedAt": 1794924000,
@@ -983,8 +1003,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Tomáš",
+          "expiryStrikes": 0,
           "handoffsUsed": 5,
           "id": "284019376591576334",
           "joinedAt": 1794931200,
@@ -997,8 +1019,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Hana",
+          "expiryStrikes": 0,
           "handoffsUsed": 4,
           "id": "284019376599495465",
           "joinedAt": 1794938400,
@@ -1011,8 +1035,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Remy",
+          "expiryStrikes": 0,
           "handoffsUsed": 5,
           "id": "284019376607414596",
           "joinedAt": 1794945600,
@@ -1025,8 +1051,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Ada",
+          "expiryStrikes": 0,
           "handoffsUsed": 5,
           "id": "284019376615333727",
           "joinedAt": 1794952800,
@@ -1039,8 +1067,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Bruno",
+          "expiryStrikes": 0,
           "handoffsUsed": 5,
           "id": "284019376623252858",
           "joinedAt": 1794960000,
@@ -1053,8 +1083,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Chiara",
+          "expiryStrikes": 0,
           "handoffsUsed": 4,
           "id": "284019376631171989",
           "joinedAt": 1794967200,
@@ -1067,8 +1099,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Dmitri",
+          "expiryStrikes": 0,
           "handoffsUsed": 4,
           "id": "284019376639091120",
           "joinedAt": 1794974400,
@@ -1081,8 +1115,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Elif",
+          "expiryStrikes": 0,
           "handoffsUsed": 4,
           "id": "284019376647010251",
           "joinedAt": 1794981600,
@@ -1095,8 +1131,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Farah",
+          "expiryStrikes": 0,
           "handoffsUsed": 4,
           "id": "284019376654929382",
           "joinedAt": 1794988800,
@@ -1109,8 +1147,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Gustav",
+          "expiryStrikes": 0,
           "handoffsUsed": 5,
           "id": "284019376662848513",
           "joinedAt": 1794996000,
@@ -1123,8 +1163,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Hugo",
+          "expiryStrikes": 0,
           "handoffsUsed": 0,
           "id": "284019376670767644",
           "joinedAt": 1795111200,
@@ -1137,8 +1179,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Ines",
+          "expiryStrikes": 0,
           "handoffsUsed": 0,
           "id": "284019376678686775",
           "joinedAt": 1795111800,
@@ -1151,8 +1195,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Jae",
+          "expiryStrikes": 0,
           "handoffsUsed": 0,
           "id": "284019376686605906",
           "joinedAt": 1795112400,
@@ -1165,8 +1211,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Kofi",
+          "expiryStrikes": 0,
           "handoffsUsed": 0,
           "id": "284019376694525037",
           "joinedAt": 1795113000,
@@ -1179,8 +1227,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Leila",
+          "expiryStrikes": 0,
           "handoffsUsed": 0,
           "id": "284019376702444168",
           "joinedAt": 1795113600,
@@ -1193,8 +1243,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Malik",
+          "expiryStrikes": 0,
           "handoffsUsed": 0,
           "id": "284019376710363299",
           "joinedAt": 1795114200,
@@ -1418,60 +1470,80 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376512385024",
               "participantName": "Noor",
               "round": 0,
               "trackCode": "S37GD2"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376551980679",
               "participantName": "Sofía",
               "round": 1,
               "trackCode": "S37GD2"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376583657203",
               "participantName": "Zeynep",
               "round": 2,
               "trackCode": "S37GD2"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376559899810",
               "participantName": "Ilya",
               "round": 3,
               "trackCode": "S37GD2"
             },
             {
+              "assignmentState": "claimed",
+              "fillInAvailable": false,
               "participantId": "284019376536142417",
               "participantName": "Lena K",
               "round": 4,
               "trackCode": "S37GD2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376567818941",
               "participantName": "Priya",
               "round": 5,
               "trackCode": "S37GD2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376599495465",
               "participantName": "Hana",
               "round": 6,
               "trackCode": "S37GD2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376647010251",
               "participantName": "Elif",
               "round": 7,
               "trackCode": "S37GD2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376623252858",
               "participantName": "Bruno",
               "round": 8,
               "trackCode": "S37GD2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376615333727",
               "participantName": "Ada",
               "round": 9,
@@ -1485,60 +1557,80 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376647010251",
               "participantName": "Elif",
               "round": 0,
               "trackCode": "S3HP9J"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376639091120",
               "participantName": "Dmitri",
               "round": 1,
               "trackCode": "S3HP9J"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376623252858",
               "participantName": "Bruno",
               "round": 2,
               "trackCode": "S3HP9J"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376544061548",
               "participantName": "Kwame",
               "round": 3,
               "trackCode": "S3HP9J"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376607414596",
               "participantName": "Remy",
               "round": 4,
               "trackCode": "S3HP9J"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376559899810",
               "participantName": "Ilya",
               "round": 5,
               "trackCode": "S3HP9J"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376654929382",
               "participantName": "Farah",
               "round": 6,
               "trackCode": "S3HP9J"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376551980679",
               "participantName": "Sofía",
               "round": 7,
               "trackCode": "S3HP9J"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376567818941",
               "participantName": "Priya",
               "round": 8,
               "trackCode": "S3HP9J"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376591576334",
               "participantName": "Tomáš",
               "round": 9,
@@ -1552,60 +1644,80 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376567818941",
               "participantName": "Priya",
               "round": 0,
               "trackCode": "S98FMF"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376512385024",
               "participantName": "Noor",
               "round": 1,
               "trackCode": "S98FMF"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376591576334",
               "participantName": "Tomáš",
               "round": 2,
               "trackCode": "S98FMF"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376583657203",
               "participantName": "Zeynep",
               "round": 3,
               "trackCode": "S98FMF"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376575738072",
               "participantName": "Jonas",
               "round": 4,
               "trackCode": "S98FMF"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376544061548",
               "participantName": "Kwame",
               "round": 5,
               "trackCode": "S98FMF"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376647010251",
               "participantName": "Elif",
               "round": 6,
               "trackCode": "S98FMF"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376631171989",
               "participantName": "Chiara",
               "round": 7,
               "trackCode": "S98FMF"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376528223286",
               "participantName": "Aiko",
               "round": 8,
               "trackCode": "S98FMF"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376536142417",
               "participantName": "Lena K",
               "round": 9,
@@ -1619,60 +1731,80 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376520304155",
               "participantName": "Mateus",
               "round": 0,
               "trackCode": "SA5BPJ"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376575738072",
               "participantName": "Jonas",
               "round": 1,
               "trackCode": "SA5BPJ"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376662848513",
               "participantName": "Gustav",
               "round": 2,
               "trackCode": "SA5BPJ"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376551980679",
               "participantName": "Sofía",
               "round": 3,
               "trackCode": "SA5BPJ"
             },
             {
+              "assignmentState": "claimed",
+              "fillInAvailable": false,
               "participantId": "284019376583657203",
               "participantName": "Zeynep",
               "round": 4,
               "trackCode": "SA5BPJ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376536142417",
               "participantName": "Lena K",
               "round": 5,
               "trackCode": "SA5BPJ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376607414596",
               "participantName": "Remy",
               "round": 6,
               "trackCode": "SA5BPJ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376623252858",
               "participantName": "Bruno",
               "round": 7,
               "trackCode": "SA5BPJ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376599495465",
               "participantName": "Hana",
               "round": 8,
               "trackCode": "SA5BPJ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376647010251",
               "participantName": "Elif",
               "round": 9,
@@ -1686,60 +1818,80 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376631171989",
               "participantName": "Chiara",
               "round": 0,
               "trackCode": "SBXSS7"
             },
             {
+              "assignmentState": "skipped before claim",
+              "fillInAvailable": false,
               "participantId": "284019376647010251",
               "participantName": "Elif",
               "round": 1,
               "trackCode": "SBXSS7"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376639091120",
               "participantName": "Dmitri",
               "round": 2,
               "trackCode": "SBXSS7"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376607414596",
               "participantName": "Remy",
               "round": 3,
               "trackCode": "SBXSS7"
             },
             {
+              "assignmentState": "offered",
+              "fillInAvailable": false,
               "participantId": "284019376559899810",
               "participantName": "Ilya",
               "round": 4,
               "trackCode": "SBXSS7"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376591576334",
               "participantName": "Tomáš",
               "round": 5,
               "trackCode": "SBXSS7"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376575738072",
               "participantName": "Jonas",
               "round": 6,
               "trackCode": "SBXSS7"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376662848513",
               "participantName": "Gustav",
               "round": 7,
               "trackCode": "SBXSS7"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376551980679",
               "participantName": "Sofía",
               "round": 8,
               "trackCode": "SBXSS7"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376544061548",
               "participantName": "Kwame",
               "round": 9,
@@ -1753,60 +1905,80 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376654929382",
               "participantName": "Farah",
               "round": 0,
               "trackCode": "SCRMCZ"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376623252858",
               "participantName": "Bruno",
               "round": 1,
               "trackCode": "SCRMCZ"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376647010251",
               "participantName": "Elif",
               "round": 2,
               "trackCode": "SCRMCZ"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376591576334",
               "participantName": "Tomáš",
               "round": 3,
               "trackCode": "SCRMCZ"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376615333727",
               "participantName": "Ada",
               "round": 4,
               "trackCode": "SCRMCZ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376575738072",
               "participantName": "Jonas",
               "round": 5,
               "trackCode": "SCRMCZ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376567818941",
               "participantName": "Priya",
               "round": 6,
               "trackCode": "SCRMCZ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376599495465",
               "participantName": "Hana",
               "round": 7,
               "trackCode": "SCRMCZ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376559899810",
               "participantName": "Ilya",
               "round": 8,
               "trackCode": "SCRMCZ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376639091120",
               "participantName": "Dmitri",
               "round": 9,
@@ -1820,60 +1992,80 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376591576334",
               "participantName": "Tomáš",
               "round": 0,
               "trackCode": "SCZ7MH"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376583657203",
               "participantName": "Zeynep",
               "round": 1,
               "trackCode": "SCZ7MH"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376607414596",
               "participantName": "Remy",
               "round": 2,
               "trackCode": "SCZ7MH"
             },
             {
+              "assignmentState": "skipped before claim",
+              "fillInAvailable": false,
               "participantId": "284019376639091120",
               "participantName": "Dmitri",
               "round": 3,
               "trackCode": "SCZ7MH"
             },
             {
+              "assignmentState": "claimed",
+              "fillInAvailable": false,
               "participantId": "284019376647010251",
               "participantName": "Elif",
               "round": 4,
               "trackCode": "SCZ7MH"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376631171989",
               "participantName": "Chiara",
               "round": 5,
               "trackCode": "SCZ7MH"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376662848513",
               "participantName": "Gustav",
               "round": 6,
               "trackCode": "SCZ7MH"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376528223286",
               "participantName": "Aiko",
               "round": 7,
               "trackCode": "SCZ7MH"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376536142417",
               "participantName": "Lena K",
               "round": 8,
               "trackCode": "SCZ7MH"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376520304155",
               "participantName": "Mateus",
               "round": 9,
@@ -1887,60 +2079,80 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376599495465",
               "participantName": "Hana",
               "round": 0,
               "trackCode": "SEGV99"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376536142417",
               "participantName": "Lena K",
               "round": 1,
               "trackCode": "SEGV99"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376544061548",
               "participantName": "Kwame",
               "round": 2,
               "trackCode": "SEGV99"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376567818941",
               "participantName": "Priya",
               "round": 3,
               "trackCode": "SEGV99"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376512385024",
               "participantName": "Noor",
               "round": 4,
               "trackCode": "SEGV99"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376551980679",
               "participantName": "Sofía",
               "round": 5,
               "trackCode": "SEGV99"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376615333727",
               "participantName": "Ada",
               "round": 6,
               "trackCode": "SEGV99"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376520304155",
               "participantName": "Mateus",
               "round": 7,
               "trackCode": "SEGV99"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376631171989",
               "participantName": "Chiara",
               "round": 8,
               "trackCode": "SEGV99"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376528223286",
               "participantName": "Aiko",
               "round": 9,
@@ -1954,60 +2166,80 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376615333727",
               "participantName": "Ada",
               "round": 0,
               "trackCode": "SEQENQ"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376631171989",
               "participantName": "Chiara",
               "round": 1,
               "trackCode": "SEQENQ"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376528223286",
               "participantName": "Aiko",
               "round": 2,
               "trackCode": "SEQENQ"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376520304155",
               "participantName": "Mateus",
               "round": 3,
               "trackCode": "SEQENQ"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376544061548",
               "participantName": "Kwame",
               "round": 4,
               "trackCode": "SEQENQ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376647010251",
               "participantName": "Elif",
               "round": 5,
               "trackCode": "SEQENQ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376583657203",
               "participantName": "Zeynep",
               "round": 6,
               "trackCode": "SEQENQ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376559899810",
               "participantName": "Ilya",
               "round": 7,
               "trackCode": "SEQENQ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376662848513",
               "participantName": "Gustav",
               "round": 8,
               "trackCode": "SEQENQ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376654929382",
               "participantName": "Farah",
               "round": 9,
@@ -2021,60 +2253,80 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376583657203",
               "participantName": "Zeynep",
               "round": 0,
               "trackCode": "SG9DBL"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376591576334",
               "participantName": "Tomáš",
               "round": 1,
               "trackCode": "SG9DBL"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376551980679",
               "participantName": "Sofía",
               "round": 2,
               "trackCode": "SG9DBL"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376623252858",
               "participantName": "Bruno",
               "round": 3,
               "trackCode": "SG9DBL"
             },
             {
+              "assignmentState": "offered",
+              "fillInAvailable": false,
               "participantId": "284019376631171989",
               "participantName": "Chiara",
               "round": 4,
               "trackCode": "SG9DBL"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376607414596",
               "participantName": "Remy",
               "round": 5,
               "trackCode": "SG9DBL"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376544061548",
               "participantName": "Kwame",
               "round": 6,
               "trackCode": "SG9DBL"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376639091120",
               "participantName": "Dmitri",
               "round": 7,
               "trackCode": "SG9DBL"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376654929382",
               "participantName": "Farah",
               "round": 8,
               "trackCode": "SG9DBL"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376559899810",
               "participantName": "Ilya",
               "round": 9,
@@ -2088,60 +2340,80 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376559899810",
               "participantName": "Ilya",
               "round": 0,
               "trackCode": "SHCB7Z"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376662848513",
               "participantName": "Gustav",
               "round": 1,
               "trackCode": "SHCB7Z"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376599495465",
               "participantName": "Hana",
               "round": 2,
               "trackCode": "SHCB7Z"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376528223286",
               "participantName": "Aiko",
               "round": 3,
               "trackCode": "SHCB7Z"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376520304155",
               "participantName": "Mateus",
               "round": 4,
               "trackCode": "SHCB7Z"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376654929382",
               "participantName": "Farah",
               "round": 5,
               "trackCode": "SHCB7Z"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376623252858",
               "participantName": "Bruno",
               "round": 6,
               "trackCode": "SHCB7Z"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376512385024",
               "participantName": "Noor",
               "round": 7,
               "trackCode": "SHCB7Z"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376583657203",
               "participantName": "Zeynep",
               "round": 8,
               "trackCode": "SHCB7Z"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376607414596",
               "participantName": "Remy",
               "round": 9,
@@ -2155,60 +2427,80 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376528223286",
               "participantName": "Aiko",
               "round": 0,
               "trackCode": "SKZX55"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376654929382",
               "participantName": "Farah",
               "round": 1,
               "trackCode": "SKZX55"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376615333727",
               "participantName": "Ada",
               "round": 2,
               "trackCode": "SKZX55"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376575738072",
               "participantName": "Jonas",
               "round": 3,
               "trackCode": "SKZX55"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376567818941",
               "participantName": "Priya",
               "round": 4,
               "trackCode": "SKZX55"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376599495465",
               "participantName": "Hana",
               "round": 5,
               "trackCode": "SKZX55"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376512385024",
               "participantName": "Noor",
               "round": 6,
               "trackCode": "SKZX55"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376536142417",
               "participantName": "Lena K",
               "round": 7,
               "trackCode": "SKZX55"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376639091120",
               "participantName": "Dmitri",
               "round": 8,
               "trackCode": "SKZX55"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376551980679",
               "participantName": "Sofía",
               "round": 9,
@@ -2222,60 +2514,80 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376536142417",
               "participantName": "Lena K",
               "round": 0,
               "trackCode": "SP6SB8"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376599495465",
               "participantName": "Hana",
               "round": 1,
               "trackCode": "SP6SB8"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376520304155",
               "participantName": "Mateus",
               "round": 2,
               "trackCode": "SP6SB8"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376662848513",
               "participantName": "Gustav",
               "round": 3,
               "trackCode": "SP6SB8"
             },
             {
+              "assignmentState": "claimed",
+              "fillInAvailable": false,
               "participantId": "284019376639091120",
               "participantName": "Dmitri",
               "round": 4,
               "trackCode": "SP6SB8"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376615333727",
               "participantName": "Ada",
               "round": 5,
               "trackCode": "SP6SB8"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376528223286",
               "participantName": "Aiko",
               "round": 6,
               "trackCode": "SP6SB8"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376591576334",
               "participantName": "Tomáš",
               "round": 7,
               "trackCode": "SP6SB8"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376575738072",
               "participantName": "Jonas",
               "round": 8,
               "trackCode": "SP6SB8"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376512385024",
               "participantName": "Noor",
               "round": 9,
@@ -2289,60 +2601,80 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376575738072",
               "participantName": "Jonas",
               "round": 0,
               "trackCode": "SUDJCA"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376520304155",
               "participantName": "Mateus",
               "round": 1,
               "trackCode": "SUDJCA"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376559899810",
               "participantName": "Ilya",
               "round": 2,
               "trackCode": "SUDJCA"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376599495465",
               "participantName": "Hana",
               "round": 3,
               "trackCode": "SUDJCA"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376591576334",
               "participantName": "Tomáš",
               "round": 4,
               "trackCode": "SUDJCA"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376512385024",
               "participantName": "Noor",
               "round": 5,
               "trackCode": "SUDJCA"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376631171989",
               "participantName": "Chiara",
               "round": 6,
               "trackCode": "SUDJCA"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376654929382",
               "participantName": "Farah",
               "round": 7,
               "trackCode": "SUDJCA"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376544061548",
               "participantName": "Kwame",
               "round": 8,
               "trackCode": "SUDJCA"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376662848513",
               "participantName": "Gustav",
               "round": 9,
@@ -2356,60 +2688,80 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376551980679",
               "participantName": "Sofía",
               "round": 0,
               "trackCode": "SUENNZ"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376607414596",
               "participantName": "Remy",
               "round": 1,
               "trackCode": "SUENNZ"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376567818941",
               "participantName": "Priya",
               "round": 2,
               "trackCode": "SUENNZ"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376615333727",
               "participantName": "Ada",
               "round": 3,
               "trackCode": "SUENNZ"
             },
             {
+              "assignmentState": "offered",
+              "fillInAvailable": false,
               "participantId": "284019376654929382",
               "participantName": "Farah",
               "round": 4,
               "trackCode": "SUENNZ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376528223286",
               "participantName": "Aiko",
               "round": 5,
               "trackCode": "SUENNZ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376536142417",
               "participantName": "Lena K",
               "round": 6,
               "trackCode": "SUENNZ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376544061548",
               "participantName": "Kwame",
               "round": 7,
               "trackCode": "SUENNZ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376591576334",
               "participantName": "Tomáš",
               "round": 8,
               "trackCode": "SUENNZ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376623252858",
               "participantName": "Bruno",
               "round": 9,
@@ -2423,60 +2775,80 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376623252858",
               "participantName": "Bruno",
               "round": 0,
               "trackCode": "SUS8PW"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376615333727",
               "participantName": "Ada",
               "round": 1,
               "trackCode": "SUS8PW"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376654929382",
               "participantName": "Farah",
               "round": 2,
               "trackCode": "SUS8PW"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376631171989",
               "participantName": "Chiara",
               "round": 3,
               "trackCode": "SUS8PW"
             },
             {
+              "assignmentState": "claimed",
+              "fillInAvailable": false,
               "participantId": "284019376662848513",
               "participantName": "Gustav",
               "round": 4,
               "trackCode": "SUS8PW"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376583657203",
               "participantName": "Zeynep",
               "round": 5,
               "trackCode": "SUS8PW"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376551980679",
               "participantName": "Sofía",
               "round": 6,
               "trackCode": "SUS8PW"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376607414596",
               "participantName": "Remy",
               "round": 7,
               "trackCode": "SUS8PW"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376647010251",
               "participantName": "Elif",
               "round": 8,
               "trackCode": "SUS8PW"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376575738072",
               "participantName": "Jonas",
               "round": 9,
@@ -2490,60 +2862,80 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376607414596",
               "participantName": "Remy",
               "round": 0,
               "trackCode": "SV76T6"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376567818941",
               "participantName": "Priya",
               "round": 1,
               "trackCode": "SV76T6"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376512385024",
               "participantName": "Noor",
               "round": 2,
               "trackCode": "SV76T6"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376647010251",
               "participantName": "Elif",
               "round": 3,
               "trackCode": "SV76T6"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376623252858",
               "participantName": "Bruno",
               "round": 4,
               "trackCode": "SV76T6"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376662848513",
               "participantName": "Gustav",
               "round": 5,
               "trackCode": "SV76T6"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376639091120",
               "participantName": "Dmitri",
               "round": 6,
               "trackCode": "SV76T6"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376575738072",
               "participantName": "Jonas",
               "round": 7,
               "trackCode": "SV76T6"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376520304155",
               "participantName": "Mateus",
               "round": 8,
               "trackCode": "SV76T6"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376599495465",
               "participantName": "Hana",
               "round": 9,
@@ -2557,60 +2949,80 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376662848513",
               "participantName": "Gustav",
               "round": 0,
               "trackCode": "SXPNS2"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376544061548",
               "participantName": "Kwame",
               "round": 1,
               "trackCode": "SXPNS2"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376536142417",
               "participantName": "Lena K",
               "round": 2,
               "trackCode": "SXPNS2"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376654929382",
               "participantName": "Farah",
               "round": 3,
               "trackCode": "SXPNS2"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376528223286",
               "participantName": "Aiko",
               "round": 4,
               "trackCode": "SXPNS2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376623252858",
               "participantName": "Bruno",
               "round": 5,
               "trackCode": "SXPNS2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376559899810",
               "participantName": "Ilya",
               "round": 6,
               "trackCode": "SXPNS2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376567818941",
               "participantName": "Priya",
               "round": 7,
               "trackCode": "SXPNS2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376512385024",
               "participantName": "Noor",
               "round": 8,
               "trackCode": "SXPNS2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376583657203",
               "participantName": "Zeynep",
               "round": 9,
@@ -2624,60 +3036,80 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376544061548",
               "participantName": "Kwame",
               "round": 0,
               "trackCode": "SZCHAD"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376559899810",
               "participantName": "Ilya",
               "round": 1,
               "trackCode": "SZCHAD"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376575738072",
               "participantName": "Jonas",
               "round": 2,
               "trackCode": "SZCHAD"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376536142417",
               "participantName": "Lena K",
               "round": 3,
               "trackCode": "SZCHAD"
             },
             {
+              "assignmentState": "claimed",
+              "fillInAvailable": false,
               "participantId": "284019376551980679",
               "participantName": "Sofía",
               "round": 4,
               "trackCode": "SZCHAD"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376639091120",
               "participantName": "Dmitri",
               "round": 5,
               "trackCode": "SZCHAD"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376520304155",
               "participantName": "Mateus",
               "round": 6,
               "trackCode": "SZCHAD"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376583657203",
               "participantName": "Zeynep",
               "round": 7,
               "trackCode": "SZCHAD"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376615333727",
               "participantName": "Ada",
               "round": 8,
               "trackCode": "SZCHAD"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376631171989",
               "participantName": "Chiara",
               "round": 9,
@@ -2691,60 +3123,80 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376639091120",
               "participantName": "Dmitri",
               "round": 0,
               "trackCode": "SZLTRR"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376528223286",
               "participantName": "Aiko",
               "round": 1,
               "trackCode": "SZLTRR"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376631171989",
               "participantName": "Chiara",
               "round": 2,
               "trackCode": "SZLTRR"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376512385024",
               "participantName": "Noor",
               "round": 3,
               "trackCode": "SZLTRR"
             },
             {
+              "assignmentState": "offered",
+              "fillInAvailable": false,
               "participantId": "284019376599495465",
               "participantName": "Hana",
               "round": 4,
               "trackCode": "SZLTRR"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376520304155",
               "participantName": "Mateus",
               "round": 5,
               "trackCode": "SZLTRR"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376591576334",
               "participantName": "Tomáš",
               "round": 6,
               "trackCode": "SZLTRR"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376615333727",
               "participantName": "Ada",
               "round": 7,
               "trackCode": "SZLTRR"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376607414596",
               "participantName": "Remy",
               "round": 8,
               "trackCode": "SZLTRR"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376567818941",
               "participantName": "Priya",
               "round": 9,
@@ -5238,7 +5690,9 @@
         "asyncExpectedSongs": null,
         "asyncLateSeeds": false,
         "asyncReleaseTime": "18:00",
+        "claimReminderHours": null,
         "claimWindowHours": 24,
+        "expiryProtection": "strike_cooldown",
         "fillInClaimWindowHours": 6,
         "fillInFlow": "host_appoints",
         "fillInWindowHours": 24,
@@ -5246,12 +5700,14 @@
         "groupMode": "Manual",
         "groupSize": 7,
         "handoffPolicy": "Strict",
+        "hostTimezone": "UTC",
         "mode": "Classic",
         "name": "Winter Tracker Marathon",
         "packRequired": true,
         "packType": "Module template + samples",
         "quietHoursEnd": 8,
         "quietHoursStart": 22,
+        "reofferAfterExpiry": "never",
         "rotation": "Participants",
         "roundWindowHours": 48,
         "rounds": 10,

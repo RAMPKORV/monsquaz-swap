@@ -1,36 +1,5 @@
 {
-  "fillInCandidates": {
-    "SCZ7MH|3": [
-      {
-        "cap": 20,
-        "displayName": "Remy",
-        "edits": 0,
-        "participantId": "284019376607414596",
-        "seen": 0,
-        "tier": "volunteer"
-      }
-    ],
-    "SP6SB8|3": [
-      {
-        "cap": 20,
-        "displayName": "Remy",
-        "edits": 0,
-        "participantId": "284019376607414596",
-        "seen": 0,
-        "tier": "volunteer"
-      }
-    ],
-    "SV76T6|3": [
-      {
-        "cap": 20,
-        "displayName": "Remy",
-        "edits": 0,
-        "participantId": "284019376607414596",
-        "seen": 0,
-        "tier": "volunteer"
-      }
-    ]
-  },
+  "fillInCandidates": {},
   "note": "Long event and participant names in Round 3.",
   "now": 1795806000,
   "state": "long",
@@ -273,6 +242,7 @@
         {
           "actionLabel": "Review",
           "assignmentId": "a5d21dfd72ce41c67",
+          "canReoffer": false,
           "deadline": "28 Nov, 00:00",
           "decisionId": "a5d21dfd72ce41c67:extension:1795791600",
           "detail": "Track SUENNZ keeps its holder until the host decides. The deadline does not move yet.",
@@ -292,6 +262,7 @@
         {
           "actionLabel": "Review",
           "assignmentId": "a288b5ad5bd248bb9",
+          "canReoffer": false,
           "deadline": "27 Nov, 18:00",
           "decisionId": "a288b5ad5bd248bb9:overdue:1795806000",
           "detail": "The track stays with its holder. Extend, mark missed, or keep waiting.",
@@ -856,8 +827,10 @@
       "rows": [
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Maximiliana Fernández-Oyelaran",
+          "expiryStrikes": 0,
           "handoffsUsed": 2,
           "id": "284019376512385024",
           "joinedAt": 1794859200,
@@ -870,8 +843,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Bartholomew \"Bassline\" Kristiansen",
+          "expiryStrikes": 0,
           "handoffsUsed": 2,
           "id": "284019376520304155",
           "joinedAt": 1794877200,
@@ -884,8 +859,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Anastasiya Volodymyrivna Shevchenko",
+          "expiryStrikes": 0,
           "handoffsUsed": 1,
           "id": "284019376528223286",
           "joinedAt": 1794895200,
@@ -898,8 +875,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Oluwaseun Adebayo-Lindqvist",
+          "expiryStrikes": 0,
           "handoffsUsed": 2,
           "id": "284019376536142417",
           "joinedAt": 1794913200,
@@ -912,8 +891,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Guðmundur Sigurðsson-Haraldsdóttir",
+          "expiryStrikes": 0,
           "handoffsUsed": 2,
           "id": "284019376544061548",
           "joinedAt": 1794931200,
@@ -926,8 +907,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Precious Thandiwe Ndlovu-Okonkwo",
+          "expiryStrikes": 0,
           "handoffsUsed": 2,
           "id": "284019376551980679",
           "joinedAt": 1794949200,
@@ -940,8 +923,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Ilya",
+          "expiryStrikes": 0,
           "handoffsUsed": 2,
           "id": "284019376559899810",
           "joinedAt": 1794967200,
@@ -954,8 +939,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Priya",
+          "expiryStrikes": 0,
           "handoffsUsed": 2,
           "id": "284019376567818941",
           "joinedAt": 1794985200,
@@ -968,8 +955,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Jonas",
+          "expiryStrikes": 0,
           "handoffsUsed": 2,
           "id": "284019376575738072",
           "joinedAt": 1795003200,
@@ -982,8 +971,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Zeynep",
+          "expiryStrikes": 0,
           "handoffsUsed": 1,
           "id": "284019376583657203",
           "joinedAt": 1795021200,
@@ -996,8 +987,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Tomáš",
+          "expiryStrikes": 0,
           "handoffsUsed": 2,
           "id": "284019376591576334",
           "joinedAt": 1795039200,
@@ -1010,8 +1003,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Hana",
+          "expiryStrikes": 0,
           "handoffsUsed": 1,
           "id": "284019376599495465",
           "joinedAt": 1795057200,
@@ -1024,8 +1019,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Remy",
+          "expiryStrikes": 0,
           "handoffsUsed": 0,
           "id": "284019376607414596",
           "joinedAt": 1795111200,
@@ -1038,8 +1035,10 @@
         },
         {
           "away": [],
+          "cooldownUntil": null,
           "deliveryRisk": false,
           "displayName": "Ada",
+          "expiryStrikes": 0,
           "handoffsUsed": 0,
           "id": "284019376615333727",
           "joinedAt": 1795111800,
@@ -1206,66 +1205,88 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376536142417",
               "participantName": "Oluwaseun Adebayo-Lindqvist",
               "round": 0,
               "trackCode": "S37GD2"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376551980679",
               "participantName": "Precious Thandiwe Ndlovu-Okonkwo",
               "round": 1,
               "trackCode": "S37GD2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376583657203",
               "participantName": "Zeynep",
               "round": 2,
               "trackCode": "S37GD2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376512385024",
               "participantName": "Maximiliana Fernández-Oyelaran",
               "round": 3,
               "trackCode": "S37GD2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376528223286",
               "participantName": "Anastasiya Volodymyrivna Shevchenko",
               "round": 4,
               "trackCode": "S37GD2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376599495465",
               "participantName": "Hana",
               "round": 5,
               "trackCode": "S37GD2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376567818941",
               "participantName": "Priya",
               "round": 6,
               "trackCode": "S37GD2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376520304155",
               "participantName": "Bartholomew \"Bassline\" Kristiansen",
               "round": 7,
               "trackCode": "S37GD2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376575738072",
               "participantName": "Jonas",
               "round": 8,
               "trackCode": "S37GD2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376559899810",
               "participantName": "Ilya",
               "round": 9,
               "trackCode": "S37GD2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376544061548",
               "participantName": "Guðmundur Sigurðsson-Haraldsdóttir",
               "round": 10,
@@ -1279,66 +1300,88 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376575738072",
               "participantName": "Jonas",
               "round": 0,
               "trackCode": "S3HP9J"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376559899810",
               "participantName": "Ilya",
               "round": 1,
               "trackCode": "S3HP9J"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376544061548",
               "participantName": "Guðmundur Sigurðsson-Haraldsdóttir",
               "round": 2,
               "trackCode": "S3HP9J"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376567818941",
               "participantName": "Priya",
               "round": 3,
               "trackCode": "S3HP9J"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376551980679",
               "participantName": "Precious Thandiwe Ndlovu-Okonkwo",
               "round": 4,
               "trackCode": "S3HP9J"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376583657203",
               "participantName": "Zeynep",
               "round": 5,
               "trackCode": "S3HP9J"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376512385024",
               "participantName": "Maximiliana Fernández-Oyelaran",
               "round": 6,
               "trackCode": "S3HP9J"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376536142417",
               "participantName": "Oluwaseun Adebayo-Lindqvist",
               "round": 7,
               "trackCode": "S3HP9J"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376599495465",
               "participantName": "Hana",
               "round": 8,
               "trackCode": "S3HP9J"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376520304155",
               "participantName": "Bartholomew \"Bassline\" Kristiansen",
               "round": 9,
               "trackCode": "S3HP9J"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376591576334",
               "participantName": "Tomáš",
               "round": 10,
@@ -1352,66 +1395,88 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376544061548",
               "participantName": "Guðmundur Sigurðsson-Haraldsdóttir",
               "round": 0,
               "trackCode": "SA5BPJ"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376599495465",
               "participantName": "Hana",
               "round": 1,
               "trackCode": "SA5BPJ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376512385024",
               "participantName": "Maximiliana Fernández-Oyelaran",
               "round": 2,
               "trackCode": "SA5BPJ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376536142417",
               "participantName": "Oluwaseun Adebayo-Lindqvist",
               "round": 3,
               "trackCode": "SA5BPJ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376567818941",
               "participantName": "Priya",
               "round": 4,
               "trackCode": "SA5BPJ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376551980679",
               "participantName": "Precious Thandiwe Ndlovu-Okonkwo",
               "round": 5,
               "trackCode": "SA5BPJ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376575738072",
               "participantName": "Jonas",
               "round": 6,
               "trackCode": "SA5BPJ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376528223286",
               "participantName": "Anastasiya Volodymyrivna Shevchenko",
               "round": 7,
               "trackCode": "SA5BPJ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376591576334",
               "participantName": "Tomáš",
               "round": 8,
               "trackCode": "SA5BPJ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376583657203",
               "participantName": "Zeynep",
               "round": 9,
               "trackCode": "SA5BPJ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376520304155",
               "participantName": "Bartholomew \"Bassline\" Kristiansen",
               "round": 10,
@@ -1425,66 +1490,88 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376559899810",
               "participantName": "Ilya",
               "round": 0,
               "trackCode": "SCZ7MH"
             },
             {
+              "assignmentState": "skipped before claim",
+              "fillInAvailable": false,
               "participantId": "284019376528223286",
               "participantName": "Anastasiya Volodymyrivna Shevchenko",
               "round": 1,
               "trackCode": "SCZ7MH"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376599495465",
               "participantName": "Hana",
               "round": 2,
               "trackCode": "SCZ7MH"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376520304155",
               "participantName": "Bartholomew \"Bassline\" Kristiansen",
               "round": 3,
               "trackCode": "SCZ7MH"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376544061548",
               "participantName": "Guðmundur Sigurðsson-Haraldsdóttir",
               "round": 4,
               "trackCode": "SCZ7MH"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376575738072",
               "participantName": "Jonas",
               "round": 5,
               "trackCode": "SCZ7MH"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376583657203",
               "participantName": "Zeynep",
               "round": 6,
               "trackCode": "SCZ7MH"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376591576334",
               "participantName": "Tomáš",
               "round": 7,
               "trackCode": "SCZ7MH"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376567818941",
               "participantName": "Priya",
               "round": 8,
               "trackCode": "SCZ7MH"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376536142417",
               "participantName": "Oluwaseun Adebayo-Lindqvist",
               "round": 9,
               "trackCode": "SCZ7MH"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376551980679",
               "participantName": "Precious Thandiwe Ndlovu-Okonkwo",
               "round": 10,
@@ -1498,66 +1585,88 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376551980679",
               "participantName": "Precious Thandiwe Ndlovu-Okonkwo",
               "round": 0,
               "trackCode": "SG9DBL"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376591576334",
               "participantName": "Tomáš",
               "round": 1,
               "trackCode": "SG9DBL"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376536142417",
               "participantName": "Oluwaseun Adebayo-Lindqvist",
               "round": 2,
               "trackCode": "SG9DBL"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376528223286",
               "participantName": "Anastasiya Volodymyrivna Shevchenko",
               "round": 3,
               "trackCode": "SG9DBL"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376583657203",
               "participantName": "Zeynep",
               "round": 4,
               "trackCode": "SG9DBL"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376559899810",
               "participantName": "Ilya",
               "round": 5,
               "trackCode": "SG9DBL"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376520304155",
               "participantName": "Bartholomew \"Bassline\" Kristiansen",
               "round": 6,
               "trackCode": "SG9DBL"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376575738072",
               "participantName": "Jonas",
               "round": 7,
               "trackCode": "SG9DBL"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376544061548",
               "participantName": "Guðmundur Sigurðsson-Haraldsdóttir",
               "round": 8,
               "trackCode": "SG9DBL"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376599495465",
               "participantName": "Hana",
               "round": 9,
               "trackCode": "SG9DBL"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376512385024",
               "participantName": "Maximiliana Fernández-Oyelaran",
               "round": 10,
@@ -1571,66 +1680,88 @@
         {
           "cells": [
             {
+              "assignmentState": "skipped before claim",
+              "fillInAvailable": false,
               "participantId": "284019376599495465",
               "participantName": "Hana",
               "round": 0,
               "trackCode": "SHCB7Z"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376544061548",
               "participantName": "Guðmundur Sigurðsson-Haraldsdóttir",
               "round": 1,
               "trackCode": "SHCB7Z"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376520304155",
               "participantName": "Bartholomew \"Bassline\" Kristiansen",
               "round": 2,
               "trackCode": "SHCB7Z"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376591576334",
               "participantName": "Tomáš",
               "round": 3,
               "trackCode": "SHCB7Z"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376559899810",
               "participantName": "Ilya",
               "round": 4,
               "trackCode": "SHCB7Z"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376512385024",
               "participantName": "Maximiliana Fernández-Oyelaran",
               "round": 5,
               "trackCode": "SHCB7Z"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376528223286",
               "participantName": "Anastasiya Volodymyrivna Shevchenko",
               "round": 6,
               "trackCode": "SHCB7Z"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376583657203",
               "participantName": "Zeynep",
               "round": 7,
               "trackCode": "SHCB7Z"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376536142417",
               "participantName": "Oluwaseun Adebayo-Lindqvist",
               "round": 8,
               "trackCode": "SHCB7Z"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376551980679",
               "participantName": "Precious Thandiwe Ndlovu-Okonkwo",
               "round": 9,
               "trackCode": "SHCB7Z"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376567818941",
               "participantName": "Priya",
               "round": 10,
@@ -1644,66 +1775,88 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376520304155",
               "participantName": "Bartholomew \"Bassline\" Kristiansen",
               "round": 0,
               "trackCode": "SP6SB8"
             },
             {
+              "assignmentState": "overdue",
+              "fillInAvailable": false,
               "participantId": "284019376575738072",
               "participantName": "Jonas",
               "round": 1,
               "trackCode": "SP6SB8"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376528223286",
               "participantName": "Anastasiya Volodymyrivna Shevchenko",
               "round": 2,
               "trackCode": "SP6SB8"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376599495465",
               "participantName": "Hana",
               "round": 3,
               "trackCode": "SP6SB8"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376512385024",
               "participantName": "Maximiliana Fernández-Oyelaran",
               "round": 4,
               "trackCode": "SP6SB8"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376567818941",
               "participantName": "Priya",
               "round": 5,
               "trackCode": "SP6SB8"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376551980679",
               "participantName": "Precious Thandiwe Ndlovu-Okonkwo",
               "round": 6,
               "trackCode": "SP6SB8"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376559899810",
               "participantName": "Ilya",
               "round": 7,
               "trackCode": "SP6SB8"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376583657203",
               "participantName": "Zeynep",
               "round": 8,
               "trackCode": "SP6SB8"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376591576334",
               "participantName": "Tomáš",
               "round": 9,
               "trackCode": "SP6SB8"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376536142417",
               "participantName": "Oluwaseun Adebayo-Lindqvist",
               "round": 10,
@@ -1717,66 +1870,88 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376583657203",
               "participantName": "Zeynep",
               "round": 0,
               "trackCode": "SUDJCA"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376567818941",
               "participantName": "Priya",
               "round": 1,
               "trackCode": "SUDJCA"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376551980679",
               "participantName": "Precious Thandiwe Ndlovu-Okonkwo",
               "round": 2,
               "trackCode": "SUDJCA"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376544061548",
               "participantName": "Guðmundur Sigurðsson-Haraldsdóttir",
               "round": 3,
               "trackCode": "SUDJCA"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376575738072",
               "participantName": "Jonas",
               "round": 4,
               "trackCode": "SUDJCA"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376591576334",
               "participantName": "Tomáš",
               "round": 5,
               "trackCode": "SUDJCA"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376559899810",
               "participantName": "Ilya",
               "round": 6,
               "trackCode": "SUDJCA"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376512385024",
               "participantName": "Maximiliana Fernández-Oyelaran",
               "round": 7,
               "trackCode": "SUDJCA"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376520304155",
               "participantName": "Bartholomew \"Bassline\" Kristiansen",
               "round": 8,
               "trackCode": "SUDJCA"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376528223286",
               "participantName": "Anastasiya Volodymyrivna Shevchenko",
               "round": 9,
               "trackCode": "SUDJCA"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376599495465",
               "participantName": "Hana",
               "round": 10,
@@ -1790,66 +1965,88 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376567818941",
               "participantName": "Priya",
               "round": 0,
               "trackCode": "SUENNZ"
             },
             {
+              "assignmentState": "claimed",
+              "fillInAvailable": false,
               "participantId": "284019376536142417",
               "participantName": "Oluwaseun Adebayo-Lindqvist",
               "round": 1,
               "trackCode": "SUENNZ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376591576334",
               "participantName": "Tomáš",
               "round": 2,
               "trackCode": "SUENNZ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376551980679",
               "participantName": "Precious Thandiwe Ndlovu-Okonkwo",
               "round": 3,
               "trackCode": "SUENNZ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376520304155",
               "participantName": "Bartholomew \"Bassline\" Kristiansen",
               "round": 4,
               "trackCode": "SUENNZ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376528223286",
               "participantName": "Anastasiya Volodymyrivna Shevchenko",
               "round": 5,
               "trackCode": "SUENNZ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376599495465",
               "participantName": "Hana",
               "round": 6,
               "trackCode": "SUENNZ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376544061548",
               "participantName": "Guðmundur Sigurðsson-Haraldsdóttir",
               "round": 7,
               "trackCode": "SUENNZ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376512385024",
               "participantName": "Maximiliana Fernández-Oyelaran",
               "round": 8,
               "trackCode": "SUENNZ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376575738072",
               "participantName": "Jonas",
               "round": 9,
               "trackCode": "SUENNZ"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376559899810",
               "participantName": "Ilya",
               "round": 10,
@@ -1863,66 +2060,88 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376591576334",
               "participantName": "Tomáš",
               "round": 0,
               "trackCode": "SV76T6"
             },
             {
+              "assignmentState": "skipped before claim",
+              "fillInAvailable": true,
               "participantId": "284019376583657203",
               "participantName": "Zeynep",
               "round": 1,
               "trackCode": "SV76T6"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376567818941",
               "participantName": "Priya",
               "round": 2,
               "trackCode": "SV76T6"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376575738072",
               "participantName": "Jonas",
               "round": 3,
               "trackCode": "SV76T6"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376536142417",
               "participantName": "Oluwaseun Adebayo-Lindqvist",
               "round": 4,
               "trackCode": "SV76T6"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376520304155",
               "participantName": "Bartholomew \"Bassline\" Kristiansen",
               "round": 5,
               "trackCode": "SV76T6"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376544061548",
               "participantName": "Guðmundur Sigurðsson-Haraldsdóttir",
               "round": 6,
               "trackCode": "SV76T6"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376599495465",
               "participantName": "Hana",
               "round": 7,
               "trackCode": "SV76T6"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376559899810",
               "participantName": "Ilya",
               "round": 8,
               "trackCode": "SV76T6"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376512385024",
               "participantName": "Maximiliana Fernández-Oyelaran",
               "round": 9,
               "trackCode": "SV76T6"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376528223286",
               "participantName": "Anastasiya Volodymyrivna Shevchenko",
               "round": 10,
@@ -1936,66 +2155,88 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376528223286",
               "participantName": "Anastasiya Volodymyrivna Shevchenko",
               "round": 0,
               "trackCode": "SXPNS2"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376512385024",
               "participantName": "Maximiliana Fernández-Oyelaran",
               "round": 1,
               "trackCode": "SXPNS2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376575738072",
               "participantName": "Jonas",
               "round": 2,
               "trackCode": "SXPNS2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376559899810",
               "participantName": "Ilya",
               "round": 3,
               "trackCode": "SXPNS2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376599495465",
               "participantName": "Hana",
               "round": 4,
               "trackCode": "SXPNS2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376536142417",
               "participantName": "Oluwaseun Adebayo-Lindqvist",
               "round": 5,
               "trackCode": "SXPNS2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376591576334",
               "participantName": "Tomáš",
               "round": 6,
               "trackCode": "SXPNS2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376567818941",
               "participantName": "Priya",
               "round": 7,
               "trackCode": "SXPNS2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376551980679",
               "participantName": "Precious Thandiwe Ndlovu-Okonkwo",
               "round": 8,
               "trackCode": "SXPNS2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376544061548",
               "participantName": "Guðmundur Sigurðsson-Haraldsdóttir",
               "round": 9,
               "trackCode": "SXPNS2"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376583657203",
               "participantName": "Zeynep",
               "round": 10,
@@ -2009,66 +2250,88 @@
         {
           "cells": [
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376512385024",
               "participantName": "Maximiliana Fernández-Oyelaran",
               "round": 0,
               "trackCode": "SZCHAD"
             },
             {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
               "participantId": "284019376520304155",
               "participantName": "Bartholomew \"Bassline\" Kristiansen",
               "round": 1,
               "trackCode": "SZCHAD"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376559899810",
               "participantName": "Ilya",
               "round": 2,
               "trackCode": "SZCHAD"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376583657203",
               "participantName": "Zeynep",
               "round": 3,
               "trackCode": "SZCHAD"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376591576334",
               "participantName": "Tomáš",
               "round": 4,
               "trackCode": "SZCHAD"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376544061548",
               "participantName": "Guðmundur Sigurðsson-Haraldsdóttir",
               "round": 5,
               "trackCode": "SZCHAD"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376536142417",
               "participantName": "Oluwaseun Adebayo-Lindqvist",
               "round": 6,
               "trackCode": "SZCHAD"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376551980679",
               "participantName": "Precious Thandiwe Ndlovu-Okonkwo",
               "round": 7,
               "trackCode": "SZCHAD"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376528223286",
               "participantName": "Anastasiya Volodymyrivna Shevchenko",
               "round": 8,
               "trackCode": "SZCHAD"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376567818941",
               "participantName": "Priya",
               "round": 9,
               "trackCode": "SZCHAD"
             },
             {
+              "assignmentState": null,
+              "fillInAvailable": false,
               "participantId": "284019376575738072",
               "participantName": "Jonas",
               "round": 10,
@@ -2984,7 +3247,9 @@
         "asyncExpectedSongs": null,
         "asyncLateSeeds": false,
         "asyncReleaseTime": "18:00",
+        "claimReminderHours": null,
         "claimWindowHours": 24,
+        "expiryProtection": "strike_cooldown",
         "fillInClaimWindowHours": 6,
         "fillInFlow": "host_appoints",
         "fillInWindowHours": 24,
@@ -2992,12 +3257,14 @@
         "groupMode": "Manual",
         "groupSize": 7,
         "handoffPolicy": "Strict",
+        "hostTimezone": "UTC",
         "mode": "Classic",
         "name": "Night Shift Vol. 2: The Extended Director's Cut With Bonus Patterns",
         "packRequired": true,
         "packType": "Module template + samples",
         "quietHoursEnd": 8,
         "quietHoursStart": 22,
+        "reofferAfterExpiry": "never",
         "rotation": "Participants",
         "roundWindowHours": 48,
         "rounds": null,

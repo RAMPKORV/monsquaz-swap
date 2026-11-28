@@ -27,4 +27,12 @@ describe("i18n", () => {
     expect(text).toContain(".it, .xm");
     expect(text).toContain("20 MiB");
   });
+
+  it("uses mode-specific copy in async", () => {
+    const text = joinInstructions("Europe/Stockholm", ["it"], 20, "Async");
+    expect(text).toContain("The host sets the number of tracks you claim.");
+    expect(text).toContain("opens the queue.");
+    expect(text).not.toContain("Choose how many exchange tracks");
+    expect(text).not.toContain("locks the roster, and opens the exchange rounds");
+  });
 });

@@ -1,0 +1,1203 @@
+{
+  "fillInCandidates": {},
+  "note": "The seed deadline passed. One late seed waits for the host.",
+  "now": 1795467600,
+  "state": "join-late",
+  "views": {
+    "audit": [
+      {
+        "action": "Late seed held",
+        "actor": "Participant",
+        "at": "23 Nov, 21:00",
+        "code": "A-0004",
+        "id": "audit-4",
+        "reason": "",
+        "subject": "SZCHAD"
+      },
+      {
+        "action": "Seed round opened",
+        "actor": "Host",
+        "at": "16 Nov, 20:01",
+        "code": "A-0003",
+        "id": "audit-3",
+        "reason": "",
+        "subject": ""
+      },
+      {
+        "action": "Pack uploaded",
+        "actor": "Host",
+        "at": "16 Nov, 20:00",
+        "code": "A-0002",
+        "id": "audit-2",
+        "reason": "",
+        "subject": "p2ca5cdf90a43e080"
+      },
+      {
+        "action": "Event created",
+        "actor": "Host",
+        "at": "16 Nov, 19:00",
+        "code": "A-0001",
+        "id": "audit-1",
+        "reason": "",
+        "subject": "Night Shift Vol. 2"
+      }
+    ],
+    "mission": {
+      "activity": [
+        {
+          "action": "Late seed held",
+          "actor": "Participant",
+          "at": "23 Nov, 21:00",
+          "id": "activity-4",
+          "subject": "SZCHAD"
+        },
+        {
+          "action": "Seed round opened",
+          "actor": "Host",
+          "at": "16 Nov, 20:01",
+          "id": "activity-3",
+          "subject": ""
+        },
+        {
+          "action": "Pack uploaded",
+          "actor": "Host",
+          "at": "16 Nov, 20:00",
+          "id": "activity-2",
+          "subject": "p2ca5cdf90a43e080"
+        },
+        {
+          "action": "Event created",
+          "actor": "Host",
+          "at": "16 Nov, 19:00",
+          "id": "activity-1",
+          "subject": "Night Shift Vol. 2"
+        }
+      ],
+      "asyncOverview": null,
+      "bot": {
+        "detail": "Connected to Discord. Offers and receipts can leave the outbox.",
+        "label": "Monsquaz Bot",
+        "lastSeen": "23 Nov, 21:59",
+        "status": "Online"
+      },
+      "decisions": [],
+      "event": {
+        "exchangeCap": null,
+        "exchangeRounds": 10,
+        "fillInClaimWindowHours": 6,
+        "fillInFlow": "host_appoints",
+        "fillInWindowHours": 24,
+        "fillIns": 0,
+        "handoffPolicy": "Strict",
+        "id": "evt-1794852000000000003",
+        "lateSeedCount": 1,
+        "mode": "Classic",
+        "name": "Night Shift Vol. 2",
+        "nextRound": null,
+        "openSchedule": false,
+        "packId": "p2ca5cdf90a43e080",
+        "participants": 11,
+        "phase": "seed-round",
+        "revealEstimateAt": 1797184800,
+        "round": 1,
+        "roundDeadlineAt": 1795456800,
+        "rounds": 11,
+        "seedDeadlineAt": 1795456800,
+        "seedRoundOpen": true,
+        "seeded": 11,
+        "stage": "Join phase",
+        "totalRounds": 11,
+        "tracks": 11
+      },
+      "facts": [
+        {
+          "label": "Mode",
+          "value": "Classic, 11 rounds"
+        },
+        {
+          "label": "People",
+          "value": "11 signed up"
+        },
+        {
+          "label": "Tracks",
+          "value": "11 anonymous tracks"
+        },
+        {
+          "label": "Seed round",
+          "value": "7 days (Round 1)"
+        },
+        {
+          "label": "Exchange round",
+          "value": "48 hours (final 48 hours)"
+        },
+        {
+          "label": "Timezone",
+          "value": "Europe/Stockholm"
+        }
+      ],
+      "firstRun": false,
+      "join": {
+        "formats": [
+          "it",
+          "xm",
+          "mod",
+          "s3m",
+          "mptm",
+          "zip"
+        ],
+        "maxFileMib": 20
+      },
+      "lateSeeds": [
+        {
+          "createdAt": 1795464000,
+          "displayName": "Hana",
+          "id": "l3fb0da373fa57f9d",
+          "trackCode": "SZCHAD"
+        }
+      ],
+      "nextAction": {
+        "actionLabel": "Lock roster",
+        "detail": "All seeds are in. Lock the roster to close seed intake and build the schedule.",
+        "eyebrow": "Next action",
+        "secondaryLabel": null,
+        "title": "Lock the roster",
+        "tone": "attention"
+      },
+      "rounds": [
+        {
+          "cells": [
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted"
+          ],
+          "deadlineAt": 1795456800,
+          "kind": "seed",
+          "round": 1,
+          "state": "current",
+          "trackCodes": [
+            "S37GD2",
+            "S3HP9J",
+            "SA5BPJ",
+            "SCZ7MH",
+            "SG9DBL",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SUENNZ",
+            "SV76T6",
+            "SXPNS2"
+          ]
+        },
+        {
+          "cells": [
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned"
+          ],
+          "deadlineAt": null,
+          "kind": "exchange",
+          "round": 2,
+          "state": "planned",
+          "trackCodes": [
+            "S37GD2",
+            "S3HP9J",
+            "SA5BPJ",
+            "SCZ7MH",
+            "SG9DBL",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SUENNZ",
+            "SV76T6",
+            "SXPNS2"
+          ]
+        },
+        {
+          "cells": [
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned"
+          ],
+          "deadlineAt": null,
+          "kind": "exchange",
+          "round": 3,
+          "state": "planned",
+          "trackCodes": [
+            "S37GD2",
+            "S3HP9J",
+            "SA5BPJ",
+            "SCZ7MH",
+            "SG9DBL",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SUENNZ",
+            "SV76T6",
+            "SXPNS2"
+          ]
+        },
+        {
+          "cells": [
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned"
+          ],
+          "deadlineAt": null,
+          "kind": "exchange",
+          "round": 4,
+          "state": "planned",
+          "trackCodes": [
+            "S37GD2",
+            "S3HP9J",
+            "SA5BPJ",
+            "SCZ7MH",
+            "SG9DBL",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SUENNZ",
+            "SV76T6",
+            "SXPNS2"
+          ]
+        },
+        {
+          "cells": [
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned"
+          ],
+          "deadlineAt": null,
+          "kind": "exchange",
+          "round": 5,
+          "state": "planned",
+          "trackCodes": [
+            "S37GD2",
+            "S3HP9J",
+            "SA5BPJ",
+            "SCZ7MH",
+            "SG9DBL",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SUENNZ",
+            "SV76T6",
+            "SXPNS2"
+          ]
+        },
+        {
+          "cells": [
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned"
+          ],
+          "deadlineAt": null,
+          "kind": "exchange",
+          "round": 6,
+          "state": "planned",
+          "trackCodes": [
+            "S37GD2",
+            "S3HP9J",
+            "SA5BPJ",
+            "SCZ7MH",
+            "SG9DBL",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SUENNZ",
+            "SV76T6",
+            "SXPNS2"
+          ]
+        },
+        {
+          "cells": [
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned"
+          ],
+          "deadlineAt": null,
+          "kind": "exchange",
+          "round": 7,
+          "state": "planned",
+          "trackCodes": [
+            "S37GD2",
+            "S3HP9J",
+            "SA5BPJ",
+            "SCZ7MH",
+            "SG9DBL",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SUENNZ",
+            "SV76T6",
+            "SXPNS2"
+          ]
+        },
+        {
+          "cells": [
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned"
+          ],
+          "deadlineAt": null,
+          "kind": "exchange",
+          "round": 8,
+          "state": "planned",
+          "trackCodes": [
+            "S37GD2",
+            "S3HP9J",
+            "SA5BPJ",
+            "SCZ7MH",
+            "SG9DBL",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SUENNZ",
+            "SV76T6",
+            "SXPNS2"
+          ]
+        },
+        {
+          "cells": [
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned"
+          ],
+          "deadlineAt": null,
+          "kind": "exchange",
+          "round": 9,
+          "state": "planned",
+          "trackCodes": [
+            "S37GD2",
+            "S3HP9J",
+            "SA5BPJ",
+            "SCZ7MH",
+            "SG9DBL",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SUENNZ",
+            "SV76T6",
+            "SXPNS2"
+          ]
+        },
+        {
+          "cells": [
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned"
+          ],
+          "deadlineAt": null,
+          "kind": "exchange",
+          "round": 10,
+          "state": "planned",
+          "trackCodes": [
+            "S37GD2",
+            "S3HP9J",
+            "SA5BPJ",
+            "SCZ7MH",
+            "SG9DBL",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SUENNZ",
+            "SV76T6",
+            "SXPNS2"
+          ]
+        },
+        {
+          "cells": [
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned",
+            "planned"
+          ],
+          "deadlineAt": null,
+          "kind": "exchange",
+          "round": 11,
+          "state": "planned",
+          "trackCodes": [
+            "S37GD2",
+            "S3HP9J",
+            "SA5BPJ",
+            "SCZ7MH",
+            "SG9DBL",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SUENNZ",
+            "SV76T6",
+            "SXPNS2"
+          ]
+        }
+      ],
+      "timeline": [
+        {
+          "caption": "11 tracks",
+          "id": "seeds",
+          "label": "Seeds",
+          "state": "done"
+        },
+        {
+          "caption": "Not locked",
+          "id": "roster",
+          "label": "Roster",
+          "state": "current"
+        },
+        {
+          "caption": "Not committed",
+          "id": "schedule",
+          "label": "Schedule",
+          "state": "next"
+        },
+        {
+          "caption": "11 planned",
+          "id": "rounds",
+          "label": "Rounds",
+          "state": "next"
+        },
+        {
+          "caption": "After the final round",
+          "id": "reveal",
+          "label": "Reveal",
+          "state": "next"
+        }
+      ]
+    },
+    "people": {
+      "event": {
+        "exchangeCap": null,
+        "exchangeRounds": 10,
+        "fillInClaimWindowHours": 6,
+        "fillInFlow": "host_appoints",
+        "fillInWindowHours": 24,
+        "fillIns": 0,
+        "handoffPolicy": "Strict",
+        "id": "evt-1794852000000000003",
+        "lateSeedCount": 1,
+        "mode": "Classic",
+        "name": "Night Shift Vol. 2",
+        "nextRound": null,
+        "openSchedule": false,
+        "packId": "p2ca5cdf90a43e080",
+        "participants": 11,
+        "phase": "seed-round",
+        "revealEstimateAt": 1797184800,
+        "round": 1,
+        "roundDeadlineAt": 1795456800,
+        "rounds": 11,
+        "seedDeadlineAt": 1795456800,
+        "seedRoundOpen": true,
+        "seeded": 11,
+        "stage": "Join phase",
+        "totalRounds": 11,
+        "tracks": 11
+      },
+      "rows": [
+        {
+          "away": [],
+          "deliveryRisk": false,
+          "displayName": "Noor",
+          "handoffsUsed": 0,
+          "id": "284019376512385024",
+          "joinedAt": 1794859200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Participant",
+          "seedTrack": "SCZ7MH",
+          "status": "Ready",
+          "timezone": "Europe/Stockholm"
+        },
+        {
+          "away": [],
+          "deliveryRisk": false,
+          "displayName": "Mateus",
+          "handoffsUsed": 0,
+          "id": "284019376520304155",
+          "joinedAt": 1794877200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Participant",
+          "seedTrack": "SXPNS2",
+          "status": "Ready",
+          "timezone": "America/Sao_Paulo"
+        },
+        {
+          "away": [],
+          "deliveryRisk": false,
+          "displayName": "Aiko",
+          "handoffsUsed": 0,
+          "id": "284019376528223286",
+          "joinedAt": 1794895200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Participant",
+          "seedTrack": "S3HP9J",
+          "status": "Ready",
+          "timezone": "Asia/Tokyo"
+        },
+        {
+          "away": [],
+          "deliveryRisk": false,
+          "displayName": "Lena K",
+          "handoffsUsed": 0,
+          "id": "284019376536142417",
+          "joinedAt": 1794913200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Participant",
+          "seedTrack": "SUDJCA",
+          "status": "Ready",
+          "timezone": "Europe/Warsaw"
+        },
+        {
+          "away": [],
+          "deliveryRisk": false,
+          "displayName": "Kwame",
+          "handoffsUsed": 0,
+          "id": "284019376544061548",
+          "joinedAt": 1794931200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Participant",
+          "seedTrack": "SP6SB8",
+          "status": "Ready",
+          "timezone": "Africa/Accra"
+        },
+        {
+          "away": [],
+          "deliveryRisk": false,
+          "displayName": "Sofía",
+          "handoffsUsed": 0,
+          "id": "284019376551980679",
+          "joinedAt": 1794949200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Participant",
+          "seedTrack": "SV76T6",
+          "status": "Ready",
+          "timezone": "Europe/Madrid"
+        },
+        {
+          "away": [],
+          "deliveryRisk": false,
+          "displayName": "Ilya",
+          "handoffsUsed": 0,
+          "id": "284019376559899810",
+          "joinedAt": 1794967200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Participant",
+          "seedTrack": "SA5BPJ",
+          "status": "Ready",
+          "timezone": "Europe/Berlin"
+        },
+        {
+          "away": [],
+          "deliveryRisk": false,
+          "displayName": "Priya",
+          "handoffsUsed": 0,
+          "id": "284019376567818941",
+          "joinedAt": 1794985200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Participant",
+          "seedTrack": "SG9DBL",
+          "status": "Ready",
+          "timezone": "Asia/Kolkata"
+        },
+        {
+          "away": [],
+          "deliveryRisk": false,
+          "displayName": "Jonas",
+          "handoffsUsed": 0,
+          "id": "284019376575738072",
+          "joinedAt": 1795003200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Participant",
+          "seedTrack": "SHCB7Z",
+          "status": "Ready",
+          "timezone": "Europe/Stockholm"
+        },
+        {
+          "away": [],
+          "deliveryRisk": false,
+          "displayName": "Zeynep",
+          "handoffsUsed": 0,
+          "id": "284019376583657203",
+          "joinedAt": 1795021200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Participant",
+          "seedTrack": "SUENNZ",
+          "status": "Ready",
+          "timezone": "Europe/Istanbul"
+        },
+        {
+          "away": [],
+          "deliveryRisk": false,
+          "displayName": "Tomáš",
+          "handoffsUsed": 0,
+          "id": "284019376591576334",
+          "joinedAt": 1795039200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Participant",
+          "seedTrack": "S37GD2",
+          "status": "Ready",
+          "timezone": "Europe/Prague"
+        }
+      ]
+    },
+    "plan": {
+      "commitment": "",
+      "committed": false,
+      "event": {
+        "exchangeCap": null,
+        "exchangeRounds": 10,
+        "fillInClaimWindowHours": 6,
+        "fillInFlow": "host_appoints",
+        "fillInWindowHours": 24,
+        "fillIns": 0,
+        "handoffPolicy": "Strict",
+        "id": "evt-1794852000000000003",
+        "lateSeedCount": 1,
+        "mode": "Classic",
+        "name": "Night Shift Vol. 2",
+        "nextRound": null,
+        "openSchedule": false,
+        "packId": "p2ca5cdf90a43e080",
+        "participants": 11,
+        "phase": "seed-round",
+        "revealEstimateAt": 1797184800,
+        "round": 1,
+        "roundDeadlineAt": 1795456800,
+        "rounds": 11,
+        "seedDeadlineAt": 1795456800,
+        "seedRoundOpen": true,
+        "seeded": 11,
+        "stage": "Join phase",
+        "totalRounds": 11,
+        "tracks": 11
+      },
+      "exchangeRounds": 10,
+      "funGuardrails": [],
+      "funScore": null,
+      "gaps": 0,
+      "graph": {
+        "edges": [],
+        "round": 0
+      },
+      "groups": [],
+      "handoffPolicy": "Strict",
+      "matrix": [],
+      "openSchedule": false,
+      "participants": 11,
+      "phases": [],
+      "seedOwners": [],
+      "status": "No plan",
+      "totalRounds": 11,
+      "tracks": 11,
+      "version": 0,
+      "warnings": []
+    },
+    "reveal": {
+      "album": [
+        {
+          "comments": [],
+          "credits": [],
+          "position": 1,
+          "seedOwnerId": "284019376583657203",
+          "seedOwnerName": "Zeynep",
+          "stats": {
+            "contributors": 1,
+            "edits": 0,
+            "fillIns": 0,
+            "skips": 0
+          },
+          "title": null,
+          "trackCode": "SUENNZ",
+          "versions": [
+            {
+              "createdAt": 1795021200,
+              "extension": "it",
+              "fileId": "305bfe8de59717672d1a89428ac2ec70",
+              "finalVersion": true,
+              "holderId": "284019376583657203",
+              "holderName": "Zeynep",
+              "playable": true,
+              "role": "seed",
+              "round": null,
+              "version": 1
+            }
+          ]
+        },
+        {
+          "comments": [],
+          "credits": [],
+          "position": 2,
+          "seedOwnerId": "284019376551980679",
+          "seedOwnerName": "Sofía",
+          "stats": {
+            "contributors": 1,
+            "edits": 0,
+            "fillIns": 0,
+            "skips": 0
+          },
+          "title": null,
+          "trackCode": "SV76T6",
+          "versions": [
+            {
+              "createdAt": 1794949200,
+              "extension": "it",
+              "fileId": "9cf1a93050fc21549166a91298d6c8d8",
+              "finalVersion": true,
+              "holderId": "284019376551980679",
+              "holderName": "Sofía",
+              "playable": true,
+              "role": "seed",
+              "round": null,
+              "version": 1
+            }
+          ]
+        },
+        {
+          "comments": [],
+          "credits": [],
+          "position": 3,
+          "seedOwnerId": "284019376536142417",
+          "seedOwnerName": "Lena K",
+          "stats": {
+            "contributors": 1,
+            "edits": 0,
+            "fillIns": 0,
+            "skips": 0
+          },
+          "title": null,
+          "trackCode": "SUDJCA",
+          "versions": [
+            {
+              "createdAt": 1794913200,
+              "extension": "it",
+              "fileId": "5730a9490ecd038dc6c824599e6f1d24",
+              "finalVersion": true,
+              "holderId": "284019376536142417",
+              "holderName": "Lena K",
+              "playable": true,
+              "role": "seed",
+              "round": null,
+              "version": 1
+            }
+          ]
+        },
+        {
+          "comments": [],
+          "credits": [],
+          "position": 4,
+          "seedOwnerId": "284019376591576334",
+          "seedOwnerName": "Tomáš",
+          "stats": {
+            "contributors": 1,
+            "edits": 0,
+            "fillIns": 0,
+            "skips": 0
+          },
+          "title": null,
+          "trackCode": "S37GD2",
+          "versions": [
+            {
+              "createdAt": 1795039200,
+              "extension": "it",
+              "fileId": "c3c653eb7a320d7ae6723325af1a0474",
+              "finalVersion": true,
+              "holderId": "284019376591576334",
+              "holderName": "Tomáš",
+              "playable": true,
+              "role": "seed",
+              "round": null,
+              "version": 1
+            }
+          ]
+        },
+        {
+          "comments": [],
+          "credits": [],
+          "position": 5,
+          "seedOwnerId": "284019376559899810",
+          "seedOwnerName": "Ilya",
+          "stats": {
+            "contributors": 1,
+            "edits": 0,
+            "fillIns": 0,
+            "skips": 0
+          },
+          "title": null,
+          "trackCode": "SA5BPJ",
+          "versions": [
+            {
+              "createdAt": 1794967200,
+              "extension": "it",
+              "fileId": "e2b2a917932b3f1b374b803d7065f6e8",
+              "finalVersion": true,
+              "holderId": "284019376559899810",
+              "holderName": "Ilya",
+              "playable": true,
+              "role": "seed",
+              "round": null,
+              "version": 1
+            }
+          ]
+        },
+        {
+          "comments": [],
+          "credits": [],
+          "position": 6,
+          "seedOwnerId": "284019376544061548",
+          "seedOwnerName": "Kwame",
+          "stats": {
+            "contributors": 1,
+            "edits": 0,
+            "fillIns": 0,
+            "skips": 0
+          },
+          "title": null,
+          "trackCode": "SP6SB8",
+          "versions": [
+            {
+              "createdAt": 1794931200,
+              "extension": "it",
+              "fileId": "4f4853b9fe9049082c3eb27b2a3b1250",
+              "finalVersion": true,
+              "holderId": "284019376544061548",
+              "holderName": "Kwame",
+              "playable": true,
+              "role": "seed",
+              "round": null,
+              "version": 1
+            }
+          ]
+        },
+        {
+          "comments": [],
+          "credits": [],
+          "position": 7,
+          "seedOwnerId": "284019376512385024",
+          "seedOwnerName": "Noor",
+          "stats": {
+            "contributors": 1,
+            "edits": 0,
+            "fillIns": 0,
+            "skips": 0
+          },
+          "title": null,
+          "trackCode": "SCZ7MH",
+          "versions": [
+            {
+              "createdAt": 1794859200,
+              "extension": "it",
+              "fileId": "098753d2bc612b41f37f7b154ed97d64",
+              "finalVersion": true,
+              "holderId": "284019376512385024",
+              "holderName": "Noor",
+              "playable": true,
+              "role": "seed",
+              "round": null,
+              "version": 1
+            }
+          ]
+        },
+        {
+          "comments": [],
+          "credits": [],
+          "position": 8,
+          "seedOwnerId": "284019376567818941",
+          "seedOwnerName": "Priya",
+          "stats": {
+            "contributors": 1,
+            "edits": 0,
+            "fillIns": 0,
+            "skips": 0
+          },
+          "title": null,
+          "trackCode": "SG9DBL",
+          "versions": [
+            {
+              "createdAt": 1794985200,
+              "extension": "it",
+              "fileId": "761cfe7527c6352e8c9dcc9c485013b4",
+              "finalVersion": true,
+              "holderId": "284019376567818941",
+              "holderName": "Priya",
+              "playable": true,
+              "role": "seed",
+              "round": null,
+              "version": 1
+            }
+          ]
+        },
+        {
+          "comments": [],
+          "credits": [],
+          "position": 9,
+          "seedOwnerId": "284019376520304155",
+          "seedOwnerName": "Mateus",
+          "stats": {
+            "contributors": 1,
+            "edits": 0,
+            "fillIns": 0,
+            "skips": 0
+          },
+          "title": null,
+          "trackCode": "SXPNS2",
+          "versions": [
+            {
+              "createdAt": 1794877200,
+              "extension": "it",
+              "fileId": "950953a140bf66cf2b4aa7625267f7a0",
+              "finalVersion": true,
+              "holderId": "284019376520304155",
+              "holderName": "Mateus",
+              "playable": true,
+              "role": "seed",
+              "round": null,
+              "version": 1
+            }
+          ]
+        },
+        {
+          "comments": [],
+          "credits": [],
+          "position": 10,
+          "seedOwnerId": "284019376575738072",
+          "seedOwnerName": "Jonas",
+          "stats": {
+            "contributors": 1,
+            "edits": 0,
+            "fillIns": 0,
+            "skips": 0
+          },
+          "title": null,
+          "trackCode": "SHCB7Z",
+          "versions": [
+            {
+              "createdAt": 1795003200,
+              "extension": "it",
+              "fileId": "019efe43ac2470bc696bce24c2255e98",
+              "finalVersion": true,
+              "holderId": "284019376575738072",
+              "holderName": "Jonas",
+              "playable": true,
+              "role": "seed",
+              "round": null,
+              "version": 1
+            }
+          ]
+        },
+        {
+          "comments": [],
+          "credits": [],
+          "position": 11,
+          "seedOwnerId": "284019376528223286",
+          "seedOwnerName": "Aiko",
+          "stats": {
+            "contributors": 1,
+            "edits": 0,
+            "fillIns": 0,
+            "skips": 0
+          },
+          "title": null,
+          "trackCode": "S3HP9J",
+          "versions": [
+            {
+              "createdAt": 1794895200,
+              "extension": "it",
+              "fileId": "e16926f2e61c02ecdf8f7eca71864ae2",
+              "finalVersion": true,
+              "holderId": "284019376528223286",
+              "holderName": "Aiko",
+              "playable": true,
+              "role": "seed",
+              "round": null,
+              "version": 1
+            }
+          ]
+        }
+      ],
+      "eventName": "Night Shift Vol. 2",
+      "eventState": "Signup",
+      "published": false
+    },
+    "settings": {
+      "announcementChannelId": "1184276040001",
+      "announcementChannelName": "swap-announcements",
+      "botConfigured": true,
+      "botIdentity": "Monsquaz Bot",
+      "dmFallback": true,
+      "guildId": "1184276038192",
+      "guildName": "The Night Shift",
+      "notifications": {
+        "botOffline": true,
+        "deadlines": true,
+        "releases": true
+      },
+      "retentionDays": 90,
+      "revealChannelId": "1184276040002",
+      "revealChannelName": "swap-reveal",
+      "theme": "system",
+      "timezone": "Europe/Stockholm",
+      "tokenStorage": "keychain"
+    },
+    "setup": {
+      "draft": {
+        "allowlist": [
+          "it",
+          "xm",
+          "mod",
+          "s3m",
+          "mptm",
+          "zip"
+        ],
+        "asyncClaimsPerParticipant": null,
+        "asyncExpectedSongs": null,
+        "asyncLateSeeds": false,
+        "asyncReleaseTime": "18:00",
+        "claimWindowHours": 24,
+        "fillInClaimWindowHours": 6,
+        "fillInFlow": "host_appoints",
+        "fillInWindowHours": 24,
+        "groupCount": 2,
+        "groupMode": "Manual",
+        "groupSize": 7,
+        "handoffPolicy": "Strict",
+        "mode": "Classic",
+        "name": "Night Shift Vol. 2",
+        "packRequired": true,
+        "packType": "Module template + samples",
+        "quietHoursEnd": 8,
+        "quietHoursStart": 22,
+        "rotation": "Participants",
+        "roundWindowHours": 48,
+        "rounds": null,
+        "scheduleVisibility": "Hidden",
+        "swapCadence": "K rounds"
+      },
+      "event": {
+        "exchangeCap": null,
+        "exchangeRounds": 10,
+        "fillInClaimWindowHours": 6,
+        "fillInFlow": "host_appoints",
+        "fillInWindowHours": 24,
+        "fillIns": 0,
+        "handoffPolicy": "Strict",
+        "id": "evt-1794852000000000003",
+        "lateSeedCount": 1,
+        "mode": "Classic",
+        "name": "Night Shift Vol. 2",
+        "nextRound": null,
+        "openSchedule": false,
+        "packId": "p2ca5cdf90a43e080",
+        "participants": 11,
+        "phase": "seed-round",
+        "revealEstimateAt": 1797184800,
+        "round": 1,
+        "roundDeadlineAt": 1795456800,
+        "rounds": 11,
+        "seedDeadlineAt": 1795456800,
+        "seedRoundOpen": true,
+        "seeded": 11,
+        "stage": "Join phase",
+        "totalRounds": 11,
+        "tracks": 11
+      },
+      "firstRun": false,
+      "warnings": []
+    }
+  }
+}

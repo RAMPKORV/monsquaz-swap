@@ -184,6 +184,17 @@ export default function App() {
     );
   }, [streamSafe]);
 
+  // The reveal always opens stream-safe. An explicit `stream=0` is a review
+  // override for the design gate; it is not a participant or host control.
+  useEffect(() => {
+    if (
+      view === "reveal" &&
+      new URLSearchParams(window.location.search).get("stream") !== "0"
+    ) {
+      setStreamSafe(true);
+    }
+  }, [view]);
+
   useEffect(() => {
     const media = window.matchMedia?.("(prefers-color-scheme: light)");
     if (!media) {
@@ -965,10 +976,10 @@ export default function App() {
             if (!revealed.published) {
               return { published: false, blocked: revealed.blocked };
             }
-            setRevealPackage({
-              ...(await loadRevealPackage(scenario)),
-              published: true,
-            });
+            const packageData = await loadRevealPackage(scenario);
+            if (packageData) {
+              setRevealPackage({ ...packageData, published: true });
+            }
             setView("reveal");
             return { published: true, blocked: [] };
           } catch (error) {
@@ -1230,8 +1241,8 @@ export function lifecycleState(mission: MissionControl | null): StepState[] {
       event !== undefined &&
       event !== null &&
       event.mode === "Classic" &&
-      event.rounds > 0 &&
-      event.round >= event.rounds &&
+      event.totalRounds > 0 &&
+      event.round >= event.totalRounds &&
       mission?.decisions.length === 0);
   const current: number | null =
     !stage || stage === "Setup"
@@ -1435,7 +1446,7 @@ function StatusMenu({
                 : "No bot";
   const phase =
     event && event.mode === "Classic" && /^R\d+$/.test(phaseLabel(mission) ?? "")
-      ? `R${String(event.round).padStart(2, "0")}/${event.rounds}`
+      ? `R${String(event.round).padStart(2, "0")}/${event.totalRounds}`
       : phaseLabel(mission);
 
   return (

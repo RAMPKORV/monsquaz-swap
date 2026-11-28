@@ -9,11 +9,11 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, State};
 
-use swap_core::{EventState, Membership, Role, RoundStatus};
+use swap_core::{AssignmentStatus, EventState, Membership, Role, RoundStatus};
 use swap_db::{
     AssignmentRepo, AuditRepo, AvailabilityRepo, Db, DeadlineRepo, EventRecord, EventRepo,
     ExpiryStateRepo, LateSeedRepo, MetaRepo, PackRepo, ParticipantRepo, PlanRepo, RestoreRepo,
-    RoundRepo, TrackRepo,
+    RoundRepo, SeenRepo, TrackRepo,
 };
 use swap_engine::{
     CreditEntry, EngineError, EventSettings, ExpiryProtection, FillInFlow, LeaveActor, Mode,
@@ -25,6 +25,7 @@ use swap_engine::{
     remove_availability, reopen_seed_round, repair_group_schedule, request_restore, reveal_package,
     reveal_with_channel, reveal_zip, set_track_title, start_async_event, start_event_with_channel,
     upload_pack, verify_commitment,
+};
 };
 
 #[cfg(feature = "e2e")]
@@ -44,6 +45,21 @@ pub struct MissionControlDto {
     join: JoinInfoDto,
     late_seeds: Vec<LateSeedDto>,
     async_overview: Option<AsyncOverviewDto>,
+    rounds: Vec<RoundRowDto>,
+}
+
+/// One round as a pattern row: one cell per track. R1 is the seed round.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoundRowDto {
+    round: u32,
+    kind: String,
+    state: String,
+    deadline_at: Option<i64>,
+    /// One status per track: submitted, working, offered, gap, or planned.
+    cells: Vec<String>,
+    /// The track code for each cell, in the same order. Host only.
+    track_codes: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -98,8 +114,15 @@ pub struct EventSummaryDto {
     fill_ins: usize,
     tracks: usize,
     round: u32,
-    rounds: u32,
+    /// Exchange rounds R2..RN. Without a plan this is the live length: the
+    /// host cap or seeds - 1, never more than seeds - 1.
     exchange_rounds: u32,
+    /// All rounds: the seed round R1 plus the exchange rounds.
+    total_rounds: u32,
+    /// Compatibility with the pre-reform DTO. It equals `total_rounds`.
+    rounds: u32,
+    /// The exchange cap from the event settings, when the host set one.
+    exchange_cap: Option<u32>,
     seed_round_open: bool,
     seed_deadline_at: Option<i64>,
     late_seed_count: usize,
@@ -109,6 +132,15 @@ pub struct EventSummaryDto {
     fill_in_flow: String,
     fill_in_window_hours: i64,
     fill_in_claim_window_hours: i64,
+    /// The estimate for the first reveal instant, when the event can predict
+    /// it. The label says "about" (D-067).
+    reveal_estimate_at: Option<i64>,
+    round_deadline_at: Option<i64>,
+    /// The explicit event phase: setup, seed-round, seed-complete,
+    /// exchange-round, between-rounds, rounds-complete, paused, or revealed.
+    phase: String,
+    /// The next round to open, when the phase waits for one.
+    next_round: Option<u32>,
 }
 
 #[derive(Debug, Serialize)]
@@ -281,8 +313,10 @@ struct DecisionDto {
     deadline: Option<String>,
     new_deadline: Option<String>,
     extensions_used: Option<i64>,
-    /// The stranded track and its round, for a fill-in decision.
+    due_at: Option<i64>,
+    /// The track under decision, when one is known.
     track_code: Option<String>,
+    /// The domain round number: R1 is the seed round, R2..RN are exchanges.
     round_no: Option<u32>,
     /// The host can re-offer the expired pair (MSW-085).
     can_reoffer: bool,
@@ -498,7 +532,10 @@ struct PersonRowDto {
     seed_track: Option<String>,
     timezone: String,
     max_handoffs: u32,
-    joined: String,
+    /// Handoff turns the person has used or held, from the seen ledger.
+    handoffs_used: usize,
+    /// When the person joined, UTC seconds.
+    joined_at: i64,
     delivery_risk: bool,
     away: Vec<AwayDto>,
     /// The bot asked a person who left to come back, and the person has not
@@ -526,7 +563,6 @@ pub struct PlanDataDto {
     event: Option<EventSummaryDto>,
     version: u32,
     commitment: String,
-    rounds: u32,
     exchange_rounds: u32,
     total_rounds: u32,
     gaps: u32,
@@ -838,8 +874,7 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
     let exchange_rounds = plan
         .as_ref()
         .map(|plan| plan.rounds)
-        .or(settings.rounds)
-        .unwrap_or_else(|| (tracks.len() as u32).saturating_sub(1));
+        .unwrap_or_else(|| live_exchange_rounds(tracks.len() as u32, settings.rounds));
     let total_rounds = if exchange_rounds > 0 {
         exchange_rounds + 1
     } else if seed_round_open {
@@ -854,6 +889,36 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
     } else {
         0
     };
+    let round_deadline_at = if seed_round_open {
+        seed_deadline_at
+    } else if round > 0 {
+        RoundRepo::get(db.conn(), &event.id, round)
+            .map_err(|error| error.to_string())?
+            .and_then(|record| record.deadline_at)
+            .or_else(|| {
+                assignments
+                    .iter()
+                    .filter(|assignment| assignment.round + 2 == round)
+                    .filter_map(|assignment| assignment.due_at)
+                    .max()
+            })
+    } else {
+        None
+    };
+    let round_open = assignments.iter().any(|assignment| {
+        matches!(
+            assignment.status,
+            AssignmentStatus::Offered | AssignmentStatus::Claimed | AssignmentStatus::Overdue
+        )
+    });
+    let (phase, next_round) = event_phase(
+        event.state,
+        seed_round_open,
+        seed_round.is_some(),
+        current_exchange,
+        exchange_rounds,
+        round_open,
+    );
     Ok(EventSummaryDto {
         id: event.id.clone(),
         name: event.name.clone(),
@@ -875,8 +940,10 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
         fill_ins,
         tracks: tracks.len(),
         round,
-        rounds: total_rounds,
         exchange_rounds,
+        total_rounds,
+        rounds: total_rounds,
+        exchange_cap: settings.rounds,
         seed_round_open,
         seed_deadline_at,
         late_seed_count,
@@ -894,7 +961,85 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
         .to_string(),
         fill_in_window_hours: settings.fill_in_window_secs / 3600,
         fill_in_claim_window_hours: settings.fill_in_claim_window_secs / 3600,
+        reveal_estimate_at: reveal_estimate(
+            phase,
+            now_secs(),
+            round,
+            exchange_rounds,
+            round_deadline_at,
+            seed_deadline_at,
+            settings.round_window_secs,
+            settings.final_round_window_secs,
+        ),
+        round_deadline_at,
+        phase: phase.to_string(),
+        next_round,
     })
+}
+
+/// Name the phase explicitly instead of overloading round 0. `opened` is the
+/// number of exchange rounds opened so far.
+fn event_phase(
+    state: EventState,
+    seed_round_open: bool,
+    seed_round_exists: bool,
+    opened: u32,
+    exchange_rounds: u32,
+    round_open: bool,
+) -> (&'static str, Option<u32>) {
+    match state {
+        EventState::Draft if !seed_round_exists => ("setup", None),
+        EventState::Reveal | EventState::Archived => ("revealed", None),
+        EventState::Paused => ("paused", None),
+        _ if seed_round_open => ("seed-round", None),
+        EventState::Active if round_open => ("exchange-round", None),
+        EventState::Active if opened < exchange_rounds => ("between-rounds", Some(opened + 2)),
+        EventState::Active => ("rounds-complete", None),
+        _ if opened == 0 => ("seed-complete", Some(2)),
+        _ => ("between-rounds", Some(opened + 2)),
+    }
+}
+
+/// The first possible reveal instant, from the current phase (D-067). Future
+/// exchange rounds use the event windows; the final exchange round uses the
+/// final window. The caller labels the result as an estimate.
+#[allow(clippy::too_many_arguments)]
+fn reveal_estimate(
+    phase: &str,
+    now: i64,
+    round: u32,
+    exchange_rounds: u32,
+    round_deadline_at: Option<i64>,
+    seed_deadline_at: Option<i64>,
+    round_window_secs: i64,
+    final_round_window_secs: i64,
+) -> Option<i64> {
+    if exchange_rounds == 0 {
+        return None;
+    }
+    let normal = round_window_secs.max(1);
+    let final_window = final_round_window_secs.max(1);
+    let after = |remaining: u32| {
+        if remaining == 0 {
+            0
+        } else {
+            normal * i64::from(remaining - 1) + final_window
+        }
+    };
+    match phase {
+        "seed-round" => seed_deadline_at.map(|deadline| deadline + after(exchange_rounds)),
+        "seed-complete" => Some(now + after(exchange_rounds)),
+        "exchange-round" => {
+            let remaining_after = exchange_rounds.saturating_sub(round.saturating_sub(1));
+            Some(round_deadline_at.unwrap_or(now) + after(remaining_after))
+        }
+        "between-rounds" => {
+            let remaining_after = exchange_rounds.saturating_sub(round.saturating_sub(1));
+            Some(now + after(remaining_after))
+        }
+        "rounds-complete" => Some(now),
+        _ => None,
+    }
 }
 
 #[tauri::command]
@@ -1073,6 +1218,22 @@ pub fn host_people(app: AppHandle) -> Result<PeopleDataDto, String> {
     people_data(&db)
 }
 
+fn person_role(role: Role) -> &'static str {
+    match role {
+        Role::Participant => "Participant",
+        Role::FillIn => "Fill-in",
+    }
+}
+
+fn person_status(membership: Membership, readiness: swap_core::Readiness) -> &'static str {
+    match membership {
+        Membership::Left => "Left",
+        Membership::Removed => "Removed",
+        _ if readiness == swap_core::Readiness::Paused => "Paused",
+        _ => "Ready",
+    }
+}
+
 fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
     let Some(event) = current_event(db)? else {
         return Ok(PeopleDataDto {
@@ -1116,26 +1277,22 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                     .collect(),
                 id: participant.user_id.clone(),
                 display_name: participant.display_name,
-                role: match participant.role {
-                    Role::Participant => "Seed",
-                    Role::FillIn => "Fill-in",
-                }
-                .to_string(),
-                status: if participant.membership == Membership::Left {
-                    "Left"
-                } else if participant.readiness == swap_core::Readiness::Paused {
-                    "Paused"
-                } else {
-                    "Ready"
-                }
-                .to_string(),
+                role: person_role(participant.role).to_string(),
+                status: person_status(participant.membership, participant.readiness).to_string(),
                 seed_track: tracks
                     .iter()
                     .find(|track| track.owner_id == participant.user_id)
                     .map(|track| track.code.clone()),
                 timezone: participant.timezone,
                 max_handoffs: participant.max_handoffs,
-                joined: String::new(),
+                handoffs_used: SeenRepo::list_for_participant(
+                    db.conn(),
+                    &event.id,
+                    &participant.user_id,
+                )
+                .map(|seen| seen.len())
+                .unwrap_or(0),
+                joined_at: participant.created_at,
                 delivery_risk: false,
                 expiry_strikes: expiry.map(|state| state.strikes).unwrap_or(0),
                 cooldown_until: expiry
@@ -1163,7 +1320,6 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
             event: None,
             version: 0,
             commitment: String::new(),
-            rounds: 0,
             exchange_rounds: 0,
             total_rounds: 0,
             gaps: 0,
@@ -1186,6 +1342,8 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
         });
     };
     let summary = summary(db, &event)?;
+    let event_settings: EventSettings =
+        serde_json::from_str(&event.settings_json).unwrap_or_default();
     let Some(plan) = PlanRepo::latest(db.conn(), &event.id).map_err(|error| error.to_string())?
     else {
         return Ok(PlanDataDto {
@@ -1193,18 +1351,21 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
             event: Some(summary),
             version: 0,
             commitment: String::new(),
-            rounds: event_rounds(db, &event)?,
             exchange_rounds: event_rounds(db, &event)?,
             total_rounds: event_rounds(db, &event)? + 1,
             gaps: 0,
-            handoff_policy: "Strict".to_string(),
-            open_schedule: false,
+            handoff_policy: event_settings
+                .handoff_policy
+                .clone()
+                .unwrap_or_else(|| "Strict".to_string()),
+            open_schedule: event_settings.schedule_visibility.as_deref() == Some("Open"),
             tracks: TrackRepo::list_for_event(db.conn(), &event.id)
                 .map_err(|error| error.to_string())?
                 .len(),
-            participants: ParticipantRepo::list_for_event(db.conn(), &event.id)
-                .map_err(|error| error.to_string())?
-                .len(),
+            participants: active_seeders(
+                &ParticipantRepo::list_for_event(db.conn(), &event.id)
+                    .map_err(|error| error.to_string())?,
+            ),
             committed: false,
             matrix: Vec::new(),
             seed_owners: Vec::new(),
@@ -1307,22 +1468,23 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
                 .unwrap_or_else(|| track.owner_id.clone()),
         })
         .collect();
+    let (fun_score, fun_guardrails) =
+        fun_estimate(&assignments, &participants, tracks.len(), plan.rounds);
     Ok(PlanDataDto {
         status: if committed { "Committed" } else { "Draft" }.to_string(),
         event: Some(summary),
         version: plan.version,
         commitment: plan.commitment.clone(),
-        rounds: plan.rounds,
         exchange_rounds: plan.rounds,
         total_rounds: plan.rounds + 1,
-        gaps: (plan.rounds as usize * participants.len()).saturating_sub(assignments.len()) as u32,
+        gaps: plan_gaps(plan.rounds, tracks.len(), assignments.len()),
         handoff_policy: settings
             .handoff_policy
             .clone()
             .unwrap_or_else(|| "Strict".to_string()),
         open_schedule: settings.schedule_visibility.as_deref() == Some("Open"),
         tracks: tracks.len(),
-        participants: participants.len(),
+        participants: active_seeders(&participants),
         committed,
         matrix,
         seed_owners,
@@ -1330,9 +1492,65 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
         groups,
         phases,
         warnings,
-        fun_score: None,
-        fun_guardrails: Vec::new(),
+        fun_score,
+        fun_guardrails,
     })
+}
+
+/// A deterministic planning heuristic for the host. It estimates coverage,
+/// reach, balance, and variety. It does not predict edits or quality.
+fn fun_estimate(
+    assignments: &[swap_db::PlanAssignmentRecord],
+    participants: &[swap_db::ParticipantRecord],
+    tracks: usize,
+    rounds: u32,
+) -> (Option<u32>, Vec<GuardrailDto>) {
+    let potential = rounds as usize * tracks;
+    if potential == 0 || assignments.is_empty() {
+        return (None, Vec::new());
+    }
+    let active_seeders = participants
+        .iter()
+        .filter(|participant| participant.role == Role::Participant)
+        .count()
+        .max(1);
+    let coverage = assignments.len() * 100 / potential;
+    let mut holders = std::collections::BTreeMap::<&str, usize>::new();
+    let mut turns = std::collections::BTreeMap::<&str, usize>::new();
+    for assignment in assignments {
+        *holders.entry(assignment.track_code.as_str()).or_default() += 1;
+        *turns.entry(assignment.participant_id.as_str()).or_default() += 1;
+    }
+    let reach = (turns.len() * 100 / active_seeders).min(100);
+    let variety =
+        (holders.values().filter(|count| **count >= 2).count() * 100 / tracks.max(1)).min(100);
+    let balance = if rounds == 0 || turns.is_empty() {
+        100
+    } else {
+        let most = turns.values().copied().max().unwrap_or(0);
+        let least = turns.values().copied().min().unwrap_or(0);
+        (100usize.saturating_sub((most - least) * 100 / rounds as usize)).min(100)
+    };
+    let score = (coverage * 40 + reach * 20 + balance * 20 + variety * 20) / 100;
+    let parts = vec![
+        GuardrailDto {
+            label: "Coverage".to_string(),
+            value: format!("{coverage}% of cells"),
+        },
+        GuardrailDto {
+            label: "Reach".to_string(),
+            value: format!("{reach}% of people"),
+        },
+        GuardrailDto {
+            label: "Balance".to_string(),
+            value: format!("{balance}% even"),
+        },
+        GuardrailDto {
+            label: "Variety".to_string(),
+            value: format!("{variety}% multi-edit"),
+        },
+    ];
+    (Some(score.min(100) as u32), parts)
 }
 
 fn planner_groups(
@@ -1403,6 +1621,25 @@ fn planner_groups(
         });
     }
     (groups, group_of)
+}
+
+/// Empty cells in the plan: every exchange round has one cell per track.
+fn plan_gaps(rounds: u32, tracks: usize, assignments: usize) -> u32 {
+    (rounds as usize * tracks).saturating_sub(assignments) as u32
+}
+
+/// Active participants who own a seed. Fill-ins and leavers do not count.
+fn active_seeders(participants: &[swap_db::ParticipantRecord]) -> usize {
+    participants
+        .iter()
+        .filter(|participant| {
+            participant.role == Role::Participant
+                && matches!(
+                    participant.membership,
+                    Membership::Seeded | Membership::Active
+                )
+        })
+        .count()
 }
 
 fn group_name(index: usize) -> String {
@@ -1562,13 +1799,18 @@ fn event_rounds(db: &Db, event: &EventRecord) -> Result<u32, String> {
     if let Some(plan) = PlanRepo::latest(db.conn(), &event.id).map_err(|error| error.to_string())? {
         return Ok(plan.rounds);
     }
-    if let Some(rounds) = settings.rounds {
-        return Ok(rounds);
-    }
     let seeds = TrackRepo::list_for_event(db.conn(), &event.id)
         .map_err(|error| error.to_string())?
         .len() as u32;
-    Ok(seeds.saturating_sub(1))
+    Ok(live_exchange_rounds(seeds, settings.rounds))
+}
+
+/// The live exchange length before a plan exists. N seeds allow at most
+/// N - 1 exchange rounds (no repeat, no own track). A host cap above that is
+/// not a plan; the UI warns about it from `exchange_cap`.
+fn live_exchange_rounds(seeds: u32, cap: Option<u32>) -> u32 {
+    let possible = seeds.saturating_sub(1);
+    cap.map_or(possible, |cap| cap.min(possible))
 }
 
 #[tauri::command]
@@ -1578,6 +1820,16 @@ pub fn host_create_event(app: AppHandle, draft: EventDraftDto) -> Result<EventSu
 }
 
 fn create_host_event(db: &Db, draft: EventDraftDto) -> Result<EventSummaryDto, String> {
+    create_host_event_with_secret(db, draft, None)
+}
+
+/// Create the host event. Tests and the UI fixture generator pass a fixed
+/// secret so that track codes and the plan are reproducible.
+fn create_host_event_with_secret(
+    db: &Db,
+    draft: EventDraftDto,
+    secret_hex: Option<&str>,
+) -> Result<EventSummaryDto, String> {
     if draft.name.trim().is_empty() {
         return Err("the event name is empty".to_string());
     }
@@ -1630,7 +1882,7 @@ fn create_host_event(db: &Db, draft: EventDraftDto) -> Result<EventSummaryDto, S
     settings.validate().map_err(|error| error.to_string())?;
     let now = now_secs();
     let id = format!("evt-{}", now_nanos());
-    create_event(db, &id, &draft.name, now as u64, &settings, now)
+    create_event_with_secret(db, &id, &draft.name, now as u64, &settings, secret_hex, now)
         .map_err(|error| error.to_string())?;
     AuditRepo::insert(
         db.conn(),
@@ -2051,13 +2303,7 @@ pub fn host_reveal(app: AppHandle) -> Result<RevealDto, String> {
                     AssignmentRepo::get(db.conn(), &id)
                         .ok()
                         .flatten()
-                        .map(|assignment| {
-                            format!(
-                                "Track {} · round {}",
-                                assignment.track_code,
-                                assignment.round + 1
-                            )
-                        })
+                        .map(|assignment| blocked_label(&assignment.track_code, assignment.round))
                         .unwrap_or(id)
                 })
                 .collect(),
@@ -2065,6 +2311,12 @@ pub fn host_reveal(app: AppHandle) -> Result<RevealDto, String> {
         }),
         Err(error) => Err(error.to_string()),
     }
+}
+
+/// A pending assignment that blocks the reveal. Assignment rounds are
+/// zero-based exchange indexes, so R# = index + 2.
+fn blocked_label(track_code: &str, round_index: u32) -> String {
+    format!("Track {track_code} · R{:02}", round_index + 2)
 }
 
 fn reveal_track_dto(track: TrackCredits) -> RevealTrackDto {
@@ -2464,6 +2716,7 @@ fn mission_control_with_health(
             },
             late_seeds: Vec::new(),
             async_overview: None,
+            rounds: Vec::new(),
         });
     };
     let event_summary = summary(db, &event)?;
@@ -2527,7 +2780,7 @@ fn mission_control_with_health(
         TimelineStepDto {
             id: "rounds".to_string(),
             label: "Rounds".to_string(),
-            caption: format!("{} planned", event_summary.rounds),
+            caption: format!("{} planned", event_summary.total_rounds),
             state: if matches!(event.state, EventState::Active | EventState::Paused) {
                 "current"
             } else if matches!(event.state, EventState::Reveal | EventState::Archived) {
@@ -2556,6 +2809,11 @@ fn mission_control_with_health(
     }
     let active_assignments =
         AssignmentRepo::list_active(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    let missing_seeds = missing_seed_count(
+        &ParticipantRepo::list_for_event(db.conn(), &event.id)
+            .map_err(|error| error.to_string())?,
+        &TrackRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?,
+    );
     let next_action = if matches!(event.state, EventState::Reveal | EventState::Archived) {
         None
     } else if matches!(event.state, EventState::Draft) {
@@ -2571,7 +2829,7 @@ fn mission_control_with_health(
     } else if matches!(event.state, EventState::Active) {
         if !active_assignments.is_empty() {
             None
-        } else if event_summary.round < event_summary.rounds {
+        } else if event_summary.round < event_summary.total_rounds {
             let next_round = if event_summary.round == 0 {
                 2
             } else {
@@ -2585,7 +2843,7 @@ fn mission_control_with_health(
                 secondary_label: None,
                 tone: "attention".to_string(),
             })
-        } else if event_summary.rounds > 0 && settings.reveal_channel_id.trim().is_empty() {
+        } else if event_summary.total_rounds > 0 && settings.reveal_channel_id.trim().is_empty() {
             Some(NextActionDto {
                 eyebrow: "Next action".to_string(),
                 title: "Map the reveal channel".to_string(),
@@ -2594,7 +2852,7 @@ fn mission_control_with_health(
                 secondary_label: None,
                 tone: "attention".to_string(),
             })
-        } else if event_summary.rounds > 0 {
+        } else if event_summary.total_rounds > 0 {
             Some(NextActionDto {
                 eyebrow: "Next action".to_string(),
                 title: "Reveal the event".to_string(),
@@ -2609,9 +2867,7 @@ fn mission_control_with_health(
     } else if matches!(event.state, EventState::Paused) {
         None
     } else if !roster_locked && event_summary.tracks > 0 {
-        let missing = event_summary
-            .participants
-            .saturating_sub(event_summary.tracks);
+        let missing = missing_seeds;
         Some(NextActionDto {
             eyebrow: "Next action".to_string(),
             title: "Lock the roster".to_string(),
@@ -2666,13 +2922,13 @@ fn mission_control_with_health(
         })
     };
     let mut decisions = Vec::new();
-    if !roster_locked && seeded && event_summary.tracks < event_summary.participants {
+    if !roster_locked && seeded && missing_seeds > 0 {
         decisions.push(DecisionDto {
             id: "missing-seeds".to_string(),
             kind: "Seeds".to_string(),
             title: format!(
                 "{} people still need a seed",
-                event_summary.participants - event_summary.tracks
+                missing_seeds
             ),
             detail: "A participant without a seed becomes a fill-in when signups close. The host can wait or invite another seed.".to_string(),
             due: "Before roster lock".to_string(),
@@ -2683,6 +2939,7 @@ fn mission_control_with_health(
             deadline: None,
             new_deadline: None,
             extensions_used: None,
+            due_at: None,
             track_code: None,
             round_no: None,
             can_reoffer: false,
@@ -2786,6 +3043,7 @@ fn mission_control_with_health(
                 deadline,
                 new_deadline,
                 extensions_used,
+                due_at,
                 track_code: assignment.map(|assignment| assignment.track_code.clone()),
                 round_no: assignment.map(|assignment| assignment.round + 2),
                 can_reoffer: decision.kind == "expiry"
@@ -2797,7 +3055,7 @@ fn mission_control_with_health(
         EventFactDto {
             label: "Mode".to_string(),
             value: match settings_json.mode {
-                Mode::Classic => format!("Classic, {} rounds", event_summary.rounds),
+                Mode::Classic => format!("Classic, {} rounds", event_summary.total_rounds),
                 Mode::Async => "Async queue".to_string(),
             },
         },
@@ -2948,6 +3206,7 @@ fn mission_control_with_health(
     } else {
         None
     };
+    let rounds = round_rows(db, &event, &event_summary)?;
     Ok(MissionControlDto {
         first_run: false,
         event: Some(event_summary),
@@ -2963,7 +3222,108 @@ fn mission_control_with_health(
         },
         late_seeds,
         async_overview,
+        rounds,
     })
+}
+
+/// Build the round pattern rows. R1 is the seed round. Exchange rounds are
+/// R2..RN; the engine stores them as zero-based assignment rounds.
+fn round_rows(
+    db: &Db,
+    event: &EventRecord,
+    event_summary: &EventSummaryDto,
+) -> Result<Vec<RoundRowDto>, String> {
+    let tracks =
+        TrackRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap_or_default();
+    if tracks.is_empty() || settings.mode == Mode::Async {
+        return Ok(Vec::new());
+    }
+    let seed_round = RoundRepo::get(db.conn(), &event.id, 1).map_err(|error| error.to_string())?;
+    let mut rows = vec![RoundRowDto {
+        round: 1,
+        kind: "seed".to_string(),
+        state: if event_summary.seed_round_open {
+            "current"
+        } else {
+            "done"
+        }
+        .to_string(),
+        deadline_at: seed_round.and_then(|round| round.deadline_at),
+        cells: tracks.iter().map(|_| "submitted".to_string()).collect(),
+        track_codes: tracks.iter().map(|track| track.code.clone()).collect(),
+    }];
+    let assignments =
+        AssignmentRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    for index in 0..event_summary.exchange_rounds {
+        let round_no = index + 2;
+        let cells: Vec<String> = tracks
+            .iter()
+            .map(|track| {
+                let latest = assignments
+                    .iter()
+                    .filter(|assignment| {
+                        assignment.round == index && assignment.track_code == track.code
+                    })
+                    .max_by_key(|assignment| assignment.created_at);
+                match latest.map(|assignment| assignment.status) {
+                    None => "planned",
+                    Some(AssignmentStatus::Submitted) => "submitted",
+                    Some(AssignmentStatus::Claimed) | Some(AssignmentStatus::Overdue) => "working",
+                    Some(AssignmentStatus::Offered) => "offered",
+                    Some(_) => "gap",
+                }
+                .to_string()
+            })
+            .collect();
+        let opened = cells.iter().any(|cell| cell != "planned");
+        let resolved = opened
+            && cells
+                .iter()
+                .all(|cell| cell == "submitted" || cell == "gap");
+        let state = if !opened {
+            "planned"
+        } else if resolved
+            && (round_no < event_summary.round
+                || matches!(event.state, EventState::Reveal | EventState::Archived))
+        {
+            "done"
+        } else {
+            "current"
+        };
+        let deadline_at = RoundRepo::get(db.conn(), &event.id, round_no)
+            .map_err(|error| error.to_string())?
+            .and_then(|record| record.deadline_at);
+        rows.push(RoundRowDto {
+            round: round_no,
+            kind: "exchange".to_string(),
+            state: state.to_string(),
+            deadline_at,
+            cells,
+            track_codes: tracks.iter().map(|track| track.code.clone()).collect(),
+        });
+    }
+    Ok(rows)
+}
+
+/// Signed-up participants without a seed. Dedicated fill-ins never need one.
+fn missing_seed_count(
+    participants: &[swap_db::ParticipantRecord],
+    tracks: &[swap_db::TrackRecord],
+) -> usize {
+    participants
+        .iter()
+        .filter(|participant| {
+            participant.role == Role::Participant
+                && matches!(
+                    participant.membership,
+                    Membership::SignedUp | Membership::Seeded | Membership::Active
+                )
+                && !tracks
+                    .iter()
+                    .any(|track| track.owner_id == participant.user_id)
+        })
+        .count()
 }
 
 fn step_state(done: bool, prerequisite: bool) -> String {
@@ -3194,6 +3554,137 @@ fn format_local_time(seconds: i64, timezone: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_reveal_blocked_label_uses_the_round_number() {
+        assert_eq!(blocked_label("SUENNZ", 0), "Track SUENNZ · R02");
+        assert_eq!(blocked_label("SUENNZ", 10), "Track SUENNZ · R12");
+    }
+
+    #[test]
+    fn the_fun_estimate_reports_its_parts() {
+        let people = vec![
+            person("a", Role::Participant, Membership::Active),
+            person("b", Role::Participant, Membership::Active),
+        ];
+        let mut assignments = Vec::new();
+        for round in 0..2u32 {
+            for (index, track) in ["T1", "T2"].iter().enumerate() {
+                assignments.push(swap_db::PlanAssignmentRecord {
+                    event_id: "e".to_string(),
+                    plan_version: 1,
+                    round,
+                    track_code: track.to_string(),
+                    participant_id: if (round as usize + index).is_multiple_of(2) {
+                        "a".to_string()
+                    } else {
+                        "b".to_string()
+                    },
+                });
+            }
+        }
+        let (score, parts) = fun_estimate(&assignments, &people, 2, 2);
+        assert_eq!(score, Some(100));
+        assert_eq!(parts.len(), 4);
+        assert!(parts.iter().any(|part| part.label == "Coverage"));
+        assert!(parts.iter().any(|part| part.value == "100% of people"));
+        assert_eq!(fun_estimate(&[], &people, 2, 2).0, None);
+    }
+
+    #[test]
+    fn plan_gaps_count_tracks_not_people() {
+        // 11 exchange rounds, 12 tracks, 2 fill-ins on the roster: full plan.
+        assert_eq!(plan_gaps(11, 12, 132), 0);
+        assert_eq!(plan_gaps(11, 12, 130), 2);
+    }
+
+    #[test]
+    fn the_phase_names_the_gap_after_the_seed_round() {
+        assert_eq!(
+            event_phase(EventState::ScheduleReview, false, true, 0, 11, false),
+            ("seed-complete", Some(2))
+        );
+        assert_eq!(
+            event_phase(EventState::Active, false, true, 0, 11, false),
+            ("between-rounds", Some(2))
+        );
+        assert_eq!(
+            event_phase(EventState::Active, false, true, 2, 11, true),
+            ("exchange-round", None)
+        );
+        assert_eq!(
+            event_phase(EventState::Active, false, true, 11, 11, false),
+            ("rounds-complete", None)
+        );
+        assert_eq!(
+            event_phase(EventState::Signup, true, true, 0, 5, false),
+            ("seed-round", None)
+        );
+        assert_eq!(
+            event_phase(EventState::Draft, false, false, 0, 0, false),
+            ("setup", None)
+        );
+    }
+
+    fn person(id: &str, role: Role, membership: Membership) -> swap_db::ParticipantRecord {
+        swap_db::ParticipantRecord {
+            event_id: "e".to_string(),
+            user_id: id.to_string(),
+            display_name: id.to_string(),
+            role,
+            membership,
+            readiness: swap_core::Readiness::Ready,
+            timezone: "Europe/Stockholm".to_string(),
+            max_handoffs: 20,
+            created_at: 0,
+            updated_at: 0,
+        }
+    }
+
+    #[test]
+    fn fill_in_volunteers_never_need_a_seed() {
+        let people = vec![
+            person("a", Role::Participant, Membership::Seeded),
+            person("b", Role::Participant, Membership::SignedUp),
+            person("c", Role::FillIn, Membership::SignedUp),
+            person("d", Role::Participant, Membership::Left),
+        ];
+        let tracks = vec![swap_db::TrackRecord {
+            event_id: "e".to_string(),
+            code: "SAAAAA".to_string(),
+            owner_id: "a".to_string(),
+            state: swap_core::TrackState::Seeded,
+            created_at: 0,
+        }];
+        assert_eq!(missing_seed_count(&people, &tracks), 1);
+        assert_eq!(active_seeders(&people), 1);
+    }
+
+    #[test]
+    fn people_status_and_role_names() {
+        use swap_core::Readiness;
+        assert_eq!(person_role(Role::Participant), "Participant");
+        assert_eq!(person_role(Role::FillIn), "Fill-in");
+        assert_eq!(
+            person_status(Membership::Removed, Readiness::Ready),
+            "Removed"
+        );
+        assert_eq!(person_status(Membership::Left, Readiness::Ready), "Left");
+        assert_eq!(
+            person_status(Membership::Active, Readiness::Paused),
+            "Paused"
+        );
+        assert_eq!(person_status(Membership::Active, Readiness::Ready), "Ready");
+    }
+
+    #[test]
+    fn live_exchange_rounds_never_exceed_seeds_minus_one() {
+        assert_eq!(live_exchange_rounds(6, None), 5);
+        assert_eq!(live_exchange_rounds(6, Some(3)), 3);
+        assert_eq!(live_exchange_rounds(6, Some(8)), 5);
+        assert_eq!(live_exchange_rounds(1, None), 0);
+        assert_eq!(live_exchange_rounds(0, Some(4)), 0);
+    }
     use swap_db::PackRecord;
 
     #[test]
@@ -3630,7 +4121,9 @@ mod tests {
         };
         let created = create_host_event(&db, draft).unwrap();
         assert_eq!(created.name, "Test Rotation");
-        assert_eq!(created.rounds, 3);
+        // No seeds yet: the cap of 2 is not a plan.
+        assert_eq!(created.exchange_cap, Some(2));
+        assert_eq!(created.exchange_rounds, 0);
 
         let setup = setup_data(&db, "Europe/Stockholm").unwrap();
         assert!(!setup.first_run);
@@ -3643,7 +4136,7 @@ mod tests {
 
         let plan = plan_data(&db).unwrap();
         assert_eq!(plan.status, "No plan");
-        assert_eq!(plan.rounds, 2);
+        assert_eq!(plan.exchange_rounds, 0);
         assert_eq!(plan.tracks, 0);
 
         seed_person(&db, &created.id, "u-alice", "Alice");
@@ -4025,7 +4518,7 @@ mod tests {
         let event = mission.event.unwrap();
         assert_eq!(event.seeded, 3);
         assert_eq!(event.exchange_rounds, 2);
-        assert_eq!(event.rounds, 3);
+        assert_eq!(event.total_rounds, 3);
         drop(db);
         fs::remove_dir_all(directory).unwrap();
     }
@@ -4055,7 +4548,7 @@ mod tests {
         let plan = generate_host_plan(&db).unwrap();
         assert_eq!(plan.status, "Draft");
         assert_eq!(plan.matrix.len(), 3);
-        assert_eq!(plan.rounds, 2);
+        assert_eq!(plan.exchange_rounds, 2);
         assert!(plan.matrix.iter().all(|track| track.cells.len() == 2));
         assert!(
             plan.matrix
@@ -4063,7 +4556,7 @@ mod tests {
                 .flat_map(|track| track.cells.iter())
                 .all(|cell| !cell.participant_id.is_empty())
         );
-        for round in 0..plan.rounds {
+        for round in 0..plan.exchange_rounds {
             let mut people: Vec<&str> = plan
                 .matrix
                 .iter()

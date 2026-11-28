@@ -7,6 +7,18 @@
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
+let frozenNow: number | null = null;
+
+/** Freeze "now" (epoch seconds). The demo build pins it to the fixture. */
+export function setNow(epochSecs: number | null): void {
+  frozenNow = epochSecs;
+}
+
+/** The current time in epoch seconds. */
+export function nowSecs(): number {
+  return frozenNow ?? Date.now() / 1000;
+}
+
 function formatter(
   key: string,
   zone: string | undefined,
@@ -64,6 +76,16 @@ export function formatDate(epochSecs: number, zone?: string): string {
   return `${p.day} ${p.month} ${p.year}`;
 }
 
+/** A weekday and day: "Sat 19 Dec". */
+export function formatWeekdayDay(epochSecs: number, zone?: string): string {
+  const p = parts("weekday-day", epochSecs, zone, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+  });
+  return `${p.weekday} ${p.day} ${p.month}`;
+}
+
 /** A short day: "27 Nov". */
 export function formatDay(epochSecs: number, zone?: string): string {
   const p = parts("day", epochSecs, zone, { day: "numeric", month: "short" });
@@ -73,7 +95,7 @@ export function formatDay(epochSecs: number, zone?: string): string {
 /** A relative time: "in 6h", "42 min ago", "in 3 d", or "now". */
 export function formatRelative(
   epochSecs: number,
-  now: number = Date.now() / 1000,
+  now: number = nowSecs(),
 ): string {
   const delta = Math.round(epochSecs - now);
   const size = Math.abs(delta);
@@ -88,4 +110,54 @@ export function formatRelative(
     amount = `${Math.round(size / 86400)} d`;
   }
   return delta > 0 ? `in ${amount}` : `${amount} ago`;
+}
+
+function zoneOffsetSecs(epochSecs: number, zone: string | undefined): number {
+  const p = parts("offset", epochSecs, zone, {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  });
+  const asUtc = Date.UTC(
+    Number(p.year),
+    Number(p.month) - 1,
+    Number(p.day),
+    Number(p.hour),
+    Number(p.minute),
+    Number(p.second),
+  );
+  return Math.round(asUtc / 1000 - epochSecs);
+}
+
+/**
+ * Parse a datetime-local value ("2026-11-27T18:00") as wall time in the
+ * event zone, not the computer zone. Returns UTC seconds, or NaN.
+ */
+export function parseZonedInput(value: string, zone?: string): number {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value);
+  if (!match) {
+    return Number.NaN;
+  }
+  const [, year, month, day, hour, minute] = match.map(Number);
+  const wall = Date.UTC(year!, month! - 1, day!, hour!, minute!) / 1000;
+  let guess = wall - zoneOffsetSecs(wall, zone);
+  guess = wall - zoneOffsetSecs(guess, zone);
+  return guess;
+}
+
+/** Format UTC seconds as a datetime-local value in the event zone. */
+export function toZonedInput(epochSecs: number, zone?: string): string {
+  const p = parts("input", epochSecs, zone, {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 }

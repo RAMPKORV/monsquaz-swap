@@ -297,8 +297,8 @@ export function PlannerView({
         }`}
       >
         <SummaryFact
-          label="Rounds"
-          value={`${data.totalRounds} (1 + ${data.exchangeRounds})`}
+          label={`Rounds · 1 seed + ${data.exchangeRounds} exchange`}
+          value={String(data.totalRounds)}
         />
         <SummaryFact label="Tracks" value={String(data.tracks)} />
         <SummaryFact label="People" value={String(data.participants)} />
@@ -528,33 +528,6 @@ export function PlannerView({
                 </div>
               </div>
               <div
-                className="seed-band"
-                role="group"
-                aria-labelledby="seed-band-title"
-              >
-                <div className="seed-band__header">
-                  <h3 id="seed-band-title">R1 · Seed round</h3>
-                  <span className="card__meta">
-                    {data.event?.openSchedule ? "Visible to everyone" : "Host only"}
-                  </span>
-                </div>
-                <p className="field-help">
-                  Each person owns one seed. Exchanges start at R2 and end at R
-                  {data.totalRounds}.
-                </p>
-                <ul className="seed-band__list" role="list">
-                  {data.seedOwners.map((seed) => (
-                    <li key={seed.trackCode}>
-                      <code>{seed.trackCode}</code>
-                      <span>
-                        <span className="visually-hidden">owned by </span>
-                        {seed.ownerName}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div
                 className="matrix-scroll"
                 tabIndex={0}
                 role="group"
@@ -592,6 +565,9 @@ export function PlannerView({
                   <thead>
                     <tr>
                       <th scope="col">Track</th>
+                      <th scope="col" className="matrix__seed-col">
+                        R01<span className="visually-hidden"> seeds</span>
+                      </th>
                       {Array.from({ length: matrixRounds }, (_, index) => (
                         <th scope="col" key={index}>R{index + 2}</th>
                       ))}
@@ -620,6 +596,23 @@ export function PlannerView({
                             </small>
                           )}
                         </th>
+                        <td className="matrix__seed-cell">
+                          {viewAsParticipant ? (
+                            <span className="matrix-blank">
+                              <span aria-hidden="true">—</span>
+                              <span className="visually-hidden">
+                                Seed owner hidden
+                              </span>
+                            </span>
+                          ) : (
+                            <span
+                              className="matrix__seed-owner"
+                              title={`Seeded by ${seedOwnerName(data, track.trackCode)}`}
+                            >
+                              {shortName(seedOwnerName(data, track.trackCode))}
+                            </span>
+                          )}
+                        </td>
                         {track.cells.map((cell, roundIndex) => {
                           const mine = cell.participantId === viewer?.participantId;
                           return (
@@ -760,16 +753,33 @@ export function PlannerView({
               <section className="card fun-card" aria-labelledby="fun-title">
                 <div className="card__header">
                   <div>
-                    <h2 id="fun-title">Fun score</h2>
+                    <h2 id="fun-title">Fun estimate</h2>
                     <p className="card__subtitle">Host-only planning aid.</p>
                   </div>
                   {data.funScore === null ? (
                     <span className="fun-score fun-score--empty">Not scored</span>
                   ) : (
-                    <span className="fun-score">{data.funScore}/100</span>
+                    <span className="fun-score">
+                      {data.funScore}
+                      <small>/100</small>
+                    </span>
                   )}
                 </div>
-                <dl className="facts">
+                {data.funScore === null ? null : (
+                  <div className="fun-meter">
+                    <div
+                      className="fun-meter__track"
+                      role="img"
+                      aria-label={`Fun estimate ${data.funScore} of 100`}
+                    >
+                      <span
+                        className="fun-meter__fill"
+                        style={{ width: `${data.funScore}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+                <dl className="facts fun-parts">
                   {data.funGuardrails.map((guardrail) => (
                     <div className="facts__row" key={guardrail.label}>
                       <dt>{guardrail.label}</dt>
@@ -780,7 +790,7 @@ export function PlannerView({
                 <p className="field-help">
                   {infeasible
                     ? "The planner reports why this round is blocked. No score is available."
-                    : "A heuristic for the host. It estimates reach, variety, fairness, and freshness. It does not predict edits."}
+                    : "A heuristic for the host. It estimates coverage, reach, balance, and variety. It does not predict edits."}
                 </p>
               </section>
             ) : null}
@@ -1222,6 +1232,13 @@ function unique(values: string[]): string[] {
 
 function shortName(name: string): string {
   return name.split(/\s+/)[0] ?? name;
+}
+
+function seedOwnerName(data: PlanData, trackCode: string): string {
+  return (
+    data.seedOwners.find((owner) => owner.trackCode === trackCode)?.ownerName ??
+    "—"
+  );
 }
 
 export function PlannerSkeleton() {

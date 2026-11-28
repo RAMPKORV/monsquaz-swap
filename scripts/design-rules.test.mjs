@@ -36,10 +36,13 @@ test("date formatting calls are found", () => {
     "const d = date.toLocaleDateString('en');",
     "const e = date.toLocaleTimeString();",
     "const f = new Intl.PluralRules('en');",
+    "const g = new Date(value).getTime();",
+    "const h = Date.parse(value);",
+    "const i = new Date();",
   ].join("\n");
   assert.deepEqual(
     dateFormatterViolations(source).map((item) => item.line),
-    [1, 2, 3, 4, 5],
+    [1, 2, 3, 4, 5, 7, 8],
   );
 });
 

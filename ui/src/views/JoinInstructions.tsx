@@ -15,6 +15,7 @@ export function JoinInstructions({
   exchangeRounds = 0,
   handoffPolicy = "Strict",
   mode = "Classic",
+  primary = false,
 }: {
   formats: string[];
   maxMib: number;
@@ -27,6 +28,8 @@ export function JoinInstructions({
   exchangeRounds?: number;
   handoffPolicy?: "Strict" | "Flexible";
   mode?: "Classic" | "Async";
+  /** True when the join card owns the page's single primary action. */
+  primary?: boolean;
 }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
   const timer = useRef<number | null>(null);
@@ -135,7 +138,7 @@ export function JoinInstructions({
       <p className="join-next">{messages.join.next}</p>
       <div className="join-actions">
         <Button
-          variant="secondary"
+          variant={primary ? "primary" : "secondary"}
           icon="copy"
           disabled={preview}
           onClick={() => void copy()}

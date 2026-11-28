@@ -1,0 +1,143 @@
+{
+  "fillInCandidates": {},
+  "note": "No event yet. The host opens the app for the first time.",
+  "now": 1794852000,
+  "state": "first-run",
+  "views": {
+    "audit": [],
+    "mission": {
+      "activity": [],
+      "asyncOverview": null,
+      "bot": {
+        "detail": "Connected to Discord. Offers and receipts can leave the outbox.",
+        "label": "Monsquaz Bot",
+        "lastSeen": "16 Nov, 18:59",
+        "status": "Online"
+      },
+      "decisions": [],
+      "event": null,
+      "facts": [],
+      "firstRun": true,
+      "join": {
+        "formats": [
+          "it",
+          "mptm",
+          "xm",
+          "mod",
+          "s3m",
+          "mtm",
+          "669",
+          "wav",
+          "flac",
+          "mp3",
+          "ogg",
+          "zip"
+        ],
+        "maxFileMib": 20
+      },
+      "lateSeeds": [],
+      "nextAction": null,
+      "rounds": [],
+      "timeline": []
+    },
+    "people": {
+      "event": null,
+      "rows": []
+    },
+    "plan": {
+      "commitment": "",
+      "committed": false,
+      "event": null,
+      "exchangeRounds": 0,
+      "funGuardrails": [],
+      "funScore": null,
+      "gaps": 0,
+      "graph": {
+        "edges": [],
+        "round": 0
+      },
+      "groups": [],
+      "handoffPolicy": "Strict",
+      "matrix": [],
+      "openSchedule": false,
+      "participants": 0,
+      "phases": [],
+      "seedOwners": [],
+      "status": "No event",
+      "totalRounds": 0,
+      "tracks": 0,
+      "version": 0,
+      "warnings": []
+    },
+    "reveal": {
+      "album": [],
+      "eventName": "",
+      "eventState": "Draft",
+      "published": false
+    },
+    "settings": {
+      "announcementChannelId": "1184276040001",
+      "announcementChannelName": "swap-announcements",
+      "botConfigured": true,
+      "botIdentity": "Monsquaz Bot",
+      "dmFallback": true,
+      "guildId": "1184276038192",
+      "guildName": "The Night Shift",
+      "notifications": {
+        "botOffline": true,
+        "deadlines": true,
+        "releases": true
+      },
+      "retentionDays": 90,
+      "revealChannelId": "1184276040002",
+      "revealChannelName": "swap-reveal",
+      "theme": "system",
+      "timezone": "Europe/Stockholm",
+      "tokenStorage": "keychain"
+    },
+    "setup": {
+      "draft": {
+        "allowlist": [
+          "it",
+          "mptm",
+          "xm",
+          "mod",
+          "s3m",
+          "mtm",
+          "669",
+          "wav",
+          "flac",
+          "mp3",
+          "ogg",
+          "zip"
+        ],
+        "asyncClaimsPerParticipant": null,
+        "asyncExpectedSongs": null,
+        "asyncLateSeeds": false,
+        "asyncReleaseTime": "18:00",
+        "claimWindowHours": 24,
+        "fillInClaimWindowHours": 6,
+        "fillInFlow": "host_appoints",
+        "fillInWindowHours": 24,
+        "groupCount": 1,
+        "groupMode": "Lookup",
+        "groupSize": 5,
+        "handoffPolicy": "Strict",
+        "mode": "Classic",
+        "name": "",
+        "packRequired": true,
+        "packType": "Module template + samples",
+        "quietHoursEnd": 8,
+        "quietHoursStart": 22,
+        "rotation": "Participants",
+        "roundWindowHours": 24,
+        "rounds": null,
+        "scheduleVisibility": "Hidden",
+        "swapCadence": "K rounds"
+      },
+      "event": null,
+      "firstRun": true,
+      "warnings": []
+    }
+  }
+}

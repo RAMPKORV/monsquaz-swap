@@ -86,7 +86,7 @@ export function RevealView({
       isDemoMode() &&
       new URLSearchParams(window.location.search).get("blocked") === "1"
     ) {
-      return ["Track S7F3A · round 3"];
+      return ["Track SUENNZ · R12"];
     }
     return [];
   });
@@ -311,7 +311,6 @@ export function RevealView({
             variant="secondary"
             icon={streamSafe ? "eye-off" : "monitor"}
             pressed={streamSafe}
-            ariaLabel="Stream-safe mode"
             describedBy="stream-safe-help"
             onClick={() => {
               if (streamSafe) {
@@ -321,7 +320,7 @@ export function RevealView({
               }
             }}
           >
-            {streamSafe ? "Stream-safe is on" : "Stream-safe off"}
+            {streamSafe ? "Show names" : "Names visible"}
           </Button>
           <Button
             variant="secondary"
@@ -349,14 +348,16 @@ export function RevealView({
             ? " Stream-safe hides the public credits. Turn it off to show the reveal."
             : " Name labels and the host editing tools are hidden. Comment text is shown as written. Publishing stays available."}
         </p>
-      ) : data.published ? (
-        <p className="reveal-public-note" role="status">
-          <Icon name="check" size={16} /> The reveal is public. Share the names.
-        </p>
       ) : (
-        <p className="reveal-unsafe-note" role="status">
-          <Icon name="alert" size={16} /> Names are visible. Turn on stream-safe
-          mode before you share your screen.
+        <p className="reveal-names-note" role="status">
+          <StatusChip tone="info" icon="eye-off">
+            Names visible
+          </StatusChip>
+          <span>
+            {data.published
+              ? "The reveal is public. This window shows the credits for the stream."
+              : "Participant names and the host tools are visible. Turn stream-safe back on before you share your screen."}
+          </span>
         </p>
       )}
 
@@ -853,7 +854,9 @@ function AudioPlayer({
           ) : null}
         </>
       ) : (
-        <p className="muted">Audio preview opens in the desktop app.</p>
+        <p className="muted">
+          The preview is not ready. Export the album to listen to this version.
+        </p>
       )}
       <span className="reveal-audio__kind">.{version.extension}</span>
     </div>

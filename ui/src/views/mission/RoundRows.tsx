@@ -1,0 +1,109 @@
+import type { RoundRow } from "../../types";
+
+type Cell = RoundRow["cells"][number];
+
+const labels: Record<Exclude<Cell, "planned">, [string, string]> = {
+  submitted: ["submitted", "submitted"],
+  working: ["working", "working"],
+  offered: ["offered", "offered"],
+  gap: ["gap", "gaps"],
+};
+
+export function roundLabel(round: number): string {
+  return `R${String(round).padStart(2, "0")}`;
+}
+
+/** The text status of one round: "9/12 · 2 working · 1 gap". */
+export function roundCounts(row: RoundRow): string {
+  if (row.kind === "seed") {
+    return `${row.cells.length} ${row.cells.length === 1 ? "seed" : "seeds"}`;
+  }
+  const count = (cell: Cell) => row.cells.filter((item) => item === cell).length;
+  const parts = [`${count("submitted")}/${row.cells.length}`];
+  for (const cell of ["working", "offered", "gap"] as const) {
+    const value = count(cell);
+    if (value > 0) {
+      parts.push(`${value} ${labels[cell][value === 1 ? 0 : 1]}`);
+    }
+  }
+  return parts.join(" · ");
+}
+
+function Bar({ row }: { row: RoundRow }) {
+  return (
+    <span className="round-bar" aria-hidden="true">
+      {row.cells.map((cell, index) => (
+        <span key={index} className={`round-cell round-cell--${cell}`} />
+      ))}
+    </span>
+  );
+}
+
+export function RoundRows({
+  rows,
+  revealState,
+}: {
+  rows: RoundRow[];
+  revealState: "planned" | "current" | "done";
+}) {
+  const visible: RoundRow[] = [];
+  const planned: RoundRow[] = [];
+  for (const row of rows) {
+    if (row.state === "planned") {
+      planned.push(row);
+    } else {
+      visible.push(row);
+    }
+  }
+  const firstPlanned = planned[0];
+  const lastPlanned = planned[planned.length - 1];
+  return (
+    <div className="rounds">
+      <ol className="rounds__list">
+        {visible.map((row) => (
+          <li
+            key={row.round}
+            className={`round-row round-row--${row.state}`}
+            aria-current={row.state === "current" ? "step" : undefined}
+          >
+            <span className="round-row__label code">
+              {roundLabel(row.round)}
+              {row.kind === "seed" ? " SEEDS" : ""}
+            </span>
+            <Bar row={row} />
+            <span className="round-row__counts">
+              <span className="visually-hidden">
+                {row.state === "current" ? "Current round. " : "Done. "}
+              </span>
+              {roundCounts(row)}
+            </span>
+          </li>
+        ))}
+        {firstPlanned && lastPlanned ? (
+          <li className="round-row round-row--planned">
+            <span className="round-row__label code">
+              {firstPlanned === lastPlanned
+                ? roundLabel(firstPlanned.round)
+                : `${roundLabel(firstPlanned.round)}–${roundLabel(lastPlanned.round)}`}
+            </span>
+            <span className="round-row__planned">planned</span>
+            <span className="round-row__counts" aria-hidden="true" />
+          </li>
+        ) : null}
+        <li className={`round-row round-row--${revealState}`}>
+          <span className="round-row__label code">REVEAL</span>
+          <span className="round-row__planned">
+            {revealState === "done"
+              ? "The album is public"
+              : revealState === "current"
+                ? "Ready when you are"
+                : "After the final round"}
+          </span>
+          <span className="round-row__counts">
+            {revealState === "done" ? "Published" : revealState === "current" ? "Ready" : "Planned"}
+          </span>
+        </li>
+      </ol>
+    </div>
+  );
+}

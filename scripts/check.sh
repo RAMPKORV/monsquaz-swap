@@ -26,6 +26,9 @@ node scripts/trace-scenarios.mjs --check
 node scripts/shortcut-debt.mjs --check
 scripts/requirements-check.sh --check
 
+echo "== ui fixtures =="
+scripts/ui-fixtures.sh --check
+
 echo "== ui =="
 if ! command -v pnpm >/dev/null 2>&1; then
   echo "pnpm is required (corepack enable or npm i -g pnpm@12)" >&2

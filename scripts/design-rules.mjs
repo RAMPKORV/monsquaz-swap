@@ -21,8 +21,9 @@ export function copyViolations(text) {
     .map(({ id }) => id);
 }
 
+// Formatting and parsing. `new Date()` without an argument is allowed.
 const dateCall =
-  /\btoLocale(?:Date|Time)?String\s*\(|\bIntl\s*\.\s*DateTimeFormat\s*\(/g;
+  /\btoLocale(?:Date|Time)?String\s*\(|\bIntl\s*\.\s*DateTimeFormat\s*\(|\bDate\s*\.\s*parse\s*\(|\bnew\s+Date\s*\(\s*[^)\s]/g;
 
 /**
  * Find date formatting calls outside the single formatter module.

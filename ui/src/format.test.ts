@@ -4,7 +4,10 @@ import {
   formatDay,
   formatInstant,
   formatRelative,
+  formatWeekdayDay,
   localZone,
+  parseZonedInput,
+  toZonedInput,
 } from "./format";
 
 // 2026-11-27 17:00 UTC is 18:00 in Stockholm (UTC+1 in November).
@@ -19,6 +22,7 @@ describe("format", () => {
   it("formats dates", () => {
     expect(formatDate(friday, "Europe/Stockholm")).toBe("27 Nov 2026");
     expect(formatDay(friday, "Europe/Stockholm")).toBe("27 Nov");
+    expect(formatWeekdayDay(friday, "Europe/Stockholm")).toBe("Fri 27 Nov");
   });
 
   it("formats relative times", () => {
@@ -30,5 +34,47 @@ describe("format", () => {
 
   it("reads the local zone", () => {
     expect(localZone()).toMatch(/\w/);
+  });
+});
+
+describe("zoned inputs", () => {
+  it("parses wall time in the event zone, not the computer zone", () => {
+    // The test runner zone is irrelevant: Tokyo is UTC+9, Stockholm UTC+1.
+    expect(parseZonedInput("2026-11-27T18:00", "Europe/Stockholm")).toBe(friday);
+    expect(parseZonedInput("2026-11-28T02:00", "Asia/Tokyo")).toBe(friday);
+    expect(parseZonedInput("2026-11-27T12:00", "America/New_York")).toBe(friday);
+    expect(parseZonedInput("not a date", "UTC")).toBeNaN();
+  });
+
+  it("ignores the computer zone when the zones differ", () => {
+    const original = process.env.TZ;
+    process.env.TZ = "Asia/Tokyo";
+    try {
+      expect(localZone()).toBe("Asia/Tokyo");
+      // Tokyo wall time would be 09:00 UTC; the event zone gives 17:00 UTC.
+      const naiveTokyo = Date.UTC(2026, 10, 27, 18, 0) / 1000 - 9 * 3600;
+      expect(parseZonedInput("2026-11-27T18:00", "Europe/Stockholm")).toBe(
+        friday,
+      );
+      expect(friday).not.toBe(naiveTokyo);
+    } finally {
+      if (original === undefined) {
+        delete process.env.TZ;
+      } else {
+        process.env.TZ = original;
+      }
+    }
+  });
+
+  it("parses across a daylight saving change", () => {
+    // 29 March 2026 03:30 in Stockholm is summer time, UTC+2.
+    expect(parseZonedInput("2026-03-29T03:30", "Europe/Stockholm")).toBe(
+      Date.UTC(2026, 2, 29, 1, 30) / 1000,
+    );
+  });
+
+  it("round-trips through the input format", () => {
+    expect(toZonedInput(friday, "Europe/Stockholm")).toBe("2026-11-27T18:00");
+    expect(parseZonedInput(toZonedInput(friday, "Asia/Kolkata"), "Asia/Kolkata")).toBe(friday);
   });
 });

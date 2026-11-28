@@ -270,7 +270,11 @@ function BasicsStep({
             label="Exchange rounds (R2..RN)"
             htmlFor="rounds"
             helpId="rounds-help"
-            help="Classic events have one seed round plus one exchange round for each other track. Leave empty to use the seeded track count."
+            help={
+              draft.handoffPolicy === "Strict"
+                ? "Classic events have one seed round plus one exchange round for each other track. Leave empty to use the seeded track count. Full coverage allows at most 20 exchange rounds."
+                : "Classic events have one seed round plus one exchange round for each other track. Leave empty to use the seeded track count. Enter 1 to 40."
+            }
           >
             <input
               id="rounds"
@@ -278,7 +282,7 @@ function BasicsStep({
               className="input"
               type="number"
               min={1}
-              max={40}
+              max={draft.handoffPolicy === "Strict" ? 20 : 40}
               value={draft.rounds ?? ""}
               placeholder="Automatic"
               onChange={(event) =>
@@ -444,26 +448,30 @@ function BasicsStep({
           needs a different rhythm.
         </p>
         <div className="form-grid">
-        <Field
-          label="Claim window"
-          htmlFor="claim-window"
-        helpId="claim-help"
-          help="Time to accept an offer, in hours, before the track returns to the pool."
-        >
-          <div className="number-control">
-            <input
-              id="claim-window"
-          aria-describedby="claim-help"
-              className="input"
-              type="number"
-              min={1}
-              max={48}
-              value={draft.claimWindowHours}
-              onChange={(event) => update("claimWindowHours", Number(event.target.value) || 1)}
-            />
-            <span>hours</span>
-          </div>
-        </Field>
+        {draft.mode === "Async" ? (
+          <Field
+            label="Claim window"
+            htmlFor="claim-window"
+            helpId="claim-help"
+            help="Time to accept an offer, in hours, before the track returns to the queue."
+          >
+            <div className="number-control">
+              <input
+                id="claim-window"
+                aria-describedby="claim-help"
+                className="input"
+                type="number"
+                min={1}
+                max={48}
+                value={draft.claimWindowHours}
+                onChange={(event) =>
+                  update("claimWindowHours", Number(event.target.value) || 1)
+                }
+              />
+              <span>hours</span>
+            </div>
+          </Field>
+        ) : null}
         <Field
           label={draft.mode === "Async" ? "Edit window" : "Round window"}
           htmlFor="round-window"
@@ -471,7 +479,7 @@ function BasicsStep({
           help={
             draft.mode === "Async"
               ? "Hours to edit and submit after the person claims a track."
-              : "Hours to edit and submit after the person claims. The round deadline is shared by the whole round."
+              : "Hours from when the round opens. The whole round shares one deadline, and every holder sees it."
           }
         >
           <div className="number-control">
@@ -860,7 +868,7 @@ function GroupsStep({
           >
             <option>Participants</option>
             <option>Track pools</option>
-            <option>Both</option>
+            <option>Merge/re-split</option>
           </select>
         </Field>
         <Field
@@ -995,6 +1003,9 @@ function ReviewStep({
               {draft.rounds
                 ? `R1 seed + ${draft.rounds} exchanges = ${draft.rounds + 1} total`
                 : "Automatic: R1 seed + N-1 exchanges = N total"}
+              {draft.rounds && draft.rounds > 20 && draft.handoffPolicy === "Strict"
+                ? " Full coverage allows at most 20. Use cap-limited participation for a longer event."
+                : ""}
             </dd>
           </div>
         ) : null}
@@ -1003,7 +1014,7 @@ function ReviewStep({
           <dd>
             {draft.mode === "Async"
               ? `${draft.claimWindowHours} hours`
-              : `${draft.roundWindowHours} hours (final 48 hours)`}
+              : `${draft.roundWindowHours} hours from when the round opens`}
           </dd>
         </div>
         {draft.mode === "Async" ? (

@@ -4,7 +4,7 @@
 //! engine. It wakes the outbox dispatcher after each event. It never stores or
 //! forwards the Discord CDN URL.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -34,6 +34,7 @@ use crate::leave::{
     leave_confirm_token, leave_event,
 };
 use crate::prepare::DeliveryPreparer;
+use crate::queues::QueueRegistry;
 use crate::settings::EventSettings;
 
 type InboundQueue = (
@@ -51,9 +52,8 @@ pub struct InboundService {
     clock: Arc<dyn Clock>,
     worker: DeliveryWorker,
     wake: Arc<Notify>,
-    queues: Arc<Mutex<HashMap<String, InboundQueue>>>,
+    queues: QueueRegistry<String, InboundQueue>,
     queue_stop: watch::Sender<bool>,
-    stopped: Arc<AtomicBool>,
     backfill_pending: Arc<Mutex<HashSet<String>>>,
     backfill_notify: Arc<Notify>,
     backfill_warned: Arc<AtomicBool>,
@@ -90,9 +90,8 @@ impl InboundService {
             clock,
             worker,
             wake: Arc::new(Notify::new()),
-            queues: Arc::new(Mutex::new(HashMap::new())),
+            queues: QueueRegistry::new(),
             queue_stop: watch::channel(false).0,
-            stopped: Arc::new(AtomicBool::new(false)),
             backfill_pending: Arc::new(Mutex::new(HashSet::new())),
             backfill_notify: Arc::new(Notify::new()),
             backfill_warned: Arc::new(AtomicBool::new(false)),
@@ -165,58 +164,53 @@ impl InboundService {
         }
     }
 
-    fn queue_sender(&self, user_id: &str) -> mpsc::UnboundedSender<InboundEvent> {
-        let mut queues = self
-            .queues
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some((sender, _)) = queues.get(user_id) {
-            return sender.clone();
-        }
-        let (sender, mut receiver) = mpsc::unbounded_channel();
-        let service = self.clone();
-        let mut stop = self.queue_stop.subscribe();
-        let task = tokio::spawn(async move {
-            loop {
-                if *stop.borrow() {
-                    break;
-                }
-                tokio::select! {
-                    changed = stop.changed() => {
-                        if changed.is_err() || *stop.borrow() {
-                            break;
+    fn queue_sender(&self, user_id: &str) -> Result<mpsc::UnboundedSender<InboundEvent>, String> {
+        self.queues
+            .with_entry(
+                user_id.to_string(),
+                || {
+                    let (sender, mut receiver) = mpsc::unbounded_channel();
+                    let service = self.clone();
+                    let mut stop = self.queue_stop.subscribe();
+                    let task = tokio::spawn(async move {
+                        loop {
+                            if *stop.borrow() {
+                                break;
+                            }
+                            tokio::select! {
+                                changed = stop.changed() => {
+                                    if changed.is_err() || *stop.borrow() {
+                                        break;
+                                    }
+                                }
+                                event = receiver.recv() => {
+                                    let Some(event) = event else {
+                                        break;
+                                    };
+                                    if let Err(error) = service.process(event).await {
+                                        eprintln!("inbound event failed: {error}");
+                                    }
+                                }
+                            }
                         }
-                    }
-                    event = receiver.recv() => {
-                        let Some(event) = event else {
-                            break;
-                        };
-                        if let Err(error) = service.process(event).await {
-                            eprintln!("inbound event failed: {error}");
-                        }
-                    }
-                }
-            }
-        });
-        queues.insert(user_id.to_string(), (sender.clone(), task));
-        sender
+                    });
+                    (sender, task)
+                },
+                |(sender, _)| sender.clone(),
+            )
+            .ok_or_else(|| "the inbound service is stopped".to_string())
     }
 
     /// Stop every per-participant queue. In-flight work finishes; queued work is
     /// dropped. The service refuses new events after this call.
     pub async fn stop_queues(&self) {
-        self.stopped.store(true, Ordering::SeqCst);
         let _ = self.queue_stop.send(true);
-        let tasks = {
-            let mut queues = self
-                .queues
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            queues
-                .drain()
-                .map(|(_, (_, task))| task)
-                .collect::<Vec<_>>()
-        };
+        let tasks = self
+            .queues
+            .stop()
+            .into_iter()
+            .map(|(_, task)| task)
+            .collect::<Vec<_>>();
         for task in tasks {
             let _ = task.await;
         }
@@ -1554,11 +1548,8 @@ impl InboundService {
 #[async_trait]
 impl InboundHandler for InboundService {
     async fn handle(&self, event: InboundEvent) -> Result<(), String> {
-        if self.stopped.load(Ordering::SeqCst) {
-            return Err("the inbound service is stopped".to_string());
-        }
         let user_id = event.user_id().0.clone();
-        self.queue_sender(&user_id)
+        self.queue_sender(&user_id)?
             .send(event)
             .map_err(|_| "the inbound queue is closed".to_string())
     }

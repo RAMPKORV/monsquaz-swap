@@ -729,14 +729,21 @@ export function FillInLauncher({
             </details>
           )}
 
-          <TimeChoice
-            defaultDueAt={defaultDue}
-            timezone={timezone}
-            custom={customDue}
-            value={dueInput}
-            onCustomChange={setCustomDue}
-            onValueChange={setDueInput}
-          />
+          {flow === "host_list" ? (
+            <p className="field-help">
+              Each claim starts a {editWindowHours}-hour edit window. The claim
+              window controls how long each offer waits.
+            </p>
+          ) : (
+            <TimeChoice
+              defaultDueAt={defaultDue}
+              timezone={timezone}
+              custom={customDue}
+              value={dueInput}
+              onCustomChange={setCustomDue}
+              onValueChange={setDueInput}
+            />
+          )}
           <IneligibleList people={review?.ineligible ?? []} open={false} />
           {actionError ? (
             <p className="dialog__error" role="alert">

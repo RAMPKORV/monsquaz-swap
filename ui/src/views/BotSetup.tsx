@@ -51,6 +51,10 @@ export function BotSetupDialog({
     lockReason === "foreign" ||
     lockReason === "lost" ||
     lockReason === "unknown";
+  // Only a known foreign or lost lock stops a save. An unreadable lock still
+  // warns, but it must not block setup: saving stores a local keychain token,
+  // and the start path claims the writer anyway.
+  const saveBlocked = lockReason === "foreign" || lockReason === "lost";
   const lockHelp =
     lockReason === "foreign"
       ? "Another computer holds the bot lock. Close this window, then choose Check bot lock or Take over in Backups and restore."
@@ -179,7 +183,7 @@ export function BotSetupDialog({
   const editing = !saved || token.trim().length > 0;
   const canValidate = token.trim().length > 0 && busy === null;
   const canSave =
-    !startBlocked &&
+    !saveBlocked &&
     error?.where !== "token" &&
     token.trim().length > 0 &&
     preview !== null &&
@@ -356,7 +360,7 @@ export function BotSetupDialog({
   }
 
   async function handleSave() {
-    if (startBlocked || !canSave) {
+    if (saveBlocked || !canSave) {
       return;
     }
     keepFocusInDialog();

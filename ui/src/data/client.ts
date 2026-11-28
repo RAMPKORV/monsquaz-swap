@@ -12,7 +12,6 @@ import type {
   ChannelOption,
   EventDraft,
   EventSummary,
-  FillInCandidate,
   FillInReview,
   GuildOption,
   HostSettings,
@@ -25,6 +24,7 @@ import type {
   PlanEditCandidate,
   RevealData,
   RevealPackage,
+  RevealTrack,
   RosterLock,
   RoundOpen,
   Scenario,
@@ -36,7 +36,6 @@ import {
   demoAuditLog,
   demoBotPreview,
   demoChannels,
-  demoFillInCandidates,
   demoGuilds,
   demoMissionControl,
   demoPeople,
@@ -87,11 +86,6 @@ export function initialScenario(): Scenario {
     "infeasible",
     "flexible",
     "async",
-    "async-invalid",
-    "expiry",
-    "quiet",
-    "published",
-    "leave",
   ];
   return allowed.includes(value as Scenario) ? (value as Scenario) : "default";
 }
@@ -155,7 +149,7 @@ export async function loadMissionControl(
   }
   if (isDemoMode()) {
     await pause(220);
-    return await demoMissionControl(scenario);
+    return demoMissionControl(scenario);
   }
   return invoke<MissionControl>("host_mission_control");
 }
@@ -169,7 +163,7 @@ export async function loadSettings(scenario: Scenario): Promise<HostSettings> {
   }
   if (isDemoMode()) {
     await pause(160);
-    return await demoSettings(scenario);
+    return demoSettings(scenario);
   }
   const settings = await invoke<HostSettings>("host_settings");
   try {
@@ -246,7 +240,7 @@ export async function saveBotSetup(
     );
     const reveal = demoChannels.find((entry) => entry.id === input.revealChannelId);
     return {
-      ...(await demoSettings("default")),
+      ...demoSettings("default"),
       botConfigured: true,
       botIdentity: demoBotPreview.identity,
       tokenStorage: input.allowSessionOnly ? "session" : "keychain",
@@ -273,8 +267,8 @@ export async function clearBotSetup(): Promise<HostSettings> {
   if (isDemoMode()) {
     await pause(240);
     return {
-      ...(await demoSettings("empty")),
-      theme: (await demoSettings("default")).theme,
+      ...demoSettings("empty"),
+      theme: demoSettings("default").theme,
     };
   }
   return invoke<HostSettings>("host_bot_clear");
@@ -289,7 +283,7 @@ export async function loadAuditLog(scenario: Scenario): Promise<AuditEntry[]> {
   }
   if (isDemoMode()) {
     await pause(180);
-    return await demoAuditLog(scenario);
+    return demoAuditLog(scenario);
   }
   return invoke<AuditEntry[]>("host_audit_log");
 }
@@ -356,12 +350,10 @@ export async function loadSetup(scenario: Scenario): Promise<SetupData> {
   }
   if (isDemoMode()) {
     await pause(180);
-    return await demoSetup(scenario);
+    return demoSetup(scenario);
   }
   return invoke<SetupData>("host_event_setup");
 }
-
-let demoPeopleState: PeopleData | null = null;
 
 export async function loadPeople(scenario: Scenario): Promise<PeopleData> {
   if (scenario === "loading") {
@@ -372,8 +364,7 @@ export async function loadPeople(scenario: Scenario): Promise<PeopleData> {
   }
   if (isDemoMode()) {
     await pause(180);
-    demoPeopleState = await demoPeople(scenario);
-    return structuredClone(demoPeopleState);
+    return demoPeople(scenario);
   }
   return invoke<PeopleData>("host_people");
 }
@@ -399,13 +390,7 @@ export async function setParticipantPaused(
 ): Promise<PeopleData> {
   if (isDemoMode()) {
     await pause(220);
-    const people = demoPeopleState ?? (await demoPeople(initialScenario()));
-    const row = people.rows.find((item) => item.id === userId);
-    if (row) {
-      row.status = paused ? "Paused" : "Ready";
-    }
-    demoPeopleState = people;
-    return structuredClone(people);
+    return demoPeople("default");
   }
   return invoke<PeopleData>("host_set_participant_paused", { userId, paused });
 }
@@ -436,7 +421,7 @@ export async function addAvailability(
 ): Promise<PeopleData> {
   if (isDemoMode()) {
     await pause(200);
-    return structuredClone(demoPeopleState ?? (await demoPeople(initialScenario())));
+    return demoPeople("default");
   }
   return invoke<PeopleData>("host_add_availability", {
     participantId,
@@ -449,7 +434,7 @@ export async function addAvailability(
 export async function removeAvailability(id: string): Promise<PeopleData> {
   if (isDemoMode()) {
     await pause(180);
-    return structuredClone(demoPeopleState ?? (await demoPeople(initialScenario())));
+    return demoPeople("default");
   }
   return invoke<PeopleData>("host_remove_availability", { id });
 }
@@ -469,7 +454,7 @@ export async function loadPlan(scenario: Scenario): Promise<PlanData> {
   }
   if (isDemoMode()) {
     await pause(180);
-    const data = await demoPlan(scenario);
+    const data = demoPlan(scenario);
     demoPlanState = data;
     return structuredClone(data);
   }
@@ -479,7 +464,7 @@ export async function loadPlan(scenario: Scenario): Promise<PlanData> {
 export async function generatePlan(): Promise<PlanData> {
   if (isDemoMode()) {
     await pause(420);
-    demoPlanState = await demoPlan(initialScenario());
+    demoPlanState = demoPlan("default");
     return structuredClone(demoPlanState);
   }
   return invoke<PlanData>("host_generate_plan");
@@ -488,7 +473,7 @@ export async function generatePlan(): Promise<PlanData> {
 export async function repairGroups(): Promise<PlanData> {
   if (isDemoMode()) {
     await pause(320);
-    demoPlanState = demoPlanState ?? (await demoPlan(initialScenario()));
+    demoPlanState = demoPlanState ?? demoPlan("default");
     return structuredClone(demoPlanState);
   }
   return invoke<PlanData>("host_repair_groups");
@@ -554,7 +539,7 @@ export async function loadPlanEditCandidates(
   if (isDemoMode()) {
     await pause(160);
     if (!demoPlanState) {
-      demoPlanState = await demoPlan(initialScenario());
+      demoPlanState = demoPlan("default");
     }
     if (
       new URLSearchParams(window.location.search).get("nocandidates") === "1"
@@ -613,7 +598,7 @@ export async function editPlanAssignment(
   if (isDemoMode()) {
     await pause(260);
     if (!demoPlanState) {
-      demoPlanState = await demoPlan(initialScenario());
+      demoPlanState = demoPlan("default");
     }
     if (demoPlanState.version !== expectedVersion) {
       throw new Error("The plan changed. Close this dialog and try again.");
@@ -655,6 +640,27 @@ export async function editPlanAssignment(
     expectedVersion,
   });
 }
+
+const demoRevealTracks: RevealTrack[] = [
+  {
+    trackCode: "S7F3A",
+    seedOwnerName: "Ari",
+    seedOwner: "user-ari",
+    entries: [
+      { round: 0, displayName: "Noor", status: "Submitted", fillIn: false },
+      { round: 1, displayName: "Remy", status: "Submitted", fillIn: false },
+    ],
+  },
+  {
+    trackCode: "S4K2M",
+    seedOwnerName: "Noor",
+    seedOwner: "user-noor",
+    entries: [
+      { round: 0, displayName: "Jules", status: "Submitted", fillIn: true },
+      { round: 1, displayName: "Ari", status: "SkippedAfterClaim", fillIn: false },
+    ],
+  },
+];
 
 export async function lockRoster(): Promise<RosterLock> {
   if (isDemoMode()) {
@@ -706,18 +712,6 @@ export async function decideDeadline(
   });
 }
 
-/** Decide one expired offer (MSW-084, MSW-085). */
-export async function decideExpiry(
-  decisionId: string,
-  action: string,
-): Promise<void> {
-  if (isDemoMode()) {
-    await pause(300);
-    return;
-  }
-  return invoke<void>("host_decide_expiry", { decisionId, action });
-}
-
 let demoRevealState: RevealPackage | null = null;
 
 export function resetDemoReveal(): void {
@@ -726,7 +720,7 @@ export function resetDemoReveal(): void {
 
 export async function loadRevealPackage(
   scenario: Scenario,
-): Promise<RevealPackage | null> {
+): Promise<RevealPackage> {
   if (scenario === "loading") {
     return forceLoading<RevealPackage>();
   }
@@ -736,10 +730,7 @@ export async function loadRevealPackage(
   if (isDemoMode()) {
     await pause(220);
     if (scenario !== "default" || !demoRevealState) {
-      demoRevealState = await demoRevealPackage(scenario);
-    }
-    if (!demoRevealState) {
-      return null;
+      demoRevealState = demoRevealPackage(scenario);
     }
     if (
       new URLSearchParams(window.location.search).get("published") === "1" &&
@@ -753,14 +744,11 @@ export async function loadRevealPackage(
   return invoke<RevealPackage>("host_reveal_package");
 }
 
-async function demoRevealUpdate(
+function demoRevealUpdate(
   update: (packageData: RevealPackage) => void,
-): Promise<RevealPackage> {
+): RevealPackage {
   if (!demoRevealState) {
-    demoRevealState = await demoRevealPackage(initialScenario());
-  }
-  if (!demoRevealState) {
-    throw new HostError("There is no reveal package yet.", "MSW-UI-002");
+    demoRevealState = demoRevealPackage("default");
   }
   update(demoRevealState);
   return structuredClone(demoRevealState);
@@ -847,53 +835,84 @@ export async function exportRevealZip(path: string): Promise<string> {
   return invoke<string>("host_export_reveal_zip", { path });
 }
 
-export async function loadFillInCandidates(
-  trackCode: string,
-  roundNo: number,
-): Promise<FillInCandidate[]> {
-  if (isDemoMode()) {
-    await pause(200);
-    return demoFillInCandidates(initialScenario(), trackCode, roundNo);
-  }
-  return invoke<FillInCandidate[]>("host_fill_in_candidates", {
-    trackCode,
-    roundNo,
-  });
-}
-
-const demoIneligibleReasons = [
-  "the person already holds a track",
-  "the person did not submit their own turn in this round",
-  "the person has seen the track",
-];
-
 export async function loadFillInReview(
   trackCode: string,
   roundNo: number,
 ): Promise<FillInReview> {
   if (isDemoMode()) {
     await pause(200);
-    const query = new URLSearchParams(window.location.search);
-    if (query.get("fillinError") === "1") {
+    if (new URLSearchParams(window.location.search).get("fillinError") === "1") {
       throw new Error("The local service did not answer. Retry the request.");
     }
-    const candidates = query.get("fillinEmpty") === "1"
-      ? []
-      : await demoFillInCandidates(initialScenario(), trackCode, roundNo);
-    const people = await demoPeople(initialScenario());
-    const taken = new Set(candidates.map((candidate) => candidate.participantId));
-    const ineligible = people.rows
-      .filter((person) => !taken.has(person.id))
-      .slice(0, 3)
-      .map((person, index) => ({
-        participantId: person.id,
-        displayName: person.displayName,
-        seen: index,
-        cap: 8,
-        edits: index,
-        reason: demoIneligibleReasons[index % demoIneligibleReasons.length]!,
-      }));
-    return { candidates, ineligible };
+    if (new URLSearchParams(window.location.search).get("fillinEmpty") === "1") {
+      return {
+        candidates: [],
+        ineligible: [
+          {
+            participantId: "user-02",
+            displayName: "Mira",
+            seen: 8,
+            cap: 8,
+            edits: 6,
+            reason: "the person already holds a track",
+          },
+          {
+            participantId: "user-06",
+            displayName: "Ash",
+            seen: 2,
+            cap: 8,
+            edits: 1,
+            reason: "the person did not submit their own turn in this round",
+          },
+          {
+            participantId: "user-09",
+            displayName: "Remy",
+            seen: 4,
+            cap: 8,
+            edits: 2,
+            reason: "the person has seen the track",
+          },
+        ],
+      };
+    }
+    return {
+      candidates: [
+        {
+          participantId: "user-08",
+          displayName: "Tove",
+          seen: 2,
+          cap: 8,
+          tier: "volunteer",
+          edits: 1,
+        },
+        {
+          participantId: "user-04",
+          displayName: "Jules",
+          seen: 3,
+          cap: 8,
+          tier: "volunteer",
+          edits: 3,
+        },
+      ],
+      ineligible: [
+        {
+          participantId: "user-02",
+          displayName: "Mira",
+          seen: 8,
+          cap: 8,
+          edits: 6,
+          reason: "the person already holds a track",
+        },
+        {
+          participantId: "user-06",
+          displayName: "Ash",
+          seen: 2,
+          cap: 8,
+          edits: 1,
+          reason: "the person did not submit their own turn in this round",
+        },
+      ],
+    };
   }
   return invoke<FillInReview>("host_fill_in_review", {
     trackCode,
@@ -971,14 +990,18 @@ export async function revealEvent(): Promise<RevealData> {
     if (new URLSearchParams(window.location.search).get("blocked") === "1") {
       return {
         published: false,
-        blocked: ["Track SUENNZ · R12"],
+        blocked: ["Track S7F3A · round 3"],
         tracks: [],
       };
     }
     if (demoRevealState) {
       demoRevealState.published = true;
     }
-    return { published: true, blocked: [], tracks: [] };
+    return {
+      published: true,
+      blocked: [],
+      tracks: demoRevealTracks,
+    };
   }
   return invoke<RevealData>("host_reveal");
 }
@@ -986,7 +1009,7 @@ export async function revealEvent(): Promise<RevealData> {
 export async function startEvent(): Promise<PlanData> {
   if (isDemoMode()) {
     await pause(360);
-    return demoPlan(initialScenario());
+    return demoPlan("default");
   }
   return invoke<PlanData>("host_start_event");
 }
@@ -1004,15 +1027,11 @@ export async function createEvent(draft: EventDraft): Promise<EventSummary> {
       fillIns: 0,
       tracks: 0,
       round: 0,
-      exchangeRounds: 0,
-      totalRounds: 0,
-      rounds: 0,
-      exchangeCap: draft.rounds ?? null,
-      roundDeadlineAt: null,
-      phase: "setup",
-      nextRound: null,
+      rounds: draft.rounds ?? 0,
+      exchangeRounds: draft.rounds ?? 0,
       seedRoundOpen: false,
       seedDeadlineAt: null,
+      roundDeadlineAt: null,
       lateSeedCount: 0,
       packId: null,
       openSchedule: false,
@@ -1020,7 +1039,6 @@ export async function createEvent(draft: EventDraft): Promise<EventSummary> {
       fillInFlow: draft.fillInFlow,
       fillInWindowHours: draft.fillInWindowHours,
       fillInClaimWindowHours: draft.fillInClaimWindowHours,
-      revealEstimateAt: null,
     };
   }
   return invoke<EventSummary>("host_create_event", { draft });
@@ -1131,15 +1149,11 @@ function demoEventSummary(
     fillIns: 0,
     tracks: 9,
     round: 1,
-    exchangeRounds: 8,
-    totalRounds: 9,
-    rounds: 9,
-    exchangeCap: null,
-    roundDeadlineAt: null,
-    phase: "seed-round",
-    nextRound: null,
+    rounds: 12,
+    exchangeRounds: 11,
     seedRoundOpen: true,
     seedDeadlineAt: null,
+    roundDeadlineAt: null,
     lateSeedCount: 0,
     packId: "pack-demo",
     openSchedule: false,
@@ -1147,7 +1161,6 @@ function demoEventSummary(
     fillInFlow: "host_appoints",
     fillInWindowHours: 24,
     fillInClaimWindowHours: 6,
-    revealEstimateAt: null,
     ...overrides,
   };
 }

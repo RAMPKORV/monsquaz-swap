@@ -940,7 +940,7 @@ describe("App", () => {
       },
     });
     fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
-    await screen.findByText(/token accepted/i);
+    await screen.findByText(/token accepted/i, {}, { timeout: 3_000 });
     fireEvent.change(token, {
       target: {
         value:

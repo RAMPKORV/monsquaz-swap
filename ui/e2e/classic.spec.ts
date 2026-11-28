@@ -2,6 +2,15 @@ import { readFileSync, statSync } from "node:fs";
 import { expect, test, bridgeToken, control, waitAssignment, waitEvent, type Bridge } from "./support";
 
 const ACTIVE = ["mira", "jonas", "selma", "theo", "ines"];
+const PEOPLE: Record<string, string> = {
+  mira: "910000000000000001",
+  jonas: "910000000000000002",
+  selma: "910000000000000003",
+  theo: "910000000000000004",
+  ines: "910000000000000005",
+  ada: "910000000000000006",
+  rune: "910000000000000007",
+};
 
 test("the host runs a classic event from setup to the reveal ZIP", async ({
   page,
@@ -125,7 +134,8 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
     }
   }
 
-  // The host assigns the fill-in through the mission control dialog.
+  // The stranded cell in the planner carries the track and round into the
+  // fill-in launcher. The host never types the track code or the round.
   await page.reload();
   await expect(
     page.getByRole("heading", { name: "Browser Classic", exact: true }),
@@ -134,19 +144,40 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
     path: "../target/e2e/screens/classic-round-progress-1280.png",
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Fill-in" }).click();
-  await page.locator("#fill-in-track").fill(skippedTrack);
-  await page.locator("#fill-in-round").fill("2");
-  await page.getByRole("button", { name: "Find people" }).click();
-  await page.locator("#fill-in-person").selectOption("910000000000000007");
-  await page.getByRole("button", { name: "Assign fill-in" }).click();
+  await page.getByRole("button", { name: "Schedule", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Schedule planner" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", {
+      name: new RegExp(`^Assign a fill-in for Round 2 track ${skippedTrack}`),
+    })
+    .click();
+  const fillInDialog = page.getByRole("dialog", { name: "Assign a fill-in" });
+  await expect(
+    fillInDialog.getByText(skippedTrack, { exact: true }),
+  ).toBeVisible();
+  const offer = fillInDialog.getByRole("button", { name: /^Offer to / });
+  await expect(offer).toBeEnabled();
+  const offeredName =
+    (await offer.textContent())?.replace(/^Offer to\s+/, "").trim() ?? "";
+  const fillIn = Object.entries(PEOPLE).find(
+    ([name, id]) =>
+      name === offeredName.toLowerCase() || id === offeredName,
+  )?.[0];
+  if (!fillIn) {
+    throw new Error(
+      `the offered person ${offeredName} is not a known participant`,
+    );
+  }
+  await offer.click();
   await expect(
     page.getByText("Fill-in assigned. The offer is queued."),
   ).toBeVisible();
-  await control(bridge, "claim", "rune");
-  await waitAssignment(bridge, "rune", "Claimed");
-  await control(bridge, "submit", "rune");
-  await waitAssignment(bridge, "rune", "Submitted");
+  await control(bridge, "claim", fillIn);
+  await waitAssignment(bridge, fillIn, "Claimed");
+  await control(bridge, "submit", fillIn);
+  await waitAssignment(bridge, fillIn, "Submitted");
 
   // Move the open deadline through the dialog.
   await page.reload();

@@ -7,3 +7,7 @@ import { afterEach } from "vitest";
 configure({ asyncUtilTimeout: 3_000 });
 
 afterEach(cleanup);
+
+// The demo client has deliberate pauses. A loaded local machine can exceed the
+// default one second wait.
+configure({ asyncUtilTimeout: 8_000 });

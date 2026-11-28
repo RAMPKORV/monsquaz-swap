@@ -9,6 +9,7 @@
         "action": "Fill-in offered",
         "actor": "Host",
         "at": "27 Nov, 13:00",
+        "atSeconds": 1795780800,
         "code": "A-0018",
         "id": "audit-18",
         "reason": "",
@@ -18,6 +19,7 @@
         "action": "Fill-in offered",
         "actor": "Host",
         "at": "27 Nov, 13:00",
+        "atSeconds": 1795780800,
         "code": "A-0017",
         "id": "audit-17",
         "reason": "",
@@ -27,78 +29,87 @@
         "action": "Track title set",
         "actor": "Host",
         "at": "25 Nov, 20:00",
+        "atSeconds": 1795633200,
         "code": "A-0016",
         "id": "audit-16",
         "reason": "",
-        "subject": ""
+        "subject": "SXPNS2"
       },
       {
         "action": "Track title set",
         "actor": "Host",
         "at": "25 Nov, 20:00",
+        "atSeconds": 1795633200,
         "code": "A-0015",
         "id": "audit-15",
         "reason": "",
-        "subject": ""
+        "subject": "SV76T6"
       },
       {
         "action": "Track title set",
         "actor": "Host",
         "at": "25 Nov, 20:00",
+        "atSeconds": 1795633200,
         "code": "A-0014",
         "id": "audit-14",
         "reason": "",
-        "subject": ""
+        "subject": "SUDJCA"
       },
       {
         "action": "Track title set",
         "actor": "Host",
         "at": "25 Nov, 20:00",
+        "atSeconds": 1795633200,
         "code": "A-0013",
         "id": "audit-13",
         "reason": "",
-        "subject": ""
+        "subject": "SP6SB8"
       },
       {
         "action": "Track title set",
         "actor": "Host",
         "at": "25 Nov, 20:00",
+        "atSeconds": 1795633200,
         "code": "A-0012",
         "id": "audit-12",
         "reason": "",
-        "subject": ""
+        "subject": "SG9DBL"
       },
       {
         "action": "Track title set",
         "actor": "Host",
         "at": "25 Nov, 20:00",
+        "atSeconds": 1795633200,
         "code": "A-0011",
         "id": "audit-11",
         "reason": "",
-        "subject": ""
+        "subject": "SCZ7MH"
       },
       {
         "action": "Track title set",
         "actor": "Host",
         "at": "25 Nov, 20:00",
+        "atSeconds": 1795633200,
         "code": "A-0010",
         "id": "audit-10",
         "reason": "",
-        "subject": ""
+        "subject": "S3HP9J"
       },
       {
         "action": "Track title set",
         "actor": "Host",
         "at": "25 Nov, 20:00",
+        "atSeconds": 1795633200,
         "code": "A-0009",
         "id": "audit-9",
         "reason": "",
-        "subject": ""
+        "subject": "S37GD2"
       },
       {
         "action": "Round opened",
         "actor": "Host",
         "at": "25 Nov, 18:00",
+        "atSeconds": 1795626000,
         "code": "A-0008",
         "id": "audit-8",
         "reason": "",
@@ -108,6 +119,7 @@
         "action": "Round opened",
         "actor": "Host",
         "at": "23 Nov, 18:00",
+        "atSeconds": 1795453200,
         "code": "A-0007",
         "id": "audit-7",
         "reason": "",
@@ -117,6 +129,7 @@
         "action": "Event started",
         "actor": "Host",
         "at": "23 Nov, 21:00",
+        "atSeconds": 1795464000,
         "code": "A-0006",
         "id": "audit-6",
         "reason": "",
@@ -126,6 +139,7 @@
         "action": "Schedule generated",
         "actor": "Host",
         "at": "23 Nov, 19:10",
+        "atSeconds": 1795457400,
         "code": "A-0005",
         "id": "audit-5",
         "reason": "",
@@ -135,6 +149,7 @@
         "action": "Seed round closed and roster locked",
         "actor": "Host",
         "at": "23 Nov, 19:00",
+        "atSeconds": 1795456800,
         "code": "A-0004",
         "id": "audit-4",
         "reason": "",
@@ -144,6 +159,7 @@
         "action": "Seed round opened",
         "actor": "Host",
         "at": "16 Nov, 20:01",
+        "atSeconds": 1794855660,
         "code": "A-0003",
         "id": "audit-3",
         "reason": "",
@@ -153,6 +169,7 @@
         "action": "Pack uploaded",
         "actor": "Host",
         "at": "16 Nov, 20:00",
+        "atSeconds": 1794855600,
         "code": "A-0002",
         "id": "audit-2",
         "reason": "",
@@ -162,6 +179,7 @@
         "action": "Event created",
         "actor": "Host",
         "at": "16 Nov, 19:00",
+        "atSeconds": 1794852000,
         "code": "A-0001",
         "id": "audit-1",
         "reason": "",
@@ -1028,25 +1046,6 @@
         "tracks": 12
       },
       "exchangeRounds": 11,
-      "funGuardrails": [
-        {
-          "label": "Coverage",
-          "value": "100% of cells"
-        },
-        {
-          "label": "Reach",
-          "value": "100% of people"
-        },
-        {
-          "label": "Balance",
-          "value": "100% even"
-        },
-        {
-          "label": "Variety",
-          "value": "100% multi-edit"
-        }
-      ],
-      "funScore": 100,
       "gaps": 0,
       "graph": {
         "edges": [
@@ -3240,7 +3239,7 @@
         "groupMode": "Manual",
         "groupSize": 7,
         "handoffPolicy": "Strict",
-        "hostTimezone": "UTC",
+        "hostTimezone": "Europe/Stockholm",
         "mode": "Classic",
         "name": "Night Shift Vol. 2",
         "packRequired": true,

@@ -49,8 +49,6 @@
       "committed": false,
       "event": null,
       "exchangeRounds": 0,
-      "funGuardrails": [],
-      "funScore": null,
       "gaps": 0,
       "graph": {
         "edges": [],

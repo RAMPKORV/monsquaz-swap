@@ -9,6 +9,7 @@
         "action": "Event created",
         "actor": "Host",
         "at": "16 Nov, 19:00",
+        "atSeconds": 1794852000,
         "code": "A-0001",
         "id": "audit-1",
         "reason": "",
@@ -205,8 +206,6 @@
         "tracks": 0
       },
       "exchangeRounds": 0,
-      "funGuardrails": [],
-      "funScore": null,
       "gaps": 0,
       "graph": {
         "edges": [],
@@ -275,7 +274,7 @@
         "groupMode": "Manual",
         "groupSize": 7,
         "handoffPolicy": "Strict",
-        "hostTimezone": "UTC",
+        "hostTimezone": "Europe/Stockholm",
         "mode": "Classic",
         "name": "Night Shift Vol. 2",
         "packRequired": true,

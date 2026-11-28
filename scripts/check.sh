@@ -48,6 +48,9 @@ cargo check -p swap-e2e --features bridge
 cargo test --workspace
 cargo test -p swap-discord --features test-proxy --test setup_http
 
+echo "== trace =="
+scripts/trace-check.sh
+
 echo "== formal =="
 if command -v java >/dev/null 2>&1; then
   scripts/formal/check.sh

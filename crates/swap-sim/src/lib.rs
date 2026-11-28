@@ -6,6 +6,7 @@
 //! every run.
 
 pub mod matrix;
+pub mod trace;
 
 use std::collections::{HashMap, HashSet};
 
@@ -14,12 +15,13 @@ use swap_db::{
     AssignmentRepo, Db, DbError, EventRepo, FileRepo, PackRecord, PackRepo, SeenRepo, TrackRepo,
 };
 use swap_engine::{
-    Effect, EngineError, EventSettings, JoinRequest, PassthroughPreparer, SubmitRequest, claim,
-    create_event_with_secret, expire_offer, generate_schedule, join_with_seed, lock_roster,
-    open_round, open_seed_round, reveal, skip, start_event, submit,
+    Effect, EngineError, EventSettings, JoinRequest, OpenRoundOutcome, PassthroughPreparer,
+    RevealOutcome, SubmitRequest, claim, create_event_with_secret, expire_offer, generate_schedule,
+    join_with_seed, lock_roster, open_round, open_seed_round, reveal, skip, start_event, submit,
 };
 use swap_files::BlobStore;
 use thiserror::Error;
+use trace::{TraceAction, TraceError, TraceSet};
 
 const BASE_TIME: i64 = 1_000_000;
 const ROUND_SPAN: i64 = 200_000;
@@ -79,6 +81,8 @@ pub enum SimError {
     #[error(transparent)]
     Engine(#[from] EngineError),
     #[error(transparent)]
+    Trace(#[from] TraceError),
+    #[error(transparent)]
     Io(#[from] std::io::Error),
     #[error(transparent)]
     Store(#[from] swap_files::StoreError),
@@ -128,7 +132,26 @@ impl SimulationReport {
     }
 }
 
+pub struct TracedRun {
+    pub report: SimulationReport,
+    pub traces: TraceSet,
+}
+
 pub fn run(config: &SimulationConfig) -> Result<SimulationReport, SimError> {
+    run_inner(config, None)
+}
+
+/// Run the simulation and record the NDJSON model traces (MSW-106).
+pub fn run_traced(config: &SimulationConfig) -> Result<TracedRun, SimError> {
+    let mut traces = TraceSet::new();
+    let report = run_inner(config, Some(&mut traces))?;
+    Ok(TracedRun { report, traces })
+}
+
+fn run_inner(
+    config: &SimulationConfig,
+    mut trace: Option<&mut TraceSet>,
+) -> Result<SimulationReport, SimError> {
     if config.participants < 2 {
         return Err(SimError::Config(
             "the simulation needs at least two participants".to_string(),
@@ -198,7 +221,31 @@ pub fn run(config: &SimulationConfig) -> Result<SimulationReport, SimError> {
 
     lock_roster(&db, EVENT_ID, BASE_TIME + 1)?;
     let schedule = generate_schedule(&db, EVENT_ID, BASE_TIME + 2)?;
+    if let Some(trace) = trace.as_mut() {
+        let (plan_settings, plan_rounds) = trace::resolved_plan_settings(&db, EVENT_ID)?;
+        if plan_rounds != schedule.rounds {
+            return Err(SimError::Trace(TraceError::Trace(
+                "the stored plan and the schedule outcome disagree".to_string(),
+            )));
+        }
+        let context = trace::TraceContext::from_engine(
+            &db,
+            EVENT_ID,
+            config.seed,
+            BASE_TIME,
+            &format!("classic-{}", config.participants),
+            schedule.rounds,
+            schedule.fallback,
+            &plan_settings,
+            &schedule.assignments,
+        )?;
+        trace.begin(context, &schedule.assignments, BASE_TIME + 2)?;
+    }
     start_event(&db, EVENT_ID, BASE_TIME + 3)?;
+    if let Some(trace) = trace.as_mut() {
+        trace.record_seal(&db, BASE_TIME + 3)?;
+        trace.record_verify_commitment(&db, BASE_TIME + 3)?;
+    }
     let plan = schedule.assignments.clone();
     let rounds = schedule.rounds;
 
@@ -217,46 +264,115 @@ pub fn run(config: &SimulationConfig) -> Result<SimulationReport, SimError> {
 
     for round in 0..rounds {
         let now = BASE_TIME + 10 + i64::from(round) * ROUND_SPAN;
-        let opened = open_round(&db, EVENT_ID, round, now)?;
+        let opened = traced_open_round(trace.as_deref_mut(), &db, now, || {
+            open_round(&db, EVENT_ID, round, now)
+        })?;
         effects.extend(opened.effects.clone());
 
-        for (user_id, assignment_id, _track) in offers(&opened.effects) {
-            let index = user_index[&user_id];
+        if round + 1 == rounds
+            && let Some(trace) = trace.as_deref_mut()
+        {
+            trace.record_complete_plan(&db, now)?;
+        }
+
+        let round_offers = offers(&opened.effects);
+        // The trace clock must not go backwards. Run the first-turn actions
+        // at now + 10, the second-turn actions at now + 20, and the expiries
+        // at now + ClaimWindow + 1. Each assignment is independent.
+        for (user_id, assignment_id, track) in &round_offers {
+            let index = user_index[user_id];
+            match config.profile_for(index) {
+                Profile::Reliable | Profile::SkipAfterClaim => {
+                    let claimed = traced(
+                        trace.as_deref_mut(),
+                        &db,
+                        now + 10,
+                        TraceAction::Claim,
+                        user_id,
+                        track,
+                        assignment_id,
+                        || claim(&db, &store, EVENT_ID, assignment_id, user_id, now + 10),
+                    )?;
+                    effects.extend(claimed.effects);
+                }
+                Profile::SkipBeforeClaim => {
+                    let skipped = traced(
+                        trace.as_deref_mut(),
+                        &db,
+                        now + 10,
+                        TraceAction::SkipBefore,
+                        user_id,
+                        track,
+                        assignment_id,
+                        || skip(&db, EVENT_ID, user_id, now + 10),
+                    )?;
+                    effects.extend(skipped.effects);
+                }
+                Profile::Expires => {}
+            }
+        }
+        for (user_id, assignment_id, track) in &round_offers {
+            let index = user_index[user_id];
             match config.profile_for(index) {
                 Profile::Reliable => {
-                    let claimed = claim(&db, &store, EVENT_ID, &assignment_id, &user_id, now + 10)?;
-                    effects.extend(claimed.effects);
                     let bytes = seed_bytes(
                         config.seed ^ u64::from(round + 1),
                         index + (round as usize + 1) * 100,
                     );
-                    let submitted = submit(
+                    let submitted = traced(
+                        trace.as_deref_mut(),
                         &db,
-                        &store,
-                        &PassthroughPreparer,
-                        &SubmitRequest {
-                            event_id: EVENT_ID,
-                            user_id: &user_id,
-                            filename: "edit.it",
-                            bytes: &bytes,
-                        },
                         now + 20,
+                        TraceAction::Submit,
+                        user_id,
+                        track,
+                        assignment_id,
+                        || {
+                            submit(
+                                &db,
+                                &store,
+                                &PassthroughPreparer,
+                                &SubmitRequest {
+                                    event_id: EVENT_ID,
+                                    user_id,
+                                    filename: "edit.it",
+                                    bytes: &bytes,
+                                },
+                                now + 20,
+                            )
+                        },
                     )?;
                     effects.extend(submitted.effects);
                 }
-                Profile::Expires => {
-                    expire_offer(&db, EVENT_ID, &assignment_id, now + CLAIM_WINDOW + 1)?;
-                }
-                Profile::SkipBeforeClaim => {
-                    let skipped = skip(&db, EVENT_ID, &user_id, now + 10)?;
-                    effects.extend(skipped.effects);
-                }
                 Profile::SkipAfterClaim => {
-                    let claimed = claim(&db, &store, EVENT_ID, &assignment_id, &user_id, now + 10)?;
-                    effects.extend(claimed.effects);
-                    let skipped = skip(&db, EVENT_ID, &user_id, now + 20)?;
+                    let skipped = traced(
+                        trace.as_deref_mut(),
+                        &db,
+                        now + 20,
+                        TraceAction::SkipAfter,
+                        user_id,
+                        track,
+                        assignment_id,
+                        || skip(&db, EVENT_ID, user_id, now + 20),
+                    )?;
                     effects.extend(skipped.effects);
                 }
+                Profile::Expires | Profile::SkipBeforeClaim => {}
+            }
+        }
+        for (user_id, assignment_id, track) in &round_offers {
+            let index = user_index[user_id];
+            if config.profile_for(index) == Profile::Expires {
+                traced(
+                    trace.as_deref_mut(),
+                    &db,
+                    now + CLAIM_WINDOW + 1,
+                    TraceAction::Expire,
+                    "system",
+                    track,
+                    assignment_id,
+                    || expire_offer(&db, EVENT_ID, assignment_id, now + CLAIM_WINDOW + 1),
+                )?;
             }
         }
 
@@ -278,7 +394,9 @@ pub fn run(config: &SimulationConfig) -> Result<SimulationReport, SimError> {
     }
 
     let reveal_time = BASE_TIME + 10 + i64::from(rounds) * ROUND_SPAN;
-    let revealed = reveal(&db, EVENT_ID, reveal_time)?;
+    let revealed = traced_reveal(trace, &db, reveal_time, || {
+        reveal(&db, EVENT_ID, reveal_time)
+    })?;
     let state = EventRepo::get(db.conn(), EVENT_ID)?
         .map(|event| event.state)
         .unwrap_or(EventState::Draft);
@@ -500,6 +618,62 @@ pub fn run(config: &SimulationConfig) -> Result<SimulationReport, SimError> {
         effect_log: effects,
         checks,
     })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn traced<T>(
+    trace: Option<&mut TraceSet>,
+    db: &Db,
+    now: i64,
+    action: TraceAction,
+    actor: &str,
+    track: &str,
+    assignment: &str,
+    call: impl FnOnce() -> Result<T, EngineError>,
+) -> Result<T, SimError> {
+    match trace {
+        Some(trace) => Ok(trace.record_action(db, now, action, actor, track, assignment, call)?),
+        None => Ok(call()?),
+    }
+}
+
+fn traced_open_round(
+    trace: Option<&mut TraceSet>,
+    db: &Db,
+    now: i64,
+    call: impl FnOnce() -> Result<OpenRoundOutcome, EngineError>,
+) -> Result<OpenRoundOutcome, SimError> {
+    let Some(trace) = trace else {
+        return Ok(call()?);
+    };
+    let claim_before = trace.claim_state(db, now)?;
+    let reveal_before = trace.reveal_state(db, now)?;
+    let outcome = call()?;
+    let claim_after = trace.claim_state(db, now)?;
+    let reveal_after = trace.reveal_state(db, now)?;
+    trace.record_open_round(
+        now,
+        &outcome.effects,
+        claim_before,
+        claim_after,
+        reveal_before,
+        reveal_after,
+    )?;
+    Ok(outcome)
+}
+
+fn traced_reveal(
+    trace: Option<&mut TraceSet>,
+    db: &Db,
+    now: i64,
+    call: impl FnOnce() -> Result<RevealOutcome, EngineError>,
+) -> Result<RevealOutcome, SimError> {
+    let Some(trace) = trace else {
+        return Ok(call()?);
+    };
+    let outcome = call()?;
+    trace.record_reveal_steps(db, now, &outcome)?;
+    Ok(outcome)
 }
 
 fn offers(effects: &[Effect]) -> Vec<(String, String, String)> {

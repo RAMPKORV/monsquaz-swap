@@ -23,3 +23,7 @@ tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }
 [[bin]]
 name = "endgame-matrix"
 path = "src/bin/endgame-matrix.rs"
+
+[[bin]]
+name = "emit-trace"
+path = "src/bin/emit-trace.rs"

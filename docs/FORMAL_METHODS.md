@@ -64,10 +64,6 @@ pillar (D-071, D-073). Verus is the code tier. A new tool needs a decision.
 
 These routes are decided. They are not built yet. Each route has an issue.
 
-- **TLA+ trace validation (MSW-106).** Engine tests write an NDJSON trace of
-  offer, claim, expire, skip, and submit steps. TLC checks that each trace is
-  a legal behaviour of `SwapClaim.tla`. This replaces ITF replay and links
-  the model to the real engine.
 - **Type-level anonymity (MSW-105).** Owner, title, comment, and contributor
   values are wrapped in `HostOnly<T>`. Only code that holds a `Revealed`
   capability can unwrap them. The capability exists only after the host
@@ -86,6 +82,8 @@ These routes are decided. They are not built yet. Each route has an issue.
   The flat checker is proved in MSW-133. The Hall counting theorem is proved.
   The executable certificate verifier is the remaining step. The shipped
   checker is not yet refined from the proof.
+
+TLA+ trace validation (MSW-106) is implemented. See "Trace validation".
 
 New protocol models stay on TLA+. Pure Rust functions use Verus.
 
@@ -116,7 +114,7 @@ describes.
 | Anonymity projections | `swap-sim` outbound audit | — | partial |
 | DB-enforced invariants | SQLite constraints and triggers | MSW-081 | planned |
 | Type-level anonymity | `HostOnly<T>` + `Revealed` capability | MSW-105 | planned |
-| Engine trace validation | NDJSON traces checked by TLC | MSW-106 | planned |
+| Engine trace validation | NDJSON traces and a Python checker | MSW-106 | implemented: claim, schedule, reveal |
 | Planner checker | `crates/swap-plan-check/verus/flat_plan_check.rs` | MSW-107, MSW-133 | pilot: checker proved; certificate verifier open |
 | Inductive invariants | Apalache | MSW-108 | planned |
 | Classic schedule | `specs/tla/SwapSchedule.tla` | MSW-037 | implemented |
@@ -134,6 +132,12 @@ describes.
   when `changed.mjs` reports a mapped change; a skipped job counts as success.
   The nightly run is unconditional. `changed.mjs` uses `git diff
   --no-renames`, so a moved or renamed mapped file also runs the gate.
+- `formal.yml` has a `trace-pr` job for a mapped change or a change in the
+  trace scope. The scope is the `trace.covers` list in
+  `specs/tla/mapping.json`. The job runs `cargo test -p swap-sim --test trace`
+  and `scripts/trace-check.sh`. The compile takes about one minute. The replay
+  takes about one second. A skipped job counts as success. The `tla-nightly`
+  job runs the trace replay as the backstop for a direct push.
 - The PR formal job runs only for `pull_request` events. A direct push to
   `main` does not run it; the nightly job is the backstop. Add a `push` trigger
   if the release gate must cover direct pushes.
@@ -397,6 +401,106 @@ not modeled. `SwapAsync.tla` (MSW-038) is the planned model. The async Gherkin
 scenarios and Rust tests are the current evidence. Do not claim formal coverage
 for these rules.
 
+## Trace validation
+
+MSW-106 links the models to the engine. `swap-sim` runs the real engine with a
+fixed seed and a virtual clock. It writes three NDJSON traces: claim, schedule,
+and reveal. `scripts/trace_check.py` replays each trace against the action
+predicates in `SwapClaim.tla`, `SwapSchedule.tla`, and `SwapReveal.tla`. TLC
+still checks the models. The checker is a second reader of the same rules.
+
+The checker fails when:
+- an action is not enabled in the current model state;
+- the recorded next state is not the model next state;
+- an invariant is false after a step;
+- the step number, event id, or time is out of order.
+
+Each trace holds one line per traced model step. A failure prints the first
+divergent step, the trace line, the disabled precondition for an enabledness
+failure, the expected and actual value for a state mismatch, the invariant
+detail for an invariant failure, and a prefix replay command. The command
+replays the trace to the failing step.
+
+Covered model steps:
+
+| Engine action | Trace action | Model | TLA+ action |
+|---|---|---|---|
+| `open_round` offers | `OpenRound` | `SwapClaim` | `Offer` for each offer |
+| `claim` | `Claim` | `SwapClaim` | `Claim` |
+| `submit` | `Submit` | `SwapClaim` | `Submit` |
+| `expire_offer` | `Expire` | `SwapClaim` | `Expire` |
+| `skip` on an offer | `SkipBefore` | `SwapClaim` | `SkipBefore` |
+| `skip` on a claim | `SkipAfter` | `SwapClaim` | `SkipAfter` |
+| `generate_schedule` | `AssignPlan` | `SwapSchedule` | `AssignRound` for each round |
+| `start_event` | `Seal` | `SwapSchedule` | `Seal` |
+| `open_round` active set | `OpenRound` | `SwapReveal` | `Claim` for each pair |
+| `submit`, `skip`, `expire_offer` | `Resolve` | `SwapReveal` | `Resolve` |
+| last round opened | `CompletePlan` | `SwapReveal` | `CompletePlan` |
+| `start_event` commitment | `VerifyCommitment` | `SwapReveal` | `VerifyCommitment` |
+| `reveal_with_channel` press | `HostPress` | `SwapReveal` | `HostPress` |
+| `reveal_with_channel` publish | `Publish` | `SwapReveal` | `Publish` |
+
+The trace holds opaque participant ids, track codes, assignment ids, and model
+state. It holds no names, files, Discord URLs, or absolute paths. A fixed seed
+and clock produce a byte-identical trace. `crates/swap-sim/tests/trace.rs`
+compares the trace with `specs/tla/traces/` and fails when the engine and the
+golden trace differ.
+
+The golden files are `classic-4.claim.ndjson`, `classic-4.schedule.ndjson`, and
+`classic-4.reveal.ndjson`. The roster has four participants and three exchange
+rounds. The default profile cycle covers all six claim actions.
+
+The harness refuses a plan with a different last-round window, a partial round,
+a fallback phase, a group count above one, or a re-offer policy other than
+`never`. The trace model keeps one claim window and one group.
+
+### Trusted gap
+
+The checker is a hand transcription of the TLA+ predicates. A wrong
+transcription can accept a bad trace. The models remain the source of truth and
+TLC checks them. The self-test removes the invariant check and requires the gate
+to fail. Three model mutations also make a golden trace fail. The trace is one
+deterministic scenario; it is not a proof for every roster or seed.
+
+These actions and modes are outside the current trace scope:
+- the durable delivery loop (`SwapDelivery.tla` has its own TLC and mutation
+  coverage);
+- fill-in, leave, restore, and the async queue (#72 and MSW-038);
+- group plans, fallback phases, away ranges, capped flexible plans, and manual
+  edits;
+- host decisions, deadline moves, extension, `Pause`, `Resume`, and `Reject`;
+- the UI, the Tauri host, Discord transport, and wall-clock time;
+- the actual reveal text, the message split, redaction, and the ZIP export.
+
+The reveal trace uses the model's abstract fact set. The `facts` field in the
+`Publish` step is the actual reveal fact set. The checker requires every actual
+fact to be in the model projection. It does not compare the text.
+
+### Corrupted traces and checker mutations
+
+`scripts/trace_check.py --selftest` changes a golden trace and requires the
+checker to fail at the expected step and for the expected reason:
+- a wrong action name: disabled;
+- a wrong action order: continuity;
+- a forged seen pair: `NoRepeat`;
+- a forged expiry: `NoExpiredReoffer`;
+- a reveal without a host press: disabled.
+
+The same self-test runs four seeded checker defects. Each defect must make the
+golden trace fail:
+- a claim window off by one: next state;
+- a schedule round counter that skips a round: next state;
+- a reveal projection without assignment facts: next state;
+- a removed invariant check: the forged-seen and forged-expiry cases report
+  next-state instead of invariant, so the reason assertion fails.
+
+`python3 scripts/trace_check.py --selftest --mutant ignore-invariants` must
+fail with the reason mismatch. `scripts/trace-check.sh` runs the coverage
+table, the golden traces, the corrupted traces, and the checker mutations. It
+takes about one second. The `trace-pr` job in `formal.yml` runs it on a mapped
+or trace-scope change after a compile of the emitter. The `tla-nightly` job
+runs the replay as a backstop for a direct push.
+
 ## Discord transport
 
 There is no official Discord bot emulator. The repository tests the transport in
@@ -442,8 +546,13 @@ delivery, and reveal models are required before 1.0.0.
 scripts/formal/check.sh          # TLA+ PR models + mutations
 scripts/formal/check.sh nightly  # deeper models
 node scripts/formal/changed.mjs origin/main   # does this branch touch a model?
+node scripts/formal/changed.mjs --trace origin/main   # does it touch the trace scope?
 scripts/requirements-check.sh    # requirement consistency + known-bad corpus
 scripts/requirements-check.sh --check   # fail when the report is stale
+scripts/trace-check.sh           # replay golden traces + corruptions + mutations
+scripts/trace-check.sh --emit    # regenerate the golden traces first
+cargo test -p swap-sim --test trace    # emitter determinism + golden lock
+cargo run -p swap-sim --bin emit-trace -- --out specs/tla/traces
 cargo test -p swap-core --test assignment_machine
 cargo test -p swap-discord custom_id   # custom-ID property tests
 cargo test -p swap-files scrub         # module-scrub property tests
@@ -453,6 +562,8 @@ cargo test -p swap-files scrub         # module-scrub property tests
 
 - Update the model and the Rust code in the same PR when a modeled action
   changes.
+- Regenerate the golden traces when a traced engine action changes. Review the
+  trace diff like a model change.
 - Update `specs/tla/README.md` and `specs/tla/mapping.json` when a property,
   bound, or mapping changes.
 - A change to a PRD requirement, EVENT_SETTINGS row, decision, or Gherkin

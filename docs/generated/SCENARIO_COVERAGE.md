@@ -2,14 +2,14 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 212 scenarios. Mapped: 96. Pending: 116. Exempt: 0.
+Total: 213 scenarios. Mapped: 97. Pending: 116. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
 | `anonymity.feature` | 14 | 4 | 10 | 0 |
 | `async_queue.feature` | 17 | 3 | 14 | 0 |
 | `core_invariants.feature` (cucumber) | 6 | 6 | 0 | 0 |
-| `deadlines_and_extensions.feature` | 14 | 3 | 11 | 0 |
+| `deadlines_and_extensions.feature` | 14 | 4 | 10 | 0 |
 | `delivery.feature` | 10 | 3 | 7 | 0 |
 | `files.feature` | 10 | 1 | 9 | 0 |
 | `fill_ins.feature` | 22 | 21 | 1 | 0 |
@@ -19,7 +19,7 @@ Total: 212 scenarios. Mapped: 96. Pending: 116. Exempt: 0.
 | `ops.feature` | 16 | 4 | 12 | 0 |
 | `participation.feature` | 7 | 3 | 4 | 0 |
 | `privacy.feature` | 8 | 2 | 6 | 0 |
-| `reveal.feature` | 17 | 6 | 11 | 0 |
+| `reveal.feature` | 18 | 6 | 12 | 0 |
 | `scheduling.feature` | 10 | 5 | 5 | 0 |
 | `security.feature` | 10 | 3 | 7 | 0 |
 
@@ -58,7 +58,6 @@ Total: 212 scenarios. Mapped: 96. Pending: 116. Exempt: 0.
 ### `deadlines_and_extensions.feature`
 
 - One classic round has one shared deadline (pending)
-- The final exchange round uses the final duration (pending)
 - The host opens at most one round at a time (pending)
 - The host moves a whole round deadline (pending)
 - A moved deadline does not reopen submitted work (pending)
@@ -154,6 +153,7 @@ Total: 212 scenarios. Mapped: 96. Pending: 116. Exempt: 0.
 ### `reveal.feature`
 
 - The host triggers the reveal (pending)
+- A reveal without the host action is refused (pending)
 - Credits show the full history (pending)
 - Skips show as anonymous gaps by default (pending)
 - The presenter shows the lineage and the audio (pending)

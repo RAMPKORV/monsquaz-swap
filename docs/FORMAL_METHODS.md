@@ -8,8 +8,8 @@ This file describes the current tools, the planned routes, and the gates.
 
 ## Goals
 
-1. Find design bugs in claim, offer, custody, expiry, schedule, delivery,
-   reveal, and anonymity before they reach users.
+1. Find design bugs in claim, offer, custody, expiry, fill-in, leave and
+   restore, schedule, delivery, reveal, and anonymity before they reach users.
 2. Prevent invariant regressions when the modeled code changes.
 3. Keep a precise, reviewable description of the rules for humans and agents.
 
@@ -107,6 +107,7 @@ describes.
 | Target | Model or tool | Issue | Status |
 |---|---|---|---|
 | Claim, offer, custody, expiry | `specs/tla/SwapClaim.tla` | — | implemented |
+| Fill-in chain and leave/restore | `specs/tla/SwapFillIn.tla` | MSW-131 | implemented |
 | Assignment lifecycle | `crates/swap-core/tests/assignment_machine.rs` | — | implemented |
 | Parser and custom-ID codec | `custom_id.rs` and `scrub.rs` property tests | — | implemented |
 | Delivery terminal safety | `specs/tla/SwapDelivery.tla` | — | implemented |
@@ -336,6 +337,90 @@ snapshot. `Reject` consumes the token and the snapshot when the press is
 blocked; a later publish requires a new host call. The audit row is written
 only after a successful publish.
 
+The fill-in model checks:
+
+- `NoRepeat`: a seen pair is never offered again.
+- `NoExpiredReoffer`: under the default `ReofferAfterExpiry::Never`, an
+  expired fill-in pair is never offered again. The other policies are outside
+  the bound.
+- `NoOwnTrack`: a participant is never offered the track they seeded.
+- `Tier1BeforeTier2`: the first chain offer is tier 1 whenever a tier-1 person
+  is eligible at that moment.
+- `Tier2OnlyNoTier1`: a tier-2 offer is made only when no tier-1 person is
+  eligible. The `tier1_open` fact records the eligibility check at offer time
+  for the auto, host-list, and host-appoint flows.
+- `OneExtraPerRound`: a person never takes two tier-2 turns in one round. An
+  offered tier-2 turn is not for a pair that already took an extra turn.
+- `ExtraTurnOutsideBudget`: the handoff budget counts planned and tier-1 turns
+  only.
+- `ClaimBeforeEdit`: a claim is inside the claim window. A planned claim keeps
+  the round deadline. A chain or host-list claim starts the edit window. A host
+  appointment keeps the host-set due time.
+- `SubmitBeforeDue`: a submitted turn ends no later than its edit due time.
+- `RestoreExpiry`: a restore confirm or decline is inside the invitation
+  window, and an expiry is after it.
+- `NoFutureAfterLeave`: no active offer points at a leaver, and a restored
+  person starts in a later round.
+- `NoAutoAdvance`: only a host action opens a round.
+- `AutoChainFromStranded`: an auto-chain starts only from a stranded
+  assignment. A gap has no assignment row and can only be host-listed or
+  host-appointed.
+- `HostListScanned`: an exhausted host list offered or marked every entry that
+  is not eligible now. A tier-2 entry can stay untried while a tier-1 person is
+  eligible.
+- `ChainBudget`: an auto-chain makes at most three offers, a host list at most
+  one offer per entry, and an exhausted chain opens a host decision only from a
+  stranded assignment.
+- `TypeOK`: every variable has the expected shape.
+
+The model keeps one live planned offer per exchange round and at most one
+active fill-in offer. It keeps terminal planned and fill records, so the
+submitted and skipped branches of `NoRepeat` and `ClaimBeforeEdit` are
+reachable. It keeps one outstanding restore invitation, not a queue. A gap is
+a planned cell with no offer: the plan gives it to no one, the planned person
+left before the round opened, or the pair is already seen. An auto-chain starts
+only from a stranded assignment, because `on_slot_stranded` is the only entry
+point. A claimed fill skip or a leave restarts the chain from the stranded
+record; an offered skip continues the current chain. A host list can take over
+an auto chain.
+
+The code has three windows. A planned turn uses the round deadline for the
+claim and the edit due time. A chain or host-list offer uses a separate claim
+window, and its edit window starts at the claim. A host appointment uses the
+host-set due time for the claim and the edit due time, and a claim keeps it.
+The tier PR model uses positive values: `RoundWindow = 1`, `FillInClaimWindow = 1`,
+`FillInEditWindow = 1`, and `HostDue = 2` ticks. The leave model scales the
+windows to zero to keep time progression small. The nightly model uses
+`1, 1, 2, 2` ticks and `RestoreWindow = 2`. `RestoreWindow` is the scaled form
+of the engine's seven-day `RESTORE_REQUEST_SECS` constant. A tick is a logical
+unit, not a second.
+
+The plan can give one person several turns in the first exchange round. The
+model tracks one live planned offer and records an earlier completed planned
+turn as `InitialSeen` and `InitialFinished`. That turn is seen, counts toward
+the handoff budget, and resolves its track. The model does not track the other
+planned offers in that round.
+
+Abstractions not modeled: the per-person handoff cap and readiness (the model
+uses one `HandoffCap` and treats every participant as ready); flow selection
+from settings (the auto, host-list, and host-appoint flows interleave); ranking
+by fewest edits and a stable hash (any eligible person can be chosen); the
+tier-1 role and owner relation beyond the offered track; and the full
+`CanPlan` preconditions (readiness, plan generation, and seen-ledger upgrades).
+`RoundWindow` stands for both the round window and the final-round window. The
+model keeps one chain at a time; the engine can have one active chain per slot.
+The host due time is a fixed `HostDue` value; the engine defaults to the later
+of the round deadline and the fill-in window from now and accepts a host-set due
+up to 14 days. The model submits only from a claimed record; the engine can
+resubmit a submitted turn (latest version wins) and has an overdue state. The
+default `ReofferAfterExpiry::Never` is modeled; the after-cooldown,
+last-resort, and host-decides policies are outside the bound.
+The model also abstracts quiet hours, Discord, SQLite, files, delivery, the
+participant projection, and real time. It does not model plan generation, the
+seed round, deadline extension, schedule-review voiding, or delivery
+cancellation on leave. It checks safety, not liveness or trace conformance
+(MSW-106).
+
 ## Model-checking bounds
 
 | Run | Model | Bound | Time budget |
@@ -349,13 +434,28 @@ only after a successful publish.
 | Schedule nightly | 6 participants × 6 tracks | 4 exchange rounds, 2 groups | 20 minutes |
 | Reveal PR | 2 participants × 2 tracks | 1 publish gate, hidden schedule | 5 minutes |
 | Reveal nightly | 3 participants × 3 tracks | 1 publish gate, open schedule | 20 minutes |
+| Fill-in PR (tiers) | 3 participants × 3 tracks × 1 round | no tick, positive claim/edit/host windows | 5 minutes |
+| Fill-in leave PR | 2 participants × 2 tracks × 2 rounds | 1 tick, zero windows | 5 minutes |
+| Fill-in nightly | 2 participants × 2 tracks × 2 rounds | 3 ticks, positive windows, restore window 2 | 20 minutes |
+| Fill-in mutation | 3 participants × 3 tracks × 1 round | positive windows, no tick | 5 minutes |
+| Fill-in leave mutation | 2 participants × 2 tracks × 2 rounds | 1 tick, zero windows | 5 minutes |
+| Fill-in owner mutation | 1 participant × 1 own track | no tick | 5 minutes |
 
 The claim PR model has 750 distinct states and the nightly model has 2,338,158.
 The delivery PR model has 343 distinct states and the nightly model has 6,561.
 The schedule PR model has 82 distinct states and the grouped PR model has 10.
-The schedule nightly model has 1,445 and finishes in 2 seconds on 24 workers.
+The schedule nightly model has 1,445 and finishes in 2 seconds.
 The reveal PR model has 867 distinct states and the nightly model has 27,651;
-both finish in about one second on 24 workers.
+both finish in about one second.
+All fill-in times below use `TLA_WORKERS=4`, which matches the 4-core CI
+runner. The tier PR model has 659,434 distinct states and finishes in 34 to 48
+seconds. The leave PR model has 1,017,285 distinct states and finishes in 45 to
+58 seconds. The nightly model has 11,727,663 distinct states and finishes in 8
+minutes 28 seconds to 10 minutes 31 seconds. The 29 fill-in mutations finish in
+about 50 seconds. The full PR gate, including every model and every mutation,
+finishes in 2 minutes 18 seconds to 3 minutes 00 seconds at 4 workers. The full
+nightly gate finishes in 11 minutes 18 seconds to 13 minutes 38 seconds at 4
+workers, under the 30-minute CI job timeout.
 The nightly timeout is a hard ceiling. If a model exceeds its budget, reduce the
 scope or use Apalache. A skipped model must be reported, never silently
 ignored.
@@ -381,7 +481,21 @@ the exchange matching), `NoRepeat`, `NoOwnTrack`, `GroupContainment`, and
 title, and comment leaks, and a seed owner as an open assignment),
 `StreamSafeDefault` (default off, an unconfirmed disable, and a full presenter),
 `NoBlockedPressPublishes`, `PublishedImpliesPlanComplete`, and
-`PublishedImpliesCommitmentVerified`. The gate detects 36 mutations in total.
+`PublishedImpliesCommitmentVerified`.
+
+The fill-in set has 29 distinct mutations and breaks `TypeOK`, `NoRepeat`
+(fill and planned), `NoExpiredReoffer`, `NoOwnTrack` (fill and planned),
+`Tier1BeforeTier2`, `Tier2OnlyNoTier1` (auto, host-list, and host-appoint),
+`OneExtraPerRound`, `ExtraTurnOutsideBudget`, `ClaimBeforeEdit` (fill due,
+host due, and planned claim window), `SubmitBeforeDue` (planned and fill),
+`RestoreExpiry` (accept, decline, and boundary), `NoFutureAfterLeave` (planned
+leave, restored round, and fill leaver), `NoAutoAdvance`,
+`AutoChainFromStranded`, `HostListScanned`, and `ChainBudget` (auto budget,
+host-list budget, and gap decision). The earlier count of 12 entries was 11
+distinct mutations: two entries replaced the same auto-chain tier guard. Each
+temporary config checks only the named invariant, because state exploration
+order varies with the worker count. A mutation that trips several properties
+still counts for the intended one.
 
 ## Conformance
 
@@ -394,7 +508,8 @@ replaces ITF replay until a pinned converter is justified.
 
 ## Async gap
 
-`SwapClaim.tla` models the default `reoffer_after_expiry = never` rule. The
+`SwapClaim.tla` and `SwapFillIn.tla` model the default
+`reoffer_after_expiry = never` rule. The
 after-cooldown, last-resort, and host-decides options are not modeled. The
 expiry protection presets, the claim reminder, and the zoned release are also
 not modeled. `SwapAsync.tla` (MSW-038) is the planned model. The async Gherkin
@@ -545,6 +660,7 @@ delivery, and reveal models are required before 1.0.0.
 ```bash
 scripts/formal/check.sh          # TLA+ PR models + mutations
 scripts/formal/check.sh nightly  # deeper models
+TLA_WORKERS=4 scripts/formal/check.sh   # match the 4-core CI runner
 node scripts/formal/changed.mjs origin/main   # does this branch touch a model?
 node scripts/formal/changed.mjs --trace origin/main   # does it touch the trace scope?
 scripts/requirements-check.sh    # requirement consistency + known-bad corpus

@@ -32,6 +32,23 @@ The models describe the event rules, not the implementation. See
 - `traces/classic-4.claim.ndjson`: the golden claim trace from `swap-sim`.
 - `traces/classic-4.schedule.ndjson`: the golden schedule trace.
 - `traces/classic-4.reveal.ndjson`: the golden reveal trace.
+- `SwapFillIn.tla` (MSW-131): fill-in tiers, chain budget, host list,
+  claim/edit/host windows, leave gaps, restore invitations, and no-auto-advance.
+- `SwapFillInPR.tla` and `.cfg`: 3 participants × 3 tracks × 1 round, positive
+  windows, no tick. It keeps the tier and host paths reachable.
+- `SwapFillInLeave.tla` and `SwapFillInLeavePR.cfg`: 2 participants × 2 tracks ×
+  2 rounds, 1 tick, zero windows. It keeps the leave, gap, and restore paths
+  small.
+- `SwapFillInNightly.tla` and `.cfg`: 2 participants × 2 tracks × 2 rounds,
+  3 ticks, positive windows, restore window 2.
+- `SwapFillInMutation.tla` and `.cfg`: 3 participants × 3 tracks × 1 round,
+  positive windows, no tick.
+- `SwapFillInLeaveMutation.tla` and `.cfg`: 2 participants × 2 tracks ×
+  2 rounds, 1 tick, zero windows.
+- `SwapFillInOwner.tla`, `SwapFillInOwnerMutation.tla`, and
+  `SwapFillInOwnerMutation.cfg`: 1 participant × 1 track that the participant
+  owns. The planned owner guard keeps the base model safe; the mutation removes
+  it.
 
 ## Properties
 
@@ -184,6 +201,12 @@ table below and `mapping.json` in sync.
 | `projection` | the participant-facing reveal payload; the open schedule includes assignment facts (D-045) |
 | `presenter` | the presenter window projection |
 | `streamSafe`, `confirmed` | the presenter stream-safe switch and its confirmation dialog |
+| `planned`, `fill` | a planned or fill-in `assignments` row; `assignments.status` |
+| `chain` | a `fill_in_chains` row (flow, offers, tried, status) |
+| `membership[p]` | `participants.membership` |
+| `extra_used`, `budget_used` | submitted planned, tier-1, and tier-2 `assignments` rows |
+| `restore_status`, `restore_at`, `restore_answer_at` | a `restore_requests` row |
+| `restored_round` | the round in which a restore completes |
 
 The `banned` set is the expired-pair rule under `reoffer_after_expiry = never`.
 `SwapClaim.tla` models that default setting only. The after-cooldown, last-resort,
@@ -199,7 +222,8 @@ and Rust tests are the current evidence. Do not claim formal coverage for these
 rules. The async model is issue MSW-038.
 
 The schedule model assumes strict participation. Flexible handoff caps, away
-ranges, fill-ins, bench states, and manual edits are outside the checked bound.
+ranges, fill-ins, bench states, and manual edits are outside the schedule
+model's bound. `SwapFillIn.tla` covers the fill-in rules.
 `Seal` models the plan lock only. It does not model the `start_event`
 preconditions: the closed seed round, departed participants and explicit gaps,
 or commitment verification. Those gates are outside the checked bound.
@@ -249,21 +273,107 @@ The schedule PR model is 4 participants × 4 tracks × 3 exchange rounds with 82
 distinct states. The grouped PR model is 4 participants × 4 tracks, 2 groups
 of 2, and 2 exchange rounds, with 10 distinct states. The schedule nightly model
 is 6 participants × 6 tracks, 2 groups of 3, and 4 exchange rounds, with 1,445
-distinct states and a 2-second runtime on 24 workers.
+distinct states and a 2-second runtime.
 
 The reveal PR model is 2 participants × 2 tracks with a hidden schedule and
 867 distinct states. The reveal nightly model is 3 participants × 3 tracks
 with an open schedule and 27,651 distinct states; both finish in about one
-second on 24 workers.
+second.
 
 Do not raise the bounds in a PR without measuring the state count and the
 runtime.
+
+The fill-in model (`SwapFillIn.tla`) keeps one live planned offer per exchange
+round and at most one active fill-in offer. It keeps terminal planned and fill
+records, so the submitted and skipped branches of `NoRepeat` and
+`ClaimBeforeEdit` are reachable. It checks the two tiers, the offer lifecycle,
+the three window types, the auto-chain budget, the host list bound, and the
+leave/restore rules. An auto-chain starts only from a stranded assignment,
+because `on_slot_stranded` is the only entry point. A gap is a planned cell
+with no offer: the plan gives it to no one, the planned person left before the
+round opened, or the pair is already seen. A gap can only be host-listed or
+host-appointed.
+
+| Run | Bound | Distinct states | Runtime (4 workers) |
+|---|---|---|---|
+| Fill-in PR (tiers) | 3 participants × 3 tracks × 1 round, positive windows, no tick | 659,434 | 34–48 s |
+| Fill-in leave PR | 2 participants × 2 tracks × 2 rounds, 1 tick, zero windows | 1,017,285 | 45–58 s |
+| Fill-in nightly | 2 participants × 2 tracks × 2 rounds, 3 ticks, positive windows, restore window 2 | 11,727,663 | 8m 28s–10m 31s |
+| Fill-in mutations | tier, leave, and owner mutation configs | 29 named mutations, all detected | 50 s |
+
+The tier PR model uses `RoundWindow = 1`, `FillInClaimWindow = 1`,
+`FillInEditWindow = 1`, and `HostDue = 2` ticks. A planned turn uses the round
+deadline for the claim and the edit due time. A chain or host-list offer uses
+the claim window, and its edit window starts at the claim. A host appointment
+uses the host-set due time for the claim and the edit due time, and a claim
+keeps it. The leave PR model scales the windows to zero to keep time
+progression small. The nightly model uses `1, 1, 2, 2` ticks and
+`RestoreWindow = 2`. `RestoreWindow` is the scaled form of the engine's
+seven-day `RESTORE_REQUEST_SECS` constant. The clock is logical; a tick is not
+a second.
+The full nightly gate, including every nightly model, finishes in 11 minutes 18
+seconds to 13 minutes 38 seconds at 4 workers.
+
+The model keeps one planned offer per exchange round and one active fill-in
+offer at a time. The plan can give one person several turns in the first
+round; the model records an earlier completed planned turn as `InitialSeen`
+and `InitialFinished`. That turn is seen, counts toward the handoff budget, and
+resolves its track. The model does not track the other planned offers in that
+round. It keeps one outstanding restore invitation, not a queue.
+
+Abstractions not modeled: the per-person handoff cap and readiness (the model
+uses one `HandoffCap` and treats every participant as ready); flow selection
+from settings; ranking by fewest edits and a stable hash (any eligible person
+can be chosen); the tier-1 role and owner relation beyond the offered track;
+and the full `CanPlan` preconditions (readiness, plan generation, and seen
+ledger upgrades). `RoundWindow` stands for both the round window and the
+final-round window. The model keeps one chain at a time; the engine can have one
+active chain per slot. The host due time is a fixed `HostDue` value; the engine
+defaults to the later of the round deadline and the fill-in window from now and
+accepts a host-set due up to 14 days. The model submits only from a claimed
+record; the engine can resubmit a submitted turn and has an overdue state. The
+default `ReofferAfterExpiry::Never` is modeled; the other three policies are
+outside the bound. The model also abstracts quiet hours, Discord, SQLite, files,
+delivery, the participant projection, and real time. It does not model plan
+generation, the seed round, deadline extension, schedule-review voiding, or
+delivery cancellation on leave. It checks safety, not liveness or trace
+conformance (MSW-106).
+
+The fill-in properties are:
+
+| Property | Meaning |
+|---|---|
+| `NoRepeat` | A seen pair is never offered again. |
+| `NoExpiredReoffer` | Under `ReofferAfterExpiry::Never`, an expired fill-in pair is never offered again. |
+| `NoOwnTrack` | A participant is never offered their own track. |
+| `Tier1BeforeTier2` | The first chain offer is tier 1 whenever a tier-1 person is eligible at that moment. |
+| `Tier2OnlyNoTier1` | A tier-2 offer is made only when no tier-1 person is eligible. The `tier1_open` fact records the eligibility check for the auto, host-list, and host-appoint flows. |
+| `OneExtraPerRound` | A person never takes two tier-2 turns in one round. An offered tier-2 turn is not for a pair that already took an extra turn. |
+| `ExtraTurnOutsideBudget` | The handoff budget counts planned and tier-1 turns only. |
+| `ClaimBeforeEdit` | A claim is inside the claim window. A planned claim keeps the round deadline, a chain or host-list claim starts the edit window, and a host appointment keeps the host-set due time. |
+| `SubmitBeforeDue` | A submitted turn ends no later than its edit due time. |
+| `RestoreExpiry` | A restore confirm or decline is inside the invitation window, and an expiry is after it. |
+| `NoFutureAfterLeave` | A leaver's planned turn becomes a gap, no active offer points at a leaver, and a restored person starts in a later round. |
+| `NoAutoAdvance` | Only a host action opens a round. |
+| `AutoChainFromStranded` | An auto-chain starts only from a stranded assignment, never from a gap. |
+| `HostListScanned` | An exhausted host list offered or marked every entry that is not eligible now. A tier-2 entry can stay untried while a tier-1 person is eligible. |
+| `ChainBudget` | An auto-chain makes at most three offers, a host list at most one per entry, and an exhausted chain opens a host decision only from a stranded assignment. |
+| `TypeOK` | Variables have the expected shape. |
+
+The mutation set makes TLC report each named invariant. A parse error is not a
+detected mutation. `scripts/formal/check.sh` runs the tier PR model, the leave
+PR model, and 29 mutations in PR mode, and the nightly model in nightly mode.
+The 29 mutations are distinct; the earlier count of 12 entries was 11 distinct
+mutations because two entries replaced the same auto-chain guard.
+`specs/tla/mapping.json` maps `SwapFillIn` to the fill-in, chain, leave, and
+engine paths.
 
 ## Commands
 
 ```bash
 scripts/formal/check.sh                 # every PR model and mutation set
 scripts/formal/check.sh nightly         # every nightly model
+TLA_WORKERS=4 scripts/formal/check.sh   # match the 4-core CI runner
 node scripts/formal/changed.mjs origin/main   # does this branch touch a model?
 scripts/trace-check.sh                  # replay the golden traces and self-test
 scripts/trace-check.sh --emit           # regenerate the golden traces first

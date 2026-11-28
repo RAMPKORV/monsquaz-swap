@@ -72,3 +72,8 @@ logs/
 
 # Verus compiled conformance binary
 crates/swap-plan-check/verus/flat_plan_check
+
+# TLC state queue and trace-exploration output
+states/
+specs/tla/states/
+specs/tla/*_TTrace_*

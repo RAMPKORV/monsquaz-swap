@@ -151,6 +151,30 @@
           "functions": ["host_reveal"]
         }
       ]
+    },
+    {
+      "name": "SwapFillIn",
+      "spec": "specs/tla/SwapFillIn.tla",
+      "configs": ["specs/tla/SwapFillInPR.cfg", "specs/tla/SwapFillInLeavePR.cfg", "specs/tla/SwapFillInNightly.cfg", "specs/tla/SwapFillInMutation.cfg", "specs/tla/SwapFillInLeaveMutation.cfg", "specs/tla/SwapFillInOwnerMutation.cfg"],
+      "actions": ["HostOpenRound", "StartAutoChain", "StartHostList", "AutoOfferTier1", "AutoOfferTier2", "AutoExhaust", "HostListOffer", "HostListExhaust", "HostAppoint", "PassGap", "ClaimPlanned", "ClaimFill", "SubmitPlanned", "SubmitFill", "SkipPlanned", "SkipFill", "ExpirePlanned", "ExpireFill", "Leave", "RestoreInvite", "RestoreAccept", "RestoreDecline", "RestoreExpire", "Tick"],
+      "covers": [
+        {
+          "path": "crates/swap-engine/src/fill_in.rs",
+          "functions": ["Slot::load", "Slot::tier", "Slot::ranked", "Slot::candidates", "is_fill_in_turn", "open_round_deadline", "default_due_at", "ensure_stranded", "offer_fill_in", "fill_in_candidates", "assign_fill_in", "waiting_fill_ins"]
+        },
+        {
+          "path": "crates/swap-engine/src/fill_in_chain.rs",
+          "functions": ["on_slot_stranded", "on_claimed", "host_took_over", "on_round_open", "resume_waiting", "start_fill_in_list", "new_chain", "advance", "next_person", "exhaust", "open_decision", "close_decisions"]
+        },
+        {
+          "path": "crates/swap-engine/src/leave.rs",
+          "functions": ["leave_confirm_token", "leave_confirm_expired", "leave_event", "request_restore", "answer_restore"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine.rs",
+          "functions": ["open_round", "claim", "submit", "submit_attachment", "submit_inner", "skip", "skip_in", "expire_offer", "tick_deadlines", "move_track"]
+        }
+      ]
     }
   ]
 }

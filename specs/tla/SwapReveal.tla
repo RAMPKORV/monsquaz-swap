@@ -1,7 +1,9 @@
 ---------------------------- MODULE SwapReveal ----------------------------
 \* Design model for the reveal gate.
-\* The host command is one-shot. The app publishes only when no assignment is
-\* active, the plan is complete, and the commitment is verified.
+\* The host command is one-shot. A successful publish consumes it. A blocked
+\* press is rejected and also consumes it; the host must press again.
+\* The app publishes only when no assignment is active, the plan is complete,
+\* and the commitment is verified.
 \* Before the gate, the participant projection never carries a seed owner,
 \* title, or comment. An open schedule can show the editor assignment.
 \* The presenter starts in stream-safe mode. The host must confirm before names
@@ -30,18 +32,24 @@ CommentFacts ==
         t \in Tracks, p \in Participants}
 
 \* The editor assignment is allowed in an open schedule before the reveal.
-AssignmentFacts ==
+\* The seed owner is not an editor of their own track.
+AnyAssignmentFacts ==
     {[kind |-> "assignment", track |-> t, who |-> p] :
         t \in Tracks, p \in Participants}
+
+AssignmentFacts ==
+    AnyAssignmentFacts
+        \ {[kind |-> "assignment", track |-> t, who |-> Owner[t]] :
+            t \in Tracks}
 
 \* These facts are hidden from the participant projection in every mode.
 OwnerTitleCommentFacts == OwnerFacts \cup TitleFacts \cup CommentFacts
 
-AllFacts == OwnerTitleCommentFacts \cup AssignmentFacts
+AllFacts == OwnerTitleCommentFacts \cup AnyAssignmentFacts
 
 SafeProjection == IF OpenSchedule THEN AssignmentFacts ELSE {}
 
-FullProjection == AllFacts
+FullProjection == OwnerTitleCommentFacts \cup AssignmentFacts
 
 VARIABLES eventState, hostAction, hostCommand, active, streamSafe, confirmed,
           planComplete, commitmentVerified, projection, presenter
@@ -106,7 +114,7 @@ VerifyCommitment ==
 \* The host action is a one-shot command. It is a precondition of the publish.
 HostPress ==
     /\ eventState /= "revealed"
-    /\ ~hostAction
+    /\ ~hostCommand
     /\ hostAction' = TRUE
     /\ hostCommand' = TRUE
     /\ UNCHANGED <<eventState, active, streamSafe, confirmed, planComplete,
@@ -125,6 +133,16 @@ Publish ==
     /\ projection' = FullProjection
     /\ UNCHANGED <<hostAction, active, streamSafe, confirmed, planComplete,
                    commitmentVerified, presenter>>
+
+\* A blocked host press is rejected. It consumes the command, so a later
+\* publish needs a new host press.
+Reject ==
+    /\ eventState \in {"active", "paused"}
+    /\ hostCommand
+    /\ (active /= {} \/ ~planComplete \/ ~commitmentVerified)
+    /\ hostCommand' = FALSE
+    /\ UNCHANGED <<eventState, hostAction, active, streamSafe, confirmed,
+                   planComplete, commitmentVerified, projection, presenter>>
 
 \* Stream-safe can turn off before or after the publish, after a confirmation.
 ConfirmStreamSafeOff ==
@@ -159,6 +177,7 @@ Next ==
     \/ VerifyCommitment
     \/ HostPress
     \/ Publish
+    \/ Reject
     \/ ConfirmStreamSafeOff
     \/ DisableStreamSafe
     \/ EnableStreamSafe
@@ -179,6 +198,8 @@ NoIdentityBeforeReveal ==
         /\ {f \in projection : f.kind = "owner"} = {}
         /\ {f \in projection : f.kind = "title"} = {}
         /\ {f \in projection : f.kind = "comments"} = {}
+        /\ {f \in projection :
+              f.kind = "assignment" /\ f.who = Owner[f.track]} = {}
         /\ (~OpenSchedule =>
               {f \in projection : f.kind = "assignment"} = {})
 

@@ -93,10 +93,10 @@ The schedule mutation set breaks `TypeOK`, `CompleteRounds` (the seed round and
 the exchange matching), `NoRepeat`, `NoOwnTrack`, `GroupContainment`, and
 `SealedPlanComplete`. The reveal mutation set breaks `TypeOK`,
 `NoRevealBeforeHostAction`, `NoRevealWithActiveAssignments`,
-`NoIdentityBeforeReveal` (a hidden-mode assignment leak and open-mode owner,
-title, and comment leaks), `StreamSafeDefault` (default off, an unconfirmed
-disable, and a full presenter), `PublishedImpliesPlanComplete`, and
-`PublishedImpliesCommitmentVerified`.
+`NoIdentityBeforeReveal` (a hidden-mode assignment leak, open-mode owner, title,
+and comment leaks, and a seed owner as an open assignment),
+`StreamSafeDefault` (default off, an unconfirmed disable, and a full presenter),
+`PublishedImpliesPlanComplete`, and `PublishedImpliesCommitmentVerified`.
 
 ## Mapping
 
@@ -124,9 +124,9 @@ below and `mapping.json` in sync.
 | `GroupOf[p]` | the plan group shape |
 | `PhaseOf(r)`, `Cadence` | the plan phase windows |
 | `FallbackPhases` | phases with `GroupPhase.global_pool = true` |
-| `RoundKind`, `RoundStatus` | `event_rounds.kind` and `event_rounds.status` |
+| `RoundKind` | `event_rounds.kind` |
 | `eventState` | `events.state` (`Active`, `Paused`, `Reveal`) |
-| `hostAction`, `hostCommand` | the host reveal command; `hostCommand` is the one-shot token, `hostAction` is the host command history, and the audit row is written only after a successful publish |
+| `hostAction`, `hostCommand` | the host reveal command; `hostCommand` is the one-shot token, `hostAction` is the host command history, and the audit row is written only after a successful publish. A blocked press consumes the token; the host must press again. |
 | `active` | active `assignments` rows |
 | `planComplete`, `commitmentVerified` | `PlanNotFinished` and `verify_plan_commitment` |
 | `projection` | the participant-facing reveal payload; the open schedule includes assignment facts (D-045) |
@@ -139,13 +139,19 @@ is a model property and not a claim about the current engine.
 
 The schedule model assumes strict participation. Flexible handoff caps, away
 ranges, fill-ins, bench states, and manual edits are outside the checked bound.
+`Seal` models the plan lock only. It does not model the `start_event`
+preconditions: the closed seed round, departed participants and explicit gaps,
+or commitment verification. Those gates are outside the checked bound.
 The model supports `FallbackPhases`, but the checked bounds use an empty set.
 The group bounds keep the group sizes equal because the classic group planner
 requires one track per participant per group.
 
 The reveal model abstracts the participant projection to four fact kinds:
-seed owner, title, comments, and editor assignment. It does not model opaque
-assignment text, the Discord message split, redaction, or the ZIP export.
+seed owner, title, comments, and editor assignment. The open projection
+excludes the seed owner from editor assignments. `NoIdentityBeforeReveal`
+rejects any assignment fact whose `who` equals the track owner. The model does
+not model opaque assignment text, the Discord message split, redaction, or the
+ZIP export.
 Atomic publish is structural: one action sets the state and the projection.
 The model assumes the plan and commitment predicates are true or false by
 their own actions; it does not recompute the commitment hash.
@@ -165,6 +171,11 @@ The stream-safe switch is a UI control (`ui/src/views/Reveal.tsx` and
 change does not trigger the formal gate. The model checks the protocol, not the
 rendering.
 
+The host command is a one-shot token. `Publish` consumes it on success.
+`Reject` consumes it when an assignment is active, the plan is incomplete, or
+the commitment is unverified. A blocked press requires a new host call. The
+audit row is written only after a successful publish.
+
 ## Bounds
 
 The claim PR model is 2×2×3 with 750 distinct states. The claim nightly model is
@@ -178,10 +189,10 @@ of 2, and 2 exchange rounds, with 10 distinct states. The schedule nightly model
 is 6 participants × 6 tracks, 2 groups of 3, and 4 exchange rounds, with 1,445
 distinct states and a 2-second runtime on 24 workers.
 
-The reveal PR model is 2 participants × 2 tracks with a hidden schedule and 771
-distinct states. The reveal nightly model is 3 participants × 3 tracks with an
-open schedule and 24,579 distinct states; both finish in about one second on 24
-workers.
+The reveal PR model is 2 participants × 2 tracks with a hidden schedule and
+1,155 distinct states. The reveal nightly model is 3 participants × 3 tracks
+with an open schedule and 36,867 distinct states; both finish in about one
+second on 24 workers.
 
 Do not raise the bounds in a PR without measuring the state count and the
 runtime.

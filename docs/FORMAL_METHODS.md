@@ -280,6 +280,9 @@ The schedule model checks:
 
 The schedule model assumes strict participation. Flexible handoff caps, away
 ranges, fill-ins, bench states, and manual edits are outside the checked bound.
+`Seal` models the plan lock only. It does not model the `start_event`
+preconditions: the closed seed round, departed participants and explicit gaps,
+or commitment verification. Those gates are outside the checked bound.
 The group bounds keep the group sizes equal because the classic group planner
 requires one track per participant per group.
 
@@ -302,8 +305,9 @@ The reveal model checks:
 - `TypeOK`: every variable has the expected shape.
 
 The reveal model abstracts the participant projection to four fact kinds:
-seed owner, title, comments, and editor assignment. It does not model opaque
-assignment text, the Discord message split, redaction, or the ZIP export.
+seed owner, title, comments, and editor assignment. It excludes the seed owner
+from editor assignment facts. It does not model opaque assignment text, the
+Discord message split, redaction, or the ZIP export.
 Atomic publish is structural: one action sets the state and the projection.
 The model does not recompute the commitment hash.
 
@@ -319,6 +323,10 @@ The stream-safe switch is a UI control (`ui/src/views/Reveal.tsx` and
 `ui/src/App.tsx`). It is not listed in `mapping.json`, so a UI-only presenter
 change does not trigger the formal gate. The model checks the protocol, not the
 rendering.
+
+The host command is a one-shot token. A successful publish consumes it. A
+blocked press is rejected and also consumes it; the host must press again. The
+audit row is written only after a successful publish.
 
 ## Model-checking bounds
 
@@ -338,7 +346,7 @@ The claim PR model has 750 distinct states and the nightly model has 2,338,158.
 The delivery PR model has 343 distinct states and the nightly model has 6,561.
 The schedule PR model has 82 distinct states and the grouped PR model has 10.
 The schedule nightly model has 1,445 and finishes in 2 seconds on 24 workers.
-The reveal PR model has 771 distinct states and the nightly model has 24,579;
+The reveal PR model has 1,155 distinct states and the nightly model has 36,867;
 both finish in about one second on 24 workers.
 The nightly timeout is a hard ceiling. If a model exceeds its budget, reduce the
 scope or use Apalache. A skipped model must be reported, never silently
@@ -361,10 +369,11 @@ models. The schedule set breaks `TypeOK`, `CompleteRounds` (the seed round and
 the exchange matching), `NoRepeat`, `NoOwnTrack`, `GroupContainment`, and
 `SealedPlanComplete`. The reveal set breaks `TypeOK`,
 `NoRevealBeforeHostAction`, `NoRevealWithActiveAssignments`,
-`NoIdentityBeforeReveal` (a hidden-mode assignment leak and open-mode owner,
-title, and comment leaks), `StreamSafeDefault` (default off, an unconfirmed
-disable, and a full presenter), `PublishedImpliesPlanComplete`, and
-`PublishedImpliesCommitmentVerified`. The gate detects 34 mutations in total.
+`NoIdentityBeforeReveal` (a hidden-mode assignment leak, open-mode owner,
+title, and comment leaks, and a seed owner as an open assignment),
+`StreamSafeDefault` (default off, an unconfirmed disable, and a full presenter),
+`PublishedImpliesPlanComplete`, and `PublishedImpliesCommitmentVerified`. The
+gate detects 35 mutations in total.
 
 ## Conformance
 

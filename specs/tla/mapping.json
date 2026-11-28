@@ -78,15 +78,15 @@
         },
         {
           "path": "crates/swap-core/src/groups.rs",
-          "functions": ["suggest_groups", "group_sizes", "default_cadence", "phase_count", "group_warnings", "group_schedule"]
+          "functions": ["group_schedule"]
         },
         {
           "path": "crates/swap-core/src/state.rs",
-          "functions": ["RoundKind", "RoundStatus"]
+          "functions": ["RoundKind"]
         },
         {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["generate_schedule", "generate_schedule_internal", "validate_plan_assignments", "start_event", "start_event_with_channel"]
+          "functions": ["generate_schedule", "generate_schedule_internal"]
         },
         {
           "path": "crates/swap-engine/tests/classic_flow.rs",
@@ -130,7 +130,7 @@
         },
         {
           "path": "crates/swap-db/src/migrations.rs",
-          "functions": ["events.state", "assignments.status"]
+          "functions": ["events.state", "assignments.status", "plans table", "plan_assignments table"]
         },
         {
           "path": "src-tauri/src/host.rs",

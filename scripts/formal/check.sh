@@ -201,6 +201,9 @@ run_reveal_open_mutation "title fact leaks in open mode" "NoIdentityBeforeReveal
 run_reveal_open_mutation "comments fact leaks in open mode" "NoIdentityBeforeReveal" \
   '    /\ projection = SafeProjection' \
   '    /\ projection = SafeProjection \cup CommentFacts'
+run_reveal_open_mutation "seed owner appears as an open assignment" "NoIdentityBeforeReveal" \
+  '    /\ projection = SafeProjection' \
+  '    /\ projection = SafeProjection \cup {[kind |-> "assignment", track |-> t, who |-> Owner[t]] : t \in Tracks}'
 run_reveal_mutation "stream-safe starts off" "StreamSafeDefault" \
   '    /\ streamSafe = TRUE' \
   '    /\ streamSafe = FALSE'

@@ -9,7 +9,7 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, State};
 
-use swap_core::{EventState, Membership, Role, RoundStatus};
+use swap_core::{AssignmentStatus, EventState, Membership, Role, RoundStatus};
 use swap_db::{
     AssignmentRepo, AuditRepo, AvailabilityRepo, Db, DeadlineRepo, EventRecord, EventRepo,
     LateSeedRepo, MetaRepo, PackRepo, ParticipantRepo, PlanRepo, RestoreRepo, RoundRepo, TrackRepo,
@@ -18,11 +18,12 @@ use swap_engine::{
     CreditEntry, EngineError, EventSettings, FillInFlow, LeaveActor, Mode, TrackCredits,
     accept_late_seed, add_availability, add_track_comment, assign_fill_in, async_coverage,
     create_event, dispatch_async_wave, edit_plan_assignment, extend_seed_deadline,
-    fill_in_candidates, generate_schedule, leave_event, lock_roster, move_round_deadline,
-    next_async_release, open_round, open_seed_round, pending_late_seeds, plan_edit_candidates,
-    redact_track_comment, reject_late_seed, remove_availability, reopen_seed_round,
-    repair_group_schedule, request_restore, reveal_package, reveal_with_channel, reveal_zip,
-    set_track_title, start_async_event, start_event_with_channel, upload_pack, verify_commitment,
+    fill_in_candidates, fill_in_review, generate_schedule, leave_event, lock_roster,
+    move_round_deadline, next_async_release, open_round, open_seed_round, pass_fill_in_unchanged,
+    pending_late_seeds, plan_edit_candidates, redact_track_comment, reject_late_seed,
+    remove_availability, reopen_seed_round, repair_group_schedule, request_restore, reveal_package,
+    reveal_with_channel, reveal_zip, set_track_title, start_async_event, start_event_with_channel,
+    upload_pack, verify_commitment,
 };
 
 #[cfg(feature = "e2e")]
@@ -100,6 +101,8 @@ pub struct EventSummaryDto {
     exchange_rounds: u32,
     seed_round_open: bool,
     seed_deadline_at: Option<i64>,
+    /// The deadline of the current exchange round, when one is open.
+    round_deadline_at: Option<i64>,
     late_seed_count: usize,
     pack_id: Option<String>,
     open_schedule: bool,
@@ -282,6 +285,9 @@ struct DecisionDto {
     /// The stranded track and its round, for a fill-in decision.
     track_code: Option<String>,
     round_no: Option<u32>,
+    /// The last holder and the assignment state, for a fill-in decision.
+    holder_name: Option<String>,
+    holder_state: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -824,6 +830,13 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
     } else {
         0
     };
+    let round_deadline_at = if round > 1 {
+        RoundRepo::get(db.conn(), &event.id, round)
+            .map_err(|error| error.to_string())?
+            .and_then(|round| round.deadline_at)
+    } else {
+        None
+    };
     Ok(EventSummaryDto {
         id: event.id.clone(),
         name: event.name.clone(),
@@ -849,6 +862,7 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
         exchange_rounds,
         seed_round_open,
         seed_deadline_at,
+        round_deadline_at,
         late_seed_count,
         pack_id,
         open_schedule: settings.schedule_visibility.as_deref() == Some("Open"),
@@ -1700,6 +1714,55 @@ pub fn host_fill_in_candidates(
         .collect())
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FillInIneligibleDto {
+    participant_id: String,
+    display_name: String,
+    seen: usize,
+    cap: u32,
+    edits: usize,
+    reason: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FillInReviewDto {
+    candidates: Vec<FillInCandidateDto>,
+    ineligible: Vec<FillInIneligibleDto>,
+}
+
+#[tauri::command]
+pub fn host_fill_in_review(
+    app: AppHandle,
+    track_code: String,
+    round_no: u32,
+) -> Result<FillInReviewDto, String> {
+    let db = open_db(&app)?;
+    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+    let review =
+        fill_in_review(&db, &event.id, &track_code, round_no).map_err(|error| error.to_string())?;
+    Ok(FillInReviewDto {
+        candidates: review
+            .candidates
+            .into_iter()
+            .map(FillInCandidateDto::from)
+            .collect(),
+        ineligible: review
+            .ineligible
+            .into_iter()
+            .map(|person| FillInIneligibleDto {
+                participant_id: person.participant_id,
+                display_name: person.display_name,
+                seen: person.seen,
+                cap: person.cap,
+                edits: person.edits,
+                reason: person.reason,
+            })
+            .collect(),
+    })
+}
+
 #[tauri::command]
 pub fn host_assign_fill_in(
     app: AppHandle,
@@ -1721,6 +1784,14 @@ pub fn host_assign_fill_in(
     )
     .map_err(|error| error.to_string())?;
     Ok(())
+}
+
+#[tauri::command]
+pub fn host_pass_fill_in(app: AppHandle, track_code: String, round_no: u32) -> Result<(), String> {
+    let db = open_db(&app)?;
+    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+    pass_fill_in_unchanged(&db, &event.id, &track_code, round_no, now_secs())
+        .map_err(|error| error.to_string())
 }
 
 #[derive(Debug, Serialize)]
@@ -2579,6 +2650,8 @@ fn mission_control_with_health(
             extensions_used: None,
             track_code: None,
             round_no: None,
+            holder_name: None,
+            holder_state: None,
         });
     }
     if let Ok(open) = swap_db::HostDecisionRepo::list_open(db.conn(), &event.id) {
@@ -2653,6 +2726,21 @@ fn mission_control_with_health(
             let extensions_used = assignment
                 .and_then(|assignment| DeadlineRepo::get(db.conn(), &assignment.id).ok().flatten())
                 .map(|deadline| deadline.extension_count);
+            let holder_name = participant.map(|person| person.display_name.clone());
+            let holder_state = assignment.map(|assignment| {
+                match assignment.status {
+                    AssignmentStatus::Offered => "offered",
+                    AssignmentStatus::Claimed => "claimed",
+                    AssignmentStatus::Submitted => "submitted",
+                    AssignmentStatus::SkippedBeforeClaim => "skipped before claim",
+                    AssignmentStatus::SkippedAfterClaim => "skipped after claim",
+                    AssignmentStatus::Expired => "offer expired",
+                    AssignmentStatus::Overdue => "overdue",
+                    AssignmentStatus::Revoked => "revoked",
+                    AssignmentStatus::Superseded => "superseded",
+                }
+                .to_string()
+            });
             decisions.push(DecisionDto {
                 id: format!("host-{}", decision.id),
                 kind: kind.to_string(),
@@ -2668,6 +2756,8 @@ fn mission_control_with_health(
                 extensions_used,
                 track_code: assignment.map(|assignment| assignment.track_code.clone()),
                 round_no: assignment.map(|assignment| assignment.round + 2),
+                holder_name,
+                holder_state,
             });
         }
     }

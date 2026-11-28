@@ -445,6 +445,50 @@ fn open_decision(
     Ok(())
 }
 
+/// The host accepts that the track has no fill-in in this round. Any active
+/// chain stops and the open fill-in decisions for the track close. The track
+/// keeps no holder; the next round opens normally.
+pub fn pass_fill_in_unchanged(
+    db: &Db,
+    event_id: &str,
+    track_code: &str,
+    round_no: u32,
+    now: i64,
+) -> Result<(), EngineError> {
+    let event = load_event(db, event_id)?;
+    require_open_event(&event, "fill-in pass")?;
+    if round_no < 2 {
+        return Err(EngineError::RoundNotOpen { round: round_no });
+    }
+    let transaction = begin(db)?;
+    open_round_deadline(&transaction, event_id, round_no)?;
+    if let Some(mut chain) =
+        FillInChainRepo::active_for_slot(&transaction, event_id, track_code, round_no - 2)?
+    {
+        chain.status = "cancelled".to_string();
+        chain.updated_at = now;
+        FillInChainRepo::save(&transaction, &chain)?;
+    }
+    close_decisions(
+        &transaction,
+        event_id,
+        Some(track_code),
+        "the host passed the track unchanged",
+        now,
+    )?;
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        "Host",
+        "Fill-in passed unchanged",
+        Some(track_code),
+        &serde_json::json!({ "round": round_no }).to_string(),
+    )?;
+    commit(transaction)?;
+    Ok(())
+}
+
 fn close_decisions(
     conn: &Connection,
     event_id: &str,

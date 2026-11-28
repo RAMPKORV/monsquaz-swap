@@ -5,16 +5,18 @@ use std::sync::{Arc, Mutex};
 
 use swap_core::{AssignmentStatus, Membership, Readiness, Role};
 use swap_db::{
-    AssignmentRepo, Db, FillInChainRepo, HostDecisionRepo, MetaRepo, PackRecord, PackRepo,
-    ParticipantRecord, ParticipantRepo, PlanAssignmentRecord, PlanRepo, SeenRepo, TrackRepo,
+    AssignmentRepo, AuditRepo, Db, FillInChainRepo, HostDecisionRepo, MetaRepo, PackRecord,
+    PackRepo, ParticipantRecord, ParticipantRepo, PlanAssignmentRecord, PlanRepo, SeenRepo,
+    TrackRepo,
 };
 use swap_discord::FakeDiscord;
 use swap_engine::{
     DeliveryWorker, Effect, EngineError, EventSettings, FillInFlow, FillInTier, JoinRequest,
-    LeaveActor, PassthroughPreparer, SubmitRequest, assign_fill_in, claim,
-    create_event_with_secret, event_status, fill_in_candidates, generate_schedule, join_with_seed,
-    leave_event, lock_roster, move_round_deadline, open_round, open_seed_round, set_track_title,
-    skip, start_event, start_fill_in_list, submit, tick_deadlines,
+    LeaveActor, PassthroughPreparer, SubmitRequest, assign_fill_in, claim, create_event_with_secret,
+    event_status, fill_in_candidates, fill_in_review, generate_schedule, join_with_seed,
+    leave_event, lock_roster, move_round_deadline, open_round, open_seed_round,
+    pass_fill_in_unchanged, set_track_title, skip, start_event, start_fill_in_list, submit,
+    tick_deadlines,
 };
 use swap_files::BlobStore;
 
@@ -426,6 +428,43 @@ fn the_default_fill_in_due_time_keeps_a_later_round_deadline() {
     let outcome =
         assign_fill_in(&fixture.db, EVENT, &track, 2, "volunteer", None, T4 + 10).unwrap();
     assert_eq!(outcome.due_at, T4 + DAY);
+}
+
+#[test]
+fn the_fill_in_review_explains_every_ineligible_person() {
+    let fixture = Fixture::started(4, EventSettings::default());
+    add_fill_in(&fixture.db, "volunteer");
+    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
+    let (user_id, _, track) = round_zero[0].clone();
+    skip(&fixture.db, EVENT, &user_id, T4 + 1).unwrap();
+    let review = fill_in_review(&fixture.db, EVENT, &track, 2).unwrap();
+    assert_eq!(
+        review
+            .candidates
+            .iter()
+            .map(|candidate| candidate.participant_id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["volunteer"]
+    );
+    assert!(!review.ineligible.is_empty());
+    assert!(
+        review
+            .ineligible
+            .iter()
+            .all(|person| !person.reason.is_empty())
+    );
+    assert!(
+        review
+            .ineligible
+            .iter()
+            .any(|person| person.reason == "the person already holds a track")
+    );
+    assert!(
+        review
+            .ineligible
+            .iter()
+            .any(|person| person.reason == "the person did not submit their own turn in this round")
+    );
 }
 
 fn candidate_ids(fixture: &Fixture, track: &str) -> Vec<String> {
@@ -1430,6 +1469,36 @@ fn an_auto_chain_with_one_volunteer_falls_to_tier_two() {
         "the next offer must be a tier-2 extra turn"
     );
     assert_eq!(fill_in_decisions(&fixture.db), 0);
+}
+
+#[test]
+fn the_host_can_pass_a_stranded_track_unchanged() {
+    let fixture = Fixture::started(4, flow(FillInFlow::AutoChain));
+    volunteers(&fixture, 4);
+    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
+    let (holder, _, track) = round_zero[0].clone();
+    for (user_id, assignment_id, _) in &round_zero[1..] {
+        fixture.claim_and_submit(user_id, assignment_id, T4 + 1);
+    }
+    skip(&fixture.db, EVENT, &holder, T4 + 1).unwrap();
+    assert!(
+        FillInChainRepo::active_for_slot(fixture.db.conn(), EVENT, &track, 0)
+            .unwrap()
+            .is_some(),
+        "the automatic chain is active"
+    );
+    pass_fill_in_unchanged(&fixture.db, EVENT, &track, 2, T4 + 2).unwrap();
+    assert!(
+        FillInChainRepo::active_for_slot(fixture.db.conn(), EVENT, &track, 0)
+            .unwrap()
+            .is_none(),
+        "passing unchanged stops the chain"
+    );
+    assert_eq!(fill_in_decisions(&fixture.db), 0);
+    let audit = AuditRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    assert!(audit.iter().any(|entry| {
+        entry.action == "Fill-in passed unchanged" && entry.subject.as_deref() == Some(&track)
+    }));
 }
 
 #[test]

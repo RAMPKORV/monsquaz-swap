@@ -12,10 +12,11 @@ use serde_json::{Value, json};
 use swap_db::{AssignmentRepo, AuditRepo, Db};
 use swap_engine::{
     EngineError, accept_late_seed, add_availability, add_track_comment, assign_fill_in,
-    edit_plan_assignment, extend_seed_deadline, fill_in_candidates, move_round_deadline,
-    open_round, open_seed_round, pending_late_seeds, plan_edit_candidates, redact_track_comment,
-    reject_late_seed, remove_availability, reopen_seed_round, reveal_with_channel, reveal_zip,
-    set_track_title, upload_pack, verify_commitment,
+    edit_plan_assignment, extend_seed_deadline, fill_in_candidates, fill_in_review,
+    move_round_deadline, open_round, open_seed_round, pass_fill_in_unchanged, pending_late_seeds,
+    plan_edit_candidates, redact_track_comment, reject_late_seed, remove_availability,
+    reopen_seed_round, reveal_with_channel, reveal_zip, set_track_title, upload_pack,
+    verify_commitment,
 };
 
 use super::*;
@@ -468,6 +469,41 @@ impl E2eHost {
                         .map(FillInCandidateDto::from)
                         .collect::<Vec<_>>(),
                 )
+            }
+            "host_fill_in_review" => {
+                let track_code = string(args, "trackCode")?;
+                let round_no = u32_arg(args, "roundNo")?;
+                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let review = fill_in_review(db, &event.id, &track_code, round_no)
+                    .map_err(|error| error.to_string())?;
+                Ok(json!({
+                    "candidates": review
+                        .candidates
+                        .into_iter()
+                        .map(FillInCandidateDto::from)
+                        .map(|candidate| json!(candidate))
+                        .collect::<Vec<_>>(),
+                    "ineligible": review
+                        .ineligible
+                        .into_iter()
+                        .map(|person| json!({
+                            "participantId": person.participant_id,
+                            "displayName": person.display_name,
+                            "seen": person.seen,
+                            "cap": person.cap,
+                            "edits": person.edits,
+                            "reason": person.reason,
+                        }))
+                        .collect::<Vec<_>>(),
+                }))
+            }
+            "host_pass_fill_in" => {
+                let track_code = string(args, "trackCode")?;
+                let round_no = u32_arg(args, "roundNo")?;
+                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                pass_fill_in_unchanged(db, &event.id, &track_code, round_no, now_secs())
+                    .map_err(|error| error.to_string())?;
+                Ok(Value::Null)
             }
             "host_assign_fill_in" => {
                 let track_code = string(args, "trackCode")?;

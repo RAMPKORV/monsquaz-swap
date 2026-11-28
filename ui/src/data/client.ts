@@ -13,6 +13,7 @@ import type {
   EventDraft,
   EventSummary,
   FillInCandidate,
+  FillInReview,
   GuildOption,
   HostSettings,
   LateSeed,
@@ -866,6 +867,91 @@ export async function loadFillInCandidates(
   });
 }
 
+export async function loadFillInReview(
+  trackCode: string,
+  roundNo: number,
+): Promise<FillInReview> {
+  if (isDemoMode()) {
+    await pause(200);
+    if (new URLSearchParams(window.location.search).get("fillinError") === "1") {
+      throw new Error("The local service did not answer. Retry the request.");
+    }
+    if (new URLSearchParams(window.location.search).get("fillinEmpty") === "1") {
+      return {
+        candidates: [],
+        ineligible: [
+          {
+            participantId: "user-02",
+            displayName: "Mira",
+            seen: 8,
+            cap: 8,
+            edits: 6,
+            reason: "the person already holds a track",
+          },
+          {
+            participantId: "user-06",
+            displayName: "Ash",
+            seen: 2,
+            cap: 8,
+            edits: 1,
+            reason: "the person did not submit their own turn in this round",
+          },
+          {
+            participantId: "user-09",
+            displayName: "Remy",
+            seen: 4,
+            cap: 8,
+            edits: 2,
+            reason: "the person has seen the track",
+          },
+        ],
+      };
+    }
+    return {
+      candidates: [
+        {
+          participantId: "user-08",
+          displayName: "Tove",
+          seen: 2,
+          cap: 8,
+          tier: "volunteer",
+          edits: 1,
+        },
+        {
+          participantId: "user-04",
+          displayName: "Jules",
+          seen: 3,
+          cap: 8,
+          tier: "volunteer",
+          edits: 3,
+        },
+      ],
+      ineligible: [
+        {
+          participantId: "user-02",
+          displayName: "Mira",
+          seen: 8,
+          cap: 8,
+          edits: 6,
+          reason: "the person already holds a track",
+        },
+        {
+          participantId: "user-06",
+          displayName: "Ash",
+          seen: 2,
+          cap: 8,
+          edits: 1,
+          reason: "the person did not submit their own turn in this round",
+        },
+      ],
+    };
+  }
+  return invoke<FillInReview>("host_fill_in_review", {
+    trackCode,
+    roundNo,
+  });
+}
+
 /** `dueAt` is UTC seconds. Without it, the app uses the default due time. */
 export async function assignFillIn(
   trackCode: string,
@@ -875,6 +961,9 @@ export async function assignFillIn(
 ): Promise<void> {
   if (isDemoMode()) {
     await pause(220);
+    if (new URLSearchParams(window.location.search).get("fillinFail") === "1") {
+      throw new Error("The offer could not be sent. The bot is offline.");
+    }
     return;
   }
   return invoke<void>("host_assign_fill_in", {
@@ -883,6 +972,21 @@ export async function assignFillIn(
     participantId,
     dueAt: dueAt ?? null,
   });
+}
+
+/** Accept that the stranded track has no fill-in in this round. */
+export async function passFillIn(
+  trackCode: string,
+  roundNo: number,
+): Promise<void> {
+  if (isDemoMode()) {
+    await pause(180);
+    if (new URLSearchParams(window.location.search).get("fillinFail") === "1") {
+      throw new Error("The local service did not answer. Retry the request.");
+    }
+    return;
+  }
+  return invoke<void>("host_pass_fill_in", { trackCode, roundNo });
 }
 
 export type FillInListResult = {
@@ -959,6 +1063,7 @@ export async function createEvent(draft: EventDraft): Promise<EventSummary> {
       exchangeRounds: draft.rounds ?? 0,
       seedRoundOpen: false,
       seedDeadlineAt: null,
+      roundDeadlineAt: null,
       lateSeedCount: 0,
       packId: null,
       openSchedule: false,
@@ -1080,6 +1185,7 @@ function demoEventSummary(
     exchangeRounds: 11,
     seedRoundOpen: true,
     seedDeadlineAt: null,
+    roundDeadlineAt: null,
     lateSeedCount: 0,
     packId: "pack-demo",
     openSchedule: false,

@@ -114,9 +114,22 @@ shot mission-populated-dark-zoom200 "view=mission" 640 400
 shot mission-fill-in-dark-1280 "view=mission&dialog=fillin" 1280 800
 shot mission-fill-in-dark-1024 "view=mission&dialog=fillin" 1024 700
 shot mission-fill-in-light-1280 "view=mission&dialog=fillin&theme=light" 1280 800
-shot mission-fill-in-list-dark-1280 "view=mission&dialog=fillin&fillinlist=1" 1280 800
-shot mission-fill-in-list-dark-1024 "view=mission&dialog=fillin&fillinlist=1" 1024 700
-shot mission-fill-in-list-light-1280 "view=mission&dialog=fillin&fillinlist=1&theme=light" 1280 800
+shot mission-fill-in-light-1024 "view=mission&dialog=fillin&theme=light" 1024 700
+shot mission-fill-in-appoints-dark-1280 "view=mission&dialog=fillin&fillinFlow=host_appoints" 1280 800
+shot mission-fill-in-appoints-dark-1024 "view=mission&dialog=fillin&fillinFlow=host_appoints" 1024 700
+shot mission-fill-in-appoints-light-1280 "view=mission&dialog=fillin&fillinFlow=host_appoints&theme=light" 1280 800
+shot mission-fill-in-appoints-light-1024 "view=mission&dialog=fillin&fillinFlow=host_appoints&theme=light" 1024 700
+shot mission-fill-in-list-dark-1280 "view=mission&dialog=fillin&fillinFlow=host_list" 1280 800
+shot mission-fill-in-list-dark-1024 "view=mission&dialog=fillin&fillinFlow=host_list" 1024 700
+shot mission-fill-in-list-light-1280 "view=mission&dialog=fillin&fillinFlow=host_list&theme=light" 1280 800
+shot mission-fill-in-list-light-1024 "view=mission&dialog=fillin&fillinFlow=host_list&theme=light" 1024 700
+shot mission-fill-in-empty-dark-1280 "view=mission&dialog=fillin&fillinFlow=host_appoints&fillinEmpty=1" 1280 800
+shot mission-fill-in-empty-dark-1024 "view=mission&dialog=fillin&fillinFlow=host_appoints&fillinEmpty=1" 1024 700
+shot mission-fill-in-empty-light-1280 "view=mission&dialog=fillin&fillinFlow=host_appoints&fillinEmpty=1&theme=light" 1280 800
+shot mission-fill-in-empty-light-1024 "view=mission&dialog=fillin&fillinFlow=host_appoints&fillinEmpty=1&theme=light" 1024 700
+shot plan-fill-in-dark-1280 "view=plan&state=flexible&dialog=fillin" 1280 800
+shot plan-fill-in-dark-1024 "view=plan&state=flexible&dialog=fillin" 1024 700
+shot plan-fill-in-light-1280 "view=plan&state=flexible&dialog=fillin&theme=light" 1280 800
 shot shell-command-palette-dark-1280 "view=mission&palette=1" 1280 800
 
 shot setup-first-run-dark-1280 "view=setup&state=empty" 1280 800

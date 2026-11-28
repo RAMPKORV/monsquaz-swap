@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App from "./App";
 import {
   loadRevealPackage,
@@ -995,39 +995,150 @@ describe("async queue", () => {
     ).toBeInTheDocument();
   });
 
-  it("reorders and removes people from the fill-in offer list", async () => {
-    setUrl("?demo=1&dialog=fillin");
+  it("appoints the top eligible person in one click", async () => {
+    setUrl("?demo=1&dialog=fillin&fillinFlow=host_appoints");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    const dialog = await screen.findByRole("dialog", { name: "Assign a fill-in" });
-    fireEvent.change(within(dialog).getByLabelText("Track code"), {
-      target: { value: "S7F3A" },
+    const dialog = await screen.findByRole("dialog", {
+      name: "Assign a fill-in",
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Find people" }));
-    const person = await within(dialog).findByLabelText("Person");
-    await within(dialog).findByRole("option", { name: /Tove/ });
-    fireEvent.change(person, { target: { value: "user-08" } });
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Add to offer list" }),
+    expect(within(dialog).getByText("S7F3A")).toBeInTheDocument();
+    expect(within(dialog).getByText("Round")).toBeInTheDocument();
+    expect(within(dialog).getByText("3")).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText("Track code")).not.toBeInTheDocument();
+    expect(within(dialog).queryByLabelText("Round")).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("button", { name: "Find people" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByText(/claim window/),
+    ).not.toBeInTheDocument();
+    const offer = await within(dialog).findByRole("button", {
+      name: "Offer to Tove",
+    });
+    fireEvent.click(offer);
+    expect(
+      await screen.findByText("Fill-in assigned. The offer is queued."),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Assign a fill-in" }),
+      ).not.toBeInTheDocument(),
     );
-    fireEvent.change(person, { target: { value: "user-04" } });
+  });
+
+  it("keeps the dialog open with the error when the offer fails", async () => {
+    setUrl("?demo=1&dialog=fillin&fillinFlow=host_appoints&fillinFail=1");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Assign a fill-in",
+    });
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Add to offer list" }),
+      await within(dialog).findByRole("button", { name: "Offer to Tove" }),
     );
     expect(
-      within(dialog).getByText(/6-hour claim window/),
+      await within(dialog).findByText(
+        /The offer could not be sent/,
+        {},
+        { timeout: 3_000 },
+      ),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "Assign a fill-in" }),
+    ).toBeInTheDocument();
+  });
+
+  it("builds an ordered list only for the host list flow", async () => {
+    setUrl("?demo=1&dialog=fillin&fillinFlow=host_list");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Assign a fill-in",
+    });
+    expect(
+      await within(dialog).findByText(/1. Tove/),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText(/2. Jules/)).toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("button", { name: "Offer in list order" }),
+    ).not.toBeInTheDocument();
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Move Tove down" }),
     );
-    const list = within(dialog).getByRole("list");
-    expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("Jules");
+    expect(within(dialog).getByText(/1. Jules/)).toBeInTheDocument();
     fireEvent.click(
       within(dialog).getByRole("button", {
-        name: "Remove Jules from the offer list",
+        name: "Remove Jules from the list",
       }),
     );
-    expect(within(list).queryByText(/Jules/)).not.toBeInTheDocument();
+    expect(
+      within(dialog.querySelector(".ordered-picker")!).queryByText(/Jules/),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Start list (1)" }),
+    ).toBeInTheDocument();
+  });
+
+  it("explains an empty candidate list and offers the real escapes", async () => {
+    setUrl("?demo=1&dialog=fillin&fillinFlow=host_appoints&fillinEmpty=1");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Assign a fill-in",
+    });
+    expect(
+      await within(dialog).findByText("No one can take this track now."),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/the person already holds a track/),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Pass unchanged" }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Change fill-in flow" }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Assign a fill-in" }),
+      ).not.toBeInTheDocument(),
+    );
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Event setup" }),
+    ).toBeInTheDocument();
+  });
+
+  it("passes a stranded track unchanged", async () => {
+    setUrl("?demo=1&dialog=fillin&fillinFlow=host_appoints&fillinEmpty=1");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Assign a fill-in",
+    });
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: "Pass unchanged" }),
+    );
+    expect(
+      await screen.findByText(
+        "Track passed unchanged. The next round opens normally.",
+      ),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Assign a fill-in" }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("opens the same launcher from a matrix gap cell", async () => {
+    setUrl("?demo=1&state=flexible&view=plan");
+    render(<App />);
+    const gaps = await screen.findAllByRole("button", {
+      name: /Assign a fill-in for Round/,
+    });
+    fireEvent.click(gaps[0]!);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Assign a fill-in",
+    });
+    expect(within(dialog).getByText(/Gap · no holder/)).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText("Track code")).not.toBeInTheDocument();
   });
 
 

@@ -78,6 +78,7 @@ export type EventSummary = {
   exchangeRounds: number;
   seedRoundOpen: boolean;
   seedDeadlineAt: number | null;
+  roundDeadlineAt?: number | null;
   lateSeedCount: number;
   packId: string | null;
   openSchedule: boolean;
@@ -118,6 +119,20 @@ export type FillInCandidate = {
   edits: number;
 };
 
+export type FillInIneligible = {
+  participantId: string;
+  displayName: string;
+  seen: number;
+  cap: number;
+  edits: number;
+  reason: string;
+};
+
+export type FillInReview = {
+  candidates: FillInCandidate[];
+  ineligible: FillInIneligible[];
+};
+
 export type BotHealth = {
   status: "Online" | "Connecting" | "Reconnecting" | "Offline" | "Not configured";
   label: string;
@@ -156,6 +171,8 @@ export type Decision = {
   extensionsUsed?: number;
   trackCode?: string;
   roundNo?: number;
+  holderName?: string | null;
+  holderState?: string | null;
 };
 
 export type ActivityEntry = {

@@ -87,6 +87,20 @@ const defaultDecisions: Decision[] = [
     due: "After Round 3 closes",
     actionLabel: "Preview",
   },
+  {
+    id: "decision-4",
+    kind: "Fill-in",
+    title: "Track S7F3A needs a fill-in",
+    detail:
+      "The planned turn is stranded. Two people can take it now. The bot checks eligibility again before every offer.",
+    due: "Round 3 closes Fri 27 Nov, 18:00 CET",
+    actionLabel: "Fill in",
+    trackCode: "S7F3A",
+    roundNo: 3,
+    deadline: "25 Nov, 18:00 CET",
+    holderName: "Noor",
+    holderState: "offer expired",
+  },
 ];
 
 const defaultActivity: ActivityEntry[] = [
@@ -147,6 +161,9 @@ function defaultFacts() {
 }
 
 function baseMission(): MissionControl {
+  const flow = new URLSearchParams(window.location.search).get("fillinFlow");
+  const fillInFlow =
+    flow === "host_appoints" || flow === "host_list" ? flow : "auto_chain";
   return {
     firstRun: false,
     event: {
@@ -163,11 +180,12 @@ function baseMission(): MissionControl {
       exchangeRounds: 11,
       seedRoundOpen: false,
       seedDeadlineAt: null,
+      roundDeadlineAt: Math.floor(Date.now() / 1000) + 6 * 60 * 60,
       lateSeedCount: 0,
       packId: "pack-demo",
       openSchedule: false,
       handoffPolicy: "Strict",
-      fillInFlow: "auto_chain",
+      fillInFlow,
       fillInWindowHours: 24,
       fillInClaimWindowHours: 6,
     },
@@ -609,6 +627,7 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
       exchangeRounds: 11,
       seedRoundOpen: false,
       seedDeadlineAt: null,
+      roundDeadlineAt: Math.floor(Date.now() / 1000) + 6 * 60 * 60,
       lateSeedCount: 0,
       packId: "pack-demo",
       openSchedule: false,
@@ -991,6 +1010,7 @@ function eventSummary(
     exchangeRounds: rounds,
     seedRoundOpen: false,
     seedDeadlineAt: null,
+    roundDeadlineAt: Math.floor(Date.now() / 1000) + 6 * 60 * 60,
     lateSeedCount: 0,
     packId: "pack-demo",
     openSchedule: false,

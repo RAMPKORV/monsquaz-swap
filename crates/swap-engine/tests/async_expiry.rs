@@ -207,6 +207,7 @@ fn the_second_expiry_pauses_and_alerts_the_host() {
     assert_eq!(paused_wave.offers, 0, "a paused participant gets no offer");
 }
 
+// scenario: The host resumes a participant and clears the expiry state
 // scenario: A resume resets the expiry strikes
 #[test]
 fn a_resume_resets_the_strikes_and_the_cooldown() {
@@ -365,6 +366,7 @@ fn last_resort_does_not_use_the_pair_when_someone_else_can_take_it() {
 }
 
 // scenario: The last-resort rule uses the pair only when nobody else can take it
+// scenario: The audit log shows the offer reason
 #[test]
 fn last_resort_returns_the_pair_when_no_other_person_can() {
     let settings = EventSettings {
@@ -644,6 +646,20 @@ fn a_disabled_claim_reminder_sends_nothing() {
     fixture.offers(T3);
     let tick = tick_deadlines(&fixture.db, T3 + 23 * 60 * 60).unwrap();
     assert_eq!(tick.reminders, 0);
+}
+
+// scenario: An old event uses UTC for the release
+#[test]
+fn an_old_event_without_a_host_zone_uses_utc() {
+    let settings = EventSettings {
+        mode: swap_engine::Mode::Async,
+        async_release_time: Some("18:00".to_string()),
+        host_timezone: None,
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::new(2, settings);
+    let release = next_async_release(&fixture.db, EVENT, 1_768_500_000 - 3_600).unwrap();
+    assert_eq!(release.next_at, 1_768_500_000);
 }
 
 // scenario: The release time keeps its wall-clock time across a DST change

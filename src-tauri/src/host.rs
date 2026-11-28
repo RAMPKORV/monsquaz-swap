@@ -731,11 +731,8 @@ fn rotation_label(value: &str) -> Result<&'static str, String> {
     }
 }
 
-fn draft_from(
-    event: &EventRecord,
-    settings: &EventSettings,
-    host_timezone: &str,
-) -> Result<EventDraftDto, String> {
+fn draft_from(event: &EventRecord, settings: &EventSettings) -> Result<EventDraftDto, String> {
+    let settings = settings.clone().normalized();
     let pack_type = pack_type_label(settings.pack_type.as_deref().unwrap_or("template_samples"))?;
     let rotation = rotation_label(settings.rotation.as_deref().unwrap_or("participants"))?;
     Ok(EventDraftDto {
@@ -781,7 +778,7 @@ fn draft_from(
         host_timezone: settings
             .host_timezone
             .clone()
-            .unwrap_or_else(|| host_timezone.to_string()),
+            .unwrap_or_else(|| "UTC".to_string()),
         claim_reminder_hours: settings.claim_reminder_secs.map(|secs| secs / 3600),
         expiry_protection: settings.expiry_protection,
         reoffer_after_expiry: settings.reoffer_after_expiry,
@@ -988,11 +985,13 @@ fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, String> {
             warnings: Vec::new(),
         });
     };
-    let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap_or_default();
+    let settings: EventSettings = serde_json::from_str::<EventSettings>(&event.settings_json)
+        .unwrap_or_default()
+        .normalized();
     Ok(SetupDataDto {
         first_run: false,
         event: Some(summary(db, &event)?),
-        draft: draft_from(&event, &settings, host_timezone)?,
+        draft: draft_from(&event, &settings)?,
         warnings: Vec::new(),
     })
 }
@@ -1018,17 +1017,28 @@ fn set_participant_paused(db: &Db, user_id: &str, paused: bool) -> Result<People
     ) {
         return Err("the participant has left the event".to_string());
     }
+    let now = now_secs();
+    let transaction = db
+        .conn()
+        .unchecked_transaction()
+        .map_err(|error| error.to_string())?;
     participant.readiness = if paused {
         swap_core::Readiness::Paused
     } else {
         swap_core::Readiness::Ready
     };
-    participant.updated_at = now_secs();
-    ParticipantRepo::upsert(db.conn(), &participant).map_err(|error| error.to_string())?;
+    participant.updated_at = now;
+    ParticipantRepo::upsert(&transaction, &participant).map_err(|error| error.to_string())?;
+    let reset = if paused {
+        false
+    } else {
+        ExpiryStateRepo::reset(&transaction, &event.id, user_id)
+            .map_err(|error| error.to_string())?
+    };
     AuditRepo::insert(
-        db.conn(),
+        &transaction,
         &event.id,
-        now_secs(),
+        now,
         "Host",
         if paused {
             "Participant paused"
@@ -1036,9 +1046,22 @@ fn set_participant_paused(db: &Db, user_id: &str, paused: bool) -> Result<People
             "Participant resumed"
         },
         Some(&participant.display_name),
-        "{}",
+        &serde_json::json!({ "expiryStrikesReset": reset }).to_string(),
     )
     .map_err(|error| error.to_string())?;
+    if reset {
+        AuditRepo::insert(
+            &transaction,
+            &event.id,
+            now,
+            "Host",
+            "Expiry state reset",
+            Some(&participant.display_name),
+            "{}",
+        )
+        .map_err(|error| error.to_string())?;
+    }
+    transaction.commit().map_err(|error| error.to_string())?;
     people_data(db)
 }
 
@@ -1140,6 +1163,7 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
         .collect();
     let expiry_states =
         ExpiryStateRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    let now = now_secs();
     let rows = participants
         .into_iter()
         .map(|participant| {
@@ -1184,7 +1208,9 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                 joined: String::new(),
                 delivery_risk: false,
                 expiry_strikes: expiry.map(|state| state.strikes).unwrap_or(0),
-                cooldown_until: expiry.and_then(|state| state.cooldown_until),
+                cooldown_until: expiry
+                    .and_then(|state| state.cooldown_until)
+                    .filter(|until| *until > now),
             }
         })
         .collect();
@@ -1687,7 +1713,12 @@ fn create_host_event(db: &Db, draft: EventDraftDto) -> Result<EventSummaryDto, S
         async_late_seeds: Some(draft.async_late_seeds),
         host_timezone: (!draft.host_timezone.trim().is_empty())
             .then(|| draft.host_timezone.clone()),
-        claim_reminder_secs: draft.claim_reminder_hours.map(|hours| hours * 3600),
+        // The claim reminder is an async setting. A classic draft can still
+        // carry a stale value after the host switches the mode (MSW-086).
+        claim_reminder_secs: draft
+            .claim_reminder_hours
+            .filter(|_| mode == Mode::Async)
+            .map(|hours| hours * 3600),
         expiry_protection: draft.expiry_protection,
         reoffer_after_expiry: draft.reoffer_after_expiry,
         quiet_hours_start: draft.quiet_hours_start,
@@ -2536,8 +2567,9 @@ fn mission_control_with_health(
     };
     let event_summary = summary(db, &event)?;
     let plan = PlanRepo::latest(db.conn(), &event.id).map_err(|error| error.to_string())?;
-    let settings_json: EventSettings =
-        serde_json::from_str(&event.settings_json).unwrap_or_default();
+    let settings_json: EventSettings = serde_json::from_str::<EventSettings>(&event.settings_json)
+        .unwrap_or_default()
+        .normalized();
     let audit =
         AuditRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
     let activity = audit
@@ -2954,10 +2986,7 @@ fn mission_control_with_health(
                         .async_release_time
                         .as_deref()
                         .unwrap_or("18:00"),
-                    settings_json
-                        .host_timezone
-                        .as_deref()
-                        .unwrap_or(&settings.timezone)
+                    settings_json.host_timezone.as_deref().unwrap_or("UTC")
                 ),
             },
         );
@@ -3137,10 +3166,24 @@ fn audit_log(db: &Db, settings: &SettingsDto) -> Result<Vec<AuditEntryDto>, Stri
             actor: entry.actor,
             action: entry.action,
             subject: entry.subject.unwrap_or_default(),
-            reason: String::new(),
+            reason: audit_reason(&entry.detail_json),
             code: format!("A-{:04}", entry.id),
         })
         .collect())
+}
+
+/// The worker stores the offer or skip reason in the audit detail. The host
+/// log and the CSV export show it in the Reason column.
+fn audit_reason(detail_json: &str) -> String {
+    serde_json::from_str::<serde_json::Value>(detail_json)
+        .ok()
+        .and_then(|detail| {
+            detail
+                .get("reason")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_string)
+        })
+        .unwrap_or_default()
 }
 
 pub(crate) fn read_settings(app: &AppHandle) -> Result<SettingsDto, String> {
@@ -3495,6 +3538,179 @@ mod tests {
             ..default_draft()
         };
         assert!(create_host_event(&db, bad).is_err());
+    }
+
+    // scenario: A classic event ignores the async claim reminder
+    #[test]
+    fn a_classic_event_ignores_a_stale_invalid_reminder() {
+        let (db, directory) = test_db("classic-reminder");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Classic Reminder".to_string(),
+                claim_window_hours: 6,
+                claim_reminder_hours: Some(6),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let event = EventRepo::get(db.conn(), &created.id).unwrap().unwrap();
+        let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap();
+        assert_eq!(settings.mode, Mode::Classic);
+        assert_eq!(settings.claim_reminder_secs, None);
+
+        let setup = setup_data(&db, "Europe/Stockholm").unwrap();
+        assert_eq!(setup.draft.claim_reminder_hours, None);
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // scenario: The audit log shows the offer reason
+    #[test]
+    fn the_audit_log_shows_the_offer_reason() {
+        let (db, directory) = test_db("audit-reason");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Audit Reason".to_string(),
+                mode: "Async".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        AuditRepo::insert(
+            db.conn(),
+            &created.id,
+            100,
+            "worker",
+            "Async offer",
+            Some("T01"),
+            &serde_json::json!({
+                "round": 0,
+                "trackCode": "T01",
+                "participantId": "u-01",
+                "reason": "re-offer as a last resort",
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let entries = audit_log(&db, &SettingsDto::default()).unwrap();
+        let entry = entries
+            .iter()
+            .find(|entry| entry.action == "Async offer")
+            .expect("the audit row is shown to the host");
+        assert_eq!(entry.reason, "re-offer as a last resort");
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // scenario: The host resumes a participant and clears the expiry state
+    #[test]
+    fn a_host_resume_clears_the_expiry_state() {
+        let (db, _directory) = test_db("host-expiry-resume");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Expiry Resume".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        seed_person(&db, &created.id, "u-alice", "Alice");
+        ExpiryStateRepo::upsert(
+            db.conn(),
+            &swap_db::ExpiryStateRecord {
+                event_id: created.id.clone(),
+                participant_id: "u-alice".to_string(),
+                strikes: 2,
+                cooldown_until: Some(now_secs() + 3_600),
+                paused_at: Some(now_secs()),
+                updated_at: now_secs(),
+            },
+        )
+        .unwrap();
+
+        let people = set_participant_paused(&db, "u-alice", false).unwrap();
+        assert_eq!(people.rows[0].status, "Ready");
+        assert_eq!(people.rows[0].expiry_strikes, 0);
+        assert_eq!(people.rows[0].cooldown_until, None);
+        assert!(
+            ExpiryStateRepo::get(db.conn(), &created.id, "u-alice")
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            AuditRepo::list_for_event(db.conn(), &created.id)
+                .unwrap()
+                .iter()
+                .any(|entry| entry.action == "Expiry state reset")
+        );
+    }
+
+    #[test]
+    fn a_past_cooldown_is_hidden_in_the_people_dto() {
+        let (db, _directory) = test_db("host-expiry-cooldown");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Cooldown".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        seed_person(&db, &created.id, "u-alice", "Alice");
+        let state = |until| swap_db::ExpiryStateRecord {
+            event_id: created.id.clone(),
+            participant_id: "u-alice".to_string(),
+            strikes: 1,
+            cooldown_until: Some(until),
+            paused_at: None,
+            updated_at: now_secs(),
+        };
+        ExpiryStateRepo::upsert(db.conn(), &state(now_secs() - 60)).unwrap();
+        assert_eq!(people_data(&db).unwrap().rows[0].cooldown_until, None);
+        ExpiryStateRepo::upsert(db.conn(), &state(now_secs() + 3_600)).unwrap();
+        assert!(people_data(&db).unwrap().rows[0].cooldown_until.is_some());
+    }
+
+    // scenario: An old event uses UTC for the release
+    #[test]
+    fn a_pre_014_async_event_uses_the_utc_release_anchor() {
+        let (db, _directory) = test_db("old-async-event");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Old Async".to_string(),
+                mode: "Async".to_string(),
+                host_timezone: "Europe/Stockholm".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let old_json = serde_json::json!({
+            "mode": "async",
+            "claim_window_secs": 21_600
+        })
+        .to_string();
+        db.conn()
+            .execute(
+                "UPDATE events SET settings_json = ?1 WHERE id = ?2",
+                [old_json.as_str(), created.id.as_str()],
+            )
+            .unwrap();
+
+        let setup = setup_data(&db, "Europe/Stockholm").unwrap();
+        assert_eq!(setup.draft.host_timezone, "UTC");
+        assert_eq!(setup.draft.claim_reminder_hours, None);
+        let release = next_async_release(&db, &created.id, 1_768_435_200).unwrap();
+        assert_eq!(release.next_wave, 1);
+        assert_eq!(
+            release.next_at, 1_768_500_000,
+            "the first wave is 18:00 UTC on 15 January 2026"
+        );
     }
 
     #[test]

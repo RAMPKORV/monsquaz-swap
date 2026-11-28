@@ -451,8 +451,11 @@ impl DeliveryWorker {
         let content = match delivery {
             PendingDelivery::Dm { content, .. } => content.clone(),
             PendingDelivery::Offer {
-                track_code, due_at, ..
-            } => offer_content(track_code, *due_at),
+                track_code,
+                due_at,
+                claim_window_secs,
+                ..
+            } => offer_content(track_code, *claim_window_secs, *due_at),
             PendingDelivery::File {
                 filename,
                 sha256,
@@ -894,9 +897,10 @@ async fn deliver(
             user_id,
             track_code,
             due_at,
+            claim_window_secs,
             ..
         } => {
-            let content = offer_content(track_code, *due_at);
+            let content = offer_content(track_code, *claim_window_secs, *due_at);
             discord
                 .send_dm(
                     &DiscordUserId::new(user_id.clone()),

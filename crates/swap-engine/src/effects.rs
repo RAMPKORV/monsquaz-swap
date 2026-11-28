@@ -116,9 +116,11 @@ pub async fn dispatch(
                 event_id,
                 track_code,
                 due_at,
+                claim_window_secs,
                 ..
             } => {
-                let content = crate::delivery::offer_content(track_code, *due_at);
+                let content =
+                    crate::delivery::offer_content(track_code, *claim_window_secs, *due_at);
                 discord
                     .send_dm(
                         &DiscordUserId::new(user_id.clone()),

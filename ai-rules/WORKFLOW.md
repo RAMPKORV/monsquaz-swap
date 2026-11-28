@@ -283,9 +283,10 @@ to remove, derive, simplify, or test. Rank each finding `must-fix`,
 `should-fix`, or `nit`. Use the format in `ai-rules/SIMPLICITY.md`.
 
 Fix every `must-fix` and every blocking violation. Fix a `should-fix` or
-record the reason to keep it. Re-run all gates. Start a fresh reviewer. Repeat
-until two consecutive rounds find no `must-fix` and no standards violation.
-A repeated finding is a process failure.
+record the reason to keep it. Re-run all gates. For `standard` and `full`,
+start a fresh reviewer. For `light`, repeat the audit yourself. Repeat until
+two consecutive rounds find no `must-fix` and no standards violation. A
+repeated finding is a process failure.
 
 The loop adds no feature. Do not cut validation, security, accessibility,
 error handling, or requested behaviour. Delete a rule or artifact only under

@@ -38,8 +38,8 @@ Target: the changed area after the correctness review, or the whole repository
 before a release. Map the entry points and the data flow first. The audit uses
 the project standards, not personal taste: `ai-rules/SIMPLICITY.md`, D-077,
 D-079, D-080, the Rust, CSS, and lint standards (D-081 to D-083) when they
-land, the shortcut debt report, the formal, requirement, and design gates, and
-the test suite. State the source of each finding. Do not report a style
+land, the shortcut debt report, the UI, formal, requirement, and design gates,
+and the test suite. State the source of each finding. Do not report a style
 preference as a `must-fix`.
 
 Report the same finding format, ranked "fix this first". Fix every `must-fix`

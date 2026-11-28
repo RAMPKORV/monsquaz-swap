@@ -210,9 +210,9 @@ missing trigger, or a stale report.
 - Every user-facing field declares provenance; typed targets, the action
   registry, the copy catalog, the action-agreement test, and the three flow
   step bounds pass the UX contract gate in D-079.
-- The refactor and standards loop is complete: two consecutive fresh rounds
-  found no `must-fix` and no standards violation, every `should-fix` is fixed
-  or recorded, and the tracker has each round and its evidence.
+- The refactor and standards loop is complete: two consecutive rounds found no
+  `must-fix` and no standards violation, every `should-fix` is fixed or
+  recorded, and the tracker has each round and its evidence.
 - `scripts/check.sh` passes.
 - The change follows `ai-rules/SIMPLICITY.md`: no unrequested abstraction,
   wrapper, config, or dependency; non-trivial logic has one small test.

@@ -52,15 +52,12 @@ test("docs and generated trees are not scanned", () => {
 });
 
 test("the report lists the file, line, text, and tracker", () => {
-  const { files, shortcuts } = {
-    files: 2,
-    shortcuts: scanText(
-      "// shortcut: one event per database, upgrade when two events run at once\n",
-      "crates/swap-db/src/lib.rs",
-    ),
-  };
-  const report = renderReport({ files, shortcuts });
-  assert.match(report, /Scanned 2 code file\(s\)\. Found 1 shortcut comment\(s\)\./);
+  const shortcuts = scanText(
+    "// shortcut: one event per database, upgrade when two events run at once\n",
+    "crates/swap-db/src/lib.rs",
+  );
+  const report = renderReport(shortcuts);
+  assert.match(report, /Found 1 shortcut comment\(s\)\./);
   assert.match(report, /crates\/swap-db\/src\/lib\.rs:1/);
   assert.match(report, /one event per database/);
   assert.match(report, /\| — \|/);

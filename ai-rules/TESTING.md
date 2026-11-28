@@ -143,9 +143,11 @@ slow. Do not exclude a module to make the job green.
 
 - The endgame matrix (`crates/swap-sim/src/matrix.rs`) runs classic strict,
   flexible, group, capped, away, reminder, fill-in, leave, restore, and async
-  shapes. It asserts the hard invariants after every step and writes a JSON
-  report and a Markdown summary. The smoke sizes are 2, 3, 5, and 8. The full
-  sizes add 12, 20, and 40.
+  shapes. It asserts the hard invariants at the scripted checkpoints and again
+  at the end of the run, and writes a JSON report and a Markdown summary. The
+  smoke sizes are 2, 3, 5, and 8. The full sizes add 12, 20, and 40. The
+  nightly job regenerates `docs/generated/ENDGAME_MATRIX.md` and fails when the
+  committed file differs.
 - Deterministic: virtual clock, seeded RNG streams, counter IDs, canonical JSON.
 - Fake Discord: users, DMs, attachments, rate limits, `50007`, `50278`,
   `40003`, outages, duplicate events, CDN expiry.

@@ -34,7 +34,9 @@ jobs:
           shared-key: endgame-rust
           cache-on-failure: true
       - name: Run the full matrix
-        run: cargo run -p swap-sim --bin endgame-matrix -- --full --out target/endgame-matrix
+        run: cargo run -p swap-sim --bin endgame-matrix -- --full --out target/endgame-matrix --doc docs/generated/ENDGAME_MATRIX.md
+      - name: Require the committed summary to be fresh
+        run: git diff --exit-code -- docs/generated/ENDGAME_MATRIX.md
       - name: Upload the matrix report
         if: always()
         uses: actions/upload-artifact@v4

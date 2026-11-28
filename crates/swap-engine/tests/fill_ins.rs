@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use swap_core::{AssignmentStatus, Membership, Readiness, Role};
 use swap_db::{
     AssignmentRepo, Db, FillInChainRepo, HostDecisionRepo, MetaRepo, PackRecord, PackRepo,
-    ParticipantRecord, ParticipantRepo, PlanAssignmentRecord, SeenRepo,
+    ParticipantRecord, ParticipantRepo, PlanAssignmentRecord, PlanRepo, SeenRepo, TrackRepo,
 };
 use swap_discord::FakeDiscord;
 use swap_engine::{
@@ -1579,10 +1579,85 @@ fn a_flexible_cap_below_the_length_opens_empty_rounds_and_reveals() {
     for (user_id, assignment_id, _) in &round_zero {
         fixture.claim_and_submit(user_id, assignment_id, T4 + 10);
     }
+    // The host cannot reveal until the empty rounds open. The plan still has
+    // turns in rounds 1 and 2.
+    let early = swap_engine::reveal(&fixture.db, EVENT, T4 + 50);
+    assert!(
+        matches!(early, Err(EngineError::PlanNotFinished { .. })),
+        "the reveal must wait for the empty rounds: {early:?}"
+    );
     let round_one = open_round(&fixture.db, EVENT, 1, T4 + 100).unwrap();
     assert_eq!(round_one.offers, 0, "a capped round is empty");
     let round_two = open_round(&fixture.db, EVENT, 2, T4 + 200).unwrap();
     assert_eq!(round_two.offers, 0, "a capped round is empty");
     let revealed = swap_engine::reveal(&fixture.db, EVENT, T4 + 300).unwrap();
     assert_eq!(revealed.tracks.len(), 4);
+}
+
+fn set_event_setting<T: serde::Serialize>(db: &Db, key: &str, value: T) {
+    let event = swap_db::EventRepo::get(db.conn(), EVENT).unwrap().unwrap();
+    let mut settings: serde_json::Value = serde_json::from_str(&event.settings_json).unwrap();
+    settings[key] = serde_json::to_value(value).unwrap();
+    db.conn()
+        .execute(
+            "UPDATE events SET settings_json = ?1 WHERE id = ?2",
+            rusqlite::params![settings.to_string(), EVENT],
+        )
+        .unwrap();
+}
+
+/// Start a capped flexible event and finish round zero, so round one is empty.
+fn capped_event_with_empty_round() -> Fixture {
+    let settings = EventSettings {
+        rounds: Some(3),
+        handoff_policy: Some("Flexible".to_string()),
+        group_mode: Some("Single group".to_string()),
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::started_with_cap(4, settings, 1);
+    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
+    for (user_id, assignment_id, _) in &round_zero {
+        fixture.claim_and_submit(user_id, assignment_id, T4 + 10);
+    }
+    fixture
+}
+
+// scenario: Flexible participation honors each handoff cap
+#[test]
+fn a_strict_plan_must_not_open_an_empty_round() {
+    let fixture = capped_event_with_empty_round();
+    set_event_setting(&fixture.db, "handoff_policy", "Strict");
+    let error = open_round(&fixture.db, EVENT, 1, T4 + 100).unwrap_err();
+    assert!(
+        matches!(error, EngineError::RoundOutOfRange { round: 1, .. }),
+        "a strict event must refuse an empty round: {error:?}"
+    );
+}
+
+// scenario: Flexible participation honors each handoff cap
+#[test]
+fn a_flexible_plan_must_not_open_an_empty_round_with_capacity_left() {
+    let fixture = capped_event_with_empty_round();
+    let track = TrackRepo::list_for_event(fixture.db.conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .find(|track| track.owner_id == user(1))
+        .expect("user 1 owns one track")
+        .code;
+    PlanRepo::insert_assignment(
+        fixture.db.conn(),
+        &PlanAssignmentRecord {
+            event_id: EVENT.to_string(),
+            plan_version: fixture.plan[0].plan_version,
+            round: 2,
+            track_code: track,
+            participant_id: user(0),
+        },
+    )
+    .unwrap();
+    let error = open_round(&fixture.db, EVENT, 1, T4 + 100).unwrap_err();
+    assert!(
+        matches!(error, EngineError::RoundOutOfRange { round: 1, .. }),
+        "an empty round must need exhausted capacity: {error:?}"
+    );
 }

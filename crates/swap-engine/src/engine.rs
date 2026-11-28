@@ -3045,9 +3045,6 @@ pub fn open_round(
     }
     let settings = parse_settings(&event)?;
     let planned = PlanRepo::list_assignments(db.conn(), event_id, plan.version)?;
-    // A flexible plan can cap every person below the event length. The later
-    // round then has no cells. It still opens, with zero offers, so the host
-    // can finish the plan and reveal (D-051, participation.feature).
     let for_round: Vec<&PlanAssignmentRecord> = planned
         .iter()
         .filter(|assignment| assignment.round == round)
@@ -3060,6 +3057,48 @@ pub fn open_round(
     } else {
         now + settings.round_window_secs
     };
+    if for_round.is_empty() {
+        // A flexible plan can cap every person below the event length. The
+        // later round then has no cells (participation.feature, REQ-SCHED-012).
+        // It still opens, with zero offers, so the host can finish the plan
+        // and reveal. Strict plans, and flexible plans with an available
+        // person, must not pass an empty round.
+        if settings.handoff_policy.as_deref() != Some("Flexible") {
+            return Err(EngineError::RoundOutOfRange {
+                round,
+                rounds: plan.rounds,
+            });
+        }
+        let participants = ParticipantRepo::list_for_event(db.conn(), event_id)?;
+        let availability = AvailabilityRepo::list_for_event(db.conn(), event_id)?;
+        let capacity_remains = participants.iter().any(|participant| {
+            if participant.role != Role::Participant
+                || participant.membership != Membership::Active
+                || participant.readiness != Readiness::Ready
+            {
+                return false;
+            }
+            // A planned turn at or after this round is remaining capacity.
+            let planned_turns = planned.iter().any(|assignment| {
+                assignment.participant_id == participant.user_id && assignment.round >= round
+            });
+            if !planned_turns {
+                return false;
+            }
+            let away = availability.iter().any(|range| {
+                range.participant_id == participant.user_id
+                    && range.starts_at < deadline_at
+                    && range.ends_at > now
+            });
+            !away
+        });
+        if capacity_remains {
+            return Err(EngineError::RoundOutOfRange {
+                round,
+                rounds: plan.rounds,
+            });
+        }
+    }
     let remaining_claim = (deadline_at - now).max(1);
 
     let mut effects = Vec::with_capacity(for_round.len());

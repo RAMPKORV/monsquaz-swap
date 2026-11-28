@@ -12,15 +12,18 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
-use swap_core::{AssignmentStatus, EventState, Membership, Readiness};
+use swap_core::{
+    AssignmentStatus, EventState, Membership, ParticipantId, Readiness, TrackCode, TrackSpec,
+    default_cadence, group_schedule, group_sizes,
+};
 use swap_db::{
     AssignmentRecord, AssignmentRepo, Db, DbError, EventRepo, HostDecisionRepo, ParticipantRepo,
-    PlanAssignmentRecord, RoundRepo, SeenRepo, TrackRepo,
+    PlanAssignmentRecord, PlanRepo, RoundRepo, SeenRepo, TrackRepo,
 };
 use swap_discord::FakeDiscord;
 use swap_engine::{
     DeliveryWorker, Effect, EngineError, EventSettings, FillInFlow, JoinRequest, LeaveActor, Mode,
-    PassthroughPreparer, SubmitRequest, answer_restore, async_coverage, claim,
+    PassthroughPreparer, SubmitRequest, add_track_comment, answer_restore, async_coverage, claim,
     create_event_with_secret, dispatch_async_release, expire_offer, fill_in_candidates,
     generate_schedule, join_with_seed, leave_event, lock_roster, open_round, open_seed_round,
     request_restore, reveal_with_channel, set_track_title, skip, start_async_event, start_event,
@@ -116,6 +119,11 @@ impl Shape {
             // The churn shape needs a fill-in turn, a gap round, and a restore
             // round. Five people give four exchange rounds.
             Shape::ClassicChurn => 5,
+            // A group plan needs at least two groups.
+            Shape::ClassicStrictGroups | Shape::ClassicFlexibleGroups => 4,
+            // A cap of one needs at least two exchange rounds to be below the
+            // plan. Two people give one exchange round.
+            Shape::ClassicFlexibleCap => 3,
             Shape::ClassicAutoChain => 2,
             _ => 2,
         }
@@ -299,18 +307,41 @@ impl MatrixReport {
         let _ = writeln!(text);
         for line in [
             "No repeat ever: a seen pair never appears in a later offer.",
-            "No own track: no assignment gives a person their seed.",
+            "No own track: no assignment row gives a person their seed, and every claim rechecks the owner.",
             "Plan policy: every active person has the turns that the strict, flexible, capped, or away rule requires.",
-            "Plan coverage: every planned turn has an assignment row, or a gap that a leave explains.",
+            "Plan coverage: every planned turn has an assignment row, or a named leave gap.",
             "Custody: at most one active track per person and one active person per track.",
             "Reveal: only the host action reveals, no active assignment remains, and every track has a title or the host fallback.",
-            "Anonymity: no pre-reveal message names a person, a seed owner, a title, or a comment.",
+            "Anonymity: no pre-reveal message names a person, a user id, a title, or a comment, and every participant view stays closed.",
             "Outbox: every delivery is terminal or sent once; a second drain sends nothing.",
-            "Deadlines: round deadlines and offer due times match the settings; quiet hours suppress a reminder.",
-            "No silent auto-advance: a worker tick and an async release never change the event state or open a round.",
+            "Deadlines: round deadlines, offer claim windows, and fill-in claim and edit windows match the settings; quiet hours suppress a reminder.",
+            "No silent auto-advance: a worker tick never changes the event state or the round count, and an async release never changes the event state.",
         ] {
             let _ = writeln!(text, "- {line}");
         }
+        let _ = writeln!(text);
+        let _ = writeln!(text, "## Coverage");
+        let _ = writeln!(text);
+        let _ = writeln!(
+            text,
+            "- Fill-in appointment, leave, and restore run at sizes 5, 8, 12, 20, and 40."
+        );
+        let _ = writeln!(
+            text,
+            "- The automatic chain opens a host decision at sizes 2 and 3. It exercises a fill-in turn at sizes 5 and larger."
+        );
+        let _ = writeln!(
+            text,
+            "- Group plans run at sizes 5 and larger. Sizes 2 and 3 are n/a because a group plan needs at least two groups."
+        );
+        let _ = writeln!(
+            text,
+            "- A handoff cap below the plan runs at sizes 3 and larger. Size 2 is n/a because one exchange round cannot exceed a cap of one."
+        );
+        let _ = writeln!(
+            text,
+            "- Async release waves and claim windows run at sizes 2 and larger."
+        );
         let _ = writeln!(text);
         let _ = writeln!(text, "## Seeds");
         let _ = writeln!(text);
@@ -323,13 +354,12 @@ impl MatrixReport {
         let _ = writeln!(text);
         let _ = writeln!(
             text,
-            "Cases: {}. Passed: {}. Failed: {}. Harness errors: {}. Determinism failures: {}. Runtime: {} ms.",
+            "Cases: {}. Passed: {}. Failed: {}. Harness errors: {}. Determinism failures: {}.",
             self.summary.cases,
             self.summary.passed,
             self.summary.failed,
             self.summary.errors,
-            self.summary.determinism_failures,
-            self.summary.runtime_ms
+            self.summary.determinism_failures
         );
         let _ = writeln!(text);
         let _ = writeln!(text, "## Product defects fixed");
@@ -340,7 +370,7 @@ impl MatrixReport {
         );
         let _ = writeln!(
             text,
-            "- A fully capped flexible event now opens a round with zero offers. The last rounds of a capped plan can have no cells. The `classic_flexible_cap` cells exposed the defect."
+            "- A fully capped flexible event now opens a round with zero offers. The event opens an empty round only when flexible participation has no remaining capacity. The `classic_flexible_cap` cells exposed the defect."
         );
         let _ = writeln!(text);
         if self.cases.iter().all(CaseReport::passed) {
@@ -473,11 +503,21 @@ struct CaseOutcome {
 
 /// Run one cell twice and require the same outcome.
 pub fn run_case(spec: &CaseSpec) -> CaseReport {
-    let first = run_case_once(spec);
-    let second = run_case_once(spec);
+    run_case_with_hook(spec, |_, _| {})
+}
+
+/// Run one cell twice. The hook can inject a fault into one run, so the self
+/// tests prove that the comparison sees it.
+fn run_case_with_hook<F>(spec: &CaseSpec, hook: F) -> CaseReport
+where
+    F: Fn(usize, &mut CaseRunner<'_>),
+{
+    let first = run_case_once(spec, 0, &hook);
+    let second = run_case_once(spec, 1, &hook);
+    let same = first.digest == second.digest && same_outcome(&first.report, &second.report);
     let mut report = first.report;
-    report.determinism = first.digest == second.digest;
-    if !report.determinism {
+    report.determinism = same;
+    if !same {
         report.violations.push(Violation {
             invariant: "determinism.same_outcome".to_string(),
             phase: "determinism".to_string(),
@@ -489,7 +529,27 @@ pub fn run_case(spec: &CaseSpec) -> CaseReport {
     report
 }
 
-fn run_case_once(spec: &CaseSpec) -> CaseOutcome {
+/// Compare the outcome fields that the case controls. `duration_ms` is the
+/// only field that may differ. `determinism` is set after this comparison.
+fn same_outcome(left: &CaseReport, right: &CaseReport) -> bool {
+    left.shape == right.shape
+        && left.participants == right.participants
+        && left.seed == right.seed
+        && left.status == right.status
+        && left.rounds == right.rounds
+        && left.assignments == right.assignments
+        && left.offers == right.offers
+        && left.seen_pairs == right.seen_pairs
+        && left.revealed_tracks == right.revealed_tracks
+        && left.deliveries == right.deliveries
+        && left.violations == right.violations
+        && left.error == right.error
+}
+
+fn run_case_once<F>(spec: &CaseSpec, run_index: usize, hook: &F) -> CaseOutcome
+where
+    F: Fn(usize, &mut CaseRunner<'_>) + ?Sized,
+{
     let started = Instant::now();
     let mut runner = match CaseRunner::new(spec) {
         Ok(runner) => runner,
@@ -521,15 +581,9 @@ fn run_case_once(spec: &CaseSpec) -> CaseOutcome {
         }
     };
     let error = runner.run().err().map(|error| error.to_string());
-    if let Some(message) = &error {
-        runner.push(
-            "runtime.engine_error",
-            "run",
-            format!("the engine returned an error: {message}"),
-        );
-    }
+    hook(run_index, &mut runner);
     let report = runner.finish(error, started.elapsed().as_millis() as u64);
-    let digest = runner.digest();
+    let digest = runner.digest(&report);
     CaseOutcome { report, digest }
 }
 
@@ -593,6 +647,7 @@ struct CaseRunner<'a> {
     file_effects: usize,
     fill_in_turns: usize,
     leave_windows: Vec<(String, i64, Option<i64>)>,
+    leave_gaps: Vec<(String, u32)>,
     rng: SplitMix64,
     churn_track: Option<String>,
     churn_holder: Option<String>,
@@ -602,6 +657,7 @@ struct CaseRunner<'a> {
     revealed_tracks: usize,
     delivery_sends: usize,
     redacted_until_reveal: bool,
+    secret_texts: Vec<String>,
     last_fake: Option<FakeDiscord>,
 }
 
@@ -635,6 +691,7 @@ impl<'a> CaseRunner<'a> {
             file_effects: 0,
             fill_in_turns: 0,
             leave_windows: Vec::new(),
+            leave_gaps: Vec::new(),
             rng: SplitMix64::new(spec.seed),
             churn_track: None,
             churn_holder: None,
@@ -644,6 +701,7 @@ impl<'a> CaseRunner<'a> {
             revealed_tracks: 0,
             delivery_sends: 0,
             redacted_until_reveal: true,
+            secret_texts: Vec::new(),
             last_fake: None,
         };
         runner.setup()?;
@@ -807,9 +865,49 @@ impl<'a> CaseRunner<'a> {
         }
         self.refresh_roster()?;
         self.check_plan_policy()?;
+        self.check_group_plan()?;
+        self.seed_hidden_texts()?;
         self.check_state("setup", EventState::Active)?;
         self.check_active("setup")?;
         self.check_participant_view("setup")?;
+        Ok(())
+    }
+
+    /// Add a title and a comment before the reveal. The matrix audits every
+    /// pre-reveal message for both strings and then finds them at the reveal.
+    fn seed_hidden_texts(&mut self) -> Result<(), CaseError> {
+        let Some(track_code) = self.track_codes.iter().nth(1).cloned() else {
+            return Ok(());
+        };
+        let owner = self.owner_by_track.get(&track_code).cloned();
+        let title = format!("Hidden title {track_code}");
+        {
+            let db = self.db();
+            self.step(
+                "hidden title",
+                set_track_title(&db, &self.event_id, &track_code, &title, "host", self.now),
+            )?;
+        }
+        self.secret_texts.push(title);
+        if let Some(owner) = owner {
+            let comment = format!("Hidden comment {track_code}");
+            {
+                let db = self.db();
+                self.step(
+                    "hidden comment",
+                    add_track_comment(
+                        &db,
+                        &self.event_id,
+                        &track_code,
+                        &owner,
+                        "comment",
+                        &comment,
+                        self.now,
+                    ),
+                )?;
+            }
+            self.secret_texts.push(comment);
+        }
         Ok(())
     }
 
@@ -819,9 +917,10 @@ impl<'a> CaseRunner<'a> {
 
     fn max_handoffs_for(&self, _index: usize) -> u32 {
         match self.spec.shape {
-            // Every person has the same cap. A cap below the plan leaves
-            // empty rounds. The event must still open them and reveal.
-            Shape::ClassicFlexibleCap => self.exchange_rounds().clamp(1, 2),
+            // Every person has the same cap of one. The plan keeps the
+            // earliest exchange round, so every later round is empty. The
+            // event must still open those rounds and reveal.
+            Shape::ClassicFlexibleCap => 1,
             Shape::ClassicStrict
             | Shape::ClassicStrictGroups
             | Shape::ClassicStrictCapped
@@ -930,6 +1029,9 @@ impl<'a> CaseRunner<'a> {
             self.record_effects("open round", &opened.effects);
             self.check_state("open round", EventState::Active)?;
             self.check_round_deadline(round)?;
+            if opened.offers == 0 {
+                self.check_empty_round(round)?;
+            }
             if self.spec.shape == Shape::ClassicStrict && round == 0 {
                 self.probe_active_reveal()?;
             }
@@ -937,10 +1039,7 @@ impl<'a> CaseRunner<'a> {
             self.check_active(&format!("round {round}"))?;
             self.now = self.round_deadline_at[round as usize] + 1;
             let deadline = self.now;
-            let _report = {
-                let db = self.db();
-                self.step("deadline tick", tick_deadlines(&db, deadline))?
-            };
+            self.tick_without_advance("deadline tick", deadline)?;
             self.check_state("deadline tick", EventState::Active)?;
             self.check_active(&format!("round {round} deadline"))?;
             self.refresh_roster()?;
@@ -1109,10 +1208,7 @@ impl<'a> CaseRunner<'a> {
         };
         self.now = open + span / 2;
         let quiet_before = self.prompt_counts()?;
-        {
-            let db = self.db();
-            self.step("reminder tick", tick_deadlines(&db, self.now))?;
-        }
+        self.tick_without_advance("50 percent tick", self.now)?;
         self.check_state("reminder tick", EventState::Active)?;
         let quiet_after = self.prompt_counts()?;
         let first = self.people.first().map(|person| person.user_id.clone());
@@ -1134,10 +1230,7 @@ impl<'a> CaseRunner<'a> {
         // 80 percent: the local hour decides the quiet gate again.
         self.now = open + span * 8 / 10;
         let before = self.prompt_counts()?;
-        {
-            let db = self.db();
-            self.step("reminder tick", tick_deadlines(&db, self.now))?;
-        }
+        self.tick_without_advance("80 percent tick", self.now)?;
         let after = self.prompt_counts()?;
         self.expect_quiet("80 percent", &before, &after, first.as_deref(), first_at_80)?;
         self.expect_quiet(
@@ -1216,6 +1309,16 @@ impl<'a> CaseRunner<'a> {
         )?;
         drop(db);
         self.claim_calls += 1;
+        if self.owner_by_track.get(&assignment.track_code) == Some(&assignment.participant_id) {
+            self.push(
+                "scheduler.no_own_track",
+                "claim",
+                format!(
+                    "{} claimed their own track {}",
+                    assignment.participant_id, assignment.track_code
+                ),
+            );
+        }
         self.record_effects("claim", &claimed.effects);
         self.check_pair(&assignment.track_code, &assignment.participant_id, "claim")?;
         Ok(())
@@ -1353,6 +1456,38 @@ impl<'a> CaseRunner<'a> {
                     }),
             )?
         };
+        let expected_due = self.round_deadline_at[(round_no - 2) as usize]
+            .max(self.now + self.settings.fill_in_window_secs);
+        if assignment.offered_at != self.now {
+            self.push(
+                "fill_in.offer_time",
+                "fill-in appoint",
+                format!(
+                    "the appointment offered at {}, expected {}",
+                    assignment.offered_at, self.now
+                ),
+            );
+        }
+        if assignment.due_at != Some(expected_due) {
+            self.push(
+                "fill_in.edit_window",
+                "fill-in appoint",
+                format!(
+                    "the appointment due is {:?}, expected {expected_due}",
+                    assignment.due_at
+                ),
+            );
+        }
+        if assignment.claim_deadline_at != Some(expected_due) {
+            self.push(
+                "fill_in.claim_window",
+                "fill-in appoint",
+                format!(
+                    "the appointment claim deadline is {:?}, expected {expected_due}",
+                    assignment.claim_deadline_at
+                ),
+            );
+        }
         self.record_effects(
             "fill-in offer",
             &[Effect::Offer {
@@ -1418,6 +1553,17 @@ impl<'a> CaseRunner<'a> {
             )?
         };
         let due = assignment.due_at.unwrap_or(0);
+        let expected_claim = assignment.offered_at + self.settings.fill_in_claim_window_secs;
+        if assignment.claim_deadline_at != Some(expected_claim) {
+            self.push(
+                "fill_in.claim_window",
+                "auto chain",
+                format!(
+                    "the chain claim deadline is {:?}, expected {expected_claim}",
+                    assignment.claim_deadline_at
+                ),
+            );
+        }
         // The chain edit window starts at the claim. The claim happens at
         // `now + 10` in this harness.
         let expected = self.now + 10 + self.settings.fill_in_window_secs;
@@ -1433,13 +1579,13 @@ impl<'a> CaseRunner<'a> {
         Ok(())
     }
 
-    fn leave_before_round(&mut self, _round: u32) -> Result<(), CaseError> {
+    fn leave_before_round(&mut self, round: u32) -> Result<(), CaseError> {
         let Some((_, user_id)) = self
             .people
             .iter()
             .enumerate()
             .filter(|(_, person)| {
-                self.plan_round_contains(&person.user_id, 2)
+                self.plan_round_contains(&person.user_id, round)
                     && Some(&person.user_id) != self.churn_holder.as_ref()
             })
             .map(|(index, person)| (index, person.user_id.clone()))
@@ -1471,6 +1617,7 @@ impl<'a> CaseRunner<'a> {
             );
         }
         self.leave_windows.push((user_id.clone(), self.now, None));
+        self.leave_gaps.push((user_id.clone(), round));
         self.check_state("leave", EventState::Active)?;
         self.check_no_dm_to_leaver(&user_id, "leave")?;
         Ok(())
@@ -1579,17 +1726,11 @@ impl<'a> CaseRunner<'a> {
             if self.now < wave_two {
                 self.now = wave_two;
             }
-            let _ = {
-                let db = self.db();
-                self.step("async reminder tick", tick_deadlines(&db, self.now))?
-            };
+            self.tick_without_advance("async reminder tick", self.now)?;
             self.check_state("async reminder tick", EventState::Active)?;
 
             self.now = wave_one + claim_window + 60;
-            let _ = {
-                let db = self.db();
-                self.step("async expiry tick", tick_deadlines(&db, self.now))?
-            };
+            self.tick_without_advance("async expiry tick", self.now)?;
             self.check_state("async expiry tick", EventState::Active)?;
             self.check_active(&format!("day {day}"))?;
         }
@@ -1605,10 +1746,7 @@ impl<'a> CaseRunner<'a> {
                 .max()
                 .unwrap_or(self.now);
             self.now = due.max(self.now) + 1;
-            let _ = {
-                let db = self.db();
-                self.step("async final tick", tick_deadlines(&db, self.now))?
-            };
+            self.tick_without_advance("async final tick", self.now)?;
         }
         self.check_active("async end")?;
         self.finish_async()
@@ -1691,14 +1829,62 @@ impl<'a> CaseRunner<'a> {
                 );
             }
         }
+        self.check_participant_view("pre-reveal")?;
         self.finish_reveal()
     }
 
     fn finish_classic(&mut self) -> Result<(), CaseError> {
         self.check_fill_in_coverage()?;
+        self.check_leave_gaps()?;
         self.check_plan_coverage()?;
         self.check_seen_rule()?;
+        self.check_participant_view("pre-reveal")?;
         self.finish_reveal()
+    }
+
+    /// A leave must create a gap. The planned rows for the leaver in the leave
+    /// round must have no assignment row.
+    fn check_leave_gaps(&mut self) -> Result<(), CaseError> {
+        if self.leave_gaps.is_empty() {
+            return Ok(());
+        }
+        let assignments = {
+            let db = self.db();
+            AssignmentRepo::list_for_event(db.conn(), &self.event_id)?
+        };
+        for (user_id, round) in self.leave_gaps.clone() {
+            let planned: Vec<PlanAssignmentRecord> = self
+                .plan
+                .iter()
+                .filter(|row| row.round == round && row.participant_id == user_id)
+                .cloned()
+                .collect();
+            if planned.is_empty() {
+                self.push(
+                    "matrix.leave_gap",
+                    "plan coverage",
+                    format!("{user_id} had no planned row in round {round}"),
+                );
+                continue;
+            }
+            for row in planned {
+                if assignments.iter().any(|assignment| {
+                    assignment.round == round
+                        && assignment.track_code == row.track_code
+                        && assignment.participant_id == user_id
+                }) {
+                    self.push(
+                        "assignment.leave_gap",
+                        "plan coverage",
+                        format!(
+                            "{user_id} left before round {round} but got a row for {}",
+                            row.track_code
+                        ),
+                    );
+                }
+            }
+        }
+        Ok(())
     }
 
     fn check_fill_in_coverage(&mut self) -> Result<(), CaseError> {
@@ -1856,6 +2042,15 @@ impl<'a> CaseRunner<'a> {
                     "reveal.seed_owner",
                     "reveal",
                     format!("{} is missing its seed owner", track.track_code),
+                );
+            }
+        }
+        for secret in self.secret_texts.clone() {
+            if !content.contains(&secret) {
+                self.push(
+                    "reveal.hidden_text",
+                    "reveal",
+                    format!("the reveal message is missing {secret}"),
                 );
             }
         }
@@ -2145,6 +2340,36 @@ impl<'a> CaseRunner<'a> {
         Ok(())
     }
 
+    /// Only a capped flexible event can open an empty round. The plan must
+    /// have no remaining rows for any active person at or after that round.
+    fn check_empty_round(&mut self, round: u32) -> Result<(), CaseError> {
+        if self.spec.shape != Shape::ClassicFlexibleCap {
+            self.push(
+                "matrix.empty_round_scope",
+                "open round",
+                format!("round {round} is empty outside the capped flexible shape"),
+            );
+            return Ok(());
+        }
+        for person in self.people.clone() {
+            if self
+                .plan
+                .iter()
+                .any(|row| row.participant_id == person.user_id && row.round >= round)
+            {
+                self.push(
+                    "matrix.empty_round_capacity",
+                    "open round",
+                    format!(
+                        "{} has a planned turn at or after empty round {round}",
+                        person.user_id
+                    ),
+                );
+            }
+        }
+        Ok(())
+    }
+
     fn check_round_deadline(&mut self, round: u32) -> Result<(), CaseError> {
         let db = self.db();
         let row = RoundRepo::get(db.conn(), &self.event_id, round + 2)?;
@@ -2236,6 +2461,165 @@ impl<'a> CaseRunner<'a> {
                     ),
                 );
             }
+        }
+        Ok(())
+    }
+
+    fn check_group_plan(&mut self) -> Result<(), CaseError> {
+        if !matches!(
+            self.spec.shape,
+            Shape::ClassicStrictGroups | Shape::ClassicFlexibleGroups
+        ) {
+            return Ok(());
+        }
+        let (plan, participants, tracks) = {
+            let db = self.db();
+            (
+                PlanRepo::latest(db.conn(), &self.event_id)?,
+                ParticipantRepo::list_for_event(db.conn(), &self.event_id)?,
+                TrackRepo::list_for_event(db.conn(), &self.event_id)?,
+            )
+        };
+        let Some(plan) = plan else {
+            self.push(
+                "matrix.group_plan",
+                "plan",
+                "the group event has no plan".to_string(),
+            );
+            return Ok(());
+        };
+        let settings: EventSettings = serde_json::from_str(&plan.settings_json).unwrap_or_default();
+        let mut roster: Vec<_> = participants
+            .iter()
+            .filter(|participant| participant.membership == Membership::Active)
+            .collect();
+        roster.sort_by(|left, right| {
+            left.display_name
+                .cmp(&right.display_name)
+                .then_with(|| left.user_id.cmp(&right.user_id))
+        });
+        let people: Vec<ParticipantId> = roster
+            .iter()
+            .map(|participant| ParticipantId::new(participant.user_id.clone()))
+            .collect();
+        let specs: Vec<TrackSpec> = tracks
+            .iter()
+            .map(|track| TrackSpec {
+                code: TrackCode::new(track.code.clone()),
+                owner: ParticipantId::new(track.owner_id.clone()),
+            })
+            .collect();
+        let sizes = group_sizes(
+            people.len(),
+            settings.group_count.unwrap_or(1),
+            settings.group_size.unwrap_or(0),
+        );
+        let cadence = if settings.swap_cadence.as_deref() == Some("Exhausted") {
+            let largest = sizes.iter().copied().max().unwrap_or(1);
+            largest.saturating_sub(1).max(1)
+        } else {
+            default_cadence(plan.rounds)
+        };
+        let expected =
+            match group_schedule(&people, &specs, &sizes, plan.rounds, cadence, plan.seed) {
+                Ok(expected) => expected,
+                Err(error) => {
+                    self.push(
+                        "matrix.group_plan",
+                        "plan",
+                        format!("the group schedule is invalid: {error}"),
+                    );
+                    return Ok(());
+                }
+            };
+        let mut actual: Vec<(u32, String, String)> = self
+            .plan
+            .iter()
+            .map(|row| {
+                (
+                    row.round,
+                    row.track_code.clone(),
+                    row.participant_id.clone(),
+                )
+            })
+            .collect();
+        let mut wanted: Vec<(u32, String, String)> = expected
+            .assignments
+            .iter()
+            .map(|row| (row.round, row.track.0.clone(), row.participant.0.clone()))
+            .collect();
+        actual.sort();
+        wanted.sort();
+        if actual != wanted {
+            self.push(
+                "matrix.group_plan",
+                "plan",
+                "the stored plan is not the group schedule".to_string(),
+            );
+        }
+        let mut group_of: HashMap<String, usize> = HashMap::new();
+        let mut start = 0;
+        for (group, size) in sizes.iter().enumerate() {
+            for person in &people[start..start + *size as usize] {
+                group_of.insert(person.0.clone(), group);
+            }
+            start += *size as usize;
+        }
+        let mut local_phases = 0;
+        for phase in &expected.phases {
+            if phase.global_pool {
+                continue;
+            }
+            local_phases += 1;
+            let end_round = phase.start_round + phase.rounds;
+            let rows: Vec<PlanAssignmentRecord> = self
+                .plan
+                .iter()
+                .filter(|row| row.round >= phase.start_round && row.round < end_round)
+                .cloned()
+                .collect();
+            for row in rows {
+                let Some(person_group) = group_of.get(&row.participant_id).copied() else {
+                    self.push(
+                        "matrix.group_rotation",
+                        "plan",
+                        format!("{} has no group", row.participant_id),
+                    );
+                    continue;
+                };
+                let track_group = self
+                    .owner_by_track
+                    .get(&row.track_code)
+                    .and_then(|owner| group_of.get(owner))
+                    .copied();
+                let Some(track_group) = track_group else {
+                    self.push(
+                        "matrix.group_rotation",
+                        "plan",
+                        format!("{} has no group owner", row.track_code),
+                    );
+                    continue;
+                };
+                let count = sizes.len();
+                let source = (track_group + count - (phase.index as usize % count)) % count;
+                if person_group != source {
+                    self.push(
+                        "matrix.group_rotation",
+                        "plan",
+                        format!(
+                            "round {} puts group {person_group} on group {track_group}, expected group {source}",
+                            row.round
+                        ),
+                    );
+                }
+            }
+        }
+        if local_phases == 0 {
+            self.push(
+                "matrix.group_plan",
+                "plan",
+                "the plan never used a local group phase".to_string(),
+            );
         }
         Ok(())
     }
@@ -2375,6 +2759,28 @@ impl<'a> CaseRunner<'a> {
         Ok(())
     }
 
+    fn round_count(&self) -> Result<usize, CaseError> {
+        let db = self.db();
+        Ok(RoundRepo::list_for_event(db.conn(), &self.event_id)?.len())
+    }
+
+    fn tick_without_advance(&mut self, phase: &'static str, now: i64) -> Result<(), CaseError> {
+        let before = self.round_count()?;
+        {
+            let db = self.db();
+            self.step(phase, tick_deadlines(&db, now))?;
+        }
+        let after = self.round_count()?;
+        if after != before {
+            self.push(
+                "state.no_silent_advance",
+                phase,
+                format!("the tick changed the round count from {before} to {after}"),
+            );
+        }
+        Ok(())
+    }
+
     fn active_assignments(&self) -> Result<Vec<AssignmentRecord>, CaseError> {
         let db = self.db();
         Ok(AssignmentRepo::list_active(db.conn(), &self.event_id)?)
@@ -2425,6 +2831,39 @@ impl<'a> CaseRunner<'a> {
                     ),
                 );
             }
+            if assignment.status == AssignmentStatus::Offered {
+                let planned = assignment.id
+                    == swap_engine::assignment_id(
+                        &self.event_id,
+                        assignment.round,
+                        &assignment.track_code,
+                    );
+                if self.spec.shape.is_async() {
+                    let expected = assignment.offered_at + self.settings.claim_window_secs;
+                    if assignment.claim_deadline_at != Some(expected) {
+                        self.push(
+                            "deadlines.claim_window",
+                            phase,
+                            format!(
+                                "{} claim deadline {:?}, expected {expected}",
+                                assignment.id, assignment.claim_deadline_at
+                            ),
+                        );
+                    }
+                } else if planned {
+                    let expected = self.round_deadline_at[assignment.round as usize];
+                    if assignment.claim_deadline_at != Some(expected) {
+                        self.push(
+                            "deadlines.claim_window",
+                            phase,
+                            format!(
+                                "{} claim deadline {:?}, expected {expected}",
+                                assignment.id, assignment.claim_deadline_at
+                            ),
+                        );
+                    }
+                }
+            }
         }
         Ok(())
     }
@@ -2471,29 +2910,28 @@ impl<'a> CaseRunner<'a> {
     }
 
     fn check_participant_view(&mut self, phase: &str) -> Result<(), CaseError> {
-        let Some(person) = self.people.first() else {
-            return Ok(());
-        };
-        let db = self.db();
-        let view = self.step(
-            "participant view",
-            swap_engine::participant_schedule(&db, &self.event_id, &person.user_id, self.now),
-        )?;
-        drop(db);
-        if view.open || view.full.is_some() {
-            self.push(
-                "anonymity.participant_view",
-                phase,
-                "the default schedule exposes the full matrix".to_string(),
-            );
-        }
-        for turn in &view.own {
-            if !self.track_codes.contains(&turn.track_code) {
+        for person in self.people.clone() {
+            let db = self.db();
+            let view = self.step(
+                "participant view",
+                swap_engine::participant_schedule(&db, &self.event_id, &person.user_id, self.now),
+            )?;
+            drop(db);
+            if view.open || view.full.is_some() {
                 self.push(
                     "anonymity.participant_view",
                     phase,
-                    format!("{} is not an opaque track code", turn.track_code),
+                    format!("{} sees the full matrix", person.user_id),
                 );
+            }
+            for turn in &view.own {
+                if !self.track_codes.contains(&turn.track_code) {
+                    self.push(
+                        "anonymity.participant_view",
+                        phase,
+                        format!("{} is not an opaque track code", turn.track_code),
+                    );
+                }
             }
         }
         Ok(())
@@ -2579,16 +3017,35 @@ impl<'a> CaseRunner<'a> {
                 );
             }
         }
+        for secret in self.secret_texts.clone() {
+            if text.contains(&secret) {
+                self.push(
+                    "anonymity.pre_reveal_outbound",
+                    phase,
+                    format!("a pre-reveal message contains {secret}"),
+                );
+            }
+        }
     }
 
     fn finish(&mut self, error: Option<String>, duration_ms: u64) -> CaseReport {
         let deliveries = self.delivery_counts().unwrap_or_default();
         let assignments = {
             let db = self.db();
-            AssignmentRepo::list_for_event(db.conn(), &self.event_id)
-                .map(|rows| rows.len())
-                .unwrap_or(0)
+            AssignmentRepo::list_for_event(db.conn(), &self.event_id).unwrap_or_default()
         };
+        for assignment in &assignments {
+            if self.owner_by_track.get(&assignment.track_code) == Some(&assignment.participant_id) {
+                self.push(
+                    "scheduler.no_own_track",
+                    "finish",
+                    format!(
+                        "{} holds their own track {}",
+                        assignment.participant_id, assignment.track_code
+                    ),
+                );
+            }
+        }
         let seen_pairs = {
             let db = self.db();
             SeenRepo::list_for_event(db.conn(), &self.event_id)
@@ -2622,7 +3079,7 @@ impl<'a> CaseRunner<'a> {
             status,
             determinism: true,
             rounds: self.plan_rounds,
-            assignments,
+            assignments: assignments.len(),
             offers,
             seen_pairs,
             revealed_tracks: self.revealed_tracks,
@@ -2633,8 +3090,7 @@ impl<'a> CaseRunner<'a> {
         }
     }
 
-    fn digest(&self) -> String {
-        let deliveries = self.delivery_counts().unwrap_or_default();
+    fn digest(&self, report: &CaseReport) -> String {
         let db = self.db();
         let mut text = String::new();
         let state = EventRepo::get(db.conn(), &self.event_id)
@@ -2642,7 +3098,21 @@ impl<'a> CaseRunner<'a> {
             .flatten()
             .map(|event| event.state);
         let _ = writeln!(text, "state={state:?}");
-        let _ = writeln!(text, "rounds={}", self.plan_rounds);
+        let _ = writeln!(text, "status={:?}", report.status);
+        let _ = writeln!(text, "error={:?}", report.error);
+        let _ = writeln!(text, "rounds={}", report.rounds);
+        let _ = writeln!(text, "assignments={}", report.assignments);
+        let _ = writeln!(text, "offers={}", report.offers);
+        let _ = writeln!(text, "seen={}", report.seen_pairs);
+        let _ = writeln!(text, "revealed={}", report.revealed_tracks);
+        let _ = writeln!(text, "deliveries:{:?}", report.deliveries);
+        for violation in &report.violations {
+            let _ = writeln!(
+                text,
+                "violation:{}:{}:{}",
+                violation.invariant, violation.phase, violation.detail
+            );
+        }
         let mut plan: Vec<&PlanAssignmentRecord> = self.plan.iter().collect();
         plan.sort_by_key(|row| {
             (
@@ -2684,14 +3154,6 @@ impl<'a> CaseRunner<'a> {
         offers.sort();
         for (id, due) in offers {
             let _ = writeln!(text, "offer:{id}:{due}");
-        }
-        let _ = writeln!(text, "deliveries:{deliveries:?}");
-        for violation in &self.violations {
-            let _ = writeln!(
-                text,
-                "violation:{}:{}:{}",
-                violation.invariant, violation.phase, violation.detail
-            );
         }
         text
     }
@@ -2772,14 +3234,15 @@ fn settings_for(shape: Shape, participants: usize) -> EventSettings {
             settings.handoff_policy = Some("Flexible".to_string());
         }
         Shape::ClassicStrictGroups | Shape::ClassicFlexibleGroups => {
-            let count = if participants >= 4 {
-                (participants / 5).clamp(2, 4) as u32
-            } else {
-                1
-            };
+            let count = if participants > 32 { 4 } else { 2 };
             settings.group_mode = Some("Manual".to_string());
             settings.group_count = Some(count);
             settings.group_size = Some(participants.div_ceil(count as usize) as u32);
+            if participants >= 8 {
+                // Keep each phase inside the group, so the cells exercise
+                // group containment and rotation instead of the global pool.
+                settings.swap_cadence = Some("Exhausted".to_string());
+            }
         }
         Shape::ClassicAutoChain => {
             settings.fill_in_flow = FillInFlow::AutoChain;
@@ -2840,5 +3303,89 @@ mod tests {
         let markdown = report.to_markdown();
         assert!(markdown.contains("| Size |"));
         assert!(markdown.contains("Zero invariant violations"));
+    }
+
+    fn test_spec(shape: Shape, participants: usize) -> CaseSpec {
+        CaseSpec {
+            shape,
+            participants,
+            seed: case_seed(shape, participants),
+        }
+    }
+
+    #[test]
+    fn a_second_run_only_violation_fails_the_case() {
+        let report = run_case_with_hook(&test_spec(Shape::ClassicStrict, 3), |run, runner| {
+            if run == 1 {
+                runner.push(
+                    "test.second_run",
+                    "test",
+                    "a violation that only the second run has".to_string(),
+                );
+            }
+        });
+        assert_eq!(report.status, CaseStatus::Fail);
+        assert!(
+            !report.determinism,
+            "a second-run-only violation must fail determinism"
+        );
+        assert!(
+            report
+                .violations
+                .iter()
+                .any(|violation| violation.invariant == "determinism.same_outcome"),
+            "the report must name the determinism failure: {:#?}",
+            report.violations
+        );
+    }
+
+    #[test]
+    fn the_final_scan_catches_an_own_track_assignment() {
+        let report = run_case_with_hook(&test_spec(Shape::ClassicStrict, 3), |_run, runner| {
+            let person = runner.people[0].clone();
+            let track = runner
+                .owner_by_track
+                .iter()
+                .find(|(_, owner)| **owner == person.user_id)
+                .map(|(track, _)| track.clone())
+                .expect("every person seeds one track");
+            let now = runner.now;
+            let record = AssignmentRecord {
+                id: "injected-own-track".to_string(),
+                event_id: runner.event_id.clone(),
+                track_code: track,
+                participant_id: person.user_id.clone(),
+                round: 0,
+                status: AssignmentStatus::Offered,
+                offered_at: now,
+                claimed_at: None,
+                due_at: Some(now),
+                submitted_at: None,
+                created_at: now,
+                updated_at: now,
+                extension_secs: 0,
+                claim_deadline_at: Some(now),
+            };
+            let db = runner.db();
+            // The database guard already refuses an own-track row. Drop the
+            // guard in this throwaway database so the matrix scan itself is
+            // the thing under test.
+            db.conn()
+                .execute_batch("DROP TRIGGER assignments_no_own_track_insert")
+                .unwrap();
+            AssignmentRepo::insert(db.conn(), &record).unwrap();
+        });
+        assert!(
+            report.violations.iter().any(|violation| {
+                violation.invariant == "scheduler.no_own_track" && violation.phase == "finish"
+            }),
+            "the final scan must catch an own-track row: {:#?}",
+            report.violations
+        );
+        assert!(
+            report.determinism,
+            "an identical injection in both runs stays deterministic"
+        );
+        assert!(!report.passed());
     }
 }

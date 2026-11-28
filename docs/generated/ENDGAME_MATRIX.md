@@ -12,8 +12,8 @@ Phase 1 does not cover the incident tools. Phase 2 adds holes, rewind, outage, p
 
 | Size | strict | flex | strict-grp | flex-grp | strict-cap | flex-cap | flex-away | reminders | churn | auto-chain | async | async-window |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 2 | pass | pass | pass | pass | pass | pass | pass | pass | n/a | pass | pass | pass |
-| 3 | pass | pass | pass | pass | pass | pass | pass | pass | n/a | pass | pass | pass |
+| 2 | pass | pass | n/a | n/a | pass | n/a | pass | pass | n/a | pass | pass | pass |
+| 3 | pass | pass | n/a | n/a | pass | pass | pass | pass | n/a | pass | pass | pass |
 | 5 | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
 | 8 | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
 | 12 | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass |
@@ -26,10 +26,7 @@ Phase 1 does not cover the incident tools. Phase 2 adds holes, rewind, outage, p
 |---|---|---|---|---|
 | classic_strict | 2 | `0x5EED000100000002` | pass | 0 |
 | classic_flexible | 2 | `0x5EED000200000002` | pass | 0 |
-| classic_strict_groups | 2 | `0x5EED000300000002` | pass | 0 |
-| classic_flexible_groups | 2 | `0x5EED000400000002` | pass | 0 |
 | classic_strict_capped | 2 | `0x5EED000500000002` | pass | 0 |
-| classic_flexible_cap | 2 | `0x5EED000600000002` | pass | 0 |
 | classic_flexible_away | 2 | `0x5EED000700000002` | pass | 0 |
 | classic_reminders | 2 | `0x5EED000800000002` | pass | 0 |
 | classic_auto_chain | 2 | `0x5EED000A00000002` | pass | 0 |
@@ -37,8 +34,6 @@ Phase 1 does not cover the incident tools. Phase 2 adds holes, rewind, outage, p
 | async_claim_window | 2 | `0x5EED000C00000002` | pass | 0 |
 | classic_strict | 3 | `0x5EED000100000003` | pass | 0 |
 | classic_flexible | 3 | `0x5EED000200000003` | pass | 0 |
-| classic_strict_groups | 3 | `0x5EED000300000003` | pass | 0 |
-| classic_flexible_groups | 3 | `0x5EED000400000003` | pass | 0 |
 | classic_strict_capped | 3 | `0x5EED000500000003` | pass | 0 |
 | classic_flexible_cap | 3 | `0x5EED000600000003` | pass | 0 |
 | classic_flexible_away | 3 | `0x5EED000700000003` | pass | 0 |
@@ -110,15 +105,23 @@ Phase 1 does not cover the incident tools. Phase 2 adds holes, rewind, outage, p
 ## Assertions
 
 - No repeat ever: a seen pair never appears in a later offer.
-- No own track: no assignment gives a person their seed.
+- No own track: no assignment row gives a person their seed, and every claim rechecks the owner.
 - Plan policy: every active person has the turns that the strict, flexible, capped, or away rule requires.
-- Plan coverage: every planned turn has an assignment row, or a gap that a leave explains.
+- Plan coverage: every planned turn has an assignment row, or a named leave gap.
 - Custody: at most one active track per person and one active person per track.
 - Reveal: only the host action reveals, no active assignment remains, and every track has a title or the host fallback.
-- Anonymity: no pre-reveal message names a person, a seed owner, a title, or a comment.
+- Anonymity: no pre-reveal message names a person, a user id, a title, or a comment, and every participant view stays closed.
 - Outbox: every delivery is terminal or sent once; a second drain sends nothing.
-- Deadlines: round deadlines and offer due times match the settings; quiet hours suppress a reminder.
-- No silent auto-advance: a worker tick and an async release never change the event state or open a round.
+- Deadlines: round deadlines, offer claim windows, and fill-in claim and edit windows match the settings; quiet hours suppress a reminder.
+- No silent auto-advance: a worker tick never changes the event state or the round count, and an async release never changes the event state.
+
+## Coverage
+
+- Fill-in appointment, leave, and restore run at sizes 5, 8, 12, 20, and 40.
+- The automatic chain opens a host decision at sizes 2 and 3. It exercises a fill-in turn at sizes 5 and larger.
+- Group plans run at sizes 5 and larger. Sizes 2 and 3 are n/a because a group plan needs at least two groups.
+- A handoff cap below the plan runs at sizes 3 and larger. Size 2 is n/a because one exchange round cannot exceed a cap of one.
+- Async release waves and claim windows run at sizes 2 and larger.
 
 ## Seeds
 
@@ -126,11 +129,11 @@ Each cell uses one seed: `0x5EED000000000000 ^ ((shape index + 1) << 32) ^ size`
 
 ## Result
 
-Cases: 82. Passed: 82. Failed: 0. Harness errors: 0. Determinism failures: 0. Runtime: 63213 ms.
+Cases: 77. Passed: 77. Failed: 0. Harness errors: 0. Determinism failures: 0.
 
 ## Product defects fixed
 
 - The fill-in decision alert now reaches the host. The alert key was not the open decision id, so the worker dropped the alert as stale. The `classic_auto_chain` cells exposed the defect.
-- A fully capped flexible event now opens a round with zero offers. The last rounds of a capped plan can have no cells. The `classic_flexible_cap` cells exposed the defect.
+- A fully capped flexible event now opens a round with zero offers. The event opens an empty round only when flexible participation has no remaining capacity. The `classic_flexible_cap` cells exposed the defect.
 
 Zero invariant violations.

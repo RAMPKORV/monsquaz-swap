@@ -70,7 +70,7 @@ fn the_smoke_matrix_passes_and_is_deterministic() {
             .filter(|case| !case.passed())
             .collect::<Vec<_>>()
     );
-    assert_eq!(report.summary.cases, 46);
+    assert_eq!(report.summary.cases, 41);
     assert_eq!(report.summary.determinism_failures, 0);
     assert!(
         report.summary.runtime_ms < 120_000,

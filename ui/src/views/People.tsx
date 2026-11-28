@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import type { PeopleData, PersonRow } from "../types";
-import { Button, Dialog, EmptyState, Field, PageHeader, Skeleton, StatusPill } from "../components";
+import { Button, Dialog, EmptyState, Field, PageHeader, Skeleton, StatusChip } from "../components";
 import { Icon } from "../icons";
+import { formatDay, formatInstant } from "../format";
 
 function formatCooldown(at: number, timezone?: string): string {
   return new Intl.DateTimeFormat("en-GB", {
@@ -147,9 +148,9 @@ export function PeopleView({
             : "The host sees the mapping; participants do not."
         }`}
         actions={
-          <StatusPill tone={paused > 0 ? "warn" : "ok"}>
+          <StatusChip tone={paused > 0 ? "warn" : "ok"}>
             {paused > 0 ? `${paused} paused` : "All ready"}
-          </StatusPill>
+          </StatusChip>
         }
       />
 
@@ -184,7 +185,7 @@ export function PeopleView({
       </div>
 
       {risk > 0 ? (
-        <p className="delivery-note">
+        <p className="banner banner--warn">
           <Icon name="alert" size={16} />
           {riskRow?.displayName ?? "One participant"} did not get the join DM.
           Review the fallback in settings.
@@ -363,7 +364,7 @@ export function PeopleView({
                   </td>
                   <td>
                     <span className="cell-label">Status</span>
-                    <StatusPill
+                    <StatusChip
                       tone={
                         row.status === "Ready"
                           ? "ok"
@@ -373,7 +374,7 @@ export function PeopleView({
                       }
                     >
                       {row.status}
-                    </StatusPill>
+                    </StatusChip>
                     {row.expiryStrikes > 0 ? (
                       <small className="muted person-expiry">
                         {row.expiryStrikes}{" "}
@@ -687,14 +688,7 @@ function formatAwayShort(
   endsAt: number,
   timezone?: string,
 ) {
-  const day = new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    timeZone: timezone,
-  });
-  return `${day.format(new Date(startsAt * 1000))}–${day.format(
-    new Date(endsAt * 1000),
-  )}`;
+  return `${formatDay(startsAt, timezone)}–${formatDay(endsAt, timezone)}`;
 }
 
 function formatAwayRange(
@@ -702,14 +696,10 @@ function formatAwayRange(
   endsAt: number,
   timezone?: string,
 ) {
-  const format = new Intl.DateTimeFormat("en-GB", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: timezone,
-  });
-  return `${format.format(new Date(startsAt * 1000))} to ${format.format(
-    new Date(endsAt * 1000),
-  )}${timezone ? ` (${timezone})` : ""}`;
+  return `${formatInstant(startsAt, timezone)} to ${formatInstant(
+    endsAt,
+    timezone,
+  )}`;
 }
 
 function Fact({

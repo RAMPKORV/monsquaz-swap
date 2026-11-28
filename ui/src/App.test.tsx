@@ -517,7 +517,7 @@ describe("App", () => {
   it("walks the event setup and creates a preview event", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: "Event setup" }));
+    fireEvent.click(screen.getByRole("button", { name: "Setup" }));
     expect(
       await screen.findByRole("heading", { level: 1, name: "Event setup" }),
     ).toBeInTheDocument();
@@ -608,7 +608,7 @@ describe("App", () => {
   it("uses roster lookup groups and disables the manual fields", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: "Event setup" }));
+    fireEvent.click(screen.getByRole("button", { name: "Setup" }));
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));

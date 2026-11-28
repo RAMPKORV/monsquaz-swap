@@ -42,15 +42,26 @@ export function Button({
       aria-describedby={describedBy}
       aria-pressed={pressed}
     >
-      {icon ? <Icon name={icon} size={18} /> : null}
+      {icon ? <Icon name={icon} size={16} /> : null}
       <span>{children}</span>
     </button>
   );
 }
 
-type StatusTone = "ok" | "warn" | "danger" | "muted" | "info";
+export type StatusTone = "ok" | "warn" | "danger" | "muted" | "info";
 
-export function StatusPill({
+export function statusIcon(tone: StatusTone): IconName {
+  return tone === "ok"
+    ? "check"
+    : tone === "warn" || tone === "danger"
+      ? "alert"
+      : tone === "info"
+        ? "clock"
+        : "minus";
+}
+
+/** Status uses the triple: icon, text, and color. Never color alone. */
+export function StatusChip({
   tone,
   children,
   icon,
@@ -59,20 +70,62 @@ export function StatusPill({
   children: ReactNode;
   icon?: IconName;
 }) {
-  const fallback: IconName | undefined =
-    tone === "ok"
-      ? "check"
-      : tone === "warn" || tone === "danger"
-        ? "alert"
-        : tone === "info"
-          ? "clock"
-          : undefined;
-  const mark = icon ?? fallback;
   return (
-    <span className={`status status--${tone}`}>
-      {mark ? <Icon name={mark} size={13} /> : null}
+    <span className={`status-chip status-chip--${tone}`}>
+      <Icon name={icon ?? statusIcon(tone)} size={14} />
       <span>{children}</span>
     </span>
+  );
+}
+
+export function Eyebrow({
+  children,
+  as: Tag = "p",
+  className = "",
+  id,
+}: {
+  children: ReactNode;
+  as?: "p" | "span" | "h2" | "h3";
+  className?: string;
+  id?: string;
+}) {
+  return (
+    <Tag id={id} className={`eyebrow ${className}`.trim()}>
+      {children}
+    </Tag>
+  );
+}
+
+/** Track codes, round labels, and other mono identifiers. */
+export function Code({
+  children,
+  className = "",
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return <span className={`code ${className}`.trim()}>{children}</span>;
+}
+
+/**
+ * The Monsquaz Swap mark: a pink down-arrow beside a green up-arrow. Each
+ * arrow has one darker bevel facet. The offset pair reads as "swap".
+ */
+export function BrandMark({ size = 24 }: { size?: number }) {
+  return (
+    <svg
+      className="brand__mark"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path className="brand__mark-down" d="M1 3h12L7 15z" />
+      <path className="brand__mark-down-facet" d="M7 3h6L7 15z" />
+      <path className="brand__mark-up" d="M11 21h12L17 9z" />
+      <path className="brand__mark-up-facet" d="M17 9l6 12h-6z" />
+    </svg>
   );
 }
 

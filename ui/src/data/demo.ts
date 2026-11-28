@@ -256,9 +256,9 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
         { reason: "skipped before claim", count: 3 },
       ],
       gaps: [
-        { trackCode: "S4K2M", participantId: "user-02", reason: "expired" },
-        { trackCode: "S7F3A", participantId: "user-05", reason: "not offered" },
-        { trackCode: "S9Q1B", participantId: "user-07", reason: "handoff cap" },
+        { trackCode: "S4K2M", participantId: "noor", reason: "expired" },
+        { trackCode: "S7F3A", participantId: "kestrel", reason: "not offered" },
+        { trackCode: "S9Q1B", participantId: "remy", reason: "handoff cap" },
       ],
       nextWave: 2,
       nextReleaseAt: Math.floor(Date.now() / 1000) + 2 * 3600,
@@ -1203,6 +1203,21 @@ const longLastNames = [
   "Okafor",
 ];
 
+const handles = [
+  "noor.wav",
+  "remyloops",
+  "samtracks",
+  "ari.mod",
+  "julesxm",
+  "kai.s3m",
+  "mira.it",
+  "tovebeats",
+  "eli.fm",
+  "ruisynth",
+  "sasha.chip",
+  "wrenpulse",
+];
+
 function personRow(index: number, long = false): PersonRow {
   const name = long
     ? `${longFirstNames[index % longFirstNames.length]} ${
@@ -1212,7 +1227,10 @@ function personRow(index: number, long = false): PersonRow {
   const role = index % 6 === 4 ? "Fill-in" : "Seed";
   const status = index === 3 ? "Paused" : index === 8 ? "Left" : "Ready";
   return {
-    id: `user-${index.toString().padStart(2, "0")}`,
+    id:
+      index < handles.length
+        ? handles[index]
+        : `${handles[index % handles.length]}${Math.floor(index / handles.length)}`,
     displayName: name,
     role,
     status,

@@ -33,7 +33,10 @@ export type IconName =
   | "trash"
   | "plus"
   | "search"
-  | "monitor";
+  | "monitor"
+  | "dot"
+  | "minus"
+  | "caret-right";
 
 const paths: Record<IconName, ReactNode> = {
   compass: (
@@ -202,6 +205,9 @@ const paths: Record<IconName, ReactNode> = {
       <path d="m16.5 16.5 4 4" />
     </>
   ),
+  dot: <circle cx="12" cy="12" r="5" fill="currentColor" stroke="none" />,
+  minus: <path d="M6 12h12" />,
+  "caret-right": <path d="M9 6l7 6-7 6z" fill="currentColor" />,
   monitor: (
     <>
       <rect x="3" y="4" width="18" height="13" rx="2" />

@@ -10,17 +10,11 @@ import {
   Meter,
   PageHeader,
   Skeleton,
-  StatusPill,
+  StatusChip,
 } from "../components";
 import { Icon } from "../icons";
+import { formatInstant } from "../format";
 import { JoinInstructions } from "./JoinInstructions";
-
-function stageTone(stage: string) {
-  if (stage === "Active") return "ok" as const;
-  if (stage === "Paused") return "warn" as const;
-  if (stage === "Reveal") return "info" as const;
-  return "muted" as const;
-}
 
 export function MissionControlView({
   data,
@@ -127,14 +121,6 @@ export function MissionControlView({
         description={`${
           event.mode === "Classic" ? "Classic relay" : "Async queue"
         }, host view.`}
-        actions={
-          <div className="header-actions">
-            <StatusPill tone={stageTone(event.stage)}>
-              {event.stage}
-            </StatusPill>
-            <StatusPill tone={botTone}>{data.bot.status}</StatusPill>
-          </div>
-        }
       />
 
       {data.bot.status === "Offline" ? (
@@ -212,7 +198,13 @@ export function MissionControlView({
           </div>
           <div className="next-action__actions">
             <Button
-              variant="primary"
+              variant={
+                // "Set up Round 1" jumps to the seed round card, which holds
+                // the primary action. One primary per page.
+                data.nextAction.actionLabel === "Set up Round 1"
+                  ? "secondary"
+                  : "primary"
+              }
               icon="arrow-right"
               onClick={() => {
                 if (data.nextAction?.actionLabel === "Reveal event") {
@@ -258,7 +250,7 @@ export function MissionControlView({
                     rounds and no group labels.
                   </p>
                 </div>
-                <StatusPill tone="info">Claim-first</StatusPill>
+                <StatusChip tone="info">Claim-first</StatusChip>
               </div>
               {event.stage === "Schedule review" ? (
                 <div className="seed-round-actions">
@@ -331,7 +323,7 @@ export function MissionControlView({
               <div className="seed-round-row">
                 <p className="field-help" id="async-next-wave">
                   Next wave {data.asyncOverview.nextWave} ·{" "}
-                  {formatDeadline(data.asyncOverview.nextReleaseAt, timezone)}
+                  {formatInstant(data.asyncOverview.nextReleaseAt, timezone)}
                   {timezone ? ` (${timezone})` : ""}
                 </p>
                 {event.stage === "Active" ? (
@@ -489,9 +481,9 @@ export function MissionControlView({
                   Nothing moves until you choose. No silent auto-advance.
                 </p>
               </div>
-              <StatusPill tone={data.decisions.length > 0 ? "warn" : "ok"}>
+              <StatusChip tone={data.decisions.length > 0 ? "warn" : "ok"}>
                 {data.decisions.length} open
-              </StatusPill>
+              </StatusChip>
             </div>
             {data.decisions.length === 0 ? (
               <EmptyState
@@ -564,7 +556,7 @@ export function MissionControlView({
                           {decision.actionLabel}
                         </Button>
                       ) : (
-                        <StatusPill tone="muted">Soon</StatusPill>
+                        <StatusChip tone="muted">Soon</StatusChip>
                       )}
                     </div>
                   </li>
@@ -603,7 +595,7 @@ export function MissionControlView({
           <section className="card" aria-labelledby="bot-health-title">
             <div className="card__header">
               <h2 id="bot-health-title">Bot health</h2>
-              <StatusPill tone={botTone}>{data.bot.status}</StatusPill>
+              <StatusChip tone={botTone}>{data.bot.status}</StatusChip>
             </div>
             <div className="bot-card">
               <Icon name="bot" size={18} className="bot-card__mark" />
@@ -1345,14 +1337,6 @@ function fromDateTimeInput(value: string) {
   return Math.floor(new Date(value).getTime() / 1000);
 }
 
-function formatDeadline(epochSeconds: number, timezone?: string) {
-  return new Intl.DateTimeFormat("en-GB", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: timezone,
-  }).format(new Date(epochSeconds * 1000));
-}
-
 function SeedRoundCard({
   event,
   lateSeeds,
@@ -1494,9 +1478,9 @@ function SeedRoundCard({
                 } are exchanges. Unseeded signups become fill-ins.`}
           </p>
         </div>
-        <StatusPill tone={event.seedRoundOpen ? "ok" : "info"}>
+        <StatusChip tone={event.seedRoundOpen ? "ok" : "info"}>
           {event.seedRoundOpen ? "Open" : "Not open"}
-        </StatusPill>
+        </StatusChip>
       </div>
 
       {error ? (
@@ -1541,7 +1525,7 @@ function SeedRoundCard({
               label={`Seed deadline${timezone ? ` (${timezone})` : ""}`}
               htmlFor="seed-deadline"
               helpId="seed-deadline-help"
-              help={`Round 1 closes at ${formatDeadline(
+              help={`Round 1 closes at ${formatInstant(
                 fromDateTimeInput(deadline),
                 timezone,
               )}. The default is 7 days after you open Round 1. A late seed does not count until you accept it.`}
@@ -1661,8 +1645,8 @@ function SeedRoundCard({
               <dt>Seed deadline{timezone ? ` (${timezone})` : ""}</dt>
               <dd>
                 {event.seedDeadlineAt
-                  ? formatDeadline(event.seedDeadlineAt, timezone)
-                  : formatDeadline(fromDateTimeInput(deadline), timezone)}
+                  ? formatInstant(event.seedDeadlineAt, timezone)
+                  : formatInstant(fromDateTimeInput(deadline), timezone)}
               </dd>
             </div>
             <div>

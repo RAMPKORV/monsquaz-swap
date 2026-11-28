@@ -5,7 +5,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import type { PlanData, PlanEditCandidate } from "../types";
-import { Button, Dialog, EmptyState, PageHeader, Skeleton, StatusPill } from "../components";
+import { Button, Dialog, EmptyState, PageHeader, Skeleton, StatusChip } from "../components";
 import { Icon } from "../icons";
 import { plural } from "../i18n";
 
@@ -250,7 +250,7 @@ export function PlannerView({
         actions={
           <div className="header-actions">
             {viewAsParticipant ? null : (
-              <StatusPill
+              <StatusChip
                 tone={
                   infeasible
                     ? "danger"
@@ -262,7 +262,7 @@ export function PlannerView({
                 }
               >
                 {data.status}
-              </StatusPill>
+              </StatusChip>
             )}
             <Button
               variant="secondary"
@@ -327,12 +327,12 @@ export function PlannerView({
               <span className="card__meta">Plan v{data.version}</span>
               {visibleWarnings.length > 0 ? (
                 <>
-                  <StatusPill tone={warningNeedsAction ? "warn" : "info"}>
+                  <StatusChip tone={warningNeedsAction ? "warn" : "info"}>
                     {visibleWarnings.length}{" "}
                     {warningNeedsAction
                       ? "to review"
                       : plural(visibleWarnings.length, "note", "notes")}
-                  </StatusPill>
+                  </StatusChip>
                   <a
                     className="warning-jump"
                     href="#warnings-title"
@@ -714,12 +714,12 @@ export function PlannerView({
               <section className="card" aria-labelledby="warnings-title">
                 <div className="card__header">
                   <h2 id="warnings-title" tabIndex={-1}>Planner warnings</h2>
-                  <StatusPill tone={infeasible ? "danger" : warningNeedsAction ? "warn" : "info"}>
+                  <StatusChip tone={infeasible ? "danger" : warningNeedsAction ? "warn" : "info"}>
                     {visibleWarnings.length}{" "}
                     {warningNeedsAction
                       ? "to review"
                       : plural(visibleWarnings.length, "note", "notes")}
-                  </StatusPill>
+                  </StatusChip>
                 </div>
                 <div className="warnings">
                   {visibleWarnings.map((warning) => (

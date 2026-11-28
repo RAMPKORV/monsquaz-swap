@@ -13,7 +13,7 @@ export const messages = {
     commandLabel: "In the server, run /swap join.",
     command: "/swap join",
     options:
-      "Choose your timezone (for example {timezone}) and max_handoffs (the number of exchange tracks you will edit, 1 to 20). The seed is not an edit.",
+      "Choose your timezone (for example {timezone}). Choose how many exchange tracks you will edit (1 to 20). The seed is not an edit.",
     asyncOptions:
       "Choose your timezone (for example {timezone}). The host sets the number of tracks you claim. You do not choose a handoff cap. The seed is not an edit.",
     seedLabel:
@@ -63,19 +63,6 @@ export function plural(
   locale = "en",
 ): string {
   return new Intl.PluralRules(locale).select(count) === "one" ? one : other;
-}
-
-export function formatDateTime(
-  seconds: number,
-  timezone: string,
-  options: Intl.DateTimeFormatOptions = {},
-): string {
-  return new Intl.DateTimeFormat("en", {
-    timeZone: timezone,
-    dateStyle: "medium",
-    timeStyle: "short",
-    ...options,
-  }).format(new Date(seconds * 1000));
 }
 
 export function joinInstructions(

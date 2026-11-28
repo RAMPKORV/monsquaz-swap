@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
+import packageInfo from "../package.json";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import "./App.css";
 import {
@@ -7,7 +8,11 @@ import {
   Dialog,
   ErrorState,
   Field,
-  StatusPill,
+  BrandMark,
+  Eyebrow,
+  StatusChip,
+  statusIcon,
+  type StatusTone,
 } from "./components";
 import { Icon, type IconName } from "./icons";
 import { CommandPalette } from "./CommandPalette";
@@ -87,23 +92,16 @@ import { RevealSkeleton, RevealView } from "./views/Reveal";
 
 type LoadStatus = "loading" | "ready" | "error";
 
-const navItems: Array<{ view: ViewKey; label: string; icon: IconName }> = [
-  { view: "mission", label: "Mission control", icon: "compass" },
-  { view: "audit", label: "Audit log", icon: "audit" },
-  { view: "settings", label: "Settings", icon: "settings" },
+const lifecycleItems: Array<{ view: ViewKey; label: string; step: number }> = [
+  { view: "setup", label: "Setup", step: 1 },
+  { view: "people", label: "Participants", step: 2 },
+  { view: "plan", label: "Schedule", step: 3 },
+  { view: "reveal", label: "Reveal", step: 4 },
 ];
 
-const toolItems: Array<{
-  label: string;
-  icon: IconName;
-  view?: ViewKey;
-}> = [
-  { label: "Event setup", icon: "plus", view: "setup" },
-  { label: "Participants", icon: "users", view: "people" },
-  { label: "Schedule", icon: "shuffle", view: "plan" },
-  { label: "Reveal show", icon: "sparkles", view: "reveal" },
-  { label: "Round board", icon: "disc" },
-  { label: "Files", icon: "folder" },
+const utilityItems: Array<{ view: ViewKey; label: string; icon: IconName }> = [
+  { view: "audit", label: "Audit log", icon: "audit" },
+  { view: "settings", label: "Settings", icon: "settings" },
 ];
 
 export default function App() {
@@ -162,6 +160,9 @@ export default function App() {
   );
   const [confirmText, setConfirmText] = useState("");
   const [redactionPreview, setRedactionPreview] = useState(false);
+  const initialStatusMenuOpen =
+    isDemoMode() &&
+    new URLSearchParams(window.location.search).get("menu") === "status";
   const [paletteOpen, setPaletteOpen] = useState(
     () =>
       isDemoMode() &&
@@ -852,7 +853,7 @@ export default function App() {
       : status === "error"
         ? "Connection problem"
         : mission?.event
-          ? "Current event"
+          ? "Event"
           : "No event yet";
   const topbarTitle =
     status === "error"
@@ -1030,96 +1031,60 @@ export default function App() {
         data-app-status={status}
         data-theme={resolvedTheme}
       >
-        <Sidebar
-          view={view}
-          onNavigate={setView}
-          mission={mission}
-          status={status}
-        />
-        <div className="workspace">
-          <header className="topbar">
-            <div className="event-switcher event-switcher--static">
-              <span className="event-switcher__copy">
-                <span className="event-switcher__label">{topbarLabel}</span>
-                <strong title={topbarTitle}>{topbarTitle}</strong>
-              </span>
-            </div>
-            <div className="topbar__actions">
-              <button
-                type="button"
-                className="command-trigger"
-                aria-label="Jump to"
-                aria-keyshortcuts="Control+K"
-                title="Jump to (Ctrl K)"
-                onClick={() => setPaletteOpen(true)}
-              >
-                <Icon name="search" size={16} />
-                <span>Jump to</span>
-                <kbd>Ctrl K</kbd>
-              </button>
-              {demo ? (
-                <span
-                  className="preview-pill"
-                  title="This window uses sample data."
-                >
-                  Demo data
-                </span>
-              ) : null}
-              <button
-                type="button"
-                className="icon-button"
-                aria-label={
-                  resolvedTheme === "dark"
-                    ? "Switch to light theme"
-                    : "Switch to dark theme"
-                }
-                title={
-                  resolvedTheme === "dark"
-                    ? "Switch to light theme"
-                    : "Switch to dark theme"
-                }
-                onClick={toggleTheme}
-              >
-                <Icon name={resolvedTheme === "dark" ? "sun" : "moon"} size={18} />
-              </button>
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="Open help"
-                title="Open help"
-                onClick={() => notify("Help")}
-              >
-                <Icon name="help" size={18} />
-              </button>
-            </div>
-          </header>
-          <main id="main" className="content" tabIndex={-1}>
-            {content}
-          </main>
-          <footer className="statusbar">
-            <span className="statusbar__item">SQLite, local</span>
-            <span className="statusbar__item statusbar__bot">
-              {mission?.bot?.status === "Online"
-                ? "Bot online"
-                : mission?.bot?.status === "Connecting"
-                  ? "Bot connecting"
-                  : mission?.bot?.status === "Reconnecting"
-                    ? "Bot reconnecting"
-                  : mission?.bot?.status === "Offline"
-                    ? "Bot offline"
-                    : "No bot"}
-            </span>
-            <span className="statusbar__spacer" />
-            <span className="statusbar__item">
-              {view === "plan" && plan
-                ? `Plan: ${plan.status}`
-                : mission?.event?.stage
-                  ? `Event: ${mission.event.stage}`
-                  : "No event"}
-            </span>
-            <span className="statusbar__item">v0.1.0</span>
-          </footer>
-        </div>
+        <header className="topbar">
+          <div className="brand">
+            <BrandMark />
+            <span className="brand__wordmark">Monsquaz Swap</span>
+          </div>
+          <div className="topbar__event">
+            <Eyebrow as="span">{topbarLabel}</Eyebrow>
+            <strong title={topbarTitle}>{topbarTitle}</strong>
+          </div>
+          <div className="topbar__actions">
+            <button
+              type="button"
+              className="command-trigger"
+              aria-label="Jump to"
+              aria-keyshortcuts="Control+K"
+              title="Jump to (Ctrl K)"
+              onClick={() => setPaletteOpen(true)}
+            >
+              <Icon name="search" size={16} />
+              <span>Jump to</span>
+              <kbd>Ctrl K</kbd>
+            </button>
+            <StatusMenu
+              mission={mission}
+              status={status}
+              timezone={settings?.timezone}
+              initiallyOpen={initialStatusMenuOpen}
+              onOpenSettings={() => setView("settings")}
+            />
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={
+                resolvedTheme === "dark"
+                  ? "Switch to light theme"
+                  : "Switch to dark theme"
+              }
+              title={
+                resolvedTheme === "dark"
+                  ? "Switch to light theme"
+                  : "Switch to dark theme"
+              }
+              onClick={toggleTheme}
+            >
+              <Icon name={resolvedTheme === "dark" ? "sun" : "moon"} size={18} />
+            </button>
+            <HelpMenu demo={demo} onOpenPalette={() => setPaletteOpen(true)} />
+          </div>
+        </header>
+        <div className="band" aria-hidden="true" />
+        <Sidebar view={view} onNavigate={setView} mission={mission} />
+        <main id="main" className="content" tabIndex={-1}>
+          {content}
+        </main>
       </div>
 
       <CommandPalette
@@ -1247,108 +1212,330 @@ function mergeBotSettings(
   };
 }
 
+type StepState = "done" | "current" | "next";
+
+/** Derive the lifecycle step states from the event stage. */
+export function lifecycleState(mission: MissionControl | null): StepState[] {
+  const stage = mission?.event?.stage;
+  const current =
+    !stage || stage === "Setup"
+      ? 1
+      : stage === "Join phase"
+        ? 2
+        : stage === "Reveal"
+          ? 4
+          : 3;
+  return lifecycleItems.map((item) =>
+    item.step < current ? "done" : item.step === current ? "current" : "next",
+  );
+}
+
+/** The short phase label: "Setup", "Join", "Plan", "R03", or "Reveal". */
+export function phaseLabel(mission: MissionControl | null): string | null {
+  const event = mission?.event;
+  if (!event) {
+    return null;
+  }
+  switch (event.stage) {
+    case "Setup":
+      return "Setup";
+    case "Join phase":
+      return "Join";
+    case "Schedule review":
+      return "Plan";
+    case "Reveal":
+      return "Reveal";
+    default:
+      if (event.mode === "Async") {
+        return event.stage === "Paused" ? "Paused" : "Queue";
+      }
+      return `R${String(event.round).padStart(2, "0")}`;
+  }
+}
+
 function Sidebar({
   view,
   onNavigate,
   mission,
-  status,
 }: {
   view: ViewKey;
   onNavigate: (view: ViewKey) => void;
   mission: MissionControl | null;
-  status: LoadStatus;
 }) {
-  const bot = mission?.bot;
-  const botTone =
-    bot?.status === "Online"
-      ? "ok"
-      : bot?.status === "Offline"
-        ? "danger"
-        : "muted";
+  const states = lifecycleState(mission);
+  const phase = phaseLabel(mission);
+  const item = (target: ViewKey) => ({
+    className: `nav-item${view === target ? " nav-item--active" : ""}`,
+    "aria-current": view === target ? ("page" as const) : undefined,
+    onClick: () => onNavigate(target),
+  });
 
   return (
     <aside className="sidebar">
-      <div className="brand">
-        <span className="brand__copy">
-          <strong>Monsquaz</strong>
-          <span>swap host</span>
-        </span>
-      </div>
-
       <nav className="nav" aria-label="Main">
-        <p className="nav__label">Event</p>
-        {navItems.map((item) => (
-          <button
-            key={item.view}
-            type="button"
-            className={`nav-item ${
-              view === item.view ? "nav-item--active" : ""
-            }`}
-            aria-current={view === item.view ? "page" : undefined}
-            onClick={() => onNavigate(item.view)}
-          >
-            <Icon name={item.icon} size={18} />
-            <span>{item.label}</span>
-          </button>
-        ))}
-
-        <p className="nav__label nav__label--spaced">Event tools</p>
-        {toolItems.map((item) =>
-          item.view ? (
-            <button
-              key={item.label}
-              type="button"
-              className={`nav-item ${
-                view === item.view ? "nav-item--active" : ""
-              }`}
-              aria-current={view === item.view ? "page" : undefined}
-              onClick={() => onNavigate(item.view!)}
-            >
-              <Icon name={item.icon} size={18} />
-              <span>{item.label}</span>
-            </button>
-          ) : (
-            <button
-              key={item.label}
-              type="button"
-              className="nav-item nav-item--disabled"
-              disabled
-              title="Available in a later milestone"
-            >
-              <Icon name={item.icon} size={18} />
-              <span>{item.label}</span>
-              <span className="nav-item__soon">Soon</span>
-            </button>
-          ),
-        )}
+        <button type="button" {...item("mission")}>
+          <Icon name="compass" size={18} />
+          <span className="nav-item__label">Mission control</span>
+          {phase ? (
+            <span className="nav-item__detail" aria-hidden="true">
+              {phase}
+            </span>
+          ) : null}
+        </button>
       </nav>
 
-      <div className="sidebar__footer">
-        <div className="sidebar-bot">
-          <StatusPill tone={status === "error" ? "muted" : botTone}>
-            {status === "loading"
-              ? "Connecting"
-              : status === "error"
-                ? "Status unavailable"
-                : bot?.status === "Online"
-                  ? "Bot online"
-                  : bot?.status === "Connecting"
-                    ? "Bot connecting"
-                    : bot?.status === "Reconnecting"
-                      ? "Bot reconnecting"
-                    : bot?.status === "Offline"
-                      ? "Bot offline"
-                      : "No bot"}
-          </StatusPill>
-          <span className="sidebar-bot__name">
-            {status === "loading"
-              ? "Checking the local service…"
-              : status === "error"
-                ? "The bot state is unknown."
-                : bot?.label ?? "Not configured"}
-          </span>
-        </div>
-      </div>
+      <nav className="nav" aria-labelledby="nav-event-label">
+        <Eyebrow as="h2" className="nav__eyebrow" id="nav-event-label">
+          Event
+        </Eyebrow>
+        {lifecycleItems.map((entry, index) => {
+          const state = states[index];
+          return (
+            <button
+              key={entry.view}
+              type="button"
+              {...item(entry.view)}
+              aria-label={entry.label}
+              aria-description={
+                state === "done"
+                  ? "Step done"
+                  : state === "current"
+                    ? "Current step"
+                    : undefined
+              }
+              data-step={state}
+            >
+              <span className="nav-item__index" aria-hidden="true">
+                {entry.step}
+              </span>
+              <span className="nav-item__label">{entry.label}</span>
+              {state !== "next" ? (
+                <span
+                  className={`nav-item__marker nav-item__marker--${state}`}
+                  aria-hidden="true"
+                >
+                  <Icon
+                    name={state === "done" ? "check" : "caret-right"}
+                    size={14}
+                  />
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </nav>
+
+      <nav className="nav nav--footer" aria-label="Utilities">
+        {utilityItems.map((entry) => (
+          <button key={entry.view} type="button" {...item(entry.view)}>
+            <Icon name={entry.icon} size={18} />
+            <span className="nav-item__label">{entry.label}</span>
+          </button>
+        ))}
+      </nav>
     </aside>
+  );
+}
+
+function useDismiss(
+  open: boolean,
+  setOpen: (next: boolean) => void,
+  ref: RefObject<HTMLDivElement | null>,
+) {
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    function onPointer(event: PointerEvent) {
+      if (ref.current && !ref.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpen(false);
+        ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open, setOpen, ref]);
+}
+
+function StatusMenu({
+  mission,
+  status,
+  timezone,
+  initiallyOpen,
+  onOpenSettings,
+}: {
+  mission: MissionControl | null;
+  status: LoadStatus;
+  timezone?: string;
+  initiallyOpen: boolean;
+  onOpenSettings: () => void;
+}) {
+  const [open, setOpen] = useState(initiallyOpen);
+  const ref = useRef<HTMLDivElement | null>(null);
+  useDismiss(open, setOpen, ref);
+  const bot = mission?.bot;
+  const event = mission?.event;
+  const tone: StatusTone =
+    status === "error"
+      ? "danger"
+      : status === "loading"
+        ? "muted"
+        : bot?.status === "Online"
+          ? "ok"
+          : bot?.status === "Offline"
+            ? "danger"
+            : bot?.status === "Connecting" || bot?.status === "Reconnecting"
+              ? "warn"
+              : "muted";
+  const botText =
+    status === "loading"
+      ? "Checking"
+      : status === "error"
+        ? "Service down"
+        : bot?.status === "Online"
+          ? "Bot ok"
+          : bot?.status === "Connecting"
+            ? "Bot connecting"
+            : bot?.status === "Reconnecting"
+              ? "Bot reconnecting"
+              : bot?.status === "Offline"
+                ? "Bot offline"
+                : "No bot";
+  const phase =
+    event && event.mode === "Classic" && /^R\d+$/.test(phaseLabel(mission) ?? "")
+      ? `R${String(event.round).padStart(2, "0")}/${event.rounds}`
+      : phaseLabel(mission);
+
+  return (
+    <div className="menu-anchor" ref={ref}>
+      <button
+        type="button"
+        className={`status-chip status-chip--${tone}`}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-controls="status-popover"
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name={tone === "ok" ? "dot" : statusIcon(tone)} size={14} />
+        {phase ? (
+          <span className="topbar-status__phase">
+            <span className="code">{phase}</span> ·{" "}
+          </span>
+        ) : null}
+        <span>{botText}</span>
+      </button>
+      {open ? (
+        <div
+          className="popover"
+          id="status-popover"
+          role="dialog"
+          aria-label="Bot health"
+        >
+          <div className="popover__head">
+            <strong>Bot health</strong>
+            <StatusChip tone={tone}>{bot?.status ?? "Unknown"}</StatusChip>
+          </div>
+          <p className="popover__detail">
+            {status === "error"
+              ? "The local service did not answer. The bot state is unknown."
+              : bot?.detail ?? "Checking the local service."}
+          </p>
+          <dl className="popover__facts">
+            <dt>Bot</dt>
+            <dd>{bot?.label ?? "Not configured"}</dd>
+            <dt>Last check-in</dt>
+            <dd>{bot?.lastSeen ?? "None yet"}</dd>
+            {event ? (
+              <>
+                <dt>Phase</dt>
+                <dd>{event.stage}</dd>
+              </>
+            ) : null}
+            <dt>Time zone</dt>
+            <dd>{timezone ?? "System"}</dd>
+          </dl>
+          <div className="popover__foot">
+            <Button
+              variant="quiet"
+              icon="settings"
+              onClick={() => {
+                setOpen(false);
+                onOpenSettings();
+              }}
+            >
+              Connection settings
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function HelpMenu({
+  demo,
+  onOpenPalette,
+}: {
+  demo: boolean;
+  onOpenPalette: () => void;
+}) {
+  const [open, setOpen] = useState(
+    () => new URLSearchParams(window.location.search).get("menu") === "help",
+  );
+  const ref = useRef<HTMLDivElement | null>(null);
+  useDismiss(open, setOpen, ref);
+  return (
+    <div className="menu-anchor" ref={ref}>
+      <button
+        type="button"
+        className="icon-button"
+        aria-label="Open help"
+        title="Open help"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-controls="help-popover"
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="help" size={18} />
+      </button>
+      {open ? (
+        <div
+          className="popover"
+          id="help-popover"
+          role="dialog"
+          aria-label="Help"
+        >
+          <div className="popover__head">
+            <strong>Monsquaz Swap</strong>
+            <span className="code">v{packageInfo.version}</span>
+          </div>
+          <p className="popover__detail">
+            Press <kbd>Ctrl K</kbd> to jump to a screen or an action.
+            {demo ? " This window uses sample data." : ""}
+          </p>
+          <div className="popover__foot">
+            <Button
+              variant="quiet"
+              icon="search"
+              onClick={() => {
+                setOpen(false);
+                onOpenPalette();
+              }}
+            >
+              Jump to
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }

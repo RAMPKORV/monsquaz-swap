@@ -5,7 +5,7 @@ import {
   EmptyState,
   PageHeader,
   Skeleton,
-  StatusPill,
+  StatusChip,
 } from "../components";
 import { Icon } from "../icons";
 import { isDemoMode, previewUrl } from "../data/client";
@@ -300,9 +300,9 @@ export function RevealView({
           </p>
         </div>
         <div className="reveal-header__actions">
-          <StatusPill tone={data.published ? "ok" : "warn"} icon="eye-off">
+          <StatusChip tone={data.published ? "ok" : "warn"} icon="eye-off">
             {data.published ? "Published" : "Not published"}
-          </StatusPill>
+          </StatusChip>
           <span id="stream-safe-help" className="visually-hidden">
             Hides participant names and the host editing tools for screen
             sharing.

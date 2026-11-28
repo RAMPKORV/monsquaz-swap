@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   format,
-  formatDateTime,
   joinInstructions,
   plural,
 } from "./i18n";
@@ -18,14 +17,6 @@ describe("i18n", () => {
     expect(plural(1, "comment", "comments")).toBe("comment");
     expect(plural(0, "comment", "comments")).toBe("comments");
     expect(plural(2, "comment", "comments")).toBe("comments");
-  });
-
-  it("formats dates in an explicit timezone", () => {
-    const value = formatDateTime(1_735_689_600, "Europe/Stockholm", {
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
-    expect(value).toContain("2025");
   });
 
   it("builds the copyable join instructions", () => {

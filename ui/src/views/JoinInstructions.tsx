@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../components";
 import { format, joinInstructions, messages } from "../i18n";
+import { localZone } from "../format";
 
 export function JoinInstructions({
   formats,
@@ -35,14 +36,14 @@ export function JoinInstructions({
   const zone =
     exampleOverride?.trim() ||
     exampleTimezone?.trim() ||
-    Intl.DateTimeFormat().resolvedOptions().timeZone ||
+    localZone() ||
     "Europe/Stockholm";
   const text = [
     joinInstructions(zone, formats, maxMib, mode),
     mode === "Classic" && exchangeRounds > 0
       ? handoffPolicy === "Strict"
-        ? `For this event, set max_handoffs to at least ${exchangeRounds}. A lower cap blocks the schedule. The command accepts 1 to 20.`
-        : `For this event, choose max_handoffs from 1 to 20. The planner gives you your earliest exchange rounds up to your cap.`
+        ? `For this event, choose at least ${exchangeRounds} exchange tracks. A lower number blocks the schedule. The command accepts 1 to 20.`
+        : `For this event, choose 1 to 20 exchange tracks. The planner gives you your earliest exchange rounds up to your number.`
       : "",
     openSchedule
       ? "Open schedule: everyone can see the full matrix, seed owners, editor names, titles, and comments. This event has no anonymity."

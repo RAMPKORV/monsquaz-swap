@@ -1,5 +1,5 @@
 import type { HostSettings } from "../types";
-import { Button, Field, PageHeader, Skeleton, StatusPill, Toggle } from "../components";
+import { Button, Field, PageHeader, Skeleton, StatusChip, Toggle } from "../components";
 import { Icon } from "../icons";
 
 const timezones = [
@@ -139,7 +139,7 @@ export function SettingsView({
                   again after you save it.
                 </p>
               </div>
-              <StatusPill tone={connectionTone}>{connectionLabel}</StatusPill>
+              <StatusChip tone={connectionTone}>{connectionLabel}</StatusChip>
             </div>
 
             <div className="connection-row">
@@ -177,7 +177,7 @@ export function SettingsView({
                     : "The gateway is not running."}
                 </span>
               </div>
-              <StatusPill
+              <StatusChip
                 tone={
                   !settings.gateway
                     ? "muted"
@@ -197,7 +197,7 @@ export function SettingsView({
                         settings.gateway.state === "starting"
                       ? "Reconnecting"
                       : "Offline"}
-              </StatusPill>
+              </StatusChip>
             </div>
 
             <div className="bot-storage">

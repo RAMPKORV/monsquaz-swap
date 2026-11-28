@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { EventDraft, SetupData } from "../types";
-import { Button, Field, PageHeader, Skeleton, StatusPill, Toggle } from "../components";
+import { Button, Field, PageHeader, Skeleton, StatusChip, Toggle } from "../components";
 import { Icon } from "../icons";
 import { JoinInstructions } from "./JoinInstructions";
 
@@ -98,9 +98,9 @@ export function SetupView({
             : "Set the shape for a new event. The current event is unchanged. These choices lock when you start the event."
         }
         actions={
-          <StatusPill tone={data.firstRun ? "muted" : "info"}>
+          <StatusChip tone={data.firstRun ? "muted" : "info"}>
             New event draft
-          </StatusPill>
+          </StatusChip>
         }
       />
 
@@ -952,13 +952,13 @@ function GroupsStep({
       </div>
 
       {draft.groupMode === "Manual" && draft.groupSize < 5 ? (
-        <p className="inline-warning">
+        <p className="banner banner--warn">
           <Icon name="alert" size={16} /> A group of {draft.groupSize} is below
           the soft minimum of 5. The planner warns but does not block the plan.
         </p>
       ) : null}
       {draft.groupMode === "Manual" && draft.groupSize > 12 ? (
-        <p className="inline-warning">
+        <p className="banner banner--warn">
           <Icon name="alert" size={16} /> A group of {draft.groupSize} is above
           the soft maximum of 12. The planner warns but does not block the plan.
         </p>

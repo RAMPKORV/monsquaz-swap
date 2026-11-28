@@ -4245,7 +4245,7 @@ fn participant_copy_uses_timestamps_and_no_float_hours() {
 async fn the_verify_command_sends_verify_txt_after_the_reveal() {
     use std::sync::{Arc, Mutex};
 
-    use swap_discord::{DiscordUserId, InboundEvent, InboundHandler, InteractionRef, SlashCommand};
+    use swap_discord::{DiscordUserId, InboundEvent, InteractionRef, SlashCommand};
     use swap_engine::{FixedClock, InboundService};
 
     let fixture = Fixture::new(2, 0);
@@ -4446,4 +4446,30 @@ fn async_days_remaining_is_not_always_zero() {
     start_async_event(&fixture.db, EVENT, T3).unwrap();
     let view = participant_schedule(&fixture.db, EVENT, &user(0), T4).unwrap();
     assert!(view.days_remaining > 0);
+}
+
+#[test]
+fn a_handoff_cap_above_40_is_refused() {
+    let fixture = Fixture::new(2, 0);
+    let error = signup(
+        &fixture.db,
+        EVENT,
+        "too-many",
+        "Too Many",
+        "Europe/Stockholm",
+        41,
+        T0,
+    )
+    .unwrap_err();
+    assert!(matches!(error, EngineError::InvalidHandoffs));
+    signup(
+        &fixture.db,
+        EVENT,
+        "forty",
+        "Forty",
+        "Europe/Stockholm",
+        40,
+        T0,
+    )
+    .unwrap();
 }

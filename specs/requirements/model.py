@@ -19,29 +19,24 @@ from .schema import (
     DEFAULT_EDIT_WINDOW_H,
     DEFAULT_FILL_IN_CLAIM_WINDOW_H,
     DEFAULT_REGULAR_CLAIM_WINDOW_H,
-    EXPIRY_COOLDOWN_H,
-    EXPIRY_STRIKES_TO_PAUSE,
     INVITATIONS,
     PARTICIPANTS,
-    RELEASE_GAP_MAX_H,
     RESTORE_INVITATION_HOURS,
     ROUNDS,
     TRACKS,
     TURNS,
-    DstKind,
-    ExpiryProtection,
     FillInSource,
     Flow,
     Membership,
     Mode,
     OfferKind,
+    PackType,
     Participation,
     Premise,
-    ReofferAfterExpiry,
     Role,
+    Rotation,
     Rule,
     Scenario,
-    SkipReason,
     Source,
     TrackOutcome,
     TurnKind,
@@ -184,139 +179,41 @@ class World:
         self.invitation_valid_h = z3.Int("invitation_valid_h")
         self.replan_allowed = z3.Bool("replan_allowed")
 
-        # Async expiry protection, re-offer, reminder, and release (MSW-084..087).
-        self.expiry_protection = z3.Int("expiry_protection")
-        self.default_expiry_protection = z3.Int("default_expiry_protection")
-        self.reoffer_after_expiry = z3.Int("reoffer_after_expiry")
-        self.default_reoffer_after_expiry = z3.Int("default_reoffer_after_expiry")
-        self.expiry_cooldown_h = z3.Int("expiry_cooldown_h")
-        self.strikes = [z3.Int(f"strikes_{person}") for person in range(PARTICIPANTS)]
-        self.cooldown_active = [
-            z3.Bool(f"cooldown_active_{person}") for person in range(PARTICIPANTS)
-        ]
-        self.expiry_paused = [
-            z3.Bool(f"expiry_paused_{person}") for person in range(PARTICIPANTS)
-        ]
-        self.expiry_host_decision = [
-            z3.Bool(f"expiry_host_decision_{person}") for person in range(PARTICIPANTS)
-        ]
-        self.expiry_host_alert = [
-            z3.Bool(f"expiry_host_alert_{person}") for person in range(PARTICIPANTS)
-        ]
-        self.resume_action = [
-            z3.Bool(f"resume_action_{person}") for person in range(PARTICIPANTS)
-        ]
-        self.host_resume_action = [
-            z3.Bool(f"host_resume_action_{person}") for person in range(PARTICIPANTS)
-        ]
-        self.wave_action = z3.Bool("wave_action")
-        self.prev_strikes = [
-            z3.Int(f"prev_strikes_{person}") for person in range(PARTICIPANTS)
-        ]
-        self.prev_cooldown = [
-            z3.Bool(f"prev_cooldown_{person}") for person in range(PARTICIPANTS)
-        ]
-        self.queue_offer = [
-            z3.Bool(f"queue_offer_{person}") for person in range(PARTICIPANTS)
-        ]
-        self.queue_skip_reason = [
-            z3.Int(f"queue_skip_reason_{person}") for person in range(PARTICIPANTS)
-        ]
-        self.expired_count = [
-            z3.Int(f"expired_count_{person}") for person in range(PARTICIPANTS)
-        ]
-        self.backfilled_strikes = [
-            z3.Int(f"backfilled_strikes_{person}") for person in range(PARTICIPANTS)
-        ]
-        self.backfilled_paused = [
-            z3.Bool(f"backfilled_paused_{person}") for person in range(PARTICIPANTS)
-        ]
-        self.last_expiry_time = [
-            z3.Int(f"last_expiry_time_{person}") for person in range(PARTICIPANTS)
-        ]
-        self.backfilled_last_expiry = [
-            z3.Int(f"backfilled_last_expiry_{person}") for person in range(PARTICIPANTS)
-        ]
-        self.migration_backfill = z3.Bool("migration_backfill")
-        self.pair_expired = [
-            [z3.Bool(f"pair_expired_{person}_{track}") for track in range(TRACKS)]
-            for person in range(PARTICIPANTS)
-        ]
-        self.pair_cooldown_ended = [
-            [
-                z3.Bool(f"pair_cooldown_ended_{person}_{track}")
-                for track in range(TRACKS)
-            ]
-            for person in range(PARTICIPANTS)
-        ]
-        self.pair_offer = [
-            [z3.Bool(f"pair_offer_{person}_{track}") for track in range(TRACKS)]
-            for person in range(PARTICIPANTS)
-        ]
-        self.pair_other_candidate = [
-            [
-                z3.Bool(f"pair_other_candidate_{person}_{track}")
-                for track in range(TRACKS)
-            ]
-            for person in range(PARTICIPANTS)
-        ]
-        self.pair_host_reoffer = [
-            [
-                z3.Bool(f"pair_host_reoffer_{person}_{track}")
-                for track in range(TRACKS)
-            ]
-            for person in range(PARTICIPANTS)
-        ]
-        self.pair_host_action = [
-            [
-                z3.Bool(f"pair_host_action_{person}_{track}")
-                for track in range(TRACKS)
-            ]
-            for person in range(PARTICIPANTS)
-        ]
-        self.pair_fill_in_offer = [
-            [
-                z3.Bool(f"pair_fill_in_offer_{person}_{track}")
-                for track in range(TRACKS)
-            ]
-            for person in range(PARTICIPANTS)
-        ]
-        self.pair_auto_chain_offer = [
-            [
-                z3.Bool(f"pair_auto_chain_offer_{person}_{track}")
-                for track in range(TRACKS)
-            ]
-            for person in range(PARTICIPANTS)
-        ]
-        self.classic_fill_in_pair = [
-            [
-                z3.Bool(f"classic_fill_in_pair_{person}_{track}")
-                for track in range(TRACKS)
-            ]
-            for person in range(PARTICIPANTS)
-        ]
-        self.claim_reminder_preset_allowed = z3.Bool("claim_reminder_preset_allowed")
-        self.reminder_tick = z3.Bool("reminder_tick")
-        self.claim_reminder_custom = z3.Bool("claim_reminder_custom")
-        self.turn_claim_reminder_count = [
-            z3.Int(f"turn_claim_reminder_count_{turn}") for turn in range(TURNS)
-        ]
-        self.turn_claim_reminder_sent = [
-            z3.Bool(f"turn_claim_reminder_sent_{turn}") for turn in range(TURNS)
-        ]
-        self.host_timezone_present = z3.Bool("host_timezone_present")
-        self.pre_014_event = z3.Bool("pre_014_event")
-        self.release_hour = z3.Int("release_hour")
-        self.release_minute = z3.Int("release_minute")
-        self.dst_kind = z3.Int("dst_kind")
-        self.dst_summer = z3.Bool("dst_summer")
-        self.winter_offset_h = z3.Int("winter_offset_h")
-        self.summer_offset_h = z3.Int("summer_offset_h")
-        self.release_offset_h = z3.Int("release_offset_h")
-        self.release_moved_forward = z3.Bool("release_moved_forward")
-        self.release_earlier_offset = z3.Bool("release_earlier_offset")
-        self.release_gap_width_h = z3.Int("release_gap_width_h")
-        self.release_anchor_h = z3.Int("release_anchor_h")
+        # Pack types, rotation, async late seeds, the seal, and DM format
+        # (MSW-088, MSW-089, MSW-090, MSW-091, MSW-130).
+        self.pack_type = z3.Int("pack_type")
+        self.pack_present = z3.Bool("pack_present")
+        self.pack_required = z3.Bool("pack_required")
+        self.pack_upload_allowed = z3.Bool("pack_upload_allowed")
+        self.seed_round_open = z3.Bool("seed_round_open")
+        self.rotation = z3.Int("rotation")
+        self.rotation_both = z3.Bool("rotation_both")
+        self.rotation_accepted = z3.Bool("rotation_accepted")
+        self.rotation_people = z3.Bool("rotation_people")
+        self.rotation_track_pools = z3.Bool("rotation_track_pools")
+        self.async_late_seeds = z3.Bool("async_late_seeds")
+        self.event_active = z3.Bool("event_active")
+        self.capped = z3.Bool("capped")
+        self.late_seed_allowed = z3.Bool("late_seed_allowed")
+        self.late_seed_held_for_review = z3.Bool("late_seed_held_for_review")
+        self.late_capacity = z3.Int("late_capacity")
+        self.late_joiner_quota = z3.Int("late_joiner_quota")
+        self.base_quota = z3.Int("base_quota")
+        self.track_min_editors = z3.Int("track_min_editors")
+        self.verify_file_published = z3.Bool("verify_file_published")
+        self.tampered = z3.Bool("tampered")
+        self.verification_ok = z3.Bool("verification_ok")
+        self.verification_canonical = z3.Bool("verification_canonical")
+        self.verification_owner_map = z3.Bool("verification_owner_map")
+        self.verification_secret = z3.Bool("verification_secret")
+        self.verification_nonce = z3.Bool("verification_nonce")
+        self.raw_epoch_in_dm = z3.Bool("raw_epoch_in_dm")
+        self.float_hours_in_dm = z3.Bool("float_hours_in_dm")
+        self.dm_async_mode = z3.Bool("dm_async_mode")
+        self.dm_async_round_label = z3.Bool("dm_async_round_label")
+        self.dm_late_seed_totals = z3.Bool("dm_late_seed_totals")
+        self.pack_none_host_action = z3.Bool("pack_none_host_action")
+        self.pack_none_deadline = z3.Bool("pack_none_deadline")
 
         # Classic length and participation.
         self.participant_count = z3.Int("participant_count")
@@ -404,6 +301,14 @@ class World:
             self.exchange_rounds >= 0,
             self.current_round >= 0,
             self.current_round < ROUNDS,
+            self.pack_type >= 0,
+            self.pack_type <= 3,
+            self.rotation >= 0,
+            # 3 is the legacy rotate-both request, which is never accepted.
+            self.rotation <= 3,
+            self.base_quota >= 0,
+            self.late_joiner_quota >= 0,
+            self.track_min_editors >= 0,
             self.offer_kind >= OfferKind.REGULAR,
             self.offer_kind <= OfferKind.FILL_IN,
             self.track_outcome >= TrackOutcome.PASSED,
@@ -591,61 +496,6 @@ class World:
                 [
                     z3.Implies(self.auto_advanced[round], self.deadline_passed[round]),
                     z3.Implies(self.auto_advanced[round], z3.Not(self.host_opened_round[round])),
-                ]
-            )
-        constraints.extend(
-            [
-                self.expiry_protection >= ExpiryProtection.STRIKE_COOLDOWN,
-                self.expiry_protection <= ExpiryProtection.NONE,
-                self.default_expiry_protection >= ExpiryProtection.STRIKE_COOLDOWN,
-                self.default_expiry_protection <= ExpiryProtection.NONE,
-                self.reoffer_after_expiry >= ReofferAfterExpiry.NEVER,
-                self.reoffer_after_expiry <= ReofferAfterExpiry.HOST_DECIDES,
-                self.default_reoffer_after_expiry >= ReofferAfterExpiry.NEVER,
-                self.default_reoffer_after_expiry <= ReofferAfterExpiry.HOST_DECIDES,
-                self.expiry_cooldown_h > 0,
-                self.release_hour >= 0,
-                self.release_hour < 24,
-                self.release_minute >= 0,
-                self.release_minute < 60,
-                self.dst_kind >= DstKind.NORMAL,
-                self.dst_kind <= DstKind.OVERLAP,
-                self.release_gap_width_h >= 0,
-                self.release_gap_width_h <= RELEASE_GAP_MAX_H,
-                self.release_anchor_h >= 0,
-                self.release_anchor_h <= 26,
-                self.winter_offset_h >= -12,
-                self.winter_offset_h <= 14,
-                self.summer_offset_h >= -12,
-                self.summer_offset_h <= 14,
-                self.release_offset_h >= -12,
-                self.release_offset_h <= 14,
-            ]
-        )
-        for person in range(PARTICIPANTS):
-            constraints.extend(
-                [
-                    self.strikes[person] >= 0,
-                    self.strikes[person] <= 3,
-                    self.prev_strikes[person] >= 0,
-                    self.prev_strikes[person] <= 3,
-                    self.expired_count[person] >= 0,
-                    self.expired_count[person] <= 3,
-                    self.backfilled_strikes[person] >= 0,
-                    self.backfilled_strikes[person] <= 3,
-                    self.last_expiry_time[person] >= 0,
-                    self.last_expiry_time[person] <= 100_000,
-                    self.backfilled_last_expiry[person] >= 0,
-                    self.backfilled_last_expiry[person] <= 100_000,
-                    self.queue_skip_reason[person] >= SkipReason.NONE,
-                    self.queue_skip_reason[person] <= SkipReason.NO_TRACK,
-                ]
-            )
-        for turn in range(TURNS):
-            constraints.extend(
-                [
-                    self.turn_claim_reminder_count[turn] >= 0,
-                    self.turn_claim_reminder_count[turn] <= 2,
                 ]
             )
         return constraints
@@ -1426,744 +1276,179 @@ def build_rules(world: World) -> list[Rule]:
             tags=("restore",),
         )
     )
-    # Async expiry protection, re-offer, reminder, and release (MSW-084..087).
     rules.append(
         Rule(
-            id="R-EXPIRY-DEFAULT",
+            id="R-PACK-NONE-OPEN",
             sources=(
-                _decision("D-041"),
-                _setting("Expiry protection"),
-                _scenario("The default expiry preset is strike and cooldown", "async_queue.feature"),
-            ),
-            paraphrase="The default expiry preset must be strike and cooldown.",
-            formula=world.default_expiry_protection == ExpiryProtection.STRIKE_COOLDOWN,
-            kind="setting",
-            tags=("async", "expiry", "setting"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-EXPIRY-STRIKE",
-            sources=(
-                _decision("D-041"),
-                _setting("Expiry protection"),
-                _scenario("The queue skips a participant in cooldown and reports why", "async_queue.feature"),
-                _scenario("The second expiry pauses the participant and alerts the host", "async_queue.feature"),
+                _decision("D-044"),
+                _prd("REQ-FILES-002"),
+                _setting("Pack type"),
+                _scenario("A no-pack event opens without a pack", "join_and_seed.feature"),
             ),
             paraphrase=(
-                "Under strike and cooldown, the first expiry must start a cooldown. "
-                "The second expiry must pause the participant."
+                "A none pack type must not require a pack and must not allow a pack file. "
+                "A none event can open the seed round only after the host action and the deadline."
             ),
-            formula=z3.Implies(
-                world.expiry_protection == ExpiryProtection.STRIKE_COOLDOWN,
-                z3.And(
-                    [
-                        z3.And(
-                            z3.Implies(
-                                world.strikes[person] == 1,
-                                world.cooldown_active[person],
-                            ),
-                            z3.Implies(
-                                world.strikes[person] >= EXPIRY_STRIKES_TO_PAUSE,
-                                world.expiry_paused[person],
-                            ),
-                        )
-                        for person in range(PARTICIPANTS)
-                    ]
+            formula=z3.And(
+                z3.Implies(
+                    world.pack_type == PackType.NONE,
+                    z3.Not(world.pack_required),
                 ),
-            ),
-            tags=("async", "expiry"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-EXPIRY-COOLDOWN-24",
-            sources=(
-                _decision("D-041"),
-                _setting("Expiry protection"),
-                _scenario("The expiry cooldown is 24 hours", "async_queue.feature"),
-            ),
-            paraphrase="The expiry cooldown must be 24 hours.",
-            formula=world.expiry_cooldown_h == EXPIRY_COOLDOWN_H,
-            kind="setting",
-            tags=("async", "expiry", "setting"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-EXPIRY-COOLDOWN-ONLY",
-            sources=(
-                _decision("D-041"),
-                _setting("Expiry protection"),
-                _scenario("The cooldown-only preset never pauses a participant", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "Under cooldown only, every expiry must start a cooldown. "
-                "The app must not pause the participant."
-            ),
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        z3.And(
-                            world.expiry_protection == ExpiryProtection.COOLDOWN_ONLY,
-                            world.strikes[person] > 0,
-                        ),
-                        z3.And(
-                            world.cooldown_active[person],
-                            z3.Not(world.expiry_paused[person]),
-                        ),
-                    )
-                    for person in range(PARTICIPANTS)
-                ]
-            ),
-            tags=("async", "expiry"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-EXPIRY-HOST-REVIEW",
-            sources=(
-                _decision("D-041"),
-                _setting("Expiry protection"),
-                _scenario("The host-review preset opens a decision without an automatic pause", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "Under host review, an expiry must open a host decision. "
-                "The app must not set an automatic cooldown or pause."
-            ),
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        z3.And(
-                            world.expiry_protection == ExpiryProtection.HOST_REVIEW,
-                            world.strikes[person] > 0,
-                        ),
-                        z3.And(
-                            world.expiry_host_decision[person],
-                            z3.Not(world.cooldown_active[person]),
-                            z3.Not(world.expiry_paused[person]),
-                        ),
-                    )
-                    for person in range(PARTICIPANTS)
-                ]
-            ),
-            tags=("async", "expiry"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-EXPIRY-NONE",
-            sources=(
-                _decision("D-041"),
-                _setting("Expiry protection"),
-                _scenario("The none preset has no automatic effect", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "Under the none preset, an expiry must set no cooldown, no pause, "
-                "and no host decision."
-            ),
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        z3.And(
-                            world.expiry_protection == ExpiryProtection.NONE,
-                            world.strikes[person] > 0,
-                        ),
-                        z3.And(
-                            z3.Not(world.cooldown_active[person]),
-                            z3.Not(world.expiry_paused[person]),
-                            z3.Not(world.expiry_host_decision[person]),
-                        ),
-                    )
-                    for person in range(PARTICIPANTS)
-                ]
-            ),
-            tags=("async", "expiry"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-EXPIRY-RESUME-RESETS",
-            sources=(
-                _decision("D-041"),
-                _setting("Expiry protection"),
-                _scenario("A resume resets the expiry strikes", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "The participant resume must clear the expiry strikes, the cooldown, "
-                "and the pause."
-            ),
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        world.resume_action[person],
-                        z3.And(
-                            world.strikes[person] == 0,
-                            z3.Not(world.cooldown_active[person]),
-                            z3.Not(world.expiry_paused[person]),
-                        ),
-                    )
-                    for person in range(PARTICIPANTS)
-                ]
-            ),
-            tags=("async", "expiry", "resume"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-EXPIRY-HOST-RESUME-RESETS",
-            sources=(
-                _decision("D-041"),
-                _setting("Expiry protection"),
-                _scenario("The host resumes a participant and clears the expiry state", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "The host resume must clear the expiry strikes, the cooldown, "
-                "and the pause."
-            ),
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        world.host_resume_action[person],
-                        z3.And(
-                            world.strikes[person] == 0,
-                            z3.Not(world.cooldown_active[person]),
-                            z3.Not(world.expiry_paused[person]),
-                        ),
-                    )
-                    for person in range(PARTICIPANTS)
-                ]
-            ),
-            tags=("async", "expiry", "resume"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-EXPIRY-PERSISTS",
-            sources=(
-                _decision("D-041"),
-                _setting("Expiry protection"),
-                _scenario("An expiry state survives a release wave", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "A release wave must keep the stored expiry strikes and the cooldown "
-                "for each participant."
-            ),
-            formula=z3.Implies(
-                world.wave_action,
-                z3.And(
-                    [
-                        z3.And(
-                            world.strikes[person] == world.prev_strikes[person],
-                            world.cooldown_active[person] == world.prev_cooldown[person],
-                        )
-                        for person in range(PARTICIPANTS)
-                    ]
+                z3.Implies(
+                    world.pack_type == PackType.NONE,
+                    z3.Not(world.pack_upload_allowed),
                 ),
-            ),
-            kind="invariant",
-            tags=("async", "expiry", "invariant"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-EXPIRY-NOT-SEEN",
-            sources=(
-                _decision("D-041"),
-                _prd("REQ-DELIVERY-002"),
-                _scenario("An expiry returns the track without a seen mark", "async_queue.feature"),
-            ),
-            paraphrase="An expired pair must not enter the seen ledger.",
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        world.pair_expired[person][track],
-                        z3.Not(world.seen[person][track]),
-                    )
-                    for person in range(PARTICIPANTS)
-                    for track in range(TRACKS)
-                ]
-            ),
-            tags=("async", "expiry", "seen"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-EXPIRY-COOLDOWN-SKIP",
-            sources=(
-                _decision("D-041"),
-                _setting("Expiry protection"),
-                _scenario("The queue skips a participant in cooldown and reports why", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "The queue must send no offer to a participant in cooldown. "
-                "The queue must report the cooldown as the reason."
-            ),
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        world.cooldown_active[person],
-                        z3.And(
-                            z3.Not(world.queue_offer[person]),
-                            world.queue_skip_reason[person] == SkipReason.COOLDOWN,
-                        ),
-                    )
-                    for person in range(PARTICIPANTS)
-                ]
-            ),
-            tags=("async", "expiry", "queue"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-EXPIRY-AUTO-PAUSE-ALERT",
-            sources=(
-                _decision("D-041"),
-                _scenario("The second expiry pauses the participant and alerts the host", "async_queue.feature"),
-            ),
-            paraphrase="An automatic expiry pause must alert the host.",
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        world.expiry_paused[person],
-                        world.expiry_host_alert[person],
-                    )
-                    for person in range(PARTICIPANTS)
-                ]
-            ),
-            tags=("async", "expiry", "host"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-REOFFER-DEFAULT",
-            sources=(
-                _decision("D-041"),
-                _setting("Same-track re-offer after expiry"),
-                _scenario("The default re-offer rule never returns an expired pair", "async_queue.feature"),
-            ),
-            paraphrase="The default same-track re-offer setting must be never.",
-            formula=world.default_reoffer_after_expiry == ReofferAfterExpiry.NEVER,
-            kind="setting",
-            tags=("async", "reoffer", "setting"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-REOFFER-NEVER",
-            sources=(
-                _decision("D-041"),
-                _setting("Same-track re-offer after expiry"),
-                _scenario("The default re-offer rule never returns an expired pair", "async_queue.feature"),
-            ),
-            paraphrase="Under the never setting, the app must not offer an expired pair again.",
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        z3.And(
-                            world.reoffer_after_expiry == ReofferAfterExpiry.NEVER,
-                            world.pair_expired[person][track],
-                        ),
-                        z3.Not(world.pair_offer[person][track]),
-                    )
-                    for person in range(PARTICIPANTS)
-                    for track in range(TRACKS)
-                ]
-            ),
-            tags=("async", "reoffer"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-REOFFER-AFTER-COOLDOWN",
-            sources=(
-                _decision("D-041"),
-                _setting("Same-track re-offer after expiry"),
-                _scenario("An expired pair can return after the cooldown", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "Under after cooldown, the app must offer the expired pair exactly when "
-                "the pair cooldown has ended."
-            ),
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        z3.And(
-                            world.reoffer_after_expiry == ReofferAfterExpiry.AFTER_COOLDOWN,
-                            world.pair_expired[person][track],
-                        ),
-                        world.pair_offer[person][track]
-                        == world.pair_cooldown_ended[person][track],
-                    )
-                    for person in range(PARTICIPANTS)
-                    for track in range(TRACKS)
-                ]
-            ),
-            tags=("async", "reoffer"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-REOFFER-LAST-RESORT",
-            sources=(
-                _decision("D-041"),
-                _setting("Same-track re-offer after expiry"),
-                _scenario("The last-resort rule uses the pair only when nobody else can take it", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "Under last resort, the app must offer the expired pair only when "
-                "no other eligible person can take the track."
-            ),
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        z3.And(
-                            world.reoffer_after_expiry == ReofferAfterExpiry.LAST_RESORT,
-                            world.pair_expired[person][track],
-                        ),
-                        world.pair_offer[person][track]
-                        == z3.Not(world.pair_other_candidate[person][track]),
-                    )
-                    for person in range(PARTICIPANTS)
-                    for track in range(TRACKS)
-                ]
-            ),
-            tags=("async", "reoffer"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-REOFFER-HOST-DECIDES",
-            sources=(
-                _decision("D-041"),
-                _setting("Same-track re-offer after expiry"),
-                _scenario("The host decides a same-track re-offer", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "Under host decides, the app must offer the expired pair only after "
-                "the host chooses a re-offer."
-            ),
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        z3.And(
-                            world.reoffer_after_expiry == ReofferAfterExpiry.HOST_DECIDES,
-                            world.pair_expired[person][track],
-                        ),
-                        world.pair_offer[person][track]
-                        == world.pair_host_reoffer[person][track],
-                    )
-                    for person in range(PARTICIPANTS)
-                    for track in range(TRACKS)
-                ]
-            ),
-            tags=("async", "reoffer", "host"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-REOFFER-HOST-REFUSED",
-            sources=(
-                _decision("D-041"),
-                _setting("Same-track re-offer after expiry"),
-                _scenario("A host re-offer is refused under the never rule", "async_queue.feature"),
-            ),
-            paraphrase="Under the never setting, a host re-offer must be refused.",
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        z3.And(
-                            world.reoffer_after_expiry == ReofferAfterExpiry.NEVER,
-                            world.pair_expired[person][track],
-                            world.pair_host_action[person][track],
-                        ),
-                        z3.Not(world.pair_host_reoffer[person][track]),
-                    )
-                    for person in range(PARTICIPANTS)
-                    for track in range(TRACKS)
-                ]
-            ),
-            tags=("async", "reoffer", "host"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-REOFFER-CLASSIC-FILLIN",
-            sources=(
-                _decision("D-041"),
-                _prd("REQ-FILL-002"),
-                _scenario("The default re-offer rule blocks an expired fill-in pair", "fill_ins.feature"),
-                _scenario("A fill-in re-offer waits for the cooldown", "fill_ins.feature"),
-            ),
-            paraphrase=(
-                "A classic fill-in offer must obey the same expired-pair rule "
-                "as an async offer."
-            ),
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        world.classic_fill_in_pair[person][track],
-                        world.pair_fill_in_offer[person][track]
-                        == world.pair_offer[person][track],
-                    )
-                    for person in range(PARTICIPANTS)
-                    for track in range(TRACKS)
-                ]
-            ),
-            tags=("fill-in", "reoffer"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-REOFFER-AUTO-CHAIN",
-            sources=(
-                _decision("D-041"),
-                _setting("Fill-in flow"),
-                _scenario("An automatic fill-in chain does not bypass the host re-offer", "fill_ins.feature"),
-            ),
-            paraphrase=(
-                "Under host decides, an automatic fill-in chain must not offer an "
-                "expired pair without a host action."
-            ),
-            formula=z3.And(
-                [
-                    z3.Implies(
-                        z3.And(
-                            world.reoffer_after_expiry == ReofferAfterExpiry.HOST_DECIDES,
-                            world.pair_expired[person][track],
-                            z3.Not(world.pair_host_action[person][track]),
-                        ),
-                        z3.Not(world.pair_auto_chain_offer[person][track]),
-                    )
-                    for person in range(PARTICIPANTS)
-                    for track in range(TRACKS)
-                ]
-            ),
-            tags=("fill-in", "reoffer"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-REMINDER-PRESETS",
-            sources=(
-                _decision("D-041"),
-                _setting("Claim reminder"),
-                _scenario("The claim reminder presets are 6, 12, none, and custom", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "An accepted claim reminder must be none, 6, 12, or a custom "
-                "value inside the claim window."
-            ),
-            formula=z3.And(
-                z3.Implies(world.claim_reminder_h == 0, world.claim_reminder_preset_allowed),
-                z3.Implies(world.claim_reminder_h == 6, world.claim_reminder_preset_allowed),
-                z3.Implies(world.claim_reminder_h == 12, world.claim_reminder_preset_allowed),
+                z3.Implies(
+                    z3.And(world.pack_type == PackType.NONE, world.seed_round_open),
+                    world.pack_none_host_action,
+                ),
+                z3.Implies(
+                    z3.And(world.pack_type == PackType.NONE, world.seed_round_open),
+                    world.pack_none_deadline,
+                ),
                 z3.Implies(
                     z3.And(
-                        world.claim_reminder_custom,
-                        world.claim_reminder_h > 0,
-                        world.claim_reminder_h < world.claim_window_h[OfferKind.REGULAR],
+                        world.pack_type == PackType.NONE,
+                        z3.Not(world.pack_present),
+                        world.pack_none_host_action,
+                        world.pack_none_deadline,
                     ),
-                    world.claim_reminder_preset_allowed,
+                    world.seed_round_open,
                 ),
             ),
             kind="setting",
-            tags=("claim", "setting"),
+            tags=("pack", "setting"),
         )
     )
     rules.append(
         Rule(
-            id="R-REMINDER-ONE-PER-OFFER",
+            id="R-ROTATION-NO-BOTH",
             sources=(
-                _decision("D-041"),
-                _setting("Claim reminder"),
-                _scenario("The bot reminds the participant to claim", "async_queue.feature"),
+                _decision("D-012"),
+                _decision("D-044"),
+                _prd("REQ-SCHED-014"),
+                _setting("Rotation default"),
+                _scenario("Rotate both is refused", "groups.feature"),
             ),
-            paraphrase="The app must send at most one claim reminder for each offer.",
+            paraphrase=(
+                "The app must refuse rotate both. A rotate-both request is never accepted. "
+                "The accepted rotation value must match the selection."
+            ),
             formula=z3.And(
-                [
-                    z3.Implies(
-                        world.reminder_tick,
-                        world.turn_claim_reminder_count[turn] <= 1,
-                    )
-                    for turn in range(TURNS)
-                ]
+                world.rotation_both
+                == z3.And(world.rotation_people, world.rotation_track_pools),
+                (world.rotation == Rotation.PARTICIPANTS)
+                == z3.And(world.rotation_people, z3.Not(world.rotation_track_pools)),
+                (world.rotation == Rotation.TRACK_POOLS)
+                == z3.And(z3.Not(world.rotation_people), world.rotation_track_pools),
+                (world.rotation == Rotation.MERGE_RESPLIT)
+                == z3.And(
+                    z3.Not(world.rotation_people), z3.Not(world.rotation_track_pools)
+                ),
+                (world.rotation == 3)
+                == z3.And(world.rotation_people, world.rotation_track_pools),
+                world.rotation_accepted == z3.Not(world.rotation_both),
             ),
-            tags=("claim", "reminder"),
+            kind="setting",
+            tags=("group", "setting"),
         )
     )
     rules.append(
         Rule(
-            id="R-REMINDER-CANCEL",
+            id="R-LATE-ASYNC-QUOTA",
             sources=(
-                _decision("D-041"),
-                _setting("Claim reminder"),
-                _scenario("A claim cancels the claim reminder", "async_queue.feature"),
+                _decision("D-044"),
+                _prd("REQ-JOIN-007"),
+                _setting("Async late seeds"),
+                _scenario("A late async seed waits for host review", "join_and_seed.feature"),
             ),
-            paraphrase="A claim must cancel the claim reminder for that offer.",
+            paraphrase=(
+                "A late async seed must need an active event with late seeds on. "
+                "The seed must wait for host review. "
+                "In a capped event the late joiner must get one extra claim. "
+                "The late track must get a minimum editor quota, and enough claim capacity must remain."
+            ),
             formula=z3.And(
-                [
-                    z3.Implies(
-                        world.turn_claimed[turn],
-                        z3.Not(world.turn_claim_reminder_sent[turn]),
-                    )
-                    for turn in range(TURNS)
-                ]
-            ),
-            tags=("claim", "reminder"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-RELEASE-ZONE",
-            sources=(
-                _decision("D-042"),
-                _setting("Async release"),
-                _scenario("The release uses the stored host zone", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "The release must use the stored host IANA zone. "
-                "The UTC offset must follow summer time or winter time."
-            ),
-            formula=z3.Implies(
-                world.host_timezone_present,
-                world.release_offset_h
-                == z3.If(
-                    world.dst_summer,
-                    world.summer_offset_h,
-                    world.winter_offset_h,
+                world.late_seed_allowed
+                == z3.And(
+                    world.async_late_seeds,
+                    world.event_active,
+                    world.mode == Mode.ASYNC,
                 ),
-            ),
-            tags=("async", "release", "timezone"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-RELEASE-DST-GAP",
-            sources=(
-                _decision("D-042"),
-                _setting("Async release"),
-                _scenario("A release time in the spring-forward gap moves forward", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "A release time in a spring-forward gap must move forward by "
-                "the width of the gap."
-            ),
-            formula=z3.Implies(
-                z3.And(
-                    world.host_timezone_present,
-                    world.dst_kind == DstKind.GAP,
+                z3.Implies(world.late_seed_allowed, world.late_seed_held_for_review),
+                z3.Implies(
+                    world.late_seed_allowed,
+                    world.late_capacity >= world.track_min_editors,
                 ),
-                z3.And(
-                    world.release_moved_forward,
-                    world.release_anchor_h
-                    == world.release_hour + world.release_gap_width_h,
-                ),
-            ),
-            tags=("async", "release", "timezone"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-RELEASE-DST-OVERLAP",
-            sources=(
-                _decision("D-042"),
-                _setting("Async release"),
-                _scenario("A release time in the fall-back overlap uses the earlier offset", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "A release time in a fall-back overlap must use the earlier offset."
-            ),
-            formula=z3.Implies(
-                z3.And(
-                    world.host_timezone_present,
-                    world.dst_kind == DstKind.OVERLAP,
-                ),
-                world.release_earlier_offset,
-            ),
-            tags=("async", "release", "timezone"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-RELEASE-PRE014-UTC",
-            sources=(
-                _decision("D-042"),
-                _setting("Async release"),
-                _scenario("An old event uses UTC for the release", "async_queue.feature"),
-            ),
-            paraphrase=(
-                "An event without a stored zone must use UTC for the release."
-            ),
-            formula=z3.Implies(
-                z3.And(
-                    world.pre_014_event,
-                    z3.Not(world.host_timezone_present),
-                ),
-                world.release_offset_h == 0,
-            ),
-            tags=("async", "release", "timezone"),
-        )
-    )
-    rules.append(
-        Rule(
-            id="R-MIGRATION-BACKFILL",
-            sources=(
-                _decision("D-041"),
-                _setting("Expiry protection"),
-                _scenario("An old event keeps its expiry protection", "async_queue.feature"),
-                _scenario(
-                    "An old classic event records no expiry state",
-                    "async_queue.feature",
-                ),
-            ),
-            paraphrase=(
-                "The upgrade must backfill the expiry strikes, the pause, and "
-                "the last expiry time from the expired history of an async event. "
-                "The upgrade must not add expiry state to a classic event."
-            ),
-            formula=z3.Implies(
-                world.migration_backfill,
-                z3.And(
-                    z3.Implies(
-                        world.mode == Mode.ASYNC,
-                        z3.And(
-                            [
-                                z3.And(
-                                    world.backfilled_strikes[person]
-                                    == world.expired_count[person],
-                                    z3.Implies(
-                                        world.expired_count[person]
-                                        >= EXPIRY_STRIKES_TO_PAUSE,
-                                        world.backfilled_paused[person],
-                                    ),
-                                    world.backfilled_last_expiry[person]
-                                    == world.last_expiry_time[person],
-                                )
-                                for person in range(PARTICIPANTS)
-                            ]
-                        ),
-                    ),
-                    z3.Implies(
-                        world.mode == Mode.CLASSIC,
-                        z3.And(
-                            [
-                                z3.And(
-                                    world.backfilled_strikes[person] == 0,
-                                    z3.Not(world.backfilled_paused[person]),
-                                    world.backfilled_last_expiry[person] == 0,
-                                )
-                                for person in range(PARTICIPANTS)
-                            ]
+                z3.Implies(
+                    z3.And(world.capped, world.late_seed_allowed),
+                    z3.And(
+                        world.late_joiner_quota == world.base_quota + 1,
+                        world.track_min_editors
+                        == z3.If(
+                            world.base_quota < world.participant_count - 1,
+                            world.base_quota,
+                            world.participant_count - 1,
                         ),
                     ),
                 ),
             ),
-            kind="invariant",
-            tags=("async", "expiry", "migration"),
+            kind="setting",
+            tags=("async", "late-seed", "setting"),
         )
     )
-
+    rules.append(
+        Rule(
+            id="R-VERIFY-FILE",
+            sources=(
+                _decision("D-043"),
+                _prd("REQ-SCHED-005"),
+                _setting("Verification file"),
+                _scenario("The reveal publishes verify.txt", "scheduling.feature"),
+            ),
+            paraphrase=(
+                "The reveal must publish verify.txt. "
+                "A tampered plan must fail verification. "
+                "The canonical text, owner map, secret, and nonce must all match."
+            ),
+            formula=z3.And(
+                world.verify_file_published == world.reveal_published,
+                world.verification_ok
+                == z3.And(
+                    world.verify_file_published,
+                    z3.Not(world.tampered),
+                    world.verification_canonical,
+                    world.verification_owner_map,
+                    world.verification_secret,
+                    world.verification_nonce,
+                ),
+            ),
+            tags=("reveal", "verify"),
+        )
+    )
+    rules.append(
+        Rule(
+            id="R-DM-FORMAT",
+            sources=(
+                _decision("D-042"),
+                _prd("REQ-DELIVERY-001"),
+                _scenario("Participant DMs use Discord timestamps", "delivery.feature"),
+            ),
+            paraphrase=(
+                "A participant DM must not print a raw epoch second. "
+                "A participant DM must not print a fractional hour count. "
+                "An async DM must print wave ordinals, not round labels. "
+                "A late-seed DM must report the added counts, not totals."
+            ),
+            formula=z3.And(
+                z3.Not(world.raw_epoch_in_dm),
+                z3.Not(world.float_hours_in_dm),
+                z3.Not(z3.And(world.dm_async_mode, world.dm_async_round_label)),
+                z3.Not(world.dm_late_seed_totals),
+            ),
+            tags=("delivery", "copy"),
+        )
+    )
     return rules
 
 
@@ -2705,545 +1990,105 @@ def build_scenarios(world: World) -> list[Scenario]:
             pending=True,
         )
     )
-    # Async expiry protection, re-offer, reminder, and release (MSW-084..087).
     scenarios.append(
         Scenario(
-            id="S-EXPIRY-DEFAULT",
-            name="The default expiry preset is strike and cooldown",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.BoolVal(True),
-            action=z3.BoolVal(True),
-            postcondition=(
-                world.default_expiry_protection == ExpiryProtection.STRIKE_COOLDOWN
-            ),
-            rules=("R-EXPIRY-DEFAULT",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-EXPIRY-STRIKE-FIRST",
-            name="The queue skips a participant in cooldown and reports why",
-            feature="specs/features/async_queue.feature",
+            id="S-PACK-NONE",
+            name="A no-pack event opens without a pack",
+            feature="specs/features/join_and_seed.feature",
             precondition=z3.And(
-                world.expiry_protection == ExpiryProtection.STRIKE_COOLDOWN,
-                world.strikes[0] == 1,
+                world.pack_type == PackType.NONE,
+                z3.Not(world.pack_present),
+                world.pack_none_host_action,
+                world.pack_none_deadline,
             ),
-            action=z3.BoolVal(True),
-            postcondition=world.cooldown_active[0],
-            rules=("R-EXPIRY-STRIKE",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-EXPIRY-STRIKE-SECOND",
-            name="The second expiry pauses the participant and alerts the host",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.expiry_protection == ExpiryProtection.STRIKE_COOLDOWN,
-                world.strikes[0] == 2,
-            ),
-            action=z3.BoolVal(True),
-            postcondition=world.expiry_paused[0],
-            rules=("R-EXPIRY-STRIKE",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-EXPIRY-COOLDOWN-24",
-            name="The expiry cooldown is 24 hours",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.expiry_protection == ExpiryProtection.STRIKE_COOLDOWN,
-                world.strikes[0] == 1,
-            ),
-            action=z3.BoolVal(True),
-            postcondition=world.expiry_cooldown_h == EXPIRY_COOLDOWN_H,
-            rules=("R-EXPIRY-COOLDOWN-24",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-EXPIRY-COOLDOWN-ONLY",
-            name="The cooldown-only preset never pauses a participant",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.expiry_protection == ExpiryProtection.COOLDOWN_ONLY,
-                world.strikes[0] == 1,
-            ),
-            action=z3.BoolVal(True),
+            action=z3.And(world.pack_none_host_action, world.pack_none_deadline),
             postcondition=z3.And(
-                world.cooldown_active[0],
-                z3.Not(world.expiry_paused[0]),
+                world.seed_round_open,
+                z3.Not(world.pack_required),
+                z3.Not(world.pack_upload_allowed),
             ),
-            rules=("R-EXPIRY-COOLDOWN-ONLY",),
+            rules=("R-PACK-NONE-OPEN",),
             pending=False,
         )
     )
     scenarios.append(
         Scenario(
-            id="S-EXPIRY-HOST-REVIEW",
-            name="The host-review preset opens a decision without an automatic pause",
-            feature="specs/features/async_queue.feature",
+            id="S-ROTATION-BOTH",
+            name="Rotate both is refused",
+            feature="specs/features/groups.feature",
             precondition=z3.And(
-                world.expiry_protection == ExpiryProtection.HOST_REVIEW,
-                world.strikes[0] == 1,
+                world.rotation_people,
+                world.rotation_track_pools,
+                world.rotation_both,
             ),
-            action=z3.BoolVal(True),
-            postcondition=z3.And(
-                world.expiry_host_decision[0],
-                z3.Not(world.cooldown_active[0]),
-                z3.Not(world.expiry_paused[0]),
-            ),
-            rules=("R-EXPIRY-HOST-REVIEW",),
+            action=world.rotation_both,
+            postcondition=z3.Not(world.rotation_accepted),
+            rules=("R-ROTATION-NO-BOTH",),
             pending=False,
         )
     )
     scenarios.append(
         Scenario(
-            id="S-EXPIRY-NONE",
-            name="The none preset has no automatic effect",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.expiry_protection == ExpiryProtection.NONE,
-                world.strikes[0] == 1,
-            ),
-            action=z3.BoolVal(True),
-            postcondition=z3.And(
-                z3.Not(world.cooldown_active[0]),
-                z3.Not(world.expiry_paused[0]),
-                z3.Not(world.expiry_host_decision[0]),
-            ),
-            rules=("R-EXPIRY-NONE",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-EXPIRY-RESUME",
-            name="A resume resets the expiry strikes",
-            feature="specs/features/async_queue.feature",
-            precondition=world.resume_action[0],
-            action=z3.BoolVal(True),
-            postcondition=z3.And(
-                world.strikes[0] == 0,
-                z3.Not(world.cooldown_active[0]),
-                z3.Not(world.expiry_paused[0]),
-            ),
-            rules=("R-EXPIRY-RESUME-RESETS",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-EXPIRY-HOST-RESUME",
-            name="The host resumes a participant and clears the expiry state",
-            feature="specs/features/async_queue.feature",
-            precondition=world.host_resume_action[0],
-            action=z3.BoolVal(True),
-            postcondition=z3.And(
-                world.strikes[0] == 0,
-                z3.Not(world.cooldown_active[0]),
-                z3.Not(world.expiry_paused[0]),
-            ),
-            rules=("R-EXPIRY-HOST-RESUME-RESETS",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-EXPIRY-PERSISTS",
-            name="An expiry state survives a release wave",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.wave_action,
-                world.prev_strikes[0] == 1,
-                world.prev_cooldown[0],
-            ),
-            action=z3.BoolVal(True),
-            postcondition=z3.And(
-                world.strikes[0] == 1,
-                world.cooldown_active[0],
-            ),
-            rules=("R-EXPIRY-PERSISTS",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-EXPIRY-NOT-SEEN",
-            name="An expiry returns the track without a seen mark",
-            feature="specs/features/async_queue.feature",
-            precondition=world.pair_expired[0][0],
-            action=z3.BoolVal(True),
-            postcondition=z3.Not(world.seen[0][0]),
-            rules=("R-EXPIRY-NOT-SEEN",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-EXPIRY-SKIP",
-            name="The queue skips a participant in cooldown and reports why",
-            feature="specs/features/async_queue.feature",
-            precondition=world.cooldown_active[0],
-            action=z3.BoolVal(True),
-            postcondition=z3.And(
-                z3.Not(world.queue_offer[0]),
-                world.queue_skip_reason[0] == SkipReason.COOLDOWN,
-            ),
-            rules=("R-EXPIRY-COOLDOWN-SKIP",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-EXPIRY-AUTO-PAUSE-ALERT",
-            name="The second expiry pauses the participant and alerts the host",
-            feature="specs/features/async_queue.feature",
-            precondition=world.expiry_paused[0],
-            action=z3.BoolVal(True),
-            postcondition=world.expiry_host_alert[0],
-            rules=("R-EXPIRY-AUTO-PAUSE-ALERT",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-REOFFER-DEFAULT",
-            name="The default re-offer rule never returns an expired pair",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.BoolVal(True),
-            action=z3.BoolVal(True),
-            postcondition=(
-                world.default_reoffer_after_expiry == ReofferAfterExpiry.NEVER
-            ),
-            rules=("R-REOFFER-DEFAULT",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-REOFFER-NEVER",
-            name="The default re-offer rule never returns an expired pair",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.reoffer_after_expiry == ReofferAfterExpiry.NEVER,
-                world.pair_expired[0][0],
-            ),
-            action=z3.BoolVal(True),
-            postcondition=z3.Not(world.pair_offer[0][0]),
-            rules=("R-REOFFER-NEVER",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-REOFFER-AFTER",
-            name="An expired pair can return after the cooldown",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.reoffer_after_expiry == ReofferAfterExpiry.AFTER_COOLDOWN,
-                world.pair_expired[0][0],
-                world.pair_cooldown_ended[0][0],
-            ),
-            action=z3.BoolVal(True),
-            postcondition=world.pair_offer[0][0],
-            rules=("R-REOFFER-AFTER-COOLDOWN",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-REOFFER-LAST",
-            name="The last-resort rule uses the pair only when nobody else can take it",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.reoffer_after_expiry == ReofferAfterExpiry.LAST_RESORT,
-                world.pair_expired[0][0],
-                z3.Not(world.pair_other_candidate[0][0]),
-            ),
-            action=z3.BoolVal(True),
-            postcondition=world.pair_offer[0][0],
-            rules=("R-REOFFER-LAST-RESORT",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-REOFFER-HOST",
-            name="The host decides a same-track re-offer",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.reoffer_after_expiry == ReofferAfterExpiry.HOST_DECIDES,
-                world.pair_expired[0][0],
-                world.pair_host_reoffer[0][0],
-            ),
-            action=z3.BoolVal(True),
-            postcondition=world.pair_offer[0][0],
-            rules=("R-REOFFER-HOST-DECIDES",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-REOFFER-HOST-REFUSED",
-            name="A host re-offer is refused under the never rule",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.reoffer_after_expiry == ReofferAfterExpiry.NEVER,
-                world.pair_expired[0][0],
-                world.pair_host_action[0][0],
-            ),
-            action=z3.BoolVal(True),
-            postcondition=z3.Not(world.pair_host_reoffer[0][0]),
-            rules=("R-REOFFER-HOST-REFUSED",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-REOFFER-CLASSIC-BLOCK",
-            name="The default re-offer rule blocks an expired fill-in pair",
-            feature="specs/features/fill_ins.feature",
-            precondition=z3.And(
-                world.reoffer_after_expiry == ReofferAfterExpiry.NEVER,
-                world.pair_expired[0][0],
-                world.classic_fill_in_pair[0][0],
-            ),
-            action=z3.BoolVal(True),
-            postcondition=z3.Not(world.pair_fill_in_offer[0][0]),
-            rules=("R-REOFFER-NEVER", "R-REOFFER-CLASSIC-FILLIN"),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-REOFFER-CLASSIC-ALLOW",
-            name="A fill-in re-offer waits for the cooldown",
-            feature="specs/features/fill_ins.feature",
-            precondition=z3.And(
-                world.reoffer_after_expiry == ReofferAfterExpiry.AFTER_COOLDOWN,
-                world.pair_expired[0][0],
-                world.pair_cooldown_ended[0][0],
-                world.classic_fill_in_pair[0][0],
-            ),
-            action=z3.BoolVal(True),
-            postcondition=world.pair_fill_in_offer[0][0],
-            rules=("R-REOFFER-AFTER-COOLDOWN", "R-REOFFER-CLASSIC-FILLIN"),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-REOFFER-AUTO-CHAIN",
-            name="An automatic fill-in chain does not bypass the host re-offer",
-            feature="specs/features/fill_ins.feature",
-            precondition=z3.And(
-                world.reoffer_after_expiry == ReofferAfterExpiry.HOST_DECIDES,
-                world.pair_expired[0][0],
-                z3.Not(world.pair_host_action[0][0]),
-            ),
-            action=z3.BoolVal(True),
-            postcondition=z3.Not(world.pair_auto_chain_offer[0][0]),
-            rules=("R-REOFFER-AUTO-CHAIN",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-REOFFER-HOST-APPOINT",
-            name="The host decides a same-track re-offer",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.reoffer_after_expiry == ReofferAfterExpiry.HOST_DECIDES,
-                world.pair_expired[0][0],
-                world.pair_host_action[0][0],
-                world.pair_host_reoffer[0][0],
-                world.classic_fill_in_pair[0][0],
-            ),
-            action=z3.BoolVal(True),
-            postcondition=world.pair_fill_in_offer[0][0],
-            rules=("R-REOFFER-HOST-DECIDES", "R-REOFFER-CLASSIC-FILLIN"),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-REMINDER-PRESET-6",
-            name="The claim reminder presets are 6, 12, none, and custom",
-            feature="specs/features/async_queue.feature",
-            precondition=world.claim_reminder_h == 6,
-            action=z3.BoolVal(True),
-            postcondition=world.claim_reminder_preset_allowed,
-            rules=("R-REMINDER-PRESETS",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-REMINDER-PRESET-NONE",
-            name="The claim reminder presets are 6, 12, none, and custom",
-            feature="specs/features/async_queue.feature",
-            precondition=world.claim_reminder_h == 0,
-            action=z3.BoolVal(True),
-            postcondition=world.claim_reminder_preset_allowed,
-            rules=("R-REMINDER-PRESETS",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-REMINDER-ONE",
-            name="The bot reminds the participant to claim",
-            feature="specs/features/async_queue.feature",
-            precondition=world.reminder_tick,
-            action=z3.BoolVal(True),
-            postcondition=world.turn_claim_reminder_count[0] <= 1,
-            rules=("R-REMINDER-ONE-PER-OFFER",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-REMINDER-CANCEL",
-            name="A claim cancels the claim reminder",
-            feature="specs/features/async_queue.feature",
-            precondition=world.turn_claimed[0],
-            action=z3.BoolVal(True),
-            postcondition=z3.Not(world.turn_claim_reminder_sent[0]),
-            rules=("R-REMINDER-CANCEL",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-RELEASE-WINTER",
-            name="The release uses the stored host zone",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.host_timezone_present,
-                z3.Not(world.dst_summer),
-                world.winter_offset_h == 1,
-            ),
-            action=z3.BoolVal(True),
-            postcondition=world.release_offset_h == 1,
-            rules=("R-RELEASE-ZONE",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-RELEASE-SUMMER",
-            name="The release uses the stored host zone",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.host_timezone_present,
-                world.dst_summer,
-                world.summer_offset_h == 2,
-            ),
-            action=z3.BoolVal(True),
-            postcondition=world.release_offset_h == 2,
-            rules=("R-RELEASE-ZONE",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-RELEASE-GAP",
-            name="A release time in the spring-forward gap moves forward",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.host_timezone_present,
-                world.dst_kind == DstKind.GAP,
-                world.release_hour == 2,
-                world.release_gap_width_h == 1,
-            ),
-            action=z3.BoolVal(True),
-            postcondition=z3.And(
-                world.release_moved_forward,
-                world.release_anchor_h == 3,
-            ),
-            rules=("R-RELEASE-DST-GAP",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-RELEASE-OVERLAP",
-            name="A release time in the fall-back overlap uses the earlier offset",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.host_timezone_present,
-                world.dst_kind == DstKind.OVERLAP,
-            ),
-            action=z3.BoolVal(True),
-            postcondition=world.release_earlier_offset,
-            rules=("R-RELEASE-DST-OVERLAP",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-RELEASE-PRE014",
-            name="An old event uses UTC for the release",
-            feature="specs/features/async_queue.feature",
-            precondition=z3.And(
-                world.pre_014_event,
-                z3.Not(world.host_timezone_present),
-            ),
-            action=z3.BoolVal(True),
-            postcondition=world.release_offset_h == 0,
-            rules=("R-RELEASE-PRE014-UTC",),
-            pending=False,
-        )
-    )
-    scenarios.append(
-        Scenario(
-            id="S-MIGRATION-BACKFILL",
-            name="An old event keeps its expiry protection",
-            feature="specs/features/async_queue.feature",
+            id="S-LATE-ASYNC",
+            name="A late async seed waits for host review",
+            feature="specs/features/join_and_seed.feature",
             precondition=z3.And(
                 world.mode == Mode.ASYNC,
-                world.migration_backfill,
-                world.expired_count[0] == 2,
-                world.last_expiry_time[0] == 9_000,
+                world.async_late_seeds,
+                world.event_active,
+                world.capped,
+                world.base_quota == 2,
+                world.participant_count == 4,
+                world.late_capacity == 3,
             ),
-            action=z3.BoolVal(True),
+            action=world.late_seed_allowed,
             postcondition=z3.And(
-                world.backfilled_strikes[0] == 2,
-                world.backfilled_paused[0],
-                world.backfilled_last_expiry[0] == 9_000,
+                world.late_seed_allowed,
+                world.late_seed_held_for_review,
+                world.late_capacity >= world.track_min_editors,
+                world.late_joiner_quota == 3,
+                world.track_min_editors == 2,
             ),
-            rules=("R-MIGRATION-BACKFILL",),
+            rules=("R-LATE-ASYNC-QUOTA",),
             pending=False,
         )
     )
     scenarios.append(
         Scenario(
-            id="S-MIGRATION-CLASSIC",
-            name="An old classic event records no expiry state",
-            feature="specs/features/async_queue.feature",
+            id="S-VERIFY-FILE",
+            name="The reveal publishes verify.txt",
+            feature="specs/features/scheduling.feature",
             precondition=z3.And(
-                world.mode == Mode.CLASSIC,
-                world.migration_backfill,
-                world.expired_count[0] == 2,
-                world.last_expiry_time[0] == 9_000,
+                world.reveal_published,
+                z3.Not(world.tampered),
+                world.verification_canonical,
+                world.verification_owner_map,
+                world.verification_secret,
+                world.verification_nonce,
             ),
-            action=z3.BoolVal(True),
-            postcondition=z3.And(
-                world.backfilled_strikes[0] == 0,
-                z3.Not(world.backfilled_paused[0]),
-                world.backfilled_last_expiry[0] == 0,
-            ),
-            rules=("R-MIGRATION-BACKFILL",),
+            action=world.verify_file_published,
+            postcondition=z3.And(world.verify_file_published, world.verification_ok),
+            rules=("R-VERIFY-FILE",),
             pending=False,
         )
     )
-
+    scenarios.append(
+        Scenario(
+            id="S-DM-FORMAT",
+            name="Participant DMs use Discord timestamps",
+            feature="specs/features/delivery.feature",
+            precondition=world.dm_async_mode,
+            action=z3.BoolVal(True),
+            postcondition=z3.And(
+                z3.Not(world.raw_epoch_in_dm),
+                z3.Not(world.float_hours_in_dm),
+                z3.Not(world.dm_async_round_label),
+                z3.Not(world.dm_late_seed_totals),
+            ),
+            rules=("R-DM-FORMAT",),
+            pending=False,
+        )
+    )
     return scenarios
 
 

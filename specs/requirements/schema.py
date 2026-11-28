@@ -35,6 +35,24 @@ class Membership(IntEnum):
     REMOVED = 4
 
 
+
+class PackType(IntEnum):
+    """Host pack type (D-044)."""
+
+    TEMPLATE_SAMPLES = 0
+    SAMPLES_ONLY = 1
+    REFERENCE_TRACK = 2
+    NONE = 3
+
+
+class Rotation(IntEnum):
+    """Classic group rotation (D-012, D-044)."""
+
+    PARTICIPANTS = 0
+    TRACK_POOLS = 1
+    MERGE_RESPLIT = 2
+
+
 class Tier(IntEnum):
     """Fill-in eligibility tier from D-050."""
 

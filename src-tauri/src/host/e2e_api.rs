@@ -417,12 +417,7 @@ impl E2eHost {
                 to_value(
                     seeds
                         .into_iter()
-                        .map(|seed| LateSeedDto {
-                            id: seed.id,
-                            display_name: seed.display_name,
-                            track_code: seed.track_code,
-                            created_at: seed.created_at,
-                        })
+                        .map(|seed| late_seed_dto(db, seed))
                         .collect::<Vec<_>>(),
                 )
             }

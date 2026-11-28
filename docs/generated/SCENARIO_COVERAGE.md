@@ -2,7 +2,7 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 241 scenarios. Mapped: 131. Pending: 110. Exempt: 0.
+Total: 242 scenarios. Mapped: 131. Pending: 111. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
@@ -18,7 +18,7 @@ Total: 241 scenarios. Mapped: 131. Pending: 110. Exempt: 0.
 | `ops.feature` | 16 | 4 | 12 | 0 |
 | `participation.feature` | 7 | 3 | 4 | 0 |
 | `privacy.feature` | 8 | 2 | 6 | 0 |
-| `reveal.feature` | 18 | 8 | 10 | 0 |
+| `reveal.feature` | 19 | 8 | 11 | 0 |
 | `scheduling.feature` | 13 | 8 | 5 | 0 |
 | `security.feature` | 10 | 3 | 7 | 0 |
 
@@ -147,6 +147,7 @@ Total: 241 scenarios. Mapped: 131. Pending: 110. Exempt: 0.
 ### `reveal.feature`
 
 - The host triggers the reveal (pending)
+- A reveal without the host action is refused (pending)
 - Credits show the full history (pending)
 - Skips show as anonymous gaps by default (pending)
 - The presenter shows the lineage and the audio (pending)

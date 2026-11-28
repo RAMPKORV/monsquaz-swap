@@ -472,6 +472,8 @@ pub fn group_schedule_with_rotation(
     })
 }
 
+type PhaseGroups = Vec<(Vec<ParticipantId>, Vec<TrackSpec>)>;
+
 /// Split people and their own tracks into new groups for a merge/re-split
 /// phase. The split is deterministic and keeps each person with their track.
 fn resplit_groups(
@@ -480,7 +482,7 @@ fn resplit_groups(
     group_sizes: &[u32],
     seed: u64,
     phase: u32,
-) -> Result<Vec<(Vec<ParticipantId>, Vec<TrackSpec>)>, GroupScheduleError> {
+) -> Result<PhaseGroups, GroupScheduleError> {
     let mut units: Vec<(u64, ParticipantId, TrackSpec)> = Vec::with_capacity(participants.len());
     for person in participants {
         let track = track_of_person
@@ -927,10 +929,10 @@ mod tests {
                     })
                     .map(|assignment| assignment.track.0[1..].parse::<usize>().unwrap() / 5)
             };
-            if let (Some(first), Some(later)) = (group_at(0), group_at(2)) {
-                if first != later {
-                    changed += 1;
-                }
+            if let (Some(first), Some(later)) = (group_at(0), group_at(2))
+                && first != later
+            {
+                changed += 1;
             }
         }
         assert!(

@@ -765,11 +765,7 @@ function FilesStep({
             className="input"
             value={draft.packType}
             onChange={(event) => {
-              const next = event.target.value as EventDraft["packType"];
-              update("packType", next);
-              if (next === "None") {
-                update("packRequired", false);
-              }
+              update("packType", event.target.value as EventDraft["packType"]);
             }}
           >
             <option>Module template + samples</option>

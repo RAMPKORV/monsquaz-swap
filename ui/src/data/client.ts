@@ -12,7 +12,6 @@ import type {
   ChannelOption,
   EventDraft,
   EventSummary,
-  FillInCandidate,
   FillInReview,
   GuildOption,
   HostSettings,
@@ -834,37 +833,6 @@ export async function exportRevealZip(path: string): Promise<string> {
     return path;
   }
   return invoke<string>("host_export_reveal_zip", { path });
-}
-
-export async function loadFillInCandidates(
-  trackCode: string,
-  roundNo: number,
-): Promise<FillInCandidate[]> {
-  if (isDemoMode()) {
-    await pause(200);
-    return [
-      {
-        participantId: "user-08",
-        displayName: "Tove",
-        seen: 2,
-        cap: 8,
-        tier: "volunteer",
-        edits: 1,
-      },
-      {
-        participantId: "user-04",
-        displayName: "Jules",
-        seen: 3,
-        cap: 8,
-        tier: "volunteer",
-        edits: 3,
-      },
-    ];
-  }
-  return invoke<FillInCandidate[]>("host_fill_in_candidates", {
-    trackCode,
-    roundNo,
-  });
 }
 
 export async function loadFillInReview(

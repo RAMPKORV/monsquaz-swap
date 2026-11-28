@@ -2126,7 +2126,7 @@ select.input {
 
 .restore-option:hover:not(.restore-option--selected):not(.restore-option--damaged),
 .restore-option--hover {
-  background: var(--surface-2);
+  background: var(--surface-3);
 }
 
 .restore-option--selected {

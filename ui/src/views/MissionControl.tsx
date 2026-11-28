@@ -28,7 +28,7 @@ import {
 import { JoinInstructions } from "./JoinInstructions";
 import { Queue, type QueueHandlers } from "./mission/Queue";
 import { RoundRows } from "./mission/RoundRows";
-import { buildQueue, type QueueItem } from "./mission/queue";
+import { buildQueue, type QueueItem } from "./mission/Queue";
 import { missionPhaseLine, quietLine, roundName } from "./mission/phase";
 import { lengthSummary } from "./mission/length";
 

@@ -97,6 +97,8 @@ pnpm tauri build
 pnpm --dir ui test
 pnpm --dir ui build   # before cargo test on a clean checkout
 cargo test --workspace
+cargo run -p swap-sim --bin endgame-matrix -- --smoke   # PR matrix
+cargo run -p swap-sim --bin endgame-matrix -- --full    # nightly matrix
 scripts/check.sh
 scripts/design-check.sh   # Refract + contrast + focus + token policy
 scripts/mutants.sh --check         # nightly mutation scope (cargo-mutants 27.1.0)

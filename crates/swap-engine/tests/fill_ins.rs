@@ -1,17 +1,20 @@
 //! Fill-in behaviour: eligibility, the no-repeat guard at offer time, the
 //! host-set due time, and the fill-in flows.
 
+use std::sync::{Arc, Mutex};
+
 use swap_core::{AssignmentStatus, Membership, Readiness, Role};
 use swap_db::{
     AssignmentRepo, Db, FillInChainRepo, HostDecisionRepo, MetaRepo, PackRecord, PackRepo,
     ParticipantRecord, ParticipantRepo, PlanAssignmentRecord, SeenRepo,
 };
+use swap_discord::FakeDiscord;
 use swap_engine::{
-    Effect, EngineError, EventSettings, FillInFlow, FillInTier, JoinRequest, LeaveActor,
-    PassthroughPreparer, SubmitRequest, assign_fill_in, claim, create_event_with_secret,
-    event_status, fill_in_candidates, generate_schedule, join_with_seed, leave_event, lock_roster,
-    move_round_deadline, open_round, open_seed_round, set_track_title, skip, start_event,
-    start_fill_in_list, submit, tick_deadlines,
+    DeliveryWorker, Effect, EngineError, EventSettings, FillInFlow, FillInTier, JoinRequest,
+    LeaveActor, PassthroughPreparer, SubmitRequest, assign_fill_in, claim,
+    create_event_with_secret, event_status, fill_in_candidates, generate_schedule, join_with_seed,
+    leave_event, lock_roster, move_round_deadline, open_round, open_seed_round, set_track_title,
+    skip, start_event, start_fill_in_list, submit, tick_deadlines,
 };
 use swap_files::BlobStore;
 
@@ -746,6 +749,36 @@ fn candidates_rank_by_fewest_edits() {
     assert_eq!(ranked[0].edits, 0);
     assert_eq!(ranked[1].participant_id, busy);
     assert_eq!(ranked[1].edits, 1);
+}
+
+// scenario: The host appoints a fill-in by default
+#[tokio::test]
+async fn a_fill_in_decision_alert_reaches_the_host() {
+    let fixture = Fixture::started(10, group_settings());
+    let (track, _) = fixture.strand_round_zero(0);
+    let candidates = fill_in_candidates(&fixture.db, EVENT, &track, 2).unwrap();
+    assert!(!candidates.is_empty());
+    let chosen = candidates[0].participant_id.clone();
+    let outcome = assign_fill_in(&fixture.db, EVENT, &track, 2, &chosen, None, T4 + 10).unwrap();
+    // The appointed person declines before the claim. The stranded fill-in
+    // turn opens a host decision.
+    skip(&fixture.db, EVENT, &chosen, T4 + 20).unwrap();
+    assert_eq!(fill_in_decisions(&fixture.db), 1);
+
+    let db = Arc::new(Mutex::new(fixture.db));
+    let discord = FakeDiscord::new();
+    let worker =
+        DeliveryWorker::new(db.clone(), fixture.store.clone()).with_alert_channel("alerts");
+    let report = worker.drain(&discord, T4 + 30, 100).await.unwrap();
+    assert_eq!(report.failed, 0);
+    assert!(
+        discord
+            .channel_messages()
+            .iter()
+            .any(|message| message.message.content.contains("fill-in decision")),
+        "the host must see the fill-in decision"
+    );
+    let _ = outcome;
 }
 
 // scenario: The automatic chain offers the slot to one person at a time
@@ -1529,4 +1562,27 @@ fn a_final_fill_in_can_name_the_track() {
     )
     .expect("the final fill-in must name the track");
     assert_eq!(title.title, "Final Name");
+}
+
+// scenario: Flexible participation honors each handoff cap
+#[test]
+fn a_flexible_cap_below_the_length_opens_empty_rounds_and_reveals() {
+    let settings = EventSettings {
+        rounds: Some(3),
+        handoff_policy: Some("Flexible".to_string()),
+        group_mode: Some("Single group".to_string()),
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::started_with_cap(4, settings, 1);
+    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
+    assert_eq!(round_zero.len(), 4);
+    for (user_id, assignment_id, _) in &round_zero {
+        fixture.claim_and_submit(user_id, assignment_id, T4 + 10);
+    }
+    let round_one = open_round(&fixture.db, EVENT, 1, T4 + 100).unwrap();
+    assert_eq!(round_one.offers, 0, "a capped round is empty");
+    let round_two = open_round(&fixture.db, EVENT, 2, T4 + 200).unwrap();
+    assert_eq!(round_two.offers, 0, "a capped round is empty");
+    let revealed = swap_engine::reveal(&fixture.db, EVENT, T4 + 300).unwrap();
+    assert_eq!(revealed.tracks.len(), 4);
 }

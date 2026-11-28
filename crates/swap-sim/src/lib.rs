@@ -5,6 +5,8 @@
 //! the scheduler, seen ledger, file versions, reveal, and anonymity rules after
 //! every run.
 
+pub mod matrix;
+
 use std::collections::{HashMap, HashSet};
 
 use swap_core::{AssignmentStatus, EventState};

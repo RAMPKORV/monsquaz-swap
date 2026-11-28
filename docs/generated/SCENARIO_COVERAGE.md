@@ -2,14 +2,14 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 207 scenarios. Mapped: 90. Pending: 117. Exempt: 0.
+Total: 207 scenarios. Mapped: 91. Pending: 116. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
 | `anonymity.feature` | 14 | 4 | 10 | 0 |
 | `async_queue.feature` | 17 | 3 | 14 | 0 |
 | `core_invariants.feature` (cucumber) | 6 | 6 | 0 | 0 |
-| `deadlines_and_extensions.feature` | 14 | 3 | 11 | 0 |
+| `deadlines_and_extensions.feature` | 14 | 4 | 10 | 0 |
 | `delivery.feature` | 10 | 3 | 7 | 0 |
 | `files.feature` | 10 | 1 | 9 | 0 |
 | `fill_ins.feature` | 22 | 21 | 1 | 0 |
@@ -57,7 +57,6 @@ Total: 207 scenarios. Mapped: 90. Pending: 117. Exempt: 0.
 ### `deadlines_and_extensions.feature`
 
 - One classic round has one shared deadline (pending)
-- The final exchange round uses the final duration (pending)
 - The host opens at most one round at a time (pending)
 - The host moves a whole round deadline (pending)
 - A moved deadline does not reopen submitted work (pending)

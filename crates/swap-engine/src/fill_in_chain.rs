@@ -416,10 +416,13 @@ fn open_decision(
     if HostDecisionRepo::open_for_assignment(conn, assignment_id, FILL_IN_DECISION)?.is_some() {
         return Ok(());
     }
+    // The delivery worker sends a host alert only when its key names an open
+    // decision. Use the decision id, not a shorter key that no row matches.
+    let decision_id = format!("{assignment_id}:{FILL_IN_DECISION}:{now}");
     HostDecisionRepo::insert(
         conn,
         &HostDecisionRecord {
-            id: format!("{assignment_id}:{FILL_IN_DECISION}:{now}"),
+            id: decision_id.clone(),
             event_id: event_id.to_string(),
             assignment_id: Some(assignment_id.to_string()),
             kind: FILL_IN_DECISION.to_string(),
@@ -434,7 +437,7 @@ fn open_decision(
         conn,
         event_id,
         &Effect::HostAlert {
-            key: format!("{assignment_id}:{FILL_IN_DECISION}"),
+            key: decision_id,
             content: "A stranded track needs a fill-in decision.".to_string(),
         },
         now,

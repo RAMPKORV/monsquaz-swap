@@ -3045,16 +3045,13 @@ pub fn open_round(
     }
     let settings = parse_settings(&event)?;
     let planned = PlanRepo::list_assignments(db.conn(), event_id, plan.version)?;
+    // A flexible plan can cap every person below the event length. The later
+    // round then has no cells. It still opens, with zero offers, so the host
+    // can finish the plan and reveal (D-051, participation.feature).
     let for_round: Vec<&PlanAssignmentRecord> = planned
         .iter()
         .filter(|assignment| assignment.round == round)
         .collect();
-    if for_round.is_empty() {
-        return Err(EngineError::RoundOutOfRange {
-            round,
-            rounds: plan.rounds,
-        });
-    }
 
     let round_no = round + 2;
     let final_round = round + 1 == plan.rounds;

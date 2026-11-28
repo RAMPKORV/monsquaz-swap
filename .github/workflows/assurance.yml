@@ -138,20 +138,15 @@ jobs:
             ~/.kani
           key: kani-${{ runner.os }}-0.68.0
       - name: Install the pinned Kani 0.68.0 plugin
-        run: cargo install --locked kani-verifier --version 0.68.0
-      - name: Unpack the pinned Kani 0.68.0 bundle
         run: |
-          if [ -d "$HOME/.kani/kani-0.68.0" ]; then
-            echo "the cached Kani bundle is present"
-            exit 0
+          if ! cargo kani --version >/dev/null 2>&1; then
+            cargo install --locked kani-verifier --version 0.68.0
           fi
-          curl -fsSL -o kani.tar.gz \
-            https://github.com/model-checking/kani/releases/download/kani-0.68.0/kani-0.68.0-x86_64-unknown-linux-gnu.tar.gz
-          echo "32e2b484d73ede0bbf64a2cf0879c4259422497d8aec4ee67d448de9ae7843d3  kani.tar.gz" | sha256sum -c -
-          mkdir -p "$HOME/.kani"
-          tar xzf kani.tar.gz -C "$HOME/.kani"
-      - name: Kani version
-        run: cargo kani --version
+      # The plugin is pinned. Setup fetches the matching bundle and installs
+      # the bundle toolchain. Unpacking the bundle alone leaves cargo-kani
+      # without the toolchain that `cargo metadata` needs.
+      - name: Set up the pinned Kani 0.68.0 bundle
+        run: cargo kani setup
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> target"
@@ -177,20 +172,15 @@ jobs:
             ~/.kani
           key: kani-${{ runner.os }}-0.68.0
       - name: Install the pinned Kani 0.68.0 plugin
-        run: cargo install --locked kani-verifier --version 0.68.0
-      - name: Unpack the pinned Kani 0.68.0 bundle
         run: |
-          if [ -d "$HOME/.kani/kani-0.68.0" ]; then
-            echo "the cached Kani bundle is present"
-            exit 0
+          if ! cargo kani --version >/dev/null 2>&1; then
+            cargo install --locked kani-verifier --version 0.68.0
           fi
-          curl -fsSL -o kani.tar.gz \
-            https://github.com/model-checking/kani/releases/download/kani-0.68.0/kani-0.68.0-x86_64-unknown-linux-gnu.tar.gz
-          echo "32e2b484d73ede0bbf64a2cf0879c4259422497d8aec4ee67d448de9ae7843d3  kani.tar.gz" | sha256sum -c -
-          mkdir -p "$HOME/.kani"
-          tar xzf kani.tar.gz -C "$HOME/.kani"
-      - name: Kani version
-        run: cargo kani --version
+      # The plugin is pinned. Setup fetches the matching bundle and installs
+      # the bundle toolchain. Unpacking the bundle alone leaves cargo-kani
+      # without the toolchain that `cargo metadata` needs.
+      - name: Set up the pinned Kani 0.68.0 bundle
+        run: cargo kani setup
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: ". -> target"
@@ -216,7 +206,10 @@ jobs:
           path: ~/.cargo/bin/cargo-fuzz
           key: cargo-fuzz-${{ runner.os }}-0.13.2
       - name: Install cargo-fuzz 0.13.2
-        run: cargo install cargo-fuzz --locked --version 0.13.2
+        run: |
+          if ! cargo fuzz --version >/dev/null 2>&1; then
+            cargo install cargo-fuzz --locked --version 0.13.2
+          fi
       - name: Build every fuzz target
         run: scripts/fuzz.sh --check
 
@@ -236,7 +229,10 @@ jobs:
           path: ~/.cargo/bin/cargo-fuzz
           key: cargo-fuzz-${{ runner.os }}-0.13.2
       - name: Install cargo-fuzz 0.13.2
-        run: cargo install cargo-fuzz --locked --version 0.13.2
+        run: |
+          if ! cargo fuzz --version >/dev/null 2>&1; then
+            cargo install cargo-fuzz --locked --version 0.13.2
+          fi
       - name: Fuzz every target for 120 seconds
         run: scripts/fuzz.sh --nightly
       - name: Upload a crash artifact

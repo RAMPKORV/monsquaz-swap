@@ -29,6 +29,7 @@ scripts/design-check.sh
 node --test scripts/tests/
 node scripts/ste-lint.mjs
 node scripts/trace-scenarios.mjs
+node scripts/shortcut-debt.mjs --check
 scripts/requirements-check.sh
 scripts/formal/check.sh
 node scripts/formal/changed.mjs origin/main

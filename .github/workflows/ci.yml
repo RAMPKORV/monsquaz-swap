@@ -55,6 +55,8 @@ jobs:
         run: node scripts/ste-lint.mjs
       - name: Gherkin traceability
         run: node scripts/trace-scenarios.mjs --check
+      - name: Shortcut debt gate
+        run: node scripts/shortcut-debt.mjs --check
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"

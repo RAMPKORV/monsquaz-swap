@@ -20,18 +20,26 @@ product contract is hand-written in `docs/`.
 4. **Research.** Codebase first, then official docs/web. Record sources and
    findings in the tracker (`source add`, `finding add`, `issue note add`).
    A factual unknown that can change the plan becomes a timeboxed spike.
-5. **Specify.** Write or update a scenario in `specs/features/`. State the
+5. **Scope.** List every place that the change must reach: callers, tests,
+   fixtures, config, exports, migrations, and generated files. List the user
+   data that the change can destroy, expose, or leave inconsistent. List the
+   participant-visible surface that it can alter before the reveal. A feature
+   that nobody requested is not scope. Do not specify before this list exists.
+   `ai-rules/SIMPLICITY.md` owns the rule.
+6. **Specify.** Write or update a scenario in `specs/features/`. State the
    observable behaviour, the error path, and the verification command. Write
    the spec in ASD-STE100 Simplified Technical English (`ai-rules/STE.md`).
    Tag a scenario `@pending` until a test proves it (`ai-rules/GHERKIN.md`).
    Update the requirement model in `specs/requirements/` for a requirement,
    setting, decision, or scenario change. Run
    `scripts/requirements-check.sh`.
-6. **Red.** Add the smallest failing test. For Rust domain behaviour, a unit
+7. **Red.** Add the smallest failing test. For Rust domain behaviour, a unit
    test or `proptest` property. For a user journey, a cucumber-rs scenario.
-7. **Green.** Implement the minimum. No speculative abstractions.
-8. **Refactor.** Remove duplication, keep the domain pure, rerun tests.
-9. **Simplify.** Apply D-077 to every user-facing flow that you add or change.
+8. **Green.** Implement the minimum with the ladder in
+   `ai-rules/SIMPLICITY.md`. Do not add an abstraction, wrapper, config, or
+   dependency that the task does not need.
+9. **Refactor.** Remove duplication, keep the domain pure, rerun tests.
+10. **Simplify.** Apply D-077 to every user-facing flow that you add or change.
    Classify each field, step, dialog, command, and confirmation as `REMOVE`,
    `DERIVE`, `DEFAULT`, `CARRY`, `PICK`, or `KEEP`. Do not ask for an opaque
    ID, a track code, a round number, or a value that the app knows. Carry the
@@ -40,20 +48,21 @@ product contract is hand-written in `docs/`.
    Apply the UX contract below: field provenance, typed targets, the action
    registry, and the copy catalog. Record the classification in the PR for
    each new field or step.
-10. **Model.** Do this step when the change touches a modeled action, a
+11. **Model.** Do this step when the change touches a modeled action, a
     property, or a mapped file. `specs/tla/mapping.json` lists the mapped files.
     Update the TLA+ model or the trace mapping in the same PR. Run
     `scripts/formal/check.sh`. A requirement change also updates the Z3 model in
     `specs/requirements/`; see "Requirement changes". Skip this step for other
     changes.
-11. **Self-review.** Read the diff as a hostile reviewer: invariants, anonymity,
-    error paths, timezones, idempotency, secrets, path safety, and unnecessary
-    user burden. Record the review for `standard`/`full` ceremony. Then run the
-    review loop (below).
-12. **Check.** `scripts/check.sh`. Fix everything; do not weaken tests.
-13. **Merge.** Squash merge the batch from the main checkout with
+12. **Self-review.** Read the touched code and its callers, not only the diff.
+    Look for invariant, anonymity, error path, timezone, idempotency, secret,
+    path safety, and unnecessary user burden defects. Record the review for
+    `standard`/`full` ceremony. Then run the review loop (below) for those
+    tiers, and the refactor and standards loop (below) for every batch.
+13. **Check.** `scripts/check.sh`. Fix everything; do not weaken tests.
+14. **Merge.** Squash merge the batch from the main checkout with
     `./bin/project worktree finish ...`. Record evidence for every issue.
-14. **Export.** `./bin/project export` and commit the ledger dump with the code.
+15. **Export.** `./bin/project export` and commit the ledger dump with the code.
 
 ## Requirement changes
 
@@ -160,6 +169,9 @@ CI is the main wait. Batch related work into one PR.
 - Claim every issue before you start. Use the first issue for `worktree new`;
   work the rest in the same worktree.
 - The PR body lists every issue key and the evidence for each one.
+- The PR body records the standards pass: each round, its findings, the fixes
+  or accepted reasons, and the final two clean rounds for `standard` and `full`
+  work, or the single pass for `light` work.
 - Close each issue after the merge with the same squash commit. Record one
   review for each `standard` or `full` issue. A shared review file can cover
   the batch, but the tracker needs a review record for each issue.
@@ -194,9 +206,10 @@ CI is the main wait. Batch related work into one PR.
   implementation. Fix must-fixes; record it; no formal sign-off gate.
 - **Issue review:** use the review loop below. It covers `standard` and `full`
   issues. Focus on anonymity, scheduling, schema, security, and file handling.
-- Reviewer looks for contradictions, untestable claims, anonymity leaks,
-  missing error paths, silent auto-advance, duplicated truth, a stale
-  requirement model, and unnecessary user burden.
+- Reviewer reads the touched code and its callers, not only the diff. Reviewer
+  looks for contradictions, untestable claims, anonymity leaks, missing error
+  paths, silent auto-advance, duplicated truth, a stale requirement model, and
+  unnecessary user burden.
 
 ## Review loop
 
@@ -205,25 +218,35 @@ The reviewer roles depend on the ceremony tier:
 
 | Work | Reviewer roles |
 |---|---|
-| `standard` | correctness |
-| `full` | correctness; invariants and anonymity; security |
+| `standard` | correctness; standards/refactor |
+| `full` | correctness; invariants and anonymity; security; standards/refactor |
 | UI work (any tier) | the three waves in `docs/UI_REVIEW.md`: visual design, UX and copy, accessibility; plus the human checkpoints in "Human in the loop" in `docs/UI_REVIEW.md` |
+
+The `standards/refactor` role uses the Audit mode of
+`ai-rules/skills/simplicity/SKILL.md`. It starts after the correctness review
+is clean.
 
 Procedure:
 
 1. Start one fresh subagent for each role. A reviewer has no memory of the
    work.
-2. Give each reviewer the diff, the issue, and the relevant rules files.
+2. Give each reviewer the diff, the touched code, the callers, the issue, and
+   the relevant rules files.
 3. Do not give the reviewer your conclusions, your self-review, or your
    explanation of the change.
-4. The reviewer reports each finding on one line in this format:
-   `severity | file:line | problem | fix`. The severity is `must-fix`,
-   `should-fix`, or `nit`.
-5. Fix every `must-fix`. Fix a `should-fix` or record the reason to keep it.
-6. Start a new fresh review of the new diff. Do not reuse a reviewer.
-7. Stop when no `must-fix` remains.
-8. After three rounds with a `must-fix` still open, stop and escalate to the
+4. The reviewer checks bugs, security, real load, risky code without a test,
+   slow paths, and what to cut.
+5. A code finding has this format:
+   `severity | file:line | what | why | fix | consequence` in
+   `ai-rules/SIMPLICITY.md`. The severity is `must-fix`, `should-fix`, or
+   `nit`. The UI waves keep the format in `docs/UI_REVIEW.md`.
+6. Fix every `must-fix`. Fix a `should-fix` or record the reason to keep it.
+7. Start a new fresh review of the new diff. Do not reuse a reviewer.
+8. Stop when no `must-fix` remains.
+9. After three rounds with a `must-fix` still open, stop and escalate to the
    human.
+
+The reviewer ends with a verdict: `ship`, `fix first`, or `do not ship`.
 
 Every review includes a simplification pass. The reviewer asks what can be
 removed, derived, defaulted, carried, or picked. A flow that asks for a known
@@ -240,6 +263,45 @@ Record the findings and the result in the tracker as one review record for each
 issue. A batch can record one review file that lists all issue keys, but each
 `standard` or `full` issue needs its own tracker record.
 
+## Refactor and standards loop
+
+This loop is part of every batch, not a separate phase. Run it after the
+correctness review is clean. For `light` work, run it after the self-review.
+Audit the changed area. Before a release, audit the whole repository.
+
+`light` work gets one standards pass under the always-on rules in
+`ai-rules/SIMPLICITY.md`. `standard` and `full` work repeat the loop until two
+consecutive fresh rounds find no `must-fix` and no standards violation. A
+repeated finding is a process failure.
+
+The audit checks the code against:
+
+- `ai-rules/SIMPLICITY.md`;
+- D-077 and D-079 (flow simplification and the UX contract);
+- D-080 (the UI review stop condition);
+- the Rust, CSS, and lint standards (D-081 to D-083), when they land;
+- `docs/generated/SHORTCUT_DEBT.md`;
+- `docs/UI_REVIEW.md` and `scripts/formal/check.sh`;
+- `scripts/requirements-check.sh` and `scripts/design-check.sh`.
+
+A finding states what the code does, what goes wrong, how to fix it, and what
+to remove, derive, simplify, or test. Rank each finding `must-fix`,
+`should-fix`, or `nit`. Use the format in `ai-rules/SIMPLICITY.md`.
+
+Fix every `must-fix` and every blocking violation. Fix a `should-fix` or
+record the reason to keep it. Re-run all gates. For `standard` and `full`,
+start a fresh reviewer. For `light`, run the pass yourself.
+
+The loop adds no feature. Do not cut any never-cut item in
+`ai-rules/SIMPLICITY.md`. Delete a proof only under D-075. Delete any other
+rule or artifact only with a recorded reason and a linked issue. Record each
+round and its evidence in the tracker.
+
+The correctness review stops at one clean round. For `standard` and `full`,
+this loop continues until two consecutive clean rounds. The three-round
+escalation rule above still applies. For UI work, D-080's two fresh UX rounds
+and the think-aloud also apply.
+
 ## Handoff
 
 End a session with:
@@ -253,6 +315,15 @@ End a session with:
 
 A fresh agent must be able to resume from the tracker, the ledger, and the
 docs without reading chat history.
+
+End the handoff with one line:
+
+```text
+skipped / not checked / risk: ...
+```
+
+State what you did not do, what you did not verify, and the risk that remains
+(`ai-rules/SIMPLICITY.md`).
 
 ## Stop rule
 

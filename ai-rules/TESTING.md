@@ -195,6 +195,7 @@ scripts/check.sh
 crates/swap-plan-check/verus/conformance.sh
 cargo test -p swap-acceptance --test cucumber
 node scripts/trace-scenarios.mjs     # writes docs/generated/SCENARIO_COVERAGE.md
+node scripts/shortcut-debt.mjs --check # shortcut form + current report
 scripts/requirements-check.sh        # writes docs/generated/REQUIREMENT_CONSISTENCY.md
 ```
 
@@ -206,7 +207,8 @@ when a workflow changes.
 - **PR and push to `main` (`ci.yml`):**
   - tracker: rebuild from the ledger, `doctor`, smoke tests;
   - spec gates: gate script tests, `scripts/ste-lint.mjs`,
-    `scripts/trace-scenarios.mjs --check`, and
+    `scripts/trace-scenarios.mjs --check`,
+    `scripts/shortcut-debt.mjs --check`, and
     `scripts/requirements-check.sh --check`;
   - UI: typecheck, Vitest, build;
   - design: `scripts/design-check.sh`;

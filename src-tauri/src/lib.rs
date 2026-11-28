@@ -173,7 +173,6 @@ pub fn run() {
             host::host_reveal,
             host::host_reveal_package,
             host::host_export_reveal_zip,
-            host::host_fill_in_candidates,
             host::host_fill_in_review,
             host::host_assign_fill_in,
             host::host_pass_fill_in,

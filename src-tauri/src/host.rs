@@ -1744,21 +1744,6 @@ impl From<swap_engine::FillInCandidate> for FillInCandidateDto {
     }
 }
 
-#[tauri::command]
-pub fn host_fill_in_candidates(
-    app: AppHandle,
-    track_code: String,
-    round_no: u32,
-) -> Result<Vec<FillInCandidateDto>, String> {
-    let db = open_db(&app)?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    Ok(fill_in_candidates(&db, &event.id, &track_code, round_no)
-        .map_err(|error| error.to_string())?
-        .into_iter()
-        .map(FillInCandidateDto::from)
-        .collect())
-}
-
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FillInIneligibleDto {

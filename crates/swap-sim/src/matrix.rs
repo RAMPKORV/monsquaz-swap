@@ -2991,6 +2991,7 @@ impl<'a> CaseRunner<'a> {
                 | Effect::Prompt { content, .. }
                 | Effect::ClaimReminder { content, .. }
                 | Effect::Channel { content, .. }
+                | Effect::ChannelFile { content, .. }
                 | Effect::HostAlert { content, .. } => {
                     if !self.revealed {
                         self.audit_text(content, phase);

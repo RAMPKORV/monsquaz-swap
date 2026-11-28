@@ -4,7 +4,10 @@
 // 1. Refract renders the page matrix at the enforced viewports and returns
 //    structured overflow/clipping findings.
 // 2. A Playwright pass checks contrast and keyboard focus.
-// 3. A CSS pass checks tokens, !important, and the advisory scales.
+// 3. A CSS pass checks tokens, !important, the scales, and the pink scope.
+// 4. A source pass checks that dates go through ui/src/format.ts.
+// 5. A rendered-page pass checks the type floor, one primary action, copy
+//    hygiene, target size, and the status triple.
 //
 // Locked findings fail. Advisory findings print but do not fail. Existing debt
 // lives in design/baseline.json, which must be updated with --update-baseline
@@ -12,6 +15,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import {
+  copyPatterns,
+  dateFormatterViolations,
+  pinkScopeViolations,
+} from "./design-rules.mjs";
 
 const root = process.cwd();
 const args = process.argv.slice(2);
@@ -145,7 +153,16 @@ for (const file of cssFiles) {
     emit("important", `${relative}`, `${relative}:${lineOf(css, match.index)}`);
   }
 
-  // Advisory scale declarations.
+  // Brand pink belongs to the mark and the reveal only.
+  for (const item of pinkScopeViolations(css)) {
+    emit(
+      "pink-scope",
+      `${relative}|${item.selector}`,
+      `${relative}:${item.line} ${item.selector}`,
+    );
+  }
+
+  // Scale declarations.
   const declarations = [
     ["spacing-scale", /(?:padding|margin|gap|row-gap|column-gap)\s*:\s*([^;]+)/g],
     ["type-scale", /font-size\s*:\s*([^;]+)/g],
@@ -179,6 +196,41 @@ for (const file of cssFiles) {
   }
 }
 
+// ------------------------------------------------------------ static source
+
+const sourceFiles = [];
+async function walkSource(directory) {
+  for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
+    if (entry.name === "node_modules" || entry.name === "dist") {
+      continue;
+    }
+    const full = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      await walkSource(full);
+    } else if (/\.(ts|tsx|js|jsx|mjs)$/.test(entry.name)) {
+      sourceFiles.push(full);
+    }
+  }
+}
+await walkSource(path.join(root, "ui/src"));
+const formatterFiles = new Set(
+  policy.rules["single-date-formatter"]?.allowedFiles ?? ["ui/src/format.ts"],
+);
+for (const file of sourceFiles) {
+  const relative = path.relative(root, file).replaceAll(path.sep, "/");
+  if (formatterFiles.has(relative)) {
+    continue;
+  }
+  const source = await fs.readFile(file, "utf8");
+  for (const item of dateFormatterViolations(source)) {
+    emit(
+      "single-date-formatter",
+      `${relative}|${item.match}`,
+      `${relative}:${item.line} ${item.match}`,
+    );
+  }
+}
+
 if (!hasReducedMotion) {
   emit("reduced-motion", "ui/src", "no prefers-reduced-motion rule");
 }
@@ -193,8 +245,62 @@ const { chromium } = await import(
 );
 const browser = await chromium.launch({ headless: true });
 
+const renderedViewport = pages.renderedViewport ?? "1280x800";
+const typeFloor = policy.rules["type-floor"]?.minPx ?? 12;
+const copySources = copyPatterns.map(({ id, pattern }) => [id, pattern.source, pattern.flags]);
+
 for (const pageDef of pages.pages) {
   const url = `${baseUrl}/?${pageDef.query}`;
+
+  {
+    const [width, height] = renderedViewport.split("x").map(Number);
+    const context = await browser.newContext({
+      viewport: { width, height },
+      deviceScaleFactor: 1,
+    });
+    const page = await context.newPage();
+    await ready(page, url);
+    const audit = await page.evaluate(renderedAuditInPage, {
+      typeFloor,
+      copySources,
+    });
+    for (const item of audit.typeFloor) {
+      emit(
+        "type-floor",
+        `${pageDef.id}|${item.selector}|${item.size}`,
+        `${pageDef.id} ${item.selector} ${item.size}px "${item.text}"`,
+      );
+    }
+    for (const item of audit.primary) {
+      emit(
+        "one-primary",
+        `${pageDef.id}|${item.scope}`,
+        `${pageDef.id} ${item.scope} has ${item.count} primary buttons: ${item.labels}`,
+      );
+    }
+    for (const item of audit.copy) {
+      emit(
+        "copy-hygiene",
+        `${pageDef.id}|${item.rule}|${item.match}`,
+        `${pageDef.id} ${item.selector} [${item.rule}] "${item.text}"`,
+      );
+    }
+    for (const item of audit.target) {
+      emit(
+        "target-size",
+        `${pageDef.id}|${item.selector}`,
+        `${pageDef.id} ${item.selector} ${item.width}x${item.height} "${item.text}"`,
+      );
+    }
+    for (const item of audit.status) {
+      emit(
+        "status-triple",
+        `${pageDef.id}|${item.selector}`,
+        `${pageDef.id} ${item.selector} "${item.text}" missing ${item.missing}`,
+      );
+    }
+    await context.close();
+  }
 
   if (pageDef.contrast) {
     for (const viewport of pages.contrastViewports) {
@@ -289,6 +395,156 @@ async function focusInPage(page) {
     await page.keyboard.press("Tab");
   }
   return results;
+}
+
+function renderedAuditInPage({ typeFloor, copySources }) {
+  const copyPatterns = copySources.map(([id, source, flags]) => [
+    id,
+    new RegExp(source, flags),
+  ]);
+  const describe = (element) => {
+    const tag = element.tagName.toLowerCase();
+    const classes = [...element.classList].slice(0, 2);
+    return `${tag}${element.id ? `#${element.id}` : ""}${
+      classes.length ? `.${classes.join(".")}` : ""
+    }`;
+  };
+  const visible = (element) => {
+    if (element.closest("[aria-hidden='true'], .visually-hidden")) {
+      return false;
+    }
+    const style = getComputedStyle(element);
+    if (
+      style.display === "none" ||
+      style.visibility === "hidden" ||
+      Number(style.opacity) === 0
+    ) {
+      return false;
+    }
+    const rect = element.getBoundingClientRect();
+    return rect.width > 1 && rect.height > 1;
+  };
+  const result = { typeFloor: [], primary: [], copy: [], target: [], status: [] };
+
+  // Type floor and copy hygiene over visible text nodes.
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const seen = new Set();
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node.textContent.replace(/\s+/g, " ").trim();
+    const parent = node.parentElement;
+    if (!text || !parent || seen.has(parent) || !visible(parent)) {
+      continue;
+    }
+    if (parent.closest("script, style, noscript")) {
+      continue;
+    }
+    seen.add(parent);
+    const size = Number.parseFloat(getComputedStyle(parent).fontSize);
+    if (size + 0.01 < typeFloor) {
+      result.typeFloor.push({
+        selector: describe(parent),
+        size,
+        text: text.slice(0, 60),
+      });
+    }
+    if (parent.closest("code, kbd")) {
+      continue;
+    }
+    for (const [id, pattern] of copyPatterns) {
+      const match = text.match(pattern);
+      if (match) {
+        result.copy.push({
+          rule: id,
+          match: match[0],
+          selector: describe(parent),
+          text: text.slice(0, 80),
+        });
+      }
+    }
+  }
+
+  // One primary button per page, and one per open dialog.
+  const dialogs = [...document.querySelectorAll("[role='dialog'], [role='alertdialog']")]
+    .filter((dialog) => visible(dialog) && !dialog.parentElement.closest("[role='dialog']"));
+  const primaries = [...document.querySelectorAll(".button--primary")].filter(visible);
+  const scopes = new Map([["page", []]]);
+  for (const button of primaries) {
+    const dialog = dialogs.find((candidate) => candidate.contains(button));
+    const key = dialog
+      ? `dialog ${dialog.getAttribute("aria-label") ?? document.getElementById(dialog.getAttribute("aria-labelledby") ?? "")?.textContent ?? describe(dialog)}`
+      : "page";
+    scopes.set(key, [...(scopes.get(key) ?? []), button]);
+  }
+  for (const [scope, buttons] of scopes) {
+    if (buttons.length > 1) {
+      result.primary.push({
+        scope,
+        count: buttons.length,
+        labels: buttons.map((button) => button.textContent.trim()).join(" | "),
+      });
+    }
+  }
+
+  // Target size: 24 by 24 CSS pixels. Inline links in a sentence are exempt.
+  const interactive = document.querySelectorAll(
+    "button, a[href], input:not([type='hidden']), select, textarea, [role='button'], summary",
+  );
+  for (const element of interactive) {
+    if (!visible(element)) {
+      continue;
+    }
+    const rect = element.getBoundingClientRect();
+    if (rect.width + 0.5 >= 24 && rect.height + 0.5 >= 24) {
+      continue;
+    }
+    const style = getComputedStyle(element);
+    const parent = element.parentElement;
+    const inSentence =
+      style.display === "inline" ||
+      (parent &&
+        [...parent.childNodes].some(
+          (node) =>
+            node.nodeType === Node.TEXT_NODE && node.textContent.trim().length > 0,
+        ) &&
+        style.display.startsWith("inline"));
+    if (inSentence) {
+      continue;
+    }
+    if (
+      element.matches("input[type='checkbox'], input[type='radio']") &&
+      element.closest("label")
+    ) {
+      continue;
+    }
+    result.target.push({
+      selector: describe(element),
+      width: Math.round(rect.width),
+      height: Math.round(rect.height),
+      text: (element.textContent || element.getAttribute("aria-label") || "").trim().slice(0, 40),
+    });
+  }
+
+  // Status triple: icon and text on every status chip.
+  for (const chip of document.querySelectorAll(".status-chip")) {
+    if (!visible(chip)) {
+      continue;
+    }
+    const missing = [];
+    if (!chip.querySelector("svg")) {
+      missing.push("icon");
+    }
+    if (chip.textContent.trim().length === 0) {
+      missing.push("text");
+    }
+    if (missing.length > 0) {
+      result.status.push({
+        selector: describe(chip),
+        text: chip.textContent.trim().slice(0, 40),
+        missing: missing.join(" and "),
+      });
+    }
+  }
+  return result;
 }
 
 function contrastInPage() {

@@ -80,7 +80,13 @@ test("the host runs an async queue from intake to the reveal", async ({
   await page.reload();
   await expect(page.getByRole("heading", { name: "Async queue" })).toBeVisible();
   await expect(page.getByText(/4 of 8/).first()).toBeVisible();
-  await expect(page.getByText(/pairs not exposed/).first()).toBeVisible();
+  await expect(page.getByText(/\d+ of \d+ possible/).first()).toBeVisible();
+  await expect(
+    page
+      .locator(".visually-hidden")
+      .filter({ hasText: "pairings have no offer" })
+      .first(),
+  ).toContainText("pairings have no offer");
   await page.screenshot({
     path: "../target/e2e/screens/async-queue-1280.png",
     fullPage: true,

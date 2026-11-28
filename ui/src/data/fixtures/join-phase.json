@@ -74,6 +74,8 @@
           "due": "Before roster lock",
           "dueAt": null,
           "extensionsUsed": null,
+          "holderName": null,
+          "holderState": null,
           "id": "missing-seeds",
           "kind": "Seeds",
           "newDeadline": null,

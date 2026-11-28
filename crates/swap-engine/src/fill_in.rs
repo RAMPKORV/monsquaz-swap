@@ -37,6 +37,26 @@ pub struct FillInCandidate {
     pub cap: u32,
 }
 
+/// One person who cannot take the slot now, with the reason. The host sees
+/// the full roster so an empty candidate list has an explanation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FillInIneligible {
+    pub participant_id: String,
+    pub display_name: String,
+    pub seen: usize,
+    pub cap: u32,
+    pub edits: usize,
+    pub reason: &'static str,
+}
+
+/// Every active person for one stranded slot: who can take it, in rank order,
+/// and who cannot, with the reason.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FillInReview {
+    pub candidates: Vec<FillInCandidate>,
+    pub ineligible: Vec<FillInIneligible>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FillInOutcome {
     pub assignment_id: String,
@@ -209,24 +229,43 @@ impl Slot {
         conn: &Connection,
         host_action: bool,
     ) -> Result<Vec<FillInCandidate>, EngineError> {
+        Ok(self.review(conn, host_action)?.candidates)
+    }
+
+    /// Every person with the eligibility verdict. Eligible people are ranked
+    /// across both tiers. Ineligible people are alphabetical for a stable list.
+    pub(crate) fn review(
+        &self,
+        conn: &Connection,
+        host_action: bool,
+    ) -> Result<FillInReview, EngineError> {
         let mut candidates = Vec::new();
+        let mut ineligible = Vec::new();
         for participant in ParticipantRepo::list_for_event(conn, &self.event_id)? {
-            let Ok((tier, reoffer)) = self.tier(conn, &participant, host_action)? else {
-                continue;
-            };
             let seen =
                 SeenRepo::list_for_participant(conn, &self.event_id, &participant.user_id)?.len();
-            candidates.push((
-                FillInCandidate {
-                    tier,
-                    edits: self.edits.get(&participant.user_id).copied().unwrap_or(0),
+            let edits = self.edits.get(&participant.user_id).copied().unwrap_or(0);
+            match self.tier(conn, &participant, host_action)? {
+                Ok((tier, reoffer)) => candidates.push((
+                    FillInCandidate {
+                        tier,
+                        edits,
+                        participant_id: participant.user_id,
+                        display_name: participant.display_name,
+                        seen,
+                        cap: participant.max_handoffs,
+                    },
+                    reoffer,
+                )),
+                Err(reason) => ineligible.push(FillInIneligible {
+                    edits,
                     participant_id: participant.user_id,
                     display_name: participant.display_name,
                     seen,
                     cap: participant.max_handoffs,
-                },
-                reoffer,
-            ));
+                    reason,
+                }),
+            }
         }
         if self.reoffer == ReofferAfterExpiry::LastResort
             && candidates.iter().any(|(_, reoffer)| !reoffer)
@@ -246,10 +285,18 @@ impl Slot {
                 ),
             )
         });
-        Ok(candidates
-            .into_iter()
-            .map(|(candidate, _)| candidate)
-            .collect())
+        ineligible.sort_by(|left, right| {
+            left.display_name
+                .cmp(&right.display_name)
+                .then_with(|| left.participant_id.cmp(&right.participant_id))
+        });
+        Ok(FillInReview {
+            candidates: candidates
+                .into_iter()
+                .map(|(candidate, _)| candidate)
+                .collect(),
+            ineligible,
+        })
     }
 
     /// The eligible people in rank order. Tier 2 shows only when no tier-1
@@ -318,6 +365,33 @@ pub fn fill_in_candidates(
         now,
     )?
     .candidates(db.conn(), true)
+}
+
+/// List every person with the eligibility verdict for one stranded track in
+/// an open round. The host sees why an empty candidate list is empty.
+pub fn fill_in_review(
+    db: &Db,
+    event_id: &str,
+    track_code: &str,
+    round_no: u32,
+    now: i64,
+) -> Result<FillInReview, EngineError> {
+    let event = load_event(db, event_id)?;
+    require_open_event(&event, "fill-in review")?;
+    if round_no < 2 {
+        return Err(EngineError::RoundNotOpen { round: round_no });
+    }
+    open_round_deadline(db.conn(), event_id, round_no)?;
+    let settings = parse_settings(&event)?;
+    Slot::load(
+        db.conn(),
+        event_id,
+        track_code,
+        round_no - 2,
+        &settings,
+        now,
+    )?
+    .review(db.conn(), true)
 }
 
 /// Assign a stranded track to one eligible person in an open round. The host

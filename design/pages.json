@@ -18,6 +18,21 @@
       "query": "demo=1&static=1&view=mission&dialog=decision"
     },
     {
+      "id": "mission-fill-in",
+      "query": "demo=1&static=1&view=mission&dialog=fillin",
+      "contrast": true
+    },
+    {
+      "id": "mission-fill-in-empty",
+      "query": "demo=1&static=1&view=mission&dialog=fillin&fillinEmpty=1",
+      "contrast": true
+    },
+    {
+      "id": "mission-fill-in-list",
+      "query": "demo=1&static=1&view=mission&dialog=fillin&fillinFlow=host_list",
+      "contrast": true
+    },
+    {
       "id": "mission-join",
       "query": "demo=1&static=1&view=mission&state=join-phase",
       "contrast": true
@@ -73,6 +88,11 @@
     {
       "id": "plan-edit",
       "query": "demo=1&static=1&view=plan&state=dense&dialog=edit"
+    },
+    {
+      "id": "plan-fill-in",
+      "query": "demo=1&static=1&view=plan&state=flexible&dialog=fillin",
+      "contrast": true
     },
     {
       "id": "plan-edit-no-swap",

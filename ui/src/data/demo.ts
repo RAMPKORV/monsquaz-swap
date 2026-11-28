@@ -96,6 +96,13 @@ export async function demoMissionControl(
   scenario: Scenario,
 ): Promise<MissionControl> {
   const mission = (await loadFixture(scenario)).views.mission;
+  const flow = new URLSearchParams(window.location.search).get("fillinFlow");
+  if (
+    mission.event &&
+    (flow === "host_appoints" || flow === "auto_chain" || flow === "host_list")
+  ) {
+    mission.event.fillInFlow = flow;
+  }
   if (scenario === "offline") {
     mission.bot = {
       status: "Offline",

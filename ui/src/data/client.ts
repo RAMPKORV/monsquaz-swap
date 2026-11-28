@@ -13,6 +13,7 @@ import type {
   EventDraft,
   EventSummary,
   FillInCandidate,
+  FillInReview,
   GuildOption,
   HostSettings,
   LateSeed,
@@ -860,6 +861,46 @@ export async function loadFillInCandidates(
   });
 }
 
+const demoIneligibleReasons = [
+  "the person already holds a track",
+  "the person did not submit their own turn in this round",
+  "the person has seen the track",
+];
+
+export async function loadFillInReview(
+  trackCode: string,
+  roundNo: number,
+): Promise<FillInReview> {
+  if (isDemoMode()) {
+    await pause(200);
+    const query = new URLSearchParams(window.location.search);
+    if (query.get("fillinError") === "1") {
+      throw new Error("The local service did not answer. Retry the request.");
+    }
+    const candidates = query.get("fillinEmpty") === "1"
+      ? []
+      : await demoFillInCandidates(initialScenario(), trackCode, roundNo);
+    const people = await demoPeople(initialScenario());
+    const taken = new Set(candidates.map((candidate) => candidate.participantId));
+    const ineligible = people.rows
+      .filter((person) => !taken.has(person.id))
+      .slice(0, 3)
+      .map((person, index) => ({
+        participantId: person.id,
+        displayName: person.displayName,
+        seen: index,
+        cap: 8,
+        edits: index,
+        reason: demoIneligibleReasons[index % demoIneligibleReasons.length]!,
+      }));
+    return { candidates, ineligible };
+  }
+  return invoke<FillInReview>("host_fill_in_review", {
+    trackCode,
+    roundNo,
+  });
+}
+
 /** `dueAt` is UTC seconds. Without it, the app uses the default due time. */
 export async function assignFillIn(
   trackCode: string,
@@ -869,6 +910,9 @@ export async function assignFillIn(
 ): Promise<void> {
   if (isDemoMode()) {
     await pause(220);
+    if (new URLSearchParams(window.location.search).get("fillinFail") === "1") {
+      throw new Error("The offer could not be sent. The bot is offline.");
+    }
     return;
   }
   return invoke<void>("host_assign_fill_in", {
@@ -877,6 +921,21 @@ export async function assignFillIn(
     participantId,
     dueAt: dueAt ?? null,
   });
+}
+
+/** Accept that the stranded track has no fill-in in this round. */
+export async function passFillIn(
+  trackCode: string,
+  roundNo: number,
+): Promise<void> {
+  if (isDemoMode()) {
+    await pause(180);
+    if (new URLSearchParams(window.location.search).get("fillinFail") === "1") {
+      throw new Error("The local service did not answer. Retry the request.");
+    }
+    return;
+  }
+  return invoke<void>("host_pass_fill_in", { trackCode, roundNo });
 }
 
 export type FillInListResult = {

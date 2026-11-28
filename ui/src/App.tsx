@@ -58,7 +58,7 @@ import {
   startAsyncEvent,
   startEvent,
   loadAuditLog,
-  loadFillInCandidates,
+  loadFillInReview,
   loadMissionControl,
   loadPeople,
   loadPlan,
@@ -72,6 +72,7 @@ import {
   setTrackTitle,
   addAvailability,
   assignFillIn,
+  passFillIn,
   startFillInList,
   removeAvailability,
   addTrackComment,
@@ -599,11 +600,8 @@ export default function App() {
     }
   }
 
-  async function handleLoadFillInCandidates(
-    trackCode: string,
-    roundNo: number,
-  ) {
-    return loadFillInCandidates(trackCode, roundNo);
+  async function handleLoadFillInReview(trackCode: string, roundNo: number) {
+    return loadFillInReview(trackCode, roundNo);
   }
 
   async function handleAssignFillIn(
@@ -618,6 +616,18 @@ export default function App() {
       reloadView();
     } catch (error) {
       setToast(`Could not assign the fill-in. ${errorDetail(error)}`);
+      throw error;
+    }
+  }
+
+  async function handlePassFillIn(trackCode: string, roundNo: number) {
+    try {
+      await passFillIn(trackCode, roundNo);
+      setToast("Track passed unchanged. The next round opens normally.");
+      reloadView();
+    } catch (error) {
+      setToast(`Could not pass the track. ${errorDetail(error)}`);
+      throw error;
     }
   }
 
@@ -640,6 +650,7 @@ export default function App() {
       reloadView();
     } catch (error) {
       setToast(`Could not save the fill-in list. ${errorDetail(error)}`);
+      throw error;
     }
   }
 
@@ -906,8 +917,9 @@ export default function App() {
         onExtendSeedDeadline={handleExtendSeedDeadline}
         onDecideLateSeed={handleDecideLateSeed}
         onMoveRoundDeadline={handleMoveRoundDeadline}
-        onLoadFillInCandidates={handleLoadFillInCandidates}
+        onLoadFillInReview={handleLoadFillInReview}
         onAssignFillIn={handleAssignFillIn}
+        onPassFillIn={handlePassFillIn}
         onStartFillInList={handleStartFillInList}
       />
     ) : view === "setup" && setup ? (
@@ -929,12 +941,18 @@ export default function App() {
     ) : view === "plan" && plan ? (
       <PlannerView
         data={plan}
+        timezone={settings?.timezone}
         onAction={notify}
         onGeneratePlan={handleGeneratePlan}
         onEditAssignment={handleEditAssignment}
         onLoadCandidates={loadPlanEditCandidates}
+        onLoadFillInReview={handleLoadFillInReview}
+        onAssignFillIn={handleAssignFillIn}
+        onPassFillIn={handlePassFillIn}
+        onStartFillInList={handleStartFillInList}
         onRepairGroups={handleRepairGroups}
         onStartEvent={handleStartEvent}
+        onOpenSetup={() => setView("setup")}
         onRedactionChange={setRedactionPreview}
       />
     ) : view === "reveal" && revealPackage ? (

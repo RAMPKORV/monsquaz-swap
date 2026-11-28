@@ -3,7 +3,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import type {
   Decision,
   EventSummary,
-  FillInCandidate,
+  FillInReview,
   MissionControl,
   PackInfo,
 } from "../types";
@@ -16,6 +16,7 @@ import {
   Skeleton,
   StatusChip,
 } from "../components";
+import { FillInLauncher, type FillInTarget } from "../FillInLauncher";
 import { Icon } from "../icons";
 import {
   formatInstant,
@@ -43,15 +44,16 @@ export function MissionControlView({
   onExtendSeedDeadline,
   onDecideLateSeed,
   onMoveRoundDeadline,
-  onLoadFillInCandidates,
+  onLoadFillInReview,
   onAssignFillIn,
+  onPassFillIn,
   onStartFillInList,
 }: {
   data: MissionControl;
   timezone?: string;
   onAction: (label: string) => void;
   onDecision: (decision: Decision, action: string) => void;
-  onNavigate: (view: "audit" | "settings") => void;
+  onNavigate: (view: "audit" | "settings" | "setup") => void;
   onUploadPack: (path: string) => Promise<PackInfo>;
   onOpenSeedRound: (deadlineAt: number, channelId: string | null) => Promise<void>;
   onCloseSeedRound: () => Promise<void>;
@@ -62,16 +64,17 @@ export function MissionControlView({
     deadlineAt: number,
     reason: string,
   ) => Promise<void>;
-  onLoadFillInCandidates: (
+  onLoadFillInReview: (
     trackCode: string,
     roundNo: number,
-  ) => Promise<FillInCandidate[]>;
+  ) => Promise<FillInReview>;
   onAssignFillIn: (
     trackCode: string,
     roundNo: number,
     participantId: string,
     dueAt?: number,
   ) => Promise<void>;
+  onPassFillIn: (trackCode: string, roundNo: number) => Promise<void>;
   onStartFillInList?: (
     trackCode: string,
     roundNo: number,
@@ -86,17 +89,26 @@ export function MissionControlView({
   const [confirmMiss, setConfirmMiss] = useState<QueueItem | null>(null);
   const [moveDeadline, setMoveDeadline] = useState<string | null>(null);
   const [moveReason, setMoveReason] = useState("");
-  const [fillInOpen, setFillInOpen] = useState(
-    () => query.get("dialog") === "fillin",
-  );
-  const [fillInTrack, setFillInTrack] = useState("");
-  const [fillInRound, setFillInRound] = useState("2");
-  const [fillInDue, setFillInDue] = useState("");
-  const [fillInCandidates, setFillInCandidates] = useState<FillInCandidate[]>(
-    [],
-  );
-  const [fillInChoice, setFillInChoice] = useState("");
-  const [fillInList, setFillInList] = useState<string[]>([]);
+  const [fillInTarget, setFillInTarget] = useState<FillInTarget | null>(() => {
+    if (query.get("dialog") !== "fillin") {
+      return null;
+    }
+    const item = buildQueue(data).find((entry) => entry.kind === "Fill-in");
+    if (!item?.trackCode) {
+      return null;
+    }
+    const event = data.event;
+    return {
+      trackCode: item.trackCode,
+      roundNo: item.roundNo ?? 2,
+      holderName: item.decision?.holderName ?? null,
+      holderState: item.decision?.holderState ?? "Gap · no holder",
+      deadlineAt:
+        event && event.round === item.roundNo
+          ? (event.roundDeadlineAt ?? null)
+          : null,
+    };
+  });
 
   if (data.firstRun || !data.event) {
     return <FirstRun onAction={onAction} />;
@@ -123,17 +135,15 @@ export function MissionControlView({
     },
     onMarkMissed: (item) => setConfirmMiss(item),
     onAppointFillIn: (item) => {
-      setFillInTrack(item.trackCode ?? "");
-      setFillInRound(String(item.roundNo ?? 2));
-      setFillInDue(
-        toZonedInput(
-          nowSecs() + event.fillInClaimWindowHours * 3600,
-          zone,
-        ),
-      );
-      setFillInCandidates([]);
-      setFillInChoice("");
-      setFillInOpen(true);
+      const roundNo = item.roundNo ?? 2;
+      setFillInTarget({
+        trackCode: item.trackCode ?? "",
+        roundNo,
+        holderName: item.decision?.holderName ?? null,
+        holderState: item.decision?.holderState ?? "Gap · no holder",
+        deadlineAt:
+          roundNo === event.round ? (event.roundDeadlineAt ?? null) : null,
+      });
     },
     onLateSeed: (item, accept) => {
       if (item.lateSeedId) {
@@ -242,25 +252,6 @@ export function MissionControlView({
                       }}
                     >
                       Move deadline
-                    </Button>
-                    <Button
-                      variant="quiet"
-                      icon="shuffle"
-                      onClick={() => {
-                        setFillInTrack("");
-                        setFillInRound(String(event.round));
-                        setFillInDue(
-                          toZonedInput(
-                            nowSecs() + event.fillInClaimWindowHours * 3600,
-                            zone,
-                          ),
-                        );
-                        setFillInCandidates([]);
-                        setFillInChoice("");
-                        setFillInOpen(true);
-                      }}
-                    >
-                      Fill-in
                     </Button>
                   </div>
                 ) : null}
@@ -426,57 +417,43 @@ export function MissionControlView({
         </Dialog>
       ) : null}
 
-      {fillInOpen ? (
-        <FillInDialog
-          event={event}
-          trackCode={fillInTrack}
-          roundNo={fillInRound}
-          due={fillInDue}
-          zone={zone}
-          candidates={fillInCandidates}
-          choice={fillInChoice}
-          onTrack={setFillInTrack}
-          onRound={setFillInRound}
-          onDue={setFillInDue}
-          onChoice={setFillInChoice}
-          onFind={async () => {
-            setFillInCandidates(
-              await onLoadFillInCandidates(
-                fillInTrack.trim().toUpperCase(),
-                Number(fillInRound),
-              ),
-            );
-          }}
-          onClose={() => setFillInOpen(false)}
-          list={fillInList}
-          onList={setFillInList}
-          onAssign={async () => {
-            const dueAt = fillInDue ? parseZonedInput(fillInDue, zone) : undefined;
+      {fillInTarget ? (
+        <FillInLauncher
+          key={`${fillInTarget.trackCode}-${fillInTarget.roundNo}`}
+          target={fillInTarget}
+          flow={event.fillInFlow}
+          timezone={zone}
+          editWindowHours={event.fillInWindowHours}
+          onLoadReview={onLoadFillInReview}
+          onOffer={async (participantId, dueAt) => {
             await onAssignFillIn(
-              fillInTrack.trim().toUpperCase(),
-              Number(fillInRound),
-              fillInChoice,
-              Number.isFinite(dueAt) ? dueAt : undefined,
+              fillInTarget.trackCode,
+              fillInTarget.roundNo,
+              participantId,
+              dueAt,
             );
-            setFillInOpen(false);
-            setFillInChoice("");
-            setFillInCandidates([]);
-            setFillInList([]);
           }}
-          onOfferList={
-            onStartFillInList
-              ? async () => {
-                  await onStartFillInList(
-                    fillInTrack.trim().toUpperCase(),
-                    Number(fillInRound),
-                    fillInList,
-                  );
-                  setFillInOpen(false);
-                  setFillInList([]);
-                  setFillInCandidates([]);
-                }
-              : undefined
-          }
+          onStartList={async (participantIds) => {
+            if (!onStartFillInList) {
+              throw new Error("The ordered list is not available.");
+            }
+            await onStartFillInList(
+              fillInTarget.trackCode,
+              fillInTarget.roundNo,
+              participantIds,
+            );
+          }}
+          onClose={() => setFillInTarget(null)}
+          onChangeFlow={() => {
+            setFillInTarget(null);
+            onNavigate("setup");
+          }}
+          onPassUnchanged={async () => {
+            await onPassFillIn(
+              fillInTarget.trackCode,
+              fillInTarget.roundNo,
+            );
+          }}
         />
       ) : null}
 
@@ -710,7 +687,7 @@ function ActivityCard({
   onNavigate,
 }: {
   data: MissionControl;
-  onNavigate: (view: "audit" | "settings") => void;
+  onNavigate: (view: "audit" | "settings" | "setup") => void;
 }) {
   return (
     <section className="card" aria-labelledby="activity-title">
@@ -737,243 +714,6 @@ function ActivityCard({
         ))}
       </ul>
     </section>
-  );
-}
-
-function FillInDialog({
-  event,
-  trackCode,
-  roundNo,
-  due,
-  zone,
-  candidates,
-  choice,
-  onTrack,
-  onRound,
-  onDue,
-  onChoice,
-  onFind,
-  onClose,
-  onAssign,
-  onOfferList,
-  list,
-  onList,
-}: {
-  event: EventSummary;
-  trackCode: string;
-  roundNo: string;
-  due: string;
-  zone?: string;
-  candidates: FillInCandidate[];
-  choice: string;
-  onTrack: (value: string) => void;
-  onRound: (value: string) => void;
-  onDue: (value: string) => void;
-  onChoice: (value: string) => void;
-  onFind: () => Promise<void>;
-  onClose: () => void;
-  onAssign: () => Promise<void>;
-  onOfferList?: () => Promise<void>;
-  list: string[];
-  onList: (next: string[]) => void;
-}) {
-  const volunteers = candidates.filter(
-    (candidate) => (candidate.tier ?? "volunteer") === "volunteer",
-  );
-  const extra = candidates.filter(
-    (candidate) => candidate.tier === "extra_turn",
-  );
-  const eligible = volunteers.length > 0 ? volunteers : extra;
-  return (
-    <Dialog
-      title="Assign a fill-in"
-      onClose={onClose}
-      footer={
-        <>
-          <Button variant="quiet" onClick={onClose}>
-            Keep the gap
-          </Button>
-          <Button variant="primary" disabled={!choice} onClick={() => void onAssign()}>
-            Assign fill-in
-          </Button>
-          {onOfferList ? (
-            <Button
-              variant="secondary"
-              disabled={list.length === 0}
-              onClick={() => void onOfferList()}
-            >
-              Offer in list order
-            </Button>
-          ) : null}
-        </>
-      }
-    >
-      <p>
-        A fill-in covers a stranded track. The person must not own the track and
-        must not have seen it. Fill-ins come first. A seeded participant takes an
-        extra turn only when no fill-in is eligible.
-      </p>
-      <p className="dialog__meta">
-        Each chain or list offer has a {event.fillInClaimWindowHours}-hour claim
-        window. A claim starts a {event.fillInWindowHours}-hour edit window. The
-        current flow is{" "}
-        {event.fillInFlow === "host_appoints"
-          ? "host appointment"
-          : event.fillInFlow === "auto_chain"
-            ? "automatic chain"
-            : "an ordered host list"}
-        .
-      </p>
-      <Field
-        label="Track code"
-        htmlFor="fill-in-track"
-        helpId="fill-in-track-help"
-        help="Use the code the bot sent. Example: S7F3A."
-      >
-        <input
-          id="fill-in-track"
-          className="input"
-          aria-describedby="fill-in-track-help"
-          value={trackCode}
-          onChange={(event) => onTrack(event.target.value)}
-        />
-      </Field>
-      <Field label="Round" htmlFor="fill-in-round">
-        <input
-          id="fill-in-round"
-          className="input"
-          type="number"
-          min={2}
-          max={event.totalRounds}
-          value={roundNo}
-          onChange={(event) => onRound(event.target.value)}
-        />
-      </Field>
-      <Button variant="secondary" onClick={() => void onFind()}>
-        Find people
-      </Button>
-      <Field
-        label="Person"
-        htmlFor="fill-in-person"
-        helpId="fill-in-person-help"
-        help="Volunteers appear first. A seeded participant is labelled as an extra turn."
-      >
-        <select
-          id="fill-in-person"
-          className="input"
-          aria-describedby="fill-in-person-help"
-          value={choice}
-          onChange={(event) => onChoice(event.target.value)}
-        >
-          <option value="">Choose a person</option>
-          {eligible.map((candidate) => (
-            <option key={candidate.participantId} value={candidate.participantId}>
-              {candidate.tier === "extra_turn"
-                ? `${candidate.displayName} · Participant · extra turn`
-                : `${candidate.displayName} · Fill-in`}
-              {` · seen ${candidate.seen}`}
-            </option>
-          ))}
-        </select>
-      </Field>
-      {onOfferList ? (
-        <>
-          <Button
-            variant="secondary"
-            disabled={!choice || list.includes(choice)}
-            onClick={() => onList([...list, choice])}
-          >
-            Add to offer list
-          </Button>
-          {list.length === 0 ? (
-            <p id="fill-in-list" className="field-help">
-              Offer list: empty. The list has no size limit.
-            </p>
-          ) : (
-            <ul className="away-list" id="fill-in-list" role="list">
-              {list.map((id, index) => {
-                const name =
-                  candidates.find((candidate) => candidate.participantId === id)
-                    ?.displayName ?? id;
-                return (
-                  <li key={id}>
-                    <span>
-                      {index + 1}. {name}
-                    </span>
-                    <div className="header-actions">
-                      <Button
-                        variant="quiet"
-                        ariaLabel={`Move ${name} up`}
-                        disabled={index === 0}
-                        onClick={() => {
-                          const next = [...list];
-                          [next[index - 1], next[index]] = [
-                            next[index]!,
-                            next[index - 1]!,
-                          ];
-                          onList(next);
-                        }}
-                      >
-                        Up
-                      </Button>
-                      <Button
-                        variant="quiet"
-                        ariaLabel={`Move ${name} down`}
-                        disabled={index === list.length - 1}
-                        onClick={() => {
-                          const next = [...list];
-                          [next[index], next[index + 1]] = [
-                            next[index + 1]!,
-                            next[index]!,
-                          ];
-                          onList(next);
-                        }}
-                      >
-                        Down
-                      </Button>
-                      <Button
-                        variant="quiet"
-                        ariaLabel={`Remove ${name} from the offer list`}
-                        onClick={() =>
-                          onList(list.filter((entry) => entry !== id))
-                        }
-                      >
-                        Remove
-                      </Button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </>
-      ) : null}
-      {candidates.length > 0 && volunteers.length === 0 ? (
-        <p className="field-help">
-          No dedicated fill-in is eligible. These seeded participants take one
-          extra turn in this round.
-        </p>
-      ) : null}
-      <Field
-        label="Due time (optional)"
-        htmlFor="fill-in-due"
-        helpId="fill-in-due-help"
-        help="The time uses the event timezone. Empty means the later of the round deadline and the fill-in edit window."
-      >
-        <input
-          id="fill-in-due"
-          className="input"
-          type="datetime-local"
-          aria-describedby="fill-in-due-help"
-          value={due}
-          onChange={(event) => onDue(event.target.value)}
-        />
-      </Field>
-      <p className="dialog__meta">
-        The offer is not a claim. The bot checks eligibility again before each
-        offer. The event zone is {zone ?? "UTC"}.
-      </p>
-    </Dialog>
   );
 }
 

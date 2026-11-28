@@ -4,23 +4,31 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import type { PlanData, PlanEditCandidate } from "../types";
+import type { FillInReview, PlanData, PlanEditCandidate } from "../types";
 import { Button, Dialog, EmptyState, PageHeader, Skeleton, StatusChip } from "../components";
+import { FillInLauncher, type FillInTarget } from "../FillInLauncher";
 import { Icon } from "../icons";
 import { plural } from "../i18n";
 
 
 export function PlannerView({
   data,
+  timezone,
   onAction,
   onGeneratePlan,
   onEditAssignment,
   onLoadCandidates,
+  onLoadFillInReview,
+  onAssignFillIn,
+  onPassFillIn,
+  onStartFillInList,
   onRepairGroups,
   onStartEvent,
+  onOpenSetup,
   onRedactionChange,
 }: {
   data: PlanData;
+  timezone?: string;
   onAction: (label: string) => void;
   onGeneratePlan: () => void;
   onEditAssignment: (
@@ -33,8 +41,25 @@ export function PlannerView({
     round: number,
     trackCode: string,
   ) => Promise<PlanEditCandidate[]>;
+  onLoadFillInReview: (
+    trackCode: string,
+    roundNo: number,
+  ) => Promise<FillInReview>;
+  onAssignFillIn: (
+    trackCode: string,
+    roundNo: number,
+    participantId: string,
+    dueAt?: number,
+  ) => Promise<void>;
+  onPassFillIn: (trackCode: string, roundNo: number) => Promise<void>;
+  onStartFillInList?: (
+    trackCode: string,
+    roundNo: number,
+    participantIds: string[],
+  ) => Promise<void>;
   onRepairGroups: () => void;
   onStartEvent: () => void;
+  onOpenSetup: () => void;
   onRedactionChange: (active: boolean) => void;
 }) {
   const [viewAsParticipant, setViewAsParticipant] = useState(
@@ -56,6 +81,24 @@ export function PlannerView({
   const [editCandidate, setEditCandidate] = useState("");
   const [editError, setEditError] = useState("");
   const [editBusy, setEditBusy] = useState(false);
+  const [fillInTarget, setFillInTarget] = useState<FillInTarget | null>(() => {
+    if (new URLSearchParams(window.location.search).get("dialog") !== "fillin") {
+      return null;
+    }
+    for (const track of data.matrix) {
+      const cell = track.cells.find((entry) => entry.participantId === "");
+      if (cell) {
+        return {
+          trackCode: cell.trackCode,
+          roundNo: cell.round + 2,
+          holderName: null,
+          holderState: "Gap · no holder",
+          deadlineAt: null,
+        };
+      }
+    }
+    return null;
+  });
   useEffect(() => {
     onRedactionChange(viewAsParticipant);
     return () => onRedactionChange(false);
@@ -78,6 +121,7 @@ export function PlannerView({
     [data.graph.edges, viewAsParticipant, viewer],
   );
   const canEdit = data.status === "Draft" && !viewAsParticipant;
+  const canFillIn = !viewAsParticipant;
   const editTrack = editCell
     ? data.matrix.find((track) => track.trackCode === editCell.trackCode)
     : undefined;
@@ -627,7 +671,30 @@ export function PlannerView({
                                   </span>
                                 )
                               ) : cell.participantId === "" ? (
-                                <span className="matrix-gap">Gap</span>
+                                canFillIn ? (
+                                  <button
+                                    type="button"
+                                    className="matrix-gap matrix-gap--action"
+                                    aria-haspopup="dialog"
+                                    aria-label={`Assign a fill-in for Round ${cell.round + 2} track ${cell.trackCode}`}
+                                    onClick={() =>
+                                      setFillInTarget({
+                                        trackCode: cell.trackCode,
+                                        roundNo: cell.round + 2,
+                                        holderName: null,
+                                        holderState: "Gap · no holder",
+                                        deadlineAt:
+                                          data.event?.round === cell.round + 2
+                                            ? data.event.roundDeadlineAt ?? null
+                                            : null,
+                                      })
+                                    }
+                                  >
+                                    Gap
+                                  </button>
+                                ) : (
+                                  <span className="matrix-gap">Gap</span>
+                                )
                               ) : canEdit ? (
                                 <button
                                   type="button"
@@ -1110,6 +1177,46 @@ export function PlannerView({
               : "Locking does not reveal an owner, a track title, or a comment."}
           </p>
         </Dialog>
+      ) : null}
+
+      {fillInTarget ? (
+        <FillInLauncher
+          key={`${fillInTarget.trackCode}-${fillInTarget.roundNo}`}
+          target={fillInTarget}
+          flow={data.event?.fillInFlow ?? "host_appoints"}
+          timezone={timezone}
+          editWindowHours={data.event?.fillInWindowHours ?? 24}
+          onLoadReview={onLoadFillInReview}
+          onOffer={async (participantId, dueAt) => {
+            await onAssignFillIn(
+              fillInTarget.trackCode,
+              fillInTarget.roundNo,
+              participantId,
+              dueAt,
+            );
+          }}
+          onStartList={async (participantIds) => {
+            if (!onStartFillInList) {
+              throw new Error("The ordered list is not available.");
+            }
+            await onStartFillInList(
+              fillInTarget.trackCode,
+              fillInTarget.roundNo,
+              participantIds,
+            );
+          }}
+          onClose={() => setFillInTarget(null)}
+          onChangeFlow={() => {
+            setFillInTarget(null);
+            onOpenSetup();
+          }}
+          onPassUnchanged={async () => {
+            await onPassFillIn(
+              fillInTarget.trackCode,
+              fillInTarget.roundNo,
+            );
+          }}
+        />
       ) : null}
     </div>
   );

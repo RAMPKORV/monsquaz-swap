@@ -50,6 +50,7 @@ export type AsyncOverview = {
   tracks: number;
   people: number;
   exposedPairs: number;
+  departedPairs: number;
   possiblePairs: number;
   claimedHandoffs: number;
   targetHandoffs: number;
@@ -82,6 +83,8 @@ export type EventSummary = {
   seedDeadlineAt: number | null;
   lateSeedCount: number;
   packId: string | null;
+  packType: "template_samples" | "samples_only" | "reference_track" | "none";
+  packRequired: boolean;
   openSchedule: boolean;
   handoffPolicy: "Strict" | "Flexible";
   fillInFlow: "host_appoints" | "auto_chain" | "host_list";
@@ -102,11 +105,25 @@ export type LateSeed = {
   displayName: string;
   trackCode: string;
   createdAt: number;
+  feasibility: LateSeedFeasibility | null;
+};
+
+export type LateSeedFeasibility = {
+  allowed: boolean;
+  reason: string | null;
+  lateJoinerQuota: number;
+  trackMinEditors: number;
+  tracks: number;
+  participants: number;
+  exposedPairs: number;
+  possiblePairs: number;
+  extraPairs: number;
 };
 
 export type CommitmentCheck = {
   recipe: string;
   commitment: string;
+  sha256: string;
   verified: boolean;
 };
 
@@ -278,7 +295,7 @@ export type EventDraft = {
   groupMode: "Lookup" | "Single group" | "Manual";
   groupCount: number;
   groupSize: number;
-  rotation: "Participants" | "Track pools" | "Both";
+  rotation: "Participants" | "Track pools" | "Merge/re-split";
   swapCadence: "K rounds" | "Calendar" | "Host-triggered" | "Exhausted";
   scheduleVisibility: "Hidden" | "Open";
   handoffPolicy: "Strict" | "Flexible";
@@ -443,6 +460,8 @@ export type PlanData = {
   gaps: number;
   handoffPolicy: "Strict" | "Flexible";
   openSchedule: boolean;
+  packType: "template_samples" | "samples_only" | "reference_track" | "none";
+  rotation: "participants" | "track_pools" | "merge_resplit";
   tracks: number;
   participants: number;
   committed: boolean;

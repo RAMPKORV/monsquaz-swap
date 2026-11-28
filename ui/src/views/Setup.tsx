@@ -745,15 +745,32 @@ function FilesStep({
   return (
     <div className="wizard-grid">
       <div className="form-grid">
-        <Field label="Host pack" htmlFor="pack-type" help="The module template and samples people start from." helpId="pack-help">
+        <Field
+          label="Host pack"
+          htmlFor="pack-type"
+          help={
+            draft.packType === "None"
+              ? "No pack. Participants make a track from their own template and samples."
+              : draft.packType === "Samples only"
+                ? "Participants use the host samples with their own module template."
+                : draft.packType === "Reference track"
+                  ? "Participants use one host reference track as the style target."
+                  : "The module template and samples people start from."
+          }
+          helpId="pack-help"
+        >
           <select
             id="pack-type"
-          aria-describedby="pack-help"
+            aria-describedby="pack-help"
             className="input"
             value={draft.packType}
-            onChange={(event) =>
-              update("packType", event.target.value as EventDraft["packType"])
-            }
+            onChange={(event) => {
+              const next = event.target.value as EventDraft["packType"];
+              update("packType", next);
+              if (next === "None") {
+                update("packRequired", false);
+              }
+            }}
           >
             <option>Module template + samples</option>
             <option>Samples only</option>
@@ -762,12 +779,17 @@ function FilesStep({
           </select>
         </Field>
         <div className="field">
-          <span className="field-label">Pack review</span>
+          <span className="field-label">Pack requirement</span>
           <Toggle
-            checked={draft.packRequired}
+            checked={draft.packRequired && draft.packType !== "None"}
             onChange={(next) => update("packRequired", next)}
-            label="Review unknown samples"
-            description="Flag new samples and instruments for the host. Never reject automatically."
+            disabled={draft.packType === "None"}
+            label="Require the host pack"
+            description={
+              draft.packType === "None"
+                ? "A no-pack event opens without an upload."
+                : "The seed round cannot open until the host uploads the pack."
+            }
           />
         </div>
       </div>
@@ -847,11 +869,17 @@ function GroupsStep({
           label="Rotation"
           htmlFor="rotation"
         helpId="rotation-help"
-          help="What moves when a group phase ends."
+          help={
+            draft.rotation === "Track pools"
+              ? "Track pools move one group forward. People stay in their group."
+              : draft.rotation === "Merge/re-split"
+                ? "Groups merge and split again at each phase. Membership changes."
+                : "People move one group forward. Tracks stay with their owner group."
+          }
         >
           <select
             id="rotation"
-          aria-describedby="rotation-help"
+            aria-describedby="rotation-help"
             className="input"
             value={draft.rotation}
             onChange={(event) =>
@@ -860,7 +888,7 @@ function GroupsStep({
           >
             <option>Participants</option>
             <option>Track pools</option>
-            <option>Both</option>
+            <option>Merge/re-split</option>
           </select>
         </Field>
         <Field
@@ -1174,6 +1202,15 @@ function ReviewStep({
           exchangeRounds={draft.rounds ?? 0}
           handoffPolicy={draft.handoffPolicy}
           mode={draft.mode}
+          packType={
+            draft.packType === "None"
+              ? "none"
+              : draft.packType === "Samples only"
+                ? "samples_only"
+                : draft.packType === "Reference track"
+                  ? "reference_track"
+                  : "template_samples"
+          }
         />
       </details>
     </div>

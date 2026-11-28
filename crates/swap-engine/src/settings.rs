@@ -59,6 +59,48 @@ pub enum ReofferAfterExpiry {
     HostDecides,
 }
 
+/// What the host gives participants to start a seed (D-044).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PackType {
+    /// A module template and samples.
+    #[default]
+    TemplateSamples,
+    /// Samples only, with the participant's own module template.
+    SamplesOnly,
+    /// One reference track.
+    ReferenceTrack,
+    /// No host pack. The seed round opens without an upload.
+    None,
+}
+
+impl PackType {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "template_samples" | "Module template + samples" | "Template samples" | "Zip" => {
+                Some(Self::TemplateSamples)
+            }
+            "samples_only" | "Samples only" => Some(Self::SamplesOnly),
+            "reference_track" | "Reference track" => Some(Self::ReferenceTrack),
+            "none" | "None" => Some(Self::None),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::TemplateSamples => "template_samples",
+            Self::SamplesOnly => "samples_only",
+            Self::ReferenceTrack => "reference_track",
+            Self::None => "none",
+        }
+    }
+}
+
+/// The maximum handoff cap that a participant can request. Classic events can
+/// have up to 40 exchange rounds.
+pub const MAX_HANDOFFS: u32 = 40;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EventSettings {
@@ -158,6 +200,12 @@ pub enum SettingsError {
     SeedWindow,
     #[error("the final round window must be positive")]
     FinalRoundWindow,
+    #[error("the claim window must be between 1 and 48 hours")]
+    ClaimWindowRange,
+    #[error("the round window must be between 12 and 336 hours")]
+    RoundWindowRange,
+    #[error("the final round window must be between 12 and 336 hours")]
+    FinalRoundWindowRange,
     #[error("the seed minimum must be at least 2")]
     SeedMinimum,
     #[error("the maximum file size must be between 1 byte and 20 MiB")]
@@ -172,6 +220,12 @@ pub enum SettingsError {
     GroupSize,
     #[error("the scheduler must be balanced, random_matching, or cyclic")]
     Scheduler,
+    #[error("the pack type must be template_samples, samples_only, reference_track, or none")]
+    PackType,
+    #[error("the rotation must be participants, track_pools, or merge_resplit")]
+    Rotation,
+    #[error("the handoff cap must be between 0 and 40")]
+    Handoffs,
     #[error("the handoff policy must be Strict or Flexible")]
     HandoffPolicy,
     #[error("the expected song count must be between 1 and 1000")]
@@ -246,6 +300,16 @@ impl EventSettings {
         {
             return Err(SettingsError::Scheduler);
         }
+        if let Some(value) = &self.pack_type
+            && PackType::parse(value).is_none()
+        {
+            return Err(SettingsError::PackType);
+        }
+        if let Some(value) = &self.rotation
+            && swap_core::GroupRotation::parse(value).is_none()
+        {
+            return Err(SettingsError::Rotation);
+        }
         if let Some(policy) = &self.handoff_policy
             && !matches!(policy.as_str(), "Strict" | "Flexible")
         {
@@ -312,9 +376,47 @@ impl EventSettings {
         Ok(())
     }
 
+    /// The host-facing range check. The engine keeps a permissive positive
+    /// check so simulations and tests can use short windows. Every production
+    /// host input passes this function.
+    pub fn validate_host_bounds(&self) -> Result<(), SettingsError> {
+        if !(3_600..=48 * 3_600).contains(&self.claim_window_secs) {
+            return Err(SettingsError::ClaimWindowRange);
+        }
+        if !(12 * 3_600..=336 * 3_600).contains(&self.round_window_secs) {
+            return Err(SettingsError::RoundWindowRange);
+        }
+        if !(12 * 3_600..=336 * 3_600).contains(&self.final_round_window_secs) {
+            return Err(SettingsError::FinalRoundWindowRange);
+        }
+        Ok(())
+    }
+
     pub fn file_policy(&self) -> FilePolicy {
         FilePolicy::from_extensions(self.allowed_extensions.iter().map(String::as_str))
             .with_max_size(self.max_file_bytes)
+    }
+
+    /// The effective pack type. An old event with no value uses the default.
+    pub fn pack_type(&self) -> PackType {
+        self.pack_type
+            .as_deref()
+            .and_then(PackType::parse)
+            .unwrap_or_default()
+    }
+
+    /// True when the host must upload a pack before the seed round opens.
+    pub fn requires_pack(&self) -> bool {
+        self.pack_type() != PackType::None && self.pack_required.unwrap_or(true)
+    }
+
+    /// The effective rotation mode. An old event with no value uses
+    /// `participants`.
+    pub fn rotation(&self) -> swap_core::GroupRotation {
+        self.rotation
+            .as_deref()
+            .and_then(swap_core::GroupRotation::parse)
+            .unwrap_or_default()
     }
 
     pub fn normalized_extensions(&self) -> Vec<String> {
@@ -603,5 +705,111 @@ mod tests {
             ..EventSettings::default()
         };
         settings.validate().unwrap();
+    }
+
+    // scenario: The pack type controls the seed round
+    #[test]
+    fn the_pack_type_is_one_of_the_four_modes() {
+        for (value, expected) in [
+            ("Module template + samples", PackType::TemplateSamples),
+            ("template_samples", PackType::TemplateSamples),
+            ("Samples only", PackType::SamplesOnly),
+            ("samples_only", PackType::SamplesOnly),
+            ("Reference track", PackType::ReferenceTrack),
+            ("reference_track", PackType::ReferenceTrack),
+            ("None", PackType::None),
+            ("none", PackType::None),
+        ] {
+            let settings = EventSettings {
+                pack_type: Some(value.to_string()),
+                ..EventSettings::default()
+            };
+            settings.validate().unwrap();
+            assert_eq!(settings.pack_type(), expected, "{value}");
+        }
+        let settings = EventSettings {
+            pack_type: Some("Zip".to_string()),
+            ..EventSettings::default()
+        };
+        // "Zip" is an old e2e spelling and maps to the default pack.
+        settings.validate().unwrap();
+        let settings = EventSettings {
+            pack_type: Some("Samples and template".to_string()),
+            ..EventSettings::default()
+        };
+        assert_eq!(settings.validate(), Err(SettingsError::PackType));
+    }
+
+    // scenario: A no-pack event opens without a pack
+    #[test]
+    fn a_no_pack_event_does_not_require_a_pack() {
+        let settings = EventSettings {
+            pack_type: Some("none".to_string()),
+            pack_required: Some(true),
+            ..EventSettings::default()
+        };
+        assert!(!settings.requires_pack());
+        let settings = EventSettings {
+            pack_type: Some("samples_only".to_string()),
+            pack_required: Some(false),
+            ..EventSettings::default()
+        };
+        assert!(!settings.requires_pack());
+        assert!(EventSettings::default().requires_pack());
+    }
+
+    // scenario: Rotate both is refused
+    #[test]
+    fn the_rotation_accepts_three_modes_and_refuses_rotate_both() {
+        for value in [
+            "participants",
+            "track_pools",
+            "merge_resplit",
+            "Participants",
+            "Track pools",
+        ] {
+            let settings = EventSettings {
+                rotation: Some(value.to_string()),
+                ..EventSettings::default()
+            };
+            settings.validate().unwrap();
+        }
+        for value in ["Both", "rotate both", "fixed"] {
+            let settings = EventSettings {
+                rotation: Some(value.to_string()),
+                ..EventSettings::default()
+            };
+            assert_eq!(settings.validate(), Err(SettingsError::Rotation), "{value}");
+        }
+        assert_eq!(
+            EventSettings::default().rotation(),
+            swap_core::GroupRotation::Participants
+        );
+    }
+
+    #[test]
+    fn the_host_time_windows_match_the_setting_table() {
+        for (claim, round, final_round, valid) in [
+            (3_600_i64, 12 * 3_600, 48 * 3_600, true),
+            (48 * 3_600, 336 * 3_600, 336 * 3_600, true),
+            (3_599, 12 * 3_600, 48 * 3_600, false),
+            (48 * 3_600 + 1, 12 * 3_600, 48 * 3_600, false),
+            (24 * 3_600, 12 * 3_600 - 1, 48 * 3_600, false),
+            (24 * 3_600, 336 * 3_600 + 1, 48 * 3_600, false),
+            (24 * 3_600, 24 * 3_600, 12 * 3_600 - 1, false),
+            (24 * 3_600, 24 * 3_600, 336 * 3_600 + 1, false),
+        ] {
+            let settings = EventSettings {
+                claim_window_secs: claim,
+                round_window_secs: round,
+                final_round_window_secs: final_round,
+                ..EventSettings::default()
+            };
+            assert_eq!(
+                settings.validate_host_bounds().is_ok(),
+                valid,
+                "{claim} {round} {final_round}"
+            );
+        }
     }
 }

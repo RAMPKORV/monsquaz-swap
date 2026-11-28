@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use swap_core::{
     AssignmentStatus, EventState, Membership, Readiness, Role, TrackState, album_order,
 };
@@ -11,12 +13,13 @@ use swap_engine::{
     PreparedBytes, SubmitRequest, accept_late_seed, add_availability, add_track_comment,
     assign_fill_in, async_coverage, claim, create_event, create_event_with_secret, dispatch,
     dispatch_async_release, dispatch_async_wave, dispatch_pending, edit_plan_assignment,
-    event_status, expire_offer, fill_in_candidates, generate_schedule, join_with_seed, lock_roster,
-    move_round_deadline, next_async_release, open_round, open_seed_round, participant_schedule,
-    pending_late_seeds, plan_edit_candidates, redact_track_comment, reveal, reveal_package,
-    reveal_with_channel, reveal_zip, set_participant_ready, set_track_title,
-    set_track_title_for_user, set_track_title_for_user_on_track, signup, skip, start_async_event,
-    start_event, start_event_with_channel, submit, tick_deadlines, verify_commitment,
+    event_status, expire_offer, fill_in_candidates, generate_schedule, join_with_seed,
+    late_seed_feasibility, lock_roster, move_round_deadline, next_async_release, open_round,
+    open_seed_round, participant_schedule, pending_late_seeds, plan_edit_candidates,
+    redact_track_comment, reveal, reveal_package, reveal_with_channel, reveal_zip,
+    set_participant_ready, set_track_title, set_track_title_for_user,
+    set_track_title_for_user_on_track, signup, skip, start_async_event, start_event,
+    start_event_with_channel, submit, tick_deadlines, verification_text, verify_commitment,
 };
 use swap_files::{BlobStore, FileError, FileKind, PrepareError, sha256_hex};
 
@@ -1563,8 +1566,8 @@ async fn the_deadline_tick_is_idempotent_and_marks_overdue_without_moving_the_tr
 
     let base = T4;
     let settings = EventSettings {
-        round_window_secs: 100,
-        final_round_window_secs: 100,
+        round_window_secs: 43_200,
+        final_round_window_secs: 43_200,
         ..EventSettings::default()
     };
     let fixture = Fixture::with_settings(3, 0, settings);
@@ -1588,13 +1591,13 @@ async fn the_deadline_tick_is_idempotent_and_marks_overdue_without_moving_the_tr
     .unwrap();
     let discord = swap_discord::FakeDiscord::new();
 
-    let early: DeadlineReport = tick_deadlines(&fixture.db, base + 40).unwrap();
+    let early: DeadlineReport = tick_deadlines(&fixture.db, base + 17_280).unwrap();
     assert_eq!(early.reminders, 0);
     assert_eq!(early.overdue, 0);
 
-    let half = tick_deadlines(&fixture.db, base + 50).unwrap();
+    let half = tick_deadlines(&fixture.db, base + 21_600).unwrap();
     assert_eq!(half.reminders, 1);
-    dispatch_pending(&fixture.db, &fixture.store, &discord, base + 50, 100)
+    dispatch_pending(&fixture.db, &fixture.store, &discord, base + 21_600, 100)
         .await
         .unwrap();
     let sent_before = discord.sent_dms().len();
@@ -1604,12 +1607,27 @@ async fn the_deadline_tick_is_idempotent_and_marks_overdue_without_moving_the_tr
             .iter()
             .any(|dm| dm.message.content.contains(&track_code))
     );
-    assert_eq!(tick_deadlines(&fixture.db, base + 51).unwrap().reminders, 0);
+    assert_eq!(
+        tick_deadlines(&fixture.db, base + 22_000)
+            .unwrap()
+            .reminders,
+        0
+    );
     assert_eq!(discord.sent_dms().len(), sent_before);
 
-    assert_eq!(tick_deadlines(&fixture.db, base + 80).unwrap().reminders, 1);
-    assert_eq!(tick_deadlines(&fixture.db, base + 95).unwrap().reminders, 1);
-    let overdue = tick_deadlines(&fixture.db, base + 100).unwrap();
+    assert_eq!(
+        tick_deadlines(&fixture.db, base + 34_560)
+            .unwrap()
+            .reminders,
+        1
+    );
+    assert_eq!(
+        tick_deadlines(&fixture.db, base + 41_040)
+            .unwrap()
+            .reminders,
+        1
+    );
+    let overdue = tick_deadlines(&fixture.db, base + 43_200).unwrap();
     assert_eq!(overdue.overdue, 1);
     let assignment = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
         .unwrap()
@@ -2684,7 +2702,7 @@ fn the_final_holder_is_asked_for_a_title_once() {
     assert!(fallback.1.contains(&track_code));
     assert!(fallback.1.contains("track:"));
     assert!(fallback.1.contains("You submitted track"));
-    assert!(fallback.1.contains("round 1"));
+    assert!(fallback.1.contains("round 2"));
     assert!(set_track_title_for_user(&fixture.db, EVENT, &user_id, "Final Name", T7).is_ok());
     let early_user = &first_round[0].0;
     assert!(matches!(
@@ -2793,7 +2811,7 @@ fn the_previous_submitter_can_name_the_final_track() {
         })
         .expect("the previous submitter gets the title prompt");
     assert!(prompt.contains(&final_track));
-    assert!(prompt.contains("round 1"));
+    assert!(prompt.contains("round 2"));
     assert!(prompt.contains("/swap title"));
 
     let untitled = reveal_package(&fixture.db, EVENT).unwrap();
@@ -3494,7 +3512,7 @@ fn moving_a_round_deadline_shifts_planned_rounds_and_the_reveal() {
     assert_eq!(moved.moved, 4);
     assert!(moved.effects.iter().any(|effect| matches!(
         effect,
-        Effect::Dm { content, .. } if content.contains(&format!("due at {new_deadline} UTC"))
+        Effect::Dm { content, .. } if content.contains(&format!("due at <t:{new_deadline}:f>"))
     )));
     assert_eq!(
         AssignmentRepo::get(fixture.db.conn(), &assignment_id)
@@ -3944,4 +3962,488 @@ fn the_reveal_zip_carries_the_tracks_and_credits() {
     let bytes = reveal_zip(&fixture.db, &fixture.store, EVENT).unwrap();
     assert!(!bytes.is_empty());
     assert!(bytes.windows(12).any(|window| window == b"credits.json"));
+}
+
+// scenario: A tampered plan fails verification
+#[test]
+fn the_verification_text_is_canonical_and_tamper_evident() {
+    let fixture = Fixture::new(3, 0);
+    fixture.lock_and_schedule();
+    let view = verification_text(&fixture.db, EVENT).unwrap();
+    assert_eq!(view.recipe, "v2");
+    assert!(view.verified);
+    assert_eq!(view.sha256.len(), 64);
+    assert_eq!(view.commitment, view.sha256[..32]);
+    assert!(view.canonical.starts_with("msw-plan-v2"));
+    assert!(view.canonical.contains("secret="));
+    assert!(view.canonical.contains("nonce="));
+    assert!(view.canonical.contains("R1:"));
+    assert_eq!(sha256_hex(view.canonical.as_bytes())[..32], view.commitment);
+
+    for statement in [
+        "UPDATE plan_assignments SET round = round + 100 WHERE rowid = (SELECT rowid FROM plan_assignments LIMIT 1)",
+        "UPDATE plan_seed_owners SET owner_id = 'tampered' WHERE rowid = (SELECT rowid FROM plan_seed_owners LIMIT 1)",
+        "UPDATE events SET secret_hex = '000000000000000000000000000000ff' WHERE id = 'evt-1'",
+        "UPDATE plan_versions SET nonce = 'ffffffffffffffffffffffffffffffff' WHERE event_id = 'evt-1'",
+    ] {
+        let fixture = Fixture::new(3, 0);
+        fixture.lock_and_schedule();
+        assert!(verify_commitment(&fixture.db, EVENT).unwrap().verified);
+        fixture.db.conn().execute(statement, []).unwrap();
+        assert!(
+            !verify_commitment(&fixture.db, EVENT).unwrap().verified,
+            "{statement}"
+        );
+    }
+}
+
+// scenario: The reveal publishes verify.txt
+// scenario: The reveal publishes the verification file
+#[test]
+fn the_reveal_zip_and_post_carry_verify_txt() {
+    use std::io::Read as _;
+
+    let fixture = Fixture::new(2, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let round = fixture.open(0);
+    for (index, (user_id, assignment_id, _)) in round.iter().enumerate() {
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            assignment_id,
+            user_id,
+            T5,
+        )
+        .unwrap();
+        submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &SubmitRequest {
+                event_id: EVENT,
+                user_id,
+                filename: "edit.it",
+                bytes: &seed_bytes(140 + index as u8),
+            },
+            T6,
+        )
+        .unwrap();
+    }
+    let revealed = reveal_with_channel(&fixture.db, EVENT, Some("reveal-channel"), T7).unwrap();
+    let seal = revealed.effects.iter().find_map(|effect| match effect {
+        Effect::ChannelFile {
+            filename,
+            bytes,
+            content,
+            ..
+        } if filename == "verify.txt" => Some((bytes.clone(), content.clone())),
+        _ => None,
+    });
+    let (seal_bytes, caption) = seal.expect("the reveal post attaches verify.txt");
+    assert!(caption.contains("sha256sum verify.txt"));
+    let view = verification_text(&fixture.db, EVENT).unwrap();
+    assert_eq!(seal_bytes, view.canonical.as_bytes());
+
+    let bytes = reveal_zip(&fixture.db, &fixture.store, EVENT).unwrap();
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut verify = String::new();
+    archive
+        .by_name("verify.txt")
+        .unwrap()
+        .read_to_string(&mut verify)
+        .unwrap();
+    assert_eq!(verify, view.canonical);
+    assert_eq!(sha256_hex(verify.as_bytes())[..32], view.commitment);
+}
+
+// scenario: A no-pack event opens without a pack
+#[test]
+fn a_no_pack_event_opens_without_an_upload() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = BlobStore::new(directory.path().join("blobs"));
+    let db = Db::open_in_memory().unwrap();
+    let settings = EventSettings {
+        pack_type: Some("none".to_string()),
+        pack_required: Some(true),
+        ..EventSettings::default()
+    };
+    create_event_with_secret(&db, EVENT, "No Pack", 42, &settings, Some(SECRET), T0).unwrap();
+    assert!(matches!(
+        swap_engine::upload_pack(&db, &store, EVENT, "pack.zip", b"IMPM", T0),
+        Err(EngineError::PackNotUsed)
+    ));
+    let opened = open_seed_round(&db, EVENT, T0 + 100_000, Some("seed-channel"), T0).unwrap();
+    assert!(opened.pack_id.is_none());
+    assert!(opened.effects.iter().any(|effect| matches!(
+        effect,
+        Effect::Channel { content, .. }
+            if content.contains("Create one track and send it") && !content.contains("host pack")
+    )));
+    for index in 0..2 {
+        join(&db, &store, index);
+    }
+    assert_eq!(lock_roster(&db, EVENT, T1).unwrap().active, 2);
+}
+
+// scenario: Track pools rotate between groups
+// scenario: Merge and re-split changes group membership
+#[test]
+fn every_rotation_mode_produces_a_valid_classic_plan() {
+    for rotation in ["participants", "track_pools", "merge_resplit"] {
+        let settings = EventSettings {
+            rounds: Some(4),
+            group_mode: Some("Manual".to_string()),
+            group_count: Some(2),
+            group_size: Some(5),
+            rotation: Some(rotation.to_string()),
+            ..EventSettings::default()
+        };
+        let fixture = Fixture::with_settings(10, 0, settings);
+        fixture.lock_roster_only();
+        let outcome = generate_schedule(&fixture.db, EVENT, T2).unwrap();
+        assert_eq!(outcome.assignments.len(), 40, "{rotation}");
+        let mut pairs = HashSet::new();
+        for assignment in &outcome.assignments {
+            assert!(
+                pairs.insert((
+                    assignment.track_code.clone(),
+                    assignment.participant_id.clone()
+                )),
+                "{rotation} repeated {} on {}",
+                assignment.participant_id,
+                assignment.track_code
+            );
+        }
+        let tracks = TrackRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+        for assignment in &outcome.assignments {
+            let owner = tracks
+                .iter()
+                .find(|track| track.code == assignment.track_code)
+                .unwrap();
+            assert_ne!(
+                owner.owner_id, assignment.participant_id,
+                "{rotation} own track"
+            );
+        }
+    }
+}
+
+// scenario: A late async seed waits for host review
+// scenario: The late track gets a minimum editor quota
+#[test]
+fn an_async_late_seed_gets_a_quota_and_a_minimum_editor_target() {
+    let settings = EventSettings {
+        mode: Mode::Async,
+        async_expected_songs: Some(4),
+        async_claims_per_participant: Some(2),
+        async_late_seeds: Some(true),
+        async_release_time: Some("00:00".to_string()),
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(4, 0, settings);
+    fixture.lock_roster_only();
+    start_async_event(&fixture.db, EVENT, T3).unwrap();
+
+    let late_user = user(4);
+    let held = join_with_seed(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: &late_user,
+            display_name: "Late Async",
+            timezone: "Europe/Stockholm",
+            max_handoffs: 1,
+            filename: "late.it",
+            bytes: &seed_bytes(77),
+        },
+        T4,
+    )
+    .unwrap();
+    assert!(held.held);
+    let seed = pending_late_seeds(&fixture.db, EVENT).unwrap();
+    assert_eq!(seed.len(), 1);
+    let feasibility = late_seed_feasibility(&fixture.db, EVENT, &seed[0].id).unwrap();
+    assert!(feasibility.allowed, "{:?}", feasibility.reason);
+    assert_eq!(feasibility.late_joiner_quota, 3);
+    assert_eq!(feasibility.track_min_editors, 2);
+    assert_eq!(feasibility.tracks, 5);
+    assert_eq!(feasibility.participants, 5);
+
+    accept_late_seed(&fixture.db, EVENT, &seed[0].id, T5).unwrap();
+    let participant = ParticipantRepo::get(fixture.db.conn(), EVENT, &late_user)
+        .unwrap()
+        .unwrap();
+    assert_eq!(participant.membership, Membership::Active);
+    assert_eq!(participant.max_handoffs, 3);
+    assert_eq!(
+        TrackRepo::list_for_event(fixture.db.conn(), EVENT)
+            .unwrap()
+            .len(),
+        5
+    );
+
+    let coverage = async_coverage(&fixture.db, EVENT).unwrap();
+    assert_eq!(coverage.late_tracks.len(), 1);
+    assert_eq!(coverage.late_tracks[0].minimum, 2);
+
+    let wave = dispatch_async_wave(&fixture.db, EVENT, T5 + 1).unwrap();
+    assert!(wave.offers > 0);
+    assert!(wave.effects.iter().any(|effect| matches!(
+        effect,
+        Effect::Offer { track_code, .. } if track_code == &coverage.late_tracks[0].track_code
+    )));
+}
+
+// scenario: Late async seeds can be disabled
+#[test]
+fn an_async_late_seed_is_refused_when_the_setting_is_off() {
+    let settings = EventSettings {
+        mode: Mode::Async,
+        async_expected_songs: Some(4),
+        async_late_seeds: Some(false),
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(4, 0, settings);
+    fixture.lock_roster_only();
+    start_async_event(&fixture.db, EVENT, T3).unwrap();
+    let late_user = user(4);
+    let error = join_with_seed(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: &late_user,
+            display_name: "Late Async",
+            timezone: "Europe/Stockholm",
+            max_handoffs: 1,
+            filename: "late.it",
+            bytes: &seed_bytes(78),
+        },
+        T4,
+    )
+    .unwrap_err();
+    assert!(matches!(error, EngineError::WrongEventState { .. }));
+}
+
+// scenario: Participant DMs use Discord timestamps
+#[test]
+fn participant_copy_uses_timestamps_and_no_float_hours() {
+    let content = swap_engine::delivery::offer_content("SABC", 48_600, 1_000);
+    assert!(content.contains("<t:1000:f>"));
+    assert!(content.contains("13 hours and 30 minutes"));
+    assert!(!content.contains("13.5"));
+    assert!(!content.contains("UTC"));
+}
+
+// scenario: /swap verify recomputes the seal
+#[tokio::test]
+async fn the_verify_command_sends_verify_txt_after_the_reveal() {
+    use std::sync::{Arc, Mutex};
+
+    use swap_discord::{DiscordUserId, InboundEvent, InboundHandler, InteractionRef, SlashCommand};
+    use swap_engine::{FixedClock, InboundService};
+
+    let fixture = Fixture::new(2, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let round = fixture.open(0);
+    for (index, (user_id, assignment_id, _)) in round.iter().enumerate() {
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            assignment_id,
+            user_id,
+            T5,
+        )
+        .unwrap();
+        submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &SubmitRequest {
+                event_id: EVENT,
+                user_id,
+                filename: "edit.it",
+                bytes: &seed_bytes(160 + index as u8),
+            },
+            T6,
+        )
+        .unwrap();
+    }
+    reveal(&fixture.db, EVENT, T7).unwrap();
+    let view = verification_text(&fixture.db, EVENT).unwrap();
+    assert!(view.verified);
+    assert!(
+        swap_db::EventRepo::revealed_for_user(fixture.db.conn(), &user(0))
+            .unwrap()
+            .is_some()
+    );
+
+    let discord = Arc::new(swap_discord::FakeDiscord::new());
+    let service = InboundService::new(
+        Arc::new(Mutex::new(fixture.db)),
+        fixture.store.clone(),
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        Arc::new(swap_discord::FakeAttachmentFetcher::new()),
+        Arc::new(FixedClock(T7 + 10)),
+    );
+    service
+        .process(InboundEvent::SlashCommand {
+            interaction: InteractionRef::new("i-verify", "token"),
+            user_id: DiscordUserId::new(user(0)),
+            guild_id: None,
+            command: SlashCommand::Verify,
+            options: Default::default(),
+        })
+        .await
+        .unwrap();
+    let files = discord.sent_files();
+    let file = files
+        .iter()
+        .find(|file| file.file.filename == "verify.txt")
+        .unwrap_or_else(|| {
+            panic!(
+                "the verify command sends the canonical file; dms={:?}",
+                discord
+                    .sent_dms()
+                    .iter()
+                    .map(|dm| dm.message.content.clone())
+                    .collect::<Vec<_>>()
+            )
+        });
+    assert_eq!(file.user_id.0, user(0));
+    assert_eq!(file.file.bytes, view.canonical.as_bytes());
+    assert!(file.file.caption.contains(&view.commitment));
+    assert!(file.file.caption.contains("sha256sum"));
+}
+
+// scenario: Async coverage reports pairs with people who left separately
+#[test]
+fn async_coverage_keeps_left_pairs_out_of_the_exposed_count() {
+    let settings = EventSettings {
+        mode: Mode::Async,
+        async_expected_songs: Some(4),
+        async_claims_per_participant: Some(2),
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(4, 0, settings);
+    fixture.lock_roster_only();
+    start_async_event(&fixture.db, EVENT, T3).unwrap();
+    let tracks = TrackRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    let other = tracks
+        .iter()
+        .find(|track| track.owner_id != user(0))
+        .unwrap();
+    SeenRepo::record(
+        fixture.db.conn(),
+        EVENT,
+        &other.code,
+        &user(0),
+        "assignment-x",
+        "claim",
+        T4,
+    )
+    .unwrap();
+    let mut participant = ParticipantRepo::get(fixture.db.conn(), EVENT, &user(0))
+        .unwrap()
+        .unwrap();
+    participant.membership = Membership::Left;
+    ParticipantRepo::upsert(fixture.db.conn(), &participant).unwrap();
+
+    let coverage = async_coverage(&fixture.db, EVENT).unwrap();
+    assert_eq!(coverage.participants, 3);
+    assert_eq!(coverage.departed_pairs, 1);
+    assert_eq!(coverage.exposed_pairs, 0);
+    assert!(coverage.exposed_pairs <= coverage.possible_pairs);
+}
+
+// scenario: Reveal gaps include expired offers
+#[test]
+fn reveal_gaps_count_expired_offers() {
+    let fixture = Fixture::new(2, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let round = fixture.open(0);
+    let (submitter, submit_assignment, _) = round[0].clone();
+    let (_, expired_assignment, expired_track) = round[1].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &submit_assignment,
+        &submitter,
+        T5,
+    )
+    .unwrap();
+    submit(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &submitter,
+            filename: "edit.it",
+            bytes: &seed_bytes(170),
+        },
+        T6,
+    )
+    .unwrap();
+    expire_offer(&fixture.db, EVENT, &expired_assignment, T4 + 180_000).unwrap();
+    let package = reveal(&fixture.db, EVENT, T4 + 190_000)
+        .map(|_| reveal_package(&fixture.db, EVENT).unwrap())
+        .unwrap();
+    let track = package
+        .album
+        .iter()
+        .find(|track| track.track_code == expired_track)
+        .unwrap();
+    assert!(track.stats.expired >= 1);
+    assert_eq!(
+        track.stats.gaps,
+        track.stats.skips + track.stats.expired + track.stats.planned_gaps
+    );
+    assert!(track.stats.gaps >= 1);
+}
+
+// scenario: The classic skip DM names the round
+#[test]
+fn the_classic_skip_copy_names_the_round_not_the_pool() {
+    let fixture = Fixture::new(2, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let _ = fixture.open(0);
+    let outcome = skip(&fixture.db, EVENT, &user(0), T5).unwrap();
+    let content = outcome
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Dm { content, .. } => Some(content.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert!(content.contains("returns to its round"));
+    assert!(!content.contains("pool"));
+}
+
+// scenario: Async days remaining uses the real queue projection
+#[test]
+fn async_days_remaining_is_not_always_zero() {
+    let settings = EventSettings {
+        mode: Mode::Async,
+        async_expected_songs: Some(4),
+        async_claims_per_participant: Some(2),
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(4, 0, settings);
+    fixture.lock_roster_only();
+    start_async_event(&fixture.db, EVENT, T3).unwrap();
+    let view = participant_schedule(&fixture.db, EVENT, &user(0), T4).unwrap();
+    assert!(view.days_remaining > 0);
 }

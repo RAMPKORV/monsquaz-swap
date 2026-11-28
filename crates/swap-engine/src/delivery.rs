@@ -57,6 +57,14 @@ pub enum PendingDelivery {
         channel_id: String,
         content: String,
     },
+    /// A file in a public channel. It stores the bytes so a restart can send
+    /// the same file. The reveal uses it for `verify.txt`.
+    ChannelFile {
+        channel_id: String,
+        filename: String,
+        bytes: Vec<u8>,
+        content: String,
+    },
     HostAlert {
         key: String,
         content: String,
@@ -134,6 +142,17 @@ impl PendingDelivery {
                 channel_id: channel_id.clone(),
                 content: content.clone(),
             },
+            Effect::ChannelFile {
+                channel_id,
+                filename,
+                bytes,
+                content,
+            } => Self::ChannelFile {
+                channel_id: channel_id.clone(),
+                filename: filename.clone(),
+                bytes: bytes.clone(),
+                content: content.clone(),
+            },
             Effect::HostAlert { key, content } => Self::HostAlert {
                 key: key.clone(),
                 content: content.clone(),
@@ -170,7 +189,7 @@ impl PendingDelivery {
             | Self::Prompt { user_id, .. }
             | Self::ClaimReminder { user_id, .. }
             | Self::Restore { user_id, .. } => Some(user_id),
-            Self::Channel { .. } | Self::HostAlert { .. } => None,
+            Self::Channel { .. } | Self::ChannelFile { .. } | Self::HostAlert { .. } => None,
         }
     }
 
@@ -181,6 +200,7 @@ impl PendingDelivery {
             Self::File { .. } => "file",
             Self::Pack { .. } => "pack",
             Self::Channel { .. } => "channel",
+            Self::ChannelFile { .. } => "channel_file",
             Self::HostAlert { .. } => "host_alert",
             Self::Prompt { .. } => "prompt",
             Self::Restore { .. } => "restore",
@@ -214,6 +234,12 @@ impl PendingDelivery {
                 "channel:{channel_id}:{now}:{}",
                 sha256_hex(content.as_bytes())
             ),
+            Self::ChannelFile {
+                channel_id,
+                filename,
+                bytes,
+                ..
+            } => format!("channel_file:{channel_id}:{filename}:{}", sha256_hex(bytes)),
             Self::HostAlert { key, content } => {
                 format!("host_alert:{key}:{now}:{}", sha256_hex(content.as_bytes()))
             }
@@ -340,10 +366,13 @@ pub(crate) fn leave_button(event_id: &str) -> Vec<Button> {
         .unwrap_or_default()
 }
 
-/// The offer DM. It uses a Discord timestamp, never a raw epoch second and
-/// never a rounded hour count.
-pub(crate) fn offer_content(track_code: &str, due_at: i64) -> String {
-    format!("Track {track_code} is available. Claim before <t:{due_at}:f> (<t:{due_at}:R>).")
+/// The offer DM. It uses a Discord timestamp and a whole-unit duration, never
+/// a raw epoch second or a fraction of an hour.
+pub fn offer_content(track_code: &str, claim_window_secs: i64, due_at: i64) -> String {
+    format!(
+        "Track {track_code} is available. Claim within {}. The claim window ends <t:{due_at}:f> (<t:{due_at}:R>).",
+        crate::engine::human_duration(claim_window_secs)
+    )
 }
 
 fn restore_buttons(event_id: &str) -> Vec<Button> {
@@ -469,7 +498,9 @@ impl DeliveryWorker {
             PendingDelivery::Prompt { content, .. }
             | PendingDelivery::ClaimReminder { content, .. } => content.clone(),
             PendingDelivery::Restore { .. } => RESTORE_TEXT.to_string(),
-            PendingDelivery::Channel { .. } | PendingDelivery::HostAlert { .. } => {
+            PendingDelivery::Channel { .. }
+            | PendingDelivery::ChannelFile { .. }
+            | PendingDelivery::HostAlert { .. } => {
                 return Ok(false);
             }
         };
@@ -935,6 +966,23 @@ async fn deliver(
             )
             .await
             .map(Some),
+        PendingDelivery::ChannelFile {
+            channel_id,
+            filename,
+            bytes,
+            content,
+        } => discord
+            .send_file_to_channel(
+                &DiscordChannelId::new(channel_id.clone()),
+                OutboundFile {
+                    buttons: Vec::new(),
+                    filename: filename.clone(),
+                    bytes: bytes.clone(),
+                    caption: content.clone(),
+                },
+            )
+            .await
+            .map(Some),
         PendingDelivery::Prompt {
             user_id,
             event_id,
@@ -1013,7 +1061,9 @@ fn user_of(delivery: &PendingDelivery) -> Option<&str> {
         | PendingDelivery::Prompt { user_id, .. }
         | PendingDelivery::ClaimReminder { user_id, .. }
         | PendingDelivery::Restore { user_id, .. } => Some(user_id),
-        PendingDelivery::Channel { .. } | PendingDelivery::HostAlert { .. } => None,
+        PendingDelivery::Channel { .. }
+        | PendingDelivery::ChannelFile { .. }
+        | PendingDelivery::HostAlert { .. } => None,
     }
 }
 

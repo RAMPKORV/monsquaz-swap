@@ -131,11 +131,13 @@ export function Toggle({
   onChange,
   label,
   description,
+  disabled = false,
 }: {
   checked: boolean;
   onChange: (next: boolean) => void;
   label: string;
   description: string;
+  disabled?: boolean;
 }) {
   const descriptionId = useId();
   return (
@@ -153,6 +155,7 @@ export function Toggle({
         aria-label={label}
         aria-describedby={descriptionId}
         className={`toggle ${checked ? "toggle--on" : ""}`}
+        disabled={disabled}
         onClick={() => onChange(!checked)}
       >
         <span className="toggle__thumb" />

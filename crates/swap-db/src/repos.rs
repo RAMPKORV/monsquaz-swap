@@ -142,6 +142,28 @@ impl EventRepo {
         raw.map(TryInto::try_into).transpose()
     }
 
+    /// The newest revealed event that the person took part in. `/swap verify`
+    /// uses it after the reveal.
+    pub fn revealed_for_user(
+        conn: &Connection,
+        user_id: &str,
+    ) -> Result<Option<EventRecord>, DbError> {
+        let raw = conn
+            .query_row(
+                "SELECT e.id, e.name, e.state, e.seed, e.settings_json, e.created_at,
+                        e.updated_at
+                 FROM events e
+                 JOIN participants p ON p.event_id = e.id
+                 WHERE p.user_id = ?1
+                   AND e.state IN ('reveal', 'archived')
+                 ORDER BY e.updated_at DESC LIMIT 1",
+                params![user_id],
+                row_to_raw_event,
+            )
+            .optional()?;
+        raw.map(TryInto::try_into).transpose()
+    }
+
     /// The newest event that is not revealed or archived and that the person
     /// left (D-051).
     pub fn left_for_user(conn: &Connection, user_id: &str) -> Result<Option<EventRecord>, DbError> {

@@ -18,6 +18,42 @@ pub const MAX_GROUP_COUNT: u32 = 4;
 pub const MIN_PHASES: u32 = 3;
 pub const MAX_PHASES: u32 = 5;
 
+/// What moves between groups at each phase (D-012, D-044).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GroupRotation {
+    /// People move one group forward. Tracks stay with their owner group.
+    #[default]
+    Participants,
+    /// Track pools move one group forward. People stay in their base group.
+    TrackPools,
+    /// Merge all groups and split people and their own tracks again.
+    MergeResplit,
+}
+
+impl GroupRotation {
+    /// Parse an event setting. Old display labels stay valid; rotate-both does
+    /// not (D-012).
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "participants" | "Participants" => Some(Self::Participants),
+            "track_pools" | "Track pools" | "TrackPools" => Some(Self::TrackPools),
+            "merge_resplit" | "Merge/re-split" | "Merge/resplit" | "MergeResplit" => {
+                Some(Self::MergeResplit)
+            }
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Participants => "participants",
+            Self::TrackPools => "track_pools",
+            Self::MergeResplit => "merge_resplit",
+        }
+    }
+}
+
 /// A suggested group count and the balanced size for that count.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GroupShape {
@@ -173,6 +209,7 @@ pub struct GroupSchedule {
     pub phases: Vec<GroupPhase>,
     pub cadence: u32,
     pub group_sizes: Vec<u32>,
+    pub rotation: GroupRotation,
 }
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -202,6 +239,33 @@ pub fn group_schedule(
     rounds: u32,
     cadence: u32,
     seed: u64,
+) -> Result<GroupSchedule, GroupScheduleError> {
+    group_schedule_with_rotation(
+        participants,
+        tracks,
+        group_sizes,
+        rounds,
+        cadence,
+        seed,
+        GroupRotation::Participants,
+    )
+}
+
+/// Generate a group-rotating classic schedule with the selected rotation.
+///
+/// Participants are split into base groups in the given order. The phase
+/// rotation decides what moves: people, track pools, or both merged and split
+/// again. A matching never uses an own track or a track that the person has
+/// seen. When a group cannot fill a phase, the phase uses the global pool. The
+/// result is deterministic for the same input and seed.
+pub fn group_schedule_with_rotation(
+    participants: &[ParticipantId],
+    tracks: &[TrackSpec],
+    group_sizes: &[u32],
+    rounds: u32,
+    cadence: u32,
+    seed: u64,
+    rotation: GroupRotation,
 ) -> Result<GroupSchedule, GroupScheduleError> {
     if group_sizes.len() < 2 {
         return Err(GroupScheduleError::TooFewGroups);
@@ -235,6 +299,10 @@ pub fn group_schedule(
             .ok_or(GroupScheduleError::GroupSizes)?;
         group_tracks[group].push(track.clone());
     }
+    let track_of_person: HashMap<ParticipantId, TrackSpec> = tracks
+        .iter()
+        .map(|track| (track.owner.clone(), track.clone()))
+        .collect();
     for (group, members) in base_groups.iter().enumerate() {
         if group_tracks[group].len() != members.len() {
             return Err(GroupScheduleError::GroupShape);
@@ -266,10 +334,39 @@ pub fn group_schedule(
         let mut phase_seen = seen.clone();
         let mut local_ok = true;
 
-        for group in 0..group_count {
-            let source = (group + group_count - (phase as usize % group_count)) % group_count;
-            let people = &base_groups[source];
-            let group_tracks = &group_tracks[group];
+        // Decide the people and the track pool for each group in this phase.
+        let phase_groups: Vec<(Vec<ParticipantId>, Vec<TrackSpec>)> = match rotation {
+            GroupRotation::Participants => (0..group_count)
+                .map(|group| {
+                    let source =
+                        (group + group_count - (phase as usize % group_count)) % group_count;
+                    (base_groups[source].clone(), group_tracks[group].clone())
+                })
+                .collect(),
+            GroupRotation::TrackPools => (0..group_count)
+                .map(|group| {
+                    let source = (group + phase as usize) % group_count;
+                    (base_groups[group].clone(), group_tracks[source].clone())
+                })
+                .collect(),
+            GroupRotation::MergeResplit => {
+                if phase == 0 {
+                    (0..group_count)
+                        .map(|group| (base_groups[group].clone(), group_tracks[group].clone()))
+                        .collect()
+                } else {
+                    resplit_groups(participants, &track_of_person, group_sizes, seed, phase)?
+                }
+            }
+        };
+
+        for (group, (people, group_tracks)) in phase_groups.iter().enumerate() {
+            if people.len() != group_tracks.len() {
+                // Track pools cannot move between unequal groups. Use the
+                // global pool for the whole phase (D-012).
+                local_ok = false;
+                break;
+            }
             for round in 0..phase_rounds {
                 let mut forbidden = HashSet::new();
                 for (local_person, person) in people.iter().enumerate() {
@@ -371,7 +468,56 @@ pub fn group_schedule(
         phases,
         cadence,
         group_sizes: group_sizes.to_vec(),
+        rotation,
     })
+}
+
+/// Split people and their own tracks into new groups for a merge/re-split
+/// phase. The split is deterministic and keeps each person with their track.
+fn resplit_groups(
+    participants: &[ParticipantId],
+    track_of_person: &HashMap<ParticipantId, TrackSpec>,
+    group_sizes: &[u32],
+    seed: u64,
+    phase: u32,
+) -> Result<Vec<(Vec<ParticipantId>, Vec<TrackSpec>)>, GroupScheduleError> {
+    let mut units: Vec<(u64, ParticipantId, TrackSpec)> = Vec::with_capacity(participants.len());
+    for person in participants {
+        let track = track_of_person
+            .get(person)
+            .cloned()
+            .ok_or(GroupScheduleError::GroupShape)?;
+        let key = resplit_key(seed, phase, &person.0);
+        units.push((key, person.clone(), track));
+    }
+    units.sort_by(|left, right| left.0.cmp(&right.0).then_with(|| left.1.0.cmp(&right.1.0)));
+    let mut groups = Vec::with_capacity(group_sizes.len());
+    let mut start = 0;
+    for size in group_sizes {
+        let end = start + *size as usize;
+        if end > units.len() {
+            return Err(GroupScheduleError::GroupSizes);
+        }
+        let slice = &units[start..end];
+        groups.push((
+            slice.iter().map(|(_, person, _)| person.clone()).collect(),
+            slice.iter().map(|(_, _, track)| track.clone()).collect(),
+        ));
+        start = end;
+    }
+    Ok(groups)
+}
+
+fn resplit_key(seed: u64, phase: u32, person: &str) -> u64 {
+    let mut value =
+        seed ^ (u64::from(phase)).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0x5DEE_CE66_D1CE_1234;
+    for byte in person.bytes() {
+        value ^= u64::from(byte);
+        value = value.wrapping_mul(0x0000_0100_0000_01B3);
+    }
+    value = (value ^ (value >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    value = (value ^ (value >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    value ^ (value >> 31)
 }
 
 #[cfg(test)]
@@ -671,6 +817,163 @@ mod tests {
         let first = group_schedule(&people, &tracks, &[5, 5], 8, 2, 42).unwrap();
         let second = group_schedule(&people, &tracks, &[5, 5], 8, 2, 42).unwrap();
         assert_eq!(first, second);
+    }
+
+    fn assert_rotation_valid(
+        schedule: &GroupSchedule,
+        people: &[ParticipantId],
+        tracks: &[TrackSpec],
+    ) {
+        assert_eq!(
+            schedule.assignments.len(),
+            schedule
+                .phases
+                .iter()
+                .map(|phase| phase.rounds as usize)
+                .sum::<usize>()
+                * people.len()
+        );
+        let mut seen = HashSet::new();
+        for assignment in &schedule.assignments {
+            let spec = tracks
+                .iter()
+                .find(|track| track.code == assignment.track)
+                .expect("track exists");
+            assert_ne!(spec.owner, assignment.participant, "own track");
+            assert!(
+                seen.insert((assignment.participant.clone(), assignment.track.clone())),
+                "repeat for {} on {}",
+                assignment.participant.0,
+                assignment.track.0
+            );
+        }
+        for round in 0..schedule
+            .phases
+            .iter()
+            .map(|phase| phase.rounds)
+            .sum::<u32>()
+        {
+            let people_in_round: HashSet<_> = schedule
+                .assignments
+                .iter()
+                .filter(|assignment| assignment.round == round)
+                .map(|assignment| assignment.participant.clone())
+                .collect();
+            let tracks_in_round: HashSet<_> = schedule
+                .assignments
+                .iter()
+                .filter(|assignment| assignment.round == round)
+                .map(|assignment| assignment.track.clone())
+                .collect();
+            assert_eq!(people_in_round.len(), people.len(), "round {round}");
+            assert_eq!(tracks_in_round.len(), tracks.len(), "round {round}");
+        }
+    }
+
+    // scenario: Track pools rotate between groups
+    #[test]
+    fn track_pools_rotate_between_groups() {
+        let (people, tracks) = roster(10);
+        let schedule = group_schedule_with_rotation(
+            &people,
+            &tracks,
+            &[5, 5],
+            8,
+            2,
+            42,
+            GroupRotation::TrackPools,
+        )
+        .unwrap();
+        assert_eq!(schedule.rotation, GroupRotation::TrackPools);
+        assert_rotation_valid(&schedule, &people, &tracks);
+        for assignment in &schedule.assignments {
+            let phase = (assignment.round / 2) as usize;
+            let track_group = assignment.track.0[1..].parse::<usize>().unwrap() / 5;
+            let person_group = assignment.participant.0[1..].parse::<usize>().unwrap() / 5;
+            assert_eq!(
+                track_group,
+                (person_group + phase) % 2,
+                "round {}",
+                assignment.round
+            );
+        }
+    }
+
+    // scenario: Merge and re-split changes group membership
+    #[test]
+    fn merge_resplit_changes_groups_and_keeps_invariants() {
+        let (people, tracks) = roster(10);
+        let schedule = group_schedule_with_rotation(
+            &people,
+            &tracks,
+            &[5, 5],
+            8,
+            2,
+            42,
+            GroupRotation::MergeResplit,
+        )
+        .unwrap();
+        assert_eq!(schedule.rotation, GroupRotation::MergeResplit);
+        assert_rotation_valid(&schedule, &people, &tracks);
+        // The re-split must move at least one unit out of its base group.
+        let mut changed = 0;
+        for person in &people {
+            let group_at = |round: u32| {
+                schedule
+                    .assignments
+                    .iter()
+                    .find(|assignment| {
+                        assignment.round == round && &assignment.participant == person
+                    })
+                    .map(|assignment| assignment.track.0[1..].parse::<usize>().unwrap() / 5)
+            };
+            if let (Some(first), Some(later)) = (group_at(0), group_at(2)) {
+                if first != later {
+                    changed += 1;
+                }
+            }
+        }
+        assert!(
+            changed > 0,
+            "the merge and re-split must change at least one group"
+        );
+    }
+
+    #[test]
+    fn unequal_groups_use_the_global_pool_for_track_pools() {
+        let (people, tracks) = roster(9);
+        let schedule = group_schedule_with_rotation(
+            &people,
+            &tracks,
+            &[5, 4],
+            3,
+            1,
+            7,
+            GroupRotation::TrackPools,
+        )
+        .unwrap();
+        assert_eq!(schedule.phases.len(), 3);
+        assert!(!schedule.phases[0].global_pool);
+        assert!(schedule.phases.iter().any(|phase| phase.global_pool));
+        assert_rotation_valid(&schedule, &people, &tracks);
+    }
+
+    #[test]
+    fn rotation_parsing_rejects_rotate_both() {
+        for value in [
+            "participants",
+            "Participants",
+            "track_pools",
+            "Track pools",
+            "merge_resplit",
+            "Merge/re-split",
+        ] {
+            assert!(GroupRotation::parse(value).is_some(), "{value}");
+        }
+        assert_eq!(GroupRotation::parse("Both"), None);
+        assert_eq!(GroupRotation::parse("rotate both"), None);
+        assert_eq!(GroupRotation::parse("unknown"), None);
+        assert_eq!(GroupRotation::default(), GroupRotation::Participants);
     }
 
     #[test]

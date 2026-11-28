@@ -24,11 +24,13 @@ use crate::delivery::{DeliveryError, PendingDelivery, enqueue_effect, enqueue_pe
 use crate::effects::Effect;
 use crate::fill_in::is_fill_in_turn;
 use crate::ids::{
-    CommitmentInputs, RandomError, assignment_id, plan_commitment, plan_commitment_v2,
-    random_hex_128, track_code, track_code_from_secret,
+    CommitmentInputs, RandomError, assignment_id, plan_canonical_text, plan_canonical_text_v2,
+    plan_commitment, plan_commitment_v2, random_hex_128, track_code, track_code_from_secret,
 };
 use crate::prepare::{DeliveryPreparer, PreparedBytes};
-use crate::settings::{EventSettings, ExpiryProtection, Mode, ReofferAfterExpiry, SettingsError};
+use crate::settings::{
+    EventSettings, ExpiryProtection, Mode, PackType, ReofferAfterExpiry, SettingsError,
+};
 
 #[derive(Debug, Error)]
 pub enum EngineError {
@@ -84,6 +86,8 @@ pub enum EngineError {
         allowed: u32,
         required: u32,
     },
+    #[error("the handoff cap must be between 0 and 40")]
+    InvalidHandoffs,
     #[error("the event has no active participants")]
     NoParticipants,
     #[error("the event has no seeded tracks")]
@@ -96,6 +100,8 @@ pub enum EngineError {
     SeedMinimum { seeds: usize, minimum: u32 },
     #[error("the host did not upload the required pack")]
     PackRequired,
+    #[error("this event uses no host pack")]
+    PackNotUsed,
     #[error("the pack is locked and cannot be replaced")]
     PackLocked,
     #[error("round {round} is not open")]
@@ -106,6 +112,8 @@ pub enum EngineError {
     LateSeedNotFound(String),
     #[error("the late seed is not pending")]
     LateSeedNotPending,
+    #[error("the late seed cannot join this event: {0}")]
+    LateSeedInfeasible(String),
     #[error("the availability range is invalid")]
     InvalidAvailability,
     #[error("participant {participant} has already seen track {track}; the offer is refused")]
@@ -383,6 +391,9 @@ pub struct TrackCredits {
     pub seed_owner_name: String,
     pub entries: Vec<CreditEntry>,
     pub comments: Vec<RevealComment>,
+    /// Every planned cell that produced no submission: skips, expired offers,
+    /// and planned flexible gaps.
+    pub gaps: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -447,6 +458,10 @@ pub struct RevealStats {
     pub edits: u32,
     pub fill_ins: u32,
     pub skips: u32,
+    pub expired: u32,
+    pub planned_gaps: u32,
+    /// Every gap: skips, expired offers, and planned flexible gaps.
+    pub gaps: u32,
     pub contributors: u32,
 }
 
@@ -562,6 +577,9 @@ pub fn signup(
 ) -> Result<(), EngineError> {
     let event = load_event(db, event_id)?;
     require_seed_state(&event, "signup")?;
+    if max_handoffs > crate::settings::MAX_HANDOFFS {
+        return Err(EngineError::InvalidHandoffs);
+    }
     let transaction = begin(db)?;
     let current = EventRepo::get(&transaction, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
@@ -620,6 +638,10 @@ pub fn upload_pack(
 ) -> Result<PackOutcome, EngineError> {
     let event = load_event(db, event_id)?;
     require_state(&event, EventState::Draft, "pack upload", "draft")?;
+    let settings = parse_settings(&event)?;
+    if settings.pack_type() == PackType::None {
+        return Err(EngineError::PackNotUsed);
+    }
     if bytes.is_empty() {
         return Err(EngineError::PackRequired);
     }
@@ -691,7 +713,12 @@ pub fn open_seed_round(
         return Err(EngineError::SeedRoundNotOpen);
     }
     let pack = PackRepo::get_for_event(db.conn(), event_id)?;
-    if settings.pack_required.unwrap_or(true) && pack.is_none() {
+    let pack = if settings.pack_type() == PackType::None {
+        None
+    } else {
+        pack
+    };
+    if settings.requires_pack() && pack.is_none() {
         return Err(EngineError::PackRequired);
     }
 
@@ -742,7 +769,7 @@ pub fn open_seed_round(
                     filename: pack.filename.clone(),
                     sha256: pack.sha256.clone(),
                     caption: format!(
-                        "Monsquaz Swap pack {}. Round 1 seed deadline: {deadline_at} UTC.",
+                        "Monsquaz Swap pack {}. Round 1 seed deadline: <t:{deadline_at}:f>.",
                         pack.id
                     ),
                 },
@@ -772,10 +799,23 @@ pub fn open_seed_round(
             .as_ref()
             .map(|pack| format!(" Pack: {}.", pack.id))
             .unwrap_or_default();
+        let instruction = match settings.pack_type() {
+            PackType::None => "Create one track and send it to the bot".to_string(),
+            PackType::TemplateSamples => {
+                "Create one track from the host pack and send it to the bot".to_string()
+            }
+            PackType::SamplesOnly => {
+                "Create one track with the host samples and send it to the bot".to_string()
+            }
+            PackType::ReferenceTrack => {
+                "Create one track that uses the host reference track and send it to the bot"
+                    .to_string()
+            }
+        };
         effects.push(Effect::Channel {
             channel_id: channel_id.to_string(),
             content: format!(
-                "Round 1 is open. Create one track from the host pack and send it to the bot before {deadline_at} UTC.{pack_line}"
+                "Round 1 is open. {instruction} before <t:{deadline_at}:f> (<t:{deadline_at}:R>).{pack_line}"
             ),
         });
         for effect in &effects {
@@ -896,18 +936,32 @@ pub fn join_with_seed(
     now: i64,
 ) -> Result<JoinOutcome, EngineError> {
     let event = load_event(db, request.event_id)?;
-    require_state(&event, EventState::Signup, "joining", "signup")?;
     let settings = parse_settings(&event)?;
+    let async_late = settings.mode == Mode::Async
+        && settings.async_late_seeds == Some(true)
+        && event.state == EventState::Active;
+    if !matches!(event.state, EventState::Signup) && !async_late {
+        return Err(EngineError::WrongEventState {
+            action: "joining",
+            state: event.state,
+            expected: "signup",
+        });
+    }
     let validated = settings
         .file_policy()
         .validate(request.filename, request.bytes)?;
-    let round =
-        RoundRepo::get(db.conn(), request.event_id, 1)?.ok_or(EngineError::SeedRoundNotOpen)?;
-    if round.status != RoundStatus::Open {
-        return Err(EngineError::SeedRoundClosed);
+    let round = RoundRepo::get(db.conn(), request.event_id, 1)?;
+    if event.state == EventState::Signup {
+        let open = round.as_ref().ok_or(EngineError::SeedRoundNotOpen)?;
+        if open.status != RoundStatus::Open {
+            return Err(EngineError::SeedRoundClosed);
+        }
     }
-    let deadline_at = round.deadline_at.ok_or(EngineError::SeedRoundNotOpen)?;
-    let late = now > deadline_at;
+    let deadline_at = round
+        .as_ref()
+        .and_then(|round| round.deadline_at)
+        .unwrap_or(i64::MAX);
+    let late = async_late || now > deadline_at;
     let secret_hex = EventRepo::secret_hex(db.conn(), request.event_id)?;
 
     let existing = ParticipantRepo::get(db.conn(), request.event_id, request.user_id)?;
@@ -915,6 +969,9 @@ pub fn join_with_seed(
         && matches!(existing.membership, Membership::Left | Membership::Removed)
     {
         return Err(EngineError::ParticipantLeft);
+    }
+    if async_late && existing.is_some() {
+        return Err(EngineError::AlreadySeeded);
     }
 
     let tracks = TrackRepo::list_for_event(db.conn(), request.event_id)?;
@@ -1023,24 +1080,36 @@ pub fn join_with_seed(
         );
         let receipt = Effect::Dm {
             user_id: request.user_id.to_string(),
-            content: format!(
-                "Your seed for track {code} arrived after the deadline. The host must approve it. You will get a message when the host decides."
-            ),
+            content: if async_late {
+                format!(
+                    "Your seed for track {code} arrived after the event started. The host must approve it. You will get a message when the host decides."
+                )
+            } else {
+                format!(
+                    "Your seed for track {code} arrived after the deadline. The host must approve it. You will get a message when the host decides."
+                )
+            },
         };
         let transaction = begin(db)?;
         let current = EventRepo::get(&transaction, request.event_id)?
             .ok_or_else(|| EngineError::EventNotFound(request.event_id.to_string()))?;
-        if current.state != EventState::Signup {
+        let current_settings = parse_settings(&current)?;
+        let current_async_late = current_settings.mode == Mode::Async
+            && current_settings.async_late_seeds == Some(true)
+            && current.state == EventState::Active;
+        if current.state != EventState::Signup && !current_async_late {
             return Err(EngineError::WrongEventState {
                 action: "late seed",
                 state: current.state,
-                expected: "signup",
+                expected: "signup or active async",
             });
         }
-        let current_round = RoundRepo::get(&transaction, request.event_id, 1)?
-            .ok_or(EngineError::SeedRoundNotOpen)?;
-        if current_round.status != RoundStatus::Open {
-            return Err(EngineError::SeedRoundClosed);
+        if current.state == EventState::Signup {
+            let current_round = RoundRepo::get(&transaction, request.event_id, 1)?
+                .ok_or(EngineError::SeedRoundNotOpen)?;
+            if current_round.status != RoundStatus::Open {
+                return Err(EngineError::SeedRoundClosed);
+            }
         }
         LateSeedRepo::insert(
             &transaction,
@@ -1232,7 +1301,102 @@ pub fn pending_late_seeds(db: &Db, event_id: &str) -> Result<Vec<LateSeedRecord>
     Ok(LateSeedRepo::list_pending(db.conn(), event_id)?)
 }
 
-/// Accept a held seed while Round 1 is open. The seed becomes a normal v1 seed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LateSeedFeasibility {
+    pub allowed: bool,
+    pub reason: Option<String>,
+    /// The quota of the late joiner. It is one more than the base quota in a
+    /// capped async event.
+    pub late_joiner_quota: u32,
+    /// The minimum number of other people who must edit the late track.
+    pub track_min_editors: u32,
+    pub tracks: usize,
+    pub participants: usize,
+    pub exposed_pairs: usize,
+    pub possible_pairs: usize,
+    pub extra_pairs: usize,
+}
+
+/// The host sees the effect on coverage before it accepts a late seed.
+pub fn late_seed_feasibility(
+    db: &Db,
+    event_id: &str,
+    late_seed_id: &str,
+) -> Result<LateSeedFeasibility, EngineError> {
+    let event = load_event(db, event_id)?;
+    let settings = parse_settings(&event)?;
+    let seed = LateSeedRepo::get(db.conn(), event_id, late_seed_id)?
+        .ok_or_else(|| EngineError::LateSeedNotFound(late_seed_id.to_string()))?;
+    if seed.status != "pending" {
+        return Err(EngineError::LateSeedNotPending);
+    }
+    let tracks = TrackRepo::list_for_event(db.conn(), event_id)?;
+    let participants = ParticipantRepo::list_for_event(db.conn(), event_id)?;
+    let active: Vec<&ParticipantRecord> = participants
+        .iter()
+        .filter(|participant| {
+            participant.membership == Membership::Active && participant.role == Role::Participant
+        })
+        .collect();
+    let coverage = if settings.mode == Mode::Async {
+        async_coverage(db, event_id).ok()
+    } else {
+        None
+    };
+    let exposed_pairs = coverage
+        .as_ref()
+        .map(|coverage| coverage.exposed_pairs)
+        .unwrap_or(0);
+    let (allowed, reason) = if settings.mode == Mode::Async {
+        if event.state != EventState::Active {
+            (false, Some("the async event is not active".to_string()))
+        } else if settings.async_late_seeds != Some(true) {
+            (
+                false,
+                Some("async late seeds are off for this event".to_string()),
+            )
+        } else if active.is_empty() {
+            (
+                false,
+                Some("the event has no other participants".to_string()),
+            )
+        } else if tracks.iter().any(|track| track.owner_id == seed.user_id) {
+            (false, Some("the person already has a seed".to_string()))
+        } else {
+            (true, None)
+        }
+    } else if event.state != EventState::Signup {
+        (false, Some("the seed round is closed".to_string()))
+    } else {
+        (true, None)
+    };
+    let base_quota = settings
+        .async_claims_per_participant
+        .map(|claims| claims.max(1))
+        .unwrap_or_else(|| tracks.len().saturating_sub(1).max(1) as u32);
+    let capped = settings.async_claims_per_participant.is_some();
+    let late_joiner_quota = if capped { base_quota + 1 } else { base_quota };
+    let track_min_editors = if capped {
+        base_quota.max(1).min(active.len() as u32)
+    } else {
+        0
+    };
+    Ok(LateSeedFeasibility {
+        allowed,
+        reason,
+        late_joiner_quota,
+        track_min_editors,
+        tracks: tracks.len() + 1,
+        participants: active.len() + 1,
+        exposed_pairs,
+        possible_pairs: (tracks.len() + 1).saturating_mul(active.len()),
+        extra_pairs: active.len(),
+    })
+}
+
+/// Accept a held seed. In signup it becomes a normal v1 seed. In an active
+/// async event it joins the queue, gets one extra claim, and its track gets a
+/// minimum editor quota.
 pub fn accept_late_seed(
     db: &Db,
     event_id: &str,
@@ -1240,11 +1404,32 @@ pub fn accept_late_seed(
     now: i64,
 ) -> Result<LateSeedRecord, EngineError> {
     let event = load_event(db, event_id)?;
-    require_state(&event, EventState::Signup, "late seed accept", "signup")?;
+    let settings = parse_settings(&event)?;
+    let async_active = settings.mode == Mode::Async
+        && settings.async_late_seeds == Some(true)
+        && event.state == EventState::Active;
+    if event.state != EventState::Signup && !async_active {
+        return Err(EngineError::WrongEventState {
+            action: "late seed accept",
+            state: event.state,
+            expected: "signup or active async",
+        });
+    }
+    let feasibility = late_seed_feasibility(db, event_id, late_seed_id)?;
+    if !feasibility.allowed {
+        return Err(EngineError::LateSeedInfeasible(
+            feasibility
+                .reason
+                .unwrap_or_else(|| "the host review refused the seed".to_string()),
+        ));
+    }
     let transaction = begin(db)?;
-    let round = RoundRepo::get(&transaction, event_id, 1)?.ok_or(EngineError::SeedRoundNotOpen)?;
-    if round.status != RoundStatus::Open {
-        return Err(EngineError::SeedRoundClosed);
+    if event.state == EventState::Signup {
+        let round =
+            RoundRepo::get(&transaction, event_id, 1)?.ok_or(EngineError::SeedRoundNotOpen)?;
+        if round.status != RoundStatus::Open {
+            return Err(EngineError::SeedRoundClosed);
+        }
     }
     let seed = LateSeedRepo::get(&transaction, event_id, late_seed_id)?
         .ok_or_else(|| EngineError::LateSeedNotFound(late_seed_id.to_string()))?;
@@ -1257,6 +1442,13 @@ pub fn accept_late_seed(
     {
         return Err(EngineError::AlreadySeeded);
     }
+    let max_handoffs = if async_active {
+        feasibility
+            .late_joiner_quota
+            .min(crate::settings::MAX_HANDOFFS)
+    } else {
+        seed.max_handoffs
+    };
     ParticipantRepo::upsert(
         &transaction,
         &ParticipantRecord {
@@ -1264,10 +1456,14 @@ pub fn accept_late_seed(
             user_id: seed.user_id.clone(),
             display_name: seed.display_name.clone(),
             role: Role::Participant,
-            membership: Membership::Seeded,
+            membership: if async_active {
+                Membership::Active
+            } else {
+                Membership::Seeded
+            },
             readiness: Readiness::Ready,
             timezone: seed.timezone.clone(),
-            max_handoffs: seed.max_handoffs,
+            max_handoffs,
             created_at: now,
             updated_at: now,
         },
@@ -1316,10 +1512,17 @@ pub fn accept_late_seed(
         event_id,
         &Effect::Dm {
             user_id: seed.user_id.clone(),
-            content: format!(
-                "The host approved your late seed for track {}. The seed deadline was extended for you. Send a new file before the host closes Round 1 if you want to replace it.",
-                seed.track_code
-            ),
+            content: if async_active {
+                format!(
+                    "The host approved your late seed for track {}. You joined the queue with {} claims. Your track needs {} editors.",
+                    seed.track_code, feasibility.late_joiner_quota, feasibility.track_min_editors
+                )
+            } else {
+                format!(
+                    "The host approved your late seed for track {}. The seed deadline was extended for you. Send a new file before the host closes Round 1 if you want to replace it.",
+                    seed.track_code
+                )
+            },
         },
         now,
     )?;
@@ -1335,7 +1538,19 @@ pub fn reject_late_seed(
     now: i64,
 ) -> Result<(), EngineError> {
     let event = load_event(db, event_id)?;
-    require_state(&event, EventState::Signup, "late seed reject", "signup")?;
+    let async_active = {
+        let settings = parse_settings(&event)?;
+        settings.mode == Mode::Async
+            && settings.async_late_seeds == Some(true)
+            && event.state == EventState::Active
+    };
+    if event.state != EventState::Signup && !async_active {
+        return Err(EngineError::WrongEventState {
+            action: "late seed reject",
+            state: event.state,
+            expected: "signup or active async",
+        });
+    }
     let transaction = begin(db)?;
     let seed = LateSeedRepo::get(&transaction, event_id, late_seed_id)?
         .ok_or_else(|| EngineError::LateSeedNotFound(late_seed_id.to_string()))?;
@@ -1737,13 +1952,14 @@ fn generate_schedule_internal(
         } else {
             swap_core::default_cadence(rounds)
         };
-        let group_plan = swap_core::group_schedule(
+        let group_plan = swap_core::group_schedule_with_rotation(
             &group_people,
             &group_specs,
             &group_sizes,
             rounds,
             cadence,
             plan_seed,
+            settings.rotation(),
         )?;
         let fallback = group_plan.phases.iter().any(|phase| phase.global_pool);
         (group_plan.assignments, fallback)
@@ -1812,6 +2028,11 @@ fn generate_schedule_internal(
         })
         .collect();
     let pack = PackRepo::get_for_event(db.conn(), event_id)?;
+    let pack = if settings.pack_type() == PackType::None {
+        None
+    } else {
+        pack
+    };
     let nonce = random_hex_128()?;
     let seed_owners: Vec<(String, String)> = tracks
         .iter()
@@ -2228,6 +2449,11 @@ pub fn edit_plan_assignment(
     let round_model = EventRepo::round_model(db.conn(), event_id)?;
     let secret_hex = EventRepo::secret_hex(db.conn(), event_id)?;
     let pack = PackRepo::get_for_event(db.conn(), event_id)?;
+    let pack = if parse_settings(&event)?.pack_type() == PackType::None {
+        None
+    } else {
+        pack
+    };
     let nonce = random_hex_128()?;
     let seed_owners = if round_model == 1 {
         SeedOwnerRepo::list(db.conn(), event_id, plan.version)?
@@ -2338,7 +2564,41 @@ pub fn edit_plan_assignment(
 pub struct VerifyOutcome {
     pub recipe: String,
     pub commitment: String,
+    /// The full SHA-256 of the canonical text.
+    pub sha256: String,
+    pub canonical: String,
     pub verified: bool,
+}
+
+fn commitment_canonical(
+    conn: &Connection,
+    event_id: &str,
+    plan: &PlanRecord,
+    assignments: &[PlanAssignmentRecord],
+) -> Result<(String, String), EngineError> {
+    let meta =
+        PlanRepo::commitment_meta(conn, event_id, plan.version)?.ok_or(EngineError::NoPlan)?;
+    if meta.recipe == "v2" {
+        let secret = EventRepo::secret_hex(conn, event_id)?.unwrap_or_default();
+        let owners = SeedOwnerRepo::list(conn, event_id, plan.version)?;
+        Ok((
+            meta.recipe,
+            plan_canonical_text_v2(&CommitmentInputs {
+                event_id,
+                plan_version: plan.version,
+                total_rounds: plan.rounds + 1,
+                exchange_rounds: plan.rounds,
+                secret_hex: &secret,
+                nonce: meta.nonce.as_deref().unwrap_or_default(),
+                pack_id: meta.pack_id.as_deref(),
+                settings_json: &plan.settings_json,
+                seed_owners: &owners,
+                assignments,
+            }),
+        ))
+    } else {
+        Ok((meta.recipe, plan_canonical_text(plan, assignments)))
+    }
 }
 
 fn verify_plan_commitment(
@@ -2347,25 +2607,11 @@ fn verify_plan_commitment(
     plan: &PlanRecord,
     assignments: &[PlanAssignmentRecord],
 ) -> Result<(), EngineError> {
-    let meta =
-        PlanRepo::commitment_meta(conn, event_id, plan.version)?.ok_or(EngineError::NoPlan)?;
-    let expected = if meta.recipe == "v2" {
-        let secret = EventRepo::secret_hex(conn, event_id)?.unwrap_or_default();
-        let owners = SeedOwnerRepo::list(conn, event_id, plan.version)?;
-        plan_commitment_v2(&CommitmentInputs {
-            event_id,
-            plan_version: plan.version,
-            total_rounds: plan.rounds + 1,
-            exchange_rounds: plan.rounds,
-            secret_hex: &secret,
-            nonce: meta.nonce.as_deref().unwrap_or_default(),
-            pack_id: meta.pack_id.as_deref(),
-            settings_json: &plan.settings_json,
-            seed_owners: &owners,
-            assignments,
-        })
+    let (recipe, canonical) = commitment_canonical(conn, event_id, plan, assignments)?;
+    let expected = if recipe == "v2" {
+        swap_files::sha256_hex(canonical.as_bytes())[..32].to_string()
     } else {
-        plan_commitment(plan, assignments)
+        swap_files::sha256_hex(canonical.as_bytes())
     };
     if expected != plan.commitment {
         return Err(EngineError::CommitmentMismatch);
@@ -2378,14 +2624,27 @@ fn verify_plan_commitment(
 pub fn verify_commitment(db: &Db, event_id: &str) -> Result<VerifyOutcome, EngineError> {
     let plan = PlanRepo::latest(db.conn(), event_id)?.ok_or(EngineError::NoPlan)?;
     let assignments = PlanRepo::list_assignments(db.conn(), event_id, plan.version)?;
-    let meta =
-        PlanRepo::commitment_meta(db.conn(), event_id, plan.version)?.ok_or(EngineError::NoPlan)?;
-    let verified = verify_plan_commitment(db.conn(), event_id, &plan, &assignments).is_ok();
+    let (recipe, canonical) = commitment_canonical(db.conn(), event_id, &plan, &assignments)?;
+    let sha256 = swap_files::sha256_hex(canonical.as_bytes());
+    let expected = if recipe == "v2" {
+        sha256[..32].to_string()
+    } else {
+        sha256.clone()
+    };
+    let verified = expected == plan.commitment;
     Ok(VerifyOutcome {
-        recipe: meta.recipe,
+        recipe,
         commitment: plan.commitment,
+        sha256,
+        canonical,
         verified,
     })
+}
+
+/// The exact text that the reveal publishes as `verify.txt`. The file is the
+/// canonical recipe, not a wrapper, so `sha256sum verify.txt` is meaningful.
+pub fn verification_text(db: &Db, event_id: &str) -> Result<VerifyOutcome, EngineError> {
+    verify_commitment(db, event_id)
 }
 
 pub fn start_event(db: &Db, event_id: &str, now: i64) -> Result<StartOutcome, EngineError> {
@@ -2534,6 +2793,11 @@ pub fn start_async_event(db: &Db, event_id: &str, now: i64) -> Result<(), Engine
         });
     }
     EventRepo::set_state(&transaction, event_id, EventState::Active, now)?;
+    MetaRepo::set(
+        &transaction,
+        &format!("async_started:{event_id}"),
+        &now.to_string(),
+    )?;
     commit(transaction)?;
     Ok(())
 }
@@ -2546,13 +2810,25 @@ pub struct AsyncGap {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LateTrackCoverage {
+    pub track_code: String,
+    pub editors: usize,
+    pub minimum: usize,
+    pub met: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AsyncCoverage {
     pub tracks: usize,
     pub participants: usize,
     pub exposed_pairs: usize,
+    /// Seen pairs that involve a person who left. Reported separately so
+    /// `exposed_pairs` never exceeds `possible_pairs`.
+    pub departed_pairs: usize,
     pub possible_pairs: usize,
     pub claimed_handoffs: usize,
     pub target_handoffs: usize,
+    pub late_tracks: Vec<LateTrackCoverage>,
     pub gaps: Vec<AsyncGap>,
 }
 
@@ -2697,13 +2973,55 @@ pub fn async_coverage(db: &Db, event_id: &str) -> Result<AsyncCoverage, EngineEr
     let possible_pairs = tracks
         .len()
         .saturating_mul(participants.len().saturating_sub(1));
+    let active_ids: HashSet<&str> = participants
+        .iter()
+        .map(|participant| participant.user_id.as_str())
+        .collect();
+    let exposed_pairs = seen
+        .iter()
+        .filter(|pair| active_ids.contains(pair.participant_id.as_str()))
+        .filter(|pair| {
+            tracks
+                .iter()
+                .any(|track| track.code == pair.track_code && track.owner_id != pair.participant_id)
+        })
+        .count();
+    let departed_pairs = seen.len().saturating_sub(exposed_pairs);
+    let async_started: Option<i64> = MetaRepo::get(db.conn(), &format!("async_started:{event_id}"))
+        .ok()
+        .flatten()
+        .and_then(|value| value.parse().ok());
+    let minimum = settings
+        .async_claims_per_participant
+        .map(|claims| claims as usize)
+        .unwrap_or(0);
+    let mut late_tracks = Vec::new();
+    if let (Some(started), true) = (async_started, minimum > 0) {
+        for track in &tracks {
+            if track.created_at <= started {
+                continue;
+            }
+            let editors = seen
+                .iter()
+                .filter(|pair| pair.track_code.as_str() == track.code.as_str())
+                .count();
+            late_tracks.push(LateTrackCoverage {
+                track_code: track.code.clone(),
+                editors,
+                minimum: minimum.min(participants.len().saturating_sub(1)).max(1),
+                met: editors >= minimum.min(participants.len().saturating_sub(1)).max(1),
+            });
+        }
+    }
     Ok(AsyncCoverage {
         tracks: tracks.len(),
         participants: participants.len(),
-        exposed_pairs: seen.len(),
+        exposed_pairs,
+        departed_pairs,
         possible_pairs,
-        claimed_handoffs: seen.len(),
+        claimed_handoffs: exposed_pairs,
         target_handoffs: participants.len().saturating_mul(target_claims),
+        late_tracks,
         gaps,
     })
 }
@@ -3018,6 +3336,7 @@ pub fn dispatch_async_wave(
             options.push(AsyncCandidate {
                 track: TrackCode::new(track.code.clone()),
                 pair_meetings: pair_meetings(&participant.0, track.code.as_str()),
+                priority: 0,
             });
         }
         if !options.is_empty() {
@@ -3071,11 +3390,64 @@ pub fn dispatch_async_wave(
             options.push(AsyncCandidate {
                 track: TrackCode::new(track.code.clone()),
                 pair_meetings: pair_meetings(&participant.0, track.code.as_str()),
+                priority: 0,
             });
             offer_reasons.insert((participant.0.clone(), track.code.clone()), reason);
         }
         if !options.is_empty() {
             candidates.insert(participant.clone(), options);
+        }
+    }
+
+    // A capped async event gives the late joiner one extra claim. A late
+    // track below its minimum editor quota goes first (MSW-091).
+    let async_started: Option<i64> = MetaRepo::get(db.conn(), &format!("async_started:{event_id}"))
+        .ok()
+        .flatten()
+        .and_then(|value| value.parse().ok());
+    let base_quota = settings.async_claims_per_participant;
+    let minimum_editors = base_quota.unwrap_or(0) as usize;
+    let late_tracks: HashSet<&str> = match async_started {
+        Some(started) => tracks
+            .iter()
+            .filter(|track| track.created_at > started)
+            .map(|track| track.code.as_str())
+            .collect(),
+        None => HashSet::new(),
+    };
+    let mut editors: HashMap<&str, usize> = HashMap::new();
+    for pair in &seen_pairs {
+        *editors.entry(pair.track_code.as_str()).or_default() += 1;
+    }
+    if let Some(quota) = base_quota {
+        for participant in &ready_people {
+            let seen_count = seen_pairs
+                .iter()
+                .filter(|pair| pair.participant_id.as_str() == participant.0.as_str())
+                .count() as u32;
+            let late = async_started.is_some_and(|started| {
+                ready
+                    .iter()
+                    .find(|record| record.user_id == participant.0)
+                    .is_some_and(|record| record.created_at > started)
+            });
+            let allowed = quota + u32::from(late);
+            if seen_count >= allowed {
+                candidates.remove(participant);
+                skips.push(AsyncSkip {
+                    participant_id: participant.0.clone(),
+                    reason: format!("the claim quota of {allowed} is full"),
+                });
+            }
+        }
+    }
+    for options in candidates.values_mut() {
+        for option in options.iter_mut() {
+            if late_tracks.contains(option.track.0.as_str())
+                && editors.get(option.track.0.as_str()).copied().unwrap_or(0) < minimum_editors
+            {
+                option.priority = 1;
+            }
         }
     }
 
@@ -3595,7 +3967,7 @@ pub fn move_round_deadline(
         effects.push(Effect::Dm {
             user_id: assignment.participant_id.clone(),
             content: format!(
-                "The host moved the deadline for Round {round_no} to {new_deadline} UTC. Your track {} is due at {due_at} UTC.",
+                "The host moved the deadline for Round {round_no} to <t:{new_deadline}:f> (<t:{new_deadline}:R>). Your track {} is due at <t:{due_at}:f>.",
                 assignment.track_code
             ),
         });
@@ -3677,7 +4049,7 @@ pub fn claim(
     let current = latest_file(db, event_id, &assignment.track_code)?;
     let filename = format!("{}.{}", assignment.track_code, current.extension);
     let caption = format!(
-        "Track {}. Your turn. Due at {next_due} UTC.",
+        "Track {}. Your turn. Due at <t:{next_due}:f> (<t:{next_due}:R>).",
         assignment.track_code
     );
     let bytes = store.read(&current.sha256)?;
@@ -3891,7 +4263,7 @@ fn submit_inner(
             content: format!(
                 "You submitted track {} in round {}. It has no final title yet. If the final holder does not name it, name it with /swap title title:<name> track:{}.",
                 assignment.track_code,
-                previous_round + 1,
+                previous_round + 2,
                 assignment.track_code
             ),
         });
@@ -3957,10 +4329,17 @@ pub fn skip(db: &Db, event_id: &str, user_id: &str, now: i64) -> Result<SkipOutc
 
     let receipt = Effect::Dm {
         user_id: user_id.to_string(),
-        content: format!(
-            "You skipped track {}. The track returns to the pool unchanged.",
-            assignment.track_code
-        ),
+        content: if parse_settings(&event)?.mode == Mode::Async {
+            format!(
+                "You skipped track {}. The track returns to the pool unchanged.",
+                assignment.track_code
+            )
+        } else {
+            format!(
+                "You skipped track {}. The track returns to its round unchanged.",
+                assignment.track_code
+            )
+        },
     };
     let transaction = begin(db)?;
     open_event_in(&transaction, event_id, "skip")?;
@@ -4108,7 +4487,8 @@ pub fn reveal_with_channel(
     }
     let participants = ParticipantRepo::list_for_event(&transaction, event_id)?;
     let assignments = AssignmentRepo::list_for_event(&transaction, event_id)?;
-    if let Some(plan) = PlanRepo::latest(&transaction, event_id)? {
+    let plan = PlanRepo::latest(&transaction, event_id)?;
+    let planned = if let Some(plan) = &plan {
         for round in 0..plan.rounds {
             let opened = RoundRepo::get(&transaction, event_id, round + 2)?
                 .is_some_and(|row| row.opened_at.is_some());
@@ -4121,8 +4501,11 @@ pub fn reveal_with_channel(
             }
         }
         let planned = PlanRepo::list_assignments(&transaction, event_id, plan.version)?;
-        verify_plan_commitment(&transaction, event_id, &plan, &planned)?;
-    }
+        verify_plan_commitment(&transaction, event_id, plan, &planned)?;
+        Some(planned)
+    } else {
+        None
+    };
     let participant_name = |user_id: &str| {
         participants
             .iter()
@@ -4132,9 +4515,10 @@ pub fn reveal_with_channel(
     };
     let titles = TrackTitleRepo::list_for_event(&transaction, event_id)?;
     let all_comments = TrackCommentRepo::list_for_event(&transaction, event_id)?;
+    let track_count = TrackRepo::list_for_event(&transaction, event_id)?.len();
     let mut tracks = Vec::new();
     for track in TrackRepo::list_for_event(&transaction, event_id)? {
-        let entries = assignments
+        let entries: Vec<CreditEntry> = assignments
             .iter()
             .filter(|assignment| assignment.track_code == track.code)
             .filter(|assignment| {
@@ -4157,6 +4541,42 @@ pub fn reveal_with_channel(
                         .is_some_and(|participant| participant.role == Role::FillIn),
             })
             .collect();
+        let skipped = entries
+            .iter()
+            .filter(|entry| entry.status != AssignmentStatus::Submitted)
+            .count() as u32;
+        let expired = assignments
+            .iter()
+            .filter(|assignment| {
+                assignment.track_code == track.code
+                    && assignment.status == AssignmentStatus::Expired
+            })
+            .count() as u32;
+        let planned_gaps = if parse_settings(&event)?.mode == Mode::Classic
+            && participants
+                .iter()
+                .filter(|participant| participant.membership == Membership::Active)
+                .count()
+                == track_count
+        {
+            plan.as_ref()
+                .filter(|plan| plan.rounds > 0)
+                .map(|plan| {
+                    let rows = planned
+                        .as_ref()
+                        .map(|planned| {
+                            planned
+                                .iter()
+                                .filter(|assignment| assignment.track_code == track.code)
+                                .count()
+                        })
+                        .unwrap_or(0);
+                    (plan.rounds as usize).saturating_sub(rows) as u32
+                })
+                .unwrap_or(0)
+        } else {
+            0
+        };
         tracks.push(TrackCredits {
             title: titles
                 .iter()
@@ -4178,6 +4598,7 @@ pub fn reveal_with_channel(
             seed_owner_name: participant_name(&track.owner_id),
             seed_owner: track.owner_id,
             entries,
+            gaps: skipped + expired + planned_gaps,
         });
     }
     let order = album_order(
@@ -4196,13 +4617,37 @@ pub fn reveal_with_channel(
     let effects = reveal_channel_id
         .filter(|channel_id| !channel_id.trim().is_empty())
         .map(|channel_id| {
-            reveal_messages(&event.name, &tracks)
-                .into_iter()
-                .map(|content| Effect::Channel {
-                    channel_id: channel_id.to_string(),
-                    content,
-                })
-                .collect::<Vec<_>>()
+            let verification = verify_commitment(db, event_id).ok();
+            let mut effects: Vec<Effect> = reveal_messages(
+                &event.name,
+                &tracks,
+            )
+            .into_iter()
+            .map(|content| Effect::Channel {
+                channel_id: channel_id.to_string(),
+                content,
+            })
+            .collect();
+            if let Some(verify) = verification {
+                if verify.verified {
+                    effects.push(Effect::ChannelFile {
+                        channel_id: channel_id.to_string(),
+                        filename: "verify.txt".to_string(),
+                        bytes: verify.canonical.into_bytes(),
+                        content: format!(
+                            "Schedule seal: commitment {}. Run sha256sum verify.txt and compare the first 32 hex characters. The full digest is {}.",
+                            verify.commitment, verify.sha256
+                        ),
+                    });
+                } else {
+                    effects.push(Effect::Channel {
+                        channel_id: channel_id.to_string(),
+                        content: "The schedule seal did not match the stored plan. The host must investigate before the seal is trusted."
+                            .to_string(),
+                    });
+                }
+            }
+            effects
         })
         .unwrap_or_default();
     let next = current.state.transition_to(EventState::Reveal)?;
@@ -4246,11 +4691,7 @@ fn reveal_messages(event_name: &str, tracks: &[TrackCredits]) -> Vec<String> {
             .as_deref()
             .map(safe_reveal_text)
             .unwrap_or_else(|| track.track_code.clone());
-        let gaps = track
-            .entries
-            .iter()
-            .filter(|entry| entry.status != AssignmentStatus::Submitted)
-            .count();
+        let gaps = track.gaps;
         let mut line = format!(
             "\n{} ({}) — seed: {}; edits: {}{}",
             title,
@@ -4317,6 +4758,22 @@ pub fn reveal_package(db: &Db, event_id: &str) -> Result<RevealPackage, EngineEr
     let assignments = AssignmentRepo::list_for_event(db.conn(), event_id)?;
     let titles = TrackTitleRepo::list_for_event(db.conn(), event_id)?;
     let comments = TrackCommentRepo::list_for_event(db.conn(), event_id)?;
+    let settings = parse_settings(&event)?;
+    let plan = PlanRepo::latest(db.conn(), event_id)?;
+    let planned = if let Some(plan) = &plan {
+        Some(PlanRepo::list_assignments(
+            db.conn(),
+            event_id,
+            plan.version,
+        )?)
+    } else {
+        None
+    };
+    let track_count = TrackRepo::list_for_event(db.conn(), event_id)?.len();
+    let active_count = participants
+        .iter()
+        .filter(|participant| participant.membership == Membership::Active)
+        .count();
     let name_of = |user_id: &str| {
         participants
             .iter()
@@ -4364,10 +4821,29 @@ pub fn reveal_package(db: &Db, event_id: &str) -> Result<RevealPackage, EngineEr
                     });
                     stats.skips += 1;
                 }
+                AssignmentStatus::Expired => {
+                    stats.expired += 1;
+                }
                 _ => {}
             }
         }
         credits.sort_by_key(|entry| entry.round);
+        if settings.mode == Mode::Classic && active_count == track_count {
+            let rows = planned
+                .as_ref()
+                .map(|planned| {
+                    planned
+                        .iter()
+                        .filter(|assignment| assignment.track_code == track.code)
+                        .count()
+                })
+                .unwrap_or(0);
+            stats.planned_gaps = plan
+                .as_ref()
+                .map(|plan| (plan.rounds as usize).saturating_sub(rows) as u32)
+                .unwrap_or(0);
+        }
+        stats.gaps = stats.skips + stats.expired + stats.planned_gaps;
         stats.contributors = contributors.len() as u32;
         let track_comments = comments
             .iter()
@@ -4506,17 +4982,33 @@ pub fn reveal_zip(db: &Db, store: &BlobStore, event_id: &str) -> Result<Vec<u8>,
         .start_file("README.txt", options)
         .map_err(|error| EngineError::RevealZip(error.to_string()))?;
     let readme = format!(
-        "{}\n\nFinal tracks and credits from Monsquaz Swap.\n",
+        "{}\n\nFinal tracks and credits from Monsquaz Swap.\n\nverify.txt is the canonical schedule recipe. Run `sha256sum verify.txt` and compare the first 32 hex characters with the commitment in the reveal post. The full digest is in credits.json.\n",
         package.event_name
     );
     std::io::Write::write_all(&mut writer, readme.as_bytes())
         .map_err(|error| EngineError::RevealZip(error.to_string()))?;
+    let verification = verify_commitment(db, event_id).ok();
     writer
         .start_file("credits.json", options)
         .map_err(|error| EngineError::RevealZip(error.to_string()))?;
-    let body = serde_json::to_vec_pretty(&manifest)?;
+    let body = serde_json::to_vec_pretty(&serde_json::json!({
+        "tracks": manifest,
+        "verification": verification.as_ref().map(|verify| serde_json::json!({
+            "recipe": verify.recipe,
+            "commitment": verify.commitment,
+            "sha256": verify.sha256,
+            "file": "verify.txt",
+        })),
+    }))?;
     std::io::Write::write_all(&mut writer, &body)
         .map_err(|error| EngineError::RevealZip(error.to_string()))?;
+    if let Some(verify) = verification {
+        writer
+            .start_file("verify.txt", options)
+            .map_err(|error| EngineError::RevealZip(error.to_string()))?;
+        std::io::Write::write_all(&mut writer, verify.canonical.as_bytes())
+            .map_err(|error| EngineError::RevealZip(error.to_string()))?;
+    }
     writer
         .finish()
         .map(|cursor| cursor.into_inner())
@@ -5187,10 +5679,17 @@ pub fn decide_deadline(
                 &assignment.event_id,
                 &Effect::Dm {
                     user_id: assignment.participant_id.clone(),
-                    content: format!(
-                        "The host marked the turn for track {} as missed. The track returns to the pool.",
-                        assignment.track_code
-                    ),
+                    content: if parse_settings(&event)?.mode == Mode::Async {
+                        format!(
+                            "The host marked the turn for track {} as missed. The track returns to the pool.",
+                            assignment.track_code
+                        )
+                    } else {
+                        format!(
+                            "The host marked the turn for track {} as missed. The track returns to its round.",
+                            assignment.track_code
+                        )
+                    },
                 },
                 now,
             )?;
@@ -5662,7 +6161,11 @@ pub(crate) fn apply_expiry_policy(
             event_id,
             &Effect::Dm {
                 user_id: assignment.participant_id.clone(),
-                content: "Your offer expired. The track returns to the pool.".to_string(),
+                content: if settings.mode == Mode::Async {
+                    "Your offer expired. The track returns to the pool.".to_string()
+                } else {
+                    "Your offer expired. The track returns to its round.".to_string()
+                },
             },
             now,
         )?;
@@ -6094,9 +6597,20 @@ pub fn participant_schedule(
             status: assignment.status,
             due_at: assignment.due_at,
         });
-    let days_remaining = EventRepo::reveal_at(db.conn(), event_id)?
-        .map(|at| (at - now).max(0) / 86_400)
-        .unwrap_or(0);
+    let days_remaining = if settings.mode == Mode::Async && event.state == EventState::Active {
+        async_coverage(db, event_id)
+            .map(|coverage| {
+                let covered = coverage.exposed_pairs.min(coverage.target_handoffs);
+                let remaining = coverage.target_handoffs.saturating_sub(covered);
+                let per_day = (coverage.participants * 2).max(1);
+                (remaining as i64 + per_day as i64 - 1) / per_day as i64
+            })
+            .unwrap_or(0)
+    } else {
+        EventRepo::reveal_at(db.conn(), event_id)?
+            .map(|at| (at - now).max(0) / 86_400)
+            .unwrap_or(0)
+    };
     Ok(ParticipantScheduleView {
         open,
         own,
@@ -6356,6 +6870,7 @@ mod reveal_tests {
             title: Some("A title".to_string()),
             seed_owner: "u1".to_string(),
             seed_owner_name: "Seed".to_string(),
+            gaps: 0,
             entries: vec![CreditEntry {
                 round: 0,
                 participant_id: "u2".to_string(),
@@ -6382,6 +6897,7 @@ mod reveal_tests {
             title: Some("Midnight Draft".to_string()),
             seed_owner: "u1".to_string(),
             seed_owner_name: "Seed".to_string(),
+            gaps: 1,
             entries: vec![
                 CreditEntry {
                     round: 0,
@@ -6423,6 +6939,7 @@ mod reveal_tests {
             title: Some("@everyone\nReal".to_string()),
             seed_owner: "u1".to_string(),
             seed_owner_name: "<@123>".to_string(),
+            gaps: 0,
             entries: vec![CreditEntry {
                 round: 0,
                 participant_id: "u2".to_string(),

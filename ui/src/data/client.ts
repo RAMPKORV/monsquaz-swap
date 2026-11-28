@@ -975,6 +975,15 @@ export async function createEvent(draft: EventDraft): Promise<EventSummary> {
       seedDeadlineAt: null,
       lateSeedCount: 0,
       packId: null,
+      packType:
+        draft.packType === "None"
+          ? "none"
+          : draft.packType === "Samples only"
+            ? "samples_only"
+            : draft.packType === "Reference track"
+              ? "reference_track"
+              : "template_samples",
+      packRequired: draft.packRequired && draft.packType !== "None",
       openSchedule: false,
       handoffPolicy: "Strict",
       fillInFlow: draft.fillInFlow,
@@ -1071,6 +1080,7 @@ export async function verifyCommitment(): Promise<CommitmentCheck> {
     return {
       recipe: "v2",
       commitment: "a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      sha256: "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
       verified: true,
     };
   }
@@ -1096,6 +1106,8 @@ function demoEventSummary(
     seedDeadlineAt: null,
     lateSeedCount: 0,
     packId: "pack-demo",
+    packType: "template_samples",
+    packRequired: true,
     openSchedule: false,
     handoffPolicy: "Strict",
     fillInFlow: "host_appoints",

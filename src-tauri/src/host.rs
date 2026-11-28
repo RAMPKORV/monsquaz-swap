@@ -17,14 +17,14 @@ use swap_db::{
 };
 use swap_engine::{
     CreditEntry, EngineError, EventSettings, ExpiryProtection, FillInFlow, LeaveActor, Mode,
-    ReofferAfterExpiry, TrackCredits, accept_late_seed, add_availability, add_track_comment,
-    assign_fill_in, async_coverage, create_event, decide_expiry, dispatch_async_wave,
-    edit_plan_assignment, extend_seed_deadline, fill_in_candidates, generate_schedule, leave_event,
-    lock_roster, move_round_deadline, next_async_release, open_round, open_seed_round,
-    pending_late_seeds, plan_edit_candidates, redact_track_comment, reject_late_seed,
-    remove_availability, reopen_seed_round, repair_group_schedule, request_restore, reveal_package,
-    reveal_with_channel, reveal_zip, set_track_title, start_async_event, start_event_with_channel,
-    upload_pack, verify_commitment,
+    PackType, ReofferAfterExpiry, TrackCredits, accept_late_seed, add_availability,
+    add_track_comment, assign_fill_in, async_coverage, create_event, decide_expiry,
+    dispatch_async_wave, edit_plan_assignment, extend_seed_deadline, fill_in_candidates,
+    generate_schedule, late_seed_feasibility, leave_event, lock_roster, move_round_deadline,
+    next_async_release, open_round, open_seed_round, pending_late_seeds, plan_edit_candidates,
+    redact_track_comment, reject_late_seed, remove_availability, reopen_seed_round,
+    repair_group_schedule, request_restore, reveal_package, reveal_with_channel, reveal_zip,
+    set_track_title, start_async_event, start_event_with_channel, upload_pack, verify_commitment,
 };
 
 #[cfg(feature = "e2e")]
@@ -53,6 +53,7 @@ pub struct AsyncOverviewDto {
     tracks: usize,
     people: usize,
     exposed_pairs: usize,
+    departed_pairs: usize,
     possible_pairs: usize,
     claimed_handoffs: usize,
     target_handoffs: usize,
@@ -104,6 +105,8 @@ pub struct EventSummaryDto {
     seed_deadline_at: Option<i64>,
     late_seed_count: usize,
     pack_id: Option<String>,
+    pack_type: String,
+    pack_required: bool,
     open_schedule: bool,
     handoff_policy: String,
     fill_in_flow: String,
@@ -142,6 +145,44 @@ pub struct LateSeedDto {
     display_name: String,
     track_code: String,
     created_at: i64,
+    feasibility: Option<LateSeedFeasibilityDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LateSeedFeasibilityDto {
+    allowed: bool,
+    reason: Option<String>,
+    late_joiner_quota: u32,
+    track_min_editors: u32,
+    tracks: usize,
+    participants: usize,
+    exposed_pairs: usize,
+    possible_pairs: usize,
+    extra_pairs: usize,
+}
+
+fn late_seed_dto(db: &Db, seed: swap_db::LateSeedRecord) -> LateSeedDto {
+    let feasibility = late_seed_feasibility(db, &seed.event_id, &seed.id)
+        .ok()
+        .map(|feasibility| LateSeedFeasibilityDto {
+            allowed: feasibility.allowed,
+            reason: feasibility.reason,
+            late_joiner_quota: feasibility.late_joiner_quota,
+            track_min_editors: feasibility.track_min_editors,
+            tracks: feasibility.tracks,
+            participants: feasibility.participants,
+            exposed_pairs: feasibility.exposed_pairs,
+            possible_pairs: feasibility.possible_pairs,
+            extra_pairs: feasibility.extra_pairs,
+        });
+    LateSeedDto {
+        id: seed.id,
+        display_name: seed.display_name,
+        track_code: seed.track_code,
+        created_at: seed.created_at,
+        feasibility,
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -149,6 +190,7 @@ pub struct LateSeedDto {
 pub struct VerifyDto {
     recipe: String,
     commitment: String,
+    sha256: String,
     verified: bool,
 }
 
@@ -532,6 +574,8 @@ pub struct PlanDataDto {
     gaps: u32,
     handoff_policy: String,
     open_schedule: bool,
+    pack_type: String,
+    rotation: String,
     tracks: usize,
     participants: usize,
     committed: bool,
@@ -812,10 +856,15 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
     let late_seed_count = LateSeedRepo::list_pending(db.conn(), &event.id)
         .map_err(|error| error.to_string())?
         .len();
-    let pack_id = PackRepo::get_for_event(db.conn(), &event.id)
+    let stored_pack_id = PackRepo::get_for_event(db.conn(), &event.id)
         .map_err(|error| error.to_string())?
         .map(|pack| pack.id);
     let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap_or_default();
+    let pack_id = if settings.pack_type() == swap_engine::settings::PackType::None {
+        None
+    } else {
+        stored_pack_id
+    };
     let active = participants
         .iter()
         .filter(|participant| {
@@ -881,6 +930,8 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
         seed_deadline_at,
         late_seed_count,
         pack_id,
+        pack_type: settings.pack_type().as_str().to_string(),
+        pack_required: settings.requires_pack(),
         open_schedule: settings.schedule_visibility.as_deref() == Some("Open"),
         handoff_policy: settings
             .handoff_policy
@@ -1169,6 +1220,8 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
             gaps: 0,
             handoff_policy: "Strict".to_string(),
             open_schedule: false,
+            pack_type: "template_samples".to_string(),
+            rotation: "participants".to_string(),
             tracks: 0,
             participants: 0,
             committed: false,
@@ -1186,6 +1239,8 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
         });
     };
     let summary = summary(db, &event)?;
+    let event_settings: EventSettings =
+        serde_json::from_str(&event.settings_json).unwrap_or_default();
     let Some(plan) = PlanRepo::latest(db.conn(), &event.id).map_err(|error| error.to_string())?
     else {
         return Ok(PlanDataDto {
@@ -1199,6 +1254,8 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
             gaps: 0,
             handoff_policy: "Strict".to_string(),
             open_schedule: false,
+            pack_type: event_settings.pack_type().as_str().to_string(),
+            rotation: event_settings.rotation().as_str().to_string(),
             tracks: TrackRepo::list_for_event(db.conn(), &event.id)
                 .map_err(|error| error.to_string())?
                 .len(),
@@ -1321,6 +1378,8 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
             .clone()
             .unwrap_or_else(|| "Strict".to_string()),
         open_schedule: settings.schedule_visibility.as_deref() == Some("Open"),
+        pack_type: settings.pack_type().as_str().to_string(),
+        rotation: settings.rotation().as_str().to_string(),
         tracks: tracks.len(),
         participants: participants.len(),
         committed,
@@ -1519,32 +1578,48 @@ fn planner_phases(
         .map(|track| (track.code.as_str(), track.owner_id.as_str()))
         .collect();
     let phase_count = rounds.div_ceil(cadence);
+    let rotation = settings.rotation();
     (0..phase_count)
         .map(|phase| {
             let start_round = phase * cadence;
             let phase_rounds = cadence.min(rounds - start_round);
             let mut global_pool = false;
-            for assignment in assignments.iter().filter(|assignment| {
-                assignment.round >= start_round && assignment.round < start_round + phase_rounds
-            }) {
-                let Some(person_group) = group_of
-                    .get(&assignment.participant_id)
-                    .and_then(|name| group_index(name))
-                else {
-                    continue;
-                };
-                let Some(owner) = owners.get(assignment.track_code.as_str()) else {
-                    continue;
-                };
-                let Some(track_group) = group_of.get(*owner).and_then(|name| group_index(name))
-                else {
-                    continue;
-                };
-                let expected =
-                    (track_group + group_count - (phase as usize % group_count)) % group_count;
-                if person_group != expected {
-                    global_pool = true;
-                    break;
+            if rotation != swap_core::GroupRotation::MergeResplit {
+                for assignment in assignments.iter().filter(|assignment| {
+                    assignment.round >= start_round && assignment.round < start_round + phase_rounds
+                }) {
+                    let Some(person_group) = group_of
+                        .get(&assignment.participant_id)
+                        .and_then(|name| group_index(name))
+                    else {
+                        continue;
+                    };
+                    let Some(owner) = owners.get(assignment.track_code.as_str()) else {
+                        continue;
+                    };
+                    let Some(track_group) = group_of.get(*owner).and_then(|name| group_index(name))
+                    else {
+                        continue;
+                    };
+                    let expected = match rotation {
+                        swap_core::GroupRotation::Participants => {
+                            (track_group + group_count - (phase as usize % group_count))
+                                % group_count
+                        }
+                        swap_core::GroupRotation::TrackPools => {
+                            (person_group + phase as usize) % group_count
+                        }
+                        swap_core::GroupRotation::MergeResplit => unreachable!(),
+                    };
+                    let actual = if rotation == swap_core::GroupRotation::TrackPools {
+                        track_group
+                    } else {
+                        person_group
+                    };
+                    if actual != expected {
+                        global_pool = true;
+                        break;
+                    }
                 }
             }
             PlannerPhaseDto {
@@ -1586,6 +1661,10 @@ fn create_host_event(db: &Db, draft: EventDraftDto) -> Result<EventSummaryDto, S
     } else {
         Mode::Classic
     };
+    let pack_type = PackType::parse(&draft.pack_type).ok_or("unknown pack type")?;
+    let rotation = swap_core::GroupRotation::parse(&draft.rotation).ok_or(
+        "rotate both is not supported; choose participants, track pools, or merge/re-split",
+    )?;
     let settings = EventSettings {
         mode,
         rounds: draft.rounds,
@@ -1596,12 +1675,12 @@ fn create_host_event(db: &Db, draft: EventDraftDto) -> Result<EventSummaryDto, S
         round_window_secs: (draft.round_window_hours.max(1)) * 3600,
         max_file_bytes: swap_files::DEFAULT_MAX_SIZE,
         allowed_extensions: draft.allowlist,
-        pack_type: Some(draft.pack_type),
-        pack_required: Some(draft.pack_required),
+        pack_type: Some(pack_type.as_str().to_string()),
+        pack_required: Some(pack_type != PackType::None && draft.pack_required),
         group_mode: Some(draft.group_mode),
         group_count: Some(draft.group_count),
         group_size: Some(draft.group_size),
-        rotation: Some(draft.rotation),
+        rotation: Some(rotation.as_str().to_string()),
         scheduler: None,
         swap_cadence: Some(draft.swap_cadence),
         schedule_visibility: Some(draft.schedule_visibility),
@@ -1628,6 +1707,9 @@ fn create_host_event(db: &Db, draft: EventDraftDto) -> Result<EventSummaryDto, S
         fill_in_flow: draft.fill_in_flow.unwrap_or_default(),
     };
     settings.validate().map_err(|error| error.to_string())?;
+    settings
+        .validate_host_bounds()
+        .map_err(|error| error.to_string())?;
     let now = now_secs();
     let id = format!("evt-{}", now_nanos());
     create_event(db, &id, &draft.name, now as u64, &settings, now)
@@ -1922,12 +2004,7 @@ pub fn host_pending_late_seeds(app: AppHandle) -> Result<Vec<LateSeedDto>, Strin
     Ok(pending_late_seeds(&db, &event.id)
         .map_err(|error| error.to_string())?
         .into_iter()
-        .map(|seed| LateSeedDto {
-            id: seed.id,
-            display_name: seed.display_name,
-            track_code: seed.track_code,
-            created_at: seed.created_at,
-        })
+        .map(|seed| late_seed_dto(&db, seed))
         .collect())
 }
 
@@ -1979,6 +2056,7 @@ pub fn host_verify_commitment(app: AppHandle) -> Result<VerifyDto, String> {
     Ok(VerifyDto {
         recipe: outcome.recipe,
         commitment: outcome.commitment,
+        sha256: outcome.sha256,
         verified: outcome.verified,
     })
 }
@@ -2895,12 +2973,7 @@ fn mission_control_with_health(
     let late_seeds = pending_late_seeds(db, &event.id)
         .map_err(|error| error.to_string())?
         .into_iter()
-        .map(|seed| LateSeedDto {
-            id: seed.id,
-            display_name: seed.display_name,
-            track_code: seed.track_code,
-            created_at: seed.created_at,
-        })
+        .map(|seed| late_seed_dto(db, seed))
         .collect();
     let async_overview = if settings_json.mode == Mode::Async {
         let coverage = async_coverage(db, &event.id).map_err(|error| error.to_string())?;
@@ -2915,6 +2988,7 @@ fn mission_control_with_health(
             tracks: coverage.tracks,
             people: coverage.participants,
             exposed_pairs: coverage.exposed_pairs,
+            departed_pairs: coverage.departed_pairs,
             possible_pairs: coverage.possible_pairs,
             claimed_handoffs: coverage.claimed_handoffs,
             target_handoffs: coverage.target_handoffs,

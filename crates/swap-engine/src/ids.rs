@@ -105,6 +105,12 @@ pub fn comment_id(
 /// Commitment over the schedule and the locked policy. The commitment never
 /// contains a file hash.
 pub fn plan_commitment(plan: &PlanRecord, assignments: &[PlanAssignmentRecord]) -> String {
+    sha256_hex(plan_canonical_text(plan, assignments).as_bytes())
+}
+
+/// The canonical text for commitment v1. It is stable, sorted, and published
+/// in `verify.txt` at the reveal.
+pub fn plan_canonical_text(plan: &PlanRecord, assignments: &[PlanAssignmentRecord]) -> String {
     let mut canonical = String::new();
     let _ = writeln!(canonical, "msw-plan-v1");
     let _ = writeln!(canonical, "event={}", plan.event_id);
@@ -112,7 +118,7 @@ pub fn plan_commitment(plan: &PlanRecord, assignments: &[PlanAssignmentRecord]) 
     let _ = writeln!(canonical, "rounds={}", plan.rounds);
     let _ = writeln!(canonical, "settings={}", plan.settings_json);
     reduce_assignments(assignments, &mut canonical);
-    sha256_hex(canonical.as_bytes())
+    canonical
 }
 
 fn reduce_assignments(assignments: &[PlanAssignmentRecord], canonical: &mut String) {
@@ -151,6 +157,13 @@ pub struct CommitmentInputs<'a> {
 /// lowercase hex characters. The event secret and the nonce are random
 /// 128-bit values. The recipe is published at the reveal.
 pub fn plan_commitment_v2(input: &CommitmentInputs<'_>) -> String {
+    let canonical = plan_canonical_text_v2(input);
+    sha256_hex(canonical.as_bytes())[..32].to_string()
+}
+
+/// The canonical text for commitment v2. The full SHA-256 of this text starts
+/// with the published commitment. The recipe is published at the reveal.
+pub fn plan_canonical_text_v2(input: &CommitmentInputs<'_>) -> String {
     let mut canonical = String::new();
     let _ = writeln!(canonical, "msw-plan-v2");
     let _ = writeln!(canonical, "event={}", input.event_id);
@@ -186,7 +199,7 @@ pub fn plan_commitment_v2(input: &CommitmentInputs<'_>) -> String {
             assignment.track_code, assignment.participant_id
         );
     }
-    sha256_hex(canonical.as_bytes())[..32].to_string()
+    canonical
 }
 
 #[cfg(test)]

@@ -159,15 +159,15 @@ impl HeadlessApp {
         EventSettings {
             mode: Mode::Classic,
             rounds: Some(3),
-            pack_type: Some("Zip".to_string()),
+            pack_type: Some("template_samples".to_string()),
             pack_required: Some(true),
-            group_mode: Some("Groups".to_string()),
+            group_mode: Some("Lookup".to_string()),
             group_count: Some(1),
             group_size: Some(6),
-            rotation: Some("Fixed".to_string()),
+            rotation: Some("participants".to_string()),
             scheduler: Some("balanced".to_string()),
-            swap_cadence: Some("PerRound".to_string()),
-            schedule_visibility: Some("Own".to_string()),
+            swap_cadence: Some("K rounds".to_string()),
+            schedule_visibility: Some("Hidden".to_string()),
             handoff_policy: Some("Strict".to_string()),
             ..EventSettings::default()
         }
@@ -176,7 +176,7 @@ impl HeadlessApp {
     pub fn async_setting(&self) -> EventSettings {
         EventSettings {
             mode: Mode::Async,
-            pack_type: Some("Zip".to_string()),
+            pack_type: Some("template_samples".to_string()),
             pack_required: Some(true),
             async_expected_songs: Some(4),
             async_claims_per_participant: Some(2),

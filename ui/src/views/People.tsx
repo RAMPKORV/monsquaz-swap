@@ -169,7 +169,7 @@ export function PeopleView({
           label="Seeds ready"
           value={
             rows.filter(
-              (row) => row.role === "Seed" && row.status === "Ready",
+              (row) => row.seedTrack !== null && row.status !== "Left",
             ).length
           }
           icon="disc"

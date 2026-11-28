@@ -20,6 +20,7 @@ pub const SWAP_SUBCOMMANDS: &[(&str, &str)] = &[
     ("leave", "Leave the event."),
     ("help", "Show the participant help."),
     ("schedule", "Show the public schedule summary."),
+    ("verify", "Check the schedule seal after the reveal."),
     ("fillin", "Ask to join as a fill-in."),
     ("title", "Set the anonymous track title."),
     ("host-lock", "Lock the roster or schedule."),
@@ -1063,7 +1064,7 @@ mod tests {
 
     #[test]
     fn the_command_set_covers_every_contract_subcommand() {
-        assert_eq!(SWAP_SUBCOMMANDS.len(), 16);
+        assert_eq!(SWAP_SUBCOMMANDS.len(), 17);
         assert!(
             SWAP_SUBCOMMANDS
                 .iter()

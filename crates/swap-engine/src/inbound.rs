@@ -28,6 +28,7 @@ use crate::delivery::{DeliveryReport, DeliveryWorker, PendingDelivery, enqueue_p
 use crate::engine::{
     EngineError, JoinRequest, SubmissionSource, SubmitRequest, claim, join_with_seed,
     participant_schedule, set_participant_ready, signup, skip, submit_attachment,
+    verify_commitment,
 };
 use crate::leave::{
     LEAVE_WARNING, LeaveActor, RestoreAnswer, answer_restore, leave_confirm_expired,
@@ -520,6 +521,15 @@ impl InboundService {
         now: i64,
     ) -> Result<(), String> {
         let db = self.lock();
+        let Some(event) = EventRepo::get(db.conn(), event_id).map_err(|error| error.to_string())?
+        else {
+            return Ok(());
+        };
+        let settings: EventSettings =
+            serde_json::from_str(&event.settings_json).unwrap_or_default();
+        if settings.pack_type() == crate::settings::PackType::None {
+            return Ok(());
+        }
         let Some(pack) =
             PackRepo::get_for_event(db.conn(), event_id).map_err(|error| error.to_string())?
         else {
@@ -539,7 +549,7 @@ impl InboundService {
             filename: pack.filename.clone(),
             sha256: pack.sha256.clone(),
             caption: format!(
-                "Monsquaz Swap pack {}. Round 1 seed deadline: {deadline} UTC.",
+                "Monsquaz Swap pack {}. Round 1 seed deadline: <t:{deadline}:f>.",
                 pack.id
             ),
         };
@@ -898,7 +908,7 @@ impl InboundService {
                         .map(|participant| participant.max_handoffs)
                 })
                 .unwrap_or(20)
-                .clamp(1, 20);
+                .clamp(1, crate::settings::MAX_HANDOFFS);
             let db = self.lock();
             signup(
                 &db,
@@ -1129,6 +1139,65 @@ impl InboundService {
         }
         self.notify(user_id, &content).await;
         Ok(())
+    }
+
+    /// Send the canonical seal text after the reveal. The participant runs
+    /// `sha256sum verify.txt` and compares the digest with the commitment.
+    async fn handle_verify(&self, user_id: &str) -> Result<(), String> {
+        let event = {
+            let db = self.lock();
+            EventRepo::revealed_for_user(db.conn(), user_id).map_err(|error| error.to_string())?
+        };
+        let Some(event) = event else {
+            self.notify(
+                user_id,
+                "Your latest event has no published seal. Run /swap verify after the host reveals the event.",
+            )
+            .await;
+            return Ok(());
+        };
+        let verification = {
+            let db = self.lock();
+            verify_commitment(&db, &event.id)
+        };
+        match verification {
+            Ok(view) if view.verified => {
+                let caption = format!(
+                    "Seal for {}. Commitment: {}. The full SHA-256 is {}. Save verify.txt and run sha256sum on it. The first 32 hex characters must equal the commitment.",
+                    event.name, view.commitment, view.sha256
+                );
+                self.discord
+                    .send_file(
+                        &DiscordUserId::new(user_id.to_string()),
+                        swap_discord::OutboundFile {
+                            buttons: Vec::new(),
+                            filename: "verify.txt".to_string(),
+                            bytes: view.canonical.into_bytes(),
+                            caption,
+                        },
+                    )
+                    .await
+                    .map_err(|error| error.to_string())?;
+                Ok(())
+            }
+            Ok(view) => {
+                self.notify(
+                    user_id,
+                    &format!(
+                        "The seal for {} does not match. Commitment {}. Recomputed {}. Ask the host to investigate.",
+                        event.name, view.commitment, view.sha256
+                    ),
+                )
+                .await;
+                Ok(())
+            }
+            Err(EngineError::NoPlan) => {
+                self.notify(user_id, "This event has no committed schedule to verify.")
+                    .await;
+                Ok(())
+            }
+            Err(error) => Err(error.to_string()),
+        }
     }
 
     /// The event that a person left, when they are in no other open event
@@ -1484,6 +1553,7 @@ impl InboundService {
                     Ok(())
                 }
                 swap_discord::SlashCommand::Schedule => self.handle_schedule(&user_id.0).await,
+                swap_discord::SlashCommand::Verify => self.handle_verify(&user_id.0).await,
                 swap_discord::SlashCommand::Pause => {
                     let Some(event_id) = self.active_event(&user_id.0).await? else {
                         self.notify(&user_id.0, "There is no active swap event for you.")

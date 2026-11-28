@@ -14,6 +14,7 @@ export function JoinInstructions({
   exchangeRounds = 0,
   handoffPolicy = "Strict",
   mode = "Classic",
+  packType = "template_samples",
 }: {
   formats: string[];
   maxMib: number;
@@ -26,6 +27,7 @@ export function JoinInstructions({
   exchangeRounds?: number;
   handoffPolicy?: "Strict" | "Flexible";
   mode?: "Classic" | "Async";
+  packType?: "template_samples" | "samples_only" | "reference_track" | "none";
 }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
   const timer = useRef<number | null>(null);
@@ -38,11 +40,11 @@ export function JoinInstructions({
     Intl.DateTimeFormat().resolvedOptions().timeZone ||
     "Europe/Stockholm";
   const text = [
-    joinInstructions(zone, formats, maxMib, mode),
+    joinInstructions(zone, formats, maxMib, mode, packType),
     mode === "Classic" && exchangeRounds > 0
       ? handoffPolicy === "Strict"
-        ? `For this event, set max_handoffs to at least ${exchangeRounds}. A lower cap blocks the schedule. The command accepts 1 to 20.`
-        : `For this event, choose max_handoffs from 1 to 20. The planner gives you your earliest exchange rounds up to your cap.`
+        ? `For this event, set max_handoffs to at least ${exchangeRounds}. A lower cap blocks the schedule. The command accepts 1 to 40.`
+        : `For this event, choose max_handoffs from 1 to 40. The planner gives you your earliest exchange rounds up to your cap.`
       : "",
     openSchedule
       ? "Open schedule: everyone can see the full matrix, seed owners, editor names, titles, and comments. This event has no anonymity."
@@ -116,7 +118,15 @@ export function JoinInstructions({
           </strong>
         </li>
         <li>
-          <strong>{messages.join.seedLabel}</strong>
+          <strong>
+            {packType === "none"
+              ? "Make one track and send it to the bot in a direct message before the seed deadline."
+              : packType === "samples_only"
+                ? "Make one track with the host samples and send it to the bot in a direct message before the seed deadline."
+                : packType === "reference_track"
+                  ? "Make one track that uses the host reference track and send it to the bot in a direct message before the seed deadline."
+                  : messages.join.seedLabel}
+          </strong>
           <p>{messages.join.seedHelp}</p>
         </li>
       </ol>

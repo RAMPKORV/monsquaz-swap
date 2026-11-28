@@ -430,7 +430,7 @@ fn run_inner(
             }
             Effect::Offer { .. } => summary.offers += 1,
             Effect::TrackFile { .. } => summary.files += 1,
-            Effect::Channel { .. } => summary.channels += 1,
+            Effect::Channel { .. } | Effect::ChannelFile { .. } => summary.channels += 1,
             Effect::HostAlert { .. } => {}
         }
     }
@@ -729,6 +729,7 @@ fn audit_outbound(
             | Effect::Prompt { content, .. }
             | Effect::ClaimReminder { content, .. }
             | Effect::Channel { content, .. }
+            | Effect::ChannelFile { content, .. }
             | Effect::HostAlert { content, .. } => {
                 if contains_name(content, display_names) {
                     return (false, "a message leaks a participant name".to_string());

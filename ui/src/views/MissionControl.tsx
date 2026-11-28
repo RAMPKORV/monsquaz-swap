@@ -196,6 +196,7 @@ export function MissionControlView({
           exchangeRounds={event.exchangeRounds}
           handoffPolicy={event.handoffPolicy}
           mode={event.mode}
+          packType={event.packType}
         />
       ) : null}
 
@@ -260,6 +261,46 @@ export function MissionControlView({
                 </div>
                 <StatusPill tone="info">Claim-first</StatusPill>
               </div>
+              {data.lateSeeds.length > 0 ? (
+                <div className="warnings" role="status" aria-live="polite">
+                  {data.lateSeeds.map((seed) => (
+                    <div className="warning warning--warn" key={seed.id}>
+                      <Icon name="clock" size={18} />
+                      <div>
+                        <strong>
+                          {seed.displayName} sent a late seed for{" "}
+                          {seed.trackCode}
+                        </strong>
+                        {seed.feasibility ? (
+                          <p className="field-help">
+                            {seed.feasibility.allowed
+                              ? `Accepting adds ${seed.feasibility.tracks} tracks and ${seed.feasibility.participants} people. The late joiner gets ${seed.feasibility.lateJoinerQuota} claims. The late track needs ${seed.feasibility.trackMinEditors} editors. Coverage becomes ${seed.feasibility.exposedPairs} of ${seed.feasibility.possiblePairs} pairs.`
+                              : `The seed cannot join: ${seed.feasibility.reason ?? "the host review refused it"}.`}
+                          </p>
+                        ) : null}
+                        <div className="seed-round-actions">
+                          <Button
+                            variant="primary"
+                            onClick={() =>
+                              void onDecideLateSeed(seed.id, true)
+                            }
+                          >
+                            Accept late seed
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            onClick={() =>
+                              void onDecideLateSeed(seed.id, false)
+                            }
+                          >
+                            Decline
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
               {event.stage === "Schedule review" ? (
                 <div className="seed-round-actions">
                   <p className="field-help">
@@ -319,6 +360,13 @@ export function MissionControlView({
                   <dd>
                     {data.asyncOverview.exposedPairs} of{" "}
                     {data.asyncOverview.possiblePairs} possible
+                    {data.asyncOverview.departedPairs > 0 ? (
+                      <span className="card__meta">
+                        {" "}
+                        · {data.asyncOverview.departedPairs} with people who
+                        left
+                      </span>
+                    ) : null}
                   </dd>
                 </div>
               </dl>
@@ -1474,7 +1522,9 @@ function SeedRoundCard({
     }
   }
 
-  const ready = pack !== null || event.packId !== null;
+  const noPack = event.packType === "none";
+  const ready =
+    !event.packRequired || noPack || pack !== null || event.packId !== null;
   const asyncMode = event.mode === "Async";
 
   return (
@@ -1486,8 +1536,14 @@ function SeedRoundCard({
           </h2>
           <p className="card__subtitle">
             {asyncMode
-              ? "Each participant makes one track from the host pack. When intake closes, the roster locks and the queue opens."
-              : `Each seeded participant makes one track from the host pack. Round 1 is the seed round and counts in the event length: ${
+              ? noPack
+                ? "Each participant makes one track. When intake closes, the roster locks and the queue opens."
+                : "Each participant makes one track from the host pack. When intake closes, the roster locks and the queue opens."
+              : `${
+                  noPack
+                    ? "Each seeded participant makes one track."
+                    : "Each seeded participant makes one track from the host pack."
+                } Round 1 is the seed round and counts in the event length: ${
                   event.seeded || "N"
                 } seeds make ${event.rounds || "N"} rounds. Rounds 2 to ${
                   event.rounds || "N"
@@ -1513,27 +1569,38 @@ function SeedRoundCard({
         <>
           <div className="seed-round-row">
             <div>
-              <strong>Host pack</strong>
+              <strong>{noPack ? "No host pack" : "Host pack"}</strong>
               <p className="field-help">
-                Samples and an empty module. Allowed files: zip, 7z, rar, it,
-                xm, mod, s3m. Bring-your-own is a separate option in setup.
+                {noPack
+                  ? "This event has no host pack. Participants make a track from their own template and samples."
+                  : event.packType === "samples_only"
+                    ? "Samples only. Participants use their own module template."
+                    : event.packType === "reference_track"
+                      ? "One reference track. Participants make a new track in the same style."
+                      : "A module template and samples. Participants start from this pack."}
               </p>
-              <p className="card__meta">
-                {pack
-                  ? `${pack.filename} · ${(pack.size / (1024 * 1024)).toFixed(1)} MiB`
-                  : event.packId
-                    ? `Pack ${event.packId} is ready`
-                    : "No pack uploaded yet"}
-              </p>
+              {!noPack ? (
+                <p className="card__meta">
+                  {pack
+                    ? `${pack.filename} · ${(pack.size / (1024 * 1024)).toFixed(1)} MiB`
+                    : event.packId
+                      ? `Pack ${event.packId} is ready`
+                      : event.packRequired
+                        ? "No pack uploaded yet"
+                        : "No pack required. Upload one if you want to share samples."}
+                </p>
+              ) : null}
             </div>
-            <Button
-              variant="secondary"
-              icon="file"
-              onClick={choosePack}
-              disabled={busy}
-            >
-              {pack || event.packId ? "Replace host pack…" : "Upload host pack…"}
-            </Button>
+            {!noPack ? (
+              <Button
+                variant="secondary"
+                icon="file"
+                onClick={choosePack}
+                disabled={busy}
+              >
+                {pack || event.packId ? "Replace host pack…" : "Upload host pack…"}
+              </Button>
+            ) : null}
           </div>
 
           <div className="seed-round-row seed-round-row--field">
@@ -1575,6 +1642,10 @@ function SeedRoundCard({
             <p className="field-help" id="seed-open-help">
               Upload the host pack to open Round 1. The pack is stored locally
               and sent by DM. It never travels through the app window.
+            </p>
+          ) : noPack ? (
+            <p className="field-help" id="seed-open-help">
+              No pack is required. The seed round opens with a deadline only.
             </p>
           ) : null}
         </>

@@ -109,6 +109,11 @@ shot mission-long-dark-1280 "view=mission&state=long" 1280 800
 shot mission-bot-offline-dark-1280 "view=mission&state=offline" 1280 800
 shot mission-populated-light-1280 "view=mission&theme=light" 1280 800
 shot mission-populated-dark-1024 "view=mission" 1024 700
+shot mission-first-run-dark-1024 "view=mission&state=empty" 1024 700
+shot mission-loading-dark-1024 "view=mission&state=loading" 1024 700
+shot mission-error-dark-1024 "view=mission&state=error" 1024 700
+shot mission-long-dark-1024 "view=mission&state=long" 1024 700
+shot mission-dense-dark-1024 "view=mission&state=dense" 1024 700
 shot mission-populated-light-1024 "view=mission&theme=light" 1024 700
 shot mission-populated-dark-zoom200 "view=mission" 640 400
 shot mission-fill-in-dark-1280 "view=mission&dialog=fillin" 1280 800
@@ -133,6 +138,19 @@ shot plan-stranded-dark-1280 "view=plan&state=stranded" 1280 800
 shot plan-stranded-dark-1024 "view=plan&state=stranded" 1024 700
 shot plan-stranded-light-1280 "view=plan&state=stranded&theme=light" 1280 800
 shot plan-stranded-light-1024 "view=plan&state=stranded&theme=light" 1024 700
+shot mission-expiry-dark-640 "view=mission&state=expiry" 640 800
+shot people-populated-dark-640 "view=people" 640 900
+shot people-dense-dark-640 "view=people&state=dense" 640 1200
+shot people-menu-dark-1280 "view=people&menu=first" 1280 800
+shot people-menu-dark-1024 "view=people&menu=first" 1024 700
+shot people-menu-dark-640 "view=people&menu=first" 640 900
+shot people-menu-light-1280 "view=people&menu=first&theme=light" 1280 800
+shot people-menu-light-1024 "view=people&menu=first&theme=light" 1024 700
+shot people-menu-light-640 "view=people&menu=first&theme=light" 640 900
+shot setup-populated-dark-640 "view=setup" 640 900
+shot setup-async-basics-dark-640 "view=setup&state=async" 640 900
+shot plan-dense-dark-640 "view=plan&state=dense" 640 900
+shot plan-populated-dark-640 "view=plan" 640 900
 shot shell-command-palette-dark-1280 "view=mission&palette=1" 1280 800
 
 shot setup-first-run-dark-1280 "view=setup&state=empty" 1280 800
@@ -169,8 +187,6 @@ shot mission-join-long-zone-dark-1280 "view=mission&state=join-phase&joinTimezon
 shot mission-join-late-dark-1280 "view=mission&state=join-late" 1280 800
 shot mission-join-late-dark-1024 "view=mission&state=join-late" 1024 700
 shot mission-join-late-light-1280 "view=mission&state=join-late&theme=light" 1280 800
-shot mission-join-open-dark-1280 "view=mission&state=join-open" 1280 800
-shot mission-join-open-dark-1024 "view=mission&state=join-open" 1024 700
 shot mission-seed-setup-dark-1280 "view=mission&state=seed-setup" 1280 800
 shot mission-seed-setup-dark-1024 "view=mission&state=seed-setup" 1024 700
 shot mission-seed-setup-light-1280 "view=mission&state=seed-setup&theme=light" 1280 800
@@ -178,12 +194,12 @@ shot mission-async-dark-1280 "view=mission&state=async" 1280 800
 shot mission-async-dark-1024 "view=mission&state=async" 1024 700
 shot mission-async-light-1280 "view=mission&state=async&theme=light" 1280 800
 shot mission-async-dark-zoom200 "view=mission&state=async" 640 400
-shot mission-expiry-dark-1280 "view=mission&state=async" 1280 800
-shot mission-expiry-dark-1024 "view=mission&state=async" 1024 700
-shot mission-expiry-light-1280 "view=mission&state=async&theme=light" 1280 800
-shot mission-expiry-decision-dark-1280 "view=mission&state=async&dialog=decision" 1280 800
-shot mission-expiry-decision-dark-1024 "view=mission&state=async&dialog=decision" 1024 700
-shot mission-expiry-decision-light-1280 "view=mission&state=async&dialog=decision&theme=light" 1280 800
+shot mission-expiry-dark-1280 "view=mission&state=expiry" 1280 800
+shot mission-expiry-dark-1024 "view=mission&state=expiry" 1024 700
+shot mission-expiry-light-1280 "view=mission&state=expiry&theme=light" 1280 800
+shot mission-expiry-decision-dark-1280 "view=mission&state=expiry&dialog=expiry" 1280 800
+shot mission-expiry-decision-dark-1024 "view=mission&state=expiry&dialog=expiry" 1024 700
+shot mission-expiry-decision-light-1280 "view=mission&state=expiry&dialog=expiry&theme=light" 1280 800
 shot mission-seed-error-dark-1280 "view=mission&state=seed-setup&seedError=1" 1280 800
 
 shot people-empty-dark-1280 "view=people&state=empty" 1280 800
@@ -205,7 +221,12 @@ shot people-restore-dialog-dark-1280 "view=people&dialog=restore" 1280 800
 shot people-restore-dialog-dark-1024 "view=people&dialog=restore" 1024 700
 shot people-restore-dialog-light-1280 "view=people&dialog=restore&theme=light" 1280 800
 shot people-populated-dark-1024 "view=people" 1024 700
-shot people-populated-dark-zoom200 "view=people" 640 800
+shot people-empty-dark-1024 "view=people&state=empty" 1024 700
+shot people-loading-dark-1024 "view=people&state=loading" 1024 700
+shot people-error-dark-1024 "view=people&state=error" 1024 700
+shot people-long-dark-1024 "view=people&state=long" 1024 700
+shot people-dense-dark-1024 "view=people&state=dense" 1024 700
+shot people-populated-dark-zoom200 "view=people" 640 1600
 shot people-expiry-dark-1280 "view=people&state=expiry" 1280 800
 shot people-expiry-dark-1024 "view=people&state=expiry" 1024 700
 shot people-expiry-light-1280 "view=people&state=expiry&theme=light" 1280 800
@@ -219,29 +240,27 @@ shot plan-flexible-dark-1280 "view=plan&state=flexible" 1280 800
 shot plan-flexible-dark-1024 "view=plan&state=flexible" 1024 700
 shot plan-long-dark-1280 "view=plan&state=long" 1280 800
 shot plan-dense-dark-1280 "view=plan&state=dense" 1280 800
-shot plan-edit-dark-1280 "view=plan&state=dense&dialog=edit" 1280 800
-shot plan-edit-selected-dark-1280 "view=plan&state=dense&dialog=edit&candidate=first" 1280 800
-shot plan-cell-focus-dark-1280 "view=plan&state=dense&focus=cell" 1280 800
-shot plan-edit-dark-1024 "view=plan&state=dense&dialog=edit" 1024 700
+shot plan-edit-dark-1280 "view=plan&state=flexible&dialog=edit" 1280 800
+shot plan-edit-selected-dark-1280 "view=plan&state=flexible&dialog=edit&candidate=first" 1280 800
+shot plan-cell-focus-dark-1280 "view=plan&state=flexible&focus=cell" 1280 800
+shot plan-edit-dark-1024 "view=plan&state=flexible&dialog=edit" 1024 700
 shot plan-edit-light-1280 "view=plan&state=dense&dialog=edit&theme=light" 1280 800
 shot plan-edit-no-swap-dark-1280 "view=plan&state=dense&dialog=edit&nocandidates=1" 1280 800
 shot plan-edit-no-swap-dark-1024 "view=plan&state=dense&dialog=edit&nocandidates=1" 1024 700
 shot plan-edit-dark-zoom200 "view=plan&state=dense&dialog=edit" 640 400
 shot plan-populated-light-1280 "view=plan&theme=light" 1280 800
 shot plan-populated-dark-1024 "view=plan" 1024 700
+shot plan-empty-dark-1024 "view=plan&state=empty" 1024 700
+shot plan-loading-dark-1024 "view=plan&state=loading" 1024 700
+shot plan-error-dark-1024 "view=plan&state=error" 1024 700
+shot plan-long-dark-1024 "view=plan&state=long" 1024 700
+shot plan-dense-dark-1024 "view=plan&state=dense" 1024 700
 shot plan-participant-view-dark-1280 "view=plan&participant=1" 1280 800
-shot plan-full-dark-1280x1600 "view=plan" 1280 1600
-shot plan-graph-dark-1280x1200 "view=plan" 1280 1200
-shot plan-populated-dark-zoom200 "view=plan" 640 400
-shot plan-groups-dark-1280 "view=plan" 1280 800
-shot plan-groups-dark-1024 "view=plan" 1024 700
-shot plan-groups-light-1280 "view=plan&theme=light" 1280 800
+shot plan-full-dark-1280x2200 "view=plan" 1280 2200
+shot plan-graph-dark-1280x1600 "view=plan" 1280 1600
+shot plan-populated-dark-zoom200 "view=plan" 640 1600
 shot plan-group-filter-dark-1280 "view=plan&group=A" 1280 800
 shot plan-group-filter-dark-1024 "view=plan&group=A" 1024 700
-shot plan-dense-groups-dark-1280 "view=plan&state=dense" 1280 800
-shot plan-dense-groups-dark-1024 "view=plan&state=dense" 1024 700
-shot plan-participant-view-groups-dark-1280 "view=plan&participant=1" 1280 800
-shot plan-participant-view-groups-dark-1024 "view=plan&participant=1" 1024 700
 
 shot settings-first-run-dark-1280 "view=settings&state=empty" 1280 800
 shot settings-populated-dark-1280 "view=settings" 1280 800
@@ -249,9 +268,11 @@ shot settings-populated-light-1280 "view=settings&theme=light" 1280 800
 shot settings-error-dark-1280 "view=settings&state=error" 1280 800
 shot settings-long-dark-1280 "view=settings&state=long" 1280 800
 shot settings-populated-dark-1024 "view=settings" 1024 700
+shot settings-first-run-dark-1024 "view=settings&state=empty" 1024 700
+shot settings-error-dark-1024 "view=settings&state=error" 1024 700
+shot settings-long-dark-1024 "view=settings&state=long" 1024 700
 shot settings-full-dark-1280x2000 "view=settings" 1280 2000
 shot settings-full-light-1280x2000 "view=settings&theme=light" 1280 2000
-shot settings-delete-dialog-dark-1280 "view=settings&dialog=delete" 1280 800
 shot settings-bot-dialog-dark-1280 "view=settings&dialog=bot" 1280 800
 shot settings-bot-dialog-light-1280 "view=settings&dialog=bot&theme=light" 1280 800
 shot settings-bot-dialog-dark-1024 "view=settings&dialog=bot" 1024 700
@@ -267,34 +288,35 @@ shot reveal-populated-dark-1280 "view=reveal&stream=0" 1280 800
 shot reveal-stream-safe-dark-1280 "view=reveal" 1280 800
 shot reveal-populated-light-1280 "view=reveal&stream=0" 1280 800
 shot reveal-populated-dark-1024 "view=reveal&stream=0" 1024 700
+shot reveal-empty-dark-1024 "view=reveal&state=empty" 1024 700
+shot reveal-loading-dark-1024 "view=reveal&state=loading" 1024 700
+shot reveal-error-dark-1024 "view=reveal&state=error" 1024 700
 shot reveal-stream-safe-dark-1024 "view=reveal" 1024 700
 shot reveal-populated-light-1024 "view=reveal&stream=0" 1024 700
 shot reveal-dense-dark-1280 "view=reveal&stream=0&state=dense" 1280 800
 shot reveal-dense-dark-1024 "view=reveal&stream=0&state=dense" 1024 700
 shot reveal-long-dark-1280 "view=reveal&stream=0&state=long" 1280 800
 shot reveal-long-dark-1024 "view=reveal&stream=0&state=long" 1024 700
-shot reveal-gap-dark-1280 "view=reveal&stream=0&track=S1P7J&section=lineage" 1280 800
+shot reveal-gap-dark-1280 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&section=lineage" 1280 800
 shot reveal-empty-dark-1280 "view=reveal&state=empty" 1280 800
 shot reveal-loading-dark-1280 "view=reveal&state=loading" 1280 800
 shot reveal-error-dark-1280 "view=reveal&state=error" 1280 800
 shot reveal-credits-dark-1280 "view=reveal&stream=0&section=credits" 1280 800
 shot reveal-credits-light-1280 "view=reveal&stream=0&section=credits" 1280 800
 shot reveal-credits-dark-1024 "view=reveal&stream=0&section=credits" 1024 700
-shot reveal-comments-dark-1280 "view=reveal&stream=0&section=comments" 1280 800
-shot reveal-comments-dark-1024 "view=reveal&stream=0&section=comments" 1024 700
-shot reveal-tools-dark-1280 "view=reveal&stream=0&section=tools" 1280 800
-shot reveal-tools-light-1280 "view=reveal&stream=0&section=tools" 1280 800
+shot reveal-comments-dark-1280 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&section=comments" 1280 800
+shot reveal-comments-dark-1024 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&section=comments" 1024 700
 shot reveal-publish-dark-1280 "view=reveal&stream=0&dialog=publish" 1280 800
 shot reveal-publish-dark-1024 "view=reveal&stream=0&dialog=publish" 1024 700
 shot reveal-publish-light-1280 "view=reveal&stream=0&dialog=publish" 1280 800
-shot reveal-redact-dark-1280 "view=reveal&stream=0&dialog=redact" 1280 800
-shot reveal-redact-dark-1024 "view=reveal&stream=0&dialog=redact" 1024 700
+shot reveal-redact-dark-1280 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" 1280 800
+shot reveal-redact-dark-1024 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" 1024 700
 shot reveal-blocked-dark-1280 "view=reveal&stream=0&dialog=publish&blocked=1" 1280 800
 shot reveal-published-dark-1280 "view=reveal&stream=0&published=1" 1280 800
 shot reveal-published-light-1280 "view=reveal&stream=0&published=1" 1280 800
 shot reveal-published-dark-1024 "view=reveal&stream=0&published=1" 1024 700
-shot reveal-populated-dark-zoom200 "view=reveal&stream=0" 640 400
-shot reveal-stream-safe-dark-zoom200 "view=reveal" 640 400
+shot reveal-populated-dark-zoom200 "view=reveal&stream=0" 640 1600
+shot reveal-stream-safe-dark-zoom200 "view=reveal" 640 1600
 
 shot audit-empty-dark-1280 "view=audit&state=empty" 1280 800
 shot audit-loading-dark-1280 "view=audit&state=loading" 1280 800
@@ -304,4 +326,34 @@ shot audit-error-dark-1280 "view=audit&state=error" 1280 800
 shot audit-long-dark-1280 "view=audit&state=long" 1280 800
 shot audit-dense-dark-1280 "view=audit&state=dense" 1280 800
 shot audit-populated-dark-1024 "view=audit" 1024 700
-shot audit-populated-dark-zoom200 "view=audit" 640 1000
+shot audit-populated-dark-zoom200 "view=audit" 640 1600
+
+assert_text() {
+  local name="$1"
+  local query="$2"
+  local needle="$3"
+  local theme="${4:-dark}"
+  local url="http://localhost:$PORT/?demo=1&static=1&theme=$THEME&$query"
+  local dom
+  dom="$("$CHROMIUM" \
+    --headless=new \
+    --no-sandbox \
+    --disable-gpu \
+    --hide-scrollbars \
+    --run-all-compositor-stages-before-draw \
+    --user-data-dir="$PROFILE" \
+    --virtual-time-budget=4000 \
+    --dump-dom \
+    "$url" 2>/dev/null)"
+  if [[ "$dom" != *"$needle"* ]]; then
+    echo "capture $name did not render the expected text: $needle" >&2
+    exit 1
+  fi
+  echo "verified $name"
+}
+
+assert_text mission-expiry-decision "view=mission&state=expiry&dialog=expiry" "Expiry decision"
+assert_text people-menu "view=people&menu=first" "Away dates"
+assert_text plan-infeasible "view=plan&state=infeasible" "What can change"
+assert_text reveal-redact "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" "Redact this comment?"
+assert_text setup-async-basics "view=setup&state=async" "Claim reminder"

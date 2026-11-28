@@ -74,6 +74,21 @@ Rules for messages:
   motion, semantic headings, screen-reader labels, 200% zoom.
 - **Theme:** dark playful default, light theme; no external fonts required.
 
+### Simplification
+
+- Do not ask for a value the app knows or can derive. Carry the caller's
+  context into the action.
+- Do not ask for an opaque ID, a track code, or a round number. Use an inline
+  action, a picker, or a default.
+- Classify every field, step, dialog, command, and confirmation: `REMOVE`,
+  `DERIVE`, `DEFAULT`, `CARRY`, `PICK`, or `KEEP`.
+- Prefer an action on the object (cell, card, row) over a form that describes
+  the object again.
+- Confirm only an irreversible action, once, with the consequence. A
+  reversible action gets undo, not a confirmation.
+- If a human coder would reject the interaction as unnecessary, remove it
+  before review.
+
 ## Fun without pressure
 
 - A host-only fun score is a planning aid. Do not show it to participants as a
@@ -94,6 +109,9 @@ Rules for messages:
 - Is a skip/leave framed without shame?
 - Does an error tell them how to fix it?
 - Would a first-time participant understand "claim" vs "submit"?
+- Does the flow ask for anything the app already knows?
+- Is this the shortest flow that keeps the functionality?
+- Does any field or step fail the `REMOVE`/`DERIVE`/`DEFAULT`/`CARRY`/`PICK`/`KEEP` test?
 
 ## UI quality gate
 

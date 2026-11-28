@@ -14,10 +14,12 @@ not add rules.
 
 1. Run `scripts/design-check.sh`. Fix every finding first. The waves do not
    replace the gate.
-2. Capture the screenshot matrix in `docs/UI_REVIEW.md` for every affected
+2. Run the build-time simplification check (D-077). No flow that asks for an
+   opaque ID, a track code, a round number, or a known value goes to review.
+3. Capture the screenshot matrix in `docs/UI_REVIEW.md` for every affected
    view. Use the demo data in `ui/src/data/demo.ts`. Engine-generated fixtures
    are MSW-101.
-3. Put the curated screenshots in `docs/ui/screens/`. Name each file by view,
+4. Put the curated screenshots in `docs/ui/screens/`. Name each file by view,
    state, theme, and width.
 
 ## Run one wave
@@ -28,6 +30,7 @@ not add rules.
    - the screenshots for the affected views;
    - the user task, for example "a first-time host opens round 2";
    - the wave checklist from `docs/UI_REVIEW.md`;
+   - the simplification checklist in D-077;
    - `ai-rules/UX.md` and the event rules that the view shows.
 3. Do not give the reviewer your conclusions, your self-review, or the
    history of the work.
@@ -46,6 +49,11 @@ You can run the three waves in parallel. They are independent.
 4. Start new fresh reviewers for the waves that had a `must-fix`.
 5. Stop when no `must-fix` remains.
 6. After three rounds with a `must-fix` still open, stop and ask the human.
+
+The UX and copy wave reports simplification findings. A known-value re-entry,
+an opaque ID, a track code, or a round number is a `must-fix`. Prefer `REMOVE`,
+`DERIVE`, `DEFAULT`, `CARRY`, or `PICK` over a new form. A wave that finds no
+simplification must state that the flow is already minimal.
 
 ## Human in the loop
 

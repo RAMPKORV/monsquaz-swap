@@ -146,6 +146,12 @@ pass. `docs/UI_REVIEW.md` is the single owner of the screenshot matrix, the
 states, the review waves, the human checkpoints, and the reject list.
 `ai-rules/UX.md` owns the copy rules.
 
+Every host and participant flow passes the simplification gate in D-077. No
+flow may ask for an opaque ID, a track code, a round number, or a value that
+the app already knows. Every field, step, dialog, command, and confirmation has
+a `REMOVE`, `DERIVE`, `DEFAULT`, `CARRY`, `PICK`, or `KEEP` justification. The
+independent review includes a simplification pass.
+
 ## Definition of done
 
 - The behaviour has a Gherkin scenario in `specs/features/` (or a recorded
@@ -165,6 +171,10 @@ states, the review waves, the human checkpoints, and the reject list.
   scenario, a missing entailment, an unsatisfiable premise, a rule without a
   necessity witness, or a coverage gap blocks the change.
 - For UI work, the UI quality gate passes with screenshots and review evidence.
+- Every new user-facing field, step, dialog, command, or confirmation has a
+  `REMOVE`/`DERIVE`/`DEFAULT`/`CARRY`/`PICK`/`KEEP` justification in the PR.
+  No flow asks for a value the app already knows. The independent review
+  includes the simplification pass.
 - `scripts/check.sh` passes.
 - The tracker has evidence and the issue is closed through the CLI.
 - Docs and decisions are updated where intent changed.

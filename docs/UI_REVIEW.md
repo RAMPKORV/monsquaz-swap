@@ -85,7 +85,14 @@ Check:
 - jargon is defined;
 - a first-time host can complete the main journey;
 - no public shaming or pressure;
-- the reveal feels generous and clear.
+- the reveal feels generous and clear;
+- no field asks for a value the app knows, an opaque ID, a track code, or a
+  round number;
+- the caller's context is carried into the action, not entered again;
+- every field, step, dialog, command, and confirmation has a `REMOVE`,
+  `DERIVE`, `DEFAULT`, `CARRY`, `PICK`, or `KEEP` justification;
+- the host can act where the schedule is visible;
+- the flow is the shortest flow that keeps the functionality.
 
 ### Wave 3 — Accessibility
 

@@ -31,19 +31,27 @@ product contract is hand-written in `docs/`.
    test or `proptest` property. For a user journey, a cucumber-rs scenario.
 7. **Green.** Implement the minimum. No speculative abstractions.
 8. **Refactor.** Remove duplication, keep the domain pure, rerun tests.
-9. **Model.** Do this step when the change touches a modeled action, a
-   property, or a mapped file. `specs/tla/mapping.json` lists the mapped files.
-   Update the TLA+ model or the trace mapping in the same PR. Run
-   `scripts/formal/check.sh`. A requirement change also updates the Z3 model in
-   `specs/requirements/`; see "Requirement changes". Skip this step for other
-   changes.
-10. **Self-review.** Read the diff as a hostile reviewer: invariants, anonymity,
-   error paths, timezones, idempotency, secrets, path safety. Record the review
-   for `standard`/`full` ceremony. Then run the review loop (below).
-11. **Check.** `scripts/check.sh`. Fix everything; do not weaken tests.
-12. **Merge.** Squash merge the batch from the main checkout with
+9. **Simplify.** Apply D-077 to every user-facing flow that you add or change.
+   Classify each field, step, dialog, command, and confirmation as `REMOVE`,
+   `DERIVE`, `DEFAULT`, `CARRY`, `PICK`, or `KEEP`. Do not ask for an opaque
+   ID, a track code, a round number, or a value that the app knows. Carry the
+   caller's context into the action. If a human coder would reject the
+   interaction as unnecessary, stop and simplify it before you continue.
+   Record the classification in the PR for each new field or step.
+10. **Model.** Do this step when the change touches a modeled action, a
+    property, or a mapped file. `specs/tla/mapping.json` lists the mapped files.
+    Update the TLA+ model or the trace mapping in the same PR. Run
+    `scripts/formal/check.sh`. A requirement change also updates the Z3 model in
+    `specs/requirements/`; see "Requirement changes". Skip this step for other
+    changes.
+11. **Self-review.** Read the diff as a hostile reviewer: invariants, anonymity,
+    error paths, timezones, idempotency, secrets, path safety, and unnecessary
+    user burden. Record the review for `standard`/`full` ceremony. Then run the
+    review loop (below).
+12. **Check.** `scripts/check.sh`. Fix everything; do not weaken tests.
+13. **Merge.** Squash merge the batch from the main checkout with
     `./bin/project worktree finish ...`. Record evidence for every issue.
-13. **Export.** `./bin/project export` and commit the ledger dump with the code.
+14. **Export.** `./bin/project export` and commit the ledger dump with the code.
 
 ## Requirement changes
 
@@ -145,8 +153,8 @@ CI is the main wait. Batch related work into one PR.
 - **Issue review:** use the review loop below. It covers `standard` and `full`
   issues. Focus on anonymity, scheduling, schema, security, and file handling.
 - Reviewer looks for contradictions, untestable claims, anonymity leaks,
-  missing error paths, silent auto-advance, duplicated truth, and a stale
-  requirement model.
+  missing error paths, silent auto-advance, duplicated truth, a stale
+  requirement model, and unnecessary user burden.
 
 ## Review loop
 
@@ -174,6 +182,12 @@ Procedure:
 7. Stop when no `must-fix` remains.
 8. After three rounds with a `must-fix` still open, stop and escalate to the
    human.
+
+Every review includes a simplification pass. The reviewer asks what can be
+removed, derived, defaulted, carried, or picked. A flow that asks for a known
+value, an opaque ID, a track code, or a round number is a must-fix. The
+reviewer proposes the shorter flow, not only the defect. A review that finds no
+simplification is valid only when it states that the flow is already minimal.
 
 Record the findings and the result in the tracker as one review record for each
 issue. A batch can record one review file that lists all issue keys, but each

@@ -159,6 +159,10 @@ export function PeopleView({
           ? {
               ...person,
               status: person.status === "Paused" ? "Ready" : "Paused",
+              expiryStrikes:
+                person.status === "Paused" ? 0 : person.expiryStrikes,
+              cooldownUntil:
+                person.status === "Paused" ? null : person.cooldownUntil,
             }
           : person,
       ),

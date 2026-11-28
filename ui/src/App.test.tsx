@@ -124,7 +124,7 @@ describe("App", () => {
     ).not.toBeInTheDocument();
     expect(within(dialog).queryByText(/claim window/)).not.toBeInTheDocument();
     expect(
-      await within(dialog).findByRole("button", { name: "Offer to Ada" }),
+      await within(dialog).findByRole("button", { name: "Offer to Tove" }),
     ).toBeInTheDocument();
     expect(within(dialog).getByText("Default")).toBeInTheDocument();
     expect(
@@ -608,7 +608,7 @@ describe("App", () => {
   it("shows the async expiry, re-offer, reminder, and zoned release settings", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: "Event setup" }));
+    fireEvent.click(screen.getByRole("button", { name: "Setup" }));
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     fireEvent.click(screen.getByRole("radio", { name: /Async/ }));
     expect(screen.getByLabelText("Expiry protection")).toHaveValue(
@@ -632,7 +632,7 @@ describe("App", () => {
   it("refuses a claim reminder at the end of the claim window", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: "Event setup" }));
+    fireEvent.click(screen.getByRole("button", { name: "Setup" }));
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     fireEvent.click(screen.getByRole("radio", { name: /Async/ }));
     fireEvent.change(screen.getByLabelText("Claim window"), {
@@ -658,7 +658,7 @@ describe("App", () => {
   it("creates a classic event after an invalid async reminder", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: "Event setup" }));
+    fireEvent.click(screen.getByRole("button", { name: "Setup" }));
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     fireEvent.click(screen.getByRole("radio", { name: /Async/ }));
     fireEvent.change(screen.getByLabelText("Claim window"), {
@@ -731,12 +731,14 @@ describe("App", () => {
   });
 
   it("clears the expiry strikes when the host resumes a participant", async () => {
+    setUrl("?demo=1&state=expiry");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     fireEvent.click(screen.getByRole("button", { name: "Participants" }));
     await screen.findByRole("heading", { level: 1, name: "Participants" });
     expect(screen.getByText("2 expired offers")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Resume Ari" }));
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Resume" }));
     expect(screen.queryByText("2 expired offers")).not.toBeInTheDocument();
     expect(
       await screen.findByText(/expiry strikes and the cooldown are cleared/i),
@@ -1185,7 +1187,7 @@ describe("async queue", () => {
       name: "Assign a fill-in",
     });
     fireEvent.click(
-      await within(dialog).findByRole("button", { name: "Offer to Ada" }),
+      await within(dialog).findByRole("button", { name: "Offer to Tove" }),
     );
     expect(
       await screen.findByText("Fill-in assigned. The offer is queued."),
@@ -1204,7 +1206,7 @@ describe("async queue", () => {
       name: "Assign a fill-in",
     });
     fireEvent.click(
-      await within(dialog).findByRole("button", { name: "Offer to Ada" }),
+      await within(dialog).findByRole("button", { name: "Offer to Tove" }),
     );
     expect(
       await within(dialog).findByText(/The offer could not be sent/),
@@ -1220,26 +1222,23 @@ describe("async queue", () => {
     const dialog = await screen.findByRole("dialog", {
       name: "Assign a fill-in",
     });
-    expect(await within(dialog).findByText(/1. Ada/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/1. Tove/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/2. Jules/)).toBeInTheDocument();
     expect(
       within(dialog).queryByRole("button", { name: "Offer in list order" }),
     ).not.toBeInTheDocument();
     fireEvent.click(
-      within(dialog).getByRole("button", {
-        name: "Remove Ada from the list",
-      }),
+      within(dialog).getByRole("button", { name: "Move Tove down" }),
     );
-    expect(
-      within(dialog).getByText("The list is empty. Add a person."),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog).getByRole("button", { name: "Start list" }),
-    ).toBeDisabled();
+    expect(within(dialog).getByText(/1. Jules/)).toBeInTheDocument();
     fireEvent.click(
       within(dialog).getByRole("button", {
-        name: "Add Ada to the list",
+        name: "Remove Jules from the list",
       }),
     );
+    expect(
+      within(dialog.querySelector(".ordered-picker")!).queryByText(/Jules/),
+    ).not.toBeInTheDocument();
     expect(
       within(dialog).getByRole("button", { name: "Start list (1)" }),
     ).toBeEnabled();

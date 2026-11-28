@@ -480,26 +480,13 @@ impl E2eHost {
             }
             "host_async_dispatch" => to_value(dispatch_host_async_wave(db)?),
             "host_start_async_event" => to_value(start_host_event_with_channel(db, None)?),
-            "host_fill_in_candidates" => {
-                let track_code = string(args, "trackCode")?;
-                let round_no = u32_arg(args, "roundNo")?;
-                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                let candidates =
-                    fill_in_candidates(db, &event.id, &track_code, round_no, now_secs())
-                        .map_err(|error| error.to_string())?;
-                to_value(
-                    candidates
-                        .into_iter()
-                        .map(FillInCandidateDto::from)
-                        .collect::<Vec<_>>(),
-                )
-            }
             "host_fill_in_review" => {
                 let track_code = string(args, "trackCode")?;
                 let round_no = u32_arg(args, "roundNo")?;
                 let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                let review = fill_in_review(db, &event.id, &track_code, round_no, super::now_secs())
-                    .map_err(|error| error.to_string())?;
+                let review =
+                    fill_in_review(db, &event.id, &track_code, round_no, super::now_secs())
+                        .map_err(|error| error.to_string())?;
                 Ok(json!({
                     "candidates": review
                         .candidates

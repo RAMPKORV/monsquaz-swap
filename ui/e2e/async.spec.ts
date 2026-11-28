@@ -54,12 +54,12 @@ test("the host runs an async queue from intake to the reveal", async ({
   ).toBeVisible();
 
   // Lock the roster and start the queue.
-  await page.getByRole("button", { name: "Lock roster", exact: true }).click();
+  await page.getByRole("button", { name: "Close seed intake and lock roster", exact: true }).click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Lock roster", exact: true })
+    .getByRole("button", { name: "Close and lock roster", exact: true })
     .click();
-  await expect(page.locator(".toast")).toContainText("Roster locked");
+  await expect(page.locator(".toast")).toContainText("Seed round closed");
   await page.getByRole("button", { name: "Start async queue" }).click();
   await waitEvent(bridge, "Active");
   await expect(
@@ -80,7 +80,7 @@ test("the host runs an async queue from intake to the reveal", async ({
   await page.reload();
   await expect(page.getByRole("heading", { name: "Async queue" })).toBeVisible();
   await expect(page.getByText(/4 of 8/).first()).toBeVisible();
-  await expect(page.getByText(/pairs not exposed/).first()).toBeVisible();
+  await expect(page.getByText(/pairs are not exposed/).first()).toBeVisible();
   await page.screenshot({
     path: "../target/e2e/screens/async-queue-1280.png",
     fullPage: true,

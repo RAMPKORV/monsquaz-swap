@@ -66,7 +66,7 @@ const scenarioFixture: Record<Scenario, string> = {
   async: "async",
   "async-invalid": "async",
   expiry: "active",
-  stranded: "flexible",
+  stranded: "active",
   quiet: "active-quiet",
   published: "published",
   leave: "active",
@@ -171,7 +171,8 @@ export async function demoSetup(scenario: Scenario): Promise<SetupData> {
 }
 
 export async function demoPeople(scenario: Scenario): Promise<PeopleData> {
-  const people = (await loadFixture(scenario)).views.people;
+  const fixture = await loadFixture(scenario);
+  const people = fixture.views.people;
   if (scenario === "leave" && people.rows[0]) {
     // Review-only state. The engine fixture has no leaver; the command path
     // and the dialog are shared with the production build.
@@ -181,11 +182,75 @@ export async function demoPeople(scenario: Scenario): Promise<PeopleData> {
       restorePending: false,
     };
   }
+  if (scenario === "expiry") {
+    // Review-only state. The engine fixture is not run through expiry yet.
+    people.rows[0] = {
+      ...people.rows[0],
+      status: "Paused",
+      expiryStrikes: 2,
+      cooldownUntil: null,
+    };
+    people.rows[1] = {
+      ...people.rows[1],
+      expiryStrikes: 1,
+      cooldownUntil: fixture.now + 12 * 3600,
+    };
+    if (people.rows[2]) {
+      people.rows[2] = {
+        ...people.rows[2],
+        expiryStrikes: 0,
+        cooldownUntil: null,
+      };
+    }
+  }
   return people;
 }
 
 export async function demoPlan(scenario: Scenario): Promise<PlanData> {
-  return (await loadFixture(scenario)).views.plan;
+  const fixture = await loadFixture(scenario);
+  const plan = fixture.views.plan;
+  if (scenario === "stranded") {
+    // Review-only state. The planner gate needs a running event with one open
+    // round, one stranded holder, and one gap.
+    const event = {
+      ...plan.event!,
+      stage: "Active" as const,
+      phase: "exchange-round" as const,
+      round: 3,
+      nextRound: null,
+      roundDeadlineAt: fixture.now + 2 * 3600,
+    };
+    plan.status = "Committed";
+    plan.committed = true;
+    plan.gaps = 2;
+    plan.event = event;
+    plan.matrix = plan.matrix.map((track, trackIndex) => ({
+      ...track,
+      cells: track.cells.map((cell) => {
+        if (cell.round !== 1) {
+          return { ...cell, fillInAvailable: false };
+        }
+        if (trackIndex === 0) {
+          return {
+            ...cell,
+            assignmentState: "skipped after claim",
+            fillInAvailable: true,
+          };
+        }
+        if (trackIndex === 1) {
+          return {
+            ...cell,
+            participantId: "",
+            participantName: "",
+            assignmentState: null,
+            fillInAvailable: true,
+          };
+        }
+        return { ...cell, fillInAvailable: false };
+      }),
+    }));
+  }
+  return plan;
 }
 
 export async function demoAuditLog(scenario: Scenario): Promise<AuditEntry[]> {

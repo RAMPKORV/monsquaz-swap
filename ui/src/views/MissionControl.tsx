@@ -244,7 +244,8 @@ export function MissionControlView({
                       onClick={() => {
                         setMoveDeadline(
                           toZonedInput(
-                            event.roundDeadlineAt ?? nowSecs() + 24 * 3600,
+                            (event.roundDeadlineAt ?? nowSecs() + 24 * 3600) +
+                              3600,
                             zone,
                           ),
                         );

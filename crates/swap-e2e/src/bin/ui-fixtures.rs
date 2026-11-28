@@ -674,7 +674,8 @@ fn round_three(world: &mut World, after_deadline: bool, quiet: bool) -> Result<(
         // people, so nothing needs the host.
         for skipped in [&offered[3], &offered[9]] {
             let candidates =
-                fill_in_candidates(&world.db, &world.event, &skipped.track_code, 3).map_err(err)?;
+                fill_in_candidates(&world.db, &world.event, &skipped.track_code, 3, world.now)
+                    .map_err(err)?;
             if let Some(candidate) = candidates.first() {
                 assign_fill_in(
                     &world.db,
@@ -693,7 +694,8 @@ fn round_three(world: &mut World, after_deadline: bool, quiet: bool) -> Result<(
         // eligible fill-in candidates.
         let skipped = &offered[3];
         let candidates =
-            fill_in_candidates(&world.db, &world.event, &skipped.track_code, 3).map_err(err)?;
+            fill_in_candidates(&world.db, &world.event, &skipped.track_code, 3, world.now)
+                .map_err(err)?;
         if let Some(candidate) = candidates.first() {
             assign_fill_in(
                 &world.db,

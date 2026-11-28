@@ -6,6 +6,7 @@ import type {
   FillInReview,
 } from "./types";
 import { Button, Dialog } from "./components";
+import { formatInstant, nowSecs, parseZonedInput, toZonedInput } from "./format";
 import { Icon } from "./icons";
 
 /**
@@ -44,27 +45,6 @@ type FillInLauncherProps = {
 const tierLabel = (tier: FillInCandidate["tier"]) =>
   tier === "volunteer" ? "Dedicated fill-in" : "Seeded participant · extra turn";
 
-function formatLocal(epochSeconds: number, timezone?: string) {
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: timezone,
-    timeZoneName: "short",
-  }).format(new Date(epochSeconds * 1000));
-}
-
-function fromDateTimeInput(value: string) {
-  return new Date(value).getTime() / 1000;
-}
-
-function toDateTimeInput(epochSeconds: number) {
-  const offset = new Date(epochSeconds * 1000).getTimezoneOffset() * 60_000;
-  return new Date(epochSeconds * 1000 - offset).toISOString().slice(0, 16);
-}
-
 /** Read-only subject. Round, track, holder or state, and the round deadline. */
 export function TargetSummary({
   target,
@@ -98,7 +78,7 @@ export function TargetSummary({
         <dt>Round deadline</dt>
         <dd>
           {target.deadlineAt
-            ? formatLocal(target.deadlineAt, timezone)
+            ? formatInstant(target.deadlineAt, timezone)
             : "Not scheduled"}
         </dd>
       </div>
@@ -375,7 +355,7 @@ export function TimeChoice({
         <span>
           <strong>Default</strong>
           <span className="field-help">
-            {formatLocal(defaultDueAt, timezone)}. The later of the round
+            {formatInstant(defaultDueAt, timezone)}. The later of the round
             deadline and the fill-in edit window.
           </span>
         </span>
@@ -437,10 +417,10 @@ export function FillInLauncher({
   const [defaultDue] = useState(() =>
     Math.max(
       target.deadlineAt ?? 0,
-      Math.floor(Date.now() / 1000) + editWindowHours * 3_600,
+      nowSecs() + editWindowHours * 3_600,
     ),
   );
-  const [dueInput, setDueInput] = useState(() => toDateTimeInput(defaultDue));
+  const [dueInput, setDueInput] = useState(() => toZonedInput(defaultDue, timezone));
   const loadReviewRef = useRef(onLoadReview);
   loadReviewRef.current = onLoadReview;
 
@@ -521,7 +501,7 @@ export function FillInLauncher({
       if (flow === "host_list") {
         await onStartList(ordered);
       } else if (offerCandidate) {
-        const dueAt = customDue ? fromDateTimeInput(dueInput) : undefined;
+        const dueAt = customDue ? parseZonedInput(dueInput, timezone) : undefined;
         if (customDue && !Number.isFinite(dueAt)) {
           throw new Error("Enter a valid due time.");
         }

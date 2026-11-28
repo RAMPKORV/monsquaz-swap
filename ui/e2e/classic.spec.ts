@@ -87,12 +87,12 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   });
 
   // Lock the roster.
-  await page.getByRole("button", { name: "Lock roster", exact: true }).click();
+  await page.getByRole("button", { name: "Close seed round and lock roster", exact: true }).click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Lock roster", exact: true })
+    .getByRole("button", { name: "Close and lock roster", exact: true })
     .click();
-  await expect(page.locator(".toast")).toContainText("Roster locked");
+  await expect(page.locator(".toast")).toContainText("Seed round closed");
 
   // Generate the schedule and lock it.
   await page.getByRole("button", { name: "Open schedule planner" }).click();
@@ -119,6 +119,15 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   // Round 2: five people work, one skips, and one fill-in rescues the track.
   await page.getByRole("button", { name: "Open Round 2" }).click();
   await expect(page.locator(".toast")).toContainText("Round 2 opened");
+
+  // Move the open deadline through the dialog.
+  await page.getByRole("button", { name: "Move deadline" }).click();
+  await page.locator("#move-round-reason").fill("A server outage delayed edits");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Move deadline" })
+    .click();
+  await expect(page.locator(".toast")).toContainText("deadline moved");
   let skippedTrack = "";
   for (const user of ACTIVE) {
     await control(bridge, "claim", user);
@@ -178,16 +187,6 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   await waitAssignment(bridge, fillIn, "Claimed");
   await control(bridge, "submit", fillIn);
   await waitAssignment(bridge, fillIn, "Submitted");
-
-  // Move the open deadline through the dialog.
-  await page.reload();
-  await page.getByRole("button", { name: "Move deadline" }).click();
-  await page.locator("#move-round-reason").fill("A server outage delayed edits");
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Move deadline" })
-    .click();
-  await expect(page.locator(".toast")).toContainText("deadline moved");
 
   // Rounds 3, 4, and 5: everyone works.
   for (const round of [3, 4, 5]) {

@@ -80,7 +80,7 @@ export function SetupView({
       : steps;
 
   function update<K extends keyof EventDraft>(key: K, value: EventDraft[K]) {
-    setDraft({ ...draft, [key]: value });
+    setDraft((current) => ({ ...current, [key]: value }));
   }
 
   const reminderInvalid = claimReminderInvalid(draft);
@@ -247,7 +247,12 @@ function BasicsStep({
               role="radio"
               aria-checked={draft.mode === mode}
               className={`choice-card ${draft.mode === mode ? "choice-card--active" : ""}`}
-              onClick={() => update("mode", mode)}
+              onClick={() => {
+                update("mode", mode);
+                if (mode === "Async" && draft.claimReminderHours === null) {
+                  update("claimReminderHours", 6);
+                }
+              }}
             >
               <Icon name={mode === "Classic" ? "shuffle" : "calendar"} size={20} />
               <span>

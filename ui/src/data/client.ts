@@ -87,6 +87,11 @@ export function initialScenario(): Scenario {
     "flexible",
     "stranded",
     "async",
+    "async-invalid",
+    "expiry",
+    "quiet",
+    "published",
+    "leave",
   ];
   return allowed.includes(value as Scenario) ? (value as Scenario) : "default";
 }
@@ -241,7 +246,7 @@ export async function saveBotSetup(
     );
     const reveal = demoChannels.find((entry) => entry.id === input.revealChannelId);
     return {
-      ...demoSettings("default"),
+      ...(await demoSettings("default")),
       botConfigured: true,
       botIdentity: demoBotPreview.identity,
       tokenStorage: input.allowSessionOnly ? "session" : "keychain",
@@ -268,8 +273,8 @@ export async function clearBotSetup(): Promise<HostSettings> {
   if (isDemoMode()) {
     await pause(240);
     return {
-      ...demoSettings("empty"),
-      theme: demoSettings("default").theme,
+      ...(await demoSettings("empty")),
+      theme: (await demoSettings("default")).theme,
     };
   }
   return invoke<HostSettings>("host_bot_clear");
@@ -455,7 +460,7 @@ export async function loadPlan(scenario: Scenario): Promise<PlanData> {
   }
   if (isDemoMode()) {
     await pause(180);
-    const data = demoPlan(scenario);
+    const data = await demoPlan(scenario);
     demoPlanState = data;
     return structuredClone(data);
   }
@@ -465,7 +470,7 @@ export async function loadPlan(scenario: Scenario): Promise<PlanData> {
 export async function generatePlan(): Promise<PlanData> {
   if (isDemoMode()) {
     await pause(420);
-    demoPlanState = demoPlan("default");
+    demoPlanState = await demoPlan("default");
     return structuredClone(demoPlanState);
   }
   return invoke<PlanData>("host_generate_plan");
@@ -474,7 +479,7 @@ export async function generatePlan(): Promise<PlanData> {
 export async function repairGroups(): Promise<PlanData> {
   if (isDemoMode()) {
     await pause(320);
-    demoPlanState = demoPlanState ?? demoPlan("default");
+    demoPlanState = demoPlanState ?? (await demoPlan("default"));
     return structuredClone(demoPlanState);
   }
   return invoke<PlanData>("host_repair_groups");
@@ -540,7 +545,7 @@ export async function loadPlanEditCandidates(
   if (isDemoMode()) {
     await pause(160);
     if (!demoPlanState) {
-      demoPlanState = demoPlan("default");
+      demoPlanState = await demoPlan("default");
     }
     if (
       new URLSearchParams(window.location.search).get("nocandidates") === "1"
@@ -599,7 +604,7 @@ export async function editPlanAssignment(
   if (isDemoMode()) {
     await pause(260);
     if (!demoPlanState) {
-      demoPlanState = demoPlan("default");
+      demoPlanState = await demoPlan("default");
     }
     if (demoPlanState.version !== expectedVersion) {
       throw new Error("The plan changed. Close this dialog and try again.");
@@ -713,6 +718,18 @@ export async function decideDeadline(
   });
 }
 
+/** Decide one expired offer (MSW-084, MSW-085). */
+export async function decideExpiry(
+  decisionId: string,
+  action: string,
+): Promise<void> {
+  if (isDemoMode()) {
+    await pause(300);
+    return;
+  }
+  return invoke<void>("host_decide_expiry", { decisionId, action });
+}
+
 let demoRevealState: RevealPackage | null = null;
 
 export function resetDemoReveal(): void {
@@ -731,7 +748,7 @@ export async function loadRevealPackage(
   if (isDemoMode()) {
     await pause(220);
     if (scenario !== "default" || !demoRevealState) {
-      demoRevealState = demoRevealPackage(scenario);
+      demoRevealState = await demoRevealPackage(scenario);
     }
     if (
       new URLSearchParams(window.location.search).get("published") === "1" &&
@@ -740,16 +757,22 @@ export async function loadRevealPackage(
       demoRevealState.published = true;
       demoRevealState.eventState = "Reveal";
     }
+    if (!demoRevealState) {
+      throw new Error("The demo reveal fixture is missing.");
+    }
     return structuredClone(demoRevealState);
   }
   return invoke<RevealPackage>("host_reveal_package");
 }
 
-function demoRevealUpdate(
+async function demoRevealUpdate(
   update: (packageData: RevealPackage) => void,
-): RevealPackage {
+): Promise<RevealPackage> {
   if (!demoRevealState) {
-    demoRevealState = demoRevealPackage("default");
+    demoRevealState = await demoRevealPackage("default");
+  }
+  if (!demoRevealState) {
+    throw new Error("The demo reveal fixture is missing.");
   }
   update(demoRevealState);
   return structuredClone(demoRevealState);
@@ -1030,6 +1053,10 @@ export async function createEvent(draft: EventDraft): Promise<EventSummary> {
       round: 0,
       rounds: draft.rounds ?? 0,
       exchangeRounds: draft.rounds ?? 0,
+      totalRounds: (draft.rounds ?? 0) + 1,
+      exchangeCap: draft.rounds ?? null,
+      phase: "setup",
+      nextRound: null,
       seedRoundOpen: false,
       seedDeadlineAt: null,
       roundDeadlineAt: null,
@@ -1040,6 +1067,7 @@ export async function createEvent(draft: EventDraft): Promise<EventSummary> {
       fillInFlow: draft.fillInFlow,
       fillInWindowHours: draft.fillInWindowHours,
       fillInClaimWindowHours: draft.fillInClaimWindowHours,
+      revealEstimateAt: null,
     };
   }
   return invoke<EventSummary>("host_create_event", { draft });
@@ -1152,6 +1180,10 @@ function demoEventSummary(
     round: 1,
     rounds: 12,
     exchangeRounds: 11,
+    totalRounds: 12,
+    exchangeCap: null,
+    phase: "seed-round",
+    nextRound: null,
     seedRoundOpen: true,
     seedDeadlineAt: null,
     roundDeadlineAt: null,
@@ -1162,6 +1194,7 @@ function demoEventSummary(
     fillInFlow: "host_appoints",
     fillInWindowHours: 24,
     fillInClaimWindowHours: 6,
+    revealEstimateAt: null,
     ...overrides,
   };
 }

@@ -627,7 +627,7 @@ fn migration_fourteen_backfills_expired_pairs_and_strikes() {
     assert_eq!(readiness, "paused");
 }
 
-// scenario: An old event keeps its expiry protection
+// scenario: An old classic event records no expiry state
 #[test]
 fn migration_fourteen_does_not_pause_a_classic_participant() {
     let mut connection = Connection::open_in_memory().unwrap();

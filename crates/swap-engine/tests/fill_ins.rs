@@ -12,11 +12,11 @@ use swap_db::{
 use swap_discord::FakeDiscord;
 use swap_engine::{
     DeliveryWorker, Effect, EngineError, EventSettings, ExpiryProtection, FillInFlow, FillInTier,
-    JoinRequest, LeaveActor, PassthroughPreparer, ReofferAfterExpiry, SubmitRequest, assign_fill_in,
-    claim,
-    create_event_with_secret, event_status, fill_in_candidates, generate_schedule, join_with_seed,
-    leave_event, lock_roster, move_round_deadline, open_round, open_seed_round, set_track_title,
-    skip, start_event, start_fill_in_list, submit, tick_deadlines,
+    JoinRequest, LeaveActor, PassthroughPreparer, ReofferAfterExpiry, SubmitRequest,
+    assign_fill_in, claim, create_event_with_secret, event_status, fill_in_candidates,
+    generate_schedule, join_with_seed, leave_event, lock_roster, move_round_deadline, open_round,
+    open_seed_round, set_track_title, skip, start_event, start_fill_in_list, submit,
+    tick_deadlines,
 };
 use swap_files::BlobStore;
 
@@ -758,7 +758,7 @@ fn candidates_rank_by_fewest_edits() {
 async fn a_fill_in_decision_alert_reaches_the_host() {
     let fixture = Fixture::started(10, group_settings());
     let (track, _) = fixture.strand_round_zero(0);
-    let candidates = fill_in_candidates(&fixture.db, EVENT, &track, 2).unwrap();
+    let candidates = fill_in_candidates(&fixture.db, EVENT, &track, 2, T4).unwrap();
     assert!(!candidates.is_empty());
     let chosen = candidates[0].participant_id.clone();
     let outcome = assign_fill_in(&fixture.db, EVENT, &track, 2, &chosen, None, T4 + 10).unwrap();

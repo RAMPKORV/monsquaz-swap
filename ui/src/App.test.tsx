@@ -579,6 +579,7 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
   });
 
+  // scenario: A classic event ignores the async claim reminder
   it("creates a classic event after an invalid async reminder", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });

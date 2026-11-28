@@ -10,8 +10,8 @@ leave, handoff, and scheduling rules. The natural-language source wins.
 A stale model is a defect.
 
 **PASS means model satisfiability and entailment, not implementation.**
-Formalized scenarios marked `@pending`: **6/56**.
-The pilot has 56 formalized scenarios from 48 source scenarios.
+Formalized scenarios marked `@pending`: **6/57**.
+The pilot has 57 formalized scenarios from 49 source scenarios.
 The other Gherkin scenarios are outside the modeled scope.
 
 The base conjunction is the authoritative global check. Pair checks
@@ -25,7 +25,7 @@ Defaults are separate from the current event settings. A host-set
 
 - Solver: `z3 5.3.2`
 - Rules: **65** must rules.
-- Formalized scenarios: **56** (6 pending).
+- Formalized scenarios: **57** (6 pending).
 - Reachable premises: **14**.
 - Rule pairs checked: **2080**.
 - Participants: **3**, tracks: **3**, rounds: **3**, turns: **6**, invitations: **2**.
@@ -98,7 +98,7 @@ Defaults are separate from the current event settings. A host-set
 | `R-RELEASE-DST-GAP` | `behaviour` | [D-042](../../ai-rules/DECISIONS.md), [Async release](../../docs/EVENT_SETTINGS.md), [A release time in the spring-forward gap moves forward](../../specs/features/async_queue.feature) | A release time in a spring-forward gap must move forward by the width of the gap. | `S-RELEASE-GAP` |
 | `R-RELEASE-DST-OVERLAP` | `behaviour` | [D-042](../../ai-rules/DECISIONS.md), [Async release](../../docs/EVENT_SETTINGS.md), [A release time in the fall-back overlap uses the earlier offset](../../specs/features/async_queue.feature) | A release time in a fall-back overlap must use the earlier offset. | `S-RELEASE-OVERLAP` |
 | `R-RELEASE-PRE014-UTC` | `behaviour` | [D-042](../../ai-rules/DECISIONS.md), [Async release](../../docs/EVENT_SETTINGS.md), [An old event uses UTC for the release](../../specs/features/async_queue.feature) | An event without a stored zone must use UTC for the release. | `S-RELEASE-PRE014` |
-| `R-MIGRATION-BACKFILL` | `invariant` | [D-041](../../ai-rules/DECISIONS.md), [Expiry protection](../../docs/EVENT_SETTINGS.md), [An old event keeps its expiry protection](../../specs/features/async_queue.feature) | The upgrade must backfill the expiry strikes, the pause, and the last expiry time from the expired history of an async event. | `S-MIGRATION-BACKFILL` |
+| `R-MIGRATION-BACKFILL` | `invariant` | [D-041](../../ai-rules/DECISIONS.md), [Expiry protection](../../docs/EVENT_SETTINGS.md), [An old event keeps its expiry protection](../../specs/features/async_queue.feature), [An old classic event records no expiry state](../../specs/features/async_queue.feature) | The upgrade must backfill the expiry strikes, the pause, and the last expiry time from the expired history of an async event. The upgrade must not add expiry state to a classic event. | `S-MIGRATION-BACKFILL`, `S-MIGRATION-CLASSIC` |
 
 ## Scenario results
 
@@ -165,6 +165,7 @@ postcondition.
 | `S-RELEASE-OVERLAP` | A release time in the fall-back overlap uses the earlier offset | A release time in the fall-back overlap uses the earlier offset | [`specs/features/async_queue.feature`](../../specs/features/async_queue.feature) | no | PASS | PASS | `R-RELEASE-DST-OVERLAP` |
 | `S-RELEASE-PRE014` | An old event uses UTC for the release | An old event uses UTC for the release | [`specs/features/async_queue.feature`](../../specs/features/async_queue.feature) | no | PASS | PASS | `R-RELEASE-PRE014-UTC` |
 | `S-MIGRATION-BACKFILL` | An old event keeps its expiry protection | An old event keeps its expiry protection | [`specs/features/async_queue.feature`](../../specs/features/async_queue.feature) | no | PASS | PASS | `R-MIGRATION-BACKFILL` |
+| `S-MIGRATION-CLASSIC` | An old classic event records no expiry state | An old classic event records no expiry state | [`specs/features/async_queue.feature`](../../specs/features/async_queue.feature) | no | PASS | PASS | `R-MIGRATION-BACKFILL` |
 
 ## Premises
 
@@ -279,7 +280,7 @@ independently exercised by its scenarios.
 | `R-RELEASE-DST-GAP` | yes | `S-RELEASE-GAP` | `S-RELEASE-GAP` |
 | `R-RELEASE-DST-OVERLAP` | yes | `S-RELEASE-OVERLAP` | `S-RELEASE-OVERLAP` |
 | `R-RELEASE-PRE014-UTC` | yes | `S-RELEASE-PRE014` | `S-RELEASE-PRE014` |
-| `R-MIGRATION-BACKFILL` | yes | `S-MIGRATION-BACKFILL` | `S-MIGRATION-BACKFILL` |
+| `R-MIGRATION-BACKFILL` | yes | `S-MIGRATION-BACKFILL`, `S-MIGRATION-CLASSIC` | `S-MIGRATION-BACKFILL`, `S-MIGRATION-CLASSIC` |
 
 ## Coverage gaps
 
@@ -295,7 +296,7 @@ separate from the domain definitions.
 |---|---|---|---|---|---|
 | `claim-window-12-vs-6` | `none (direct)` | [D-014](../../ai-rules/DECISIONS.md), [D-069](../../ai-rules/DECISIONS.md) | [D-014](../../ai-rules/DECISIONS.md), [Fill-in offer claim window](../../docs/EVENT_SETTINGS.md), [D-069](../../ai-rules/DECISIONS.md) | DETECTED | KB-CLAIM-6, KB-CLAIM-12 |
 | `max-3-vs-no-cap` | `none (direct)` | [D-014](../../ai-rules/DECISIONS.md), [D-070](../../ai-rules/DECISIONS.md) | [D-014](../../ai-rules/DECISIONS.md), [Fill-in flow](../../docs/EVENT_SETTINGS.md), [D-070](../../ai-rules/DECISIONS.md) | DETECTED | KB-HOST-LIST-UNLIMITED, KB-GLOBAL-CAP-3 |
-| `shared-budget-vs-extra-turn` | `premise:rescue` | [D-014](../../ai-rules/DECISIONS.md), [D-050](../../ai-rules/DECISIONS.md) | [D-014](../../ai-rules/DECISIONS.md), [Fill-in flow](../../docs/EVENT_SETTINGS.md), [D-050](../../ai-rules/DECISIONS.md) | DETECTED | KB-EXTRA-TURN, KB-SHARED-BUDGET, premise:rescue |
+| `shared-budget-vs-extra-turn` | `premise:rescue` | [D-014](../../ai-rules/DECISIONS.md), [D-050](../../ai-rules/DECISIONS.md) | [D-014](../../ai-rules/DECISIONS.md), [Fill-in flow](../../docs/EVENT_SETTINGS.md), [D-050](../../ai-rules/DECISIONS.md) | DETECTED | KB-SHARED-BUDGET, KB-EXTRA-TURN, premise:rescue |
 
 ## Trusted gap
 
@@ -1584,14 +1585,26 @@ first_accept_wins
 ### `R-MIGRATION-BACKFILL`
 
 ```text
-(=> migration_backfill
-    (and (= backfilled_strikes_0 expired_count_0)
-         (=> (>= expired_count_0 2) backfilled_paused_0)
-         (= backfilled_last_expiry_0 last_expiry_time_0)
-         (= backfilled_strikes_1 expired_count_1)
-         (=> (>= expired_count_1 2) backfilled_paused_1)
-         (= backfilled_last_expiry_1 last_expiry_time_1)
-         (= backfilled_strikes_2 expired_count_2)
-         (=> (>= expired_count_2 2) backfilled_paused_2)
-         (= backfilled_last_expiry_2 last_expiry_time_2)))
+(let ((a!1 (=> (= mode 1)
+               (and (= backfilled_strikes_0 expired_count_0)
+                    (=> (>= expired_count_0 2) backfilled_paused_0)
+                    (= backfilled_last_expiry_0 last_expiry_time_0)
+                    (= backfilled_strikes_1 expired_count_1)
+                    (=> (>= expired_count_1 2) backfilled_paused_1)
+                    (= backfilled_last_expiry_1 last_expiry_time_1)
+                    (= backfilled_strikes_2 expired_count_2)
+                    (=> (>= expired_count_2 2) backfilled_paused_2)
+                    (= backfilled_last_expiry_2 last_expiry_time_2)))))
+(let ((a!2 (and a!1
+                (=> (= mode 0)
+                    (and (= backfilled_strikes_0 0)
+                         (not backfilled_paused_0)
+                         (= backfilled_last_expiry_0 0)
+                         (= backfilled_strikes_1 0)
+                         (not backfilled_paused_1)
+                         (= backfilled_last_expiry_1 0)
+                         (= backfilled_strikes_2 0)
+                         (not backfilled_paused_2)
+                         (= backfilled_last_expiry_2 0))))))
+  (=> migration_backfill a!2)))
 ```

@@ -1581,12 +1581,13 @@ fn create_host_event(db: &Db, draft: EventDraftDto) -> Result<EventSummaryDto, S
     if draft.name.trim().is_empty() {
         return Err("the event name is empty".to_string());
     }
+    let mode = if draft.mode == "Async" {
+        Mode::Async
+    } else {
+        Mode::Classic
+    };
     let settings = EventSettings {
-        mode: if draft.mode == "Async" {
-            Mode::Async
-        } else {
-            Mode::Classic
-        },
+        mode,
         rounds: draft.rounds,
         seed_window_secs: 7 * 24 * 60 * 60,
         final_round_window_secs: 48 * 60 * 60,
@@ -1612,7 +1613,12 @@ fn create_host_event(db: &Db, draft: EventDraftDto) -> Result<EventSummaryDto, S
         async_late_seeds: Some(draft.async_late_seeds),
         host_timezone: (!draft.host_timezone.trim().is_empty())
             .then(|| draft.host_timezone.clone()),
-        claim_reminder_secs: draft.claim_reminder_hours.map(|hours| hours * 3600),
+        // The claim reminder is an async setting. A classic draft can still
+        // carry a stale value after the host switches the mode (MSW-086).
+        claim_reminder_secs: draft
+            .claim_reminder_hours
+            .filter(|_| mode == Mode::Async)
+            .map(|hours| hours * 3600),
         expiry_protection: draft.expiry_protection,
         reoffer_after_expiry: draft.reoffer_after_expiry,
         quiet_hours_start: draft.quiet_hours_start,
@@ -3057,10 +3063,24 @@ fn audit_log(db: &Db, settings: &SettingsDto) -> Result<Vec<AuditEntryDto>, Stri
             actor: entry.actor,
             action: entry.action,
             subject: entry.subject.unwrap_or_default(),
-            reason: String::new(),
+            reason: audit_reason(&entry.detail_json),
             code: format!("A-{:04}", entry.id),
         })
         .collect())
+}
+
+/// The worker stores the offer or skip reason in the audit detail. The host
+/// log and the CSV export show it in the Reason column.
+fn audit_reason(detail_json: &str) -> String {
+    serde_json::from_str::<serde_json::Value>(detail_json)
+        .ok()
+        .and_then(|detail| {
+            detail
+                .get("reason")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_string)
+        })
+        .unwrap_or_default()
 }
 
 pub(crate) fn read_settings(app: &AppHandle) -> Result<SettingsDto, String> {
@@ -3415,6 +3435,73 @@ mod tests {
             ..default_draft()
         };
         assert!(create_host_event(&db, bad).is_err());
+    }
+
+    // scenario: A classic event ignores the async claim reminder
+    #[test]
+    fn a_classic_event_ignores_a_stale_invalid_reminder() {
+        let (db, directory) = test_db("classic-reminder");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Classic Reminder".to_string(),
+                claim_window_hours: 6,
+                claim_reminder_hours: Some(6),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let event = EventRepo::get(db.conn(), &created.id).unwrap().unwrap();
+        let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap();
+        assert_eq!(settings.mode, Mode::Classic);
+        assert_eq!(settings.claim_reminder_secs, None);
+
+        let setup = setup_data(&db, "Europe/Stockholm").unwrap();
+        assert_eq!(setup.draft.claim_reminder_hours, None);
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // scenario: The audit log shows the offer reason
+    #[test]
+    fn the_audit_log_shows_the_offer_reason() {
+        let (db, directory) = test_db("audit-reason");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Audit Reason".to_string(),
+                mode: "Async".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        AuditRepo::insert(
+            db.conn(),
+            &created.id,
+            100,
+            "worker",
+            "Async offer",
+            Some("T01"),
+            &serde_json::json!({
+                "round": 0,
+                "trackCode": "T01",
+                "participantId": "u-01",
+                "reason": "re-offer as a last resort",
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let entries = audit_log(&db, &SettingsDto::default()).unwrap();
+        let entry = entries
+            .iter()
+            .find(|entry| entry.action == "Async offer")
+            .expect("the audit row is shown to the host");
+        assert_eq!(entry.reason, "re-offer as a last resort");
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
     }
 
     // scenario: The host resumes a participant and clears the expiry state

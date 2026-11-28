@@ -187,7 +187,7 @@ Rules:
 |---|---|---|---|
 | Claim first | On | On (fixed; D-004) | Yes |
 | Claim window | 24 hours | 1–48 hours | Yes |
-| Claim reminder | 12 hours after offer | 6h; 12h; none; custom. The reminder must be before the end of the claim window | No |
+| Claim reminder | 12 hours after offer (async only) | 6h; 12h; none; custom. The reminder must be before the end of the claim window. A classic event keeps no reminder | No |
 | Ready gate | On | On; off | Yes |
 | Expiry protection | Strike + cooldown: the first expiry starts a 24-hour cooldown, the second expiry pauses the participant | Strike + cooldown; cooldown only; host review; none | No |
 | Same-track re-offer after expiry | Never | Never; after cooldown; last resort; host | No |

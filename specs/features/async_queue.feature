@@ -217,11 +217,23 @@ Feature: Async per-person queue
     When the host sets a 5-hour claim reminder
     Then the app accepts the setting
 
+  Scenario: A classic event ignores the async claim reminder
+    Given a classic event with a 6-hour claim window
+    When the host creates the event with a stale 6-hour claim reminder
+    Then the app creates the event
+    And the event has no claim reminder
+
   Scenario: An old event keeps its expiry protection
     Given an async event with expired offers from before the upgrade
     When the app opens the event
     Then the app keeps the expiry strikes
     And the app pauses a participant with two expiries
+
+  Scenario: An old classic event records no expiry state
+    Given a classic event with expired offers from before the upgrade
+    When the app opens the event
+    Then the app records the expired pairs
+    And the app does not pause a participant with two expiries
 
   @pending
   Scenario: Exposure completeness is reported, not forced

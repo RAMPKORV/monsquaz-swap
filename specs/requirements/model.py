@@ -2112,26 +2112,51 @@ def build_rules(world: World) -> list[Rule]:
                 _decision("D-041"),
                 _setting("Expiry protection"),
                 _scenario("An old event keeps its expiry protection", "async_queue.feature"),
+                _scenario(
+                    "An old classic event records no expiry state",
+                    "async_queue.feature",
+                ),
             ),
             paraphrase=(
                 "The upgrade must backfill the expiry strikes, the pause, and "
-                "the last expiry time from the expired history of an async event."
+                "the last expiry time from the expired history of an async event. "
+                "The upgrade must not add expiry state to a classic event."
             ),
             formula=z3.Implies(
                 world.migration_backfill,
                 z3.And(
-                    [
+                    z3.Implies(
+                        world.mode == Mode.ASYNC,
                         z3.And(
-                            world.backfilled_strikes[person] == world.expired_count[person],
-                            z3.Implies(
-                                world.expired_count[person] >= EXPIRY_STRIKES_TO_PAUSE,
-                                world.backfilled_paused[person],
-                            ),
-                            world.backfilled_last_expiry[person]
-                            == world.last_expiry_time[person],
-                        )
-                        for person in range(PARTICIPANTS)
-                    ]
+                            [
+                                z3.And(
+                                    world.backfilled_strikes[person]
+                                    == world.expired_count[person],
+                                    z3.Implies(
+                                        world.expired_count[person]
+                                        >= EXPIRY_STRIKES_TO_PAUSE,
+                                        world.backfilled_paused[person],
+                                    ),
+                                    world.backfilled_last_expiry[person]
+                                    == world.last_expiry_time[person],
+                                )
+                                for person in range(PARTICIPANTS)
+                            ]
+                        ),
+                    ),
+                    z3.Implies(
+                        world.mode == Mode.CLASSIC,
+                        z3.And(
+                            [
+                                z3.And(
+                                    world.backfilled_strikes[person] == 0,
+                                    z3.Not(world.backfilled_paused[person]),
+                                    world.backfilled_last_expiry[person] == 0,
+                                )
+                                for person in range(PARTICIPANTS)
+                            ]
+                        ),
+                    ),
                 ),
             ),
             kind="invariant",
@@ -3182,6 +3207,7 @@ def build_scenarios(world: World) -> list[Scenario]:
             name="An old event keeps its expiry protection",
             feature="specs/features/async_queue.feature",
             precondition=z3.And(
+                world.mode == Mode.ASYNC,
                 world.migration_backfill,
                 world.expired_count[0] == 2,
                 world.last_expiry_time[0] == 9_000,
@@ -3191,6 +3217,27 @@ def build_scenarios(world: World) -> list[Scenario]:
                 world.backfilled_strikes[0] == 2,
                 world.backfilled_paused[0],
                 world.backfilled_last_expiry[0] == 9_000,
+            ),
+            rules=("R-MIGRATION-BACKFILL",),
+            pending=False,
+        )
+    )
+    scenarios.append(
+        Scenario(
+            id="S-MIGRATION-CLASSIC",
+            name="An old classic event records no expiry state",
+            feature="specs/features/async_queue.feature",
+            precondition=z3.And(
+                world.mode == Mode.CLASSIC,
+                world.migration_backfill,
+                world.expired_count[0] == 2,
+                world.last_expiry_time[0] == 9_000,
+            ),
+            action=z3.BoolVal(True),
+            postcondition=z3.And(
+                world.backfilled_strikes[0] == 0,
+                z3.Not(world.backfilled_paused[0]),
+                world.backfilled_last_expiry[0] == 0,
             ),
             rules=("R-MIGRATION-BACKFILL",),
             pending=False,

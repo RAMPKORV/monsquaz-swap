@@ -198,11 +198,12 @@ impl EventSettings {
     /// Older events can hold a reminder that is now invalid, because the
     /// reminder field is newer than the claim window. Disable it on load
     /// instead of failing or sending a reminder after the window (MSW-086).
+    /// The reminder is an async setting, so a classic event keeps no value.
     pub fn normalized(mut self) -> Self {
-        if self
+        let invalid = self
             .claim_reminder_secs
-            .is_some_and(|reminder| reminder <= 0 || reminder >= self.claim_window_secs)
-        {
+            .is_some_and(|reminder| reminder <= 0 || reminder >= self.claim_window_secs);
+        if self.mode != Mode::Async || invalid {
             self.claim_reminder_secs = None;
         }
         self
@@ -283,7 +284,8 @@ impl EventSettings {
         {
             return Err(SettingsError::HostTimezone);
         }
-        if let Some(reminder) = self.claim_reminder_secs
+        if self.mode == Mode::Async
+            && let Some(reminder) = self.claim_reminder_secs
             && (reminder <= 0 || reminder >= self.claim_window_secs)
         {
             return Err(SettingsError::ClaimReminder);
@@ -508,6 +510,7 @@ mod tests {
             (6 * 3_600, Some(5 * 3_600)),
         ] {
             let settings = EventSettings {
+                mode: Mode::Async,
                 claim_window_secs: window,
                 claim_reminder_secs: reminder,
                 ..EventSettings::default()
@@ -531,6 +534,7 @@ mod tests {
             (6 * 3_600, Some(5 * 3_600), true),
         ] {
             let settings = EventSettings {
+                mode: Mode::Async,
                 claim_window_secs: window,
                 claim_reminder_secs: reminder,
                 ..EventSettings::default()
@@ -544,8 +548,29 @@ mod tests {
     }
 
     #[test]
+    fn a_classic_event_ignores_the_async_claim_reminder() {
+        let settings = EventSettings {
+            mode: Mode::Classic,
+            claim_window_secs: 6 * 3_600,
+            claim_reminder_secs: Some(6 * 3_600),
+            ..EventSettings::default()
+        };
+        settings.validate().unwrap();
+        assert_eq!(settings.normalized().claim_reminder_secs, None);
+
+        let settings = EventSettings {
+            mode: Mode::Classic,
+            claim_window_secs: 24 * 3_600,
+            claim_reminder_secs: Some(12 * 3_600),
+            ..EventSettings::default()
+        };
+        assert_eq!(settings.normalized().claim_reminder_secs, None);
+    }
+
+    #[test]
     fn an_old_event_disables_a_reminder_that_is_not_before_the_window() {
         let settings = EventSettings {
+            mode: Mode::Async,
             claim_window_secs: 6 * 3_600,
             claim_reminder_secs: Some(12 * 3_600),
             ..EventSettings::default()
@@ -555,6 +580,7 @@ mod tests {
         normalized.validate().unwrap();
 
         let settings = EventSettings {
+            mode: Mode::Async,
             claim_window_secs: 24 * 3_600,
             claim_reminder_secs: Some(12 * 3_600),
             ..EventSettings::default()

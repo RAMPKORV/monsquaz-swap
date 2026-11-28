@@ -573,7 +573,7 @@ temporary config checks only the named invariant, because state exploration
 order varies with the worker count. A mutation that trips several properties
 still counts for the intended one.
 
-The full gate runs 77 mutations.
+The full PR gate detects 73 mutations.
 
 ## Conformance
 

@@ -18,12 +18,12 @@ use swap_engine::{
     CreditEntry, EngineError, EventSettings, FillInFlow, LeaveActor, Mode, TrackCredits,
     accept_late_seed, add_availability, add_track_comment, assign_fill_in, async_coverage,
     create_event, dispatch_async_wave, edit_plan_assignment, extend_seed_deadline,
-    fill_in_candidates, fill_in_review, generate_schedule, leave_event, lock_roster,
-    move_round_deadline, next_async_release, open_round, open_seed_round, pass_fill_in_unchanged,
-    pending_late_seeds, plan_edit_candidates, redact_track_comment, reject_late_seed,
-    remove_availability, reopen_seed_round, repair_group_schedule, request_restore, reveal_package,
-    reveal_with_channel, reveal_zip, set_track_title, start_async_event, start_event_with_channel,
-    upload_pack, verify_commitment,
+    fill_in_available, fill_in_candidates, fill_in_review, generate_schedule, leave_event,
+    lock_roster, move_round_deadline, next_async_release, open_round, open_seed_round,
+    pass_fill_in_unchanged, pending_late_seeds, plan_edit_candidates, redact_track_comment,
+    reject_late_seed, remove_availability, reopen_seed_round, repair_group_schedule,
+    request_restore, reveal_package, reveal_with_channel, reveal_zip, set_track_title,
+    start_async_event, start_event_with_channel, upload_pack, verify_commitment,
 };
 
 #[cfg(feature = "e2e")]
@@ -565,6 +565,26 @@ struct PlanCellDto {
     track_code: String,
     participant_id: String,
     participant_name: String,
+    /// The live state of the planned holder's assignment, when one exists.
+    assignment_state: Option<String>,
+    /// True when the host can appoint a fill-in for this cell now.
+    fill_in_available: bool,
+}
+
+/// One stable label for an assignment state, shared by the plan matrix and the
+/// mission-control decision card.
+fn assignment_state_label(status: AssignmentStatus) -> &'static str {
+    match status {
+        AssignmentStatus::Offered => "offered",
+        AssignmentStatus::Claimed => "claimed",
+        AssignmentStatus::Submitted => "submitted",
+        AssignmentStatus::SkippedBeforeClaim => "skipped before claim",
+        AssignmentStatus::SkippedAfterClaim => "skipped after claim",
+        AssignmentStatus::Expired => "offer expired",
+        AssignmentStatus::Overdue => "overdue",
+        AssignmentStatus::Revoked => "revoked",
+        AssignmentStatus::Superseded => "superseded",
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -1200,6 +1220,13 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
             .cloned()
             .unwrap_or_else(|| "—".to_string())
     };
+    let live_assignments =
+        AssignmentRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    let open_round = matches!(event.state, EventState::Active | EventState::Paused)
+        && RoundRepo::get(db.conn(), &event.id, summary.round)
+            .ok()
+            .flatten()
+            .is_some_and(|round| round.status == RoundStatus::Open && round.deadline_at.is_some());
     let matrix = tracks
         .iter()
         .map(|track| MatrixTrackDto {
@@ -1208,18 +1235,36 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
             owner_group: group_for(&track.owner_id),
             cells: (0..plan.rounds)
                 .map(|round| {
-                    let participant = assignments
+                    let planned = assignments
                         .iter()
                         .find(|assignment| {
                             assignment.round == round && assignment.track_code == track.code
                         })
                         .map(|assignment| assignment.participant_id.as_str())
                         .unwrap_or("");
+                    let latest_holder = live_assignments
+                        .iter()
+                        .filter(|assignment| {
+                            assignment.round == round
+                                && assignment.track_code == track.code
+                                && assignment.participant_id == planned
+                        })
+                        .max_by_key(|assignment| (assignment.offered_at, assignment.created_at));
+                    let assignment_state = latest_holder
+                        .map(|assignment| assignment_state_label(assignment.status).to_string());
+                    // Only the open round can take a fill-in now. The engine
+                    // owns the stranded and active-holder gates.
+                    let available = open_round
+                        && round + 2 == summary.round
+                        && fill_in_available(db, &event.id, &track.code, round + 2)
+                            .unwrap_or(false);
                     PlanCellDto {
                         round,
                         track_code: track.code.clone(),
-                        participant_id: participant.to_string(),
-                        participant_name: name_for(participant),
+                        participant_id: planned.to_string(),
+                        participant_name: name_for(planned),
+                        assignment_state,
+                        fill_in_available: available,
                     }
                 })
                 .collect(),
@@ -2727,20 +2772,8 @@ fn mission_control_with_health(
                 .and_then(|assignment| DeadlineRepo::get(db.conn(), &assignment.id).ok().flatten())
                 .map(|deadline| deadline.extension_count);
             let holder_name = participant.map(|person| person.display_name.clone());
-            let holder_state = assignment.map(|assignment| {
-                match assignment.status {
-                    AssignmentStatus::Offered => "offered",
-                    AssignmentStatus::Claimed => "claimed",
-                    AssignmentStatus::Submitted => "submitted",
-                    AssignmentStatus::SkippedBeforeClaim => "skipped before claim",
-                    AssignmentStatus::SkippedAfterClaim => "skipped after claim",
-                    AssignmentStatus::Expired => "offer expired",
-                    AssignmentStatus::Overdue => "overdue",
-                    AssignmentStatus::Revoked => "revoked",
-                    AssignmentStatus::Superseded => "superseded",
-                }
-                .to_string()
-            });
+            let holder_state =
+                assignment.map(|assignment| assignment_state_label(assignment.status).to_string());
             decisions.push(DecisionDto {
                 id: format!("host-{}", decision.id),
                 kind: kind.to_string(),

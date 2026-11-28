@@ -2495,6 +2495,19 @@ select.input {
   text-decoration-color: var(--accent);
 }
 
+.matrix-edit--fill-in {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  color: var(--warn);
+  text-decoration-color: var(--warn);
+}
+
+.matrix-edit--fill-in:hover {
+  color: var(--text);
+  text-decoration-color: var(--accent);
+}
+
 .matrix-edit-help {
   color: var(--faint-raised);
 }

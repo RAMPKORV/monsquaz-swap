@@ -3,7 +3,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use swap_core::{AssignmentStatus, Membership, Readiness, Role, RoundStatus, TrackState};
+use swap_core::{
+    AssignmentStatus, EventState, Membership, Readiness, Role, RoundStatus, TrackState,
+};
 use swap_db::{
     AssignmentRecord, AssignmentRepo, AuditRepo, Connection, Db, ParticipantRecord,
     ParticipantRepo, PlanRepo, RoundRepo, SeenRepo, TrackRecord, TrackRepo,
@@ -323,6 +325,31 @@ pub fn fill_in_review(
     }
     open_round_deadline(db.conn(), event_id, round_no)?;
     Slot::load(db.conn(), event_id, track_code, round_no - 2)?.review(db.conn())
+}
+
+/// True when the host can appoint a fill-in for one cell now. It mirrors the
+/// gates in `assign_fill_in` without loading the candidates, so the planner
+/// can show or hide the cell action without a speculative offer.
+pub fn fill_in_available(
+    db: &Db,
+    event_id: &str,
+    track_code: &str,
+    round_no: u32,
+) -> Result<bool, EngineError> {
+    let event = load_event(db, event_id)?;
+    if !matches!(event.state, EventState::Active | EventState::Paused) || round_no < 2 {
+        return Ok(false);
+    }
+    if open_round_deadline(db.conn(), event_id, round_no).is_err() {
+        return Ok(false);
+    }
+    if AssignmentRepo::list_active(db.conn(), event_id)?
+        .iter()
+        .any(|assignment| assignment.track_code == track_code)
+    {
+        return Ok(false);
+    }
+    Ok(ensure_stranded(db.conn(), event_id, track_code, round_no - 2).is_ok())
 }
 
 /// Assign a stranded track to one eligible person in an open round. The host

@@ -85,15 +85,37 @@ export function PlannerView({
     if (new URLSearchParams(window.location.search).get("dialog") !== "fillin") {
       return null;
     }
+    // Prefer a stranded holder cell; the gap is the fallback subject.
     for (const track of data.matrix) {
-      const cell = track.cells.find((entry) => entry.participantId === "");
+      for (const cell of track.cells) {
+        if (cell.fillInAvailable && cell.participantId !== "") {
+          return {
+            trackCode: cell.trackCode,
+            roundNo: cell.round + 2,
+            holderName: cell.participantName,
+            holderState: cell.assignmentState,
+            deadlineAt:
+              data.event?.round === cell.round + 2
+                ? data.event.roundDeadlineAt ?? null
+                : null,
+          };
+        }
+      }
+    }
+    for (const track of data.matrix) {
+      const cell = track.cells.find(
+        (entry) => entry.fillInAvailable && entry.participantId === "",
+      );
       if (cell) {
         return {
           trackCode: cell.trackCode,
           roundNo: cell.round + 2,
           holderName: null,
           holderState: "Gap · no holder",
-          deadlineAt: null,
+          deadlineAt:
+            data.event?.round === cell.round + 2
+              ? data.event.roundDeadlineAt ?? null
+              : null,
         };
       }
     }
@@ -121,7 +143,11 @@ export function PlannerView({
     [data.graph.edges, viewAsParticipant, viewer],
   );
   const canEdit = data.status === "Draft" && !viewAsParticipant;
-  const canFillIn = !viewAsParticipant;
+  // A fill-in can exist only in a running event. In a draft the cell action
+  // is the plan edit.
+  const canFillIn =
+    !viewAsParticipant &&
+    (data.event?.stage === "Active" || data.event?.stage === "Paused");
   const editTrack = editCell
     ? data.matrix.find((track) => track.trackCode === editCell.trackCode)
     : undefined;
@@ -355,7 +381,12 @@ export function PlannerView({
         <div className="banner banner--warn" role="status">
           <Icon name="alert" size={20} />
           <div>
-            <strong>{data.gaps} assignments are empty.</strong> A handoff cap is
+            <strong>
+              {data.gaps === 1
+                ? "1 assignment is empty."
+                : `${data.gaps} assignments are empty.`}
+            </strong>{" "}
+            A handoff cap is
             lower than the exchange count. Each person gets the earliest rounds
             up to the cap. Fill the gaps with a <span className="nowrap">fill-in</span>{" "}
             or a manual edit.
@@ -678,7 +709,7 @@ export function PlannerView({
                                   </span>
                                 )
                               ) : cell.participantId === "" ? (
-                                canFillIn ? (
+                                canFillIn && cell.fillInAvailable ? (
                                   <button
                                     type="button"
                                     className="matrix-gap matrix-gap--action"
@@ -702,6 +733,33 @@ export function PlannerView({
                                 ) : (
                                   <span className="matrix-gap">Gap</span>
                                 )
+                              ) : canFillIn && cell.fillInAvailable ? (
+                                <button
+                                  type="button"
+                                  className="matrix-edit matrix-edit--fill-in"
+                                  aria-haspopup="dialog"
+                                  aria-label={`Assign a fill-in for Round ${cell.round + 2} track ${cell.trackCode}, holder ${cell.participantName}${cell.assignmentState ? `, ${cell.assignmentState}` : ""}`}
+                                  onClick={() =>
+                                    setFillInTarget({
+                                      trackCode: cell.trackCode,
+                                      roundNo: cell.round + 2,
+                                      holderName: cell.participantName,
+                                      holderState: cell.assignmentState,
+                                      deadlineAt:
+                                        data.event?.round === cell.round + 2
+                                          ? data.event.roundDeadlineAt ?? null
+                                          : null,
+                                    })
+                                  }
+                                >
+                                  <Icon name="shuffle" size={12} />
+                                  {shortName(cell.participantName)}
+                                  <span className="visually-hidden">
+                                    {" "}
+                                    (stranded ·{" "}
+                                    {cell.assignmentState ?? "needs a fill-in"})
+                                  </span>
+                                </button>
                               ) : canEdit ? (
                                 <button
                                   type="button"
@@ -1175,6 +1233,7 @@ export function PlannerView({
           flow={data.event?.fillInFlow ?? "host_appoints"}
           timezone={timezone}
           editWindowHours={data.event?.fillInWindowHours ?? 24}
+          claimWindowHours={data.event?.fillInClaimWindowHours ?? 6}
           onLoadReview={onLoadFillInReview}
           onOffer={async (participantId, dueAt) => {
             await onAssignFillIn(

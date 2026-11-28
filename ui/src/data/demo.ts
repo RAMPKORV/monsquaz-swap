@@ -93,7 +93,7 @@ const defaultDecisions: Decision[] = [
     title: "Track S7F3A needs a fill-in",
     detail:
       "The planned turn is stranded. Two people can take it now. The bot checks eligibility again before every offer.",
-    due: "Round 3 closes Fri 27 Nov, 18:00 CET",
+    due: "Awaiting host",
     actionLabel: "Fill in",
     trackCode: "S7F3A",
     roundNo: 3,
@@ -1454,6 +1454,8 @@ function buildGroupPlan(
         trackCode: trackCodes[track]!,
         participantId: `user-${person.toString().padStart(2, "0")}`,
         participantName: names[person]!,
+        assignmentState: null,
+        fillInAvailable: false,
       };
     }),
   }));
@@ -1510,11 +1512,13 @@ export function demoPlan(scenario: Scenario): PlanData {
   }
   const dense = scenario === "dense" || scenario === "long";
   const flexible = scenario === "flexible";
+  const stranded = scenario === "stranded";
   const count = dense ? 40 : 12;
   const rounds = dense ? 8 : 11;
   const event = {
     ...eventSummary(count, count, rounds),
     ...(scenario === "long" ? { name: longEventName } : {}),
+    ...(stranded ? { stage: "Active" as const, round: 3 } : {}),
   };
   if (scenario === "infeasible") {
     const groupPlan = buildGroupPlan(count, 3);
@@ -1602,30 +1606,59 @@ export function demoPlan(scenario: Scenario): PlanData {
       ),
     );
   }
-  const matrix = flexible
-    ? groupPlan.matrix.map((track, trackIndex) => ({
-        ...track,
-        cells: track.cells.map((cell, roundIndex) =>
-          trackIndex === 0 && roundIndex >= rounds - 2
-            ? { ...cell, participantId: "", participantName: "" }
-            : cell,
-        ),
-      }))
-    : groupPlan.matrix;
+  const matrix =
+    flexible || stranded
+      ? groupPlan.matrix.map((track, trackIndex) => ({
+          ...track,
+          cells: track.cells.map((cell, roundIndex) => {
+            if (stranded) {
+              // The active Round 3 shows one stranded holder and one gap.
+              if (roundIndex !== 1) {
+                return cell;
+              }
+              if (trackIndex === 0) {
+                return {
+                  ...cell,
+                  assignmentState: "skipped after claim",
+                  fillInAvailable: true,
+                };
+              }
+              if (trackIndex === 1) {
+                return {
+                  ...cell,
+                  participantId: "",
+                  participantName: "",
+                  assignmentState: null,
+                  fillInAvailable: true,
+                };
+              }
+              return cell;
+            }
+            return trackIndex === 0 && roundIndex >= rounds - 2
+              ? {
+                  ...cell,
+                  participantId: "",
+                  participantName: "",
+                  assignmentState: null,
+                }
+              : cell;
+          }),
+        }))
+      : groupPlan.matrix;
   return {
-    status: "Draft",
+    status: stranded ? "Committed" : "Draft",
     event,
     version: 1,
     commitment: "demo-commit-1",
     rounds,
     exchangeRounds: rounds,
     totalRounds: rounds + 1,
-    gaps: flexible ? 2 : 0,
-    handoffPolicy: flexible ? "Flexible" : "Strict",
+    gaps: flexible ? 2 : stranded ? 1 : 0,
+    handoffPolicy: flexible || stranded ? "Flexible" : "Strict",
     openSchedule: false,
     tracks: count,
     participants: count,
-    committed: false,
+    committed: stranded,
     matrix,
     seedOwners: matrix.map((track) => ({
       trackCode: track.trackCode,

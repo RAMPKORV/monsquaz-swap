@@ -28,6 +28,8 @@ type FillInLauncherProps = {
   /** The fill-in edit window. A default due time is the later of the round
    * deadline and this window from now, which matches the engine. */
   editWindowHours: number;
+  /** The claim window for a chain or list offer. */
+  claimWindowHours: number;
   onLoadReview: (
     trackCode: string,
     roundNo: number,
@@ -414,6 +416,7 @@ export function FillInLauncher({
   flow,
   timezone,
   editWindowHours,
+  claimWindowHours,
   onLoadReview,
   onOffer,
   onStartList,
@@ -548,15 +551,16 @@ export function FillInLauncher({
       footer={
         empty ? (
           <>
+            <Button variant="secondary" onClick={onChangeFlow} disabled={busy}>
+              Change fill-in flow
+            </Button>
             <Button
-              variant="secondary"
+              id="fill-in-primary"
+              variant="primary"
               onClick={passUnchanged}
               disabled={busy}
             >
               {busy ? "Passing…" : "Pass unchanged"}
-            </Button>
-            <Button variant="secondary" onClick={onChangeFlow} disabled={busy}>
-              Change fill-in flow
             </Button>
           </>
         ) : (
@@ -663,7 +667,23 @@ export function FillInLauncher({
                 setOrdered((current) => current.filter((entry) => entry !== id))
               }
             />
-          ) : flow === "host_appoints" ? (
+          ) : flow === "auto_chain" ? (
+            <details className="fill-in-override">
+              <summary>Choose another person</summary>
+              <EligiblePersonPicker
+                mode="single"
+                candidates={candidates}
+                selectedId={choice}
+                ordered={[]}
+                query={query}
+                onQueryChange={setQuery}
+                onSelect={setChoice}
+                onAdd={() => undefined}
+                onMove={() => undefined}
+                onRemove={() => undefined}
+              />
+            </details>
+          ) : (
             <>
               <p className="field-label">Offer to</p>
               <CandidateSummary candidate={offerCandidate ?? candidates[0]!} />
@@ -683,28 +703,12 @@ export function FillInLauncher({
                 />
               </details>
             </>
-          ) : (
-            <details className="fill-in-override" open>
-              <summary>Choose the first person</summary>
-              <EligiblePersonPicker
-                mode="single"
-                candidates={candidates}
-                selectedId={choice}
-                ordered={[]}
-                query={query}
-                onQueryChange={setQuery}
-                onSelect={setChoice}
-                onAdd={() => undefined}
-                onMove={() => undefined}
-                onRemove={() => undefined}
-              />
-            </details>
           )}
 
           {flow === "host_list" ? (
             <p className="field-help">
-              Each claim starts a {editWindowHours}-hour edit window. The claim
-              window controls how long each offer waits.
+              Each offer waits up to {claimWindowHours} hours for a claim. A
+              claim starts a {editWindowHours}-hour edit window.
             </p>
           ) : (
             <TimeChoice

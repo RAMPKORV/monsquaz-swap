@@ -852,6 +852,7 @@ export function MissionControlView({
           flow={event.fillInFlow}
           timezone={timezone}
           editWindowHours={event.fillInWindowHours}
+          claimWindowHours={event.fillInClaimWindowHours}
           onLoadReview={onLoadFillInReview}
           onOffer={async (participantId, dueAt) => {
             await onAssignFillIn(

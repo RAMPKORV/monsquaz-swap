@@ -13,8 +13,8 @@ use swap_discord::FakeDiscord;
 use swap_engine::{
     DeliveryWorker, Effect, EngineError, EventSettings, FillInFlow, FillInTier, JoinRequest,
     LeaveActor, PassthroughPreparer, SubmitRequest, assign_fill_in, claim, create_event_with_secret,
-    event_status, fill_in_candidates, fill_in_review, generate_schedule, join_with_seed,
-    leave_event, lock_roster, move_round_deadline, open_round, open_seed_round,
+    event_status, fill_in_available, fill_in_candidates, fill_in_review, generate_schedule,
+    join_with_seed, leave_event, lock_roster, move_round_deadline, open_round, open_seed_round,
     pass_fill_in_unchanged, set_track_title, skip, start_event, start_fill_in_list, submit,
     tick_deadlines,
 };
@@ -464,6 +464,28 @@ fn the_fill_in_review_explains_every_ineligible_person() {
             .ineligible
             .iter()
             .any(|person| person.reason == "the person did not submit their own turn in this round")
+    );
+}
+
+#[test]
+fn a_fill_in_is_available_only_for_a_stranded_cell_in_an_open_round() {
+    let fixture = Fixture::started(4, EventSettings::default());
+    let (holder, _, track) = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects)
+        .first()
+        .cloned()
+        .unwrap();
+    assert!(
+        !fill_in_available(&fixture.db, EVENT, &track, 2).unwrap(),
+        "an active holder blocks a fill-in"
+    );
+    assert!(
+        !fill_in_available(&fixture.db, EVENT, &track, 3).unwrap(),
+        "the next round is not open"
+    );
+    skip(&fixture.db, EVENT, &holder, T4 + 1).unwrap();
+    assert!(
+        fill_in_available(&fixture.db, EVENT, &track, 2).unwrap(),
+        "the stranded cell takes a fill-in"
     );
 }
 

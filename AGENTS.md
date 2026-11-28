@@ -17,17 +17,19 @@ This file is a router. Detailed rules live in `ai-rules/`.
 5. `ai-rules/ARCHITECTURE.md` — process model, crates, ports/adapters.
 6. `ai-rules/TESTING.md`, `ai-rules/GHERKIN.md`, and `ai-rules/CLI.md` — how to
    prove behaviour and where the commands live.
-7. `specs/requirements/` — the formal requirement model and
+7. `ai-rules/SIMPLICITY.md` — code simplicity, the review finding format, and
+   the `shortcut:` convention.
+8. `specs/requirements/` — the formal requirement model and
    `scripts/requirements-check.sh`.
-8. `ai-rules/DESIGN.md` — the deterministic design policy, the Refract gate,
+9. `ai-rules/DESIGN.md` — the deterministic design policy, the Refract gate,
    and how to change a locked rule.
-9. `ai-rules/RELEASES.md` — versioning, tags, GitHub Releases, signing status.
-10. `ai-rules/DECISIONS.md` — the single decision log.
-11. `ai-rules/skills/` — the shared agent skills (formal verification, design
-    review, STE writing).
-12. `project` (`./bin/project`) — the SQLite issue tracker, decisions, evidence,
+10. `ai-rules/RELEASES.md` — versioning, tags, GitHub Releases, signing status.
+11. `ai-rules/DECISIONS.md` — the single decision log.
+12. `ai-rules/skills/` — the shared agent skills (simplicity, formal
+    verification, design review, STE writing).
+13. `project` (`./bin/project`) — the SQLite issue tracker, decisions, evidence,
     and append-only ledger. It is not the PRD; the PRD is hand-written.
-13. The issue you are working on, its notes, and linked docs.
+14. The issue you are working on, its notes, and linked docs.
 
 ## Current state
 
@@ -105,6 +107,7 @@ scripts/mutants.sh --check         # nightly mutation scope (cargo-mutants 27.1.
 scripts/requirements-check.sh     # Z3 requirement consistency gate
 node scripts/ste-lint.mjs          # STE gate
 node scripts/trace-scenarios.mjs   # Gherkin traceability gate
+node scripts/shortcut-debt.mjs --check  # shortcut form + report gate
 scripts/formal/check.sh            # TLA+ models (needs java)
 crates/swap-plan-check/verus/conformance.sh  # Verus flat checker (dev-only)
 ```
@@ -160,7 +163,26 @@ timestamps, action-agreement tests, and step bounds for the setup, fill-in,
 and reveal flows. Accessibility stays in the existing Playwright, axe, and
 manual gate. The campaign runs until two consecutive fresh rounds find no
 must-fix and no D-077 or D-079 violation, every should-fix is fixed or accepted
-with a reason, and the 5-user think-aloud is complete.
+with a reason, and the 5-user think-aloud is complete. The refactor and
+standards loop in `ai-rules/WORKFLOW.md` runs after the correctness review. It
+uses the same two-clean-round stop condition.
+
+## Simplicity and review
+
+`ai-rules/SIMPLICITY.md` owns code simplicity. Scope first: list callers,
+tests, fixtures, config, exports, and data risk before you specify. Take
+the first rung of the ladder that fully works. Do not add an abstraction,
+wrapper, config, or dependency that the task does not need. The never-cut list
+is in SIMPLICITY.md: validation, data-loss handling, security, anonymity,
+accessibility, a `must` requirement, and requested behaviour.
+
+An independent reviewer reads the touched code and its callers, not only the
+diff, and reports findings in the SIMPLICITY.md format. The handoff ends with
+`skipped / not checked / risk: ...`.
+
+Every `shortcut:` comment uses `shortcut: <limit>, <when to upgrade>`.
+`node scripts/shortcut-debt.mjs --check` fails on a malformed shortcut, a
+missing trigger, or a stale report.
 
 ## Definition of done
 
@@ -188,7 +210,16 @@ with a reason, and the 5-user think-aloud is complete.
 - Every user-facing field declares provenance; typed targets, the action
   registry, the copy catalog, the action-agreement test, and the three flow
   step bounds pass the UX contract gate in D-079.
+- The refactor and standards loop is complete: two consecutive fresh rounds
+  found no `must-fix` and no standards violation, every `should-fix` is fixed
+  or recorded, and the tracker has each round and its evidence.
 - `scripts/check.sh` passes.
+- The change follows `ai-rules/SIMPLICITY.md`: no unrequested abstraction,
+  wrapper, config, or dependency; non-trivial logic has one small test.
+- No `shortcut:` comment is malformed, and `docs/generated/SHORTCUT_DEBT.md`
+  is current (`node scripts/shortcut-debt.mjs --check`).
+- The handoff states what was skipped, what was not checked, and the remaining
+  risk.
 - The tracker has evidence and the issue is closed through the CLI.
 - Docs and decisions are updated where intent changed.
 

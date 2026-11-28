@@ -279,3 +279,16 @@ Feature: Async per-person queue
     Then the app gives the late participant an extra handoff quota
     And the app gives the late track a minimum editor quota
     And the planner warns if it cannot meet the quota
+
+  Scenario: Async coverage reports pairs with people who left separately
+    Given an async event where a participant with seen pairs left
+    When the host opens the coverage report
+    Then the exposed pair count excludes the departing pairs
+    And the departing pairs are reported separately
+    And the exposed pair count never exceeds the possible pair count
+
+  Scenario: Async days remaining uses the real queue projection
+    Given an active async event with a capped claim target
+    When a participant opens the season view
+    Then the days remaining come from the remaining claims
+    And the days remaining are not always zero

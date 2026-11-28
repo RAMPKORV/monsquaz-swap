@@ -107,6 +107,14 @@ run_schedule_mutation() {
     "$3" "$4"
 }
 
+run_rotation_mutation() {
+  run_named_mutation "$1" "$2" \
+    specs/tla/SwapRotation.tla \
+    specs/tla/SwapRotationPR.cfg \
+    specs/tla/SwapRotationPR.tla \
+    "$3" "$4"
+}
+
 run_reveal_mutation() {
   run_named_mutation "$1" "$2" \
     specs/tla/SwapReveal.tla \
@@ -211,6 +219,15 @@ run_schedule_mutation "a round ignores group containment" "GroupContainment" \
 run_schedule_mutation "the plan locks before the last round" "SealedPlanComplete" \
   '    /\ nextRound = RoundCount + 1' \
   '    /\ nextRound <= RoundCount'
+
+echo "TLA+ rotation PR model"
+run_tlc specs/tla/SwapRotationPR.cfg specs/tla/SwapRotationPR.tla
+run_rotation_mutation "rotation allows an own track" "NoOwnTrack" \
+  '/\ p /= Owner[t]' '/\ TRUE'
+run_rotation_mutation "rotation allows a repeated pair" "NoRepeat" \
+  '/\ <<t, p>> \notin seen' '/\ TRUE'
+run_rotation_mutation "rotation ignores the group rule" "GroupRule" \
+  '/\ GroupMatches(t, p)' '/\ TRUE'
 
 echo "TLA+ reveal PR model"
 run_tlc specs/tla/SwapRevealPR.cfg specs/tla/SwapRevealPR.tla

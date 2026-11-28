@@ -142,7 +142,7 @@ named command. IDs are stable.
 | REQ-JOIN-004 | must | When the host locks the roster, signed-up people without a valid seed SHALL become fill-ins by default (configurable). | `join_and_seed.feature` |
 | REQ-JOIN-005 | must | A participant SHALL leave at any time after one confirmation. A claimed or overdue track SHALL become skipped_after_claim and count as seen. An unclaimed offer SHALL become skipped_before_claim and SHALL NOT count as seen. The track SHALL return unchanged. The seed SHALL stay in the event. Past credits SHALL keep the name. Future planned turns SHALL become gaps and SHALL NOT be removed. | `join_and_seed.feature` |
 | REQ-JOIN-006 | must | Only the host SHALL start a return. The person SHALL confirm it. A confirmed return SHALL make the person active with their previous readiness and role, and SHALL give planned turns from the next round that opens. A skipped turn SHALL stay skipped. The invitation SHALL expire after 7 days. In schedule review, a confirmed return SHALL void the draft plan and the host SHALL generate the schedule again. | `join_and_seed.feature` |
-| REQ-JOIN-007 | must | A seed after the seed deadline SHALL be held for host approval while Round 1 is open. A seed after the host closes Round 1 SHALL be refused until the host reopens Round 1. | `join_and_seed.feature` |
+| REQ-JOIN-007 | must | A seed after the seed deadline SHALL be held for host approval while Round 1 is open. A seed after the host closes Round 1 SHALL be refused until the host reopens Round 1. In an active async event with late seeds on, the app SHALL hold the seed, show the projected coverage, and on accept SHALL give the late joiner one extra claim and the late track a minimum editor quota. | `join_and_seed.feature` |
 
 ### Scheduling (classic)
 
@@ -156,8 +156,9 @@ named command. IDs are stable.
 | REQ-SCHED-013 | must | The host CAN record an away range for a participant. The planner SHALL skip overlapping projected rounds and report the gaps. History SHALL stay in UTC. | `participation.feature` |
 | REQ-SCHED-003 | must | Each round SHALL assign at most one track per participant and at most one participant per track. | `scheduling.feature` |
 | REQ-SCHED-004 | must | The host SHALL preview, regenerate with a diff, manually edit, validate, lock, and commit the schedule; hard invariants SHALL block invalid edits. | `scheduling.feature` |
-| REQ-SCHED-005 | must | When a schedule is locked, the bot SHALL publish a commit-reveal hash; each replan SHALL create a new commitment. The reveal SHALL publish `verify.txt`, and `/swap verify` SHALL recompute the commitment (D-043); decided, building in MSW-088. | `scheduling.feature` |
+| REQ-SCHED-005 | must | When a schedule is locked, the bot SHALL publish a commit-reveal hash; each replan SHALL create a new commitment. The reveal SHALL publish `verify.txt` as the exact canonical text, and `/swap verify` SHALL send it and report a mismatch after the reveal (D-043). | `scheduling.feature` |
 | REQ-SCHED-006 | should | The planner SHALL show feasibility, overcrowding, group balance, swap-cadence, and fun-estimate warnings, and explain infeasibility with the conflicted people/tracks. | `groups.feature` |
+| REQ-SCHED-014 | must | The host SHALL select `participants`, `track_pools`, or `merge_resplit` rotation. Rotate both SHALL be refused. Every mode SHALL keep the no-repeat and no-own-track invariants. | `groups.feature` |
 
 ### Scheduling (async)
 
@@ -169,7 +170,8 @@ named command. IDs are stable.
 | REQ-ASYNC-004 | must | Completeness SHALL mean exposure: every participant claims every track that the event plans to expose to them. Full N-1 exposure is the special case. Capped events report coverage and gaps. The app SHALL NOT promise edit completeness. The default length SHALL be N-1 for 12 or fewer participants and 6–8 rounds above 12. The host can choose full exposure after the planner shows the projected duration. | `async_queue.feature` |
 | REQ-ASYNC-005 | should | The host SHALL be able to change the release time. Unclaimed offers SHALL shift. Claimed assignments SHALL keep their stated due date. | `async_queue.feature` |
 | REQ-ASYNC-006 | must | The app SHALL protect against repeated unclaimed offers. It SHALL offer only to a Ready participant, SHALL apply the re-offer setting after an expiry (default: never re-offer the same track to the same person), SHALL apply the host-selected expiry preset (D-041), and SHALL report exposure gaps without looping. The app SHALL persist expiry strikes and the cooldown for each participant and event. A resume SHALL clear them. | `async_queue.feature` |
-| REQ-ASYNC-007 | must | The app SHALL show each participant a personal season view: tracks seen, tracks edited, days remaining, and the current offer. It SHALL NOT show group labels or a global queue. | `async_queue.feature` |
+| REQ-ASYNC-007 | must | The app SHALL show each participant a personal season view: tracks seen, tracks edited, days remaining, and the current offer. The days remaining SHALL come from the classic reveal time or the remaining async claims, never always zero. It SHALL NOT show group labels or a global queue. | `async_queue.feature` |
+| REQ-ASYNC-010 | must | Coverage SHALL report seen pairs with people who left separately, and the exposed count SHALL NOT exceed the possible count. A reveal gap count SHALL include skips, expired offers, and planned flexible gaps. | `async_queue.feature` |
 | REQ-ASYNC-008 | must | At the deadline the bot SHALL notify the host and show a decision card with a 6-hour response target. It SHALL NOT auto-advance. | `async_queue.feature` |
 | REQ-ASYNC-009 | could | Async mode MAY add optional genre or mood content tags to the diversity score after v1. It SHALL NOT add participant groups. | deferred |
 
@@ -219,7 +221,7 @@ named command. IDs are stable.
 | ID | Pri | Requirement | Verification |
 |---|---|---|---|
 | REQ-FILES-001 | must | The pipeline SHALL enforce a per-event allowlist (default modules+audio+zip) and block executables/scripts. | `files.feature` |
-| REQ-FILES-002 | must | The host pack SHALL be a module template + samples; the app SHALL produce a hash-based sample report and host review, never a false-positive auto-reject. | `files.feature` |
+| REQ-FILES-002 | must | The host pack type SHALL be `template_samples`, `samples_only`, `reference_track`, or `none`. A `none` event SHALL open the seed round without a pack and SHALL refuse a pack upload. The app SHALL produce a hash-based sample report and host review, never a false-positive auto-reject. | `join_and_seed.feature` |
 | REQ-FILES-003 | must | Instruments MAY be added; new samples are disallowed by default; slight derivatives of pack samples are allowed and flagged for review. | `files.feature` |
 | REQ-FILES-004 | must | Format changes SHALL be forbidden by default. | `files.feature` |
 | REQ-FILES-005 | must | Files over 20 MiB SHALL be rejected with alternatives; the bot SHALL download external links when possible, otherwise the host mediates. | `files.feature` |

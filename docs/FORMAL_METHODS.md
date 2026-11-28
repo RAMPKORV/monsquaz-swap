@@ -143,6 +143,7 @@ describes.
 | Planner checker | `crates/swap-plan-check/verus/flat_plan_check.rs` | MSW-107, MSW-133 | pilot: checker proved; certificate verifier open |
 | Inductive invariants | Apalache | MSW-108 | planned |
 | Classic schedule | `specs/tla/SwapSchedule.tla` | MSW-037 | implemented |
+| Rotation modes | `specs/tla/SwapRotation.tla` | MSW-090 | implemented |
 | Async queue | `SwapAsync.tla` | MSW-038 | planned |
 | Reveal gate | `specs/tla/SwapReveal.tla` | MSW-041 | implemented |
 | Rust mutation testing | `cargo-mutants` nightly | MSW-097 | planned |

@@ -23,6 +23,11 @@ The models describe the event rules, not the implementation. See
   exchange rounds, one round per phase.
 - `SwapScheduleMutation.tla` and `.cfg`: the grouped 6 × 6 bound for the
   schedule mutation set.
+- `SwapRotation.tla`: the three rotation modes on a small finite world. It
+  checks the no-repeat, no-own-track, one-track-per-person, and group-rule
+  invariants for `participants`, `track_pools`, and `merge_resplit`.
+- `SwapRotationPR.tla` and `.cfg`: 4 participants × 4 tracks × 3 rounds with
+  2 groups.
 - `SwapReveal.tla`: the host reveal gate, the event state, active assignments,
   the participant projection, and the stream-safe presenter.
 - `SwapRevealPR.tla`: 2 participants × 2 tracks, hidden schedule.
@@ -88,6 +93,17 @@ Schedule properties:
 | `NoRepeat` | No participant-track pair appears in two exchange rounds. | PRD REQ-SCHED-001 |
 | `NoOwnTrack` | No exchange round gives a participant the track they seeded. | PRD REQ-SCHED-001 |
 | `GroupContainment` | A participant receives a track from the group one phase step forward. A fallback phase can use the global pool. | PRD REQ-GROUP-002, REQ-GROUP-004 |
+
+Rotation properties:
+
+| Property | Meaning | Requirement |
+|---|---|---|
+| `NoRepeat` | A pair seen in an earlier round is not assigned again. | PRD REQ-SCHED-001 |
+| `NoOwnTrack` | The plan never assigns a person their own track. | PRD REQ-SCHED-001 |
+| `AtMostOneTrackPerPerson` | A person holds at most one track in a round. | PRD REQ-SCHED-003 |
+| `AtMostOnePersonPerTrack` | A track has at most one holder in a round. | PRD REQ-SCHED-003 |
+| `GroupRule` | The group rule holds for the selected rotation. | PRD REQ-SCHED-014 |
+| `TypeOK` | Variables have the expected shape. | model hygiene |
 | `SealedPlanComplete` | A locked plan has every exchange round. | PRD REQ-SCHED-004 |
 | `TypeOK` | Variables have the expected shape. | model hygiene |
 
@@ -193,6 +209,7 @@ table below and `mapping.json` in sync.
 | `GroupOf[p]` | the plan group shape |
 | `PhaseOf(r)`, `Cadence` | the plan phase windows |
 | `FallbackPhases` | phases with `GroupPhase.global_pool = true` |
+| `Rotation` | `settings.rotation` in `SwapRotation.tla` |
 | `RoundKind` | `event_rounds.kind` |
 | `eventState` | `events.state` (`Active`, `Paused`, `Reveal`) |
 | `hostAction`, `hostCommand`, `hostEligible` | the host reveal command; `hostCommand` is the one-shot token, `hostEligible` is the press-time eligibility snapshot, `hostAction` is the successful command history, and the audit row is written only after a successful publish. A blocked press is rejected and consumed; the host must press again. |

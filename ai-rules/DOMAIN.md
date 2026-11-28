@@ -27,7 +27,8 @@ disagree, stop and decide which is wrong; record the decision.
 | **Re-offer** | An offer of the same track to the same participant after an expiry. The setting decides if and when. |
 | **Skip** | A deliberate pass. Pre-claim skip does not consume "seen"; claim-then-skip does. |
 | **Seen ledger** | Append-only set of `(track, participant)` pairs that may never repeat. |
-| **Pack** | Host-provided module template + samples. Instruments may be added; new samples are not allowed; slight derivatives of pack samples are allowed. |
+| **Pack** | Host-provided starting material: a module template and samples, samples only, one reference track, or nothing. Instruments may be added; new samples are not allowed; slight derivatives of pack samples are allowed. |
+| **Rotation** | What moves at a classic group phase: `participants`, `track_pools`, or `merge_resplit`. Rotate both is never a mode (D-012). |
 | **Reveal** | The host-triggered publication of titles, credits, schedule, comments, and the album. |
 
 ## Hard invariants
@@ -226,7 +227,7 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
 - Deadline: 24h from claim by default. A claimed-but-missed track counts as
   seen. At the deadline, notify the host and show a decision card; target a 6h
   response. Do not auto-advance.
-- Late seeds are a host choice. If allowed in a capped event, give the late
+- Late seeds are a host choice. In an active async event the host reviews the seed with a feasibility check. If allowed in a capped event, give the late
   joiner an extra quota and the late track a minimum editor quota. Otherwise
   late tracks get few editors.
 - Participant progress: a personal season view (tracks seen, tracks edited,
@@ -334,15 +335,15 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
   fill-ins marked, comments, schedule, fun stats, and a Markdown/HTML runbook.
 - Skips show as anonymous "no edit" gaps by default; the host can choose.
 - Commit-reveal: bot posts the schedule/policy commitment at lock; `/swap
-  verify` recomputes it at reveal. The reveal publishes `verify.txt` so that a
-  participant can check the seal with `sha256sum` (D-043). `verify.txt` and
-  `/swap verify`: decided, building in MSW-088. Async seals the
+  verify` sends the canonical text at reveal. The reveal publishes `verify.txt`
+  so that a participant can check the seal with `sha256sum` (D-043). The file
+  is the exact canonical text. Async seals the
   policy + hash-chained transcript, not a future fixed schedule. No file hashes
   are public. Replans have no cap; each replan creates a new commitment.
 
 ## Time
 
 - All persisted instants are UTC; display uses IANA zones.
-- Discord timestamps (`<t:...>`) render locally; the bot also shows a plain
-  local string where useful.
+- Discord timestamps (`<t:...>`) render locally. Participant DMs never print a
+  raw epoch second or a fractional hour count.
 - DST is handled by wall-clock intent at scheduling time, not naive offsets.

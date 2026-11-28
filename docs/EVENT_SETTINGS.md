@@ -35,7 +35,7 @@ time windows today.
 | Async expected songs | Seeded track count | 1–1000; must be reached before start | Yes |
 | Async claims per participant | Tracks minus one | 1–40; must be below the track count | Yes |
 | Async release | 18:00 in the host IANA zone, two waves two hours apart | Any HH:MM in the host IANA zone; the second wave is two hours after the first | Yes |
-| Async late seeds | Off | Off; host review with a feasibility check. Decided, building in MSW-091 | Yes |
+| Async late seeds | Off | Off; host review with a feasibility check. In a capped event the late joiner gets one extra claim and the late track a minimum editor quota (D-044) | Yes |
 | Classic round deadline | 24 hours; final exchange 48 hours | 12–336 hours; final can differ | Yes |
 | Participation | Strict full exposure | Strict; Flexible earliest rounds with gaps | Yes |
 | Schedule visibility | Own assignments only | Own assignments only; Open schedule (assignments only, D-045; decided, building in MSW-120) | Yes |
@@ -60,6 +60,11 @@ Rules:
   must show the contributor count and the event duration.
 - The host can cap the length. A capped event does not touch every track with
   every participant.
+- Async late seeds are off by default. When on, a seed that arrives after the
+  event starts is held for host review. The host sees the projected track count,
+  participant count, pair coverage, the late joiner quota, and the late track
+  minimum before accepting. The app refuses the seed when the event is not
+  active, the feature is off, or no other participant can edit the late track.
 - Async "exposure" means a participant claims a track at least once. The
   planned exposure set depends on the chosen length. Full N-1 exposure is the
   special case; capped events report coverage and gaps. Exposure does not mean
@@ -79,7 +84,7 @@ social-diversity objective. Optional genre/mood content tags can come later.
 | Group count | Lookup: 1 for ≤9; 2 for 10–13; 3 for 14–18 and 23–32; 4 for 19–22 and 33–40 | 1–4, or manual | Yes |
 | Group size | Balanced, 5–12 | Soft bounds; warn outside | Yes |
 | Group visibility | Hidden | Hidden, host-only names | Yes |
-| Rotation default | Participants | Participants; track pools; merge/re-split. Rotate both is rejected (D-012); not enforced yet, MSW-090 adds validation. Track pools and merge/re-split: decided, building in MSW-090 | Yes |
+| Rotation default | `participants` | `participants`; `track_pools`; `merge_resplit`. Rotate both is rejected by validation and by the UI (D-012, D-044) | Yes |
 | Scheduler strategy | Balanced | Balanced, random matching, cyclic | No |
 | Swap cadence | `K ≈ T/4` (3–5 phases) | K rounds, calendar, host-triggered, exhausted | No |
 | Exhausted policy | Allowed with a warning | Warn when `group_size > T+1` | No |
@@ -93,12 +98,21 @@ wizard selector is a follow-up. `ScheduleOutcome.fallback` reports when a
 strategy used random matching. The plan record and UI do not persist that flag
 yet.
 
+The rotation mode decides what moves at each phase. `participants` moves people
+one group forward and keeps tracks with their owner group. `track_pools` moves
+track pools one group forward and keeps people in their base group.
+`merge_resplit` merges all groups and splits people with their own tracks into
+new groups at each phase after the first. A phase that cannot fill uses the
+global pool and reports a host warning. The strategy, rotation, and seed are
+enough to reproduce the plan.
+
 The group lookup runs when the planner generates the plan, because the active
 roster is known then. The plan stores the effective group count and size. The
 manual count and size controls are enabled only for the Manual group mode.
-Soft-bound and cadence warnings do not block the plan. Participants rotate one
-group forward at each phase. A group phase that cannot fill uses the global pool
-for that phase and reports a host warning. Groups return in the next phase.
+Soft-bound and cadence warnings do not block the plan. In the default rotation,
+participants move one group forward at each phase. A group phase that cannot
+fill uses the global pool for that phase and reports a host warning. Groups
+return in the next phase.
 Before the event starts, the host can repair an underfilled or unequal draft.
 The repair writes a new plan version with the reason `group repair` and an audit
 entry. Active-phase replans are not in v1.
@@ -144,8 +158,8 @@ Rules:
 
 | Setting | Default | Options | Lock at commit |
 |---|---|---|---|
-| Pack type | Module template + samples | Module template + samples; samples only; reference track; none. Decided, building in MSW-089 | Yes |
-| Pack requirement | Required with warnings | Required with warnings; recommended; no enforcement | Yes |
+| Pack type | `template_samples` | `template_samples`; `samples_only`; `reference_track`; `none`. `none` opens the seed round without a pack (D-044) | Yes |
+| Pack requirement | Required | Required; not required. A `none` pack type never requires a pack | Yes |
 | Pack check | Hash report + host review | Hash report; name report; manual | No |
 | New samples | Disallowed | Disallowed; host-approved; allowed | Yes |
 | Altered pack samples | Allowed | Allowed; disallowed | Yes |
@@ -154,6 +168,9 @@ Rules:
 
 Rules:
 
+- A `none` pack type opens the seed round with a deadline and no pack file. The
+  host cannot add a pack for that event. The join instructions and the seed post
+  never mention a host pack.
 - The pack check must not reject a seed for a suspected new sample. It must
   flag the seed for host review.
 - The host decides whether to accept a flagged seed.
@@ -317,7 +334,7 @@ round. There is no event-wide cap (D-063).
 | Join mode | Self-serve + join by submission | Self-serve; role-gated; manual | Yes |
 | Join by submission after R1 | Held for host approval | Held until the host closes Round 1; refuse | No |
 | Late seed cutoff | Seed deadline | Seed deadline; host close | No |
-| Late seed integration | Host choice; if allowed in a capped event, extra quota + minimum editor quota | Extra quota + minimum; no late seeds; fill-in only | Yes |
+| Late seed integration | Extra quota + minimum editor quota | Extra quota + minimum; no late seeds; fill-in only. The host sees the projected tracks, people, pairs, and quotas before accepting. In an active async event the late joiner gets `claims + 1` and the late track needs `min(claims, other participants)` editors | Yes |
 | Unseeded signup | Auto fill-in | Fill-in; waitlist; remove; spectator (not in v1) | Yes |
 | Leave | Allowed after one confirm; immediate (D-051) | Allowed after one confirm; before lock only; host approval | Yes |
 | Rejoin | Host restore with the person's consent, from the next round (D-051) | Host restore with consent; rejoin with replan (MSW-128); next event; host. The invitation expires after 7 days (D-068). | Yes |
@@ -349,7 +366,7 @@ round. There is no event-wide cap (D-063).
 |---|---|---|---|
 | Commit-reveal | On | On; audit only; off | Yes |
 | Replans | Not in v1 | No cap when built (D-043); each replan creates a new commitment and an audit entry. Decided, building in MSW-128 | Yes |
-| Verification file | `verify.txt` in the reveal | Participants check the seal with `sha256sum` and `/swap verify` (D-043). Decided, building in MSW-088 | Yes |
+| Verification file | `verify.txt` in the reveal ZIP and reveal post | Participants check the seal with `sha256sum` and `/swap verify` (D-043). The file is the exact canonical text, so its full SHA-256 starts with the v2 commitment | Yes |
 | Audit log | On | On | Yes |
 | Mapping access | Host only until co-hosts exist (MSW-117) | Host; co-hosts; per-person | No |
 | Data location | User-chosen library | Library; app data. The app uses the app data folder today; the library choice is not built (D-005) | No |

@@ -50,6 +50,47 @@ Feature: Joining and seeding
     And the bot posts the seed instructions in the channel
     And a seed sent before the deadline becomes one track for that participant
 
+  Scenario: A no-pack event opens without a pack
+    Given an event draft with pack type none
+    When the host opens the seed round
+    Then the app enters the seed round without a pack file
+    And the bot posts seed instructions without a pack
+    And the app refuses a pack file
+
+  Scenario: The pack type controls the seed round
+    Given an event draft with one of the four pack types
+    When the host saves the setting
+    Then the app accepts only template samples, samples only, a reference track, or none
+    And a pack is required only when the pack type is not none
+
+  Scenario: The join DM adapts to the pack type
+    Given an event with pack type none, samples only, a reference track, or a template and samples
+    When the host copies the join instructions
+    Then the seed step names the selected pack type
+    And a no-pack event asks for a track with no host pack
+
+  Scenario: A late async seed waits for host review
+    Given an active async event with late seeds on
+    And the host capped the claims per participant
+    When a new member sends a seed
+    Then the app holds the seed for host review
+    And the host sees the projected tracks, people, and pairs
+    And the host sees the extra claim for the late joiner
+    And the host sees the minimum editor quota for the late track
+
+  Scenario: The late track gets a minimum editor quota
+    Given an accepted late seed in a capped async event
+    When the queue sends offers
+    Then the late track goes before older tracks until it meets the minimum
+    And the late joiner can claim one more track than the base quota
+    And the seen ledger still blocks a repeat
+
+  Scenario: Late async seeds can be disabled
+    Given an active async event with late seeds off
+    When a new member sends a seed
+    Then the app refuses the seed
+    And the bot does not hold the seed for review
+
   @pending
   Scenario: The host locks the roster
     Given an event with 8 seeded participants and 2 unseeded signups

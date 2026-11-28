@@ -141,7 +141,13 @@ and one acknowledgement.
 - `host_reveal` checks the reveal gate and writes the reveal messages to the
   mapped reveal channel in the same transaction as the state change. The
   messages contain final titles, ordered credits, anonymous gaps, fill-in
-  marks, statistics, and non-redacted comments.
+  marks, statistics, and non-redacted comments. After a successful reveal, the
+  bot also posts `verify.txt` as a channel file with the commitment and the
+  full SHA-256.
+- `/swap verify` sends `verify.txt` to the participant after the reveal. The
+  file is the exact canonical text. A participant can run `sha256sum verify.txt`
+  and compare the first 32 hex characters with the commitment. The command
+  refuses before the reveal, because the text contains the seed owner map.
 - `/swap join` records the optional timezone and handoff budget, then sends the
   seed instructions. It refuses a user who is active in another event or seeded in an event that
   has not started. It seeds

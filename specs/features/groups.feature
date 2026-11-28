@@ -32,6 +32,27 @@ Feature: Classic group swaps
     And the tracks stay in their original group
     And no participant receives a track they have seen
 
+  Scenario: Track pools rotate between groups
+    Given a classic event with 2 groups and a 4-round phase
+    When the phase ends
+    Then the planner moves the track pools one group forward
+    And the participants stay in their group
+    And no participant receives a track they have seen
+    And no participant receives their own track
+
+  Scenario: Merge and re-split changes group membership
+    Given a classic event with 2 equal groups
+    When the planner uses merge and re-split rotation
+    Then the groups merge and split again at each phase
+    And the plan keeps every person with their own track group
+    And no participant receives a track they have seen
+
+  Scenario: Rotate both is refused
+    Given a classic event with groups
+    When the host selects rotate both
+    Then the app refuses the setting
+    And the planner never generates a rotate-both plan
+
   Scenario: The swap cadence targets 3 to 5 phases
     Given a classic event with 8 rounds
     When the host uses the default groups

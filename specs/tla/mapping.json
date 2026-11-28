@@ -81,6 +81,46 @@
       ]
     },
     {
+      "name": "SwapRotation",
+      "spec": "specs/tla/SwapRotation.tla",
+      "configs": [
+        "specs/tla/SwapRotationPR.cfg",
+        "specs/tla/SwapRotationTrackPoolsPR.cfg",
+        "specs/tla/SwapRotationMergeResplitPR.cfg"
+      ],
+      "actions": [
+        "Assign",
+        "NextRound"
+      ],
+      "covers": [
+        {
+          "path": "crates/swap-core/src/groups.rs",
+          "functions": [
+            "group_schedule_with_rotation",
+            "resplit_groups",
+            "GroupRotation::parse"
+          ]
+        },
+        {
+          "path": "crates/swap-core/src/schedule.rs",
+          "functions": [
+            "Schedule::generate_with_free_tracks",
+            "attempt_balanced",
+            "attempt_random",
+            "cyclic_schedule"
+          ]
+        },
+        {
+          "path": "crates/swap-engine/src/engine.rs",
+          "functions": [
+            "generate_schedule_internal",
+            "edit_plan_assignment",
+            "validate_plan_assignments"
+          ]
+        }
+      ]
+    },
+    {
       "name": "SwapSchedule",
       "spec": "specs/tla/SwapSchedule.tla",
       "configs": ["specs/tla/SwapSchedulePR.cfg", "specs/tla/SwapScheduleGroupPR.cfg", "specs/tla/SwapScheduleNightly.cfg", "specs/tla/SwapScheduleMutation.cfg"],

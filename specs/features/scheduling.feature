@@ -66,6 +66,25 @@ Feature: Classic anonymous scheduling
     And the commitment does not include any file hash
     And the schedule cannot change without a new plan version
 
+  Scenario: The reveal publishes verify.txt
+    Given a revealed event with a committed plan
+    When the host downloads the reveal ZIP
+    Then the ZIP contains verify.txt
+    And verify.txt contains the event id, the plan version, the seed owner map, the secret, and the nonce
+    And sha256sum of verify.txt starts with the published commitment
+
+  Scenario: /swap verify recomputes the seal
+    Given a revealed event with a committed plan
+    When a participant runs /swap verify
+    Then the bot sends verify.txt to the participant
+    And the message shows the commitment and the full SHA-256
+
+  Scenario: A tampered plan fails verification
+    Given a revealed event with a committed plan
+    When one stored assignment, seed owner, secret, or nonce changes
+    Then /swap verify reports a mismatch
+    And the reveal refuses to trust the seal
+
   @pending
   Scenario: A replan creates a new commitment
     Given a locked schedule

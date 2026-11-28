@@ -558,7 +558,8 @@ MSW-087: the event stores the host zone, and the anchor uses `chrono-tz`.
 **Decision:** the reveal publishes `verify.txt` and the bot offers
 `/swap verify`. The unenforced cap of 2 replans is dropped.
 **Consequences:** participants can verify the seal with `sha256sum`.
-`verify.txt` and `/swap verify` are decided, building in MSW-088.
+`verify.txt` and `/swap verify` are built in MSW-088. The canonical format is
+in `docs/VERIFICATION.md`.
 
 ## D-044 — Build pack types, rotation modes, async late seeds
 
@@ -566,7 +567,8 @@ MSW-087: the event stores the host zone, and the anchor uses `chrono-tz`.
 **Decision:** build pack types including none, rotation modes participants /
 track pools / merge-re-split (rotate-both stays rejected per D-012), and async
 late seeds.
-**Consequences:** no-pack events become possible.
+**Consequences:** no-pack events become possible. Pack types, rotation modes,
+and async late seed quotas are built in MSW-089, MSW-090, and MSW-091.
 
 ## D-045 — Open schedule shows assignments only
 

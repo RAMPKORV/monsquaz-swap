@@ -81,3 +81,16 @@ Feature: Claim and submit delivery
     Then the app creates one offer for each planned participant
     And the app does not open another round
     And the app records the round in the audit log
+
+  Scenario: The classic skip DM names the round
+    Given a classic event with an open round
+    When the participant skips the current offer
+    Then the bot says the track returns to its round
+    And the bot does not say the track returns to a pool
+
+  Scenario: Participant DMs use Discord timestamps
+    Given an offer, a claim, or a deadline move
+    When the bot sends the DM
+    Then every instant is a Discord timestamp
+    And no DM prints a raw epoch second
+    And no DM prints a fractional hour count

@@ -123,7 +123,6 @@ Feature: Reveal and album
     And the app reports a match or a mismatch
     And the app does not publish file hashes
 
-  @pending
   Scenario: The reveal publishes the verification file
     Given a published commitment and a revealed schedule
     When the host publishes the Discord reveal
@@ -144,3 +143,9 @@ Feature: Reveal and album
     And the app records the fallback in the audit log
     And the host can set the title before the reveal
     And the app keeps the track code until a title is set
+
+  Scenario: Reveal gaps include expired offers
+    Given a classic event where an offered track expired and no fill-in submitted
+    When the host reveals the event
+    Then the reveal gap count includes the expired offer
+    And the gap count also includes skips and planned flexible gaps

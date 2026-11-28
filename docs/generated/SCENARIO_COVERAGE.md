@@ -2,24 +2,24 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 236 scenarios. Mapped: 125. Pending: 111. Exempt: 0.
+Total: 241 scenarios. Mapped: 131. Pending: 110. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
 | `anonymity.feature` | 14 | 4 | 10 | 0 |
-| `async_queue.feature` | 42 | 33 | 9 | 0 |
+| `async_queue.feature` | 35 | 26 | 9 | 0 |
 | `core_invariants.feature` (cucumber) | 6 | 6 | 0 | 0 |
-| `deadlines_and_extensions.feature` | 14 | 4 | 10 | 0 |
-| `delivery.feature` | 10 | 3 | 7 | 0 |
+| `deadlines_and_extensions.feature` | 14 | 3 | 11 | 0 |
+| `delivery.feature` | 12 | 5 | 7 | 0 |
 | `files.feature` | 10 | 1 | 9 | 0 |
-| `fill_ins.feature` | 25 | 24 | 1 | 0 |
-| `groups.feature` | 12 | 5 | 7 | 0 |
-| `join_and_seed.feature` | 33 | 21 | 12 | 0 |
-| `ops.feature` | 17 | 5 | 12 | 0 |
+| `fill_ins.feature` | 24 | 23 | 1 | 0 |
+| `groups.feature` | 15 | 8 | 7 | 0 |
+| `join_and_seed.feature` | 39 | 27 | 12 | 0 |
+| `ops.feature` | 16 | 4 | 12 | 0 |
 | `participation.feature` | 7 | 3 | 4 | 0 |
 | `privacy.feature` | 8 | 2 | 6 | 0 |
-| `reveal.feature` | 18 | 6 | 12 | 0 |
-| `scheduling.feature` | 10 | 5 | 5 | 0 |
+| `reveal.feature` | 18 | 8 | 10 | 0 |
+| `scheduling.feature` | 13 | 8 | 5 | 0 |
 | `security.feature` | 10 | 3 | 7 | 0 |
 
 ## Unmapped scenarios
@@ -147,7 +147,6 @@ Total: 236 scenarios. Mapped: 125. Pending: 111. Exempt: 0.
 ### `reveal.feature`
 
 - The host triggers the reveal (pending)
-- A reveal without the host action is refused (pending)
 - Credits show the full history (pending)
 - Skips show as anonymous gaps by default (pending)
 - The presenter shows the lineage and the audio (pending)
@@ -157,7 +156,6 @@ Total: 236 scenarios. Mapped: 125. Pending: 111. Exempt: 0.
 - The app exports the album package (pending)
 - A large export uses the host choice (pending)
 - The schedule is disclosed at the reveal (pending)
-- The reveal publishes the verification file (pending)
 
 ### `scheduling.feature`
 

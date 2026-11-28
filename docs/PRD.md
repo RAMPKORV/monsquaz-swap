@@ -188,7 +188,7 @@ named command. IDs are stable.
 
 | ID | Pri | Requirement | Verification |
 |---|---|---|---|
-| REQ-DELIVERY-001 | must | The bot SHALL offer a track with its opaque code and deadline; the file SHALL be sent only after the participant claims. | `delivery.feature` |
+| REQ-DELIVERY-001 | must | The bot SHALL offer a track with its opaque code and deadline; the file SHALL be sent only after the participant claims. Every participant DM SHALL use a Discord timestamp and a whole-unit duration, never a raw epoch second or a fractional hour. | `delivery.feature` |
 | REQ-DELIVERY-002 | must | An unclaimed offer SHALL expire after the claim window (default 24h) without marking the pair seen. The expiry preset SHALL decide the participant state. The default preset SHALL start a 24h cooldown at the first expiry, pause the participant at the second expiry, and alert the host. The other presets are cooldown only, host review, and none (D-041). A cooldown SHALL skip the participant and report the reason. | `async_queue.feature` |
 | REQ-DELIVERY-003 | must | A claimed submission SHALL be downloaded immediately, hashed, validated, and stored; a receipt SHALL confirm what happens next. | `files.feature` |
 | REQ-DELIVERY-004 | must | A participant SHALL resubmit before the deadline; the latest valid version wins and all versions are retained. | `delivery.feature` |

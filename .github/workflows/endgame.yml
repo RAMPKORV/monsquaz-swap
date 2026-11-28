@@ -1,0 +1,47 @@
+name: Endgame matrix
+
+# The full deterministic event matrix (MSW-129, phase 1). The smoke matrix
+# runs in ci.yml. This job adds the 12, 20, and 40 person cells.
+on:
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: endgame-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: "1"
+
+jobs:
+  full-matrix:
+    name: Full matrix
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          shared-key: endgame-rust
+          cache-on-failure: true
+      - name: Run the full matrix
+        run: cargo run -p swap-sim --bin endgame-matrix -- --full --out target/endgame-matrix --doc docs/generated/ENDGAME_MATRIX.md
+      - name: Require the committed summary to be fresh
+        run: git diff --exit-code -- docs/generated/ENDGAME_MATRIX.md
+      - name: Upload the matrix report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: endgame-matrix-${{ github.run_id }}
+          path: target/endgame-matrix/
+          if-no-files-found: warn
+          retention-days: 30

@@ -11,7 +11,6 @@ Feature: Deadlines, reminders, and extensions
     And a claim at any time before the deadline uses the same edit deadline
     And the bot states the exact local time and the UTC time
 
-  @pending
   Scenario: The final exchange round uses the final duration
     Given the host opens the last exchange round
     Then the round deadline is 48 hours after the open

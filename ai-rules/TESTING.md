@@ -141,6 +141,13 @@ slow. Do not exclude a module to make the job green.
 
 `swap-sim` is both a test harness and (later) a host dry-run.
 
+- The endgame matrix (`crates/swap-sim/src/matrix.rs`) runs classic strict,
+  flexible, group, capped, away, reminder, fill-in, leave, restore, and async
+  shapes. It asserts the hard invariants at the scripted checkpoints and again
+  at the end of the run, and writes a JSON report and a Markdown summary. The
+  smoke sizes are 2, 3, 5, and 8. The full sizes add 12, 20, and 40. The
+  nightly job regenerates `docs/generated/ENDGAME_MATRIX.md` and fails when the
+  committed file differs.
 - Deterministic: virtual clock, seeded RNG streams, counter IDs, canonical JSON.
 - Fake Discord: users, DMs, attachments, rate limits, `50007`, `50278`,
   `40003`, outages, duplicate events, CDN expiry.
@@ -214,12 +221,16 @@ when a workflow changes.
 - **Nightly (`formal.yml`):** the TLA+ nightly models.
 - **Nightly (`mutants.yml`):** cargo-mutants 27.1.0 on `crates/swap-core/src`
   and the scheduler. The job fails on a survivor and uploads `mutants.out/`.
+- **Nightly (`endgame.yml`):** the full deterministic event matrix in
+  `swap-sim`. The job runs sizes 2, 3, 5, 8, 12, 20, and 40, and uploads the
+  JSON and Markdown reports. The pull-request job runs the same shapes at sizes
+  2, 3, 5, and 8 through `crates/swap-sim/tests/matrix.rs`.
 - **Release (`release.yml`):** the E2E gate, the Windows and Linux installers,
   attestations, and `SHA256SUMS`.
 
-Not in CI yet: a secret scan, a dependency audit, long simulation seed runs,
-the chaos and DST matrices, the restore drill, packaged smoke on clean VMs, and
-a live test-guild run.
+Not in CI yet: a secret scan, a dependency audit, long random simulation seed
+runs, the chaos and DST matrices, the restore drill, packaged smoke on clean
+VMs, and a live test-guild run.
 
 ## Flake policy
 

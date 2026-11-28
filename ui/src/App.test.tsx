@@ -1134,8 +1134,9 @@ describe("flexible participation", () => {
       await screen.findByText("15 assignments are empty."),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/A handoff cap is lower than the exchange count./),
+      screen.getByText(/A lower handoff cap or a stranded turn/),
     ).toBeInTheDocument();
+    expect(screen.getByText(/Fill the gaps with a/)).toBeInTheDocument();
   });
 });
 

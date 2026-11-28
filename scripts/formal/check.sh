@@ -46,18 +46,27 @@ run_named_mutation() {
   local old="$6"
   local new="$7"
   local helpers="${8:-}"
+  local old2="${9:-}"
+  local new2="${10:-}"
   local work
   work="$(mktemp -d)"
-  python3 - "$old" "$new" "$source" "$work/$(basename "$source")" <<'PY'
+  python3 - "$old" "$new" "$old2" "$new2" "$source" "$work/$(basename "$source")" <<'PY'
 import pathlib
 import sys
 
 old = sys.argv[1]
 new = sys.argv[2]
-source = pathlib.Path(sys.argv[3]).read_text()
+old2 = sys.argv[3]
+new2 = sys.argv[4]
+source = pathlib.Path(sys.argv[5]).read_text()
 if old not in source:
     raise SystemExit(f"mutation pattern not found: {old}")
-pathlib.Path(sys.argv[4]).write_text(source.replace(old, new, 1))
+source = source.replace(old, new, 1)
+if old2:
+    if old2 not in source:
+        raise SystemExit(f"second mutation pattern not found: {old2}")
+    source = source.replace(old2, new2, 1)
+pathlib.Path(sys.argv[6]).write_text(source)
 PY
   cp "$module" "$work/$(basename "$module")"
   for helper in $helpers; do
@@ -126,7 +135,7 @@ run_reveal_mutation() {
     specs/tla/SwapReveal.tla \
     specs/tla/SwapRevealMutation.cfg \
     specs/tla/SwapRevealMutation.tla \
-    "$3" "$4"
+    "$3" "$4" "" "${5:-}" "${6:-}"
 }
 
 run_reveal_open_mutation() {
@@ -134,7 +143,7 @@ run_reveal_open_mutation() {
     specs/tla/SwapReveal.tla \
     specs/tla/SwapRevealOpenMutation.cfg \
     specs/tla/SwapRevealMutation.tla \
-    "$3" "$4"
+    "$3" "$4" "" "${5:-}" "${6:-}"
 }
 
 run_fill_in_mutation() {
@@ -301,20 +310,24 @@ run_reveal_mutation "stream-safe turns off without confirmation" "StreamSafeDefa
     /\ TRUE
     /\ streamSafe'"'"' = FALSE'
 run_reveal_mutation "publish ignores an incomplete plan" "PublishedImpliesPlanComplete" \
+  '    /\ hostEligible'"'"' = (active = {} /\ planComplete /\ commitmentVerified)' \
+  '    /\ hostEligible'"'"' = (active = {} /\ TRUE /\ commitmentVerified)' \
   '    /\ hostEligible
     /\ active = {}
     /\ planComplete
     /\ commitmentVerified' \
-  '    /\ TRUE
+  '    /\ hostEligible
     /\ active = {}
     /\ TRUE
     /\ commitmentVerified'
 run_reveal_mutation "publish ignores an unverified commitment" "PublishedImpliesCommitmentVerified" \
+  '    /\ hostEligible'"'"' = (active = {} /\ planComplete /\ commitmentVerified)' \
+  '    /\ hostEligible'"'"' = (active = {} /\ planComplete /\ TRUE)' \
   '    /\ hostEligible
     /\ active = {}
     /\ planComplete
     /\ commitmentVerified' \
-  '    /\ TRUE
+  '    /\ hostEligible
     /\ active = {}
     /\ planComplete
     /\ TRUE'

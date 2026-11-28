@@ -4243,7 +4243,7 @@ fn a_no_pack_event_opens_without_an_upload() {
     assert!(opened.effects.iter().any(|effect| matches!(
         effect,
         Effect::Channel { content, .. }
-            if content.contains("Create one track and send it") && !content.contains("host pack")
+            if content.contains("Make one track and send it") && !content.contains("host pack")
     )));
     for index in 0..2 {
         join(&db, &store, index);

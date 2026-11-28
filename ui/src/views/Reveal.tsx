@@ -98,9 +98,9 @@ export function RevealView({
     () => new URLSearchParams(window.location.search).get("dialog") === "publish",
   );
   const lateSeedBlocked = data.pendingLateSeeds > 0;
-  const blockedItems = lateSeedBlocked
-    ? [...publishBlocked, "Accept or decline the late seeds in Mission control"]
-    : publishBlocked;
+  const blockedItems = publishBlocked;
+  const phaseLabel = (round: number) =>
+    data.mode === "Async" ? `Wave ${round + 1}` : `R${round + 2}`;
   const [redactTarget, setRedactTarget] = useState<RevealComment | null>(() =>
     new URLSearchParams(window.location.search).get("dialog") === "redact"
       ? (data.album[0]?.comments[0] ?? null)
@@ -169,7 +169,7 @@ export function RevealView({
         entry.participantId === participantId && entry.status === "Submitted",
     );
     if (credit) {
-      return `${data.mode === "Async" ? "Wave" : "R"}${credit.round + (data.mode === "Async" ? 1 : 2)} editor`;
+      return `${phaseLabel(credit.round)} editor`;
     }
     const unknown = Array.from(
       new Set(
@@ -334,17 +334,24 @@ export function RevealView({
             Export ZIP
           </Button>
           {!data.published ? (
-            <Button
-              variant="primary"
-              icon="sparkles"
-              ariaDisabled={lateSeedBlocked}
-              describedBy={
-                lateSeedBlocked ? "publish-late-seed-reason" : undefined
-              }
-              onClick={() => setConfirmPublish(true)}
-            >
-              Publish reveal
-            </Button>
+            <div className="reveal-publish">
+              <Button
+                variant="primary"
+                icon="sparkles"
+                ariaDisabled={lateSeedBlocked}
+                describedBy={
+                  lateSeedBlocked ? "publish-late-seed-reason" : undefined
+                }
+                onClick={() => setConfirmPublish(true)}
+              >
+                Publish reveal
+              </Button>
+              {lateSeedBlocked ? (
+                <p className="field-help" id="publish-late-seed-reason">
+                  Resolve the late seed first. A pending seed blocks the reveal.
+                </p>
+              ) : null}
+            </div>
           ) : null}
         </div>
       </header>
@@ -447,12 +454,16 @@ export function RevealView({
             <section className="card" aria-labelledby="reveal-audio-title">
               <div className="card__header">
                 <h2 id="reveal-audio-title">Listen</h2>
-                <span className="card__meta">R1 seed and final version</span>
+                <span className="card__meta">
+                  {data.mode === "Async"
+                    ? "Seed and final version"
+                    : "R1 seed and final version"}
+                </span>
               </div>
               <div className="reveal-audio-grid">
                 {seedVersion ? (
                   <AudioPlayer
-                    label="R1 seed"
+                    label={data.mode === "Async" ? "Seed" : "R1 seed"}
                     version={seedVersion}
                     name={roleFor(seedVersion.holderId, seedVersion.holderName)}
                   />
@@ -485,7 +496,7 @@ export function RevealView({
                       </strong>
                       <span>
                         {roleFor(version.holderId, version.holderName)}
-                        {version.round !== null ? ` · ${data.mode === "Async" ? "Wave" : "R"}${version.round + (data.mode === "Async" ? 1 : 2)}` : ""}
+                        {version.round !== null ? ` · ${phaseLabel(version.round)}` : ""}
                         {version.finalVersion ? " · Final" : ""}
                       </span>
                     </div>
@@ -757,7 +768,9 @@ export function RevealView({
                 className="dialog__danger-action"
                 ariaDisabled={lateSeedBlocked}
                 describedBy={
-                  lateSeedBlocked ? "publish-late-seed-reason" : undefined
+                  lateSeedBlocked
+                    ? "publish-late-seed-reason-dialog"
+                    : undefined
                 }
                 onClick={() => void publish()}
               >
@@ -774,15 +787,17 @@ export function RevealView({
             The album has {data.album.length} tracks. Check stream-safe and every
             comment before you publish.
           </p>
-          {blockedItems.length > 0 ? (
+          {lateSeedBlocked || blockedItems.length > 0 ? (
             <div className="dialog__blocked" role="alert">
               <strong>The reveal is still blocked.</strong>
-              <ul>
-                {blockedItems.map((blocked) => (
-                  <li key={blocked}>{blocked}</li>
-                ))}
-              </ul>
-              <span id="publish-late-seed-reason">
+              {blockedItems.length > 0 ? (
+                <ul>
+                  {blockedItems.map((blocked) => (
+                    <li key={blocked}>{blocked}</li>
+                  ))}
+                </ul>
+              ) : null}
+              <span id="publish-late-seed-reason-dialog">
                 {lateSeedBlocked
                   ? "Accept or decline the late seeds in Mission control."
                   : "Resolve these assignments in mission control."}

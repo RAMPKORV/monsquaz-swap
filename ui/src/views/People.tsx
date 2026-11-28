@@ -337,7 +337,6 @@ export function PeopleView({
                             </span>
                           ) : null}
                         </span>
-                        <small>{row.id}</small>
                         <small className="person-meta">
                           {row.timezone}, {row.joined}
                         </small>

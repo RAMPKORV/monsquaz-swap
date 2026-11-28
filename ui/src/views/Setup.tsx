@@ -86,6 +86,8 @@ export function SetupView({
   const reminderInvalid = claimReminderInvalid(draft);
   const canContinue =
     (step !== 0 || draft.name.trim().length > 0) && !reminderInvalid;
+  const createBlocked =
+    draft.name.trim().length === 0 || reminderInvalid;
   const isLast = step === activeSteps.length - 1;
 
   return (
@@ -210,14 +212,33 @@ export function SetupView({
             Back
           </Button>
           {isLast ? (
-            <Button
-              variant="primary"
-              icon="check"
-              onClick={() => onCreate(draft)}
-              disabled={draft.name.trim().length === 0 || reminderInvalid}
-            >
-              Create event
-            </Button>
+            <div className="wizard-actions__primary">
+              <Button
+                variant="primary"
+                icon="check"
+                onClick={() => onCreate(draft)}
+                ariaDisabled={createBlocked}
+                describedBy={
+                  createBlocked ? "event-review-blocked" : undefined
+                }
+              >
+                Create event
+              </Button>
+              {createBlocked ? (
+                <p className="field-help" id="event-review-blocked">
+                  {draft.name.trim().length === 0
+                    ? "Add a name in Basics."
+                    : "Fix the claim reminder in Basics."}{" "}
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => setStep(0)}
+                  >
+                    Open Basics
+                  </button>
+                </p>
+              ) : null}
+            </div>
           ) : (
             <Button
               variant="primary"
@@ -866,8 +887,12 @@ function FilesStep({
               label="Require the host pack"
               description={
                 draft.packRequired
-                  ? "The seed round cannot open until the host uploads the pack."
-                  : "The seed round can open without an upload. Participants can use their own template and samples."
+                  ? draft.mode === "Async"
+                    ? "You cannot open seed intake until you upload the pack."
+                    : "You cannot open Round 1 until you upload the pack."
+                  : draft.mode === "Async"
+                    ? "You can open seed intake without an upload. Participants can use their own template and samples."
+                    : "You can open Round 1 without an upload. Participants can use their own template and samples."
               }
             />
           )}

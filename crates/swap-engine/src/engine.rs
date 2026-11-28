@@ -808,16 +808,16 @@ pub fn open_seed_round(
             .unwrap_or_default();
         let instruction = match (settings.pack_type(), pack.is_some()) {
             (PackType::None, _) | (_, false) => {
-                "Create one track and send it to the bot".to_string()
+                "Make one track and send it to the bot".to_string()
             }
             (PackType::TemplateSamples, true) => {
-                "Create one track from the host pack and send it to the bot".to_string()
+                "Make one track from the host pack and send it to the bot".to_string()
             }
             (PackType::SamplesOnly, true) => {
-                "Create one track with the host samples and send it to the bot".to_string()
+                "Make one track with the host samples and send it to the bot".to_string()
             }
             (PackType::ReferenceTrack, true) => {
-                "Create one track that uses the host reference track and send it to the bot"
+                "Make one track in the style of the host reference track and send it to the bot"
                     .to_string()
             }
         };
@@ -1701,7 +1701,13 @@ pub fn reject_late_seed(
         event_id,
         &Effect::Dm {
             user_id: seed.user_id.clone(),
-            content: "The host did not accept your late seed. You can join as a fill-in if the host needs one.".to_string(),
+            content: if async_active {
+                "The host declined your late seed. This event is not taking new seeds."
+                    .to_string()
+            } else {
+                "The host declined your late seed. You can join as a fill-in if the host needs one."
+                    .to_string()
+            },
         },
         now,
     )?;

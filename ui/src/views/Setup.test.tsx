@@ -44,7 +44,7 @@ describe("SetupView", () => {
     );
     expect(
       screen.getByText(
-        "The seed round can open without an upload. Participants can use their own template and samples.",
+        "You can open Round 1 without an upload. Participants can use their own template and samples.",
       ),
     ).toBeInTheDocument();
   });

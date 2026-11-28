@@ -32,11 +32,20 @@ function editorsLabel(count: number) {
 }
 
 function lateSeedFix(reasonCode: string | null) {
-  if (reasonCode === "capacity_full") {
-    return "Decline this seed.";
-  }
   if (reasonCode === "not_active") {
-    return "Resume the event, or decline this seed.";
+    return "Start the event, then accept this seed.";
+  }
+  if (reasonCode === "late_seeds_off") {
+    return "Turn on late seeds in Basics, then accept this seed.";
+  }
+  if (reasonCode === "no_participants") {
+    return "Invite another participant, then accept this seed.";
+  }
+  if (reasonCode === "already_seeded") {
+    return "Decline this seed. The person already has a seed.";
+  }
+  if (reasonCode === "capacity_full") {
+    return "Raise the claim cap in Basics, or decline this seed.";
   }
   return "Decline this seed.";
 }
@@ -111,7 +120,8 @@ function LateSeedDecision({
               <div>
                 <dt>Effect</dt>
                 <dd>
-                  The seed joins the roster for the next exchange round.
+                  The seed joins the roster for Round 1. You can replace it
+                  until you close Round 1.
                 </dd>
               </div>
             )}
@@ -120,7 +130,11 @@ function LateSeedDecision({
           <>
             <p>
               {seed.displayName} cannot join:{" "}
-              {feasible.reason ?? "the host review refused it"}.
+              {(feasible.reason ?? "the host review refused it").replace(
+                /\.$/,
+                "",
+              )}
+              .
             </p>
             {asyncMode && feasible.trackMinEditors > 0 ? (
               <p className="field-help">
@@ -281,6 +295,7 @@ export function MissionControlView({
 
   const event = data.event;
   const lateSeedsPending = data.lateSeeds.length > 0;
+  const waitingCount = data.decisions.length + data.lateSeeds.length;
   const revealBlocked =
     data.nextAction?.actionLabel === "Reveal event" && lateSeedsPending;
   const botTone =
@@ -392,7 +407,11 @@ export function MissionControlView({
           </div>
           <div className="next-action__actions">
             <Button
-              variant="primary"
+              variant={
+                data.nextAction?.actionLabel.startsWith("Decide ")
+                  ? "secondary"
+                  : "primary"
+              }
               icon="arrow-right"
               ariaDisabled={revealBlocked}
               describedBy={revealBlocked ? "reveal-late-seed-reason" : undefined}
@@ -583,14 +602,16 @@ export function MissionControlView({
                 </div>
               </dl>
               <p className="visually-hidden" aria-live="polite">
-                Wave {data.asyncOverview.nextWave}.{" "}
+                Release {data.asyncOverview.nextWave}.{" "}
                 {data.asyncOverview.claimedHandoffs} of{" "}
                 {data.asyncOverview.targetHandoffs} claims.{" "}
-                {data.asyncOverview.gapCount} pairings have no offer.
+                {data.asyncOverview.gapCount}{" "}
+                {data.asyncOverview.gapCount === 1 ? "pair" : "pairs"} not
+                exposed yet.
               </p>
               <div className="seed-round-row">
                 <p className="field-help" id="async-next-wave">
-                  Next wave {data.asyncOverview.nextWave} ·{" "}
+                  Next release {data.asyncOverview.nextWave} ·{" "}
                   {formatDeadline(data.asyncOverview.nextReleaseAt, timezone)}
                   {timezone ? ` (${timezone})` : ""}
                 </p>
@@ -607,7 +628,9 @@ export function MissionControlView({
               </div>
               <div className="async-gap-summary">
                 <h3 id="async-gaps-title">
-                  {data.asyncOverview.gapCount} pairings have no offer
+                  {data.asyncOverview.gapCount}{" "}
+                  {data.asyncOverview.gapCount === 1 ? "pair" : "pairs"} not
+                  exposed yet
                 </h3>
                 {data.asyncOverview.paused > 0 ? (
                   <p className="field-help">
@@ -756,12 +779,12 @@ export function MissionControlView({
                   Nothing moves until you choose. No silent auto-advance.
                 </p>
               </div>
-              <StatusPill tone={data.decisions.length > 0 ? "warn" : "ok"}>
-                {data.decisions.length}{" "}
-                {data.decisions.length === 1 ? "open decision" : "open decisions"}
+              <StatusPill tone={waitingCount > 0 ? "warn" : "ok"}>
+                {waitingCount}{" "}
+                {waitingCount === 1 ? "open decision" : "open decisions"}
               </StatusPill>
             </div>
-            {data.decisions.length === 0 ? (
+            {waitingCount === 0 ? (
               <EmptyState
                 icon="check"
                 title="No decisions waiting"
@@ -775,6 +798,13 @@ export function MissionControlView({
                       : "The round is healthy. Reminders and deadlines run on their own."
                 }
               />
+            ) : data.decisions.length === 0 ? (
+              <p className="field-help">
+                {data.lateSeeds.length === 1
+                  ? "1 late seed waits for a decision."
+                  : `${data.lateSeeds.length} late seeds wait for a decision.`}{" "}
+                Use the late-seed card above.
+              </p>
             ) : (
               <ul className="decision-list">
                 {data.decisions.map((decision) => (
@@ -1800,8 +1830,10 @@ function SeedRoundCard({
   const asyncMode = event.mode === "Async";
   const seedLength =
     event.rounds === 1
-      ? "1 round is planned. Each seed adds one exchange round"
-      : `${event.rounds} rounds are planned. Each seed adds one exchange round`;
+      ? "1 round is planned: the seed round"
+      : `${event.rounds} rounds are planned: the seed round and ${
+          event.rounds - 1
+        } ${event.rounds - 1 === 1 ? "exchange round" : "exchange rounds"}`;
 
   return (
     <section className="card seed-round-card" aria-labelledby="seed-round-title">
@@ -1819,7 +1851,7 @@ function SeedRoundCard({
                   ownTrack
                     ? "Each seeded participant makes one track."
                     : "Each seeded participant makes one track from the host pack."
-                } Round 1 is the seed round and counts in the event length: ${seedLength}. Rounds 2 to ${event.rounds} are exchanges. Unseeded signups become fill-ins.`}
+                } Round 1 is the seed round and counts in the event length: ${seedLength}. Each seed adds one exchange round. Unseeded signups become fill-ins.`}
           </p>
         </div>
         <StatusPill tone={event.seedRoundOpen ? "ok" : "info"}>
@@ -2101,9 +2133,12 @@ function SeedRoundCard({
           }
         >
           <p>
-            Seed intake stops and the roster locks with {event.seeded} seeded
-            participants. New participants cannot join after this. The host can
-            reopen the seed round before the schedule starts.
+            {event.mode === "Async" ? "Seed intake" : "The seed round"} stops
+            and the roster locks with {event.seeded} seeded participants. New
+            participants cannot join after this.{" "}
+            {event.mode === "Async"
+              ? "You can reopen seed intake before the queue opens."
+              : "You can reopen Round 1 before Round 2 starts."}
           </p>
         </Dialog>
       ) : null}

@@ -1046,7 +1046,7 @@ describe("classic seed round", () => {
       name: "Close the seed round?",
     });
     expect(
-      within(dialog).getByText(/Seed intake stops and the roster locks/),
+      within(dialog).getByText(/The seed round stops and the roster locks/),
     ).toBeInTheDocument();
     expect(
       within(dialog).getByRole("button", { name: "Cancel" }),
@@ -1180,7 +1180,7 @@ describe("classic seed round", () => {
     setUrl("?demo=1&state=async-paused-late-blocked&view=mission");
     render(<App />);
     expect(
-      await screen.findByText(/Resume the event, or decline this seed\./),
+      await screen.findByText(/Start the event, then accept this seed\./),
     ).toBeInTheDocument();
   });
 
@@ -1215,7 +1215,25 @@ describe("classic seed round", () => {
       within(dialog).getAllByText(
         /Accept or decline the late seeds in Mission control/,
       ).length,
-    ).toBeGreaterThan(0);
+    ).toBe(1);
+  });
+
+  it("names the publish block on the reveal page", async () => {
+    setUrl("?demo=1&view=reveal&state=reveal-late-blocked&stream=0");
+    render(<App />);
+    const publish = await screen.findByRole("button", {
+      name: "Publish reveal",
+    });
+    expect(publish).toHaveAttribute("aria-disabled", "true");
+    expect(publish).toHaveAttribute(
+      "aria-describedby",
+      "publish-late-seed-reason",
+    );
+    expect(
+      screen.getByText(
+        "Resolve the late seed first. A pending seed blocks the reveal.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("shows a classic blocked late seed with a primary decline", async () => {

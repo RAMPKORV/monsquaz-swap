@@ -650,7 +650,9 @@ textarea {
 
 .button[aria-disabled="true"] {
   cursor: not-allowed;
-  opacity: 0.6;
+  /* The label stays at full opacity: this control keeps focus and its text is
+     the host's only reason for the block, so it must meet 4.5:1. */
+  opacity: 1;
   border-color: var(--line);
   background: var(--surface-2);
   color: var(--muted);
@@ -4010,6 +4012,15 @@ select.input {
   justify-content: flex-end;
 }
 
+.reveal-publish,
+.wizard-actions__primary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  max-width: 34ch;
+}
+
 .reveal-safe-note,
 .reveal-unsafe-note,
 .reveal-public-note {
@@ -4751,6 +4762,10 @@ select.input {
   color: var(--danger);
 }
 
+.seed-round-card .field-help--danger {
+  margin-top: 8px;
+}
+
 .seed-band h3 {
   margin: 0;
   font-size: 13px;
@@ -4793,10 +4808,16 @@ select.input {
 }
 
 .seed-round-actions .button:disabled,
-.seed-round-actions .button[aria-disabled="true"],
-.seed-round-row .button:disabled,
-.seed-round-row .button[aria-disabled="true"] {
+.seed-round-row .button:disabled {
   opacity: 0.6;
+  border-color: var(--line);
+  background: var(--surface-2);
+  color: var(--muted);
+}
+
+.seed-round-actions .button[aria-disabled="true"],
+.seed-round-row .button[aria-disabled="true"] {
+  opacity: 1;
   border-color: var(--line);
   background: var(--surface-2);
   color: var(--muted);

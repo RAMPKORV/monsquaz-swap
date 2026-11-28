@@ -74,7 +74,7 @@ case "${1:-}" in
     run -p swap-core --harness the_default_cadence_stays_in_range
     ;;
   *)
-    echo "usage: scripts/kani.sh [--check|--all]" >&2
+    echo "usage: scripts/kani.sh [--check|--all|--mutations]" >&2
     exit 2
     ;;
 esac

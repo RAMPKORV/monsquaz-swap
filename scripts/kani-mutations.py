@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Known-bad variants for the six Kani harnesses (D-075, MSW-135).
 
-Each case breaks one guard in a scratch copy of the product source, runs the
-matching harness, and requires Kani to report a failed check. The original file
-is always restored; the bad copy is never committed.
+Each case works in a generated scratch copy of the source tree at
+`target/kani-mutations/scratch`, breaks one guard there, runs the matching
+harness, and requires the named failed check. The real checkout is never
+edited, so a SIGKILL cannot leave product source mutated. A SIGKILL can leave
+the scratch copy mutated; the next run refreshes it from the real checkout.
 
 Run with `scripts/kani.sh --mutations` or directly. This is a local evidence
 run, not a CI gate: a correct run takes several minutes.
@@ -11,6 +13,7 @@ run, not a CI gate: a correct run takes several minutes.
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -18,6 +21,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 LOG_DIR = ROOT / "target" / "kani-mutations"
+SCRATCH = LOG_DIR / "scratch"
 
 
 @dataclass(frozen=True)
@@ -28,10 +32,11 @@ class Mutation:
     new: str
     package: str
     harness: str
+    expected: str
     extra: tuple[str, ...] = ()
 
     def run(self) -> bool:
-        path = ROOT / self.path
+        path = SCRATCH / self.path
         original = path.read_text()
         if original.count(self.old) != 1:
             print(
@@ -42,36 +47,31 @@ class Mutation:
             return False
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         log = LOG_DIR / f"{self.name}.log"
-        result = None
-        try:
-            path.write_text(original.replace(self.old, self.new, 1))
-            command = [
-                "cargo",
-                "kani",
-                "-p",
-                self.package,
-                *self.extra,
-                "--harness",
-                self.harness,
-            ]
-            print(f"== mutation: {self.name} ({self.harness})")
-            result = subprocess.run(
-                command,
-                cwd=ROOT,
-                text=True,
-                capture_output=True,
-            )
-            log.write_text(result.stdout + result.stderr)
-        finally:
-            path.write_text(original)
-        if result is None:
-            print(f"   NOT STARTED: {self.name}", file=sys.stderr)
-            return False
-        if "VERIFICATION:- FAILED" in result.stdout + result.stderr:
-            print(f"   detected: {self.name}")
+        path.write_text(original.replace(self.old, self.new, 1))
+        command = [
+            "cargo",
+            "kani",
+            "-p",
+            self.package,
+            *self.extra,
+            "--harness",
+            self.harness,
+        ]
+        print(f"== mutation: {self.name} ({self.harness})")
+        result = subprocess.run(
+            command,
+            cwd=SCRATCH,
+            text=True,
+            capture_output=True,
+        )
+        output = result.stdout + result.stderr
+        log.write_text(output)
+        if "VERIFICATION:- FAILED" in output and self.expected in output:
+            print(f"   detected: {self.name} ({self.expected})")
             return True
         print(
-            f"   NOT DETECTED: {self.name}; see {log.relative_to(ROOT)}",
+            f"   NOT DETECTED: {self.name}; expected {self.expected!r}; "
+            f"see {log.relative_to(ROOT)}",
             file=sys.stderr,
         )
         return False
@@ -88,6 +88,7 @@ MUTATIONS = [
         && value""",
         package="swap-discord",
         harness="a_safe_segment_is_total_and_sound",
+        expected="a safe segment fits the bound",
         extra=("--no-default-features",),
     ),
     Mutation(
@@ -97,6 +98,7 @@ MUTATIONS = [
         new="    if &bytes[..4] == b\"IMPM\" {",
         package="swap-files",
         harness="detect_kind_is_total_for_a_short_prefix",
+        expected="index out of bounds",
     ),
     Mutation(
         name="checked-add-overflow",
@@ -105,6 +107,7 @@ MUTATIONS = [
         new="    Ok(left.wrapping_add(right))",
         package="swap-files",
         harness="the_size_arithmetic_is_exact",
+        expected="a successful add cannot overflow",
     ),
     Mutation(
         name="zero-bounds",
@@ -119,6 +122,7 @@ MUTATIONS = [
     }""",
         package="swap-files",
         harness="zero_clears_only_an_in_bounds_range",
+        expected="only an out-of-bounds range fails",
     ),
     Mutation(
         name="group-sizes-overflow",
@@ -127,6 +131,7 @@ MUTATIONS = [
         new="                let _ = last;",
         package="swap-core",
         harness="group_sizes_cover_the_roster",
+        expected="no participant disappears",
     ),
     Mutation(
         name="cadence-zero",
@@ -139,8 +144,27 @@ MUTATIONS = [
     }""",
         package="swap-core",
         harness="the_default_cadence_stays_in_range",
+        expected="a cadence is at least one round",
     ),
 ]
+
+
+def refresh_scratch() -> None:
+    """Copy the manifests and source trees into the generated scratch root.
+
+    The scratch `target/` is kept, so repeated runs reuse the Kani build cache.
+    Only source paths are overwritten.
+    """
+    SCRATCH.mkdir(parents=True, exist_ok=True)
+    for name in ("Cargo.toml", "Cargo.lock"):
+        shutil.copy2(ROOT / name, SCRATCH / name)
+    for name in ("crates", "src-tauri"):
+        shutil.copytree(
+            ROOT / name,
+            SCRATCH / name,
+            dirs_exist_ok=True,
+            ignore=shutil.ignore_patterns("target"),
+        )
 
 
 def main() -> int:
@@ -150,6 +174,7 @@ def main() -> int:
     if version.returncode != 0 or "0.68.0" not in version.stdout:
         print("kani 0.68.0 is required; run `kani --version`", file=sys.stderr)
         return 1
+    refresh_scratch()
     failed = [mutation.name for mutation in MUTATIONS if not mutation.run()]
     if failed:
         print(f"kani mutations: NOT DETECTED: {', '.join(failed)}", file=sys.stderr)

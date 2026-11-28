@@ -145,7 +145,7 @@ describes.
 | Classic schedule | `specs/tla/SwapSchedule.tla` | MSW-037 | implemented |
 | Async queue | `SwapAsync.tla` | MSW-038 | planned |
 | Reveal gate | `specs/tla/SwapReveal.tla` | MSW-041 | implemented |
-| Rust mutation testing | `cargo-mutants` nightly | MSW-097 | implemented |
+| Rust mutation testing | `cargo-mutants` nightly | MSW-097 | planned |
 
 ## Gates
 
@@ -276,7 +276,7 @@ request; a skipped job counts as success. The nightly run is unconditional.
 
 | Check | Scope | Bound | Time |
 |---|---|---|---|
-| Miri `--all` | `swap-core` ledger, state, reveal, async queue, groups, one full schedule; the `swap-db` string codec; `swap-discord` custom IDs; `swap-files` scrub and policy | fixed cases and the ledger, reveal, async, and scrub proptests; 4 proptest cases | about 3 min 40 s warm (93 tests) |
+| Miri `--all` | `swap-core` ledger, state, reveal, async queue, groups, one full schedule; the `swap-db` string codec; `swap-discord` custom IDs; `swap-files` scrub and policy | fixed cases and the ledger, reveal, async, and scrub proptests; 4 proptest cases | about 3 min 30 s warm (93 tests) |
 | Kani | six harnesses in `swap-core`, `swap-files`, and `swap-discord` | 9-byte input against an 8-byte segment bound, 32-byte prefix, 64-person roster, 10,000 rounds, 16-byte slice | about 5 min |
 | cargo-fuzz | module header, zip intake, custom ID | 60 s per target locally, 120 s nightly | 3 min 4 s for 60 s per target |
 | Loom | `QueueRegistry` registration, stop, and drain | 2 threads | about 1 min cold, under 1 s warm |

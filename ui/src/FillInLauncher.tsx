@@ -99,7 +99,7 @@ export function TargetSummary({
         <dd>
           {target.deadlineAt
             ? formatLocal(target.deadlineAt, timezone)
-            : "Round is not open yet"}
+            : "Not scheduled"}
         </dd>
       </div>
     </dl>

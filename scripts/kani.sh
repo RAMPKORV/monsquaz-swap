@@ -7,8 +7,9 @@
 # functional correctness at scale.
 #
 # Usage:
-#   scripts/kani.sh            run every harness
-#   scripts/kani.sh --check    check the pinned Kani version and list harnesses
+#   scripts/kani.sh              run every harness
+#   scripts/kani.sh --check      check the pinned Kani version and list harnesses
+#   scripts/kani.sh --mutations  break each guard and require Kani to fail (D-075)
 #
 # Requirements: Kani 0.68.0.
 #   cargo install --locked kani-verifier --version 0.68.0
@@ -38,6 +39,10 @@ run() {
   echo "== kani: $*"
   cargo kani "$@"
 }
+
+if [ "${1:-}" = "--mutations" ]; then
+  exec python3 scripts/kani-mutations.py
+fi
 
 if [ "${1:-}" = "--check" ]; then
   echo "kani $installed (pinned)"

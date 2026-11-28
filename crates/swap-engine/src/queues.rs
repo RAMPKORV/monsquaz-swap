@@ -6,20 +6,19 @@
 //! in `tests/loom_queues.rs` instruments this type.
 //!
 //! `tests/loom_queues.rs` builds the crate with `--cfg loom`, so the type uses
-//! the Loom `Mutex` and `AtomicBool` in that build. The product build uses the
-//! standard library types. The code is the same.
+//! the Loom `Arc`, `Mutex`, and `AtomicBool` in that build. The product build
+//! uses the standard library types. The code is the same.
 
 use std::collections::HashMap;
-use std::sync::Arc;
 
 #[cfg(loom)]
 use loom::sync::atomic::{AtomicBool, Ordering};
 #[cfg(loom)]
-use loom::sync::{Mutex, MutexGuard};
+use loom::sync::{Arc, Mutex, MutexGuard};
 #[cfg(not(loom))]
 use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(not(loom))]
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 #[derive(Debug)]
 struct Inner<K, V> {

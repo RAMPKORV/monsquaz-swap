@@ -44,10 +44,10 @@ run() {
 }
 
 core() {
-  # The ledger property test asks proptest for a new seed; the fixed cases below
-  # cover the same transitions. The state machine and the full schedule are the
-  # expensive parts, so run the single full-event case, not the generated set.
-  run -p swap-core --lib -- ledger:: --skip seen_pairs_never_duplicate
+  # The generated schedule set and the model-based state machine are too slow
+  # under the interpreter. Run the single full-event case instead. The ledger,
+  # reveal, and async property tests stay in scope with four cases.
+  run -p swap-core --lib -- ledger::
   run -p swap-core --lib -- state::
   run -p swap-core --lib -- reveal::
   run -p swap-core --lib -- async_queue::
@@ -65,9 +65,7 @@ db() {
 parser() {
   run -p swap-discord --no-default-features --lib -- custom_id
   run -p swap-files --lib -- policy::tests
-  run -p swap-files --lib -- scrub::tests \
-    --skip scrubbing_arbitrary_bytes_never_panics \
-    --skip scrubbing_a_structured_header_never_panics
+  run -p swap-files --lib -- scrub::tests
 }
 
 case "${1:---core}" in

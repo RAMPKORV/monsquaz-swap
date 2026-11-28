@@ -623,7 +623,13 @@ mod kani_proofs {
         let left: usize = kani::any();
         let right: usize = kani::any();
         match checked_add(left, right) {
-            Ok(sum) => kani::assert(sum == left.wrapping_add(right), "the sum is exact"),
+            Ok(sum) => {
+                kani::assert(sum == left.wrapping_add(right), "the sum is exact");
+                kani::assert(
+                    left.checked_add(right) == Some(sum),
+                    "a successful add cannot overflow",
+                );
+            }
             Err(ScrubError::OutOfBounds) => {
                 kani::assert(left.checked_add(right).is_none(), "only an overflow fails")
             }
@@ -631,7 +637,11 @@ mod kani_proofs {
         }
         match checked_mul(left, right) {
             Ok(product) => {
-                kani::assert(product == left.wrapping_mul(right), "the product is exact")
+                kani::assert(product == left.wrapping_mul(right), "the product is exact");
+                kani::assert(
+                    left.checked_mul(right) == Some(product),
+                    "a successful multiply cannot overflow",
+                );
             }
             Err(ScrubError::OutOfBounds) => {
                 kani::assert(left.checked_mul(right).is_none(), "only an overflow fails")

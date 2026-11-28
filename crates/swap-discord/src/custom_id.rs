@@ -237,6 +237,17 @@ mod tests {
     }
 
     #[test]
+    fn a_65_byte_event_id_is_refused() {
+        let event = "e".repeat(65);
+        assert_eq!(
+            CustomId::new(event, Action::Claim, None),
+            Err(CustomIdError::InvalidEventId)
+        );
+        let accepted = "e".repeat(64);
+        assert!(CustomId::new(accepted, Action::Claim, None).is_ok());
+    }
+
+    #[test]
     fn ids_over_the_discord_limit_are_refused() {
         let event = "e".repeat(64);
         let token = "t".repeat(64);
@@ -297,14 +308,16 @@ mod tests {
 mod kani_proofs {
     use super::*;
 
-    /// The segment predicate is a total function. A safe segment is never
-    /// empty, fits the bound, and contains only the documented characters.
+    /// The segment predicate is a total function. The input allows 9 bytes and
+    /// the product bound is 8, so the harness can observe a rejected 9-byte
+    /// segment. A safe segment is never empty, fits the bound, and contains
+    /// only the documented characters.
     #[kani::proof]
-    #[kani::unwind(12)]
+    #[kani::unwind(16)]
     fn a_safe_segment_is_total_and_sound() {
         let len: usize = kani::any();
-        kani::assume(len <= 8);
-        let bytes: [u8; 8] = kani::any();
+        kani::assume(len <= 9);
+        let bytes: [u8; 9] = kani::any();
         let Ok(text) = std::str::from_utf8(&bytes[..len]) else {
             return;
         };

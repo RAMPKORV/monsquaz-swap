@@ -118,6 +118,7 @@ scripts/miri.sh --all       # undefined behaviour, pinned nightly
 scripts/kani.sh             # bounded panic/overflow/bounds proofs
 scripts/fuzz.sh --run       # 60 seconds per target
 scripts/loom.sh             # queue-registry interleavings
+scripts/kani.sh --mutations # one broken guard per harness (D-075)
 ```
 
 Each script has a known-bad input that must fail (D-075). The scope and the

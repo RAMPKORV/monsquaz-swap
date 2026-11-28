@@ -22,9 +22,21 @@ FUZZ_SECONDS="${FUZZ_SECONDS:-60}"
 FUZZ_NIGHTLY_SECONDS="${FUZZ_NIGHTLY_SECONDS:-120}"
 TARGETS=(module_header zip_intake custom_id)
 
-if ! command -v rustup >/dev/null 2>&1 || ! cargo "+$TOOLCHAIN" fuzz --version >/dev/null 2>&1; then
+if ! command -v rustup >/dev/null 2>&1; then
   cat >&2 <<EOF
-cargo-fuzz is not available for $TOOLCHAIN.
+rustup is required for cargo-fuzz.
+Install it once:
+  rustup toolchain install $TOOLCHAIN
+  cargo install cargo-fuzz --locked --version 0.13.2
+Then run this script again.
+EOF
+  exit 1
+fi
+
+fuzz_version="$(cargo "+$TOOLCHAIN" fuzz --version 2>/dev/null || true)"
+if [[ "$fuzz_version" != *"0.13.2"* ]]; then
+  cat >&2 <<EOF
+cargo-fuzz 0.13.2 is required; found: ${fuzz_version:-none}.
 Install it once:
   rustup toolchain install $TOOLCHAIN
   cargo install cargo-fuzz --locked --version 0.13.2
@@ -52,23 +64,24 @@ run_target() {
 case "$mode" in
   --check)
     build
+    echo "== fuzz build OK =="
     ;;
   --run)
     build
     for target in "${TARGETS[@]}"; do
       run_target "$target" "$FUZZ_SECONDS"
     done
+    echo "== fuzz run OK (no crash) =="
     ;;
   --nightly)
     build
     for target in "${TARGETS[@]}"; do
       run_target "$target" "$FUZZ_NIGHTLY_SECONDS"
     done
+    echo "== fuzz run OK (no crash) =="
     ;;
   *)
     echo "usage: scripts/fuzz.sh [--check|--run|--nightly]" >&2
     exit 2
     ;;
 esac
-
-echo "== fuzz OK (no crash) =="

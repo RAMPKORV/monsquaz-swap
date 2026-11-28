@@ -107,6 +107,7 @@ scripts/mutants.sh --check         # nightly mutation scope (cargo-mutants 27.1.
 scripts/requirements-check.sh     # Z3 requirement consistency gate
 scripts/miri.sh --all             # undefined behaviour (Miri, pinned nightly)
 scripts/kani.sh                   # bounded panic, overflow, bounds proofs
+scripts/kani.sh --mutations       # D-075: one broken variant per harness
 scripts/fuzz.sh --check           # build the fuzz targets; --run fuzzes 60s each
 scripts/loom.sh                   # exhaustive queue interleavings (Loom)
 node scripts/ste-lint.mjs          # STE gate

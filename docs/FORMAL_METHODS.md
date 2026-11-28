@@ -53,20 +53,27 @@ This file describes the current tools, the planned routes, and the gates.
   segment predicate, `detect_kind`, the checked size arithmetic, the in-bounds
   range clear, the group sizes, and the cadence (MSW-135). Every harness has an
   explicit bound. Kani proves panic, overflow, and out-of-bounds safety inside
-  that bound; it does not prove functional correctness at scale. The full
-  String round-trip stays with the proptest and fuzz tests because CBMC does
-  not bound the standard allocation. `scripts/kani.sh` is the runner.
+  that bound; it does not prove functional correctness at scale. The segment
+  harness feeds 9 bytes against the 8-byte bound, so the length guard is
+  observable; a unit test covers the product's 65-byte event rejection. The
+  full String round-trip stays with the proptest and fuzz tests because CBMC
+  does not bound the standard allocation. `scripts/kani.sh` is the runner;
+  `scripts/kani.sh --mutations` breaks one guard per harness and requires a
+  failed check (D-075).
 - **Miri** (pinned nightly-2026-11-20) is the undefined-behaviour backstop for
-  the pure and codec tests. It does not run SQLite FFI, child processes, or the
-  full schedule generator. `scripts/miri.sh` owns the bounded scope.
+  the pure and codec tests. The product has no unsafe code; the e2e bridge is
+  the only unsafe block. Miri is the dependency and future-unsafe backstop. It
+  does not run SQLite FFI, child processes, or the full schedule generator.
+  `scripts/miri.sh` owns the bounded scope.
 - **cargo-fuzz 0.13.2** fuzzes the module-header parser, the zip intake, and
   the custom-ID codec with in-memory bytes. The targets read no file and open
   no socket. `scripts/fuzz.sh` builds on every matching pull request and runs
   for 120 seconds per target nightly.
 - **Loom 0.7** checks every interleaving of the inbound queue registry. The
-  product type compiles with `--cfg loom` for the test. Loom cannot run Tokio,
-  `Notify`, or SQLite, so the durable outbox stays with `SwapDelivery.tla` and
-  the DB tests. `scripts/loom.sh` is the runner.
+  product type compiles with `--cfg loom` and uses Loom's `Arc`, `Mutex`, and
+  `AtomicBool` for the test, so the registry sharing is modeled too. Loom
+  cannot run Tokio, `Notify`, or SQLite, so the durable outbox stays with
+  `SwapDelivery.tla` and the DB tests. `scripts/loom.sh` is the runner.
 - **ITF replay** spike: TLC can dump a JSON counterexample with `-dumpTrace
   json`. That JSON is not the ITF schema, and the pinned jar has no ITF
   converter. Use NDJSON trace validation for Tier 3 until a pinned converter
@@ -269,8 +276,8 @@ request; a skipped job counts as success. The nightly run is unconditional.
 
 | Check | Scope | Bound | Time |
 |---|---|---|---|
-| Miri `--all` | `swap-core` ledger, state, reveal, async queue, groups, one full schedule; the `swap-db` string codec; `swap-discord` custom IDs; `swap-files` scrub and policy | fixed cases, 4 proptest cases | about 2 min 40 s warm |
-| Kani | six harnesses in `swap-core`, `swap-files`, and `swap-discord` | 8-byte segment, 32-byte prefix, 64-person roster, 10,000 rounds, 16-byte slice | about 3 min |
+| Miri `--all` | `swap-core` ledger, state, reveal, async queue, groups, one full schedule; the `swap-db` string codec; `swap-discord` custom IDs; `swap-files` scrub and policy | fixed cases and the ledger, reveal, async, and scrub proptests; 4 proptest cases | about 3 min 40 s warm (93 tests) |
+| Kani | six harnesses in `swap-core`, `swap-files`, and `swap-discord` | 9-byte input against an 8-byte segment bound, 32-byte prefix, 64-person roster, 10,000 rounds, 16-byte slice | about 5 min |
 | cargo-fuzz | module header, zip intake, custom ID | 60 s per target locally, 120 s nightly | 3 min 4 s for 60 s per target |
 | Loom | `QueueRegistry` registration, stop, and drain | 2 threads | about 1 min cold, under 1 s warm |
 
@@ -287,8 +294,11 @@ The trust boundaries are:
   registry only.
 
 Each check has a known-bad input that fails and is not committed. The rule is
-D-075: a proof stays only when a deliberately broken variant fails. The known
-bad results are recorded in the MSW-135 evidence.
+D-075: a proof stays only when a deliberately broken variant fails.
+`scripts/kani.sh --mutations` records the six Kani variants: segment length,
+`detect_kind` bounds, checked-add overflow, the zero range bound, group-size
+overflow, and the cadence floor. The Loom, Miri, and fuzz known-bad runs are
+recorded in the MSW-135 evidence.
 
 The Miri scope deliberately leaves out:
 
@@ -740,6 +750,7 @@ scripts/kani.sh                        # Kani 0.68.0
 scripts/fuzz.sh --check                # build the fuzz targets
 scripts/fuzz.sh --run                  # 60 seconds per target
 scripts/loom.sh                        # Loom queue model
+scripts/kani.sh --mutations            # D-075: one broken variant per harness
 ```
 
 ## Change rules

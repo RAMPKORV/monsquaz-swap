@@ -47,19 +47,19 @@ jobs:
           fuzz=false
           loom=false
           case "$files" in
-            *crates/swap-core/*|*crates/swap-db/*|*crates/swap-files/*|*crates/swap-discord/*|*scripts/miri.sh|*Cargo.toml|*Cargo.lock|*.github/workflows/assurance.yml)
+            *crates/swap-core/*|*crates/swap-db/*|*crates/swap-files/*|*crates/swap-discord/*|*scripts/miri.sh|*Cargo.toml*|*Cargo.lock*|*.github/workflows/assurance.yml)
               miri=true ;;
           esac
           case "$files" in
-            *crates/swap-core/*|*crates/swap-files/*|*crates/swap-discord/*|*scripts/kani.sh|*.github/workflows/assurance.yml)
+            *crates/swap-core/*|*crates/swap-files/*|*crates/swap-discord/*|*scripts/kani.sh|*scripts/kani-mutations.py|*Cargo.toml*|*Cargo.lock*|*.github/workflows/assurance.yml)
               kani=true ;;
           esac
           case "$files" in
-            *fuzz/*|*crates/swap-files/*|*crates/swap-discord/*|*scripts/fuzz.sh|*.github/workflows/assurance.yml)
+            *fuzz/*|*crates/swap-files/*|*crates/swap-discord/*|*scripts/fuzz.sh|*Cargo.toml*|*Cargo.lock*|*.github/workflows/assurance.yml)
               fuzz=true ;;
           esac
           case "$files" in
-            *crates/swap-engine/*|*scripts/loom.sh|*.github/workflows/assurance.yml)
+            *crates/swap-engine/*|*scripts/loom.sh|*Cargo.toml*|*Cargo.lock*|*.github/workflows/assurance.yml)
               loom=true ;;
           esac
           echo "miri=$miri" >> "$GITHUB_OUTPUT"
@@ -71,7 +71,6 @@ jobs:
     if: github.event_name == 'pull_request' && needs.changed.outputs.miri == 'true'
     needs: [changed]
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
@@ -97,7 +96,6 @@ jobs:
   miri-nightly:
     if: github.workflow == 'Assurance' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
@@ -124,7 +122,6 @@ jobs:
     if: github.event_name == 'pull_request' && needs.changed.outputs.kani == 'true'
     needs: [changed]
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -173,7 +170,6 @@ jobs:
   kani-nightly:
     if: github.workflow == 'Assurance' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -223,7 +219,6 @@ jobs:
     if: github.event_name == 'pull_request' && needs.changed.outputs.fuzz == 'true'
     needs: [changed]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -246,7 +241,6 @@ jobs:
   fuzz-nightly:
     if: github.workflow == 'Assurance' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -280,7 +274,6 @@ jobs:
     if: github.event_name == 'pull_request' && needs.changed.outputs.loom == 'true'
     needs: [changed]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -297,7 +290,6 @@ jobs:
   loom-nightly:
     if: github.workflow == 'Assurance' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:

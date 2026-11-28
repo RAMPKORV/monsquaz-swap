@@ -2989,7 +2989,6 @@ impl<'a> CaseRunner<'a> {
                 }
                 Effect::Dm { content, .. }
                 | Effect::Prompt { content, .. }
-                | Effect::ClaimReminder { content, .. }
                 | Effect::Channel { content, .. }
                 | Effect::ChannelFile { content, .. }
                 | Effect::HostAlert { content, .. } => {
@@ -3264,9 +3263,8 @@ fn settings_for(shape: Shape, participants: usize) -> EventSettings {
             } else {
                 12 * HOUR
             };
-            // The reminder must stay inside the claim window (MSW-086). The
-            // mid-window tick below also exercises the reminder.
-            settings.claim_reminder_secs = Some(settings.claim_window_secs / 2);
+            // The reminder must be before the end of the claim window.
+            settings.claim_reminder_secs = Some(6 * HOUR);
             settings.round_window_secs = DAY;
         }
         _ => {}

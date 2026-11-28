@@ -98,7 +98,7 @@
         },
         {
           "path": "crates/swap-db/src/migrations.rs",
-          "functions": ["plans table", "plan_assignments table", "event_rounds kind", "event_rounds status"]
+          "functions": ["plans table", "plan_assignments table", "event_rounds kind"]
         }
       ]
     },
@@ -106,7 +106,7 @@
       "name": "SwapReveal",
       "spec": "specs/tla/SwapReveal.tla",
       "configs": ["specs/tla/SwapRevealPR.cfg", "specs/tla/SwapRevealNightly.cfg", "specs/tla/SwapRevealMutation.cfg", "specs/tla/SwapRevealOpenMutation.cfg"],
-      "actions": ["HostPress", "Publish", "Claim", "Resolve", "CompletePlan", "VerifyCommitment", "ConfirmStreamSafeOff", "DisableStreamSafe", "EnableStreamSafe"],
+      "actions": ["HostPress", "Publish", "Reject", "Claim", "Resolve", "CompletePlan", "VerifyCommitment", "ConfirmStreamSafeOff", "DisableStreamSafe", "EnableStreamSafe"],
       "covers": [
         {
           "path": "crates/swap-engine/src/engine.rs",

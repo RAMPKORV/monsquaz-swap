@@ -181,13 +181,14 @@ run_reveal_mutation "event state leaves the domain" "TypeOK" \
   '    /\ eventState'"'"' = "reveal"'
 run_reveal_mutation "publish ignores the host command" "NoRevealBeforeHostAction" \
   '    /\ hostCommand
+    /\ hostEligible
     /\ active = {}' \
   '    /\ TRUE
     /\ active = {}'
 run_reveal_mutation "publish ignores active assignments" "NoRevealWithActiveAssignments" \
-  '    /\ hostCommand
+  '    /\ hostEligible
     /\ active = {}' \
-  '    /\ hostCommand
+  '    /\ hostEligible
     /\ TRUE'
 run_reveal_mutation "assignment fact leaks in hidden mode" "NoIdentityBeforeReveal" \
   '    /\ projection = SafeProjection' \
@@ -218,15 +219,28 @@ run_reveal_mutation "stream-safe turns off without confirmation" "StreamSafeDefa
     /\ TRUE
     /\ streamSafe'"'"' = FALSE'
 run_reveal_mutation "publish ignores an incomplete plan" "PublishedImpliesPlanComplete" \
-  '    /\ planComplete
+  '    /\ hostEligible
+    /\ active = {}
+    /\ planComplete
     /\ commitmentVerified' \
   '    /\ TRUE
+    /\ active = {}
+    /\ TRUE
     /\ commitmentVerified'
 run_reveal_mutation "publish ignores an unverified commitment" "PublishedImpliesCommitmentVerified" \
-  '    /\ planComplete
+  '    /\ hostEligible
+    /\ active = {}
+    /\ planComplete
     /\ commitmentVerified' \
-  '    /\ planComplete
+  '    /\ TRUE
+    /\ active = {}
+    /\ planComplete
     /\ TRUE'
+run_reveal_mutation "a blocked press publishes without a new press" "NoBlockedPressPublishes" \
+  '    /\ hostEligible
+    /\ active = {}' \
+  '    /\ TRUE
+    /\ active = {}'
 
 if [ "$MODE" = "nightly" ]; then
   echo "TLA+ claim nightly model"

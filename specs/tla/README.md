@@ -77,6 +77,7 @@ Reveal properties:
 |---|---|---|
 | `NoRevealBeforeHostAction` | The reveal is not published before the one-shot host command. | PRD REQ-REVEAL-001 |
 | `NoRevealWithActiveAssignments` | The reveal is not published while an assignment is active. | PRD REQ-REVEAL-001 |
+| `NoBlockedPressPublishes` | A publish requires a host press whose eligibility snapshot was true. A blocked press is rejected and consumed. | PRD REQ-REVEAL-001 |
 | `NoIdentityBeforeReveal` | Before the gate, the participant projection has no seed owner, title, or comment fact in any mode. It has no editor assignment fact in hidden mode. An open schedule can show the editor assignment (D-045). | PRD REQ-ANON-001, REQ-ANON-004 |
 | `StreamSafeDefault` | Stream-safe is on at Init. While it is on, the presenter has no identity or assignment fact. It turns off only after host confirmation, before or after publish. | PRD REQ-ANON-007, REQ-REVEAL-003 |
 | `PublishedImpliesPlanComplete` | A reveal is published only after the plan is complete. | PRD REQ-REVEAL-001 |
@@ -96,7 +97,8 @@ the exchange matching), `NoRepeat`, `NoOwnTrack`, `GroupContainment`, and
 `NoIdentityBeforeReveal` (a hidden-mode assignment leak, open-mode owner, title,
 and comment leaks, and a seed owner as an open assignment),
 `StreamSafeDefault` (default off, an unconfirmed disable, and a full presenter),
-`PublishedImpliesPlanComplete`, and `PublishedImpliesCommitmentVerified`.
+`NoBlockedPressPublishes`, `PublishedImpliesPlanComplete`, and
+`PublishedImpliesCommitmentVerified`.
 
 ## Mapping
 
@@ -126,7 +128,7 @@ below and `mapping.json` in sync.
 | `FallbackPhases` | phases with `GroupPhase.global_pool = true` |
 | `RoundKind` | `event_rounds.kind` |
 | `eventState` | `events.state` (`Active`, `Paused`, `Reveal`) |
-| `hostAction`, `hostCommand` | the host reveal command; `hostCommand` is the one-shot token, `hostAction` is the host command history, and the audit row is written only after a successful publish. A blocked press consumes the token; the host must press again. |
+| `hostAction`, `hostCommand`, `hostEligible` | the host reveal command; `hostCommand` is the one-shot token, `hostEligible` is the press-time eligibility snapshot, `hostAction` is the successful command history, and the audit row is written only after a successful publish. A blocked press is rejected and consumed; the host must press again. |
 | `active` | active `assignments` rows |
 | `planComplete`, `commitmentVerified` | `PlanNotFinished` and `verify_plan_commitment` |
 | `projection` | the participant-facing reveal payload; the open schedule includes assignment facts (D-045) |
@@ -171,10 +173,11 @@ The stream-safe switch is a UI control (`ui/src/views/Reveal.tsx` and
 change does not trigger the formal gate. The model checks the protocol, not the
 rendering.
 
-The host command is a one-shot token. `Publish` consumes it on success.
-`Reject` consumes it when an assignment is active, the plan is incomplete, or
-the commitment is unverified. A blocked press requires a new host call. The
-audit row is written only after a successful publish.
+The host command is a one-shot token. `HostPress` snapshots whether the
+assignment set, plan, and commitment allow a publish. `Publish` requires that
+snapshot. `Reject` consumes the token and the snapshot when the press is
+blocked; a later publish requires a new host call. The audit row is written
+only after a successful publish.
 
 ## Bounds
 
@@ -190,8 +193,8 @@ is 6 participants × 6 tracks, 2 groups of 3, and 4 exchange rounds, with 1,445
 distinct states and a 2-second runtime on 24 workers.
 
 The reveal PR model is 2 participants × 2 tracks with a hidden schedule and
-1,155 distinct states. The reveal nightly model is 3 participants × 3 tracks
-with an open schedule and 36,867 distinct states; both finish in about one
+867 distinct states. The reveal nightly model is 3 participants × 3 tracks
+with an open schedule and 27,651 distinct states; both finish in about one
 second on 24 workers.
 
 Do not raise the bounds in a PR without measuring the state count and the

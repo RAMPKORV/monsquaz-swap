@@ -51,16 +51,17 @@ SafeProjection == IF OpenSchedule THEN AssignmentFacts ELSE {}
 
 FullProjection == OwnerTitleCommentFacts \cup AssignmentFacts
 
-VARIABLES eventState, hostAction, hostCommand, active, streamSafe, confirmed,
-          planComplete, commitmentVerified, projection, presenter
+VARIABLES eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
+          confirmed, planComplete, commitmentVerified, projection, presenter
 
-vars == <<eventState, hostAction, hostCommand, active, streamSafe, confirmed,
-          planComplete, commitmentVerified, projection, presenter>>
+vars == <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
+          confirmed, planComplete, commitmentVerified, projection, presenter>>
 
 Init ==
     /\ eventState = "active"
     /\ hostAction = FALSE
     /\ hostCommand = FALSE
+    /\ hostEligible = FALSE
     /\ active = {}
     /\ streamSafe = TRUE
     /\ confirmed = FALSE
@@ -72,27 +73,27 @@ Init ==
 Pause ==
     /\ eventState = "active"
     /\ eventState' = "paused"
-    /\ UNCHANGED <<hostAction, hostCommand, active, streamSafe, confirmed,
+    /\ UNCHANGED <<hostAction, hostCommand, hostEligible, active, streamSafe, confirmed,
                    planComplete, commitmentVerified, projection, presenter>>
 
 Resume ==
     /\ eventState = "paused"
     /\ eventState' = "active"
-    /\ UNCHANGED <<hostAction, hostCommand, active, streamSafe, confirmed,
+    /\ UNCHANGED <<hostAction, hostCommand, hostEligible, active, streamSafe, confirmed,
                    planComplete, commitmentVerified, projection, presenter>>
 
 Claim(t, p) ==
     /\ eventState = "active"
     /\ <<t, p>> \notin active
     /\ active' = active \cup {<<t, p>>}
-    /\ UNCHANGED <<eventState, hostAction, hostCommand, streamSafe, confirmed,
+    /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, streamSafe, confirmed,
                    planComplete, commitmentVerified, projection, presenter>>
 
 Resolve(t, p) ==
     /\ eventState \in {"active", "paused"}
     /\ <<t, p>> \in active
     /\ active' = active \ {<<t, p>>}
-    /\ UNCHANGED <<eventState, hostAction, hostCommand, streamSafe, confirmed,
+    /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, streamSafe, confirmed,
                    planComplete, commitmentVerified, projection, presenter>>
 
 \* The plan must have every round before the reveal.
@@ -100,7 +101,7 @@ CompletePlan ==
     /\ eventState \in {"active", "paused"}
     /\ ~planComplete
     /\ planComplete' = TRUE
-    /\ UNCHANGED <<eventState, hostAction, hostCommand, active, streamSafe,
+    /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
                    confirmed, commitmentVerified, projection, presenter>>
 
 \* The reveal verifies the locked plan commitment.
@@ -108,7 +109,7 @@ VerifyCommitment ==
     /\ eventState \in {"active", "paused"}
     /\ ~commitmentVerified
     /\ commitmentVerified' = TRUE
-    /\ UNCHANGED <<eventState, hostAction, hostCommand, active, streamSafe,
+    /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
                    confirmed, planComplete, projection, presenter>>
 
 \* The host action is a one-shot command. It is a precondition of the publish.
@@ -117,6 +118,7 @@ HostPress ==
     /\ ~hostCommand
     /\ hostAction' = TRUE
     /\ hostCommand' = TRUE
+    /\ hostEligible' = (active = {} /\ planComplete /\ commitmentVerified)
     /\ UNCHANGED <<eventState, active, streamSafe, confirmed, planComplete,
                    commitmentVerified, projection, presenter>>
 
@@ -125,23 +127,26 @@ HostPress ==
 Publish ==
     /\ eventState \in {"active", "paused"}
     /\ hostCommand
+    /\ hostEligible
     /\ active = {}
     /\ planComplete
     /\ commitmentVerified
     /\ eventState' = "revealed"
     /\ hostCommand' = FALSE
     /\ projection' = FullProjection
-    /\ UNCHANGED <<hostAction, active, streamSafe, confirmed, planComplete,
-                   commitmentVerified, presenter>>
+    /\ UNCHANGED <<hostAction, hostEligible, active, streamSafe, confirmed,
+                   planComplete, commitmentVerified, presenter>>
 
-\* A blocked host press is rejected. It consumes the command, so a later
-\* publish needs a new host press.
+\* A blocked host press is rejected. It consumes the command and the eligibility
+\* snapshot, so a later publish needs a new host press.
 Reject ==
     /\ eventState \in {"active", "paused"}
     /\ hostCommand
-    /\ (active /= {} \/ ~planComplete \/ ~commitmentVerified)
+    /\ (~hostEligible \/ active /= {} \/ ~planComplete \/ ~commitmentVerified)
+    /\ hostAction' = FALSE
     /\ hostCommand' = FALSE
-    /\ UNCHANGED <<eventState, hostAction, active, streamSafe, confirmed,
+    /\ hostEligible' = FALSE
+    /\ UNCHANGED <<eventState, active, streamSafe, confirmed,
                    planComplete, commitmentVerified, projection, presenter>>
 
 \* Stream-safe can turn off before or after the publish, after a confirmation.
@@ -149,7 +154,7 @@ ConfirmStreamSafeOff ==
     /\ streamSafe
     /\ ~confirmed
     /\ confirmed' = TRUE
-    /\ UNCHANGED <<eventState, hostAction, hostCommand, active, streamSafe,
+    /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, streamSafe,
                    planComplete, commitmentVerified, projection, presenter>>
 
 DisableStreamSafe ==
@@ -157,7 +162,7 @@ DisableStreamSafe ==
     /\ confirmed
     /\ streamSafe' = FALSE
     /\ presenter' = FullProjection
-    /\ UNCHANGED <<eventState, hostAction, hostCommand, active, confirmed,
+    /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active, confirmed,
                    planComplete, commitmentVerified, projection>>
 
 EnableStreamSafe ==
@@ -165,7 +170,7 @@ EnableStreamSafe ==
     /\ streamSafe' = TRUE
     /\ confirmed' = FALSE
     /\ presenter' = {}
-    /\ UNCHANGED <<eventState, hostAction, hostCommand, active,
+    /\ UNCHANGED <<eventState, hostAction, hostCommand, hostEligible, active,
                    planComplete, commitmentVerified, projection>>
 
 Next ==
@@ -189,6 +194,11 @@ NoRevealBeforeHostAction ==
 
 NoRevealWithActiveAssignments ==
     (eventState = "revealed") => active = {}
+
+\* A publish is allowed only after a host press whose eligibility snapshot was
+\* true. A blocked press sets the snapshot false and Reject consumes it.
+NoBlockedPressPublishes ==
+    (eventState = "revealed") => hostEligible
 
 \* D-045: the open schedule can show editor assignments. It never shows seed
 \* owners, titles, or comments before the reveal. The hidden schedule shows no
@@ -219,6 +229,7 @@ TypeOK ==
     /\ eventState \in EventStates
     /\ hostAction \in BOOLEAN
     /\ hostCommand \in BOOLEAN
+    /\ hostEligible \in BOOLEAN
     /\ active \subseteq Tracks \X Participants
     /\ streamSafe \in BOOLEAN
     /\ confirmed \in BOOLEAN
@@ -231,6 +242,7 @@ Inv ==
     /\ TypeOK
     /\ NoRevealBeforeHostAction
     /\ NoRevealWithActiveAssignments
+    /\ NoBlockedPressPublishes
     /\ NoIdentityBeforeReveal
     /\ StreamSafeDefault
     /\ PublishedImpliesPlanComplete

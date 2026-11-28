@@ -292,6 +292,8 @@ The reveal model checks:
   host command.
 - `NoRevealWithActiveAssignments`: the reveal is not published while an
   assignment is active.
+- `NoBlockedPressPublishes`: a publish requires a host press whose eligibility
+  snapshot was true. A blocked press is rejected and consumed.
 - `NoIdentityBeforeReveal`: before the gate, the participant projection has no
   seed owner, title, or comment fact in any mode. It has no editor assignment
   fact in hidden mode. An open schedule can show the editor assignment (D-045).
@@ -324,9 +326,11 @@ The stream-safe switch is a UI control (`ui/src/views/Reveal.tsx` and
 change does not trigger the formal gate. The model checks the protocol, not the
 rendering.
 
-The host command is a one-shot token. A successful publish consumes it. A
-blocked press is rejected and also consumes it; the host must press again. The
-audit row is written only after a successful publish.
+The host command is a one-shot token. `HostPress` snapshots whether the
+assignment set, plan, and commitment allow a publish. `Publish` requires that
+snapshot. `Reject` consumes the token and the snapshot when the press is
+blocked; a later publish requires a new host call. The audit row is written
+only after a successful publish.
 
 ## Model-checking bounds
 
@@ -346,7 +350,7 @@ The claim PR model has 750 distinct states and the nightly model has 2,338,158.
 The delivery PR model has 343 distinct states and the nightly model has 6,561.
 The schedule PR model has 82 distinct states and the grouped PR model has 10.
 The schedule nightly model has 1,445 and finishes in 2 seconds on 24 workers.
-The reveal PR model has 1,155 distinct states and the nightly model has 36,867;
+The reveal PR model has 867 distinct states and the nightly model has 27,651;
 both finish in about one second on 24 workers.
 The nightly timeout is a hard ceiling. If a model exceeds its budget, reduce the
 scope or use Apalache. A skipped model must be reported, never silently
@@ -372,8 +376,8 @@ the exchange matching), `NoRepeat`, `NoOwnTrack`, `GroupContainment`, and
 `NoIdentityBeforeReveal` (a hidden-mode assignment leak, open-mode owner,
 title, and comment leaks, and a seed owner as an open assignment),
 `StreamSafeDefault` (default off, an unconfirmed disable, and a full presenter),
-`PublishedImpliesPlanComplete`, and `PublishedImpliesCommitmentVerified`. The
-gate detects 35 mutations in total.
+`NoBlockedPressPublishes`, `PublishedImpliesPlanComplete`, and
+`PublishedImpliesCommitmentVerified`. The gate detects 36 mutations in total.
 
 ## Conformance
 

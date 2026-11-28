@@ -60,6 +60,11 @@ typed targets, the action registry, the copy catalog, the action-agreement
 test, and the three flow step bounds. A missing provenance, an unhandled
 primary action, a raw timestamp, or a step regression is a `must-fix`.
 
+One clean round is not enough. Stop after two consecutive fresh rounds with no
+`must-fix` and no D-077/D-079 violation, every `should-fix` fixed or accepted
+with a reason, and the 5-user think-aloud complete. A repeated defect class is
+a process failure.
+
 ## Human in the loop
 
 Follow "Human in the loop" in `docs/UI_REVIEW.md` at every checkpoint:

@@ -113,6 +113,13 @@ host and participant flows.
   while the checks pass, maintenance exceeds 30 minutes per UI change, or CI
   exceeds 2 minutes.
 
+The UX review iterates. After each simplification wave, run fresh critical
+host, participant, settings, and interaction audits. Fix every `must-fix` and
+re-capture. Stop only when two consecutive fresh rounds find no `must-fix` and
+no D-077 or D-079 violation, every `should-fix` is fixed or accepted with a
+recorded reason, and the 5-user think-aloud is complete. A repeated defect
+class is a process failure, not a pass.
+
 ## Ceremony
 
 | Tier | Use | Required |

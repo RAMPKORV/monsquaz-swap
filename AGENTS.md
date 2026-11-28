@@ -156,7 +156,9 @@ Host and participant flows also follow the UX contract in D-079: field
 provenance, typed targets, a typed action registry, a copy catalog with Discord
 timestamps, action-agreement tests, and step bounds for the setup, fill-in,
 and reveal flows. Accessibility stays in the existing Playwright, axe, and
-manual gate.
+manual gate. The campaign runs until two consecutive fresh rounds find no
+must-fix and no D-077 or D-079 violation, every should-fix is fixed or accepted
+with a reason, and the 5-user think-aloud is complete.
 
 ## Definition of done
 

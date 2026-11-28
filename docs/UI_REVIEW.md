@@ -131,6 +131,20 @@ Repeat the matrix after the full event loop exists. Check density at real data
 volume (40 participants, 20 tracks, 10 rounds), the reveal presenter on a
 projector, and the stream-safe mode.
 
+## Stop condition
+
+One clean round is not enough. After each simplification wave, run fresh
+critical host, participant, settings, and interaction reviews. Fix every
+`must-fix` and re-capture. Stop only when:
+
+- two consecutive fresh rounds find no `must-fix`;
+- no D-077 or D-079 violation remains;
+- every `should-fix` is fixed or accepted with a recorded reason;
+- the 5-user think-aloud is complete.
+
+A repeated defect class is a process failure. Do not mark the UI done until the
+stop condition is met.
+
 ## Human in the loop
 
 The human reviews the UI at every checkpoint. The agent does not continue

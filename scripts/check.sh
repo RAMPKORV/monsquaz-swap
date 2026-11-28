@@ -42,6 +42,9 @@ scripts/design-check.sh
 echo "== rust =="
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
+# The e2e bridge compiles the host with the `e2e` feature. Clippy does not
+# enable the bridge feature, so check it here; a broken e2e build stays hidden.
+cargo check -p swap-e2e --features bridge
 cargo test --workspace
 cargo test -p swap-discord --features test-proxy --test setup_http
 

@@ -74,6 +74,12 @@ impl E2eHost {
         &self.settings
     }
 
+    /// The preview secret lives in the same data directory as the database.
+    /// The bridge has no `AppHandle`, so it loads the secret from the path.
+    fn preview_secret(&self) -> Result<[u8; 32], String> {
+        crate::preview::secret_in(&self.data_dir)
+    }
+
     pub fn settings_value(&self) -> Result<Value, String> {
         serde_json::to_value(&self.settings).map_err(|error| error.to_string())
     }
@@ -247,14 +253,14 @@ impl E2eHost {
                 Ok(json!({ "round": round, "offers": outcome.offers }))
             }
             "host_reveal" => self.reveal(db),
-            "host_reveal_package" => to_value(reveal_package_dto(db)?),
+            "host_reveal_package" => to_value(reveal_package_dto(&self.preview_secret()?, db)?),
             "host_set_track_title" => {
                 let track_code = string(args, "trackCode")?;
                 let title = string(args, "title")?;
                 let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
                 set_track_title(db, &event.id, &track_code, &title, "host", now_secs())
                     .map_err(|error| error.to_string())?;
-                to_value(reveal_package_dto(db)?)
+                to_value(reveal_package_dto(&self.preview_secret()?, db)?)
             }
             "host_add_track_comment" => {
                 let track_code = string(args, "trackCode")?;
@@ -272,13 +278,13 @@ impl E2eHost {
                     now_secs(),
                 )
                 .map_err(|error| error.to_string())?;
-                to_value(reveal_package_dto(db)?)
+                to_value(reveal_package_dto(&self.preview_secret()?, db)?)
             }
             "host_redact_track_comment" => {
                 let comment_id = string(args, "commentId")?;
                 redact_track_comment(db, &comment_id, now_secs())
                     .map_err(|error| error.to_string())?;
-                to_value(reveal_package_dto(db)?)
+                to_value(reveal_package_dto(&self.preview_secret()?, db)?)
             }
             "host_decide_extension" => {
                 let decision_id = string(args, "decisionId")?;

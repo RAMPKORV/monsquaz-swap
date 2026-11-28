@@ -8,25 +8,47 @@ use swap_files::sha256_hex;
 /// Ambiguous characters are removed so a host can read a code aloud.
 const ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
+/// The operating-system random source failed. The caller must abort the
+/// operation. A secret or a nonce never falls back to a weaker value.
+#[derive(Debug, thiserror::Error)]
+#[error("the operating system random source failed: {0}")]
+pub struct RandomError(getrandom::Error);
+
 /// A cryptographically random 128-bit value, encoded as 32 lowercase hex
 /// characters. The event secret and the commitment nonce use this.
-pub fn random_hex_128() -> String {
+pub fn random_hex_128() -> Result<String, RandomError> {
     let mut bytes = [0_u8; 16];
-    if getrandom::fill(&mut bytes).is_err() {
-        static FALLBACK: AtomicU64 = AtomicU64::new(0);
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|duration| duration.as_nanos() as u64)
-            .unwrap_or(0);
-        let counter = FALLBACK.fetch_add(1, Ordering::Relaxed);
-        let digest = Sha256::digest(format!("msw-fallback-v1:{now}:{counter}").as_bytes());
-        bytes.copy_from_slice(&digest[..16]);
-    }
+    fill_random(&mut bytes)?;
     let mut hex = String::with_capacity(32);
     for byte in bytes {
         let _ = write!(hex, "{byte:02x}");
     }
-    hex
+    Ok(hex)
+}
+
+fn fill_random(bytes: &mut [u8]) -> Result<(), RandomError> {
+    #[cfg(test)]
+    if take_injected_failure() {
+        return Err(RandomError(getrandom::Error::UNEXPECTED));
+    }
+    getrandom::fill(bytes).map_err(RandomError)
+}
+
+#[cfg(test)]
+thread_local! {
+    static RANDOM_FAILURE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Make the next random call on this thread fail. Unit tests use this to
+/// prove the fail-closed path. The flag is thread-local, so tests do not race.
+#[cfg(test)]
+pub(crate) fn fail_next_random() {
+    RANDOM_FAILURE.with(|failure| failure.set(true));
+}
+
+#[cfg(test)]
+fn take_injected_failure() -> bool {
+    RANDOM_FAILURE.with(std::cell::Cell::take)
 }
 
 /// An opaque, stable track code. The code does not contain the owner, the
@@ -192,6 +214,15 @@ mod tests {
             track_code: track.to_string(),
             participant_id: participant.to_string(),
         }
+    }
+
+    #[test]
+    fn a_random_failure_returns_an_error_instead_of_a_weak_secret() {
+        fail_next_random();
+        let error = random_hex_128().expect_err("a failed random source must not return a value");
+        assert!(error.to_string().contains("operating system random source"));
+        let next = random_hex_128().expect("the next random call succeeds");
+        assert_eq!(next.len(), 32);
     }
 
     #[test]

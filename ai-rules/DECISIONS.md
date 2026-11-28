@@ -1,10 +1,11 @@
 # Decision log
 
 This file is the single human-readable decision log. It holds the
-hand-written decisions D-001..D-028 and the tracker decisions D-029..D-076.
-The tracker (`./bin/project decision`) is the durable record for D-029 and
-later. The repository does not keep a generated decision dump. Read the
-tracker only to confirm a code, a status, or a supersession link.
+hand-written decisions D-001..D-028 and the tracker decisions D-029..D-085.
+The entries D-077..D-084 are tracker-only; the tracker is their only record in
+this repository. The tracker (`./bin/project decision`) is the durable record
+for D-029 and later. The repository does not keep a generated decision dump.
+Read the tracker only to confirm a code, a status, or a supersession link.
 
 Accepted decisions are immutable. A later decision supersedes an earlier one.
 A superseded entry keeps its text and gets a **Status** line that names the
@@ -889,3 +890,13 @@ changes.
 **Consequences:** a contradiction blocks the change. The formalization is a
 model, not the natural-language source; a stale model is a defect. A rule
 without a scenario or a scenario without a rule is reported.
+
+## D-085 — Windows preview-secret permissions rely on the inherited ACL
+
+**Date:** 2026-11-28.
+**Decision:** on Unix the preview secret file is created with mode 0600, and
+the mode is tightened on every load. On Windows the file inherits the access
+control list of the app-data directory, and the app sets no explicit DACL.
+**Consequences:** on Windows the operating system ACL is the only protection
+for the preview secret. A local administrator or SYSTEM process can read the
+file. A later issue can add an explicit DACL if a security review requires it.

@@ -66,7 +66,7 @@ pub(crate) fn on_slot_stranded(
     }
     match settings.fill_in_flow {
         FillInFlow::AutoChain => {
-            let mut chain = new_chain(stranded, "auto_chain", Vec::new(), now);
+            let mut chain = new_chain(stranded, "auto_chain", Vec::new(), now)?;
             chain.tried.push(stranded.participant_id.clone());
             advance(conn, &settings, &mut chain, now)?;
             Ok(())
@@ -211,7 +211,7 @@ pub fn start_fill_in_list(
     ensure_stranded(&transaction, event_id, track_code, index)?;
     host_took_over(&transaction, event_id, track_code, index, now)?;
     let mut chain = FillInChainRecord {
-        id: chain_id(event_id, track_code, index, now),
+        id: chain_id(event_id, track_code, index, now)?,
         event_id: event_id.to_string(),
         track_code: track_code.to_string(),
         round: index,
@@ -246,13 +246,14 @@ pub fn start_fill_in_list(
     })
 }
 
-fn chain_id(event_id: &str, track_code: &str, round: u32, now: i64) -> String {
+fn chain_id(event_id: &str, track_code: &str, round: u32, now: i64) -> Result<String, EngineError> {
     // A random suffix keeps two chains for the same slot in the same second
     // apart. The active-slot index still allows only one active chain.
-    format!(
+    let suffix = random_hex_128()?;
+    Ok(format!(
         "chain:{event_id}:{round}:{track_code}:{now}:{}",
-        &random_hex_128()[..8]
-    )
+        &suffix[..8]
+    ))
 }
 
 fn new_chain(
@@ -260,14 +261,14 @@ fn new_chain(
     flow: &str,
     host_list: Vec<String>,
     now: i64,
-) -> FillInChainRecord {
-    FillInChainRecord {
+) -> Result<FillInChainRecord, EngineError> {
+    Ok(FillInChainRecord {
         id: chain_id(
             &stranded.event_id,
             &stranded.track_code,
             stranded.round,
             now,
-        ),
+        )?,
         event_id: stranded.event_id.clone(),
         track_code: stranded.track_code.clone(),
         round: stranded.round,
@@ -279,7 +280,7 @@ fn new_chain(
         status: ACTIVE.to_string(),
         created_at: now,
         updated_at: now,
-    }
+    })
 }
 
 /// Offer the slot to the next eligible person, wait for quiet hours, or end

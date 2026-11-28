@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import { Icon, type IconName } from "./icons";
 
 type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
@@ -86,6 +86,27 @@ export function StatusChip({
       <span>{children}</span>
     </span>
   );
+}
+
+// Compatibility name for screens that predate the status chip refactor.
+// Prefer StatusChip in new code.
+export function StatusPill({
+  tone,
+  children,
+  icon,
+  title,
+}: {
+  tone: StatusTone;
+  children: ReactNode;
+  icon?: IconName;
+  title?: string;
+}) {
+  const chip = (
+    <StatusChip tone={tone} icon={icon}>
+      {children}
+    </StatusChip>
+  );
+  return title ? <span title={title}>{chip}</span> : chip;
 }
 
 export function Eyebrow({
@@ -285,6 +306,11 @@ export function Dialog({
   footer,
   labelledBy = "dialog-title",
   initialFocusId,
+  describedBy,
+  closeDisabled = false,
+  returnFocusId,
+  busy = false,
+  bodyRef,
 }: {
   title: string;
   children: ReactNode;
@@ -292,11 +318,18 @@ export function Dialog({
   footer: ReactNode;
   labelledBy?: string;
   initialFocusId?: string;
+  describedBy?: string;
+  closeDisabled?: boolean;
+  returnFocusId?: string;
+  busy?: boolean;
+  bodyRef?: RefObject<HTMLDivElement | null>;
 }) {
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const guard = useRef({ closeDisabled, returnFocusId });
+  guard.current = { closeDisabled, returnFocusId };
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -311,7 +344,9 @@ export function Dialog({
     initial?.focus();
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        onCloseRef.current();
+        if (!guard.current.closeDisabled) {
+          onCloseRef.current();
+        }
         return;
       }
       if (event.key !== "Tab" || !dialogRef.current) {
@@ -348,7 +383,9 @@ export function Dialog({
       if (!bodyHadNoScroll) {
         document.body.classList.remove("no-scroll");
       }
-      if (previous?.isConnected) {
+      if (guard.current.returnFocusId) {
+        document.getElementById(guard.current.returnFocusId)?.focus();
+      } else if (previous?.isConnected) {
         previous.focus();
       } else {
         document.querySelector<HTMLElement>("#main h1")?.focus();
@@ -363,7 +400,8 @@ export function Dialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
-        aria-describedby={`${labelledBy}-body`}
+        aria-describedby={describedBy ?? `${labelledBy}-body`}
+        aria-busy={busy || undefined}
         ref={dialogRef}
       >
         <div className="dialog__header">
@@ -373,12 +411,13 @@ export function Dialog({
             className="icon-button"
             aria-label="Close dialog"
             onClick={onClose}
+            disabled={closeDisabled}
             ref={closeRef}
           >
             <Icon name="x" size={18} />
           </button>
         </div>
-        <div className="dialog__body" id={`${labelledBy}-body`}>
+        <div className="dialog__body" id={`${labelledBy}-body`} ref={bodyRef}>
           {children}
         </div>
         <div className="dialog__footer">{footer}</div>

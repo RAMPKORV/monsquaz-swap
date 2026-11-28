@@ -27,6 +27,7 @@ import type {
   Theme,
   ViewKey,
   Decision,
+  WriterStatus,
 } from "./types";
 import {
   exportAuditCsv,
@@ -139,6 +140,40 @@ export default function App() {
   );
   const [saving, setSaving] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
+  const [botLock, setBotLock] = useState<WriterStatus | "unknown" | null>(null);
+  const [backupRefresh, setBackupRefresh] = useState(0);
+  const unknownLock = botLock === "unknown";
+  const foreignLock = botLock !== "unknown" && botLock?.state === "foreign";
+  const lostLock =
+    botLock !== "unknown" && !foreignLock && Boolean(botLock?.lostLockAt);
+  const freeLock =
+    botLock !== "unknown" &&
+    !foreignLock &&
+    !lostLock &&
+    botLock?.state === "free";
+  const botOffReason:
+    | "stopped"
+    | "foreign"
+    | "lost"
+    | "free"
+    | "unknown"
+    | null = foreignLock
+    ? "foreign"
+    : lostLock
+      ? "lost"
+      : freeLock
+        ? "free"
+        : unknownLock
+          ? "unknown"
+          : botLock
+            ? "stopped"
+            : null;
+  function handleBotStopped() {
+    setBackupRefresh((count) => count + 1);
+  }
+  function handleBotLock(writer: WriterStatus | "unknown") {
+    setBotLock(writer);
+  }
   const reloadFocus = useRef(false);
   const focusMainHeading = () => {
     window.requestAnimationFrame(() => {
@@ -1040,6 +1075,15 @@ export default function App() {
             setToast("Could not send the test notification.");
           }
         }}
+        onRestored={() => {
+          if (!demo) {
+            reloadView();
+          }
+        }}
+        onBotStopped={handleBotStopped}
+        onBotLock={handleBotLock}
+        botOffReason={botOffReason}
+        backupRefresh={backupRefresh}
       />
     ) : view === "audit" && audit ? (
       <AuditLogView
@@ -1164,6 +1208,7 @@ export default function App() {
       {botDialogOpen && settings ? (
         <BotSetupDialog
           settings={settings}
+          lockReason={botOffReason}
           onSaved={(next) => {
             setSettings((current) =>
               current ? mergeBotSettings(current, next) : next,

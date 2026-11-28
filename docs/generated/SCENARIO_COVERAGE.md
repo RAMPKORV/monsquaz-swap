@@ -2,7 +2,11 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
+<<<<<<< HEAD
 Total: 245 scenarios. Mapped: 134. Pending: 111. Exempt: 0.
+=======
+Total: 259 scenarios. Mapped: 149. Pending: 110. Exempt: 0.
+>>>>>>> origin/main
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
@@ -16,7 +20,7 @@ Total: 245 scenarios. Mapped: 134. Pending: 111. Exempt: 0.
 | `groups.feature` | 12 | 5 | 7 | 0 |
 | `host_ui.feature` | 6 | 6 | 0 | 0 |
 | `join_and_seed.feature` | 33 | 21 | 12 | 0 |
-| `ops.feature` | 17 | 5 | 12 | 0 |
+| `ops.feature` | 40 | 29 | 11 | 0 |
 | `participation.feature` | 7 | 3 | 4 | 0 |
 | `privacy.feature` | 8 | 2 | 6 | 0 |
 | `reveal.feature` | 18 | 6 | 12 | 0 |
@@ -122,7 +126,6 @@ Total: 245 scenarios. Mapped: 134. Pending: 111. Exempt: 0.
 - A crash after a send repeats that send (pending)
 - The host restarts during an active event (pending)
 - A failed command does not change state (pending)
-- A backup can be restored (pending)
 - The audit log records an override (pending)
 - A bot outage is visible (pending)
 - A DM sent during an outage is recovered (pending)

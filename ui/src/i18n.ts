@@ -92,3 +92,16 @@ export function joinInstructions(
     asyncMode ? messages.join.asyncNext : messages.join.next,
   ].join("\n");
 }
+
+export function formatDateTime(
+  seconds: number,
+  timezone: string,
+  options: Intl.DateTimeFormatOptions = {},
+): string {
+  return new Intl.DateTimeFormat("en", {
+    timeZone: timezone,
+    dateStyle: "medium",
+    timeStyle: "short",
+    ...options,
+  }).format(new Date(seconds * 1000));
+}

@@ -1,6 +1,8 @@
-import type { HostSettings } from "../types";
+import { useState } from "react";
+import type { HostSettings, WriterStatus } from "../types";
 import { Button, Field, PageHeader, Skeleton, StatusChip, Toggle } from "../components";
 import { Icon } from "../icons";
+import { BackupCard } from "./Backups";
 
 const timezones = [
   "Europe/Stockholm",
@@ -34,6 +36,11 @@ export function SettingsView({
   onConfigureBot,
   onDiscard,
   onTestNotification,
+  onRestored,
+  onBotStopped,
+  onBotLock,
+  botOffReason,
+  backupRefresh,
 }: {
   settings: HostSettings;
   dirty: boolean;
@@ -43,7 +50,13 @@ export function SettingsView({
   onConfigureBot: () => void;
   onDiscard: () => void;
   onTestNotification: () => void;
+  onRestored: () => void;
+  onBotStopped: () => void;
+  onBotLock: (writer: WriterStatus | "unknown") => void;
+  botOffReason: "stopped" | "foreign" | "lost" | "free" | "unknown" | null;
+  backupRefresh: number;
 }) {
+  const [backupDialogOpen, setBackupDialogOpen] = useState(false);
   function update<K extends keyof HostSettings>(
     key: K,
     value: HostSettings[K],
@@ -99,6 +112,7 @@ export function SettingsView({
                 variant={settings.botConfigured ? "secondary" : "primary"}
                 icon="bot"
                 onClick={onConfigureBot}
+                disabled={backupDialogOpen}
               >
                 {settings.botConfigured ? "Reconnect bot" : "Add bot token"}
               </Button>
@@ -448,6 +462,20 @@ export function SettingsView({
               ))}
             </div>
           </section>
+
+          <BackupCard
+            timezone={settings.timezone}
+            tokenConfigured={settings.botConfigured}
+            onEnterToken={onConfigureBot}
+            onRestored={onRestored}
+            onBotStopped={onBotStopped}
+            onBotLock={onBotLock}
+            onDialogChange={setBackupDialogOpen}
+            refreshToken={backupRefresh}
+            botOnline={
+              botOffReason === null && settings.gateway?.state === "online"
+            }
+          />
         </div>
 
       </form>

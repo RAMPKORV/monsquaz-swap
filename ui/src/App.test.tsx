@@ -424,25 +424,6 @@ describe("App", () => {
     expect(screen.getByText("2 of 14 entries")).toBeInTheDocument();
   });
 
-  it("confirms destructive deletion with a typed word", async () => {
-    render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-    await screen.findByRole("heading", {
-      level: 1,
-      name: "Settings",
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Delete event data" }));
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-    const confirm = screen.getByRole("button", { name: "Delete local data" });
-    expect(confirm).toBeDisabled();
-    const input = screen.getByLabelText("Type delete to confirm");
-    input.focus();
-    fireEvent.change(input, { target: { value: "delete" } });
-    expect(input).toHaveFocus();
-    expect(confirm).toBeEnabled();
-  });
-
   it("switches between dark and light themes", async () => {
     const { container } = render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
@@ -573,6 +554,37 @@ describe("App", () => {
     expect(
       screen.getByText(/while another computer holds the bot lock/i),
     ).toBeInTheDocument();
+  });
+
+  it("shows a free bot lock as not started in the chrome", async () => {
+    setUrl("?demo=1&view=mission&backup=no-lock");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    await waitFor(() =>
+      expect(document.querySelector(".statusbar__bot")).toHaveTextContent(
+        "Bot not started",
+      ),
+    );
+    expect(document.querySelector(".statusbar__bot")).not.toHaveTextContent(
+      "Bot online",
+    );
+    const sidebar = document.querySelector(".sidebar-bot");
+    expect(sidebar).toHaveTextContent("Bot not started");
+    await waitFor(() => expect(sidebar).toHaveTextContent("Monsquaz Bot"));
+  });
+
+  it("shows a lost bot lock as off in the chrome", async () => {
+    setUrl("?demo=1&view=mission&backup=lost");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    await waitFor(() =>
+      expect(document.querySelector(".statusbar__bot")).toHaveTextContent(
+        "Bot off",
+      ),
+    );
+    expect(document.querySelector(".statusbar__bot")).not.toHaveTextContent(
+      "Bot online",
+    );
   });
 
   it("hides the backup-delete note when the delete button is hidden", async () => {
@@ -1057,8 +1069,8 @@ describe("App", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(
-      await screen.findByRole("button", { name: "Add bot token" }),
-    ).toBeInTheDocument();
+      (await screen.findAllByRole("button", { name: "Add bot token" })).length,
+    ).toBeGreaterThan(0);
     expect(screen.getByText("Not configured")).toBeInTheDocument();
   });
 

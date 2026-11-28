@@ -379,6 +379,8 @@ textarea {
 }
 
 .sidebar-bot__name {
+  min-width: 0;
+  flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1322,6 +1324,10 @@ textarea {
   color: var(--text);
 }
 
+.link-button--danger {
+  color: var(--danger);
+}
+
 .link-button:disabled {
   color: var(--faint);
   text-decoration: none;
@@ -1589,6 +1595,10 @@ select.input {
   max-width: 38ch;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-name-sentence {
   white-space: nowrap;
 }
 
@@ -2015,6 +2025,7 @@ select.input {
 }
 
 .backup-card .card__subtitle,
+.backup-card .field-help,
 .backup-card .field-error,
 .backup-card .warning > div {
   max-width: 78ch;
@@ -2113,7 +2124,8 @@ select.input {
   border-radius: var(--radius-sm);
 }
 
-.restore-option:hover:not(.restore-option--selected):not(.restore-option--damaged) {
+.restore-option:hover:not(.restore-option--selected):not(.restore-option--damaged),
+.restore-option--hover {
   background: var(--surface-2);
 }
 
@@ -2133,18 +2145,18 @@ select.input {
   flex: none;
   margin-top: 2px;
   appearance: none;
-  border: 1px solid var(--field-line);
+  border: 2px solid var(--field-line);
   border-radius: 50%;
   accent-color: var(--accent-fill);
   background: var(--surface);
 }
 
 .restore-option input[type="radio"]:checked {
-  border-color: var(--accent-fill);
+  border-color: var(--accent);
   background: radial-gradient(
     circle,
-    var(--accent-fill) 0 3.5px,
-    var(--surface) 4px
+    var(--accent) 0 3px,
+    var(--surface) 3.5px
   );
 }
 
@@ -2172,6 +2184,10 @@ select.input {
 }
 
 @media (forced-colors: active) {
+  .restore-option {
+    border-color: Canvas;
+  }
+
   .restore-option--selected {
     border-color: Highlight;
     background: Canvas;

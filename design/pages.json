@@ -284,6 +284,61 @@
       "id": "settings-restore-done-no-token",
       "query": "demo=1&static=1&view=settings&bot=0&dialog=restore&restore=done&theme=dark",
       "contrast": true
+    },
+    {
+      "id": "settings-backups-lost",
+      "query": "demo=1&static=1&view=settings&backup=lost&scroll=backups&theme=dark",
+      "contrast": true
+    },
+    {
+      "id": "settings-restore-damaged",
+      "query": "demo=1&static=1&view=settings&dialog=restore&restore=error&theme=dark",
+      "contrast": true
+    },
+    {
+      "id": "settings-restore-preview-newer",
+      "query": "demo=1&static=1&view=settings&dialog=restore&restore=preview&appVersion=0.2.0&theme=dark",
+      "contrast": true
+    },
+    {
+      "id": "settings-restore-preview-armed",
+      "query": "demo=1&static=1&view=settings&dialog=restore&restore=preview&armed=1&theme=dark"
+    },
+    {
+      "id": "settings-purge-armed",
+      "query": "demo=1&static=1&view=settings&dialog=purge&armed=1&scroll=backups&theme=dark"
+    },
+    {
+      "id": "settings-takeover-armed",
+      "query": "demo=1&static=1&view=settings&dialog=takeover&backup=foreign&armed=1&scroll=backups&theme=dark"
+    },
+    {
+      "id": "mission-bot-foreign",
+      "query": "demo=1&static=1&view=mission&backup=foreign&theme=dark"
+    },
+    {
+      "id": "mission-bot-lost",
+      "query": "demo=1&static=1&view=mission&backup=lost&theme=dark"
+    },
+    {
+      "id": "mission-bot-no-lock",
+      "query": "demo=1&static=1&view=mission&backup=no-lock&theme=dark",
+      "contrast": true
+    },
+    {
+      "id": "settings-gateway-foreign",
+      "query": "demo=1&static=1&view=settings&backup=foreign&theme=dark",
+      "contrast": true
+    },
+    {
+      "id": "settings-gateway-lost",
+      "query": "demo=1&static=1&view=settings&backup=lost&theme=dark",
+      "contrast": true
+    },
+    {
+      "id": "settings-gateway-no-lock",
+      "query": "demo=1&static=1&view=settings&backup=no-lock&theme=dark",
+      "contrast": true
     }
   ]
 }

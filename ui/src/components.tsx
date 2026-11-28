@@ -65,10 +65,12 @@ export function StatusPill({
   tone,
   children,
   icon,
+  title,
 }: {
   tone: StatusTone;
   children: ReactNode;
   icon?: IconName;
+  title?: string;
 }) {
   const fallback: IconName | undefined =
     tone === "ok"
@@ -80,7 +82,7 @@ export function StatusPill({
           : undefined;
   const mark = icon ?? fallback;
   return (
-    <span className={`status status--${tone}`}>
+    <span className={`status status--${tone}`} title={title}>
       {mark ? <Icon name={mark} size={13} /> : null}
       <span>{children}</span>
     </span>
@@ -215,7 +217,7 @@ export function EmptyState({
 
 export function ErrorState({
   title = "The local service did not answer",
-  detail = "Your event data is safe. Retry the request. If it fails again, restart the app. Then copy the error code.",
+  detail = "The app did not change your event data. Retry the request. If it fails again, restart the app. Then copy the error code.",
   code = "MSW-UI-001",
   onRetry,
 }: {
@@ -273,6 +275,7 @@ export function Dialog({
   returnFocusId,
   bodyClassName = "",
   busy = false,
+  bodyRef,
 }: {
   title: string;
   children: ReactNode;
@@ -285,6 +288,7 @@ export function Dialog({
   returnFocusId?: string;
   bodyClassName?: string;
   busy?: boolean;
+  bodyRef?: React.RefObject<HTMLDivElement | null>;
 }) {
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -334,6 +338,12 @@ export function Dialog({
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
       if (!dialogRef.current.contains(document.activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+        return;
+      }
+      const index = focusable.indexOf(document.activeElement as HTMLElement);
+      if (index === -1) {
         event.preventDefault();
         (event.shiftKey ? last : first).focus();
         return;
@@ -421,6 +431,7 @@ export function Dialog({
           className={`dialog__body ${bodyClassName}`.trim()}
           id={`${labelledBy}-body`}
           aria-busy={busy || undefined}
+          ref={bodyRef}
         >
           {children}
         </div>

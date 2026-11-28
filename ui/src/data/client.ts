@@ -165,12 +165,6 @@ export function initialTheme(): Theme {
   return media?.matches ? "light" : "dark";
 }
 
-export function initialDialog(): "delete" | null {
-  return new URLSearchParams(window.location.search).get("dialog") === "delete"
-    ? "delete"
-    : null;
-}
-
 function pause(milliseconds: number): Promise<void> {
   return new Promise((resolve) => {
     window.setTimeout(resolve, milliseconds);
@@ -185,7 +179,7 @@ function forceLoading<T>(): Promise<T> {
 
 function forceError(): never {
   throw new HostError(
-    "The local service did not answer. Your event data is safe.",
+    "The local service did not answer. The app did not change your event data.",
     "MSW-UI-001",
   );
 }
@@ -1164,6 +1158,7 @@ function demoBackupScenario():
   | "long"
   | "foreign"
   | "locked"
+  | "lost"
   | "no-lock"
   | "last-failure"
   | "error" {
@@ -1172,6 +1167,7 @@ function demoBackupScenario():
     value === "long" ||
     value === "foreign" ||
     value === "locked" ||
+    value === "lost" ||
     value === "no-lock" ||
     value === "last-failure" ||
     value === "error"
@@ -1189,7 +1185,7 @@ export async function loadBackupStatus(): Promise<BackupStatus> {
     }
     if (state === "status-error") {
       throw new HostError(
-        "The app could not read the backup and bot lock status. Your event data is safe. Choose Retry.",
+        "The app could not read the backup and bot lock status. The app did not change your event data. Choose Retry.",
         "MSW-UI-001",
         "The local service did not answer.",
       );
@@ -1223,9 +1219,9 @@ export async function backupNow(): Promise<BackupStatus> {
 export async function purgeBackups(confirmation: string): Promise<BackupStatus> {
   if (isDemoMode()) {
     await pause(200);
-    if (confirmation.trim() !== "PURGE") {
+    if (confirmation.trim() !== "DELETE") {
       throw new HostError(
-        "Type PURGE in capital letters to continue.",
+        "Type DELETE in capital letters to continue.",
         "MSW-BACKUP-004",
       );
     }
@@ -1280,7 +1276,7 @@ export async function loadRestoreSource(): Promise<RestoreSource> {
     }
     if (state === "folder-error") {
       throw new HostError(
-        "The app could not read the restore folder. The event data on this computer did not change. Choose another folder, then try again.",
+        "The app could not read the restore folder. The app did not change your event data. Choose another folder, then try again.",
         "MSW-BACKUP-001",
         "The folder is not readable.",
       );
@@ -1313,7 +1309,7 @@ export async function previewRestore(id: string): Promise<RestorePreview> {
     const state = new URLSearchParams(window.location.search).get("restore");
     if (state === "error") {
       throw new HostError(
-        "The app cannot use this backup. One file is damaged. The event data on this computer did not change. Choose another backup, then choose Check backup.",
+        "The app cannot use this backup. One file is damaged. The app did not change your event data. Choose another backup, then choose Check backup.",
         "MSW-BACKUP-002",
         "The backup has a file or record that the app cannot read.",
       );
@@ -1326,7 +1322,9 @@ export async function previewRestore(id: string): Promise<RestorePreview> {
       id,
       kind: backup?.kind ?? "daily",
       createdAt: backup?.createdAt ?? 0,
-      appVersion: "0.1.1",
+      appVersion:
+        new URLSearchParams(window.location.search).get("appVersion") ??
+        "0.1.1",
       files: 31,
       events: backup?.events ?? [],
       staleness:
@@ -1363,7 +1361,7 @@ export async function restoreBackup(
     }
     if (state === "failed") {
       throw new HostError(
-        "The app could not restore the backup. The bot is off. The event data on this computer did not change. Check that the drive is connected and has free space, and that the folder is writable. Then check the backup again.",
+        "The app could not restore the backup. The bot is off. The app did not change your event data. Check that the drive is connected and has free space, and that the folder is writable. Then check the backup again.",
         "MSW-BACKUP-003",
         "No space left on the drive.",
       );

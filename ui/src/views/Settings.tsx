@@ -29,11 +29,9 @@ const themes: Array<{
 
 export function SettingsView({
   settings,
-  eventName,
   dirty,
   onSettings,
   onSave,
-  onDelete,
   onTheme,
   onConfigureBot,
   onDiscard,
@@ -44,11 +42,9 @@ export function SettingsView({
   botOffReason,
 }: {
   settings: HostSettings;
-  eventName: string;
   dirty: boolean;
   onSettings: (next: HostSettings) => void;
   onSave: () => void;
-  onDelete: () => void;
   onTheme: (theme: HostSettings["theme"]) => void;
   onConfigureBot: () => void;
   onDiscard: () => void;
@@ -56,10 +52,9 @@ export function SettingsView({
   onRestored: () => void;
   onBotStopped: () => void;
   onBotLock: (writer: WriterStatus) => void;
-  botOffReason: "stopped" | "foreign" | "lost" | null;
+  botOffReason: "stopped" | "foreign" | "lost" | "free" | null;
 }) {
   const [backupDialogOpen, setBackupDialogOpen] = useState(false);
-  const [deleteAvailable, setDeleteAvailable] = useState(false);
   function update<K extends keyof HostSettings>(
     key: K,
     value: HostSettings[K],
@@ -78,10 +73,14 @@ export function SettingsView({
     : settings.gateway;
   const gatewayHelp = botOffReason
     ? botOffReason === "foreign"
-      ? "The bot stays off on this computer while another computer holds the bot lock. Choose Take over or wait 5 minutes."
+      ? "The bot stays off on this computer while another computer holds the bot lock. Choose Check bot lock, or Take over if you stopped the other bot."
       : botOffReason === "lost"
         ? "The bot stopped after another computer took over. Choose Check bot lock, then Reconnect bot."
-        : "The bot is off. Choose Reconnect bot to start it."
+        : botOffReason === "free"
+          ? "No computer holds the bot lock. The bot is not started."
+          : settings.botConfigured
+            ? "The bot is off. Choose Reconnect bot to start it."
+            : "The bot is off. Add the bot token to start it."
     : null;
   const connectionTone = !settings.botConfigured
     ? ("warn" as const)
@@ -498,40 +497,8 @@ export function SettingsView({
             onBotStopped={onBotStopped}
             onBotLock={onBotLock}
             onDialogChange={setBackupDialogOpen}
-            onDeleteAvailable={setDeleteAvailable}
           />
 
-          <section
-            className="card danger-zone"
-            aria-labelledby="danger-title"
-          >
-            <div className="card__header">
-              <div>
-                <h2 id="danger-title">Danger zone</h2>
-                <p className="card__subtitle">
-                  This removes local data. Discord messages stay where they are.
-                </p>
-              </div>
-            </div>
-            <div className="danger-zone__row">
-              <div>
-                <span className="field-label">
-                  Delete {eventName} from this computer
-                </span>
-                <span className="field-help">
-                  Removes the local event data and every stored track version
-                  for {eventName}. Other events are not touched.
-                  {deleteAvailable
-                    ? " The app does not delete backups."
-                    : ""}{" "}
-                  Discord messages and exported albums stay.
-                </span>
-              </div>
-              <Button variant="danger" icon="trash" onClick={onDelete}>
-                Delete event data
-              </Button>
-            </div>
-          </section>
         </div>
 
       </form>

@@ -254,7 +254,7 @@ Feature: Host operations and recovery
 
   Scenario: The host deletes every backup
     Given a backup folder with backups for two events
-    When the host types PURGE
+    When the host types DELETE
     Then the app removes every backup and every backup file for every event
     And the app keeps the current event data
     And the app records the deletion in the audit log

@@ -138,7 +138,7 @@ The app stores the token in the OS keychain. It never shows the token again.
 13. Choose "Open recovery folder" to see the replaced event data.
 14. The bot token stays in the operating system keychain. Choose "Reconnect bot" to start the bot.
 15. An older backup removes claims and submissions after the backup. A participant can receive a track that they already had. Restore only if you must.
-16. Choose "Delete all backups" and type `PURGE` to delete backups for every event.
+16. Choose "Delete all backups" and type `DELETE` to delete backups for every event.
 17. The bot lock stops two computers from running the bot for the same data folder.
 18. If the app shows "Another computer", stop the bot on that computer. Choose "Take over" and type `TAKE OVER`.
 19. The bot lock clears 5 minutes after the last check. Choose "Check bot lock" to check again.

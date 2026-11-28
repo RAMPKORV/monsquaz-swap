@@ -42,7 +42,7 @@ pub const ROOT_NAME: &str = "monsquaz-swap-backup";
 /// The typed word that confirms a restore.
 pub const RESTORE_CONFIRMATION: &str = "RESTORE";
 /// The typed word that confirms a purge.
-pub const PURGE_CONFIRMATION: &str = "PURGE";
+pub const PURGE_CONFIRMATION: &str = "DELETE";
 
 const SNAPSHOTS: &str = "snapshots";
 const BLOBS: &str = "blobs";

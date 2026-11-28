@@ -45,7 +45,7 @@ impl HostError {
     fn folder(detail: impl Into<String>) -> Self {
         Self {
             code: CODE_FOLDER.to_string(),
-            message: "The app cannot read the backup folder. Connect the drive, then choose Retry. If the folder moved, choose Change folder. The app keeps the event as it was while the backup fails.".to_string(),
+            message: "The app cannot read the backup folder. Connect the drive, then choose Retry. If the folder moved, choose Change folder. The app did not change your event data while the backup fails.".to_string(),
             detail: Some(detail.into()),
         }
     }
@@ -53,7 +53,7 @@ impl HostError {
     fn damaged(_detail: impl Into<String>) -> Self {
         Self {
             code: CODE_DAMAGED.to_string(),
-            message: "The app cannot use this backup. One file is damaged. The event data on this computer did not change. Choose another backup, then choose Check backup.".to_string(),
+            message: "The app cannot use this backup. One file is damaged. The app did not change your event data. Choose another backup, then choose Check backup.".to_string(),
             detail: Some("The backup has a file or record that the app cannot read.".to_string()),
         }
     }
@@ -61,7 +61,15 @@ impl HostError {
     fn write(detail: impl Into<String>) -> Self {
         Self {
             code: CODE_WRITE.to_string(),
-            message: "The app could not write the backup. The event data on this computer did not change. Check that the drive is connected and has free space, and that the folder is writable. Then choose Back up now.".to_string(),
+            message: "The app could not write the backup. The app did not change your event data. Check that the drive is connected and has free space, and that the folder is writable. Then choose Back up now.".to_string(),
+            detail: Some(detail.into()),
+        }
+    }
+
+    fn full_drive(detail: impl Into<String>) -> Self {
+        Self {
+            code: CODE_WRITE.to_string(),
+            message: "The app could not write the backup. The app did not change your event data. The backup drive is full. Free space, then choose Back up now.".to_string(),
             detail: Some(detail.into()),
         }
     }
@@ -69,7 +77,7 @@ impl HostError {
     fn restore(detail: impl Into<String>) -> Self {
         Self {
             code: CODE_WRITE.to_string(),
-            message: "The app could not restore the backup. The bot is off. The event data on this computer did not change. Check that the drive is connected and has free space, and that the folder is writable. Then check the backup again.".to_string(),
+            message: "The app could not restore the backup. The bot is off. The app did not change your event data. Check that the drive is connected and has free space, and that the folder is writable. Then check the backup again.".to_string(),
             detail: Some(detail.into()),
         }
     }
@@ -323,9 +331,19 @@ fn map_folder_error(error: backup::BackupError, data: &Path, folder: Option<&Pat
     }
 }
 
+fn is_full_drive(error: &std::io::Error) -> bool {
+    error.raw_os_error() == Some(28) || {
+        let text = error.to_string().to_lowercase();
+        text.contains("no space") || text.contains("disk full")
+    }
+}
+
 fn map_create_error(error: backup::BackupError, data: &Path, folder: Option<&Path>) -> HostError {
     match error {
         backup::BackupError::Confirmation(word) => HostError::confirmation(word),
+        backup::BackupError::Io(error) if is_full_drive(&error) => {
+            HostError::full_drive(redact(error, data, folder))
+        }
         other => HostError::write(redact(other, data, folder)),
     }
 }
@@ -1137,7 +1155,7 @@ mod tests {
             .clone()
             .expect("a failure is recorded");
         assert_eq!(failure.code, CODE_WRITE);
-        assert!(failure.message.contains("event data on this computer"));
+        assert!(failure.message.contains("did not change your event data"));
         assert!(failure.message.contains("folder is writable"));
 
         // A later successful transition clears the failure.
@@ -1205,14 +1223,24 @@ mod tests {
         assert!(!damaged.detail.unwrap_or_default().contains("S7F3A.it"));
 
         let write = map_create_error(
-            backup::BackupError::Io(std::io::Error::other("no space")),
+            backup::BackupError::Io(std::io::Error::other("The folder is not writable.")),
             data,
             Some(folder),
         );
         assert_eq!(write.code, CODE_WRITE);
-        assert!(write.message.contains("event data on this computer"));
+        assert!(write.message.contains("did not change your event data"));
         assert!(write.message.contains("folder is writable"));
         assert!(!write.detail.unwrap_or_default().contains("/home/host"));
+
+        let full = map_create_error(
+            backup::BackupError::Io(std::io::Error::from_raw_os_error(28)),
+            data,
+            Some(folder),
+        );
+        assert_eq!(full.code, CODE_WRITE);
+        assert!(full.message.contains("backup drive is full"));
+        assert!(full.message.contains("Free space"));
+        assert!(!full.message.contains("folder is writable"));
 
         let read_only = map_create_error(
             backup::BackupError::Io(std::io::Error::new(

@@ -1854,6 +1854,7 @@ export type BackupScenario =
   | "long"
   | "foreign"
   | "locked"
+  | "lost"
   | "no-lock"
   | "last-failure"
   | "error";
@@ -1930,7 +1931,7 @@ export function demoBackupStatus(
       ? {
           code: "MSW-BACKUP-001",
           message:
-            "The app cannot read the backup folder. Connect the drive, then choose Retry. If the folder moved, choose Change folder. The app keeps the event as it was while the backup fails.",
+            "The app cannot read the backup folder. Connect the drive, then choose Retry. If the folder moved, choose Change folder. The app did not change your event data while the backup fails.",
           detail: "The folder is not readable.",
         }
       : null;
@@ -1940,7 +1941,7 @@ export function demoBackupStatus(
           at: now - 1_200,
           code: "MSW-BACKUP-003",
           message:
-            "The app could not write the backup. The event data on this computer did not change. Check that the drive is connected and has free space, and that the folder is writable. Then choose Back up now.",
+            "The app could not write the backup. The app did not change your event data. Check that the drive is connected and has free space, and that the folder is writable. Then choose Back up now.",
           detail: "No space left on the drive.",
         }
       : null;
@@ -1960,8 +1961,14 @@ export function demoBackupStatus(
             heartbeatAt: now - 120,
             lostLockAt: now - 60,
           }
-        : scenario === "no-lock"
+        : scenario === "lost"
           ? {
+              state: "free" as const,
+              heartbeatAt: null,
+              lostLockAt: now - 60,
+            }
+          : scenario === "no-lock"
+            ? {
               state: "free" as const,
               heartbeatAt: null,
               lostLockAt: null,

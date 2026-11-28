@@ -89,6 +89,25 @@ Rules for messages:
 - If a human coder would reject the interaction as unnecessary, remove it
   before review.
 
+### UX contract
+
+D-079 makes friction a code-level contract.
+
+- Every field declares provenance: `user`, `derived`, `default`, `carried`, or
+  `picked`. Only `user` and `picked` fields render an input.
+- Every action carries its target. No form asks for a track code, a round
+  number, an opaque ID, or a known value.
+- Actions are a typed registry with target, precondition, label,
+  irreversibility, confirmation or undo, and handler.
+- Host and participant copy is in a catalog with typed variables. Use Discord
+  `<t:...>` timestamps. Do not print raw epochs, opaque IDs, or implementation
+  words.
+- An action-agreement test checks that an action the UI enables succeeds and
+  an action the UI disables is refused or absent.
+- Setup to Round 1, fill-in, and reveal have step bounds. A regression fails.
+- Run one 5-user think-aloud before the first real event. Structural checks do
+  not measure comprehension, cognitive load, or trust.
+
 ## Fun without pressure
 
 - A host-only fun score is a planning aid. Do not show it to participants as a

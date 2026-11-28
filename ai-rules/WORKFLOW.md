@@ -37,7 +37,9 @@ product contract is hand-written in `docs/`.
    ID, a track code, a round number, or a value that the app knows. Carry the
    caller's context into the action. If a human coder would reject the
    interaction as unnecessary, stop and simplify it before you continue.
-   Record the classification in the PR for each new field or step.
+   Apply the UX contract below: field provenance, typed targets, the action
+   registry, and the copy catalog. Record the classification in the PR for
+   each new field or step.
 10. **Model.** Do this step when the change touches a modeled action, a
     property, or a mapped file. `specs/tla/mapping.json` lists the mapped files.
     Update the TLA+ model or the trace mapping in the same PR. Run
@@ -77,6 +79,39 @@ outside the modeled scope.
   in the same PR.
 - The trusted gap is in `docs/FORMAL_METHODS.md`. A wrong or incomplete model
   can miss a contradiction. Review and source links are mandatory.
+
+## UX contract
+
+D-079 makes friction a code-level contract, not a review opinion. It covers
+host and participant flows.
+
+- Every user-facing field declares provenance: `user`, `derived`, `default`,
+  `carried`, or `picked`. Only `user` and `picked` fields may render an
+  input. A `derived`, `default`, or `carried` value renders read-only or not
+  at all.
+- Every command and action carries a typed target. No form asks for a track
+  code, a round number, an opaque ID, or a value that the app knows.
+- Every action is a typed registry entry: target, precondition, label,
+  irreversibility, confirmation or undo, and handler. Do not dispatch on a
+  free string.
+- Every host and participant message lives in a copy catalog with typed
+  variables. Use Discord `<t:...>` timestamps. A test forbids raw epochs,
+  opaque IDs, and implementation words.
+- An action-agreement test checks that an action the UI enables succeeds and
+  an action the UI disables is refused or absent.
+- Three scripted flows have step bounds: setup to Round 1, fill-in assignment,
+  and reveal. A step regression fails.
+- The gate blocks: a known-value field, an unhandled primary action, an
+  enabled action that the engine refuses, a raw timestamp or opaque ID in
+  copy, a missing provenance, or a step-bound regression. Accessibility stays
+  in the existing Playwright, axe, and manual gate.
+- Do not build a general React crawler or a hand-maintained task model. Use
+  types, props, the registry, action-agreement tests, and scripted flows.
+- Before the first real event, run one 5-user think-aloud. Record the findings
+  and the fixes.
+- Delete the checks when D-075 applies: a reviewer finds the same defect class
+  while the checks pass, maintenance exceeds 30 minutes per UI change, or CI
+  exceeds 2 minutes.
 
 ## Ceremony
 
@@ -188,6 +223,11 @@ removed, derived, defaulted, carried, or picked. A flow that asks for a known
 value, an opaque ID, a track code, or a round number is a must-fix. The
 reviewer proposes the shorter flow, not only the defect. A review that finds no
 simplification is valid only when it states that the flow is already minimal.
+
+The UX and copy wave also checks the UX contract: field provenance, typed
+targets, the action registry, the copy catalog, and the step bounds. A missing
+provenance, a known-value field, an unhandled primary action, or a raw
+timestamp is a must-fix.
 
 Record the findings and the result in the tracker as one review record for each
 issue. A batch can record one review file that lists all issue keys, but each

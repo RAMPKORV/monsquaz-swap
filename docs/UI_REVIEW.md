@@ -94,6 +94,25 @@ Check:
 - the host can act where the schedule is visible;
 - the flow is the shortest flow that keeps the functionality.
 
+### UX contract checks
+
+The UX contract in D-079 is a blocking check, not advice.
+
+- Every field declares provenance: `user`, `derived`, `default`, `carried`, or
+  `picked`. Only `user` and `picked` fields render an input.
+- Every command and action carries a typed target. No form asks for a track
+  code, a round number, an opaque ID, or a known value.
+- Every action is a typed registry entry with target, precondition, label,
+  irreversibility, confirmation or undo, and handler. The lint fails on a
+  string dispatch or an unhandled primary action.
+- Host and participant copy is in the catalog with typed variables and Discord
+  timestamps. The lint fails on a raw epoch, opaque ID, or implementation word.
+- The action-agreement test and the three flow step bounds (setup to Round 1,
+  fill-in, reveal) pass.
+- A missing provenance, a known-value field, an unhandled primary action, an
+  enabled action the engine refuses, a raw timestamp, or a step regression is a
+  `must-fix`.
+
 ### Wave 3 — Accessibility
 
 Check:

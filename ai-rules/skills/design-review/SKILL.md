@@ -29,7 +29,7 @@ not add rules.
 2. Give the reviewer these items only:
    - the screenshots for the affected views;
    - the user task, for example "a first-time host opens round 2";
-   - the wave checklist from `docs/UI_REVIEW.md`;
+   - the wave checklist and the UX contract checks from `docs/UI_REVIEW.md`;
    - the simplification checklist in D-077;
    - `ai-rules/UX.md` and the event rules that the view shows.
 3. Do not give the reviewer your conclusions, your self-review, or the
@@ -54,6 +54,11 @@ The UX and copy wave reports simplification findings. A known-value re-entry,
 an opaque ID, a track code, or a round number is a `must-fix`. Prefer `REMOVE`,
 `DERIVE`, `DEFAULT`, `CARRY`, or `PICK` over a new form. A wave that finds no
 simplification must state that the flow is already minimal.
+
+The UX and copy wave also checks the UX contract in D-079: field provenance,
+typed targets, the action registry, the copy catalog, the action-agreement
+test, and the three flow step bounds. A missing provenance, an unhandled
+primary action, a raw timestamp, or a step regression is a `must-fix`.
 
 ## Human in the loop
 

@@ -163,9 +163,11 @@ timestamps, action-agreement tests, and step bounds for the setup, fill-in,
 and reveal flows. Accessibility stays in the existing Playwright, axe, and
 manual gate. The campaign runs until two consecutive fresh rounds find no
 must-fix and no D-077 or D-079 violation, every should-fix is fixed or accepted
-with a reason, and the 5-user think-aloud is complete. The refactor and
-standards loop in `ai-rules/WORKFLOW.md` runs after the correctness review. It
-uses the same two-clean-round stop condition.
+with a reason, and the 5-user think-aloud is complete. D-080's two fresh UX
+rounds and the think-aloud also apply. For `standard` and `full` work, the
+refactor and standards loop in `ai-rules/WORKFLOW.md` runs after the
+correctness review and stops after two consecutive clean rounds. `light` work
+gets one standards pass under the always-on rules.
 
 ## Simplicity and review
 
@@ -210,9 +212,10 @@ missing trigger, or a stale report.
 - Every user-facing field declares provenance; typed targets, the action
   registry, the copy catalog, the action-agreement test, and the three flow
   step bounds pass the UX contract gate in D-079.
-- The refactor and standards loop is complete: two consecutive rounds found no
-  `must-fix` and no standards violation, every `should-fix` is fixed or
-  recorded, and the tracker has each round and its evidence.
+- For `standard` and `full` work, the refactor and standards loop is complete:
+  two consecutive rounds found no `must-fix` and no standards violation, every
+  `should-fix` is fixed or recorded, and the tracker has each round and its
+  evidence. `light` work has one recorded standards pass.
 - `scripts/check.sh` passes.
 - The change follows `ai-rules/SIMPLICITY.md`: no unrequested abstraction,
   wrapper, config, or dependency; non-trivial logic has one small test.

@@ -1,10 +1,11 @@
 # Simplicity
 
 This file owns code simplicity, the code review finding format, and the
-`shortcut:` convention. It adapts the Ponytail rules (MIT,
-<https://github.com/DietrichGebert/ponytail>) to this project. If a rule here
-conflicts with a project invariant, decision, or formal rule, the project rule
-wins.
+`shortcut:` convention. It adapts the Ponytail rules (MIT, copyright (c) 2026
+DietrichGebert, <https://github.com/DietrichGebert/ponytail>) to this project.
+The ladder below is the project form of the always-on lean-ctx ladder. If a
+rule here conflicts with a project invariant, decision, or formal rule, the
+project rule wins.
 
 D-077 and D-078 own user-facing flow simplification. This file owns code
 simplicity. Both use the same principle: write only what the task needs.
@@ -95,8 +96,8 @@ The form is `shortcut: <limit>, <when to upgrade>`.
 - `<when to upgrade>` states the observable condition that requires the fix.
   Use a condition, not "later". Name a tracker issue when one exists.
 
-A shortcut is forbidden when it touches a never-cut item: security, data loss,
-anonymity, accessibility, or a `must` requirement. Fix the code instead.
+A shortcut is forbidden when it touches any never-cut item above. Fix the code
+instead.
 
 `node scripts/shortcut-debt.mjs` writes `docs/generated/SHORTCUT_DEBT.md`.
 `node scripts/shortcut-debt.mjs --check` fails on a malformed shortcut, a

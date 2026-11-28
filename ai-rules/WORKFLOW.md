@@ -170,7 +170,8 @@ CI is the main wait. Batch related work into one PR.
   work the rest in the same worktree.
 - The PR body lists every issue key and the evidence for each one.
 - The PR body records the standards pass: each round, its findings, the fixes
-  or accepted reasons, and the final two clean rounds.
+  or accepted reasons, and the final two clean rounds for `standard` and `full`
+  work, or the single pass for `light` work.
 - Close each issue after the merge with the same squash commit. Record one
   review for each `standard` or `full` issue. A shared review file can cover
   the batch, but the tracker needs a review record for each issue.
@@ -268,6 +269,11 @@ This loop is part of every batch, not a separate phase. Run it after the
 correctness review is clean. For `light` work, run it after the self-review.
 Audit the changed area. Before a release, audit the whole repository.
 
+`light` work gets one standards pass under the always-on rules in
+`ai-rules/SIMPLICITY.md`. `standard` and `full` work repeat the loop until two
+consecutive fresh rounds find no `must-fix` and no standards violation. A
+repeated finding is a process failure.
+
 The audit checks the code against:
 
 - `ai-rules/SIMPLICITY.md`;
@@ -284,17 +290,17 @@ to remove, derive, simplify, or test. Rank each finding `must-fix`,
 
 Fix every `must-fix` and every blocking violation. Fix a `should-fix` or
 record the reason to keep it. Re-run all gates. For `standard` and `full`,
-start a fresh reviewer. For `light`, repeat the audit yourself. Repeat until
-two consecutive rounds find no `must-fix` and no standards violation. A
-repeated finding is a process failure.
+start a fresh reviewer. For `light`, run the pass yourself.
 
-The loop adds no feature. Do not cut validation, security, accessibility,
-error handling, or requested behaviour. Delete a rule or artifact only under
-D-075. Record each round and its evidence in the tracker.
+The loop adds no feature. Do not cut any never-cut item in
+`ai-rules/SIMPLICITY.md`. Delete a proof only under D-075. Delete any other
+rule or artifact only with a recorded reason and a linked issue. Record each
+round and its evidence in the tracker.
 
-The correctness review stops at one clean round. This loop continues until two
-consecutive clean rounds. The three-round escalation rule above still applies.
-For UI work, the D-080 think-aloud requirement also applies.
+The correctness review stops at one clean round. For `standard` and `full`,
+this loop continues until two consecutive clean rounds. The three-round
+escalation rule above still applies. For UI work, D-080's two fresh UX rounds
+and the think-aloud also apply.
 
 ## Handoff
 

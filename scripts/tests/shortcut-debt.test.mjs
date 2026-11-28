@@ -1,11 +1,52 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { spawnSync } from "node:child_process";
 import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+  collectShortcuts,
   isScannedPath,
   parseShortcut,
   renderReport,
   scanText,
 } from "../shortcut-debt.mjs";
+
+const SCRIPT = fileURLToPath(new URL("../shortcut-debt.mjs", import.meta.url));
+
+function tempDir(t) {
+  const dir = mkdtempSync(join(tmpdir(), "shortcut-debt-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+function writeFile(dir, path, text) {
+  const full = join(dir, path);
+  mkdirSync(dirname(full), { recursive: true });
+  writeFileSync(full, text);
+}
+
+function cliRepo(t) {
+  const dir = tempDir(t);
+  mkdirSync(join(dir, "scripts"), { recursive: true });
+  copyFileSync(SCRIPT, join(dir, "scripts", "shortcut-debt.mjs"));
+  return dir;
+}
+
+function runCli(dir, ...args) {
+  return spawnSync(
+    process.execPath,
+    [join(dir, "scripts", "shortcut-debt.mjs"), ...args],
+    { encoding: "utf8" },
+  );
+}
 
 test("a valid shortcut has a limit, a trigger, and a tracker key", () => {
   const [shortcut] = scanText(
@@ -61,4 +102,60 @@ test("the report lists the file, line, text, and tracker", () => {
   assert.match(report, /crates\/swap-db\/src\/lib\.rs:1/);
   assert.match(report, /one event per database/);
   assert.match(report, /\| — \|/);
+});
+
+test("collectShortcuts walks the tree in sorted order and skips ignored dirs", (t) => {
+  const dir = tempDir(t);
+  writeFile(dir, "src/b.ts", "// shortcut: second limit, upgrade when b happens\n");
+  writeFile(dir, "src/a.rs", "// shortcut: first limit, upgrade when a happens (MSW-143)\n");
+  writeFile(dir, "node_modules/pkg/index.js", "// shortcut: ignored, upgrade never\n");
+  writeFile(dir, "dist/app.js", "// shortcut: ignored, upgrade never\n");
+
+  const scan = collectShortcuts(dir);
+  assert.equal(scan.files, 2);
+  assert.deepEqual(scan.shortcuts.map((shortcut) => shortcut.file), [
+    "src/a.rs",
+    "src/b.ts",
+  ]);
+  assert.equal(scan.shortcuts[0].line, 1);
+  assert.equal(scan.shortcuts[0].tracker, "MSW-143");
+});
+
+test("--check fails on a malformed shortcut", (t) => {
+  const dir = cliRepo(t);
+  writeFile(dir, "src/a.rs", "// shortcut: keep the in-memory cache\n");
+
+  const result = runCli(dir, "--check");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /src\/a\.rs:1: missing upgrade trigger/);
+});
+
+test("--check fails on a stale report and passes after a write", (t) => {
+  const dir = cliRepo(t);
+  writeFile(
+    dir,
+    "src/a.rs",
+    "// shortcut: one event per database, upgrade when two events run (MSW-143)\n",
+  );
+  writeFile(dir, "docs/generated/SHORTCUT_DEBT.md", "# stale\n");
+
+  const stale = runCli(dir, "--check");
+  assert.equal(stale.status, 1);
+  assert.match(stale.stderr, /stale docs\/generated\/SHORTCUT_DEBT\.md/);
+
+  const write = runCli(dir);
+  assert.equal(write.status, 0);
+
+  const fresh = runCli(dir, "--check");
+  assert.equal(fresh.status, 0);
+  assert.match(fresh.stdout, /shortcut-debt: OK \(1 shortcut\(s\)/);
+});
+
+test("--check fails when the report is missing", (t) => {
+  const dir = cliRepo(t);
+  writeFile(dir, "src/a.rs", "// shortcut: one host, upgrade when two hosts connect\n");
+
+  const result = runCli(dir, "--check");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /missing docs\/generated\/SHORTCUT_DEBT\.md/);
 });

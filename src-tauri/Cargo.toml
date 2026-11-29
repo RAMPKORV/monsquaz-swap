@@ -21,7 +21,7 @@ live = ["swap-discord/live"]
 e2e = []
 
 [dependencies]
-tokio = { version = "1", features = ["sync", "time"] }
+tokio = { version = "1", features = ["rt", "sync", "time"] }
 keyring = "4"
 async-trait = "0.1"
 tauri = { version = "2.12.7", features = ["tray-icon"] }

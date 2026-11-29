@@ -13,11 +13,8 @@ test("the host runs an async queue from intake to the reveal", async ({
   await page.getByRole("button", { name: "Settings", exact: true }).click();
   await page.getByRole("button", { name: "Add bot token" }).click();
   await page.locator("#bot-token").fill(token);
-  await page.getByRole("button", { name: "Validate token" }).click();
   await expect(page.getByText("Monsquaz Test Bot")).toBeVisible();
-  await page
-    .locator("#bot-guild")
-    .selectOption({ label: "Monsquaz Swap Test Guild" });
+  await expect(page.locator("#bot-guild")).toHaveText("Monsquaz Swap Test Guild");
   await expect(page.locator("#bot-announcement option")).toHaveCount(3);
   await page.locator("#bot-announcement").selectOption("900000000000000011");
   await page.locator("#bot-reveal").selectOption("900000000000000012");

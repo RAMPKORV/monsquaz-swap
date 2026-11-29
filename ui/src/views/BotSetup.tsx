@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
   BotPreview,
@@ -37,6 +37,87 @@ type Notice = {
 };
 
 const PORTAL_URL = "https://discord.com/developers/applications";
+/** The app asks Discord for new servers this often while step 3 is open. */
+const POLL_MS = 4000;
+
+/** The Bot page of one application in the Discord Developer Portal. */
+export function botPageUrl(applicationId: string | undefined): string {
+  return applicationId ? `${PORTAL_URL}/${applicationId}/bot` : PORTAL_URL;
+}
+
+/**
+ * A local check before the app sends the token to Discord. It names the
+ * value that people often copy by mistake.
+ */
+export function tokenShapeProblem(value: string): string | null {
+  const token = value.trim();
+  if (/^\d{17,20}$/.test(token)) {
+    return "This is the Application ID, not the token. Copy the token from the Bot page, under Token.";
+  }
+  if (/^[0-9a-f]{64}$/i.test(token)) {
+    return "This is the Public Key, not the token. Copy the token from the Bot page, under Token.";
+  }
+  if (/^[A-Za-z0-9_-]{32}$/.test(token)) {
+    return "This looks like the Client Secret. Copy the token from the Bot page, under Token.";
+  }
+  const parts = token.split(".");
+  if (
+    token.length < 20 ||
+    parts.length !== 3 ||
+    parts.some((part) => part.length === 0) ||
+    !/^[A-Za-z0-9._-]+$/.test(token)
+  ) {
+    return "This is not a bot token. On the Bot page, select Reset Token, then Copy, and paste it here.";
+  }
+  return null;
+}
+
+const DEMO_ERRORS: Record<string, BotError> = {
+  token: {
+    where: "token",
+    code: "MSW-BOT-001",
+    message:
+      "Discord does not accept this token. It can be old or cut short. On the Bot page, select Reset Token again and paste the new token.",
+    focusId: "bot-token",
+  },
+  secret: {
+    where: "token",
+    code: "MSW-BOT-001",
+    message:
+      "This looks like the Client Secret. Copy the token from the Bot page, under Token.",
+    focusId: "bot-token",
+  },
+  grant: codeGrantError(),
+  perm: {
+    where: "mapping",
+    code: "MSW-BOT-014",
+    message:
+      "The bot cannot post in #swap-reveal. In Discord, open the #swap-reveal settings and select Permissions. Add the Monsquaz Bot role and allow View Channel, Send Messages.",
+    focusId: "bot-reveal",
+  },
+  test: {
+    where: "test",
+    code: "MSW-BOT-006",
+    message:
+      "The person blocks direct messages from server members. Ask them to allow direct messages and send the test again.",
+    focusId: "bot-test-user",
+  },
+  keychain: {
+    where: "save",
+    code: "MSW-BOT-002",
+    message:
+      "This computer does not provide a keychain. Select Use this session only to continue.",
+  },
+};
+
+function codeGrantError(): BotError {
+  return {
+    where: "token",
+    code: "MSW-BOT-013",
+    message:
+      "Turn off Requires OAuth2 Code Grant on the Bot page. Discord blocks the invite while it is on. Select Save Changes in Discord, then select Check again.",
+  };
+}
 
 export function BotSetupDialog({
   settings,
@@ -66,77 +147,55 @@ export function BotSetupDialog({
           ? "The app could not read the bot lock status. Close this window, then choose Check bot lock."
           : null;
   const demo = isDemoMode();
-  const demoErrorKey = demo
-    ? new URLSearchParams(window.location.search).get("botError")
-    : null;
-  const demoError: BotError | null =
-    demoErrorKey === "token"
-      ? {
-          where: "token",
-          code: "MSW-BOT-001",
-          message:
-            "Discord rejected this token. Copy it again from the Bot tab in the Discord Developer Portal. Do not use the client secret.",
-          focusId: "bot-token",
-        }
-      : demoErrorKey === "test"
-        ? {
-            where: "test",
-            code: "MSW-BOT-006",
-            message:
-              "The person blocks direct messages from server members. Ask them to allow direct messages and send the test again.",
-            focusId: "bot-test-user",
-          }
-        : demoErrorKey === "confirm"
-          ? null
-          : demoErrorKey === "keychain"
-            ? {
-              where: "save",
-              code: "MSW-BOT-002",
-              message:
-                "This computer does not provide a keychain. Select Use this session only to continue.",
-            }
-          : null;
+  const demoParams = new URLSearchParams(demo ? window.location.search : "");
+  const demoKey = demoParams.get("botError");
+  // Demo states that start before the save.
+  const demoUnsaved =
+    demoKey !== null &&
+    ["token", "secret", "grant", "wait", "perm", "keychain"].includes(demoKey);
   const demoToken =
     "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc";
+  const demoPreview: BotPreview | null =
+    demoKey === "token" || demoKey === "secret"
+      ? null
+      : demoKey === "grant"
+        ? { ...demoBotPreview, requiresCodeGrant: true }
+        : demo && (settings.botConfigured || demoUnsaved)
+          ? {
+              ...demoBotPreview,
+              membersIntent: demoParams.get("botIntent") === "on",
+            }
+          : null;
+  const demoMapped =
+    demoPreview !== null && demoKey !== "grant" && demoKey !== "wait";
   const [token, setToken] = useState(
-    demoErrorKey === "keychain" || demoErrorKey === "token" ? demoToken : "",
+    demoKey === "secret"
+      ? "kxbsDRU5aQ1x7cR8mZ2pV4tN9wE3yH6b"
+      : demoUnsaved
+        ? demoToken
+        : "",
   );
-  const [validatedToken, setValidatedToken] = useState("");
-  const [preview, setPreview] = useState<BotPreview | null>(() => {
-    if (demoErrorKey === "token") {
-      return null;
-    }
-    if (demo && (settings.botConfigured || demoErrorKey === "keychain")) {
-      return demoBotPreview;
-    }
-    if (settings.botConfigured && settings.botIdentity) {
-      return {
-        botId: "",
-        identity: settings.botIdentity,
-        inviteUrl: "",
-      };
-    }
-    return null;
-  });
+  const [validatedToken, setValidatedToken] = useState(
+    demoUnsaved ? (demoKey === "secret" ? "kxbsDRU5aQ1x7cR8mZ2pV4tN9wE3yH6b" : demoToken) : "",
+  );
+  const latestToken = useRef(token);
+  const [preview, setPreview] = useState<BotPreview | null>(demoPreview);
   const [guilds, setGuilds] = useState<GuildOption[]>(
-    demo &&
-    (settings.botConfigured || demoErrorKey === "keychain") &&
-    demoErrorKey !== "token"
-      ? demoGuilds
-      : [],
+    demoMapped ? demoGuilds : [],
   );
   const [channels, setChannels] = useState<ChannelOption[]>(
-    demo &&
-    (settings.botConfigured || demoErrorKey === "keychain") &&
-    demoErrorKey !== "token"
-      ? demoChannels
-      : [],
+    demoMapped ? demoChannels : [],
   );
-  const [guildId, setGuildId] = useState(settings.guildId);
+  const [guildId, setGuildId] = useState(
+    settings.guildId || (demoMapped ? demoGuilds[0].id : ""),
+  );
   const [announcementId, setAnnouncementId] = useState(
-    settings.announcementChannelId,
+    settings.announcementChannelId ||
+      (demoMapped ? demoChannels[0].id : ""),
   );
-  const [revealId, setRevealId] = useState(settings.revealChannelId);
+  const [revealId, setRevealId] = useState(
+    settings.revealChannelId || (demoMapped ? demoChannels[1].id : ""),
+  );
   const [hostId, setHostId] = useState(settings.hostChannelId);
   const [ownerName, setOwnerName] = useState(settings.botOwnerName ?? "");
   // The test goes to the bot owner unless the host picks someone else.
@@ -145,22 +204,23 @@ export function BotSetupDialog({
   const [memberId, setMemberId] = useState("");
   const pickMember = picking || !ownerName;
   const [busy, setBusy] = useState<Busy>(null);
-  const [error, setError] = useState<BotError | null>(demoError);
+  const [error, setError] = useState<BotError | null>(
+    demoKey ? (DEMO_ERRORS[demoKey] ?? null) : null,
+  );
   const [notice, setNotice] = useState<Notice | null>(null);
   const [sessionOnly, setSessionOnly] = useState(false);
   const [keychainBlocked, setKeychainBlocked] = useState(
-    demoErrorKey === "keychain",
+    demoKey === "keychain",
   );
   const [inviteFailed, setInviteFailed] = useState(false);
-  const [saved, setSaved] = useState(
-    settings.botConfigured &&
-      demoErrorKey !== "keychain" &&
-      demoErrorKey !== "token",
-  );
+  const [saved, setSaved] = useState(settings.botConfigured && !demoUnsaved);
+  // A saved connection can change its server or channels with the stored
+  // token. The window never holds that token.
+  const [changing, setChanging] = useState(false);
+  // A new token replaces the saved one, for example after Reset Token.
+  const [replacing, setReplacing] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
-  const [confirmClear, setConfirmClear] = useState(
-    demoErrorKey === "confirm",
-  );
+  const [confirmClear, setConfirmClear] = useState(demoKey === "confirm");
   useEffect(() => {
     if (justSaved) {
       document.getElementById("bot-test-user")?.focus();
@@ -168,32 +228,50 @@ export function BotSetupDialog({
     }
   }, [justSaved]);
 
-  const testReady = saved && token.trim().length === 0;
+  const pasted = token.trim();
+  // An absent token makes the backend use the stored one.
+  const tokenArg = pasted || undefined;
+  const editing = !saved || changing || replacing;
+  const tokenSteps = !saved || replacing;
+  const connected = preview !== null && !preview.requiresCodeGrant;
+  const membersIntent = preview?.membersIntent ?? false;
+
+  // A saved connection reads the bot settings with the stored token, so the
+  // test step knows whether the member picker can work.
+  const refreshSaved = useCallback(async () => {
+    try {
+      setPreview(await validateBotToken());
+    } catch {
+      // The test to the owner still works without the preview.
+    }
+  }, []);
   useEffect(() => {
-    if (!testReady || !pickMember || members !== null) {
+    if (saved && !demo && preview?.applicationId === undefined) {
+      void refreshSaved();
+    }
+    // Run once per dialog open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const testReady = saved && !editing;
+  useEffect(() => {
+    if (!testReady || !pickMember || !membersIntent || members !== null) {
       return;
     }
     let live = true;
     loadBotMembers().then(
       (list) => live && setMembers(list),
-      () => {
+      (nextError) => {
         if (live) {
           setMembers([]);
-          // Listing members needs the privileged intent; the owner default does not.
-          setError({
-            where: "test",
-            code: "MSW-BOT-012",
-            message: ownerName
-              ? `To choose someone else, turn on Server Members Intent in the Discord Developer Portal; the test to ${ownerName} still works.`
-              : "To choose someone else, turn on Server Members Intent in the Discord Developer Portal.",
-          });
+          setError(describeError(nextError, "test"));
         }
       },
     );
     return () => {
       live = false;
     };
-  }, [testReady, pickMember, members, ownerName]);
+  }, [testReady, pickMember, membersIntent, members]);
 
   useEffect(() => {
     if (!error) {
@@ -211,13 +289,162 @@ export function BotSetupDialog({
     document.getElementById(target)?.focus({ preventScroll: false });
   }, [error, keychainBlocked]);
 
-  const editing = !saved || token.trim().length > 0;
-  const canValidate = token.trim().length > 0 && busy === null;
+  const fetchChannels = useCallback(
+    async (nextGuildId: string, source: string | undefined) => {
+      const list = await loadBotChannels(source, nextGuildId);
+      setChannels(list);
+      const announcement =
+        list.find((channel) => channel.id === settings.announcementChannelId) ??
+        list[0];
+      const reveal =
+        list.find((channel) => channel.id === settings.revealChannelId) ??
+        list.find((channel) => channel.id !== announcement?.id);
+      setAnnouncementId(announcement?.id ?? "");
+      setRevealId(reveal?.id ?? "");
+      setHostId(
+        list.some((channel) => channel.id === settings.hostChannelId)
+          ? settings.hostChannelId
+          : "",
+      );
+      return list;
+    },
+    [
+      settings.announcementChannelId,
+      settings.revealChannelId,
+      settings.hostChannelId,
+    ],
+  );
+
+  // The poll reads the latest choices through refs, not through a stale
+  // closure.
+  const guildIdRef = useRef(guildId);
+  guildIdRef.current = guildId;
+  const guildKeyRef = useRef(guilds.map((guild) => guild.id).join());
+  const channelCountRef = useRef(channels.length);
+  channelCountRef.current = channels.length;
+
+  const applyGuilds = useCallback(
+    async (list: GuildOption[], source: string | undefined) => {
+      const key = list.map((guild) => guild.id).join();
+      const changed = key !== guildKeyRef.current;
+      guildKeyRef.current = key;
+      if (changed) {
+        setGuilds(list);
+      }
+      if (list.length === 0) {
+        setGuildId("");
+        setChannels([]);
+        setAnnouncementId("");
+        setRevealId("");
+        setHostId("");
+        return;
+      }
+      const current = list.find((guild) => guild.id === guildIdRef.current);
+      if (current && !changed && channelCountRef.current >= 2) {
+        return;
+      }
+      const next =
+        current ??
+        list.find((guild) => guild.id === settings.guildId) ??
+        list[0];
+      setGuildId(next.id);
+      guildIdRef.current = next.id;
+      const found = await fetchChannels(next.id, source);
+      setNotice(
+        found.length < 2
+          ? channelWarning(found.length)
+          : list.length === 1
+            ? {
+                tone: "ok",
+                text: `The bot is in ${next.name}. Choose two channels, then select Save connection.`,
+              }
+            : {
+                tone: "ok",
+                text: "Choose the server and two channels, then select Save connection.",
+              },
+      );
+    },
+    [fetchChannels, settings.guildId],
+  );
+
+  const handleValidate = useCallback(
+    async (value: string | undefined) => {
+      setBusy("validate");
+      setError(null);
+      setNotice(null);
+      let where: Where = "token";
+      try {
+        const nextPreview = await validateBotToken(value);
+        if (value !== undefined && latestToken.current.trim() !== value) {
+          return;
+        }
+        setValidatedToken(value ?? "");
+        setPreview(nextPreview);
+        if (nextPreview.requiresCodeGrant) {
+          setError(codeGrantError());
+          return;
+        }
+        where = "mapping";
+        await applyGuilds(await loadBotGuilds(value), value);
+      } catch (nextError) {
+        setError(describeError(nextError, where));
+      } finally {
+        setBusy(null);
+      }
+    },
+    [applyGuilds],
+  );
+
+  // Step 2 checks the token by itself: on paste, or after typing stops.
+  useEffect(() => {
+    latestToken.current = token;
+    if (!pasted || pasted === validatedToken) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const problem = tokenShapeProblem(pasted);
+      if (problem) {
+        setError({
+          where: "token",
+          code: "MSW-BOT-001",
+          message: problem,
+          focusId: "bot-token",
+        });
+        return;
+      }
+      void handleValidate(pasted);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [token, pasted, validatedToken, handleValidate]);
+
+  // Step 3 waits for the bot to join a server. No Refresh click.
+  const polling = connected && editing && busy === null && !demo;
+  useEffect(() => {
+    if (!polling) {
+      return;
+    }
+    let live = true;
+    const timer = window.setInterval(() => {
+      loadBotGuilds(tokenArg).then(
+        (list) => {
+          if (live) {
+            void applyGuilds(list, tokenArg).catch(() => undefined);
+          }
+        },
+        () => undefined,
+      );
+    }, POLL_MS);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+    };
+  }, [polling, tokenArg, applyGuilds]);
+
   const canSave =
     !saveBlocked &&
     error?.where !== "token" &&
-    token.trim().length > 0 &&
-    preview !== null &&
+    (pasted.length > 0 || changing) &&
+    (connected || changing) &&
     guilds.length > 0 &&
     channels.length >= 2 &&
     guildId.length > 0 &&
@@ -226,7 +453,6 @@ export function BotSetupDialog({
     announcementId !== revealId &&
     (!keychainBlocked || sessionOnly) &&
     busy === null;
-  const showSave = !saved || token.trim().length > 0;
 
   const busyLabel =
     busy === "validate"
@@ -234,22 +460,21 @@ export function BotSetupDialog({
       : busy === "channels"
         ? "Loading the server channels."
         : busy === "save"
-          ? "Saving the connection."
+          ? "Saving the connection and checking the channel permissions."
           : busy === "clear"
             ? "Removing the connection."
             : busy === "test"
               ? "Sending the test message."
               : "";
 
-  const saveHelp =
-    startBlocked
-      ? lockHelp
-      : token.trim().length === 0
-      ? "Paste and validate the bot token to save the connection."
-      : preview === null
-        ? "Validate the token before you save."
-        : !guildId
-          ? "Choose a server that the bot can join."
+  const saveHelp = startBlocked
+    ? lockHelp
+    : !changing && pasted.length === 0
+      ? "Paste the bot token in step 2."
+      : !connected && !changing
+        ? "Fix the token problem in step 2."
+        : guilds.length === 0
+          ? "Add the bot to a server in step 3."
           : !announcementId || !revealId
             ? "Choose two text channels that the bot can see."
             : announcementId === revealId
@@ -273,77 +498,13 @@ export function BotSetupDialog({
       settings.hostChannelName)
     : "";
 
-  async function fetchChannels(nextGuildId: string) {
-    const list = await loadBotChannels(token, nextGuildId);
-    setChannels(list);
-    const announcement =
-      list.find((channel) => channel.id === settings.announcementChannelId) ??
-      list[0];
-    const reveal =
-      list.find((channel) => channel.id === settings.revealChannelId) ??
-      list.find((channel) => channel.id !== announcement?.id);
-    setAnnouncementId(announcement?.id ?? "");
-    setRevealId(reveal?.id ?? "");
-    setHostId(
-      list.some((channel) => channel.id === settings.hostChannelId)
-        ? settings.hostChannelId
-        : "",
-    );
-    return list;
-  }
-
-  async function handleValidate() {
-    keepFocusInDialog();
-    setBusy("validate");
-    setError(null);
-    setNotice(null);
-    let where: Where = "token";
-    try {
-      const nextPreview = await validateBotToken(token);
-      setValidatedToken(token);
-      setPreview(nextPreview);
-      where = "mapping";
-      const nextGuilds = await loadBotGuilds(token);
-      setGuilds(nextGuilds);
-      if (nextGuilds.length === 0) {
-        setGuildId("");
-        setChannels([]);
-        setAnnouncementId("");
-        setRevealId("");
-        setHostId("");
-        setNotice({
-          tone: "warn",
-          text: "The bot is in no server yet. Select Open invite, add the bot, then select Refresh servers.",
-        });
-        return;
-      }
-      const nextGuild =
-        nextGuilds.find((guild) => guild.id === settings.guildId) ??
-        nextGuilds[0];
-      setGuildId(nextGuild.id);
-      const nextChannels = await fetchChannels(nextGuild.id);
-      setNotice(
-        nextChannels.length < 2
-          ? channelWarning(nextChannels.length)
-          : {
-              tone: "ok",
-              text: "Token accepted. Choose the server and two channels.",
-            },
-      );
-    } catch (nextError) {
-      setError(describeError(nextError, where));
-    } finally {
-      setBusy(null);
-    }
-  }
-
   async function selectGuild(nextGuildId: string) {
     setGuildId(nextGuildId);
     setBusy("channels");
     setError(null);
     setNotice(null);
     try {
-      const list = await fetchChannels(nextGuildId);
+      const list = await fetchChannels(nextGuildId, tokenArg);
       if (list.length < 2) {
         setNotice(channelWarning(list.length));
       }
@@ -358,44 +519,16 @@ export function BotSetupDialog({
     }
   }
 
-  async function handleRefresh() {
-    keepFocusInDialog();
-    if (!token.trim()) {
-      setError({
-        where: "token",
-        code: "MSW-BOT-001",
-        message:
-          "Paste the bot token again to refresh the server list. The app does not keep it in the window.",
-      });
-      return;
-    }
-    setBusy("channels");
+  async function startChange() {
+    setChanging(true);
     setError(null);
     setNotice(null);
+    setBusy("channels");
     try {
-      const nextGuilds = await loadBotGuilds(token);
-      setGuilds(nextGuilds);
-      if (nextGuilds.length === 0) {
-        setGuildId("");
-        setChannels([]);
-        setAnnouncementId("");
-        setRevealId("");
-        setHostId("");
-        setNotice({
-          tone: "warn",
-          text: "The bot is in no server yet. Select Open invite, add the bot, then select Refresh servers.",
-        });
-        return;
+      if (!preview?.applicationId) {
+        setPreview(await validateBotToken());
       }
-      const nextGuild =
-        nextGuilds.find((guild) => guild.id === guildId) ?? nextGuilds[0];
-      setGuildId(nextGuild.id);
-      const list = await fetchChannels(nextGuild.id);
-      setNotice(
-        list.length < 2
-          ? channelWarning(list.length)
-          : { tone: "ok", text: "Server list refreshed." },
-      );
+      await applyGuilds(await loadBotGuilds(), undefined);
     } catch (nextError) {
       setError(describeError(nextError, "mapping"));
     } finally {
@@ -413,7 +546,7 @@ export function BotSetupDialog({
     setNotice(null);
     try {
       const nextSettings = await saveBotSetup({
-        token,
+        token: pasted,
         guildId,
         announcementChannelId: announcementId,
         revealChannelId: revealId,
@@ -421,6 +554,8 @@ export function BotSetupDialog({
         allowSessionOnly: sessionOnly,
       });
       setSaved(true);
+      setChanging(false);
+      setReplacing(false);
       setJustSaved(true);
       setOwnerName(nextSettings.botOwnerName ?? "");
       setToken("");
@@ -430,7 +565,7 @@ export function BotSetupDialog({
         text:
           nextSettings.tokenStorage === "session"
             ? "Connection saved for this session only. The bot stops when you quit the app. Send a test direct message to finish."
-            : "Connection saved. Send a test direct message to finish.",
+            : "Connection saved. The bot can post in both channels. Send a test direct message to finish.",
       });
       onSaved(nextSettings);
     } catch (nextError) {
@@ -445,6 +580,13 @@ export function BotSetupDialog({
         message.includes("invite")
       ) {
         nextErrorInfo.where = "mapping";
+      }
+      if (nextErrorInfo.code === "MSW-BOT-014") {
+        nextErrorInfo.focusId = nextErrorInfo.message.startsWith(
+          `The bot cannot post in #${revealName}.`,
+        )
+          ? "bot-reveal"
+          : "bot-announcement";
       }
       setError(nextErrorInfo);
     } finally {
@@ -514,14 +656,18 @@ export function BotSetupDialog({
 
   function resetToCleared(nextSettings: HostSettings) {
     setSaved(false);
+    setChanging(false);
+    setReplacing(false);
     setPreview(null);
     setGuilds([]);
+    guildKeyRef.current = "";
     setChannels([]);
     setGuildId("");
     setAnnouncementId("");
     setRevealId("");
     setHostId("");
     setToken("");
+    setValidatedToken("");
     setOwnerName("");
     setPicking(false);
     setMembers(null);
@@ -534,6 +680,21 @@ export function BotSetupDialog({
     window.requestAnimationFrame(() => {
       document.getElementById("bot-token")?.focus();
     });
+  }
+
+  async function openLink(url: string, where: Where, focusId?: string) {
+    try {
+      await openUrl(url);
+      return true;
+    } catch {
+      setError({
+        where,
+        code: "MSW-BOT-010",
+        message: `The browser did not open. Copy this link into a browser: ${url}`,
+        focusId,
+      });
+      return false;
+    }
   }
 
   async function handleInvite() {
@@ -556,36 +717,35 @@ export function BotSetupDialog({
     }
   }
 
-  async function handlePortal() {
-    try {
-      await openUrl(PORTAL_URL);
-    } catch {
-      setError({
-        where: "token",
-        code: "MSW-BOT-010",
-        message:
-          "The browser did not open. Open discord.com/developers/applications in a browser.",
-      });
-    }
-  }
+  const botPage = botPageUrl(preview?.applicationId);
+  const tokenChecked = preview !== null && pasted === validatedToken;
 
   return (
     <Dialog
       title="Connect the Discord bot"
       labelledBy="bot-setup-title"
       initialFocusId={
-        error?.where === "token"
-          ? "bot-token"
-          : saved
-            ? "bot-test-user"
-            : "bot-token"
+        error?.where === "token" || !saved ? "bot-token" : "bot-test-user"
       }
       onClose={onClose}
       footer={
-        showSave ? (
+        editing ? (
           <>
-            <Button variant="secondary" onClick={onClose}>
-              {saved ? "Done" : "Cancel"}
+            <Button
+              variant="secondary"
+              onClick={
+                saved
+                  ? () => {
+                      setChanging(false);
+                      setReplacing(false);
+                      setToken("");
+                      setValidatedToken("");
+                      setError(null);
+                    }
+                  : onClose
+              }
+            >
+              Cancel
             </Button>
             <Button
               variant="primary"
@@ -608,12 +768,10 @@ export function BotSetupDialog({
         )
       }
     >
-      <p
-        className="dialog__copy"
-        id="bot-setup-intro"
-        tabIndex={-1}
-      >
-        Create a bot in the Discord Developer Portal, then paste its token here.
+      <p className="dialog__copy" id="bot-setup-intro" tabIndex={-1}>
+        {saved
+          ? "Your bot is connected. Send a test message to check that it can reach you."
+          : "Three steps connect your own bot. You need a Discord account and the Manage Server permission on your server."}
       </p>
       <p className="visually-hidden" role="status">
         {busyLabel}
@@ -626,232 +784,128 @@ export function BotSetupDialog({
           </div>
         </div>
       ) : null}
-      <div className="bot-links">
-        <Button variant="quiet" icon="arrow-right" onClick={handlePortal}>
-          Open the Discord Developer Portal
-        </Button>
-        <details className="bot-guide">
-          <summary>How to create a bot token</summary>
-          <ol>
-            <li>Select New Application and give it a name.</li>
-            <li>Open the Bot tab.</li>
-            <li>Select Reset Token, then Copy.</li>
-            <li>Paste the token here. Do not use the client secret.</li>
-          </ol>
-        </details>
-      </div>
 
       {error?.where === "save" ? <ErrorNote error={error} /> : null}
 
-      <Field
-        label="Bot token"
-        htmlFor="bot-token"
-        helpId="bot-token-help"
-        help="The token stays on this computer. The app never shows it again after you save it."
-      >
-        <div className="bot-token-row">
-          <input
-            id="bot-token"
-            className="input"
-            type="password"
-            value={token}
-            placeholder="Paste the bot token"
-            autoComplete="off"
-            spellCheck={false}
-            aria-describedby={
-              error?.where === "token"
-                ? "bot-token-help bot-error-token"
-                : "bot-token-help"
-            }
-            aria-invalid={error?.where === "token" || undefined}
-            onChange={(event) => {
-              const value = event.target.value;
-              setToken(value);
-              if (value !== validatedToken) {
-                setPreview(null);
-                setGuilds([]);
-                setChannels([]);
-                setGuildId("");
-                setAnnouncementId("");
-                setRevealId("");
-                setHostId("");
-                setNotice(null);
-                setError(null);
-              }
-            }}
-          />
-          <Button
-            variant="secondary"
-            onClick={handleValidate}
-            disabled={!canValidate}
-          >
-            {busy === "validate" ? "Checking…" : "Validate token"}
-          </Button>
-        </div>
-      </Field>
-      {error?.where === "token" ? <ErrorNote error={error} /> : null}
-
-      {preview ? (
-        <div className="bot-identity">
-          <span className="connection-row__icon">
-            <Icon name="bot" size={22} />
-          </span>
-          <div className="connection-row__copy" role="status">
-            <span className="field-label">Bot identity</span>
-            <span className="field-help">{preview.identity}</span>
+      {tokenSteps ? (
+        <section className="bot-step" aria-labelledby="bot-step-1">
+          <h3 className="field-label" id="bot-step-1">
+            1. Make a bot on Discord
+          </h3>
+          <ol className="bot-guide">
+            <li>
+              Open the Developer Portal and select <strong>New Application</strong>.
+              Type a name. Your guests see this name.
+            </li>
+            <li>
+              Tick the box to accept the terms. Select <strong>Create</strong>.
+            </li>
+            <li>
+              In the left menu, select <strong>Bot</strong>.
+            </li>
+            <li>
+              Under <strong>Token</strong>, select <strong>Reset Token</strong>,
+              then <strong>Yes, do it!</strong>. Discord can ask for your
+              password or 2FA code.
+            </li>
+            <li>
+              Select <strong>Copy</strong>. Discord shows the token only one
+              time.
+            </li>
+          </ol>
+          <p className="field-help">
+            Copy the token from the Bot page. The Client Secret and the Public
+            Key do not work.
+          </p>
+          <div className="bot-links">
+            <Button
+              variant="secondary"
+              icon="arrow-right"
+              onClick={() => void openLink(PORTAL_URL, "token")}
+            >
+              Open the Developer Portal
+            </Button>
           </div>
-          {preview.inviteUrl ? (
-            <div className="bot-identity__actions">
-              <Button variant="secondary" icon="arrow-right" onClick={handleInvite}>
-                Open invite
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={handleRefresh}
-                disabled={busy !== null || !token.trim()}
-              >
-                Refresh servers
-              </Button>
-            </div>
-          ) : null}
-        </div>
+        </section>
       ) : null}
 
-      {inviteFailed && preview?.inviteUrl ? (
-        <input
-          id="bot-invite-url"
-          className="input bot-invite-url"
-          readOnly
-          value={preview.inviteUrl}
-          aria-label="Bot invite link"
-          onFocus={(event) => event.currentTarget.select()}
-        />
-      ) : null}
-
-      {editing && guilds.length > 0 ? (
-        <div className="bot-mapping">
+      {tokenSteps ? (
+        <section className="bot-step" aria-labelledby="bot-step-2">
+          <h3 className="field-label" id="bot-step-2">
+            2. Paste the token
+          </h3>
           <Field
-            label="Server"
-            htmlFor="bot-guild"
-            helpId="bot-guild-help"
-            help="The bot must be a member of this server."
+            label="Bot token"
+            htmlFor="bot-token"
+            helpId="bot-token-help"
+            help="The app checks the token when you paste it. The token stays on this computer."
           >
-            <select
-              id="bot-guild"
+            <input
+              id="bot-token"
               className="input"
-              value={guildId}
+              type="password"
+              value={token}
+              placeholder="Paste the bot token"
+              autoComplete="off"
+              spellCheck={false}
               aria-describedby={
-                error?.where === "mapping"
-                  ? "bot-guild-help bot-error-mapping"
-                  : "bot-guild-help"
+                error?.where === "token"
+                  ? "bot-token-help bot-error-token"
+                  : "bot-token-help"
               }
-              aria-invalid={error?.focusId === "bot-guild" || undefined}
-              onChange={(event) => void selectGuild(event.target.value)}
-            >
-              {guilds.map((guild) => (
-                <option key={guild.id} value={guild.id}>
-                  {guild.name}
-                </option>
-              ))}
-            </select>
+              aria-invalid={error?.where === "token" || undefined}
+              onChange={(event) => {
+                const value = event.target.value;
+                setToken(value);
+                if (value.trim() !== validatedToken) {
+                  setPreview(null);
+                  setGuilds([]);
+                  guildKeyRef.current = "";
+                  setChannels([]);
+                  setGuildId("");
+                  setAnnouncementId("");
+                  setRevealId("");
+                  setHostId("");
+                  setNotice(null);
+                  setError(null);
+                }
+              }}
+            />
           </Field>
-
-          <Field
-            label="Announcement channel"
-            htmlFor="bot-announcement"
-            helpId="bot-announcement-help"
-            help="Round openings, deadlines, and a record that the schedule did not change."
-          >
-            <select
-              id="bot-announcement"
-              className="input"
-              value={announcementId}
-              aria-describedby={
-                announcementId === revealId
-                  ? "bot-announcement-help bot-channel-error"
-                  : error?.focusId === "bot-announcement"
-                    ? "bot-announcement-help bot-error-mapping"
-                    : "bot-announcement-help"
-              }
-              aria-invalid={
-                (error?.focusId === "bot-announcement" ||
-                  (announcementId.length > 0 &&
-                    announcementId === revealId)) ||
-                undefined
-              }
-              disabled={busy === "channels" || channels.length < 2}
-              onChange={(event) => setAnnouncementId(event.target.value)}
-            >
-              {channels.map((channel) => (
-                <option key={channel.id} value={channel.id}>
-                  #{channel.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-
-          <Field
-            label="Reveal channel"
-            htmlFor="bot-reveal"
-            helpId="bot-reveal-help"
-            help="The album, credits, comments, and keepsakes."
-          >
-            <select
-              id="bot-reveal"
-              className="input"
-              value={revealId}
-              aria-describedby={
-                announcementId === revealId
-                  ? "bot-reveal-help bot-channel-error"
-                  : error?.focusId === "bot-announcement"
-                    ? "bot-reveal-help bot-error-mapping"
-                    : "bot-reveal-help"
-              }
-              aria-invalid={
-                (error?.focusId === "bot-announcement" ||
-                  (revealId.length > 0 && announcementId === revealId)) ||
-                undefined
-              }
-              disabled={busy === "channels" || channels.length < 2}
-              onChange={(event) => setRevealId(event.target.value)}
-            >
-              {channels.map((channel) => (
-                <option key={channel.id} value={channel.id}>
-                  #{channel.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-
-          <Field
-            label="Host channel"
-            htmlFor="bot-host"
-            helpId="bot-host-help"
-            help="Private channel for host alerts. Optional; the bot lock message goes here."
-          >
-            <select
-              id="bot-host"
-              className="input"
-              value={hostId}
-              aria-describedby="bot-host-help"
-              disabled={busy === "channels" || channels.length < 2}
-              onChange={(event) => setHostId(event.target.value)}
-            >
-              <option value="">Same as announcements</option>
-              {channels.map((channel) => (
-                <option key={channel.id} value={channel.id}>
-                  #{channel.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-
-          {announcementId && announcementId === revealId ? (
-            <p className="field-error" id="bot-channel-error" role="alert">
-              Choose two different channels for announcements and the reveal.
+          {busy === "validate" ? (
+            <p className="field-help" role="status">
+              Checking the token…
             </p>
           ) : null}
-        </div>
+          {error?.where === "token" ? (
+            <>
+              <ErrorNote error={error} />
+              {error.code === "MSW-BOT-013" ? (
+                <div className="bot-links">
+                  <Button
+                    variant="secondary"
+                    icon="arrow-right"
+                    onClick={() => void openLink(botPage, "token")}
+                  >
+                    Open the Bot page
+                  </Button>
+                  <Button
+                    variant="quiet"
+                    onClick={() => void handleValidate(pasted)}
+                    disabled={busy !== null}
+                  >
+                    Check again
+                  </Button>
+                </div>
+              ) : null}
+            </>
+          ) : connected && tokenChecked ? (
+            <p className="bot-notice" role="status">
+              <Icon name="check" size={16} />
+              Token accepted. Your bot is {preview.identity}.
+            </p>
+          ) : null}
+        </section>
       ) : null}
 
       {saved && !editing ? (
@@ -878,16 +932,219 @@ export function BotSetupDialog({
               {hostName ? `#${hostName}` : "Same as the announcement channel"}
             </span>
           </div>
-          <p className="field-help">
-            To change the server or channels, paste the bot token again. The app
-            does not keep it in the window.
-          </p>
+          <div className="bot-links">
+            <Button
+              variant="quiet"
+              onClick={() => void startChange()}
+              disabled={busy !== null}
+            >
+              Change server or channels
+            </Button>
+            <Button
+              variant="quiet"
+              onClick={() => {
+                setReplacing(true);
+                setError(null);
+                setNotice(null);
+                window.requestAnimationFrame(() => {
+                  document.getElementById("bot-token")?.focus();
+                });
+              }}
+              disabled={busy !== null}
+            >
+              Paste a new token
+            </Button>
+          </div>
         </div>
+      ) : null}
+
+      {editing && (connected || changing) ? (
+        <section className="bot-step" aria-labelledby="bot-step-3">
+          <h3 className="field-label" id="bot-step-3">
+            {changing ? "Server and channels" : "3. Add the bot to your server"}
+          </h3>
+          <p className="field-help" id="bot-invite-help">
+            Select Add to server. In Discord, choose your server and select
+            Authorize. Only servers where you have Manage Server are in that
+            list.
+          </p>
+          {preview?.inviteUrl ? (
+            <div className="bot-links">
+              <Button
+                variant={guilds.length === 0 ? "primary" : "secondary"}
+                icon="arrow-right"
+                describedBy="bot-invite-help"
+                onClick={handleInvite}
+              >
+                {guilds.length === 0 ? "Add to server" : "Add to another server"}
+              </Button>
+            </div>
+          ) : null}
+          {inviteFailed && preview?.inviteUrl ? (
+            <input
+              id="bot-invite-url"
+              className="input bot-invite-url"
+              readOnly
+              value={preview.inviteUrl}
+              aria-label="Bot invite link"
+              onFocus={(event) => event.currentTarget.select()}
+            />
+          ) : null}
+          {guilds.length === 0 && busy !== "validate" ? (
+            <p className="bot-notice bot-notice--warn" role="status">
+              <Icon name="clock" size={16} />
+              Waiting for the bot to join a server. This window updates by
+              itself.
+            </p>
+          ) : null}
+
+          {guilds.length > 0 ? (
+            <div className="bot-mapping">
+              {guilds.length === 1 ? (
+                <div className="field">
+                  <span className="field-label">Server</span>
+                  <span className="field-help" id="bot-guild">
+                    {guilds[0].name}
+                  </span>
+                </div>
+              ) : (
+                <Field
+                  label="Server"
+                  htmlFor="bot-guild"
+                  helpId="bot-guild-help"
+                  help="The bot is in each of these servers."
+                >
+                  <select
+                    id="bot-guild"
+                    className="input"
+                    value={guildId}
+                    aria-describedby={
+                      error?.where === "mapping"
+                        ? "bot-guild-help bot-error-mapping"
+                        : "bot-guild-help"
+                    }
+                    aria-invalid={error?.focusId === "bot-guild" || undefined}
+                    onChange={(event) => void selectGuild(event.target.value)}
+                  >
+                    {guilds.map((guild) => (
+                      <option key={guild.id} value={guild.id}>
+                        {guild.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+
+              <Field
+                label="Announcement channel"
+                htmlFor="bot-announcement"
+                helpId="bot-announcement-help"
+                help="Round openings, deadlines, and a record that the schedule did not change."
+              >
+                <select
+                  id="bot-announcement"
+                  className="input"
+                  value={announcementId}
+                  aria-describedby={
+                    announcementId === revealId
+                      ? "bot-announcement-help bot-channel-error"
+                      : error?.focusId === "bot-announcement"
+                        ? "bot-announcement-help bot-error-mapping"
+                        : "bot-announcement-help"
+                  }
+                  aria-invalid={
+                    error?.focusId === "bot-announcement" ||
+                    (announcementId.length > 0 &&
+                      announcementId === revealId) ||
+                    undefined
+                  }
+                  disabled={busy === "channels" || channels.length < 2}
+                  onChange={(event) => setAnnouncementId(event.target.value)}
+                >
+                  {channels.map((channel) => (
+                    <option key={channel.id} value={channel.id}>
+                      #{channel.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+
+              <Field
+                label="Reveal channel"
+                htmlFor="bot-reveal"
+                helpId="bot-reveal-help"
+                help="The album, credits, comments, and keepsakes."
+              >
+                <select
+                  id="bot-reveal"
+                  className="input"
+                  value={revealId}
+                  aria-describedby={
+                    announcementId === revealId
+                      ? "bot-reveal-help bot-channel-error"
+                      : error?.focusId === "bot-reveal"
+                        ? "bot-reveal-help bot-error-mapping"
+                        : "bot-reveal-help"
+                  }
+                  aria-invalid={
+                    error?.focusId === "bot-reveal" ||
+                    (revealId.length > 0 && announcementId === revealId) ||
+                    undefined
+                  }
+                  disabled={busy === "channels" || channels.length < 2}
+                  onChange={(event) => setRevealId(event.target.value)}
+                >
+                  {channels.map((channel) => (
+                    <option key={channel.id} value={channel.id}>
+                      #{channel.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+
+              <Field
+                label="Host channel"
+                htmlFor="bot-host"
+                helpId="bot-host-help"
+                help="Private channel for host alerts. Optional; the bot lock message goes here."
+              >
+                <select
+                  id="bot-host"
+                  className="input"
+                  value={hostId}
+                  aria-describedby="bot-host-help"
+                  disabled={busy === "channels" || channels.length < 2}
+                  onChange={(event) => setHostId(event.target.value)}
+                >
+                  <option value="">Same as announcements</option>
+                  {channels.map((channel) => (
+                    <option key={channel.id} value={channel.id}>
+                      #{channel.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+
+              {announcementId && announcementId === revealId ? (
+                <p className="field-error" id="bot-channel-error" role="alert">
+                  Choose two different channels for announcements and the
+                  reveal.
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          {guilds.length > 0 ? (
+            <p className="field-help">
+              When you save, the app checks that the bot can post in both
+              channels.
+            </p>
+          ) : null}
+        </section>
       ) : null}
 
       {error?.where === "mapping" ? <ErrorNote error={error} /> : null}
 
-      {keychainBlocked && (!saved || token.trim().length > 0) ? (
+      {keychainBlocked && editing ? (
         <label className="bot-fallback">
           <input
             id="bot-fallback"
@@ -905,9 +1162,9 @@ export function BotSetupDialog({
         </label>
       ) : null}
 
-      {saved && !editing ? (
+      {testReady ? (
         <div className="bot-test">
-          {pickMember ? (
+          {pickMember && membersIntent ? (
             <Field
               label="Send a test direct message"
               htmlFor="bot-test-user"
@@ -968,30 +1225,62 @@ export function BotSetupDialog({
             <div className="field">
               <span className="field-label">Send a test direct message</span>
               <p className="field-help" id="bot-test-user-help">
-                The test goes to {ownerName}, the bot owner.
+                {ownerName
+                  ? `The test goes to ${ownerName}, the bot owner.`
+                  : "The app does not know the bot owner. Turn on Server Members Intent to choose a person."}
               </p>
               <div className="bot-links">
-                <Button
-                  id="bot-test-user"
-                  variant="secondary"
-                  icon="mail"
-                  describedBy="bot-test-user-help"
-                  onClick={handleTestDm}
-                  disabled={busy !== null}
-                >
-                  {busy === "test" ? "Sending…" : "Send test"}
-                </Button>
-                <Button variant="quiet" onClick={() => setPicking(true)}>
-                  Send to someone else
-                </Button>
+                {ownerName ? (
+                  <Button
+                    id="bot-test-user"
+                    variant="secondary"
+                    icon="mail"
+                    describedBy="bot-test-user-help"
+                    onClick={handleTestDm}
+                    disabled={busy !== null}
+                  >
+                    {busy === "test" ? "Sending…" : "Send test"}
+                  </Button>
+                ) : null}
+                {membersIntent ? (
+                  <Button variant="quiet" onClick={() => setPicking(true)}>
+                    Send to someone else
+                  </Button>
+                ) : null}
               </div>
+              {membersIntent ? null : (
+                <>
+                  <p className="field-help" id="bot-intent-help">
+                    To send the test to someone else, open the Bot page. Turn
+                    on Server Members Intent and select Save Changes. Then
+                    select Check again.
+                  </p>
+                  <div className="bot-links">
+                    <Button
+                      variant="quiet"
+                      icon="arrow-right"
+                      describedBy="bot-intent-help"
+                      onClick={() => void openLink(botPage, "test")}
+                    >
+                      Open the Bot page
+                    </Button>
+                    <Button
+                      variant="quiet"
+                      onClick={() => void refreshSaved()}
+                      disabled={busy !== null}
+                    >
+                      Check again
+                    </Button>
+                  </div>
+                </>
+              )}
             </div>
           )}
           {error?.where === "test" ? <ErrorNote error={error} /> : null}
         </div>
       ) : null}
 
-      {saved ? (
+      {saved && !editing ? (
         <div className="bot-remove">
           <div>
             <span className="field-label">Remove this connection</span>
@@ -1056,7 +1345,7 @@ export function BotSetupDialog({
       ) : null}
       {error?.where === "remove" ? <ErrorNote error={error} /> : null}
 
-      {showSave && saveHelp ? (
+      {editing && saveHelp ? (
         <p className="field-help" id="bot-save-help">
           {saveHelp}
         </p>
@@ -1092,12 +1381,12 @@ function channelWarning(count: number): Notice {
   if (count === 0) {
     return {
       tone: "warn",
-      text: "This server has no text channels that the bot can see. Create a text channel, then select Refresh servers.",
+      text: "This server has no text channels. Create two text channels in Discord. This window updates by itself.",
     };
   }
   return {
     tone: "warn",
-    text: "This server has one text channel. Create a second text channel, then select Refresh servers.",
+    text: "This server has one text channel. Create a second text channel in Discord. This window updates by itself.",
   };
 }
 
@@ -1140,7 +1429,7 @@ function describeError(error: unknown, where: Where): BotError {
       where: "token",
       code: "MSW-BOT-001",
       message:
-        "Discord rejected this token. Copy it again from the Bot tab in the Discord Developer Portal. Do not use the client secret.",
+        "Discord does not accept this token. It can be old or cut short. On the Bot page, select Reset Token again and paste the new token.",
     };
   }
   if (lower.includes("shares no guild") || lower.includes("no mutual")) {
@@ -1156,8 +1445,25 @@ function describeError(error: unknown, where: Where): BotError {
       where: "mapping",
       code: "MSW-BOT-004",
       message:
-        "The bot is not in that server. Open the invite, add the bot, then select Refresh servers.",
+        "The bot is not in that server. Select Add to server and add the bot. This window updates by itself.",
       focusId: "bot-guild",
+    };
+  }
+  if (lower.includes("paste the bot token first")) {
+    return {
+      where: "token",
+      code: "MSW-BOT-001",
+      message: "Paste the bot token first.",
+    };
+  }
+  if (
+    lower.includes("cannot post in") ||
+    lower.includes("private threads")
+  ) {
+    return {
+      where: "mapping",
+      code: "MSW-BOT-014",
+      message,
     };
   }
   if (lower.includes("choose a server")) {
@@ -1165,7 +1471,7 @@ function describeError(error: unknown, where: Where): BotError {
       where: "mapping",
       code: "MSW-BOT-004",
       message:
-        "The bot is not in that server. Open the invite, add the bot, then select Refresh servers.",
+        "The bot is not in that server. Select Add to server and add the bot. This window updates by itself.",
       focusId: "bot-guild",
     };
   }

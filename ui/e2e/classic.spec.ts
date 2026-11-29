@@ -30,15 +30,9 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
     page.getByRole("heading", { name: "Connect the Discord bot" }),
   ).toBeVisible();
   await page.locator("#bot-token").fill(token);
-  await page.getByRole("button", { name: "Validate token" }).click();
   await expect(page.getByText("Monsquaz Test Bot")).toBeVisible();
-  await expect(page.locator("#bot-guild option")).toHaveCount(1);
-  await expect(page.locator("#bot-guild option")).toContainText(
-    "Monsquaz Swap Test Guild",
-  );
-  await page
-    .locator("#bot-guild")
-    .selectOption({ label: "Monsquaz Swap Test Guild" });
+  // One server: the app picks it and shows its name, not a list.
+  await expect(page.locator("#bot-guild")).toHaveText("Monsquaz Swap Test Guild");
   await expect(page.locator("#bot-announcement option")).toContainText([
     "announcements",
     "reveal",

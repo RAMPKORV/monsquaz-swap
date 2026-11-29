@@ -121,7 +121,8 @@ pub fn application_json(application_id: &str, bot: &Value) -> Value {
         "bot_public": false,
         "bot_require_code_grant": false,
         "verify_key": "simulator",
-        "flags": 0,
+        // GATEWAY_GUILD_MEMBERS_LIMITED: Server Members Intent is on.
+        "flags": 32768,
         "owner": bot,
         "rpc_origins": []
     })

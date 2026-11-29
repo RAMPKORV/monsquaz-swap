@@ -290,6 +290,12 @@ export type BotPreview = {
   botId: string;
   identity: string;
   inviteUrl: string;
+  /** For deep links into the Discord Developer Portal. */
+  applicationId?: string;
+  /** "Requires OAuth2 Code Grant" is on; the invite fails. */
+  requiresCodeGrant?: boolean;
+  /** "Server Members Intent" is on; the member picker works. */
+  membersIntent?: boolean;
 };
 
 export type GuildOption = {

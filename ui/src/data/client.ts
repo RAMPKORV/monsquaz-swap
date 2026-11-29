@@ -243,9 +243,13 @@ export async function loadSettings(scenario: Scenario): Promise<HostSettings> {
   }
 }
 
-export async function validateBotToken(token: string): Promise<BotPreview> {
+/** Without a token, the backend checks the stored token. */
+export async function validateBotToken(token?: string): Promise<BotPreview> {
   if (isDemoMode()) {
     await pause(320);
+    if (token === undefined) {
+      return demoBotPreview;
+    }
     const value = token.trim();
     if (
       value.length < 20 ||
@@ -259,26 +263,30 @@ export async function validateBotToken(token: string): Promise<BotPreview> {
     }
     return demoBotPreview;
   }
-  return invoke<BotPreview>("host_bot_validate", { token });
+  return invoke<BotPreview>("host_bot_validate", { token: token ?? null });
 }
 
-export async function loadBotGuilds(token: string): Promise<GuildOption[]> {
+/** Without a token, the backend uses the stored token. */
+export async function loadBotGuilds(token?: string): Promise<GuildOption[]> {
   if (isDemoMode()) {
     await pause(240);
     return demoGuilds;
   }
-  return invoke<GuildOption[]>("host_bot_guilds", { token });
+  return invoke<GuildOption[]>("host_bot_guilds", { token: token ?? null });
 }
 
 export async function loadBotChannels(
-  token: string,
+  token: string | undefined,
   guildId: string,
 ): Promise<ChannelOption[]> {
   if (isDemoMode()) {
     await pause(240);
     return demoChannels;
   }
-  return invoke<ChannelOption[]>("host_bot_channels", { token, guildId });
+  return invoke<ChannelOption[]>("host_bot_channels", {
+    token: token ?? null,
+    guildId,
+  });
 }
 
 export async function saveBotSetup(

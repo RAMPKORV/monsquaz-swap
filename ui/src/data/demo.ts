@@ -295,7 +295,10 @@ export const demoBotPreview: BotPreview = {
   botId: "1184276038192",
   identity: "Monsquaz Bot (1184276038192)",
   inviteUrl:
-    "https://discord.com/oauth2/authorize?client_id=1184276038192&scope=bot%20applications.commands&permissions=117760",
+    "https://discord.com/oauth2/authorize?client_id=1184276038192&scope=bot%20applications.commands&permissions=343597501440",
+  applicationId: "1184276038192",
+  requiresCodeGrant: false,
+  membersIntent: false,
 };
 
 export const demoGuilds: GuildOption[] = [

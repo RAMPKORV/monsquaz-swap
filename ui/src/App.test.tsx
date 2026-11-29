@@ -968,6 +968,7 @@ describe("App", () => {
     expect(
       screen.queryByRole("button", { name: "Save connection" }),
     ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new token" }));
 
     const token = screen.getByLabelText("Bot token");
     expect(token).toHaveAttribute("type", "password");
@@ -977,13 +978,16 @@ describe("App", () => {
           "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
     expect(
-      await screen.findByText(/token accepted/i),
+      await screen.findByText(/token accepted/i, {}, { timeout: 3_000 }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Server")).toBeInTheDocument();
-    expect(screen.getByLabelText("Announcement channel")).toHaveValue(
-      "1184276040001",
+    expect(
+      await screen.findByLabelText("Server", {}, { timeout: 3_000 }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByLabelText("Announcement channel")).toHaveValue(
+        "1184276040001",
+      ),
     );
     expect(screen.getByLabelText("Reveal channel")).toHaveValue(
       "1184276040002",
@@ -1024,12 +1028,12 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new token" }));
     fireEvent.change(screen.getByLabelText("Bot token"), {
       target: { value: "short" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
     expect(
-      await screen.findByText(/discord rejected this token/i),
+      await screen.findByText(/this is not a bot token/i),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Save connection" }),
@@ -1043,6 +1047,7 @@ describe("App", () => {
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
     const dialog = screen.getByRole("dialog", { name: "Connect the Discord bot" });
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new token" }));
     const token = screen.getByLabelText("Bot token");
     fireEvent.change(token, {
       target: {
@@ -1050,7 +1055,6 @@ describe("App", () => {
           "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
     await screen.findByText(/token accepted/i, {}, { timeout: 3_000 });
     fireEvent.change(token, {
       target: {
@@ -1072,6 +1076,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new token" }));
     const token = screen.getByLabelText("Bot token");
     fireEvent.change(token, {
       target: {
@@ -1079,13 +1084,20 @@ describe("App", () => {
           "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
-    await screen.findByText(/token accepted/i);
+    await screen.findByText(/token accepted/i, {}, { timeout: 3_000 });
+    await waitFor(
+      () =>
+        expect(
+          screen.getByRole("button", { name: "Save connection" }),
+        ).toBeEnabled(),
+      { timeout: 3_000 },
+    );
     fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
     expect(
-      await screen.findByText(/connection saved\. send a test direct message/i),
+      await screen.findByText(/connection saved\..*send a test direct message/i),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Bot token")).toHaveValue("");
+    // The saved state has no token field; the window keeps no token.
+    expect(screen.queryByLabelText("Bot token")).toBeNull();
     expect(
       screen.queryByDisplayValue(
         "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
@@ -1099,16 +1111,23 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new token" }));
     fireEvent.change(screen.getByLabelText("Bot token"), {
       target: {
         value:
           "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
-    await screen.findByText(/token accepted/i);
+    await screen.findByText(/token accepted/i, {}, { timeout: 3_000 });
+    await waitFor(
+      () =>
+        expect(
+          screen.getByRole("button", { name: "Save connection" }),
+        ).toBeEnabled(),
+      { timeout: 3_000 },
+    );
     fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
-    await screen.findByText(/connection saved\. send a test direct message/i);
+    await screen.findByText(/connection saved\..*send a test direct message/i);
     // D-077: the owner is the default recipient; no user ID to type.
     expect(screen.queryByText(/Developer Mode|User ID/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: /test/i })).not.toBeInTheDocument();
@@ -1120,7 +1139,7 @@ describe("App", () => {
   });
 
   it("sends the test direct message to a picked server member", async () => {
-    setUrl("?demo=1&view=settings&dialog=bot");
+    setUrl("?demo=1&view=settings&dialog=bot&botIntent=on");
     render(<App />);
     const dialog = await screen.findByRole("dialog", {
       name: "Connect the Discord bot",
@@ -1147,14 +1166,21 @@ describe("App", () => {
     expect(
       await screen.findByRole("dialog", { name: "Connect the Discord bot" }),
     ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new token" }));
     fireEvent.change(screen.getByLabelText("Bot token"), {
       target: {
         value:
           "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
-    await screen.findByText(/token accepted/i);
+    await screen.findByText(/token accepted/i, {}, { timeout: 3_000 });
+    await waitFor(
+      () =>
+        expect(
+          screen.getByRole("button", { name: "Save connection" }),
+        ).toBeEnabled(),
+      { timeout: 3_000 },
+    );
     fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
     expect(
       await screen.findByText(/does not provide a keychain/i),

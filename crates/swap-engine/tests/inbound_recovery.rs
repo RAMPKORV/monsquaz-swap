@@ -8,7 +8,8 @@ use std::time::Duration;
 use async_trait::async_trait;
 use swap_core::AssignmentStatus;
 use swap_db::{
-    AssignmentRepo, AuditRepo, Db, DmCursorRepo, FileRepo, HostDecisionRepo, PackRecord, PackRepo,
+    AssignmentRepo, AuditRepo, Db, DmCursorRepo, FileRepo, HostDecisionRepo, OutageHoldRepo,
+    PackRecord, PackRepo,
 };
 use swap_discord::{
     BackoffPolicy, DiscordChannelId, DiscordUserId, DmAttachment, FakeAttachmentFetcher,
@@ -284,11 +285,13 @@ async fn late_file_after_overdue(keep_waiting: bool) {
     assert_eq!(dms_containing(&discord, &user_id, "not stored"), 0);
 }
 
+// scenario: A late file counts while the host decides
 #[tokio::test]
 async fn a_late_file_is_accepted_while_the_overdue_decision_is_open() {
     late_file_after_overdue(false).await;
 }
 
+// scenario: A late file counts while the host decides
 #[tokio::test]
 async fn a_late_file_is_accepted_after_the_host_keeps_waiting() {
     late_file_after_overdue(true).await;
@@ -423,6 +426,15 @@ async fn an_outage_holds_deadlines_until_the_host_extends_them() {
         .into_iter()
         .find(|decision| decision.kind == "outage")
         .expect("one welcome-back card");
+    // The outage window lives in its own columns, not in the free-text reason.
+    assert_eq!(card.reason, None);
+    let hold = OutageHoldRepo::get(db.lock().unwrap().conn(), &card.id)
+        .unwrap()
+        .expect("the outage window is stored");
+    assert_eq!(
+        (hold.offline_from, hold.offline_to),
+        (offline_from, back_at)
+    );
 
     extend_after_outage(&db.lock().unwrap(), &card.id, back_at + 5).unwrap();
     service.drain_pending().await.unwrap();

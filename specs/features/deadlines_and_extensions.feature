@@ -125,6 +125,12 @@ Feature: Deadlines, reminders, and extensions
     Then the app does not store the file
     And the bot tells the participant one time
 
+  Scenario: A late file counts while the host decides
+    Given an overdue track with an open host decision
+    And the participant sends a file after the deadline
+    When the bot reads the file
+    Then the app stores the file
+
   Scenario: The host can move the open deadlines after an outage
     Given an offer and a claimed track whose deadlines passed during a bot outage
     When the app starts

@@ -12,8 +12,8 @@
 #   scripts/openmpt-sidecar.sh [--target <triple>] [--out <path>] [--cache <dir>]
 #
 # Linux: run on the target machine or in the release container.
-# Windows: run in an MSYS2 MINGW64 shell. The release job installs
-#          mingw-w64-x86_64-{toolchain,libsndfile,zlib} with pacman first.
+# Windows: run in an MSYS2 MINGW64 shell. The release job installs the
+#          mingw-w64-x86_64 toolchain plus autotools with pacman first.
 # macOS is not a v1 target and this script refuses it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -103,8 +103,7 @@ rm -rf "$BUILD/libopenmpt-$OPENMPT_VERSION+release.autotools"
 tar -xzf "$OPENMPT_TAR" -C "$BUILD"
 (
   cd "$BUILD/libopenmpt-$OPENMPT_VERSION+release.autotools"
-  # Only WAV output is needed. libsndfile comes from the pinned static build
-  # above on Linux and from the MSYS2 static package on Windows.
+  # Only WAV output is needed. The pinned static libsndfile above supplies it.
   ./configure --prefix="$PREFIX" --disable-shared --enable-static \
     --without-portaudio --without-portaudiocpp --without-pulseaudio \
     --without-sdl2 --without-flac --without-mpg123 \

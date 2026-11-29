@@ -56,11 +56,11 @@
       "name": "SwapDelivery",
       "spec": "specs/tla/SwapDelivery.tla",
       "configs": ["specs/tla/SwapDeliveryPR.cfg", "specs/tla/SwapDeliveryNightly.cfg", "specs/tla/SwapDeliveryMutation.cfg"],
-      "actions": ["Enqueue", "Send", "Ack", "Retry", "Fail", "Restart"],
+      "actions": ["Enqueue", "Send", "Ack", "Retry", "Fail", "Crash", "Restart"],
       "covers": [
         {
           "path": "crates/swap-engine/src/delivery.rs",
-          "functions": ["DeliveryWorker::drain", "DeliveryWorker::notify_host", "dispatch_pending", "Delivery::dedupe_key"]
+          "functions": ["DeliveryWorker::drain", "DeliveryWorker::fallback", "DeliveryWorker::retry_or_fail", "DeliveryWorker::fail", "DeliveryWorker::notify_host", "dispatch_pending", "deliver", "next_attempt_at", "delivery_nonce", "PendingDelivery::dedupe_key"]
         },
         {
           "path": "crates/swap-engine/src/effects.rs",
@@ -72,11 +72,15 @@
         },
         {
           "path": "crates/swap-db/src/repos.rs",
-          "functions": ["DeliveryRepo::enqueue", "DeliveryRepo::pending", "DeliveryRepo::mark_sent", "DeliveryRepo::mark_retry", "DeliveryRepo::mark_failed"]
+          "functions": ["DeliveryRepo::enqueue", "DeliveryRepo::pending", "DeliveryRepo::due", "DeliveryRepo::mark_sent", "DeliveryRepo::mark_retry", "DeliveryRepo::set_fallback_thread", "DeliveryRepo::mark_failed"]
         },
         {
           "path": "crates/swap-db/src/migrations.rs",
           "functions": ["deliveries table"]
+        },
+        {
+          "path": "crates/swap-discord/src/http.rs",
+          "functions": ["nonce_payload", "HttpDiscordPort::send_message", "HttpDiscordPort::send_attachment"]
         }
       ]
     },

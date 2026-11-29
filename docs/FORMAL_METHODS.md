@@ -338,11 +338,19 @@ The delivery model checks:
 - `TerminalExclusive`: an effect is not both acknowledged and failed.
 - `UniqueKeys`: dedupe keys are unique.
 - `AttemptsBounded`: the attempt counter stays within the bound.
+- `NoDuplicateDelivery`: Discord stores each effect at most once.
 - `TypeOK`: every variable has the expected shape.
+- `EventuallyTerminal`: under weak fairness, every enqueued effect becomes
+  acknowledged or failed. This is a liveness property; the configs use
+  `SPECIFICATION Spec`, so TLC checks it.
 
-A restart is a stuttering step because the outbox and event state live in
-SQLite. The model proves safety across duplicate sends, lost responses, and
-the retry cap. It does not prove wall-clock liveness.
+Every send carries the row nonce, and Discord stores a repeated nonce once.
+`Crash` loses the in-flight responses but keeps the SQLite rows; `Restart`
+brings the worker back. The number of crashes is bounded. The model proves
+safety across lost responses, crashes, and the retry budget. The retry budget
+stands for the 24-hour retry window; the backoff delay and wall-clock time are
+outside the model. The model assumes that the Discord nonce window covers the
+gap between two sends of one row.
 
 The schedule model checks:
 
@@ -544,8 +552,8 @@ model finite and let the mutation set test the guard directly.
 |---|---|---|---|
 | Claim PR | 2 participants × 2 tracks | 3 ticks | 5 minutes |
 | Claim nightly | 3 participants × 3 tracks | 2 ticks | 20 minutes |
-| Delivery PR | 3 effects | 2 attempts | 5 minutes |
-| Delivery nightly | 4 effects | 3 attempts | 20 minutes |
+| Delivery PR | 3 effects | 2 attempts, 1 crash | 5 minutes |
+| Delivery nightly | 4 effects | 3 attempts, 2 crashes | 20 minutes |
 | Schedule PR | 4 participants × 4 tracks | 3 exchange rounds | 5 minutes |
 | Schedule grouped PR | 4 participants × 4 tracks | 2 groups, 2 exchange rounds | 5 minutes |
 | Schedule nightly | 6 participants × 6 tracks | 4 exchange rounds, 2 groups | 20 minutes |
@@ -562,7 +570,8 @@ model finite and let the mutation set test the guard directly.
 | Async mutation | 4 participants × 4 tracks | 5 ticks, two claims per participant | 5 minutes |
 
 The claim PR model has 750 distinct states and the nightly model has 2,338,158.
-The delivery PR model has 343 distinct states and the nightly model has 6,561.
+The delivery PR model has 1,801 distinct states and the nightly model has
+75,330.
 The schedule PR model has 82 distinct states and the grouped PR model has 10.
 The schedule nightly model has 1,445 and finishes in 2 seconds.
 The reveal PR model has 867 distinct states and the nightly model has 27,651;
@@ -576,7 +585,7 @@ has 87,712 distinct states (539,685 generated) and finishes in about two
 seconds. The async nightly model has 3,413,280 distinct states (22,996,901
 generated) and finishes in 1 minute 4 seconds. The 29 fill-in mutations and the
 16 async mutations finish in about 1 minute 20 seconds together. The full PR
-gate, including every model and all 81 mutations, finishes in 3 minutes 22
+gate, including every model and all 84 mutations, finishes in 3 minutes 48
 seconds at 4 workers. The full nightly gate finishes in 15 minutes 4 seconds
 at 4 workers, under the 30-minute CI job timeout.
 The nightly timeout is a hard ceiling. If a model exceeds its budget, reduce the
@@ -591,9 +600,12 @@ TLC to report the named invariant. The set covers `TypeOK`, `NoRepeat`,
 `NoOwnTrack`, `NoOwnOffer`, `AtMostOneOfferPerTrack`,
 `AtMostOneOfferPerPerson`, `AtMostOneActivePerPerson`, and
 `NoExpiredReoffer`, plus `AckedWereSent`, `SentWereEnqueued`, `UniqueKeys`,
-`NoLostEffect`, `FailedWereAlerted`, `AttemptsBounded`, and the delivery
-`TypeOK`. A parse error or an unrelated failure is not counted as a detected
-mutation.
+`NoLostEffect` (an ack that drops the effect and a crash that drops in-flight
+rows), `FailedWereAlerted`, `AttemptsBounded`, `NoDuplicateDelivery`, and the
+delivery `TypeOK`. For the liveness property `EventuallyTerminal`, the script
+removes the fairness condition and requires TLC to report that temporal
+property (`MUTATION_KIND=PROPERTY`). A parse error or an unrelated failure is
+not counted as a detected mutation.
 
 `scripts/formal/check.sh` applies the same rule to the schedule and reveal
 models. The schedule set breaks `TypeOK`, `CompleteRounds` (the seed round and

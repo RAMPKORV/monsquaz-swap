@@ -114,6 +114,21 @@ async fn invoke(State(bridge): State<Arc<Bridge>>, Json(request): Json<InvokeReq
         .host
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
+    // The headless app runs the bot itself and has no backup folder: the
+    // writer is this computer, so no lock blocks the browser journeys.
+    if request.command == "host_backup_status" {
+        let now = bridge.app.now();
+        return reply(Ok(json!({
+            "folderName": null,
+            "folderError": null,
+            "lastFailure": null,
+            "checkedAt": now,
+            "keepTransition": swap_db::backup::DEFAULT_KEEP_TRANSITION,
+            "keepDaily": swap_db::backup::DEFAULT_KEEP_DAILY,
+            "backups": [],
+            "writer": { "state": "own", "heartbeatAt": now, "lostLockAt": null },
+        })));
+    }
     if request.command == "host_mission_control" {
         return reply(mission_control_json(
             &db,

@@ -221,7 +221,13 @@ export function MissionControlView({
             nextAction={data.nextAction}
             onAction={onAction}
             onConfirmReveal={() => setConfirmReveal(true)}
-            onConfirmLock={() => setConfirmLock(true)}
+            // In the Join phase the seed card owns the close-and-lock dialog:
+            // one dialog for one action, wherever the host starts it.
+            onConfirmLock={() =>
+              event.stage === "Join phase"
+                ? setCloseRequest((count) => count + 1)
+                : setConfirmLock(true)
+            }
             onUpload={() => setUploadRequest((count) => count + 1)}
           />
         }

@@ -826,6 +826,20 @@ describe("App", () => {
     expect(document.getElementById("move-round-deadline-error")).toBeInTheDocument();
   });
 
+  it("locks the roster through one dialog in the Join phase", async () => {
+    setUrl("?demo=1&view=mission&state=lock-ready");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const lock = screen
+      .getAllByRole("button", { name: /^(Lock roster|Close seed round and lock roster)$/ })[0]!;
+    fireEvent.click(lock);
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByRole("button", { name: "Close and lock roster" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Lock the roster?" })).toBeNull();
+  });
+
   it("keeps the view title on an error state", async () => {
     setUrl("?demo=1&view=people&state=error");
     render(<App />);

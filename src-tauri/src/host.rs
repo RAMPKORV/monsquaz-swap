@@ -421,7 +421,7 @@ impl Default for SettingsDto {
             host_channel_id: String::new(),
             host_channel_name: String::new(),
             dm_fallback: true,
-            timezone: "Europe/Stockholm".to_string(),
+            timezone: zone_or_utc(iana_time_zone::get_timezone().ok()),
             retention_days: 90,
             theme: "system".to_string(),
             notifications: NotificationsDto {
@@ -431,6 +431,13 @@ impl Default for SettingsDto {
             },
         }
     }
+}
+
+/// A valid IANA zone name, or "UTC". A new install starts with the zone of
+/// the computer, so the host sees local times without a setting.
+fn zone_or_utc(zone: Option<String>) -> String {
+    zone.filter(|zone| zone.parse::<chrono_tz::Tz>().is_ok())
+        .unwrap_or_else(|| "UTC".to_string())
 }
 
 static TRAY_READY: AtomicBool = AtomicBool::new(false);
@@ -3859,6 +3866,19 @@ fn format_local_time(seconds: i64, timezone: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // TODO(first-launch) map after Gherkin approval: A new install uses the time zone of the computer
+    #[test]
+    fn a_new_install_uses_the_computer_time_zone() {
+        assert_eq!(
+            zone_or_utc(Some("America/New_York".into())),
+            "America/New_York"
+        );
+        assert_eq!(zone_or_utc(Some("Not/A_Zone".into())), "UTC");
+        assert_eq!(zone_or_utc(None), "UTC");
+        let expected = zone_or_utc(iana_time_zone::get_timezone().ok());
+        assert_eq!(SettingsDto::default().timezone, expected);
+    }
 
     #[test]
     fn the_reveal_blocked_label_uses_the_round_number() {

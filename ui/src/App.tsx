@@ -1,4 +1,5 @@
 import { plural } from "./i18n";
+import { localZone } from "./format";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import packageInfo from "../package.json";
@@ -1113,7 +1114,7 @@ export default function App() {
       <AuditLogView
         entries={audit}
         hasEvent={Boolean(mission?.event)}
-        timezone={settings?.timezone ?? "Europe/Stockholm"}
+        timezone={settings?.timezone ?? localZone()}
         onExport={() => {
           exportAuditCsv(audit);
           setToast("Audit log exported as CSV.");

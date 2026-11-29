@@ -108,6 +108,7 @@ export function JoinInstructions({
         <li>
           <strong>{messages.join.commandLabel}</strong>
           <code>{messages.join.command}</code>
+          <p>{messages.join.retry}</p>
         </li>
         <li>
           <strong>

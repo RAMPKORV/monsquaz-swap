@@ -54,15 +54,13 @@ Feature: Host operations and recovery
     And the first instance stays in control
     And no second bot session starts
 
-  @pending
-  Scenario: A crash after a send repeats that send
-    Given an assignment that was committed and sent to Discord
-    And the app stops before it records the send
-    When the app restarts
-    Then the app retries the send
-    And the recipient can receive the same message again
-    And the delivery row records the recovery attempt
-    And the app does not repeat the state transition
+  Scenario: A crash after a send does not duplicate the message
+    Given a message that the app sent to Discord
+    And the app stopped before it recorded the send
+    When the app restarts a short time later
+    Then the app sends the message again
+    And the recipient gets the message one time
+    And the app records the send
 
   Scenario: A crash before a send does not lose the effect
     Given an assignment that was committed but not sent

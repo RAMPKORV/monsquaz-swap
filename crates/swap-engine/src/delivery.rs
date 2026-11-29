@@ -1797,6 +1797,7 @@ mod worker_alerts {
     }
 
     // scenario: A crash before a send does not lose the effect
+    // scenario: A crash after a send does not duplicate the message
     #[tokio::test]
     async fn an_accepted_send_without_mark_sent_is_not_redelivered() {
         let blob_dir = tempdir().unwrap();
@@ -1818,12 +1819,17 @@ mod worker_alerts {
         let first = DeliveryWorker::new(db.clone(), store.clone());
         let _ = first.drain(&discord, 20, 10).await.unwrap();
         drop(first);
-        // A new worker after the restart.
+        assert_eq!(discord.sent_files().len(), 1);
+        let stopped = row(&db, &delivery, 10);
+        assert_eq!(stopped.status, "pending");
+        // A new worker after a restart a short time later sends again.
+        assert!(stopped.next_attempt_at - 20 <= BACKOFF_BASE_SECS * 6 / 5);
         let second = DeliveryWorker::new(db.clone(), store);
-        let _ = second
-            .drain(&discord, 20 + BACKOFF_CAP_SECS * 2, 10)
+        let report = second
+            .drain(&discord, stopped.next_attempt_at, 10)
             .await
             .unwrap();
+        assert_eq!(report.sent, 1);
         assert_eq!(discord.sent_files().len(), 1);
         assert_eq!(row(&db, &delivery, 10).status, "sent");
     }

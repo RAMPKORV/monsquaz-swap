@@ -2,7 +2,7 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 272 scenarios. Mapped: 162. Pending: 110. Exempt: 0.
+Total: 272 scenarios. Mapped: 163. Pending: 109. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
@@ -16,7 +16,7 @@ Total: 272 scenarios. Mapped: 162. Pending: 110. Exempt: 0.
 | `groups.feature` | 12 | 5 | 7 | 0 |
 | `host_ui.feature` | 6 | 6 | 0 | 0 |
 | `join_and_seed.feature` | 33 | 21 | 12 | 0 |
-| `ops.feature` | 40 | 29 | 11 | 0 |
+| `ops.feature` | 40 | 30 | 10 | 0 |
 | `participation.feature` | 7 | 3 | 4 | 0 |
 | `privacy.feature` | 8 | 2 | 6 | 0 |
 | `reveal.feature` | 18 | 6 | 12 | 0 |
@@ -119,7 +119,6 @@ Total: 272 scenarios. Mapped: 162. Pending: 110. Exempt: 0.
 - The host completes the setup wizard (pending)
 - Closing the window keeps the bot online (pending)
 - A second instance is refused (pending)
-- A crash after a send repeats that send (pending)
 - The host restarts during an active event (pending)
 - A failed command does not change state (pending)
 - The audit log records an override (pending)

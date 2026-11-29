@@ -172,9 +172,11 @@ next.
 - Every command changes state and enqueues its effects in one transaction. The
   app commits the transaction before it sends. The app dispatches pending rows
   after the command and again on startup. A restart or reboot is safe.
-- A crash after Discord accepts a send but before the sent mark can duplicate a
-  send. The delivery id is stable. A future transport nonce or reconciliation
-  step closes that window. The model allows duplicate sends and one ack.
+- Each send carries a fixed key for its delivery row. Discord drops a second
+  message with the same key. Thus a crash after Discord accepts a send but
+  before the sent mark does not duplicate the send when the app restarts soon.
+- Known limit: Discord drops a repeated message only for a few minutes. A
+  restart after a longer gap can send a second copy.
 
 ## Discord
 

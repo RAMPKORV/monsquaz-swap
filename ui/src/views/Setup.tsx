@@ -174,8 +174,8 @@ export function SetupView({
             <div className="wizard-grid">
               <p className="field-help">
                 The queue has no rounds and no groups. The claim window, edit
-                window, expected songs, claims per participant, release time,
-                and late-seed policy are in Basics.
+                window, expected songs, claim cap, release time, and late-seed
+                policy are in Basics.
               </p>
               <p className="field-help">
                 Claim reminder:{" "}
@@ -607,7 +607,7 @@ function BasicsStep({
             />
           </Field>
           <Field
-            label="Claims per participant"
+            label="Claim cap"
             htmlFor="async-claims"
             helpId="async-claims-help"
             help="The target number of tracks each person edits. The app computes editors per track. A fractional result is a warning. Enter 1 to 40."
@@ -1098,7 +1098,7 @@ function ReviewStep({
               </dd>
             </div>
             <div>
-              <dt>Claims target</dt>
+              <dt>Claim cap</dt>
               <dd>
                 {draft.asyncClaimsPerParticipant
                   ? `${draft.asyncClaimsPerParticipant} per person · ${draft.asyncClaimsPerParticipant} editors per track`

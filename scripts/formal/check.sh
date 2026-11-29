@@ -664,6 +664,9 @@ run_guidance_mutation "claim sends no track file" "TaskAnnounced" \
 run_guidance_mutation "the deadline prompt offers only Leave" "NoDeadEnd" \
   'actions |-> {"send_file", "extend", "leave"}' \
   'actions |-> {"leave"}'
+run_guidance_mutation "the extension DM does not say to send the file" "NoDeadEnd" \
+  'extended   |-> [task |-> "edit", actions |-> {"send_file"}' \
+  'extended   |-> [task |-> "edit", actions |-> {}'
 run_guidance_mutation "the offer DM has no Claim or Skip button" "NoDeadEnd" \
   'actions |-> {"claim", "skip", "leave"}' \
   'actions |-> {"leave"}'
@@ -671,21 +674,24 @@ run_guidance_mutation "the restore DM has no buttons" "NoDeadEnd" \
   'actions |-> {"restore_ok", "restore_no"}' \
   'actions |-> {}'
 run_guidance_mutation "the track file caption asks for nothing" "NoDeadEnd" \
-  'track_file |-> [task |-> "edit",           actions |-> {"send_file", "leave"}]' \
-  'track_file |-> [task |-> "edit",           actions |-> {"leave"}]'
+  'track_file |-> [task |-> "edit", actions |-> {"send_file", "leave"}' \
+  'track_file |-> [task |-> "edit", actions |-> {"leave"}'
 run_guidance_mutation "a deadline opens a decision without a host alert" "HostTaskAnnounced" \
   '    /\ Open(Overdue(p))' \
   "    /\\ decisions' = decisions \\cup {Overdue(p)}
     /\\ UNCHANGED alerted"
 run_guidance_mutation "mission control hides the reveal step" "HostTaskAnnounced" \
-  '            [task |-> "reveal", actions |-> {"reveal"}]' \
-  '            [task |-> "none", actions |-> {}]'
+  'reveal     |-> [task |-> "reveal", actions |-> {"reveal"}' \
+  'reveal     |-> [task |-> "none", actions |-> {"reveal"}'
+run_guidance_mutation "the open-round line says nothing needs the host" "HostTaskAnnounced" \
+  'open_round |-> [task |-> "open_round", actions |-> {"open_round"}, src |-> "ui/src/views/mission/phase.ts", says |-> "is ready. Open it when you are."]' \
+  'open_round |-> [task |-> "none", actions |-> {"open_round"}, src |-> "ui/src/views/mission/phase.ts", says |-> "Nothing needs you. R03 is ready when you are."]'
 run_guidance_mutation "the fill-in card has no Pass action" "HostNoDeadEnd" \
   'fill    |-> {"assign_fill", "pass"}' \
   'fill    |-> {"assign_fill"}'
 run_guidance_mutation "the reveal card skips the channel step" "HostNoDeadEnd" \
-  '            [task |-> "reveal", actions |-> {"map_channel"}]' \
-  '            [task |-> "reveal", actions |-> {"reveal"}]'
+  'reveal_map |-> [task |-> "reveal", actions |-> {"map_channel"}' \
+  'reveal_map |-> [task |-> "reveal", actions |-> {"reveal"}'
 
 if [ "$MODE" = "nightly" ]; then
   echo "TLA+ claim nightly model"

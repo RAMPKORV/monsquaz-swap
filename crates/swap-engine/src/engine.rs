@@ -4967,7 +4967,7 @@ pub fn request_extension(
             &Effect::Dm {
                 user_id: user_id.to_string(),
                 content: format!(
-                    "You have {hours} more hours for track {}. New deadline: <t:{new_due}:f> (<t:{new_due}:R>).",
+                    "You have {hours} more hours for track {}. New deadline: <t:{new_due}:f> (<t:{new_due}:R>). Send the edited file here before then.",
                     assignment.track_code
                 ),
             },
@@ -5248,7 +5248,7 @@ pub fn decide_deadline(
                 &Effect::Dm {
                     user_id: assignment.participant_id.clone(),
                     content: format!(
-                        "The host gave you {hours} more hours for track {}. New deadline: <t:{new_due}:f> (<t:{new_due}:R>).",
+                        "The host gave you {hours} more hours for track {}. New deadline: <t:{new_due}:f> (<t:{new_due}:R>). Send the edited file here before then.",
                         assignment.track_code
                     ),
                 },

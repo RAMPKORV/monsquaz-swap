@@ -42,22 +42,26 @@ Kinds == {"overdue", "fill"}
 Decisions == [kind : Kinds, who : People]
 
 \* The participant copy catalog. Each entry mirrors the message that the
-\* engine sends today. `none` means the message says that nothing is needed.
+\* engine sends today. `none` means the message expects nothing. For an entry
+\* with a task, `says` is a literal part of the real text in the file `src`,
+\* and `via` names the PendingDelivery variant that carries it ("Direct" is a
+\* direct send_dm without buttons). scripts/tests/guidance-catalog.test.mjs
+\* checks the text, the buttons, and the text actions against the code.
 Catalog ==
-    [ join       |-> [task |-> "seed",           actions |-> {"send_file", "leave"}],
-      seed_ack   |-> [task |-> "none",           actions |-> {"leave"}],
-      fillin     |-> [task |-> "none",           actions |-> {"leave"}],
-      locked     |-> [task |-> "none",           actions |-> {"leave"}],
-      offer      |-> [task |-> "answer_offer",   actions |-> {"claim", "skip", "leave"}],
-      track_file |-> [task |-> "edit",           actions |-> {"send_file", "leave"}],
-      overdue    |-> [task |-> "edit",           actions |-> {"send_file", "extend", "leave"}],
-      extended   |-> [task |-> "edit",           actions |-> {"send_file", "leave"}],
-      submitted  |-> [task |-> "none",           actions |-> {"leave"}],
-      skipped    |-> [task |-> "none",           actions |-> {"leave"}],
-      missed     |-> [task |-> "none",           actions |-> {"leave"}],
-      left       |-> [task |-> "none",           actions |-> {}],
-      restore    |-> [task |-> "answer_restore", actions |-> {"restore_ok", "restore_no"}],
-      restored   |-> [task |-> "none",           actions |-> {"leave"}] ]
+    [ join       |-> [task |-> "seed", actions |-> {"send_file"}, via |-> "Direct", src |-> "crates/swap-engine/src/inbound.rs", says |-> "Send one seed file"],
+      seed_ack   |-> [task |-> "none", actions |-> {}],
+      fillin     |-> [task |-> "none", actions |-> {}],
+      locked     |-> [task |-> "none", actions |-> {}],
+      offer      |-> [task |-> "answer_offer", actions |-> {"claim", "skip", "leave"}, via |-> "Offer", src |-> "crates/swap-engine/src/delivery.rs", says |-> "is available. Claim before"],
+      track_file |-> [task |-> "edit", actions |-> {"send_file", "leave"}, via |-> "File", src |-> "crates/swap-engine/src/engine.rs", says |-> "Your turn: edit it and send the file back here before"],
+      overdue    |-> [task |-> "edit", actions |-> {"send_file", "extend", "leave"}, via |-> "Prompt", src |-> "crates/swap-engine/src/engine.rs", says |-> "You can still send your file here, or ask for more time with /swap extend."],
+      extended   |-> [task |-> "edit", actions |-> {"send_file"}, via |-> "Dm", src |-> "crates/swap-engine/src/engine.rs", says |-> "Send the edited file here before then."],
+      submitted  |-> [task |-> "none", actions |-> {}],
+      skipped    |-> [task |-> "none", actions |-> {}],
+      missed     |-> [task |-> "none", actions |-> {}],
+      left       |-> [task |-> "none", actions |-> {}],
+      restore    |-> [task |-> "answer_restore", actions |-> {"restore_ok", "restore_no"}, via |-> "Restore", src |-> "crates/swap-engine/src/delivery.rs", says |-> "Press Confirm to take planned turns again. Press Decline to stay out."],
+      restored   |-> [task |-> "none", actions |-> {}] ]
 
 Messages == DOMAIN Catalog
 
@@ -99,18 +103,28 @@ PhaseTask ==
       [] ev = "active" /\ NoActive /\ round = Rounds -> "reveal"
       [] OTHER -> "none"
 
-\* The next-action card of mission control (host_mission_control).
+\* The views of mission control: the calm line (quietLine in phase.ts) or
+\* the next-action detail (host_mission_control), and the primary action.
+\* `says` is a literal part of the real text in `src`. A text with "Nothing
+\* needs you" announces no task; guidance-catalog.test.mjs checks that rule.
+HostViews ==
+    [ lock       |-> [task |-> "lock_roster", actions |-> {"lock_roster"}, src |-> "src-tauri/src/host.rs", says |-> "Lock the roster to close seed intake"],
+      wait_seeds |-> [task |-> "none", actions |-> {}, src |-> "ui/src/views/mission/phase.ts", says |-> "Nothing needs you. The seed round is open."],
+      start      |-> [task |-> "start", actions |-> {"start_event"}, src |-> "ui/src/views/mission/phase.ts", says |-> "is complete. Take the next step to open"],
+      open_round |-> [task |-> "open_round", actions |-> {"open_round"}, src |-> "ui/src/views/mission/phase.ts", says |-> "is ready. Open it when you are."],
+      reveal_map |-> [task |-> "reveal", actions |-> {"map_channel"}, src |-> "src-tauri/src/host.rs", says |-> "Map the reveal channel before you reveal the event."],
+      reveal     |-> [task |-> "reveal", actions |-> {"reveal"}, src |-> "ui/src/views/mission/phase.ts", says |-> "Every round is complete. Reveal the event when you are."],
+      working    |-> [task |-> "none", actions |-> {}, src |-> "ui/src/views/mission/phase.ts", says |-> "Nothing needs you."] ]
+
+\* The view that mission control shows (event_phase and next_action).
 HostNext ==
-    CASE ev = "signup" /\ seeds > 0 -> [task |-> "lock_roster", actions |-> {"lock_roster"}]
-      [] ev = "signup" -> [task |-> "none", actions |-> {"show_join"}]
-      [] ev = "review" -> [task |-> "start", actions |-> {"start_event"}]
-      [] ev = "active" /\ NoActive /\ round < Rounds ->
-            [task |-> "open_round", actions |-> {"open_round"}]
-      [] ev = "active" /\ NoActive /\ round = Rounds /\ ~mapped ->
-            [task |-> "reveal", actions |-> {"map_channel"}]
-      [] ev = "active" /\ NoActive /\ round = Rounds ->
-            [task |-> "reveal", actions |-> {"reveal"}]
-      [] OTHER -> [task |-> "none", actions |-> {}]
+    CASE ev = "signup" /\ seeds > 0 -> HostViews.lock
+      [] ev = "signup" -> HostViews.wait_seeds
+      [] ev = "review" -> HostViews.start
+      [] ev = "active" /\ NoActive /\ round < Rounds -> HostViews.open_round
+      [] ev = "active" /\ NoActive /\ round = Rounds /\ ~mapped -> HostViews.reveal_map
+      [] ev = "active" /\ NoActive /\ round = Rounds -> HostViews.reveal
+      [] OTHER -> HostViews.working
 
 HostResolves ==
     [ lock_roster |-> {"lock_roster"},

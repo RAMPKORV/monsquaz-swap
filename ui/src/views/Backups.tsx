@@ -1786,8 +1786,7 @@ function RestoreWizard({
               </>
             ) : (
               "."
-            )}{" "}
-            The bot is off.
+            )}
           </p>
           {done.events.length === 1 ? (
             <p>
@@ -1818,8 +1817,8 @@ function RestoreWizard({
           {tokenConfigured ? (
             <>
               <p>
-                The app stopped the bot. Choose Reconnect bot to start the bot.
-                The bot token stays in the operating system keychain.
+                Choose Reconnect bot to start it. The bot token stays in the
+                operating system keychain.
               </p>
               <p>
                 If the bot does not start, find Bot runs on in this card. If

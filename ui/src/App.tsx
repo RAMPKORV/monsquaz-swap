@@ -145,6 +145,9 @@ export default function App() {
   const [saving, setSaving] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const [botLock, setBotLock] = useState<WriterStatus | "unknown" | null>(null);
+  // A restore or a takeover stops the bot here until the host reconnects:
+  // the pill and the Settings card say so, not only the restore dialog.
+  const [botStopped, setBotStopped] = useState(false);
   const [backupRefresh, setBackupRefresh] = useState(0);
   const unknownLock = botLock === "unknown";
   const foreignLock = botLock !== "unknown" && botLock?.state === "foreign";
@@ -165,7 +168,7 @@ export default function App() {
     ? "foreign"
     : lostLock
       ? "lost"
-      : freeLock
+      : freeLock || botStopped
         ? "free"
         : unknownLock
           ? "unknown"
@@ -179,6 +182,7 @@ export default function App() {
     [mission, botOffReason],
   );
   function handleBotStopped() {
+    setBotStopped(true);
     setBackupRefresh((count) => count + 1);
   }
   function handleBotLock(writer: WriterStatus | "unknown") {
@@ -1246,6 +1250,7 @@ export default function App() {
           settings={settings}
           lockReason={botOffReason}
           onSaved={(next) => {
+            setBotStopped(false);
             setSettings((current) =>
               current ? mergeBotSettings(current, next) : next,
             );

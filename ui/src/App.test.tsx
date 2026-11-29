@@ -96,7 +96,21 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: /^Bot / })).toHaveTextContent("Bot elsewhere");
   });
 
-  it("says when the bot lock was lost or is free", async () => {
+  it("says once that a restore stopped the bot and shows it off everywhere", async () => {
+    setUrl("?demo=1&view=settings&dialog=restore&restore=done");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", { name: "Backup restored" });
+    // The bot is off: one sentence in the dialog, not three.
+    expect(within(dialog).getAllByText(/bot is off|stopped the bot/i)).toHaveLength(1);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Bot / })).toHaveTextContent("Bot stopped"),
+    );
+    const card = screen.getByRole("region", { name: /Discord connection/ });
+    expect(within(card).getByText("Stopped")).toBeInTheDocument();
+    expect(within(card).queryByText("Connected")).toBeNull();
+  });
+
+  it("says when the bot status was lost or is free", async () => {
     setUrl("?demo=1&view=mission&backup=lost");
     const { unmount } = render(<App />);
     expect(

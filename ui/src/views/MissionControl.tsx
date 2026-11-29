@@ -174,6 +174,11 @@ export function MissionControlView({
       }
     },
     onMarkMissed: (item) => setConfirmMiss(item),
+    onPassFillIn: (item) => {
+      if (item.trackCode && item.roundNo != null) {
+        void onPassFillIn(item.trackCode, item.roundNo);
+      }
+    },
     onAppointFillIn: (item) => {
       const roundNo = item.roundNo ?? 2;
       setFillInTarget({

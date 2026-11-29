@@ -25,7 +25,7 @@ use swap_engine::{
     pending_late_seeds, plan_edit_candidates, redact_track_comment, reject_late_seed,
     remove_availability, reopen_seed_round, repair_group_schedule, request_restore, reveal_package,
     reveal_with_channel, reveal_zip, set_track_title, start_async_event, start_event_with_channel,
-    upload_pack, verify_commitment,
+    unresolved_turns, upload_pack, verify_commitment,
 };
 
 #[cfg(feature = "e2e")]
@@ -224,7 +224,7 @@ pub struct VerifyDto {
 #[serde(rename_all = "camelCase")]
 pub struct RevealDto {
     published: bool,
-    blocked: Vec<String>,
+    blocked: Vec<PublishBlockerDto>,
     tracks: Vec<RevealTrackDto>,
 }
 
@@ -248,13 +248,24 @@ pub struct RevealEntryDto {
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct PublishBlockerDto {
+    /// What stops the publish, in plain words, naming the exact turn.
+    message: String,
+    /// The turn that mission control opens, when the blocker is one turn.
+    track_code: Option<String>,
+    /// The domain round of that turn: R1 is the seed round.
+    round_no: Option<u32>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RevealPackageDto {
     event_name: String,
     event_state: String,
     published: bool,
     /// What stops a publish now, in plain words. Empty when the engine would
     /// accept the reveal: no open assignment and every planned round opened.
-    publish_blockers: Vec<String>,
+    publish_blockers: Vec<PublishBlockerDto>,
     album: Vec<RevealShowTrackDto>,
 }
 
@@ -1094,7 +1105,11 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
             assignment.status,
             AssignmentStatus::Offered | AssignmentStatus::Claimed | AssignmentStatus::Overdue
         )
-    });
+    }) || (!seed_round_open
+        && current_exchange > 0
+        && !unresolved_turns(db, &event.id, current_exchange - 1)
+            .map(|turns| turns.is_empty())
+            .unwrap_or(true));
     let (phase, next_round) = event_phase(
         event.state,
         seed_round_open,
@@ -2640,7 +2655,11 @@ pub async fn host_reveal(app: AppHandle) -> Result<RevealDto, String> {
                     tracks: outcome.tracks.into_iter().map(reveal_track_dto).collect(),
                 })
             }
-            Err(EngineError::PendingAssignments { .. } | EngineError::PlanNotFinished { .. }) => {
+            Err(
+                EngineError::PendingAssignments { .. }
+                | EngineError::PlanNotFinished { .. }
+                | EngineError::TurnUnresolved { .. },
+            ) => {
                 let titles: std::collections::HashMap<String, String> =
                     reveal_package(&db, &event.id)
                         .map(|package| {
@@ -2653,9 +2672,10 @@ pub async fn host_reveal(app: AppHandle) -> Result<RevealDto, String> {
                                 .collect()
                         })
                         .unwrap_or_default();
+                let blockers = publish_blockers(&db, &event.id, &titles)?;
                 Ok(RevealDto {
                     published: false,
-                    blocked: publish_blockers(&db, &event.id, &titles)?,
+                    blocked: blockers,
                     tracks: Vec::new(),
                 })
             }
@@ -2682,11 +2702,26 @@ pub(crate) fn action_error(error: EngineError) -> String {
 /// A pending assignment that blocks the reveal. Assignment rounds are
 /// zero-based exchange indexes, so Round = index + 2. The host can see
 /// titles, so a titled track reads "Title (CODE)".
-fn blocked_label(track_code: &str, title: Option<&str>, round_index: u32) -> String {
-    let round = round_index + 2;
-    match title {
-        Some(title) => format!("Round {round} has no final file for {title} ({track_code})."),
-        None => format!("Round {round} has no final file for track {track_code}."),
+/// One blocker line, naming the exact turn and what resolves it.
+fn blocker_message(
+    round: u32,
+    track_code: &str,
+    title: Option<&str>,
+    name: &str,
+    expired: bool,
+) -> String {
+    let subject = match title {
+        Some(title) => format!("{title} ({track_code})"),
+        None => format!("track {track_code}"),
+    };
+    if expired {
+        format!(
+            "Round {round}, {subject}: the offer expired. Appoint a fill-in or pass the track unchanged."
+        )
+    } else {
+        format!(
+            "Round {round}, {subject}: no final file from {name}. Mark the turn missed, extend the deadline, or keep waiting."
+        )
     }
 }
 
@@ -2699,43 +2734,67 @@ fn unopened_label(first: u32, last: u32) -> String {
     }
 }
 
-/// The same checks the engine runs before a reveal, as host copy.
+/// The same checks the engine runs before a reveal, as host copy. Each blocker
+/// names the exact turn and carries its round and track, so the reveal can
+/// link to the one control that resolves it (MSW-213).
 fn publish_blockers(
     db: &Db,
     event_id: &str,
     titles: &std::collections::HashMap<String, String>,
-) -> Result<Vec<String>, String> {
-    let mut blockers: Vec<String> = AssignmentRepo::list_active(db.conn(), event_id)
-        .map_err(|error| error.to_string())?
-        .iter()
-        .map(|assignment| {
-            blocked_label(
-                &assignment.track_code,
-                titles.get(&assignment.track_code).map(String::as_str),
-                assignment.round,
-            )
-        })
-        .collect();
-    if let Some(plan) = PlanRepo::latest(db.conn(), event_id).map_err(|error| error.to_string())? {
-        let assignments = AssignmentRepo::list_for_event(db.conn(), event_id)
-            .map_err(|error| error.to_string())?;
-        let mut first_unopened = None;
-        for round in 0..plan.rounds {
-            let opened = RoundRepo::get(db.conn(), event_id, round + 2)
-                .map_err(|error| error.to_string())?
-                .is_some_and(|row| row.opened_at.is_some());
-            if !opened
-                && !assignments
-                    .iter()
-                    .any(|assignment| assignment.round == round)
-            {
-                first_unopened = Some(round + 2);
-                break;
-            }
+) -> Result<Vec<PublishBlockerDto>, String> {
+    let Some(plan) = PlanRepo::latest(db.conn(), event_id).map_err(|error| error.to_string())?
+    else {
+        return Ok(Vec::new());
+    };
+    let participants =
+        ParticipantRepo::list_for_event(db.conn(), event_id).map_err(|error| error.to_string())?;
+    let mut blockers = Vec::new();
+    for round in 0..plan.rounds {
+        for turn in unresolved_turns(db, event_id, round).map_err(|error| error.to_string())? {
+            let name = participants
+                .iter()
+                .find(|person| person.user_id == turn.participant_id)
+                .map(|person| person.display_name.clone())
+                .unwrap_or_else(|| "the holder".to_string());
+            let title = titles.get(&turn.track_code).map(String::as_str);
+            blockers.push(PublishBlockerDto {
+                message: blocker_message(
+                    turn.round,
+                    &turn.track_code,
+                    title,
+                    &name,
+                    turn.reason == "the offer expired",
+                ),
+                track_code: Some(turn.track_code.clone()),
+                round_no: Some(turn.round),
+            });
         }
-        if let Some(first) = first_unopened {
-            blockers.push(unopened_label(first, plan.rounds + 1));
+    }
+    let assignments =
+        AssignmentRepo::list_for_event(db.conn(), event_id).map_err(|error| error.to_string())?;
+    let mut first_unopened = None;
+    for round in 0..plan.rounds {
+        let opened = RoundRepo::get(db.conn(), event_id, round + 2)
+            .map_err(|error| error.to_string())?
+            .is_some_and(|row| row.opened_at.is_some());
+        if !opened
+            && !assignments
+                .iter()
+                .any(|assignment| assignment.round == round)
+        {
+            first_unopened = Some(round + 2);
+            break;
         }
+    }
+    if let Some(first) = first_unopened {
+        blockers.push(PublishBlockerDto {
+            message: format!(
+                "{} Open Round {first} to continue.",
+                unopened_label(first, plan.rounds + 1)
+            ),
+            track_code: None,
+            round_no: Some(first),
+        });
     }
     Ok(blockers)
 }
@@ -3310,7 +3369,16 @@ fn mission_control_with_health(
             tone: "attention".to_string(),
         })
     } else if matches!(event.state, EventState::Active) {
+        let unresolved_here = event_summary.round >= 2
+            && !unresolved_turns(db, &event.id, event_summary.round - 2)
+                .map(|turns| turns.is_empty())
+                .unwrap_or(true);
         if !active_assignments.is_empty() {
+            None
+        } else if unresolved_here {
+            // MSW-213: a turn still has no resolution, so the round is not
+            // complete. The queue names the turn and the one control that
+            // closes the round waits.
             None
         } else if event_summary.round < event_summary.total_rounds {
             let next_round = if event_summary.round == 0 {
@@ -3832,6 +3900,9 @@ fn round_rows(
             .collect();
         let opened = cells.iter().any(|cell| cell != "planned");
         let resolved = opened
+            && unresolved_turns(db, &event.id, index)
+                .map(|turns| turns.is_empty())
+                .unwrap_or(true)
             && cells
                 .iter()
                 .all(|cell| cell == "submitted" || cell == "gap");
@@ -4293,14 +4364,14 @@ mod tests {
     }
 
     #[test]
-    fn a_reveal_blocker_names_the_round_and_the_track_in_plain_words() {
+    fn a_reveal_blocker_names_the_exact_turn_and_the_control_that_resolves_it() {
         assert_eq!(
-            blocked_label("SUENNZ", Some("Midnight Draft"), 10),
-            "Round 12 has no final file for Midnight Draft (SUENNZ)."
+            blocker_message(12, "SUENNZ", Some("Midnight Draft"), "Ana", false),
+            "Round 12, Midnight Draft (SUENNZ): no final file from Ana. Mark the turn missed, extend the deadline, or keep waiting."
         );
         assert_eq!(
-            blocked_label("SUENNZ", None, 0),
-            "Round 2 has no final file for track SUENNZ."
+            blocker_message(2, "SUENNZ", None, "Ana", true),
+            "Round 2, track SUENNZ: the offer expired. Appoint a fill-in or pass the track unchanged."
         );
         assert_eq!(unopened_label(4, 12), "Rounds 4 to 12 have not opened yet.");
         assert_eq!(unopened_label(12, 12), "Round 12 has not opened yet.");
@@ -4603,6 +4674,91 @@ mod tests {
             },
         )
         .unwrap();
+    }
+
+    // MSW-213: an expired turn keeps the round open, and the reveal names
+    // that exact turn until the host passes it.
+    #[test]
+    fn an_expired_turn_keeps_the_round_open_and_the_reveal_names_it() {
+        let (db, directory) = test_db("unresolved-round");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Finishable".to_string(),
+                rounds: Some(1),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let event_id = created.id;
+        for (id, name) in [("u-ana", "Ana"), ("u-bo", "Bo"), ("u-cy", "Cy")] {
+            seed_person(&db, &event_id, id, name);
+        }
+        for (code, owner) in [("SAA", "u-ana"), ("SBB", "u-bo"), ("SCC", "u-cy")] {
+            seed_track(&db, &event_id, code, owner);
+        }
+        let now = now_secs();
+        lock_roster(&db, &event_id, now).unwrap();
+        generate_schedule(&db, &event_id, now + 1).unwrap();
+        swap_engine::start_event(&db, &event_id, now + 2).unwrap();
+        let opened = open_round(&db, &event_id, 0, now + 3).unwrap();
+        assert_eq!(opened.offers, 3);
+
+        let assignment = AssignmentRepo::list_active(db.conn(), &event_id)
+            .unwrap()
+            .into_iter()
+            .next()
+            .expect("the round opens with offers");
+        let due = assignment
+            .claim_deadline_at
+            .or(assignment.due_at)
+            .unwrap_or(now + 3);
+        swap_engine::expire_offer(&db, &event_id, &assignment.id, due).unwrap();
+
+        // The round does not report complete, and no next action offers the
+        // next round while the turn is unresolved.
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        let summary = mission.event.as_ref().unwrap();
+        assert_eq!(summary.phase, "exchange-round");
+        assert_eq!(summary.round, 2);
+        assert!(mission.next_action.is_none());
+        assert_eq!(mission.rounds[1].state, "current");
+
+        // The reveal names the exact turn and carries the link target.
+        let blockers = publish_blockers(&db, &event_id, &std::collections::HashMap::new()).unwrap();
+        let turn = blockers
+            .iter()
+            .find(|blocker| blocker.track_code.as_deref() == Some(assignment.track_code.as_str()))
+            .expect("the reveal names the blocking turn");
+        assert_eq!(turn.round_no, Some(2));
+        assert!(
+            turn.message.contains("the offer expired"),
+            "{}",
+            turn.message
+        );
+        assert!(turn.message.contains("pass the track unchanged"));
+
+        // The host expires each offer and passes each track. Every turn is
+        // resolved, so the round closes; the reveal names none of them.
+        for active in AssignmentRepo::list_active(db.conn(), &event_id).unwrap() {
+            let deadline = active.claim_deadline_at.or(active.due_at).unwrap_or(due);
+            swap_engine::expire_offer(&db, &event_id, &active.id, deadline).unwrap();
+        }
+        for turn in swap_engine::unresolved_turns(&db, &event_id, 0).unwrap() {
+            pass_fill_in_unchanged(&db, &event_id, &turn.track_code, turn.round, due + 1).unwrap();
+        }
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        let summary = mission.event.as_ref().unwrap();
+        assert_eq!(summary.phase, "rounds-complete");
+        let blockers = publish_blockers(&db, &event_id, &std::collections::HashMap::new()).unwrap();
+        assert!(
+            blockers.iter().all(
+                |blocker| blocker.track_code.as_deref() != Some(assignment.track_code.as_str())
+            )
+        );
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
     }
 
     /// D-051: the host marks a person as left and later asks them back.

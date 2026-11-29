@@ -3155,7 +3155,11 @@
       "eventName": "Night Shift Vol. 2",
       "eventState": "Active",
       "publishBlockers": [
-        "Rounds 4 to 12 have not opened yet."
+        {
+          "message": "Rounds 4 to 12 have not opened yet. Open Round 4 to continue.",
+          "roundNo": 4,
+          "trackCode": null
+        }
       ],
       "published": false
     },

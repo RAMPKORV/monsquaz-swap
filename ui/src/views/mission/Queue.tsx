@@ -201,7 +201,22 @@ export function buildQueue(mission: MissionControl): QueueItem[] {
       });
     });
   }
-  return items.sort((left, right) => {
+  const seenTurns = new Set<string>();
+  return items
+    .filter((item) => {
+      // One card per turn. Two cards for the same round and track make the
+      // host wait on the wrong one (MSW-213).
+      if (!item.trackCode || item.roundNo == null) {
+        return true;
+      }
+      const key = `${item.roundNo}|${item.trackCode}`;
+      if (seenTurns.has(key)) {
+        return false;
+      }
+      seenTurns.add(key);
+      return true;
+    })
+    .sort((left, right) => {
     const byKind = priority[left.kind] - priority[right.kind];
     if (byKind !== 0) {
       return byKind;
@@ -233,6 +248,8 @@ export type QueueHandlers = {
   ) => void;
   onMarkMissed: (item: QueueItem) => void;
   onAppointFillIn: (item: QueueItem) => void;
+  /** Pass the track unchanged, which resolves the turn. */
+  onPassFillIn: (item: QueueItem) => void;
   onLateSeed: (item: QueueItem, accept: boolean) => void;
   onOpenSettings: () => void;
   /** On the join page the next step carries the page's one primary action. */
@@ -358,13 +375,21 @@ function Actions({
       );
     case "Fill-in":
       return (
-        <Button
-          variant={main}
-          icon="shuffle"
-          onClick={() => handlers.onAppointFillIn(item)}
-        >
-          Appoint a fill-in
-        </Button>
+        <>
+          <Button
+            variant={main}
+            icon="shuffle"
+            onClick={() => handlers.onAppointFillIn(item)}
+          >
+            Appoint a fill-in
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => handlers.onPassFillIn(item)}
+          >
+            Pass the track unchanged
+          </Button>
+        </>
       );
     case "Late seed":
       return (
@@ -461,7 +486,12 @@ function Row({
 }) {
   const time = when(item);
   return (
-    <li className="queue-row">
+    <li
+      className="queue-row"
+      {...(item.trackCode && item.roundNo != null
+        ? { "data-turn": `${item.roundNo}:${item.trackCode}` }
+        : {})}
+    >
       <span className="queue-row__index code">{index(position)}</span>
       <span className="queue-row__kind">
         <Icon name={kindIcon[item.kind] ?? "alert"} size={14} />
@@ -520,6 +550,10 @@ export function Queue({
   const expanded = items.find((item) => item.id === openId) ?? items[0]!;
   const expiries = batchDismissable(items);
   const rest = items.filter((item) => item !== expanded);
+  const turn = (item: QueueItem) =>
+    item.trackCode && item.roundNo != null
+      ? { "data-turn": `${item.roundNo}:${item.trackCode}` }
+      : {};
   const rows = rest.map((item) => (
     <Row
       key={item.id}
@@ -531,7 +565,11 @@ export function Queue({
 
   return (
     <div className="queue">
-      <section className="card next-call" aria-labelledby="next-call-title">
+      <section
+        className="card next-call"
+        aria-labelledby="next-call-title"
+        {...turn(expanded)}
+      >
         <div className="next-call__copy">
           <div className="next-call__head">
             <Eyebrow as="span">Next step</Eyebrow>

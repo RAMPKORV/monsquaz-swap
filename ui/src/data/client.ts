@@ -1094,7 +1094,14 @@ export async function revealEvent(): Promise<RevealData> {
     if (new URLSearchParams(window.location.search).get("blocked") === "1") {
       return {
         published: false,
-        blocked: ["Round 3 has no final file for track S7F3A."],
+        blocked: [
+          {
+            message:
+              "Round 3, track S7F3A: no final file from Ana. Mark the turn missed, extend the deadline, or keep waiting.",
+            trackCode: "S7F3A",
+            roundNo: 3,
+          },
+        ],
         tracks: [],
       };
     }

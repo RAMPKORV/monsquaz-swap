@@ -53,7 +53,7 @@ describe("mission phase line", () => {
         event({ phase: "seed-complete", round: 1, nextRound: 2 }),
         "Europe/Stockholm",
       ),
-    ).toBe("Round 1 complete · next Round 2");
+    ).toBe("Round 1 complete · Round 2 is ready");
   });
 
   it("names the next round between rounds", () => {
@@ -62,7 +62,7 @@ describe("mission phase line", () => {
         event({ phase: "between-rounds", round: 3, nextRound: 4 }),
         "Europe/Stockholm",
       ),
-    ).toBe("Round 3 complete · next Round 4");
+    ).toBe("Round 3 complete · Round 4 is ready");
   });
 
   it("does not read as not started when all rounds are complete", () => {
@@ -86,8 +86,9 @@ describe("quiet line", () => {
   });
 
   it("keeps the current round deadline in one calm sentence", () => {
+    // The empty state names the same control as the header: Open Round 4.
     expect(quietLine(event({}), "Europe/Stockholm")).toBe(
-      "Nothing needs you. Round 3 deadline passed; close the round when the work is in.",
+      "Nothing needs you. Open Round 4 when the work is in.",
     );
   });
 });

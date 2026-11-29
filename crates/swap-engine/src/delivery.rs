@@ -118,6 +118,13 @@ pub enum PendingDelivery {
         user_id: String,
         event_id: String,
     },
+    /// The reveal DM (MSW-224): one per participant, with their credits and
+    /// where the album is. Its key is stable per person and event.
+    RevealDm {
+        user_id: String,
+        event_id: String,
+        content: String,
+    },
 }
 
 /// The text of the restore DM. It names no other participant.
@@ -216,6 +223,15 @@ impl PendingDelivery {
                 assignment_id: assignment_id.clone(),
                 content: content.clone(),
             },
+            Effect::RevealDm {
+                user_id,
+                event_id,
+                content,
+            } => Self::RevealDm {
+                user_id: user_id.clone(),
+                event_id: event_id.clone(),
+                content: content.clone(),
+            },
         }
     }
 
@@ -230,6 +246,7 @@ impl PendingDelivery {
             | Self::ButtonDm { user_id, .. }
             | Self::ClaimReminder { user_id, .. }
             | Self::Restore { user_id, .. }
+            | Self::RevealDm { user_id, .. }
             | Self::Left { user_id, .. } => Some(user_id),
             Self::Channel { .. } | Self::ChannelFile { .. } | Self::HostAlert { .. } => None,
         }
@@ -248,6 +265,7 @@ impl PendingDelivery {
             Self::Left { .. } => "left",
             Self::ClaimReminder { .. } => "claim_reminder",
             Self::ChannelFile { .. } => "channel_file",
+            Self::RevealDm { .. } => "reveal_dm",
         }
     }
 
@@ -306,6 +324,9 @@ impl PendingDelivery {
                 ..
             } => format!("channel_file:{channel_id}:{filename}:{}", sha256_hex(bytes)),
             Self::Left { user_id, event_id } => format!("left:{event_id}:{user_id}:{now}"),
+            Self::RevealDm {
+                user_id, event_id, ..
+            } => format!("reveal_dm:{event_id}:{user_id}"),
         }
     }
 
@@ -601,7 +622,8 @@ impl DeliveryWorker {
                 return Ok(true);
             }
             PendingDelivery::Prompt { content, .. }
-            | PendingDelivery::ClaimReminder { content, .. } => content.clone(),
+            | PendingDelivery::ClaimReminder { content, .. }
+            | PendingDelivery::RevealDm { content, .. } => content.clone(),
             PendingDelivery::Left { .. } => crate::restore_recovery::LEFT_TEXT.to_string(),
             PendingDelivery::ButtonDm {
                 content,
@@ -997,7 +1019,10 @@ async fn deliver(
 ) -> Result<Option<MessageId>, DiscordError> {
     let nonce = Some(nonce.to_string());
     match delivery {
-        PendingDelivery::Dm { user_id, content } => discord
+        PendingDelivery::Dm { user_id, content }
+        | PendingDelivery::RevealDm {
+            user_id, content, ..
+        } => discord
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
@@ -1257,6 +1282,7 @@ fn user_of(delivery: &PendingDelivery) -> Option<&str> {
         | PendingDelivery::ButtonDm { user_id, .. }
         | PendingDelivery::ClaimReminder { user_id, .. }
         | PendingDelivery::Restore { user_id, .. }
+        | PendingDelivery::RevealDm { user_id, .. }
         | PendingDelivery::Left { user_id, .. } => Some(user_id),
         PendingDelivery::Channel { .. }
         | PendingDelivery::ChannelFile { .. }
@@ -1858,6 +1884,49 @@ mod worker_alerts {
         assert_eq!(discord.created_threads().len(), 1);
         assert_eq!(discord.thread_members().len(), 1);
         assert_eq!(discord.channel_messages().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_closed_reveal_dm_uses_the_private_thread() {
+        let directory = tempdir().unwrap();
+        let store = BlobStore::new(directory.path().join("blobs"));
+        let db = Arc::new(Mutex::new(database()));
+        let content = "Test Swap is live — the reveal is here.";
+        {
+            let db = db.lock().unwrap();
+            enqueue_pending(
+                db.conn(),
+                "evt-1",
+                &PendingDelivery::RevealDm {
+                    user_id: "u1".to_string(),
+                    event_id: "evt-1".to_string(),
+                    content: content.to_string(),
+                },
+                10,
+            )
+            .unwrap();
+        }
+        let discord = FakeDiscord::new();
+        discord.fail_next_dm(DiscordError::DmClosed);
+        let worker = DeliveryWorker::new(db.clone(), store).with_fallback_channel("announcements");
+        let report = worker.drain(&discord, 20, 10).await.unwrap();
+        assert_eq!(report.sent, 1);
+        assert_eq!(report.failed, 0);
+        assert_eq!(discord.created_threads().len(), 1);
+        assert_eq!(discord.thread_members().len(), 1);
+        assert_eq!(discord.channel_messages().len(), 1);
+        assert_eq!(discord.channel_messages()[0].message.content, content);
+    }
+
+    #[test]
+    fn a_reveal_dm_keeps_one_key_for_every_publish_time() {
+        let delivery = PendingDelivery::RevealDm {
+            user_id: "u1".to_string(),
+            event_id: "evt-1".to_string(),
+            content: "The reveal is here.".to_string(),
+        };
+        assert_eq!(delivery.dedupe_key(10), "reveal_dm:evt-1:u1");
+        assert_eq!(delivery.dedupe_key(10), delivery.dedupe_key(9_999));
     }
 
     #[tokio::test]

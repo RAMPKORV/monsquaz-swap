@@ -2998,6 +2998,7 @@ impl<'a> CaseRunner<'a> {
                 Effect::Dm { content, .. }
                 | Effect::Prompt { content, .. }
                 | Effect::ClaimReminder { content, .. }
+                | Effect::RevealDm { content, .. }
                 | Effect::Channel { content, .. }
                 | Effect::ChannelFile { content, .. }
                 | Effect::HostAlert { content, .. } => {

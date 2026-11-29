@@ -23,6 +23,17 @@ pub enum DbError {
     BackupFailed(String),
 }
 
+impl DbError {
+    /// SQLite reports a full disk.
+    pub fn is_disk_full(&self) -> bool {
+        matches!(
+            self,
+            DbError::Sqlite(rusqlite::Error::SqliteFailure(failure, _))
+                if failure.code == rusqlite::ErrorCode::DiskFull
+        )
+    }
+}
+
 /// Runs before an event state transition, outside any transaction. The app
 /// installs a backup here; an error refuses the transition.
 pub type TransitionHook = Box<dyn Fn(&Db, &str) -> Result<(), String> + Send + Sync>;
@@ -119,5 +130,22 @@ impl Db {
 
     pub fn schema_version(&self) -> Result<i64, DbError> {
         migrations::schema_version(&self.conn)
+    }
+}
+
+#[cfg(test)]
+mod disk_full_tests {
+    use super::DbError;
+
+    #[test]
+    fn only_sqlite_full_is_a_full_disk() {
+        let error = |code| {
+            DbError::Sqlite(rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(code),
+                None,
+            ))
+        };
+        assert!(error(rusqlite::ffi::SQLITE_FULL).is_disk_full());
+        assert!(!error(rusqlite::ffi::SQLITE_READONLY).is_disk_full());
     }
 }

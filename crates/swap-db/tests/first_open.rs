@@ -4,7 +4,7 @@ use std::sync::{Arc, Barrier};
 
 use swap_db::{Db, migrations::LATEST_VERSION, migrations::schema_version};
 
-// TODO(first-launch) map after Gherkin approval: The first start opens a new database without an error
+// scenario: Many parts of the app open new event data at the same time
 #[test]
 fn concurrent_first_opens_of_a_new_database_all_succeed() {
     for _ in 0..20 {

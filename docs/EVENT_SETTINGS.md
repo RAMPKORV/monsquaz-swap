@@ -208,7 +208,7 @@ Rules:
 - The bot must refuse a file in another format and name the track format in the DM.
 - Participant copy must name the track format when the event has one format.
 - An event from before D-087 keeps exactly its saved file types after a save with no change, except zip.
-- The app must refuse a zip seed or edit for every event (MSW-182).
+- The app must refuse a zip seed or edit for every event (D-087).
 - The refusal of a starter pack must tell the host how to fix the pack.
 - When the host changes a template pack to another type, setup must keep the track format.
 - Setup must then tell the host that the template is not part of the pack.

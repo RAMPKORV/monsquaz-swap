@@ -333,7 +333,7 @@ impl EventSettings {
 
     /// The formats a seed or an edit can use: the one track format, or the
     /// allowlist of an advanced or older event. A zip is never a track, even
-    /// when an older event saved it (MSW-182).
+    /// when an older event saved it (D-087).
     pub fn track_extensions(&self) -> Vec<String> {
         match &self.track_format {
             Some(format) => vec![format.clone()],

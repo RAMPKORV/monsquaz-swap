@@ -4421,7 +4421,7 @@ mod tests {
     // scenario: An old event keeps its saved file types
     #[test]
     fn an_old_event_keeps_exactly_its_saved_file_types() {
-        // Zip is never a track format (MSW-182); everything else stays exact.
+        // Zip is never a track format (D-087); everything else stays exact.
         for (saved, accepted) in [
             (vec!["it"], vec!["it"]),
             (vec!["it", "wav"], vec!["it", "wav"]),

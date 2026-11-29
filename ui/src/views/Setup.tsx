@@ -24,7 +24,7 @@ const trackFormats = ["it", "xm", "mod", "s3m", "mptm", "mtm", "669"];
 /** The audio formats of the advanced option; OGG is not one (MSW-182). */
 const audioFormats = ["wav", "flac", "mp3"];
 
-/** A zip is never a track, even when an older event saved it (MSW-182). */
+/** A zip is never a track, even when an older event saved it (D-087). */
 function savedTrackFormats(draft: EventDraft): string[] {
   return draft.savedFormats.filter((item) => item !== "zip");
 }

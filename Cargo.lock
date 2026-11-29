@@ -3132,6 +3132,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tempfile",
  "tokio",
+ "zip",
 ]
 
 [[package]]

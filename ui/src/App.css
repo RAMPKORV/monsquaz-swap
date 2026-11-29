@@ -171,10 +171,18 @@ body,
   height: 100%;
 }
 
+/* The shell clips its own overflow. Without paint containment, Chromium adds
+ * the content scroller's overflow to the document, and the whole shell can
+ * scroll. */
+#root {
+  overflow: hidden;
+  contain: paint;
+}
+
 html,
 body {
   margin: 0;
-  overflow-x: clip;
+  overflow: hidden;
 }
 
 body {
@@ -325,7 +333,7 @@ summary {
     "nav main";
   grid-template-columns: 232px minmax(0, 1fr);
   grid-template-rows: 48px 3px minmax(0, 1fr);
-  height: 100vh;
+  height: 100%;
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
@@ -548,10 +556,24 @@ kbd,
   min-height: 0;
   flex-direction: column;
   gap: 16px;
-  overflow-y: auto;
+  overflow: hidden;
   padding: 16px 8px;
   border-right: 1px solid var(--line);
   background: var(--bg);
+}
+
+/* Shell zones: the top and bottom menus never scroll. Only the event steps
+ * scroll, and only when the window is too short. */
+.sidebar__top,
+.sidebar__bottom {
+  flex: none;
+}
+
+.sidebar__scroll {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* One rule for every label + control + help stack. A merge once dropped
@@ -673,6 +695,7 @@ kbd,
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 24px max(24px, calc((100% - var(--content-max)) / 2)) 0;
 }
 
@@ -4864,18 +4887,36 @@ select.input {
 
   .sidebar {
     flex-direction: row;
-    flex-wrap: wrap;
-    gap: 4px;
-    overflow: visible;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    gap: 8px;
+    overflow: hidden;
     padding: 4px 12px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
   }
 
+  /* A single strip: the event steps scroll sideways, the utilities stay put. */
+  .sidebar__scroll {
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+  }
+
+  .sidebar__scroll .nav {
+    width: max-content;
+  }
+
+  .sidebar__scroll .nav-item {
+    flex: none;
+  }
+
   .nav,
   .nav--footer {
     flex-direction: row;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     margin: 0;
     padding: 0;
     border: 0;

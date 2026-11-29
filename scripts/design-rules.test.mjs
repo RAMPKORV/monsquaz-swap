@@ -8,6 +8,7 @@ import {
   dateFormatterViolations,
   meetsTargetSize,
   pinkScopeViolations,
+  shellViolations,
   rhythmVerdicts,
   subjectClasses,
   tsxClassNames,
@@ -239,4 +240,77 @@ test("text-rhythm keeps heading groups tight and relaxes dense lists", () => {
   assert.deepEqual(dense, []);
   const prose = rhythmVerdicts([pairRecord({ a: 0, b: 1, gap: 4, prose: true })], rhythmRule);
   assert.deepEqual(prose.map((failure) => failure.kind), ["prose"]);
+});
+// MSW-178: the sidebar scrolled with the content, so the top menu left the
+// viewport. The snapshot is from the broken build at 1280x800 on Settings.
+test("the shell rule fails when the page scrolls the sidebar out", () => {
+  const rect = (left, top, right, bottom) => ({ left, top, right, bottom });
+  const firstAtTop = rect(8, 67, 223, 103);
+  const lastAtTop = rect(8, 748, 223, 784);
+  const firstScrolled = rect(8, -493, 223, -457);
+  const lastScrolled = rect(8, 188, 223, 224);
+  const bar = rect(0, 0, 1280, 48);
+  const band = rect(0, 48, 1280, 51);
+  const problems = shellViolations({
+    viewport: { width: 1280, height: 800 },
+    atTop: {
+      first: firstAtTop,
+      last: lastAtTop,
+      topbar: bar,
+      band,
+      sidebarScrollTop: 0,
+      contentScrollTop: 0,
+    },
+    atBottom: {
+      first: firstScrolled,
+      last: lastScrolled,
+      topbar: rect(0, -560, 1280, -512),
+      band: rect(0, -512, 1280, -509),
+      sidebarScrollTop: 0,
+      contentScrollTop: 1121,
+    },
+    pageScroll: 560,
+  });
+  assert.ok(problems.some((problem) => problem.includes("the page scrolled")));
+  assert.ok(problems.some((problem) => problem.includes("first sidebar item")));
+});
+
+test("the shell rule passes when only the content scrolls", () => {
+  const rect = (left, top, right, bottom) => ({ left, top, right, bottom });
+  const state = {
+    first: rect(8, 67, 223, 103),
+    last: rect(8, 748, 223, 784),
+    topbar: rect(0, 0, 1280, 48),
+    band: rect(0, 48, 1280, 51),
+    sidebarScrollTop: 0,
+    contentScrollTop: 1121,
+  };
+  assert.deepEqual(
+    shellViolations({
+      viewport: { width: 1280, height: 800 },
+      atTop: state,
+      atBottom: state,
+      pageScroll: 0,
+    }),
+    [],
+  );
+});
+
+test("the shell rule catches a sidebar that scrolls as a whole", () => {
+  const rect = (left, top, right, bottom) => ({ left, top, right, bottom });
+  const state = {
+    first: rect(8, 67, 223, 103),
+    last: rect(8, 748, 223, 784),
+    topbar: rect(0, 0, 1280, 48),
+    band: rect(0, 48, 1280, 51),
+    sidebarScrollTop: 0,
+    contentScrollTop: 0,
+  };
+  const problems = shellViolations({
+    viewport: { width: 1280, height: 800 },
+    atTop: state,
+    atBottom: { ...state, sidebarScrollTop: 120 },
+    pageScroll: 0,
+  });
+  assert.ok(problems.some((problem) => problem.includes("sidebar scrolled as a whole")));
 });

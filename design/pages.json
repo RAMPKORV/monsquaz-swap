@@ -11,6 +11,10 @@
   "focusViewports": [
     "1280x800"
   ],
+  "shellViewports": [
+    "1280x800",
+    "1024x700"
+  ],
   "pages": [
     {
       "id": "mission",

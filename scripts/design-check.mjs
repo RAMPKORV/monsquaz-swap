@@ -970,24 +970,25 @@ async function focusInPage(page) {
       if (!element || element === document.body) {
         return null;
       }
-      // A programmatic focus target (tabindex -1 heading, note, main) is not
-      // a keyboard-focusable control; App.css gives it no ring on purpose.
-      // A roving grid cell with tabindex -1 is a control and stays checked.
-      if (
-        element.matches(
-          ':is(h1, h2, h3, p, main, section, [role="status"], [role="alert"])[tabindex="-1"]',
-        )
-      ) {
-        return null;
-      }
       const style = getComputedStyle(element);
       const tag = element.tagName.toLowerCase();
       const classes = [...element.classList].slice(0, 2);
       const selector = `${tag}${element.id ? `#${element.id}` : ""}${
         classes.length ? `.${classes.join(".")}` : ""
       }`;
+      // A focus ring is required on keyboard-operated controls. A heading or
+      // a note that receives focus on purpose (tabindex="-1") is announced by
+      // the screen reader and deliberately shows no ring, so it is exempt.
+      const interactive = element.matches(
+        "button, a[href], input, select, textarea, summary, [role='button'], [role='link'], [role='tab'], [role='menuitem'], [role='option'], [tabindex='0']",
+      );
+      const programmatic = element.matches(
+        "h1, h2, h3, h4, h5, h6, p, main, .visually-hidden, [tabindex='-1']",
+      );
       return {
         selector,
+        interactive,
+        programmatic,
         disabled: "disabled" in element && element.disabled,
         outlineStyle: style.outlineStyle,
         outlineWidth: style.outlineWidth,
@@ -998,6 +999,8 @@ async function focusInPage(page) {
     if (
       info &&
       !info.disabled &&
+      info.interactive &&
+      !info.programmatic &&
       info.outlineStyle === "none" &&
       info.boxShadow === "none"
     ) {

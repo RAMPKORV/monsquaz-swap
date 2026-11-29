@@ -232,3 +232,19 @@ request. Prose is not a fix.
   engine, and does the screenshot match the DOM text?
 - Mark a self-review as `Self-review`. It does not count toward the two clean
   rounds.
+
+Reject list additions (2026-11-29, from live host testing):
+
+- A raw opaque value on screen or typed into a field: a Discord user or guild
+  id, a track code, a round number, or any value the app already knows.
+- A message that repeats its own heading, or an error that does not name the
+  cause and the fix once.
+- A notice that names a control that is somewhere else on the screen.
+- A control that offers a value the system refuses later, or a numeric choice
+  with no way to type the real number.
+- Two blocks of text or a text block and a control that overlap, or a shell
+  region (sidebar, topbar) that scrolls away from the content.
+- A confirmation that never leaves, or an error that disappears before it can
+  be read.
+- A primary button that does nothing, or that creates a second object without
+  saying so (for example "Create event" while an event exists).

@@ -1576,8 +1576,11 @@ select.input {
 }
 
 .bot-step .bot-guide {
+  margin: 0;
+  padding-left: var(--space-5);
   color: var(--text);
   font-size: var(--text-sm);
+  list-style: decimal;
 }
 
 .bot-invite-url {
@@ -1607,7 +1610,12 @@ select.input {
   color: var(--faint);
 }
 
-.bot-saved-map > .field-help {
+.bot-saved-map > .bot-links {
+  flex-direction: row;
+}
+
+.bot-saved-map > .field-help,
+.bot-saved-map > .bot-links {
   grid-column: 1 / -1;
   margin: 0;
 }

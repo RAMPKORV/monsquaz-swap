@@ -285,6 +285,24 @@ shot settings-bot-dialog-token-error-dark-1280 "view=settings&dialog=bot&botErro
 shot settings-bot-dialog-test-error-dark-1280 "view=settings&dialog=bot&botError=test" 1280 800
 shot settings-bot-dialog-keychain-dark-1280 "view=settings&dialog=bot&botError=keychain" 1280 800
 shot settings-bot-dialog-confirm-dark-1280 "view=settings&dialog=bot&botError=confirm" 1280 800
+shot settings-bot-dialog-dark-640 "view=settings&dialog=bot" 640 900
+shot settings-bot-dialog-light-1024 "view=settings&dialog=bot&theme=light" 1024 700
+shot settings-bot-dialog-picker-dark-1280 "view=settings&dialog=bot&botIntent=on" 1280 800
+shot settings-bot-dialog-empty-light-1280 "view=settings&dialog=bot&state=empty&theme=light" 1280 800
+shot settings-bot-dialog-empty-dark-1024 "view=settings&dialog=bot&state=empty" 1024 700
+shot settings-bot-dialog-empty-dark-640 "view=settings&dialog=bot&state=empty" 640 900
+shot settings-bot-dialog-secret-dark-1280 "view=settings&dialog=bot&botError=secret" 1280 800
+shot settings-bot-dialog-token-error-light-1024 "view=settings&dialog=bot&botError=token&theme=light" 1024 700
+shot settings-bot-dialog-grant-dark-1280 "view=settings&dialog=bot&botError=grant" 1280 800
+shot settings-bot-dialog-grant-light-640 "view=settings&dialog=bot&botError=grant&theme=light" 640 900
+shot settings-bot-dialog-wait-dark-1280 "view=settings&dialog=bot&botError=wait" 1280 800
+shot settings-bot-dialog-wait-light-1024 "view=settings&dialog=bot&botError=wait&theme=light" 1024 700
+shot settings-bot-dialog-wait-dark-640 "view=settings&dialog=bot&botError=wait" 640 900
+shot settings-bot-dialog-map-dark-1280 "view=settings&dialog=bot&botError=map" 1280 800
+shot settings-bot-dialog-map-light-1280 "view=settings&dialog=bot&botError=map&theme=light" 1280 800
+shot settings-bot-dialog-map-dark-640 "view=settings&dialog=bot&botError=map" 640 900
+shot settings-bot-dialog-perm-dark-1280 "view=settings&dialog=bot&botError=perm" 1280 800
+shot settings-bot-dialog-perm-light-1024 "view=settings&dialog=bot&botError=perm&theme=light" 1024 700
 shot settings-dirty-dark-1280 "view=settings&dirty=1" 1280 800
 shot settings-dirty-dark-1024 "view=settings&dirty=1" 1024 700
 

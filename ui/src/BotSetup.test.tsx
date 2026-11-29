@@ -1,11 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  within,
-} from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   BotSetupDialog,
@@ -110,7 +104,9 @@ describe("BotSetupDialog test message", () => {
   it("sends the picked member's id to the send command", async () => {
     const dialog = open("Robin");
     fireEvent.click(
-      await within(dialog).findByRole("button", { name: "Send to someone else" }),
+      await within(dialog).findByRole("button", {
+        name: "Send to someone else",
+      }),
     );
     const picker = await within(dialog).findByRole("combobox", {
       name: "Send a test direct message",
@@ -156,7 +152,9 @@ describe("BotSetupDialog test message", () => {
     expect(
       within(dialog).queryByRole("button", { name: "Send to someone else" }),
     ).toBeNull();
-    expect(within(dialog).getByRole("button", { name: "Send test" })).toBeEnabled();
+    expect(
+      within(dialog).getByRole("button", { name: "Send test" }),
+    ).toBeEnabled();
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Open the Bot page" }),
     );
@@ -196,11 +194,15 @@ describe("BotSetupDialog steps", () => {
 
   it("checks a pasted token without a Validate click", async () => {
     const dialog = open("", false);
-    expect(within(dialog).queryByRole("button", { name: /validate/i })).toBeNull();
+    expect(
+      within(dialog).queryByRole("button", { name: /validate/i }),
+    ).toBeNull();
     await paste(dialog, TOKEN);
     expect(validateBotToken).toHaveBeenCalledWith(TOKEN);
     expect(
-      await within(dialog).findByText(/Token accepted\. Your bot is Monsquaz Bot/),
+      await within(dialog).findByText(
+        /Token accepted\. Your bot is Monsquaz Bot/,
+      ),
     ).toBeInTheDocument();
     expect(
       within(dialog).getByText(/Waiting for the bot to join a server/),
@@ -210,14 +212,22 @@ describe("BotSetupDialog steps", () => {
   it("finds the server by itself and picks the only one", async () => {
     const dialog = open("", false);
     await paste(dialog, TOKEN);
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Add to server" }));
-    expect(openUrl).toHaveBeenCalledWith(expect.stringContaining("client_id=500"));
-    vi.mocked(loadBotGuilds).mockResolvedValue([{ id: "10", name: "Night Shift" }]);
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: "Add to server" }),
+    );
+    expect(openUrl).toHaveBeenCalledWith(
+      expect.stringContaining("client_id=500"),
+    );
+    vi.mocked(loadBotGuilds).mockResolvedValue([
+      { id: "10", name: "Night Shift" },
+    ]);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(4100);
     });
     expect(await within(dialog).findByText("Night Shift")).toBeInTheDocument();
-    expect(within(dialog).queryByRole("combobox", { name: "Server" })).toBeNull();
+    expect(
+      within(dialog).queryByRole("combobox", { name: "Server" }),
+    ).toBeNull();
     expect(loadBotChannels).toHaveBeenCalledWith(TOKEN, "10");
     expect(
       within(dialog).getByRole("button", { name: "Save connection" }),
@@ -242,20 +252,28 @@ describe("BotSetupDialog steps", () => {
     expect(
       await within(dialog).findByText(/Turn off Requires OAuth2 Code Grant/),
     ).toBeInTheDocument();
-    expect(within(dialog).queryByRole("button", { name: "Add to server" })).toBeNull();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Open the Bot page" }));
+    expect(
+      within(dialog).queryByRole("button", { name: "Add to server" }),
+    ).toBeNull();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Open the Bot page" }),
+    );
     expect(openUrl).toHaveBeenCalledWith(
       "https://discord.com/developers/applications/500/bot",
     );
     vi.mocked(validateBotToken).mockResolvedValue(preview());
-    fireEvent.click(within(dialog).getByRole("button", { name: "Check again" }));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Check again" }),
+    );
     expect(
       await within(dialog).findByRole("button", { name: "Add to server" }),
     ).toBeInTheDocument();
   });
 
   it("changes the server of a saved connection without the token", async () => {
-    vi.mocked(loadBotGuilds).mockResolvedValue([{ id: "10", name: "Night Shift" }]);
+    vi.mocked(loadBotGuilds).mockResolvedValue([
+      { id: "10", name: "Night Shift" },
+    ]);
     const dialog = open("Robin");
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Change server or channels" }),

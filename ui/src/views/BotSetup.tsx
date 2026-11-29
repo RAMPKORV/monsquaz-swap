@@ -152,9 +152,10 @@ export function BotSetupDialog({
   // Demo states that start before the save.
   const demoUnsaved =
     demoKey !== null &&
-    ["token", "secret", "grant", "wait", "perm", "keychain"].includes(demoKey);
-  const demoToken =
-    "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc";
+    ["token", "secret", "grant", "wait", "map", "perm", "keychain"].includes(
+      demoKey,
+    );
+  const demoToken = "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc";
   const demoPreview: BotPreview | null =
     demoKey === "token" || demoKey === "secret"
       ? null
@@ -176,7 +177,11 @@ export function BotSetupDialog({
         : "",
   );
   const [validatedToken, setValidatedToken] = useState(
-    demoUnsaved ? (demoKey === "secret" ? "kxbsDRU5aQ1x7cR8mZ2pV4tN9wE3yH6b" : demoToken) : "",
+    demoUnsaved
+      ? demoKey === "secret"
+        ? "kxbsDRU5aQ1x7cR8mZ2pV4tN9wE3yH6b"
+        : demoToken
+      : "",
   );
   const latestToken = useRef(token);
   const [preview, setPreview] = useState<BotPreview | null>(demoPreview);
@@ -190,8 +195,7 @@ export function BotSetupDialog({
     settings.guildId || (demoMapped ? demoGuilds[0].id : ""),
   );
   const [announcementId, setAnnouncementId] = useState(
-    settings.announcementChannelId ||
-      (demoMapped ? demoChannels[0].id : ""),
+    settings.announcementChannelId || (demoMapped ? demoChannels[0].id : ""),
   );
   const [revealId, setRevealId] = useState(
     settings.revealChannelId || (demoMapped ? demoChannels[1].id : ""),
@@ -792,40 +796,49 @@ export function BotSetupDialog({
           <h3 className="field-label" id="bot-step-1">
             1. Make a bot on Discord
           </h3>
-          <ol className="bot-guide">
-            <li>
-              Open the Developer Portal and select <strong>New Application</strong>.
-              Type a name. Your guests see this name.
-            </li>
-            <li>
-              Tick the box to accept the terms. Select <strong>Create</strong>.
-            </li>
-            <li>
-              In the left menu, select <strong>Bot</strong>.
-            </li>
-            <li>
-              Under <strong>Token</strong>, select <strong>Reset Token</strong>,
-              then <strong>Yes, do it!</strong>. Discord can ask for your
-              password or 2FA code.
-            </li>
-            <li>
-              Select <strong>Copy</strong>. Discord shows the token only one
-              time.
-            </li>
-          </ol>
-          <p className="field-help">
-            Copy the token from the Bot page. The Client Secret and the Public
-            Key do not work.
-          </p>
-          <div className="bot-links">
-            <Button
-              variant="secondary"
-              icon="arrow-right"
-              onClick={() => void openLink(PORTAL_URL, "token")}
-            >
-              Open the Developer Portal
-            </Button>
-          </div>
+          {connected && tokenChecked ? (
+            <p className="field-help">Done.</p>
+          ) : (
+            <>
+              <ol className="bot-guide">
+                <li>
+                  Open the Developer Portal and select{" "}
+                  <strong>New Application</strong>. Type a name. Your guests see
+                  this name.
+                </li>
+                <li>
+                  Tick the box to accept the terms. Select{" "}
+                  <strong>Create</strong>.
+                </li>
+                <li>
+                  In the left menu, select <strong>Bot</strong>.
+                </li>
+                <li>
+                  Under <strong>Token</strong>, select{" "}
+                  <strong>Reset Token</strong>, then{" "}
+                  <strong>Yes, do it!</strong>. Discord can ask for your
+                  password or 2FA code.
+                </li>
+                <li>
+                  Select <strong>Copy</strong>. Discord shows the token only one
+                  time.
+                </li>
+              </ol>
+              <p className="field-help">
+                Copy the token from the Bot page. The Client Secret and the
+                Public Key do not work.
+              </p>
+              <div className="bot-links">
+                <Button
+                  variant="secondary"
+                  icon="arrow-right"
+                  onClick={() => void openLink(PORTAL_URL, "token")}
+                >
+                  Open the Developer Portal
+                </Button>
+              </div>
+            </>
+          )}
         </section>
       ) : null}
 
@@ -890,7 +903,7 @@ export function BotSetupDialog({
                     Open the Bot page
                   </Button>
                   <Button
-                    variant="quiet"
+                    variant="secondary"
                     onClick={() => void handleValidate(pasted)}
                     disabled={busy !== null}
                   >
@@ -902,7 +915,7 @@ export function BotSetupDialog({
           ) : connected && tokenChecked ? (
             <p className="bot-notice" role="status">
               <Icon name="check" size={16} />
-              Token accepted. Your bot is {preview.identity}.
+              Token accepted. Your bot is {botName(preview.identity)}.
             </p>
           ) : null}
         </section>
@@ -976,7 +989,9 @@ export function BotSetupDialog({
                 describedBy="bot-invite-help"
                 onClick={handleInvite}
               >
-                {guilds.length === 0 ? "Add to server" : "Add to another server"}
+                {guilds.length === 0
+                  ? "Add to server"
+                  : "Add to another server"}
               </Button>
             </div>
           ) : null}
@@ -1251,9 +1266,9 @@ export function BotSetupDialog({
               {membersIntent ? null : (
                 <>
                   <p className="field-help" id="bot-intent-help">
-                    To send the test to someone else, open the Bot page. Turn
-                    on Server Members Intent and select Save Changes. Then
-                    select Check again.
+                    To send the test to someone else, open the Bot page. Turn on
+                    Server Members Intent and select Save Changes. Then select
+                    Check again.
                   </p>
                   <div className="bot-links">
                     <Button
@@ -1352,16 +1367,18 @@ export function BotSetupDialog({
       ) : null}
 
       {notice ? (
-        <p
-          className={`bot-notice bot-notice--${notice.tone}`}
-          role="status"
-        >
+        <p className={`bot-notice bot-notice--${notice.tone}`} role="status">
           <Icon name={notice.tone === "warn" ? "alert" : "check"} size={16} />
           {notice.text}
         </p>
       ) : null}
     </Dialog>
   );
+}
+
+/** The identity label ends with the bot id; people need only the name. */
+function botName(identity: string): string {
+  return identity.replace(/ \(\d+\)$/, "");
 }
 
 function ErrorNote({ error }: { error: BotError }) {
@@ -1411,7 +1428,10 @@ function describeError(error: unknown, where: Where): BotError {
         "This computer does not provide a keychain. Select Use this session only to continue.",
     };
   }
-  if (lower.includes("keychain is locked") || lower.includes("keychain refused")) {
+  if (
+    lower.includes("keychain is locked") ||
+    lower.includes("keychain refused")
+  ) {
     return {
       where,
       code: "MSW-BOT-003",
@@ -1456,10 +1476,7 @@ function describeError(error: unknown, where: Where): BotError {
       message: "Paste the bot token first.",
     };
   }
-  if (
-    lower.includes("cannot post in") ||
-    lower.includes("private threads")
-  ) {
+  if (lower.includes("cannot post in") || lower.includes("private threads")) {
     return {
       where: "mapping",
       code: "MSW-BOT-014",
@@ -1522,7 +1539,8 @@ function describeError(error: unknown, where: Where): BotError {
     return {
       where,
       code: "MSW-BOT-008",
-      message: "Discord asked the app to slow down. Wait one minute and try again.",
+      message:
+        "Discord asked the app to slow down. Wait one minute and try again.",
     };
   }
   if (

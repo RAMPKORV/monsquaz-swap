@@ -1044,6 +1044,7 @@
         }
       ],
       "handoffPolicy": "Strict",
+      "lockCheck": null,
       "matrix": [
         {
           "cells": [

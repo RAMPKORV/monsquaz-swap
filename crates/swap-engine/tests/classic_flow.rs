@@ -472,6 +472,85 @@ async fn the_classic_loop_reaches_a_reveal() {
     }));
 }
 
+#[tokio::test]
+async fn one_channel_holds_the_announcement_and_the_reveal() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = BlobStore::new(directory.path().join("blobs"));
+    let db = Db::open_in_memory().unwrap();
+    create_event_with_secret(
+        &db,
+        EVENT,
+        "One Channel",
+        42,
+        &EventSettings::default(),
+        Some(SECRET),
+        T0,
+    )
+    .unwrap();
+    MetaRepo::set(db.conn(), "host.current_event", EVENT).unwrap();
+    let blob = store.store(b"IMPMtest-pack").unwrap();
+    PackRepo::insert(
+        db.conn(),
+        &PackRecord {
+            id: "pack-1".to_string(),
+            event_id: EVENT.to_string(),
+            filename: "pack.zip".to_string(),
+            sha256: blob.sha256.clone(),
+            size: blob.size,
+            storage_path: blob.relative_path.clone(),
+            created_at: T0,
+            locked_at: None,
+        },
+    )
+    .unwrap();
+    let opened = open_seed_round(&db, EVENT, T0 + 1_000_000, Some("one-channel"), T0).unwrap();
+    let announcement = seed_post(&opened.effects);
+    assert!(announcement.contains("Round 1 is open"));
+    for index in 0..4 {
+        join(&db, &store, index);
+    }
+    lock_roster(&db, EVENT, T1).unwrap();
+    generate_schedule(&db, EVENT, T2).unwrap();
+    start_event(&db, EVENT, T3).unwrap();
+    for (round, expires) in [(0, T4 + 86_401), (1, T4 + 172_801), (2, T4 + 259_201)] {
+        let outcome = open_round(&db, EVENT, round, T4).unwrap();
+        for (_, assignment_id, _) in offers(&outcome.effects) {
+            expire_offer(&db, EVENT, &assignment_id, expires).unwrap();
+        }
+    }
+    let revealed = reveal_with_channel(&db, EVENT, Some("one-channel"), T6).unwrap();
+    assert!(!revealed.effects.is_empty());
+
+    let discord = swap_discord::FakeDiscord::new();
+    dispatch_pending(&db, &store, &discord, T4 + 259_400, 100)
+        .await
+        .unwrap();
+    let messages = discord.channel_messages();
+    assert!(messages.len() >= 2, "{messages:?}");
+    assert!(
+        messages
+            .iter()
+            .all(|message| message.channel_id.0 == "one-channel")
+    );
+    assert!(
+        messages
+            .iter()
+            .any(|message| message.message.content == announcement)
+    );
+    assert!(
+        messages
+            .iter()
+            .any(|message| message.message.content.contains("— reveal"))
+    );
+    assert!(!discord.channel_files().is_empty());
+    assert!(
+        discord
+            .channel_files()
+            .iter()
+            .all(|file| file.channel_id.0 == "one-channel")
+    );
+}
+
 // scenario: An expiry returns the track without a seen mark
 #[test]
 fn only_a_claim_counts_as_seen_for_an_offer() {

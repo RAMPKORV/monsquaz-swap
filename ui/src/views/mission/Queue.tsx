@@ -192,7 +192,7 @@ export function buildQueue(mission: MissionControl): QueueItem[] {
         id: `fill-in-${code}-${current.round}`,
         kind: "Fill-in",
         title: `Track ${code} needs a fill-in`,
-        summary: `Track ${code} has no holder in Round ${current.round}`,
+        summary: `No one is editing ${code} in Round ${current.round}`,
         consequence:
           "Appoint a fill-in to edit the track in this round. Without one, the track passes on unchanged when the round closes.",
         at: current.deadlineAt,

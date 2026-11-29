@@ -1223,7 +1223,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left" }));
     expect(
       screen.getByText(
-        "Track SUENNZ has no holder in Round 3. You choose a fill-in on Mission control.",
+        "No one is editing SUENNZ in Round 3 then. You choose a fill-in on Mission control.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/back to the queue/i)).toBeNull();

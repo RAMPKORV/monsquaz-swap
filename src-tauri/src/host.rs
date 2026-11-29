@@ -2796,10 +2796,13 @@ fn reveal_package_dto(secret: &[u8; 32], db: &Db) -> Result<RevealPackageDto, St
                 .map(|title| (track.track_code.clone(), title))
         })
         .collect();
+    let mode = serde_json::from_str::<EventSettings>(&event.settings_json)
+        .map(|settings| settings.mode)
+        .unwrap_or(Mode::Classic);
     let publish_blockers = if package.published {
         Vec::new()
     } else {
-        publish_blockers(db, &event.id, &titles)?
+        publish_blockers(db, &event.id, &titles, &mode)?
     };
     Ok(RevealPackageDto {
         event_name: package.event_name,

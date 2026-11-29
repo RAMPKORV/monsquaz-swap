@@ -6,9 +6,7 @@ export type EventMode = EventSummary["mode"];
 
 /** A zero-based assignment index in the event's own language. */
 export function cycleLabel(mode: EventMode, index: number): string {
-  return mode === "Async"
-    ? `Wave ${index + 1}`
-    : `R${String(index + 2).padStart(2, "0")}`;
+  return mode === "Async" ? `Wave ${index + 1}` : `Round ${index + 2}`;
 }
 
 /** A one-based cycle number, for a sentence that already names the cycle. */

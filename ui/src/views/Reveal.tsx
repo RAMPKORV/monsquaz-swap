@@ -352,7 +352,11 @@ export function RevealView({
         <div className="warning warning--warn" id="publish-blockers">
           <Icon name="clock" size={18} />
           <div>
-            <strong>You can publish when every round is done.</strong>
+            <strong>
+              {mode === "Async"
+                ? "You can publish when the queue is done."
+                : "You can publish when every round is done."}
+            </strong>
             <ul className="publish-blockers">
               {publishBlocked.map((blocked) => (
                 <li key={blocked}>{blocked}</li>

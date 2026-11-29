@@ -5,7 +5,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import type { FillInReview, PlanData, PlanEditCandidate } from "../types";
-import { Button, Dialog, EmptyState, PageHeader, Skeleton, StatusChip } from "../components";
+import { Button, Dialog, EmptyState, NoEventState, PageHeader, Skeleton, StatusChip } from "../components";
 import { FillInLauncher, type FillInTarget } from "../FillInLauncher";
 import { Icon } from "../icons";
 import { plural } from "../i18n";
@@ -236,19 +236,7 @@ export function PlannerView({
           title="Schedule planner"
           description="The matrix and graph show every assignment. No owner, title, or comment is exposed before the reveal."
         />
-        <EmptyState
-          icon="shuffle"
-          title="No event yet"
-          detail="Create an event and collect seeds first. The planner can then build the matrix and the round graph."
-          action={
-            <Button
-              variant="primary"
-              onClick={() => onAction("Open event setup")}
-            >
-              Open event setup
-            </Button>
-          }
-        />
+        <NoEventState onOpenSetup={() => onAction("Open event setup")} />
       </div>
     );
   }

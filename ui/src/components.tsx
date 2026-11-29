@@ -254,6 +254,25 @@ export function EmptyState({
   );
 }
 
+/**
+ * The one no-event panel. With no event, every event screen shows this and one
+ * way to create the event. It is not an error: nothing has failed.
+ */
+export function NoEventState({ onOpenSetup }: { onOpenSetup: () => void }) {
+  return (
+    <EmptyState
+      icon="calendar"
+      title="No event yet"
+      detail="Create an event first. This screen opens after you create one."
+      action={
+        <Button variant="primary" onClick={onOpenSetup}>
+          Open event setup
+        </Button>
+      }
+    />
+  );
+}
+
 export function ErrorState({
   title = "Couldn't start",
   detail = "The app could not load your event data. Your data is safe. Select Retry. If that does not help, restart the app. If it happens again, select Report the problem.",

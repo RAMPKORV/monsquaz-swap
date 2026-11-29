@@ -3,6 +3,7 @@ import type { AuditEntry } from "../types";
 import {
   Button,
   EmptyState,
+  NoEventState,
   PageHeader,
   Skeleton,
 } from "../components";
@@ -69,20 +70,20 @@ export function AuditLogView({
       />
 
       {entries.length === 0 ? (
-        <EmptyState
-          icon="audit"
-          title={hasEvent ? "No audit entries yet" : "No event yet"}
-          detail={
-            hasEvent
-              ? "Host actions and event transitions appear here. Nothing is hidden from the host."
-              : "Create an event to start the audit log. Every host action is written here and cannot be edited or deleted."
-          }
-          action={
-            <Button variant="primary" onClick={onNavigate}>
-              {hasEvent ? "Open mission control" : "Open event setup"}
-            </Button>
-          }
-        />
+        hasEvent ? (
+          <EmptyState
+            icon="audit"
+            title="No audit entries yet"
+            detail="Host actions and event transitions appear here. Nothing is hidden from the host."
+            action={
+              <Button variant="primary" onClick={onNavigate}>
+                Open mission control
+              </Button>
+            }
+          />
+        ) : (
+          <NoEventState onOpenSetup={onNavigate} />
+        )
       ) : (
         <>
           <section className="filter-bar" aria-label="Audit filters">

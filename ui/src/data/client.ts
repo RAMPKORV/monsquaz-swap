@@ -23,6 +23,7 @@ import type {
   HostProblem,
   HostSettings,
   LateSeed,
+  MemberOption,
   MissionControl,
   PackInfo,
   PeopleData,
@@ -313,7 +314,26 @@ export async function saveBotSetup(
   return invoke<HostSettings>("host_bot_save", { input });
 }
 
-export async function sendBotTestDm(userId: string): Promise<string> {
+/** Read the saved bot again with the stored token. */
+export async function previewSavedBot(): Promise<BotPreview> {
+  if (isDemoMode()) {
+    await pause(200);
+    return demoBotPreview;
+  }
+  return invoke<BotPreview>("host_bot_preview");
+}
+
+export async function loadBotMembers(): Promise<MemberOption[]> {
+  if (isDemoMode()) {
+    await pause(240);
+    const { demoMembers } = await import("./demo");
+    return demoMembers;
+  }
+  return invoke<MemberOption[]>("host_bot_members");
+}
+
+/** The test message goes to the owner unless the host picks a person. */
+export async function sendBotTestDm(userId?: string): Promise<string> {
   if (isDemoMode()) {
     await pause(260);
     return "Preview: the test message is not sent in this build.";

@@ -424,6 +424,11 @@ impl Default for NotificationsDto {
 pub struct SettingsDto {
     pub(crate) bot_configured: bool,
     pub(crate) bot_identity: String,
+    /// The bot owner, or the team owner. The default test message recipient.
+    pub(crate) bot_owner_id: String,
+    pub(crate) bot_owner_name: String,
+    /// "Server Members Intent" at the save. The member picker needs it.
+    pub(crate) bot_members_intent: bool,
     pub(crate) token_storage: String,
     pub(crate) guild_id: String,
     pub(crate) guild_name: String,
@@ -447,6 +452,9 @@ impl Default for SettingsDto {
         Self {
             bot_configured: false,
             bot_identity: String::new(),
+            bot_owner_id: String::new(),
+            bot_owner_name: String::new(),
+            bot_members_intent: false,
             token_storage: "none".to_string(),
             guild_id: String::new(),
             guild_name: String::new(),
@@ -3899,6 +3907,9 @@ impl SettingsDto {
     pub(crate) fn copy_bot_fields_from(&mut self, other: &Self) {
         self.bot_configured = other.bot_configured;
         self.bot_identity = other.bot_identity.clone();
+        self.bot_owner_id = other.bot_owner_id.clone();
+        self.bot_owner_name = other.bot_owner_name.clone();
+        self.bot_members_intent = other.bot_members_intent;
         self.token_storage = other.token_storage.clone();
         self.guild_id = other.guild_id.clone();
         self.guild_name = other.guild_name.clone();
@@ -3942,6 +3953,8 @@ fn validate_settings(settings: &SettingsDto) -> Result<(), String> {
         ("reveal channel id", &settings.reveal_channel_id),
         ("reveal channel name", &settings.reveal_channel_name),
         ("bot identity", &settings.bot_identity),
+        ("bot owner id", &settings.bot_owner_id),
+        ("bot owner name", &settings.bot_owner_name),
     ] {
         if value.chars().count() > 200 {
             return Err(format!("{label} must be at most 200 characters"));

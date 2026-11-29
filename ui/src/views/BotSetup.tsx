@@ -1,21 +1,29 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
   BotPreview,
   ChannelOption,
   GuildOption,
   HostSettings,
+  MemberOption,
 } from "../types";
 import {
   clearBotSetup,
   isDemoMode,
   loadBotChannels,
   loadBotGuilds,
+  loadBotMembers,
+  previewSavedBot,
   saveBotSetup,
   sendBotTestDm,
   validateBotToken,
 } from "../data/client";
-import { demoBotPreview, demoChannels, demoGuilds } from "../data/demo";
+import {
+  demoBotPreview,
+  demoChannels,
+  demoGuilds,
+  demoMembers,
+} from "../data/demo";
 import { Button, Dialog, Field } from "../components";
 import { Icon } from "../icons";
 
@@ -64,9 +72,10 @@ export function BotSetupDialog({
           ? "The app could not read the bot lock status. Close this window, then choose Check bot lock."
           : null;
   const demo = isDemoMode();
-  const demoErrorKey = demo
-    ? new URLSearchParams(window.location.search).get("botError")
-    : null;
+  const demoParams = new URLSearchParams(demo ? window.location.search : "");
+  const demoErrorKey = demo ? demoParams.get("botError") : null;
+  // The three test message states: owner default, picker open, intent off.
+  const demoOwnerName = demoParams.get("botOwner") === "none" ? "" : "Robin";
   const demoError: BotError | null =
     demoErrorKey === "token"
       ? {
@@ -81,7 +90,7 @@ export function BotSetupDialog({
             where: "test",
             code: "MSW-BOT-007",
             message:
-              "Enter the Discord user id. Open the person menu in Discord and select Copy User ID. Use only the number.",
+              "The bot and this person do not share a server. Choose a person in the server, or ask them to join the server.",
             focusId: "bot-test-user",
           }
         : demoErrorKey === "confirm"
@@ -136,9 +145,19 @@ export function BotSetupDialog({
   );
   const [revealId, setRevealId] = useState(settings.revealChannelId);
   const [hostId, setHostId] = useState(settings.hostChannelId);
-  const [userId, setUserId] = useState(
-    demoErrorKey === "test" ? "not-a-user" : "",
+  const ownerName = demo ? demoOwnerName : (settings.botOwnerName ?? "");
+  const membersIntent = demo
+    ? demoParams.get("botIntent") === "on"
+    : (preview?.membersIntent ?? settings.botMembersIntent ?? false);
+  const [picking, setPicking] = useState(
+    demo && demoParams.get("botPicker") === "1",
   );
+  const [members, setMembers] = useState<MemberOption[] | null>(
+    demo && demoParams.get("botPicker") === "1" ? demoMembers : null,
+  );
+  const [memberId, setMemberId] = useState("");
+  // A person is picked when the owner is unknown or the host asks for someone.
+  const pickMember = picking || !ownerName;
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<BotError | null>(demoError);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -153,14 +172,31 @@ export function BotSetupDialog({
       demoErrorKey !== "token",
   );
   const [justSaved, setJustSaved] = useState(false);
+  // The picker reads the member list once per dialog open.
+  useEffect(() => {
+    if (!saved || !pickMember || !membersIntent || members !== null) {
+      return;
+    }
+    let live = true;
+    loadBotMembers().then(
+      (list) => live && setMembers(list),
+      (nextError) => {
+        if (live) {
+          setMembers([]);
+          setError(describeError(nextError, "test"));
+        }
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [saved, pickMember, membersIntent, members]);
   const [confirmClear, setConfirmClear] = useState(
     demoErrorKey === "confirm",
   );
-  const testInputRef = useRef<HTMLInputElement | null>(null);
-
   useEffect(() => {
     if (justSaved) {
-      testInputRef.current?.focus();
+      document.getElementById("bot-test-user")?.focus();
       setJustSaved(false);
     }
   }, [justSaved]);
@@ -423,31 +459,19 @@ export function BotSetupDialog({
 
   async function handleTestDm() {
     keepFocusInDialog();
-    if (!/^\d{5,25}$/.test(userId.trim())) {
-      setError({
-        where: "test",
-        code: "MSW-BOT-007",
-        message:
-          "Enter the Discord user id. Open the person menu in Discord and select Copy User ID. Use only the number.",
-      });
-      return;
-    }
     setBusy("test");
     setError(null);
     setNotice(null);
     try {
-      await sendBotTestDm(userId);
-      setNotice(
-        demo
-          ? {
-              tone: "ok",
-              text: "Test preview: this build does not send a message.",
-            }
-          : {
-              tone: "ok",
-              text: "Test message sent. Check the direct messages of that Discord user.",
-            },
-      );
+      await sendBotTestDm(pickMember ? memberId : undefined);
+      const name =
+        members?.find((member) => member.id === memberId)?.name || ownerName;
+      setNotice({
+        tone: "ok",
+        text: demo
+          ? `Test preview: the test message to ${name} is not sent in this build.`
+          : `Test message sent to ${name}.`,
+      });
     } catch (nextError) {
       setError(describeError(nextError, "test"));
     } finally {
@@ -499,7 +523,9 @@ export function BotSetupDialog({
     setRevealId("");
     setHostId("");
     setToken("");
-    setUserId("");
+    setPicking(false);
+    setMembers(null);
+    setMemberId("");
     setConfirmClear(false);
     setKeychainBlocked(false);
     setSessionOnly(false);
@@ -508,6 +534,38 @@ export function BotSetupDialog({
     window.requestAnimationFrame(() => {
       document.getElementById("bot-token")?.focus();
     });
+  }
+
+  const applicationId =
+    preview?.botId || /\((\d+)\)$/.exec(settings.botIdentity)?.[1] || "";
+  const botPage = applicationId
+    ? `${PORTAL_URL}/${applicationId}/bot`
+    : PORTAL_URL;
+
+  async function openBotPage() {
+    try {
+      await openUrl(botPage);
+      setError(null);
+    } catch {
+      setError({
+        where: "test",
+        code: "MSW-BOT-010",
+        message: `The browser did not open. Copy this link into a browser: ${botPage}`,
+        focusId: "bot-test-user",
+      });
+    }
+  }
+
+  async function refreshSaved() {
+    setBusy("test");
+    setError(null);
+    try {
+      setPreview(await previewSavedBot());
+    } catch (nextError) {
+      setError(describeError(nextError, "test"));
+    } finally {
+      setBusy(null);
+    }
   }
 
   async function handleInvite() {
@@ -882,38 +940,120 @@ export function BotSetupDialog({
 
       {saved && !editing ? (
         <div className="bot-test">
-          <Field
-            label="Send a test direct message"
-            htmlFor="bot-test-user"
-            helpId="bot-test-user-help"
-            help="In Discord, open User Settings, select Advanced, and turn on Developer Mode. Right-click the person, select Copy User ID, and paste the number here."
-          >
-            <div className="bot-token-row">
-              <input
-                id="bot-test-user"
-                className="input"
-                inputMode="numeric"
-                value={userId}
-                placeholder="Discord user id"
-                aria-describedby={
-                  error?.where === "test"
-                    ? "bot-test-user-help bot-error-test"
-                    : "bot-test-user-help"
-                }
-                aria-invalid={error?.where === "test" || undefined}
-                ref={testInputRef}
-                onChange={(event) => setUserId(event.target.value)}
-              />
-              <Button
-                variant="secondary"
-                icon="mail"
-                onClick={handleTestDm}
-                disabled={!userId.trim() || busy !== null}
-              >
-                {busy === "test" ? "Sending…" : "Send test"}
-              </Button>
+          {pickMember && membersIntent ? (
+            <Field
+              label="Send a test direct message"
+              htmlFor="bot-test-user"
+              helpId="bot-test-user-help"
+              help={
+                !ownerName
+                  ? "The app does not know the bot owner. Choose a person in the server."
+                  : members === null
+                    ? "Loading the people in the server."
+                    : "Choose a person in the server."
+              }
+            >
+              <div className="bot-token-row">
+                <select
+                  id="bot-test-user"
+                  className="input"
+                  value={memberId}
+                  disabled={members === null || members.length === 0}
+                  aria-describedby={
+                    error?.where === "test"
+                      ? "bot-test-user-help bot-error-test"
+                      : "bot-test-user-help"
+                  }
+                  aria-invalid={error?.where === "test" || undefined}
+                  onChange={(event) => setMemberId(event.target.value)}
+                >
+                  <option value="" disabled>
+                    Choose a person
+                  </option>
+                  {(members ?? []).map((member) => (
+                    <option key={member.id} value={member.id}>
+                      {member.name}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  variant="secondary"
+                  icon="mail"
+                  onClick={handleTestDm}
+                  disabled={!memberId || busy !== null}
+                >
+                  {busy === "test" ? "Sending…" : "Send test"}
+                </Button>
+              </div>
+              {ownerName ? (
+                <Button
+                  variant="quiet"
+                  onClick={() => {
+                    setPicking(false);
+                    setError(null);
+                  }}
+                >
+                  Send to {ownerName}
+                </Button>
+              ) : null}
+            </Field>
+          ) : (
+            <div className="field">
+              <span className="field-label">Send a test direct message</span>
+              <p className="field-help" id="bot-test-user-help">
+                {ownerName
+                  ? `The test goes to you (${ownerName}), because you made the bot.`
+                  : "The app does not know the bot owner. Turn on Server Members Intent to choose a person."}
+              </p>
+              <div className="bot-links">
+                {ownerName ? (
+                  <Button
+                    id="bot-test-user"
+                    variant="secondary"
+                    icon="mail"
+                    describedBy="bot-test-user-help"
+                    onClick={handleTestDm}
+                    disabled={busy !== null}
+                  >
+                    {busy === "test"
+                      ? "Sending…"
+                      : "Send a test message (optional)"}
+                  </Button>
+                ) : null}
+                {membersIntent ? (
+                  <Button variant="secondary" onClick={() => setPicking(true)}>
+                    Send to someone else
+                  </Button>
+                ) : null}
+              </div>
+              {membersIntent ? null : (
+                <>
+                  <p className="field-help" id="bot-intent-help">
+                    To send the test to someone else, open the Bot page. Turn on
+                    Server Members Intent and select Save Changes. Then select
+                    Check the Bot page again.
+                  </p>
+                  <div className="bot-links">
+                    <Button
+                      variant="secondary"
+                      icon="arrow-right"
+                      describedBy="bot-intent-help"
+                      onClick={() => void openBotPage()}
+                    >
+                      Open the Bot page
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() => void refreshSaved()}
+                      disabled={busy !== null}
+                    >
+                      Check the Bot page again
+                    </Button>
+                  </div>
+                </>
+              )}
             </div>
-          </Field>
+          )}
           {error?.where === "test" ? <ErrorNote error={error} /> : null}
         </div>
       ) : null}
@@ -1113,7 +1253,7 @@ function describeError(error: unknown, where: Where): BotError {
       where: "test",
       code: "MSW-BOT-007",
       message:
-        "Discord does not know that user id. Copy the user id again and send the test.",
+        "Discord does not know this person. Choose someone else and send the test.",
     };
   }
   if (
@@ -1132,7 +1272,7 @@ function describeError(error: unknown, where: Where): BotError {
     return {
       where: "test",
       code: "MSW-BOT-007",
-      message: "Enter the Discord user id. Use only the number.",
+      message: "Choose a person in the server and send the test again.",
     };
   }
   if (lower.includes("rate-limited") || lower.includes("rate limited")) {

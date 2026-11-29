@@ -14,6 +14,7 @@ import type {
   FillInCandidate,
   GuildOption,
   HostSettings,
+  MemberOption,
   MissionControl,
   PeopleData,
   PlanData,
@@ -309,7 +310,14 @@ export const demoBotPreview: BotPreview = {
   identity: "Monsquaz Bot (1184276038192)",
   inviteUrl:
     "https://discord.com/oauth2/authorize?client_id=1184276038192&scope=bot%20applications.commands&permissions=117760",
+  membersIntent: false,
 };
+
+export const demoMembers: MemberOption[] = [
+  { id: "1184276030002", name: "Mira" },
+  { id: "1184276030001", name: "Robin" },
+  { id: "1184276030003", name: "Tove" },
+];
 
 export const demoGuilds: GuildOption[] = [
   { id: "1184276038192", name: "The Night Shift" },

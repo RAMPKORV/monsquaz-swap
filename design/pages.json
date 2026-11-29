@@ -220,6 +220,19 @@
       "contrast": true
     },
     {
+      "id": "settings-bot-test-owner",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botIntent=on",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-test-picker",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botIntent=on&botPicker=1"
+    },
+    {
+      "id": "settings-bot-test-intent-off",
+      "query": "demo=1&static=1&view=settings&dialog=bot"
+    },
+    {
       "id": "settings-backups",
       "query": "demo=1&static=1&view=settings&scroll=backups&theme=dark",
       "contrast": true,

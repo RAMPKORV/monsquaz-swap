@@ -11,7 +11,7 @@ stores the token, maps two channels, and sends a test direct message.
 4. The host selects **Open invite** and adds the bot to the server.
 5. The host selects the server and two text channels.
 6. The host selects **Save connection**.
-7. The host sends a test direct message to a Discord user id.
+7. The host sends a test direct message to the bot owner.
 
 The app refuses a guild or channel that the bot cannot see. The announcement
 channel and the reveal channel must be different.
@@ -55,6 +55,15 @@ The test message uses the `DiscordPort` adapter. The adapter opens the direct
 message channel, sends one message, and returns the Discord message id. The
 app does not send a file in the test.
 
+The default recipient is the bot owner, then the team owner for a team
+application. The app reads the owner from `GET /applications/@me` and stores
+the name and id at the save. **Send to {owner}** sends to that person.
+
+**Send to someone else** shows a server member picker. The app shows the
+picker only when **Server Members Intent** is on. Without the intent, the
+dialog explains the switch and links to the Bot page. The host does not type
+a Discord user id.
+
 ## Host timezone and release
 
 The app stores the host IANA zone in the host settings. The event copies the
@@ -74,7 +83,7 @@ pnpm --dir ui test
 ```
 
 The unit tests use a fake directory and a fake token store. A manual live check
-needs `DISCORD_TOKEN`, a guild, two text channels, and a Discord user id.
+needs `DISCORD_TOKEN`, a guild, two text channels, and a guild with two members.
 
 ## Rollback
 

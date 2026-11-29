@@ -276,6 +276,11 @@ export type HostSettings = {
   botConfigured: boolean;
   gateway?: GatewayStatus;
   botIdentity: string;
+  /** The bot owner, or the team owner. The default test message recipient. */
+  botOwnerId?: string;
+  botOwnerName?: string;
+  /** "Server Members Intent" at the save. The member picker needs it. */
+  botMembersIntent?: boolean;
   tokenStorage: "keychain" | "session" | "none";
   keychainError?: boolean;
   guildId: string;
@@ -302,6 +307,13 @@ export type BotPreview = {
   botId: string;
   identity: string;
   inviteUrl: string;
+  /** The member picker needs "Server Members Intent". */
+  membersIntent?: boolean;
+};
+
+export type MemberOption = {
+  id: string;
+  name: string;
 };
 
 export type GuildOption = {

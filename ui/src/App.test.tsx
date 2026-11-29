@@ -241,10 +241,10 @@ describe("App", () => {
     expect(screen.queryByText("Zeynep")).not.toBeInTheDocument();
     fireEvent.click(toggle);
     const dialog = await screen.findByRole("dialog", {
-      name: "Turn off stream-safe mode?",
+      name: "Show names on screen?",
     });
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Turn off stream-safe" }),
+      within(dialog).getByRole("button", { name: "Show names" }),
     );
     expect(screen.getByText(/seeded by Zeynep/)).toBeInTheDocument();
     expect(screen.getByText("Host tools")).toBeInTheDocument();
@@ -318,15 +318,15 @@ describe("App", () => {
       screen.queryByRole("button", { name: "Publish reveal" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText(/Stream-safe hides the public credits/),
+      screen.getByText(/public credits are hidden too/),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Show names|Hide names/ }));
     const off = await screen.findByRole("dialog", {
-      name: "Turn off stream-safe mode?",
+      name: "Show names on screen?",
     });
     expect(within(off).getByText(/published reveal/i)).toBeInTheDocument();
     fireEvent.click(
-      within(off).getByRole("button", { name: "Turn off stream-safe" }),
+      within(off).getByRole("button", { name: "Show names" }),
     );
     expect(
       screen.getByText(/The reveal is public. This window shows the credits/),

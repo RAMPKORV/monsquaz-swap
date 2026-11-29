@@ -916,7 +916,7 @@ export default function App() {
     status === "error"
       ? "Local service unavailable"
       : mission?.event?.name ??
-        (status === "loading" ? "Loading event…" : "Choose an event");
+        (status === "loading" ? "Loading event…" : "Create one in Setup");
 
   const content: ReactNode =
     status === "loading" ? (

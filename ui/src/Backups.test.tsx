@@ -485,13 +485,17 @@ describe("BackupCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Back up now" }));
     await waitFor(() => expect(live).toHaveTextContent("Backup written."));
     const first = Number(live.getAttribute("data-live-revision"));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Back up now" })).toBeEnabled(),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Back up now" }));
     await waitFor(() =>
       expect(Number(live.getAttribute("data-live-revision"))).toBeGreaterThan(
         first,
       ),
     );
-    expect(live).toHaveTextContent("Backup written.");
+    // announce() clears the text and sets it again on the next tick.
+    await waitFor(() => expect(live).toHaveTextContent("Backup written."));
   });
 
   it("does not reload the status on a plain cancel and returns focus to the trigger", async () => {

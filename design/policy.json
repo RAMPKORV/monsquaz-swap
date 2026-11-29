@@ -144,6 +144,25 @@
         "serious",
         "critical"
       ]
+    },
+    "unstyled-class": {
+      "status": "locked",
+      "description": "A class name used in a TSX className must have a rule in the CSS. A missing rule means lost styles, as after a merge that dropped a block.",
+      "allow": {
+        "col-code": "table column hook; the table styles its cells",
+        "col-reason": "table column hook; the table styles its cells",
+        "facts-card": "card hook; styled by .card",
+        "groups-card": "card hook; styled by .card",
+        "people-table-card": "card hook; styled by .card",
+        "rounds-card": "card hook; styled by .card",
+        "mission": "view hook; styled by .view",
+        "reveal-view": "view hook; styled by .view",
+        "review-preview": "details hook; styled by .advanced-settings"
+      }
+    },
+    "unrendered-placeholder": {
+      "status": "locked",
+      "description": "No screen shows a literal {placeholder}. A template value was not filled."
     }
   }
 }

@@ -409,8 +409,37 @@ async fn the_classic_loop_reaches_a_reveal() {
         .map(|track| track.code)
         .collect::<Vec<_>>();
     let expected_order = album_order(&original_codes, 42);
+    // MSW-147: the reveal and its audit entry commit together.
+    fixture
+        .db
+        .conn()
+        .execute_batch(
+            "CREATE TRIGGER inject_audit_failure BEFORE INSERT ON audit_log
+             WHEN NEW.action = 'Event revealed'
+             BEGIN SELECT RAISE(ABORT, 'injected audit failure'); END;",
+        )
+        .unwrap();
+    assert!(reveal_with_channel(&fixture.db, EVENT, Some("reveal-channel"), T6).is_err());
+    assert_eq!(
+        EventRepo::get(fixture.db.conn(), EVENT)
+            .unwrap()
+            .unwrap()
+            .state,
+        EventState::Active
+    );
+    fixture
+        .db
+        .conn()
+        .execute_batch("DROP TRIGGER inject_audit_failure")
+        .unwrap();
     let revealed = reveal_with_channel(&fixture.db, EVENT, Some("reveal-channel"), T6).unwrap();
     assert_eq!(revealed.tracks.len(), 4);
+    assert!(
+        AuditRepo::list_for_event(fixture.db.conn(), EVENT)
+            .unwrap()
+            .iter()
+            .any(|entry| entry.action == "Event revealed")
+    );
     assert_eq!(
         revealed
             .tracks

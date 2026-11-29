@@ -521,6 +521,22 @@ pub fn create_event_with_secret(
     secret_hex: Option<&str>,
     now: i64,
 ) -> Result<(), EngineError> {
+    let transaction = begin(db)?;
+    create_event_in(&transaction, id, name, seed, settings, secret_hex, now)?;
+    commit(transaction)
+}
+
+/// Create an event inside the caller's transaction, so the host can add its
+/// audit entry and the current-event mark in the same commit (MSW-147).
+pub fn create_event_in(
+    conn: &Connection,
+    id: &str,
+    name: &str,
+    seed: u64,
+    settings: &EventSettings,
+    secret_hex: Option<&str>,
+    now: i64,
+) -> Result<(), EngineError> {
     if !is_safe_id(id) {
         return Err(EngineError::InvalidEventId);
     }
@@ -528,7 +544,7 @@ pub fn create_event_with_secret(
         return Err(EngineError::EmptyEventName);
     }
     settings.validate()?;
-    if EventRepo::get(db.conn(), id)?.is_some() {
+    if EventRepo::get(conn, id)?.is_some() {
         return Err(EngineError::EventExists(id.to_string()));
     }
     // Generate the secret before the first write, so a random failure leaves
@@ -542,7 +558,7 @@ pub fn create_event_with_secret(
         }
     };
     EventRepo::insert(
-        db.conn(),
+        conn,
         &EventRecord {
             id: id.to_string(),
             name: name.trim().to_string(),
@@ -553,8 +569,8 @@ pub fn create_event_with_secret(
             updated_at: now,
         },
     )?;
-    EventRepo::set_secret_hex(db.conn(), id, secret)?;
-    EventRepo::set_round_model(db.conn(), id, 1)?;
+    EventRepo::set_secret_hex(conn, id, secret)?;
+    EventRepo::set_round_model(conn, id, 1)?;
     Ok(())
 }
 
@@ -1482,7 +1498,14 @@ pub fn generate_schedule(
     event_id: &str,
     now: i64,
 ) -> Result<ScheduleOutcome, EngineError> {
-    generate_schedule_internal(db, event_id, now, None, None)
+    generate_schedule_internal(
+        db,
+        event_id,
+        now,
+        None,
+        None,
+        ("Schedule generated", serde_json::json!({})),
+    )
 }
 
 /// Merge or re-split groups before the event starts.
@@ -1541,6 +1564,10 @@ pub fn repair_group_schedule(
         now,
         Some((next_count, 0)),
         Some("group repair"),
+        (
+            "Groups repaired",
+            serde_json::json!({ "from": previous_sizes, "to": sizes }),
+        ),
     )?;
     Ok(GroupRepairOutcome {
         version: schedule.version,
@@ -1556,6 +1583,7 @@ fn generate_schedule_internal(
     now: i64,
     group_override: Option<(u32, u32)>,
     plan_reason: Option<&str>,
+    (audit_action, mut audit_detail): (&str, serde_json::Value),
 ) -> Result<ScheduleOutcome, EngineError> {
     let event = load_event(db, event_id)?;
     require_state(
@@ -1907,6 +1935,17 @@ fn generate_schedule_internal(
     for assignment in &planned {
         PlanRepo::insert_assignment(&transaction, assignment)?;
     }
+    audit_detail["rounds"] = serde_json::json!(rounds);
+    audit_detail["commitment"] = serde_json::json!(commitment);
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        "Host",
+        audit_action,
+        Some(&format!("Plan v{version}")),
+        &audit_detail.to_string(),
+    )?;
     commit(transaction)?;
 
     Ok(ScheduleOutcome {
@@ -2579,6 +2618,19 @@ pub fn start_event_with_channel(
     if let Some(effect) = &effect {
         enqueue_effect(&transaction, event_id, effect, now)?;
     }
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        "Host",
+        "Event started",
+        Some(&format!("Plan v{}", plan.version)),
+        &serde_json::json!({
+            "commitment": plan.commitment,
+            "announced": effect.is_some(),
+        })
+        .to_string(),
+    )?;
     commit(transaction)?;
     Ok(StartOutcome {
         plan_version: plan.version,
@@ -2634,6 +2686,15 @@ pub fn start_async_event(db: &Db, event_id: &str, now: i64) -> Result<(), Engine
         });
     }
     EventRepo::set_state(&transaction, event_id, EventState::Active, now)?;
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        "Host",
+        "Event started",
+        None,
+        &serde_json::json!({ "mode": "async" }).to_string(),
+    )?;
     commit(transaction)?;
     Ok(())
 }
@@ -4379,6 +4440,15 @@ pub fn reveal_with_channel(
         .unwrap_or_default();
     let next = current.state.transition_to(EventState::Reveal)?;
     EventRepo::set_state(&transaction, event_id, next, now)?;
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        "Host",
+        "Event revealed",
+        None,
+        &serde_json::json!({ "tracks": tracks.len() }).to_string(),
+    )?;
     for (index, effect) in effects.iter().enumerate() {
         // Keep split reveal messages in order. The id remains stable per chunk.
         enqueue_effect(&transaction, event_id, effect, now + index as i64)?;

@@ -18,7 +18,7 @@ use swap_db::{
 use swap_engine::{
     CreditEntry, EngineError, EventSettings, ExpiryProtection, FillInFlow, LeaveActor, Mode,
     ReofferAfterExpiry, TrackCredits, accept_late_seed, add_availability, add_track_comment,
-    assign_fill_in, async_coverage, create_event_with_secret, decide_expiry, dispatch_async_wave,
+    assign_fill_in, async_coverage, create_event_in, decide_expiry, dispatch_async_wave,
     edit_plan_assignment, extend_seed_deadline, fill_in_available, fill_in_candidates,
     fill_in_review, generate_schedule, leave_event, lock_roster, move_round_deadline,
     next_async_release, open_round, open_seed_round, pass_fill_in_unchanged, pending_late_seeds,
@@ -1941,10 +1941,24 @@ fn create_host_event_with_secret(
     settings.validate().map_err(|error| error.to_string())?;
     let now = now_secs();
     let id = format!("evt-{}", now_nanos());
-    create_event_with_secret(db, &id, &draft.name, now as u64, &settings, secret_hex, now)
+    // The event, its audit entry, and the current-event mark commit together
+    // (MSW-147).
+    let transaction = db
+        .conn()
+        .unchecked_transaction()
         .map_err(|error| error.to_string())?;
+    create_event_in(
+        &transaction,
+        &id,
+        &draft.name,
+        now as u64,
+        &settings,
+        secret_hex,
+        now,
+    )
+    .map_err(|error| error.to_string())?;
     AuditRepo::insert(
-        db.conn(),
+        &transaction,
         &id,
         now,
         "Host",
@@ -1953,7 +1967,8 @@ fn create_host_event_with_secret(
         &serde_json::to_string(&settings).unwrap_or_else(|_| "{}".to_string()),
     )
     .map_err(|error| error.to_string())?;
-    MetaRepo::set(db.conn(), "host.current_event", &id).map_err(|error| error.to_string())?;
+    MetaRepo::set(&transaction, "host.current_event", &id).map_err(|error| error.to_string())?;
+    transaction.commit().map_err(|error| error.to_string())?;
     let event = EventRepo::get(db.conn(), &id)
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "the event was not stored".to_string())?;
@@ -2001,22 +2016,9 @@ fn dispatch_host_async_wave(db: &Db) -> Result<AsyncWaveDto, String> {
 fn repair_host_groups(db: &Db) -> Result<PlanDataDto, String> {
     let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
     let now = now_secs();
-    let outcome = repair_group_schedule(db, &event.id, now).map_err(|error| error.to_string())?;
-    AuditRepo::insert(
-        db.conn(),
-        &event.id,
-        now,
-        "Host",
-        "Groups repaired",
-        Some(&format!("Plan v{}", outcome.version)),
-        &serde_json::json!({
-            "from": outcome.previous_sizes,
-            "to": outcome.sizes,
-            "commitment": outcome.commitment
-        })
-        .to_string(),
-    )
-    .map_err(|error| error.to_string())?;
+    // The engine writes the plan and the "Groups repaired" audit entry in one
+    // transaction.
+    repair_group_schedule(db, &event.id, now).map_err(|error| error.to_string())?;
     plan_data(db)
 }
 
@@ -2026,18 +2028,7 @@ fn generate_host_plan(db: &Db) -> Result<PlanDataDto, String> {
     if event.state == EventState::Signup {
         return Err("Lock the roster before you generate the schedule.".to_string());
     }
-    let outcome = generate_schedule(db, &event.id, now).map_err(|error| error.to_string())?;
-    AuditRepo::insert(
-        db.conn(),
-        &event.id,
-        now,
-        "Host",
-        "Schedule generated",
-        Some(&format!("Plan v{}", outcome.version)),
-        &serde_json::json!({ "rounds": outcome.rounds, "commitment": outcome.commitment })
-            .to_string(),
-    )
-    .map_err(|error| error.to_string())?;
+    generate_schedule(db, &event.id, now).map_err(|error| error.to_string())?;
     plan_data(db)
 }
 
@@ -2376,16 +2367,6 @@ pub fn host_reveal(app: AppHandle) -> Result<RevealDto, String> {
     let now = now_secs();
     match reveal_with_channel(&db, &event.id, Some(channel), now) {
         Ok(outcome) => {
-            AuditRepo::insert(
-                db.conn(),
-                &event.id,
-                now,
-                "Host",
-                "Event revealed",
-                None,
-                &serde_json::json!({ "tracks": outcome.tracks.len() }).to_string(),
-            )
-            .map_err(|error| error.to_string())?;
             #[cfg(feature = "live")]
             app.state::<crate::live_runtime::LiveRuntime>().wake();
             Ok(RevealDto {
@@ -2750,36 +2731,14 @@ fn start_host_event_with_channel(db: &Db, channel_id: Option<&str>) -> Result<Pl
     let now = now_secs();
     let settings: swap_engine::EventSettings =
         serde_json::from_str(&event.settings_json).unwrap_or_default();
+    // The engine writes the state change and the "Event started" audit entry
+    // in one transaction (MSW-147).
     if settings.mode == swap_engine::Mode::Async {
         start_async_event(db, &event.id, now).map_err(|error| error.to_string())?;
-        AuditRepo::insert(
-            db.conn(),
-            &event.id,
-            now,
-            "Host",
-            "Event started",
-            None,
-            &serde_json::json!({ "mode": "async" }).to_string(),
-        )
-        .map_err(|error| error.to_string())?;
-        return plan_data(db);
+    } else {
+        start_event_with_channel(db, &event.id, channel_id, now)
+            .map_err(|error| error.to_string())?;
     }
-    let outcome = start_event_with_channel(db, &event.id, channel_id, now)
-        .map_err(|error| error.to_string())?;
-    AuditRepo::insert(
-        db.conn(),
-        &event.id,
-        now,
-        "Host",
-        "Event started",
-        Some(&format!("Plan v{}", outcome.plan_version)),
-        &serde_json::json!({
-            "commitment": outcome.commitment,
-            "announced": !outcome.effects.is_empty()
-        })
-        .to_string(),
-    )
-    .map_err(|error| error.to_string())?;
     plan_data(db)
 }
 
@@ -4532,6 +4491,132 @@ mod tests {
         );
         assert!(entries.iter().any(|entry| entry.action == "Event started"
             && entry.detail_json.contains("async")));
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// Make the next audit entry with this action fail, to prove that the
+    /// change and its audit entry commit together (MSW-147).
+    fn fail_audit(db: &Db, action: &str) {
+        db.conn()
+            .execute_batch(&format!(
+                "DROP TRIGGER IF EXISTS inject_audit_failure;
+                 CREATE TRIGGER inject_audit_failure BEFORE INSERT ON audit_log
+                 WHEN NEW.action = '{action}'
+                 BEGIN SELECT RAISE(ABORT, 'injected audit failure'); END;"
+            ))
+            .unwrap();
+    }
+
+    fn heal_audit(db: &Db) {
+        db.conn()
+            .execute_batch("DROP TRIGGER inject_audit_failure")
+            .unwrap();
+    }
+
+    #[test]
+    fn a_failed_audit_entry_leaves_no_partial_host_write() {
+        let (db, directory) = test_db("partial-writes");
+
+        fail_audit(&db, "Event created");
+        let draft = EventDraftDto {
+            name: "Atomic Create".to_string(),
+            ..default_draft()
+        };
+        assert!(create_host_event(&db, draft).is_err());
+        let events: i64 = db
+            .conn()
+            .query_row("SELECT COUNT(*) FROM events", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(events, 0);
+        assert!(
+            MetaRepo::get(db.conn(), "host.current_event")
+                .unwrap()
+                .is_none()
+        );
+        heal_audit(&db);
+
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Atomic Groups".to_string(),
+                rounds: Some(4),
+                group_mode: "Manual".to_string(),
+                group_count: 2,
+                group_size: 4,
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        for index in 0..10 {
+            let id = format!("u-{index:02}");
+            seed_person(&db, &created.id, &id, &format!("Person {index:02}"));
+            seed_track(&db, &created.id, &format!("T{index:02}"), &id);
+        }
+        lock_host_roster(&db).unwrap();
+
+        fail_audit(&db, "Schedule generated");
+        assert!(generate_host_plan(&db).is_err());
+        assert!(PlanRepo::latest(db.conn(), &created.id).unwrap().is_none());
+        heal_audit(&db);
+        generate_host_plan(&db).unwrap();
+
+        fail_audit(&db, "Groups repaired");
+        assert!(repair_host_groups(&db).is_err());
+        assert_eq!(
+            PlanRepo::latest(db.conn(), &created.id)
+                .unwrap()
+                .unwrap()
+                .version,
+            1
+        );
+        heal_audit(&db);
+
+        fail_audit(&db, "Event started");
+        assert!(start_host_event_with_channel(&db, None).is_err());
+        assert_eq!(
+            EventRepo::get(db.conn(), &created.id)
+                .unwrap()
+                .unwrap()
+                .state,
+            EventState::ScheduleReview
+        );
+        heal_audit(&db);
+        start_host_event_with_channel(&db, None).unwrap();
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn a_failed_audit_entry_leaves_an_async_event_unstarted() {
+        let (db, directory) = test_db("partial-async-start");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Atomic Async".to_string(),
+                mode: "Async".to_string(),
+                rounds: Some(3),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        for index in 0..4 {
+            let id = format!("u-{index:02}");
+            seed_person(&db, &created.id, &id, &format!("Person {index:02}"));
+            seed_track(&db, &created.id, &format!("T{index:02}"), &id);
+        }
+        lock_host_roster(&db).unwrap();
+        fail_audit(&db, "Event started");
+        assert!(start_host_event_with_channel(&db, None).is_err());
+        assert_eq!(
+            EventRepo::get(db.conn(), &created.id)
+                .unwrap()
+                .unwrap()
+                .state,
+            EventState::ScheduleReview
+        );
 
         drop(db);
         fs::remove_dir_all(directory).unwrap();

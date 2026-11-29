@@ -264,6 +264,7 @@ const renderedViewport = pages.renderedViewport ?? "1280x800";
 const typeFloor = policy.rules["type-floor"]?.minPx ?? 12;
 const copySources = copyPatterns.map(({ id, pattern }) => [id, pattern.source, pattern.flags]);
 
+const contrastTotals = { pages: 0, withText: 0, skipped: 0 };
 for (const pageDef of pages.pages) {
   const url = `${baseUrl}/?${pageDef.query}`;
 
@@ -460,6 +461,9 @@ for (const pageDef of pages.pages) {
       await page.addInitScript({ content: contrastHelperSource });
       await ready(page, url);
       const contrast = await page.evaluate(contrastInPage);
+      contrastTotals.pages += 1;
+      contrastTotals.withText += contrast.withText;
+      contrastTotals.skipped += contrast.skippedBackground;
       const results = contrast.results;
       for (const item of results) {
         emit(
@@ -1026,6 +1030,21 @@ for (const [key, finding] of locked) {
       reason: `baseline entry expired ${entry.expires}`,
     });
   }
+}
+
+const contrastShare =
+  contrastTotals.withText === 0
+    ? 0
+    : contrastTotals.skipped / contrastTotals.withText;
+console.log(
+  `design: contrast coverage ${contrastTotals.withText - contrastTotals.skipped}/${contrastTotals.withText} text nodes measured, ${contrastTotals.skipped} skipped, ${(contrastShare * 100).toFixed(1)}% unmeasured`,
+);
+if (contrastShare > 0.1) {
+  emit(
+    "contrast-coverage",
+    "totals",
+    `contrast coverage ${(contrastShare * 100).toFixed(1)}% unmeasured (${contrastTotals.skipped} of ${contrastTotals.withText} text nodes skipped on a background image)`,
+  );
 }
 
 const advisoryTotal = advisory.reduce((sum, [, finding]) => sum + finding.count, 0);

@@ -99,7 +99,7 @@ Check:
 
 ### UX contract checks
 
-The UX contract in D-079 is a blocking check, not advice.
+The UX contract in D-079 is a blocking check, not advice. It is not implemented yet: the action registry, copy catalog, and step-bound tests do not exist in the repository. Treat a claim that the lint fails as unverified until they do.
 
 - Every field declares provenance: `user`, `derived`, `default`, `carried`, or
   `picked`. Only `user` and `picked` fields render an input.

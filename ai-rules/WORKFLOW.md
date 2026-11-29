@@ -113,7 +113,7 @@ host and participant flows.
 - The gate blocks: a known-value field, an unhandled primary action, an
   enabled action that the engine refuses, a raw timestamp or opaque ID in
   copy, a missing provenance, or a step-bound regression. Accessibility stays
-  in the existing Playwright, axe, and manual gate.
+  in the existing Playwright and manual gate. No axe gate exists yet.
 - Do not build a general React crawler or a hand-maintained task model. Use
   types, props, the registry, action-agreement tests, and scripted flows.
 - Before the first real event, run one 5-user think-aloud. Record the findings

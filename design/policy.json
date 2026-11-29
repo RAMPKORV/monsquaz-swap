@@ -131,6 +131,11 @@
     "action-color": {
       "status": "locked",
       "description": "Green text means the action. A quiet or secondary button must not compute to the --action-text color. Green text is for the current nav marker, selected and current states, and text links inside prose."
+    },
+    "contrast-coverage": {
+      "status": "locked",
+      "description": "A contrast page must measure most of its text. Text skipped because of a background image is unmeasured.",
+      "maxSkippedShare": 0.1
     }
   }
 }

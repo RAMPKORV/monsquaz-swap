@@ -170,7 +170,7 @@ export function RevealView({
         entry.participantId === participantId && entry.status === "Submitted",
     );
     if (credit) {
-      return `R${String(credit.round + 2).padStart(2, "0")} editor`;
+      return `Round ${credit.round + 2} editor`;
     }
     const unknown = Array.from(
       new Set(
@@ -457,14 +457,14 @@ export function RevealView({
             <section className="card" aria-labelledby="reveal-audio-title">
               <div className="card__header">
                 <h2 id="reveal-audio-title">Listen</h2>
-                <span className="card__meta">R1 seed and final version</span>
+                <span className="card__meta">Seed and final version</span>
               </div>
               <div className="reveal-audio-grid">
                 {/* AudioPlayer says nothing when a preview is missing; the
                     section says it once below. */}
                 {seedVersion ? (
                   <AudioPlayer
-                    label="R1 seed"
+                    label="Seed (Round 1)"
                     version={seedVersion}
                     name={roleFor(seedVersion.holderId, seedVersion.holderName)}
                   />
@@ -481,14 +481,16 @@ export function RevealView({
                 (version) => version && !previewUrl(version.fileId),
               ) ? (
                 <p className="muted">
-                  The preview is not ready. Export the album to listen.
+                  This preview build cannot play audio. The desktop app plays a
+                  two-minute clip of each version; the album export has the
+                  full files.
                 </p>
               ) : null}
             </section>
 
             <section className="card" aria-labelledby="reveal-lineage-title">
               <div className="card__header">
-                <h2 id="reveal-lineage-title">Lineage</h2>
+                <h2 id="reveal-lineage-title">Versions</h2>
                 <span className="card__meta">
                   {selected.versions.length} versions
                 </span>
@@ -504,7 +506,7 @@ export function RevealView({
                       </strong>
                       <span>
                         {roleFor(version.holderId, version.holderName)}
-                        {version.round !== null ? ` · R${String(version.round + 2).padStart(2, "0")}` : ""}
+                        {version.round !== null ? ` · Round ${version.round + 2}` : ""}
                         {version.finalVersion ? " · Final" : ""}
                       </span>
                     </div>

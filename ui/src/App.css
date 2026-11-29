@@ -3806,9 +3806,11 @@ select.input {
   gap: 8px;
 }
 
+/* The author name must fit: the Kind select is short, so Author gets the
+   room. */
 .reveal-tool__fieldset .reveal-tool__row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(12rem, 1fr) auto max-content;
   align-items: center;
   gap: 8px;
 }

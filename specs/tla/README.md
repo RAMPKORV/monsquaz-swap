@@ -73,6 +73,16 @@ The models describe the event rules, not the implementation. See
 - `SwapInboundPR.cfg`: 2 messages, 3 ticks, 1 crash, 1 disconnect.
 - `SwapInboundNightly.cfg`: 3 messages, 4 ticks, 1 crash, 2 disconnects.
 - `SwapInboundMutation.tla` and `.cfg`: the PR bound for the mutation set.
+- `SwapGuidance.tla` (MSW-176): the participant and host flow states, the copy
+  catalog, the decision queue, and the mission-control next action.
+- `SwapGuidancePR.cfg`: 2 people, 2 rounds.
+- `SwapGuidanceNightly.cfg`: 3 people, 2 rounds.
+- `SwapGuidanceMutation.tla` and `.cfg`: the PR bound for the mutation set and
+  the reachability witnesses.
+- `SwapClaimInductive.tla` and `SwapDeliveryInductive.tla` (MSW-108): the
+  Apalache inductive-invariant checks. TLC does not run them.
+  `scripts/formal/apalache.sh` runs them. The `@type` comments in
+  `SwapClaim.tla` and `SwapDelivery.tla` are for Apalache; TLC ignores them.
 
 ## Properties
 
@@ -161,6 +171,16 @@ Inbound properties:
 | `NoPenaltyForOutage` | No expiry at a deadline inside an outage, also while the welcome-back card waits, and no expiry before the backfill. | `deadlines_and_extensions.feature`, D-054 |
 | `DeadlineOnlyByHost` | Only a host extension moves a deadline. | D-054, AGENTS invariant 5 |
 | `NoLostMessage` | Every sent message is processed at last (liveness). | `ops.feature` |
+| `TypeOK` | Variables have the expected shape. | model hygiene |
+
+Guidance properties:
+
+| Property | Meaning | Requirement |
+|---|---|---|
+| `TaskAnnounced` | When the state expects a task from a participant, the last message names the task. | MSW-176, `ai-rules/UX.md` |
+| `NoDeadEnd` | That message offers an action that resolves the task, and the engine accepts it. | MSW-176, D-079 |
+| `HostTaskAnnounced` | Every open host decision sent a host alert, and the next-action card names the expected host task. | MSW-176, AGENTS invariant 5 |
+| `HostNoDeadEnd` | Every decision card and the next-action card offer an action that resolves the task, and the engine accepts it. | MSW-176, D-079 |
 | `TypeOK` | Variables have the expected shape. | model hygiene |
 
 Every checked property has a mutation that makes TLC report that same

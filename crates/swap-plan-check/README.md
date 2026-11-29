@@ -1,8 +1,16 @@
 # swap-plan-check — verified flat planner checker
 
-Status: **the flat plan checker is verified. The executable Hall certificate
-verifier is not.** The Rust checker is an independent round-based twin. Read
-the trust section before you use this crate as a gate.
+Status: **the flat plan checker and the executable Hall certificate verifier
+are verified (MSW-107).** The shipped Rust checker is an independent
+round-based twin and is not refined from the proof. Read the trust section
+before you use this crate as a gate.
+
+**Finding (MSW-107).** The MSW-133 certificate contract was unsatisfiable. In
+`cert_completeness`, a bare `&&&` bullet binds below `==>`, so the body was a
+conjunction over every integer and was false. `cert_ok` had no model and the
+counting theorem was vacuous. The fix puts the antecedent in braces. The
+vacuity probe in `verus/mutations.sh` proves `cert_completeness ==> false`
+and must fail.
 
 ## What this crate owns
 
@@ -33,11 +41,13 @@ The verified source is `crates/swap-plan-check/verus/flat_plan_check.rs`.
 | No duplicate participant or track in a round | `round_ok` | proved |
 | `check_flat_plan` returns `Ok` only for `plan_ok` | `check_flat_plan` postcondition | proved |
 | Termination and no panic, overflow, or index error on the verified inputs | all exec loops | proved |
-| An accepted Hall certificate excludes an injective holder function | `lemma_flat_certificate_counting` | proved |
+| An accepted Hall certificate excludes an injective holder function | `lemma_flat_certificate_counting` | proved (non-vacuous since MSW-107) |
+| `check_flat_certificate` returns `true` only for `cert_ok` | `check_flat_certificate` postcondition | proved |
+| An accepted certificate excludes every eligible injective holder function | `theorem_accepted_certificate_is_infeasible` | proved |
 | The counting argument does not use Hall's theorem | `lemma_map_size`, `lemma_len_subset` | proved |
 | No `assume`, `admit`, or `external_body` | `--no-cheating` | enforced |
 
-The proof has 52 verified functions and 0 errors. Observed proof time is
+The proof has 64 verified items and 0 errors. Observed proof time is
 about one second total and 0.4-0.5 s SMT on the pilot machine, with one thread.
 
 The Hall proof is direct. Let `T` be the certificate track subset and `N` the
@@ -47,9 +57,9 @@ into `N`. An injection from a finite set into a smaller set cannot exist.
 
 ### Not verified
 
-- The executable Hall certificate verifier. The counting theorem is proved,
-  but no verified function implements the verifier. The Rust verifier is
-  tested, not refined.
+- The Rust certificate verifier `verify_hall_certificate`. The verified
+  `check_flat_certificate` agrees with it on the 600-certificate corpus, but
+  the Rust function is not refined from the proof.
 - The Rust round checker. It is an independent implementation. It is not the
   same source as the verified flat core.
 - The flattening adapter. It is ordinary Rust. The corpus tests it.
@@ -107,22 +117,32 @@ track. This is a known reason-ordering gap, not a soundness gap.
 The independent `HashSet` oracle in `tests/plan_check.rs` agrees with the Rust
 checker on all 1,203 plans. It does not call the checker.
 
-Certificates are **not** compared with a verified verifier. The Rust
-certificate verifier is tested against an independent `HashSet` oracle over all
-600 certificates. The executable certificate verifier is not verified.
+Certificates are compared with the verified verifier:
+
+```text
+certificates compared: 600 (165 accepted)
+certificate disagreements: 0
+```
+
+The script fails on any disagreement or when no certificate is accepted. The
+Rust certificate verifier is also tested against an independent `HashSet`
+oracle over all 600 certificates.
 
 ## Mutations
 
-`verus/mutations.sh` changes the verified source in four ways. Verus must fail
-each time. A mutation that verifies is a failed pilot.
+`verus/mutations.sh` changes the verified source in seven ways. Verus must
+fail each time. A mutation that verifies is a failed pilot.
 
 1. Accept a seen pair: skip `seen.contains`.
 2. Accept an own track: skip the owner comparison.
 3. Accept an incomplete round: skip the participant coverage check.
 4. Accept an invalid Hall violator: drop `neighbors_len < tracks_len` from the
    certificate contract.
+5. The certificate verifier skips the completeness check.
+6. The certificate verifier skips the size check.
+7. Vacuity probe: a proof that `cert_completeness` implies `false`.
 
-All four fail Verus. The incomplete-round mutation fails the loop invariant.
+All seven fail Verus. The incomplete-round mutation fails the loop invariant.
 The invalid-Hall mutation fails the counting theorem.
 
 `mutations/run.sh` changes the Rust checker in four related cases. The proof
@@ -189,9 +209,10 @@ in the product build.
 4. Call the flat checker before lock only after the port and the certificate
    verifier pass the conformance and mutation gates.
 
-Do not claim that the shipped Rust checker is verified. It is not. The flat
-twin is verified. The executable certificate verifier is the remaining proof
-step.
+Step 2 is done: `check_flat_certificate` is verified and agrees with the Rust
+verifier on the corpus. Do not claim that the shipped Rust checker is
+verified. It is not. The flat twin is verified. Steps 1 and 4, the planner
+certificate output, and the UI text remain.
 
 ## Coverage matrix
 
@@ -202,7 +223,7 @@ step.
 | Plan-edit swap | swap preserves no-repeat and no-own | Verus | planned |
 | Anonymity projection | no owner, author, title, comment | TLA+ + canaries | partial |
 | Parser/codec | round-trip and bounds | Kani/proptest | partial |
-| Hall certificate | violator excludes a perfect matching | Verus | counting theorem proved; executable verifier open |
+| Hall certificate | violator excludes a perfect matching | Verus | counting theorem and executable verifier proved |
 | Delivery terminal safety | ack XOR fail | TLA+ | implemented |
 
 ## Change rules

@@ -38,6 +38,11 @@ This file describes the current tools, the planned routes, and the gates.
      `target/formal/tla2tools.jar` when the new hash does not match the pin.
      Change the cache key in `.github/workflows/formal.yml` in the same PR.
   6. Record the change in a tracker decision or in the issue evidence.
+- **Apalache 0.63.0** checks inductive invariants for the claim and
+  delivery models (MSW-108). `scripts/formal/apalache.sh` downloads the
+  versioned upstream asset `apalache-0.63.0.tgz` and checks a pinned SHA-256
+  (`a756e96a…`). A mismatch fails the check. The script caches the release
+  in `target/apalache/`. Apalache needs Java 17 or later.
 - **proptest-state-machine** for model-based tests against the real Rust types
   and engine.
 - **Verus** is the code tier for pure Rust (D-071). The first proof is the
@@ -93,19 +98,24 @@ These routes are decided. They are not built yet. Each route has an issue.
 - **DB-enforced invariants (MSW-081).** SQLite constraints and triggers
   refuse a repeat pair, an own-track assignment, and a second active holder.
   The engine checks stay; the database is the last line.
-- **Apalache inductive invariants (MSW-108).** Apalache checks that the claim
-  and delivery invariants are inductive. This removes the dependency on the
-  TLC bounds for those properties.
 - **Planner checker with certificates (MSW-107).** The planner is untrusted.
   A small checker verifies every plan against the hard invariants. When no
   plan exists, the planner returns a Hall infeasibility certificate: a set of
   tracks whose eligible participants are fewer than the tracks. The checker
   verifies the certificate.
-  The flat checker is proved in MSW-133. The Hall counting theorem is proved.
-  The executable certificate verifier is the remaining step. The shipped
-  checker is not yet refined from the proof.
+  The flat checker is proved in MSW-133. MSW-107 adds the verified
+  executable certificate verifier `check_flat_certificate` and the end-to-end
+  theorem `theorem_accepted_certificate_is_infeasible`. The remaining steps
+  are the port of the shipped Rust checker to the flat core, the planner
+  certificate output, the check before the roster lock, and the UI text.
+  **Finding (MSW-107):** the MSW-133 certificate contract was unsatisfiable.
+  A bare `&&&` bullet binds below `==>`, so `cert_completeness` was a
+  conjunction over all integers and was false. The counting theorem was
+  vacuous. The fix puts the antecedent in braces. A vacuity probe in
+  `verus/mutations.sh` must fail.
 
-TLA+ trace validation (MSW-106) is implemented. See "Trace validation".
+TLA+ trace validation (MSW-106) and the Apalache inductive invariants
+(MSW-108) are implemented. See "Trace validation" and "Inductive invariants".
 
 New protocol models stay on TLA+. Pure Rust functions use Verus.
 
@@ -140,8 +150,9 @@ describes.
 | DB-enforced invariants | SQLite constraints and triggers | MSW-081 | planned |
 | Type-level anonymity | `HostOnly<T>` + `Revealed` capability | MSW-105 | planned |
 | Engine trace validation | NDJSON traces and a Python checker | MSW-106 | implemented: claim, schedule, reveal |
-| Planner checker | `crates/swap-plan-check/verus/flat_plan_check.rs` | MSW-107, MSW-133 | pilot: checker proved; certificate verifier open |
-| Inductive invariants | Apalache | MSW-108 | planned |
+| Planner checker | `crates/swap-plan-check/verus/flat_plan_check.rs` | MSW-107, MSW-133 | checker and certificate verifier proved; product integration open |
+| Inductive invariants | `SwapClaimInductive.tla`, `SwapDeliveryInductive.tla` (Apalache) | MSW-108 | implemented |
+| Flow guidance: no dead end, every task announced | `specs/tla/SwapGuidance.tla` | MSW-176 | implemented (model); copy catalog and UI checks open |
 | Classic schedule | `specs/tla/SwapSchedule.tla` | MSW-037 | implemented |
 | Async queue | `specs/tla/SwapAsync.tla` | MSW-038 | implemented |
 | Reveal gate | `specs/tla/SwapReveal.tla` | MSW-041 | implemented |
@@ -168,6 +179,10 @@ describes.
 - The PR formal job runs only for `pull_request` events. A direct push to
   `main` does not run it; the nightly job is the backstop. Add a `push` trigger
   if the release gate must cover direct pushes.
+- The `tla-pr` job also runs `scripts/formal/apalache.sh` after TLC, and
+  `tla-nightly` runs `scripts/formal/apalache.sh nightly`. The PR run takes
+  about 2 minutes. `scripts/check.sh` does not run Apalache, because the
+  release is 190 MB; the CI job is the gate.
 - `scripts/check.sh` runs `scripts/formal/check.sh` when `java` is on `PATH`.
   Otherwise it prints `formal: SKIPPED (no java)`.
 - `ci.yml` calls `.github/workflows/assurance.yml` for every pull request, so
@@ -570,6 +585,54 @@ takeover. The model does not cover that window, the two-start race on the
 Discord message, or the OS lock between two processes on one computer.
 `NoPreemptWhileFresh` uses a boolean history flag, as the async gates do.
 
+The guidance model (`SwapGuidance.tla`, MSW-176) checks:
+
+- `TaskAnnounced`: when the state expects a task from a participant, the
+  last message to that participant names the task.
+- `NoDeadEnd`: that message offers an action that resolves the task, and the
+  engine accepts the action in the current state.
+- `HostTaskAnnounced`: every open host decision sent a host alert, and the
+  mission-control next-action card names the expected host task.
+- `HostNoDeadEnd`: every decision card and the next-action card offer an
+  action that resolves the task, and the engine accepts the action.
+- `TypeOK`: every variable has the expected shape.
+
+`Catalog` in the model is the participant copy catalog: for each message, the
+task and the actions. It mirrors `offer_buttons`, the track-file caption, the
+deadline prompt, and the restore buttons. `HostNext` mirrors the
+`next_action` of `host_mission_control`. A change to these files runs the
+formal gate. The model covers the classic flow only. The async queue, pause
+and resume, reminders, groups, the outbox, and the message text are outside
+the model. A stale button on an old message is outside the model. Five
+reachability witnesses (`Never...`) must be violated, so the guarded states
+are reachable.
+
+The test-only `effects::dispatch` path sends the offer with a Leave button
+only. The production outbox path uses `offer_buttons` (Claim, Skip, Leave).
+The model follows the production path.
+
+## Inductive invariants
+
+`scripts/formal/apalache.sh` (MSW-108) checks with Apalache that the claim
+and delivery invariant sets are inductive:
+
+1. `Init => IndInv` (length 0);
+2. `IndInv /\ Next => IndInv'` from every state that satisfies `IndInv`
+   (length 1, the invariant checked only in the successor);
+3. `IndInit` has a state (a violation of `FALSE` is required).
+
+`IndInit` generates every state that satisfies `IndInv`. The clock, the
+claim window, the due times, the attempt budget, and the crash budget are
+unbounded integers. The roster is every subset of a small universe: 3 names
+for the claim model on a pull request and 4 names nightly, and 4 effect names
+for the delivery model. So the result does not depend on the TLC tick or
+attempt bounds. It is not a proof for an unbounded roster.
+
+The claim invariant set is inductive without a lemma. The delivery set needs
+two lemmas: `InflightWasSent` and `PendingNotTerminal`. A mutation drops each
+lemma and requires the consecution query to fail. Each other mutation breaks
+one guard and requires the named invariant to fail. The set has 14 mutations.
+
 ## Model-checking bounds
 
 | Run | Model | Bound | Time budget |
@@ -597,6 +660,11 @@ Discord message, or the OS lock between two processes on one computer.
 | Inbound PR | 2 messages, 1 deadline | 3 ticks, 1 crash, 1 disconnect, liveness | 5 minutes |
 | Inbound nightly | 3 messages, 1 deadline | 4 ticks, 1 crash, 2 disconnects, liveness | 20 minutes |
 | Inbound mutation | 2 messages, 1 deadline | 3 ticks, 1 crash, 1 disconnect | 5 minutes |
+| Guidance PR and mutation | 2 people × 2 rounds | no clock | 5 minutes |
+| Guidance nightly | 3 people × 2 rounds | no clock | 20 minutes |
+| Apalache claim PR | any roster in 3 names | unbounded clock | 5 minutes |
+| Apalache claim nightly | any roster in 4 names | unbounded clock | 20 minutes |
+| Apalache delivery | any effect set in 4 names | unbounded attempts and crashes | 5 minutes |
 
 The claim PR model has 750 distinct states and the nightly model has 2,338,158.
 The writer PR model has 7,241 distinct states and the nightly model has
@@ -619,6 +687,12 @@ generated) and finishes in 1 minute 4 seconds. The 29 fill-in mutations and the
 gate, including every model and all 84 mutations, finishes in 3 minutes 48
 seconds at 4 workers. The full nightly gate finishes in 15 minutes 4 seconds
 at 4 workers, under the 30-minute CI job timeout.
+The guidance PR model has 34,874 distinct states and finishes in about 4
+seconds. The guidance nightly model has 3 people and 2 rounds. A 3-round
+nightly bound had 8,007,926 distinct states and took 5 minutes 17 seconds at
+4 workers on a loaded machine, so the nightly bound uses 2 rounds.
+The Apalache PR run took 1 minute 40 seconds and the nightly run 3 minutes
+24 seconds with 4 parallel queries on a loaded machine (load average 77).
 The inbound PR model has 28,484 distinct states and finishes in about one
 second. The inbound nightly model has 640,055 distinct states and finishes in
 about 21 seconds at 4 workers.
@@ -688,7 +762,55 @@ without the host), and `ExactlyOnce` (a second read processes the message
 again). One temporal mutation removes the backfill gate on a reconnect. TLC
 must then report that `NoLostMessage` is violated. The temporary config for a
 temporal mutation keeps `SPECIFICATION Spec` and checks only the named
-property. The gate detects 88 mutations in total.
+property. The guidance set breaks `TypeOK`, `TaskAnnounced` (a claim without
+the track file), `NoDeadEnd` (the deadline prompt, the offer, the restore DM,
+and the track-file caption without a resolving action), `HostTaskAnnounced`
+(a deadline decision without a host alert, and no reveal step), and
+`HostNoDeadEnd` (a fill-in card without Pass, and a reveal card without the
+channel step). The TLC gate detects 98 mutations in total. The Apalache gate
+detects 14 more.
+
+## Proof obligations (MSW-134)
+
+- A new pure function that carries a `must` invariant from the PRD, a
+  decision, or `ai-rules/DOMAIN.md` needs a proof, a model, or a recorded
+  reason in the PR. A proof is a Verus contract or a Kani harness. A model is
+  a TLA+ model in `specs/tla/mapping.json`.
+- `specs/verification/map.json` lists every proof artifact that is not a TLC
+  model: the tool, the property, the requirement or issue, the gate command,
+  the CI job, and the mutation command. `scripts/tests/verification-map.test.mjs`
+  fails when a Verus file or an Apalache module is not in the map.
+- Mutation rule (D-075): a proof stays only when a deliberately broken
+  variant fails. A vacuity probe or a reachability witness keeps each
+  contract satisfiable.
+- Delete rule: a proof, a model, or its map entry can go in one PR. The
+  product build does not depend on it. Record the reason in the PR.
+- CI: a changed proof runs on the pull request (`tla-pr`, `verus-pr`,
+  `assurance.yml`). The full set runs nightly. Verus has no fixed time cap
+  (D-074).
+- The formal artifacts stay dev-only unless a decision promotes one into the
+  product build.
+
+## Coverage matrix
+
+The matrix lists each hard risk and the strongest evidence for it. Proved
+means a machine proof for every input inside the stated domain. Modelled means
+an exhaustive TLC check inside the bounds. Tested means example, property, or
+simulation tests.
+
+| Risk | Proved | Modelled | Tested | Unproved gap |
+|---|---|---|---|---|
+| Repeat pair or own track in a claim | Apalache: claim set inductive (roster in 3 or 4 names) | `SwapClaim`, `SwapAsync`, `SwapFillIn` | `assignment_machine`, `swap-sim`, DB tests | unbounded roster; the DB constraints (MSW-081) |
+| Repeat pair or own track in a plan | Verus: `check_flat_plan` | `SwapSchedule` | proptest, conformance corpus | the shipped Rust checker is not refined from the proof |
+| Infeasible plan without an explanation | Verus: `check_flat_certificate` and the counting theorem | — | certificate corpus (600) | the planner does not emit a certificate; no UI text |
+| Duplicate or lost delivery | Apalache: delivery set inductive | `SwapDelivery` (liveness too) | outbox tests | the Discord nonce window; a live smoke test (MSW-044) |
+| Two writers send | — | `SwapWriter` | writer tests | the one-heartbeat window without a backup folder |
+| Lost inbound message, penalty for an outage | — | `SwapInbound` | inbound recovery tests | several participants; failed DM fetch |
+| Identity before the reveal | — | `SwapReveal` | projections, canaries, outbound audit | type-level anonymity (MSW-105); the open-schedule leak (MSW-120) |
+| A person has a task and no action (dead end) | — | `SwapGuidance` (classic) | — | async, pause, the copy catalog and UI checks (MSW-176) |
+| Parser and codec panic | Kani (bounded) | — | proptest, fuzz | inputs outside the harness bounds |
+| Inconsistent requirements | Z3 (finite model) | — | known-bad corpus | rules outside the modeled scope |
+| Undefined behaviour | — | — | Miri bounded set | SQLite FFI, child processes |
 
 ## Conformance
 

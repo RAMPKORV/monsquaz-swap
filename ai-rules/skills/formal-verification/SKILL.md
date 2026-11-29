@@ -101,6 +101,7 @@ PR. A rule with no necessity witness is a model gap, not a pass.
 ```bash
 scripts/formal/check.sh                 # PR models + mutation set
 scripts/formal/check.sh nightly         # deeper bounds
+scripts/formal/apalache.sh              # Apalache inductive invariants (MSW-108)
 cargo test -p swap-core --test assignment_machine
 node --test scripts/tests/formal-changed.test.mjs
 ```
@@ -135,8 +136,8 @@ Each route has a tracker issue. Do not start a route without its issue.
 | DB-enforced invariants | MSW-081 | SQLite constraints and triggers refuse a repeat, an own track, and a second holder. |
 | Type-level anonymity | MSW-105 | A `HostOnly<T>` value cannot reach a participant DTO without a `Revealed` capability. |
 | TLA+ trace validation | MSW-106 | Engine traces from tests replay as legal steps of the TLA+ model. |
-| Planner checker and certificates | MSW-107 | An untrusted planner proposes; a small checker verifies; an infeasible plan gets a Hall certificate. |
-| Apalache inductive invariants | MSW-108 | The claim and delivery invariants are inductive, not only true within the TLC bounds. |
+| Planner checker and certificates | MSW-107 | An untrusted planner proposes; a small checker verifies; an infeasible plan gets a Hall certificate. The flat checker and the certificate verifier are proved; product integration is open. |
+| Apalache inductive invariants | MSW-108 | The claim and delivery invariants are inductive, not only true within the TLC bounds. Implemented: `scripts/formal/apalache.sh`. |
 | Schedule, async, reveal models | MSW-037, MSW-038, MSW-041 | New TLA+ models for the classic schedule, the async queue, and the reveal gate. |
 | cargo-mutants nightly | MSW-097 | The Rust tests kill mutants in the modeled code. |
 
@@ -152,6 +153,10 @@ New models stay on TLA+.
 - Report the command, the bounds, and the exact trace in the PR or tracker.
 - If a mutation does not fail, the property is not covered. Fix the mutation
   or the model.
+- A contract can be vacuous. In Verus, a bare `&&&` bullet binds below `==>`;
+  put an implication antecedent in braces. Keep a vacuity probe or a
+  reachability witness for each contract (MSW-107).
+- A new proof goes into `specs/verification/map.json` (MSW-134).
 
 ## Keep it maintainable
 

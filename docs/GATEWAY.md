@@ -122,10 +122,13 @@ one host alert for each failure streak. A later message never advances the
 cursor past a failed attachment. A transient send retries for about ten
 minutes before the worker marks the delivery failed and alerts the host.
 
-A crash after Discord accepts a send and before the sent mark can duplicate a
-message. The delivery id is stable. A future transport nonce or reconciliation
-step must close that window. The formal delivery model allows duplicate sends
-and one acknowledgement.
+Every send carries a nonce from the delivery row id and sets
+`enforce_nonce` (MSW-168). Discord stores a repeated nonce once inside its
+nonce window of a few minutes. So a crash after Discord accepts a send and
+before the sent mark does not duplicate the message. A resend after the
+window can still duplicate it. `SwapDelivery.tla` checks
+`NoDuplicateDelivery` under that assumption. A live guild smoke test must
+still confirm the dedupe (MSW-044).
 
 ## Classic host actions
 
@@ -182,6 +185,5 @@ entry and a direct message.
 - The DM handshake test message and away dates are not collected in this slice.
   The join DM asks for the claim cap and the timezone with buttons (D-086).
   Before a choice, the count is 20 and the zone is the host zone or UTC.
-- Transport nonce or reconciliation must close the duplicate-send window
-  (MSW-044).
+- A live guild smoke test must confirm the nonce dedupe (MSW-044).
 - The real test guild smoke test needs `DISCORD_TOKEN` and `DISCORD_GUILD`.

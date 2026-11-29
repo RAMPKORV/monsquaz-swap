@@ -153,7 +153,7 @@ jobs:
         env:
           VERUS: verus
         run: crates/swap-plan-check/verus/conformance.sh
-      - name: Four proof mutations
+      - name: Proof mutations and the vacuity probe
         if: steps.changed.outputs.run == 'true'
         env:
           VERUS: verus
@@ -183,7 +183,7 @@ jobs:
         env:
           VERUS: verus
         run: crates/swap-plan-check/verus/conformance.sh
-      - name: Four proof mutations
+      - name: Proof mutations and the vacuity probe
         env:
           VERUS: verus
         run: crates/swap-plan-check/verus/mutations.sh

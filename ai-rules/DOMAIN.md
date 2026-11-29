@@ -9,7 +9,7 @@ disagree, stop and decide which is wrong; record the decision.
 |---|---|
 | **Event / swap** | One album-making run with a roster, a pack (optional), a schedule, files, and a reveal. |
 | **Host** | The person running the desktop app and bot. May also participate, with disclosure. |
-| **Co-host** | Optional admin with full visibility, audited. |
+| **Co-host** | Optional helper with full visibility, audited. Decided, building in MSW-117 (D-059). |
 | **Participant** | A guild member who joins and seeds a track. |
 | **Fill-in** | A volunteer (or converted non-seeder) who covers a skipped slot; never receives a track twice. |
 | **Seed** | The participant's initial track submission (Round 1 / version 1). |
@@ -20,10 +20,19 @@ disagree, stop and decide which is wrong; record the decision.
 | **Handoff / assignment** | One participant's turn with one track. |
 | **Offer** | A claim-first notification with a track code and deadline; no file yet. |
 | **Claim** | The participant actively accepts the offer; the file is sent and the pair becomes "seen". |
+| **Claim reminder** | One DM before the claim window ends. It states the remaining time. A claim cancels it. |
+| **Expiry** | The claim window ends before a claim. The pair is not seen. |
+| **Expiry strike** | One recorded expiry for one participant in one event. A resume clears it. |
+| **Expiry cooldown** | A 24-hour period after an expiry. The queue sends no offer to the participant during the cooldown. |
+| **Re-offer** | An offer of the same track to the same participant after an expiry. The setting decides if and when. |
 | **Skip** | A deliberate pass. Pre-claim skip does not consume "seen"; claim-then-skip does. |
 | **Seen ledger** | Append-only set of `(track, participant)` pairs that may never repeat. |
 | **Pack** | Host-provided module template + samples. Instruments may be added; new samples are not allowed; slight derivatives of pack samples are allowed. |
 | **Reveal** | The host-triggered publication of titles, credits, schedule, comments, and the album. |
+| **Backup record** | A local copy of the event data, the stored track files, and the audit log. A backup record never holds the bot token. |
+| **Backup folder** | The host-chosen folder that holds backup records. The folder must be outside the app data folder. |
+| **Restore** | The host action that replaces the current event data with a backup record. |
+| **Bot lock** | The single-computer claim that stops two computers from running the bot for the same data folder. The lock clears 5 minutes after the last check. |
 
 ## Hard invariants
 
@@ -59,6 +68,7 @@ Draft → Signup/Seed → Schedule review → Active → Paused → Reveal → A
 - **Active:** offers, claims, edits, submissions, skips, fill-ins, reminders,
   extensions, group phases.
 - **Paused:** global freeze; clocks shift by the pause duration; no replan.
+  The host pause action is decided, building in MSW-113 (D-055).
 - **Reveal:** host-triggered after the release stream; schedule, titles,
   credits, comments, and album are published.
 - **Archived:** read-only; exportable; can be cloned.
@@ -82,10 +92,30 @@ readiness:  ready | paused   (paused_until optional)
 - A seeded participant becomes **active** at event start.
 - `paused` means do not offer them new tracks; a pause requested while holding
   a track takes effect after they submit/return it.
-- A leaver keeps past credits; future assignments are removed. Their seeded
-  track keeps circulating (default) or is retired by the host.
-- Rejoin is fill-in-only by default; the host may enable rejoin-with-replan
-  (new plan version, re-seal).
+- **Leave (D-051).** A participant can leave with `/swap leave` or with the
+  Leave button on a DM that carries a file or a prompt. The host can mark a
+  participant as left from the Participants view.
+- Every leave path shows a warning first. The participant must press Confirm
+  on an ephemeral reply within 15 minutes. The host must confirm a two-step
+  dialog. Without a confirm, nothing changes.
+- A leave is immediate. A claimed or overdue track becomes
+  `skipped_after_claim` (seen). An unclaimed offer becomes
+  `skipped_before_claim` (not seen). The track returns unchanged, the fill-in
+  flow starts, and the host gets an alert.
+- Future planned turns of a leaver are gaps. The app does not replan.
+- The seed of a leaver stays in the event and keeps circulating. This is also
+  true for a leave before the roster lock.
+- A leaver keeps past credits. The bot cancels every unsent DM to the leaver
+  and sends the leaver no new DM. A command from a leaver gets an ephemeral
+  answer.
+- **Rejoin (D-051).** Only the host can start a return. The bot then sends one
+  DM with Confirm and Decline. Only a confirm makes the person `active`
+  again, with planned turns from the next round that opens. A decline or no
+  answer keeps the person `left`. The invitation expires after 7 days. A
+  skipped turn stays skipped. A confirm in schedule review voids the draft
+  plan, because the roster changed; the host must generate the schedule
+  again.
+- Every leave, cancellation, and restore writes an audit entry.
 
 ## Assignment lifecycle
 
@@ -97,14 +127,21 @@ OFFERED ──claim──► CLAIMED/WORKING ──submit──► SUBMITTED
 EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
 ```
 
-- Async claim timeout default **24h** (host-set). On expiry: return to pool; a
-  cooldown, then a re-offer; a second expiry pauses the participant.
+- Async claim window default **24h** (host-set). On expiry, the track goes
+  back to the async queue. The expiry preset decides the next step for the
+  participant (see "Async" below and D-041).
 - Classic has one shared deadline for each round. The offer expires at that
   deadline and a claim uses the same deadline. The seed deadline is separate.
 - A claimed track may be skipped: the track returns unchanged, the pair is
   recorded as seen, and the participant can leave.
-- An unclaimed offer is not "seen"; the track can be offered to someone else or
-  to the same person later.
+- An unclaimed offer is not "seen"; the track can be offered to someone else.
+  The re-offer setting decides whether the same person can get the same track
+  again: never (default), after cooldown, last resort, or host (D-041).
+- Classic "mark missed": the host marks an overdue turn missed. The pair is
+  recorded as seen. The engine sets the track state to Pool, and the DM says
+  the track returns to the pool. The track still passes unchanged into the next
+  round, or a fill-in covers the turn. MSW-121 fixes the state name and the
+  copy.
 - Once a fill-in claims a slot, the original holder's turn is forfeited by
   default; the host can override with an audit entry.
 
@@ -134,7 +171,10 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
 - An away range removes the participant from overlapping projected rounds. The
   gap stays visible. Strict participation refuses the plan.
 - The default participant view is the caller's own assignments. Open schedule
-  is the explicit zero-anonymity mode and must be disclosed at join.
+  shows who edits which track code in each round. It must never show owners,
+  titles, or comments before the reveal (D-045). Decided, building in MSW-120:
+  the open mode currently exposes owners, titles, and comments. The join card
+  discloses it.
 
 ### Async
 
@@ -144,15 +184,30 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
   Optional genre/mood content tags can come later.
 - Per-person queue; one claimed track per person at a time.
 - Claim-first everywhere: offer → claim → deliver. The 24h claim window starts
-  at the offer. A 12h reminder reduces expiry.
+  at the offer. The claim reminder is a setting: 6h, 12h (default), none, or
+  custom. Validation refuses a reminder at or after the claim window. The bot
+  sends one reminder for each offer. A claim cancels it. A re-offer gets a new
+  reminder.
 - Ready gate: offer only to a participant who is Ready. A new participant is
-  Ready. An expired offer auto-pauses the participant; they must tap Ready to
-  resume.
-- Expiry protection is host-configurable. The default is: one active offer;
-  the first expiry starts a 24-hour cooldown; the second expiry pauses the
-  participant until `/swap resume` or a host action. Never offer the same track
-  to the same person again after an expiry. The pair does not count as seen.
-  Report the missed exposure as a gap.
+  Ready. A paused participant must tap Ready (`/swap resume`) to resume.
+- Expiry protection is a preset (D-041). An expired offer never counts as
+  seen, and the app reports the missed exposure as a gap.
+  - **strike + cooldown** (default): one active offer; the first expiry starts
+    a 24-hour cooldown; the second expiry pauses the participant until
+    `/swap resume` or a host action;
+  - **cooldown only**: every expiry starts a 24-hour cooldown; the app never
+    pauses the participant;
+  - **host review**: an expiry has no automatic effect except a host decision
+    card; the host chooses pause, cooldown, or ignore;
+  - **none**: the participant stays Ready and can get a new offer in the next
+    wave; the app never offers the same track again unless the re-offer
+    setting allows it.
+- A resume clears the expiry strikes and the cooldown for that participant.
+  An auto-pause writes an audit entry and alerts the host.
+- Same-track re-offer after expiry is a setting: never (default), after
+  cooldown, last resort, or host. The last-resort option uses the pair only
+  when no other eligible person can take the track. The host option opens a
+  decision. A host list and an automatic fill-in chain also obey the rule.
 - Dispatch default: deficit-ordered hybrid (most-constrained ready track, then
   the eligible person with the largest remaining quota, with anti-clustering
   and matching repair). Strict queues and an opportunistic pool are
@@ -166,9 +221,12 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
   seeder, so the seeded track count equals the participant count. The app
   computes editors per track and warns when the value is fractional. Full
   exposure needs claims equal to tracks minus one.
-- Release: one daily window at 18:00 UTC by default. Run two dispatch waves
-  inside the window (the start and two hours later). The host can change
-  the time; unclaimed offers shift, claimed assignments keep their due date.
+- Release: one daily window at 18:00 wall-clock time in the stored host IANA
+  zone by default (D-042). The release keeps its local time across DST. A time
+  in a spring-forward gap moves forward by the gap width. An ambiguous time
+  uses the earlier offset. Run two dispatch waves inside the window (the start
+  and two hours later). The host can change the time; unclaimed offers shift,
+  claimed assignments keep their due date.
 - Deadline: 24h from claim by default. A claimed-but-missed track counts as
   seen. At the deadline, notify the host and show a decision card; target a 6h
   response. Do not auto-advance.
@@ -193,13 +251,33 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
 
 ## Fill-ins
 
-- Pool: dedicated volunteers + signed-up non-seeders converted at lock; the host
-  can appoint a specific eligible person.
-- Sequential offers, 12h timeout, max 3, then the host; first accept wins.
-- Eligibility: never seen the track, not the owner, available/ready, under the
-  shared handoff budget. All regular and fill-in edits count toward that one
-  budget.
-- Credit: marked as fill-in; can name the track if they are the final editor.
+- Tier 1 (classic): dedicated fill-ins. A dedicated fill-in is a volunteer or
+  a signup without a seed at roster lock. The host can appoint any eligible
+  person.
+- Tier 2 (classic, D-050): a seeded participant who submitted their own turn
+  in the current round, and whom the current plan never gives the track. The
+  app offers tier 2 only when no tier-1 person is eligible. A tier-2 person
+  can take at most one extra turn in one round (D-063). A pre-claim skip does
+  not count as an extra turn.
+- Eligibility for both tiers: active, ready, no active assignment, not the
+  owner, never saw the track. The handoff cap applies to tier 1 only. A
+  tier-2 turn is an extra turn and does not count toward the cap.
+- Flow (`fill_in_flow`, D-040): `host_appoints` (default), `auto_chain`, or
+  `host_list`. The automatic chain makes at most 3 offers. It walks tier 1
+  before tier 2 inside that budget (D-064). The host list has no size limit
+  and keeps the host order inside each tier (D-070). Tier 1 still comes first;
+  the host order does not override the tier rule. After the last offer, the
+  host decides. The bot checks eligibility again before each offer.
+- Claim and edit time (D-069): each chain or host-list offer gets
+  `fill_in_claim_window` (6h). A claim starts the edit window
+  `fill_in_window` (24h). A host appointment has the due time that the host
+  sets, and the claim keeps it. The default due time is the later of the
+  round deadline and now plus `fill_in_window`. A host due time is at most 14
+  days away.
+- A fill-in is refused when the cell is not stranded: a submitted turn or an
+  active holder blocks it.
+- Credit: the badge marks a rescued turn, whoever did it. Planned turns of a
+  person with the fill-in role are plain credits (D-065).
 - No eligible fill-in: classic passes the track unchanged; async returns it to
   the pool. Never relax the no-repeat invariant to rescue a slot.
 
@@ -215,18 +293,22 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
   per assignment; host can override.
 - No-response fallback: grace, then host decision; automatic skipping only if
   explicitly configured and disclosed.
-- Host can pause the event; all clocks shift by the pause duration.
+- Host can pause the event; all clocks shift by the pause duration. Decided,
+  building in MSW-113 (D-055).
 
 ## Files and naming
 
-- Track IDs are opaque codes (e.g. `S7F3A`), not owner-derived or submission
+- Track IDs are opaque codes (for example `S7F3A`), not owner-derived or submission
   order. `v#` is the track version (v1 seed, v2 first edit, ...). `R#` is only a
   round number.
-- Host storage is detailed: `v4.S7F3A.alice.it` (version, code, holder). Sent
-  to a participant: `S7F3A.it` only — no version, holder, or original name.
-- Canonical store: a round view (`R1/`, `R2/`) plus a track history
-  (`Tracks/<code>/`); SQLite records the mapping. Hardlinks avoid duplicate
-  bytes.
+- Sent to a participant: `S7F3A.it` only — no version, holder, or original
+  name.
+- Canonical store (built): blobs by SHA-256 in the content store; SQLite
+  records the version, code, and holder for each blob. The reveal ZIP names
+  files `{pos}_{code}.{ext}`.
+- Planned, not built (D-016): detailed host names such as `v4.S7F3A.alice.it`
+  (version, code, holder), a round view (`R1/`, `R2/`), and a track history
+  (`Tracks/<code>/`).
 - Default allowlist: tracker modules + audio + zip, editable per event.
 - Format changes are forbidden unless the host explicitly reconfigures.
 - 20 MiB cap (Discord DM redistribution). The bot downloads external links when
@@ -256,8 +338,11 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
   fill-ins marked, comments, schedule, fun stats, and a Markdown/HTML runbook.
 - Skips show as anonymous "no edit" gaps by default; the host can choose.
 - Commit-reveal: bot posts the schedule/policy commitment at lock; `/swap
-  verify` recomputes it at reveal. Async seals the policy + hash-chained
-  transcript, not a future fixed schedule. No file hashes are public.
+  verify` recomputes it at reveal. The reveal publishes `verify.txt` so that a
+  participant can check the seal with `sha256sum` (D-043). `verify.txt` and
+  `/swap verify`: decided, building in MSW-088. Async seals the
+  policy + hash-chained transcript, not a future fixed schedule. No file hashes
+  are public. Replans have no cap; each replan creates a new commitment.
 
 ## Time
 

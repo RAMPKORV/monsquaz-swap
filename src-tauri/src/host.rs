@@ -12,17 +12,19 @@ use tauri::{AppHandle, Manager, State};
 use swap_core::{EventState, Membership, Role, RoundStatus};
 use swap_db::{
     AssignmentRepo, AuditRepo, AvailabilityRepo, Db, DeadlineRepo, EventRecord, EventRepo,
-    LateSeedRepo, MetaRepo, PackRepo, ParticipantRepo, PlanRepo, RoundRepo, TrackRepo,
+    ExpiryStateRepo, LateSeedRepo, MetaRepo, PackRepo, ParticipantRepo, PlanRepo, RestoreRepo,
+    RoundRepo, TrackRepo,
 };
 use swap_engine::{
-    CreditEntry, EngineError, EventSettings, Mode, TrackCredits, accept_late_seed,
-    add_availability, add_track_comment, assign_fill_in, async_coverage, create_event,
-    dispatch_async_wave, edit_plan_assignment, extend_seed_deadline, fill_in_candidates,
-    generate_schedule, lock_roster, move_round_deadline, next_async_release, open_round,
-    open_seed_round, pending_late_seeds, plan_edit_candidates, redact_track_comment,
-    reject_late_seed, remove_availability, reopen_seed_round, repair_group_schedule,
-    reveal_package, reveal_with_channel, reveal_zip, set_track_title, start_async_event,
-    start_event_with_channel, upload_pack, verify_commitment,
+    CreditEntry, EngineError, EventSettings, ExpiryProtection, FillInFlow, LeaveActor, Mode,
+    ReofferAfterExpiry, TrackCredits, accept_late_seed, add_availability, add_track_comment,
+    assign_fill_in, async_coverage, create_event, decide_expiry, dispatch_async_wave,
+    edit_plan_assignment, extend_seed_deadline, fill_in_candidates, generate_schedule, leave_event,
+    lock_roster, move_round_deadline, next_async_release, open_round, open_seed_round,
+    pending_late_seeds, plan_edit_candidates, redact_track_comment, reject_late_seed,
+    remove_availability, reopen_seed_round, repair_group_schedule, request_restore, reveal_package,
+    reveal_with_channel, reveal_zip, set_track_title, start_async_event, start_event_with_channel,
+    upload_pack, verify_commitment,
 };
 
 #[cfg(feature = "e2e")]
@@ -104,6 +106,9 @@ pub struct EventSummaryDto {
     pack_id: Option<String>,
     open_schedule: bool,
     handoff_policy: String,
+    fill_in_flow: String,
+    fill_in_window_hours: i64,
+    fill_in_claim_window_hours: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -276,6 +281,11 @@ struct DecisionDto {
     deadline: Option<String>,
     new_deadline: Option<String>,
     extensions_used: Option<i64>,
+    /// The stranded track and its round, for a fill-in decision.
+    track_code: Option<String>,
+    round_no: Option<u32>,
+    /// The host can re-offer the expired pair (MSW-085).
+    can_reoffer: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -435,6 +445,22 @@ pub struct EventDraftDto {
     async_claims_per_participant: Option<u32>,
     async_release_time: String,
     async_late_seeds: bool,
+    /// The host IANA zone for the release wall-clock time (MSW-087).
+    #[serde(default)]
+    host_timezone: String,
+    /// `None` disables the claim reminder (MSW-086).
+    #[serde(default)]
+    claim_reminder_hours: Option<i64>,
+    #[serde(default)]
+    expiry_protection: ExpiryProtection,
+    #[serde(default)]
+    reoffer_after_expiry: ReofferAfterExpiry,
+    #[serde(default)]
+    fill_in_window_hours: Option<i64>,
+    #[serde(default)]
+    fill_in_claim_window_hours: Option<i64>,
+    #[serde(default)]
+    fill_in_flow: Option<FillInFlow>,
 }
 
 #[derive(Debug, Serialize)]
@@ -475,6 +501,13 @@ struct PersonRowDto {
     joined: String,
     delivery_risk: bool,
     away: Vec<AwayDto>,
+    /// The bot asked a person who left to come back, and the person has not
+    /// answered yet (D-051).
+    restore_pending: bool,
+    /// The number of expired offers since the last resume (MSW-084).
+    expiry_strikes: u32,
+    /// The end of the expiry cooldown, in UTC seconds, when one is active.
+    cooldown_until: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -621,10 +654,18 @@ fn default_draft() -> EventDraftDto {
         async_claims_per_participant: None,
         async_release_time: "18:00".to_string(),
         async_late_seeds: false,
+        host_timezone: "Europe/Stockholm".to_string(),
+        claim_reminder_hours: Some(12),
+        expiry_protection: ExpiryProtection::StrikeCooldown,
+        reoffer_after_expiry: ReofferAfterExpiry::Never,
+        fill_in_window_hours: Some(24),
+        fill_in_claim_window_hours: Some(6),
+        fill_in_flow: Some(FillInFlow::HostAppoints),
     }
 }
 
 fn draft_from(event: &EventRecord, settings: &EventSettings) -> EventDraftDto {
+    let settings = settings.clone().normalized();
     EventDraftDto {
         name: event.name.clone(),
         mode: match settings.mode {
@@ -671,6 +712,16 @@ fn draft_from(event: &EventRecord, settings: &EventSettings) -> EventDraftDto {
             .clone()
             .unwrap_or_else(|| "18:00".to_string()),
         async_late_seeds: settings.async_late_seeds.unwrap_or(false),
+        host_timezone: settings
+            .host_timezone
+            .clone()
+            .unwrap_or_else(|| "UTC".to_string()),
+        claim_reminder_hours: settings.claim_reminder_secs.map(|secs| secs / 3600),
+        expiry_protection: settings.expiry_protection,
+        reoffer_after_expiry: settings.reoffer_after_expiry,
+        fill_in_window_hours: Some(settings.fill_in_window_secs / 3600),
+        fill_in_claim_window_hours: Some(settings.fill_in_claim_window_secs / 3600),
+        fill_in_flow: Some(settings.fill_in_flow),
     }
 }
 
@@ -683,8 +734,21 @@ fn database_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(directory.join("monsquaz.db"))
 }
 
+/// Open the database for a host command. When the host selected a backup
+/// folder, every event state transition first writes a backup.
 fn open_db(app: &AppHandle) -> Result<Db, String> {
-    Db::open(database_path(app)?).map_err(|error| error.to_string())
+    let path = database_path(app)?;
+    let db = Db::open(&path).map_err(|error| error.to_string())?;
+    let failures = app
+        .state::<crate::backup_host::BackupRuntime>()
+        .failure_sink();
+    let hook = path
+        .parent()
+        .and_then(|data| crate::backup_host::transition_hook(data, failures));
+    Ok(match hook {
+        Some(hook) => db.with_transition_hook(hook),
+        None => db,
+    })
 }
 
 fn open_store(app: &AppHandle) -> Result<swap_files::BlobStore, String> {
@@ -709,7 +773,7 @@ fn e2e_now() -> Option<i64> {
         .and_then(|value| value.trim().parse().ok())
 }
 
-fn now_secs() -> i64 {
+pub(crate) fn now_secs() -> i64 {
     if let Some(now) = e2e_now() {
         return now;
     }
@@ -835,25 +899,38 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
             .handoff_policy
             .clone()
             .unwrap_or_else(|| "Strict".to_string()),
+        fill_in_flow: match settings.fill_in_flow {
+            swap_engine::FillInFlow::HostAppoints => "host_appoints",
+            swap_engine::FillInFlow::AutoChain => "auto_chain",
+            swap_engine::FillInFlow::HostList => "host_list",
+        }
+        .to_string(),
+        fill_in_window_hours: settings.fill_in_window_secs / 3600,
+        fill_in_claim_window_hours: settings.fill_in_claim_window_secs / 3600,
     })
 }
 
 #[tauri::command]
 pub fn host_event_setup(app: AppHandle) -> Result<SetupDataDto, String> {
     let db = open_db(&app)?;
-    setup_data(&db)
+    let host_settings = read_settings(&app).unwrap_or_default();
+    setup_data(&db, &host_settings.timezone)
 }
 
-fn setup_data(db: &Db) -> Result<SetupDataDto, String> {
+fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, String> {
     let Some(event) = current_event(db)? else {
+        let mut draft = default_draft();
+        draft.host_timezone = host_timezone.to_string();
         return Ok(SetupDataDto {
             first_run: true,
             event: None,
-            draft: default_draft(),
+            draft,
             warnings: Vec::new(),
         });
     };
-    let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap_or_default();
+    let settings: EventSettings = serde_json::from_str::<EventSettings>(&event.settings_json)
+        .unwrap_or_default()
+        .normalized();
     Ok(SetupDataDto {
         first_run: false,
         event: Some(summary(db, &event)?),
@@ -883,17 +960,28 @@ fn set_participant_paused(db: &Db, user_id: &str, paused: bool) -> Result<People
     ) {
         return Err("the participant has left the event".to_string());
     }
+    let now = now_secs();
+    let transaction = db
+        .conn()
+        .unchecked_transaction()
+        .map_err(|error| error.to_string())?;
     participant.readiness = if paused {
         swap_core::Readiness::Paused
     } else {
         swap_core::Readiness::Ready
     };
-    participant.updated_at = now_secs();
-    ParticipantRepo::upsert(db.conn(), &participant).map_err(|error| error.to_string())?;
+    participant.updated_at = now;
+    ParticipantRepo::upsert(&transaction, &participant).map_err(|error| error.to_string())?;
+    let reset = if paused {
+        false
+    } else {
+        ExpiryStateRepo::reset(&transaction, &event.id, user_id)
+            .map_err(|error| error.to_string())?
+    };
     AuditRepo::insert(
-        db.conn(),
+        &transaction,
         &event.id,
-        now_secs(),
+        now,
         "Host",
         if paused {
             "Participant paused"
@@ -901,9 +989,63 @@ fn set_participant_paused(db: &Db, user_id: &str, paused: bool) -> Result<People
             "Participant resumed"
         },
         Some(&participant.display_name),
-        "{}",
+        &serde_json::json!({ "expiryStrikesReset": reset }).to_string(),
     )
     .map_err(|error| error.to_string())?;
+    if reset {
+        AuditRepo::insert(
+            &transaction,
+            &event.id,
+            now,
+            "Host",
+            "Expiry state reset",
+            Some(&participant.display_name),
+            "{}",
+        )
+        .map_err(|error| error.to_string())?;
+    }
+    transaction.commit().map_err(|error| error.to_string())?;
+    people_data(db)
+}
+
+/// D-051: the host marks a person as left. The UI asks twice first.
+#[tauri::command]
+pub fn host_mark_participant_left(
+    app: AppHandle,
+    user_id: String,
+) -> Result<PeopleDataDto, String> {
+    let db = open_db(&app)?;
+    let people = mark_participant_left(&db, &user_id)?;
+    #[cfg(feature = "live")]
+    app.state::<crate::live_runtime::LiveRuntime>().wake();
+    Ok(people)
+}
+
+fn mark_participant_left(db: &Db, user_id: &str) -> Result<PeopleDataDto, String> {
+    let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+    leave_event(db, &event.id, user_id, LeaveActor::Host, now_secs()).map_err(
+        |error| match error {
+            EngineError::ParticipantLeft => "the participant has already left".to_string(),
+            other => other.to_string(),
+        },
+    )?;
+    people_data(db)
+}
+
+/// D-051: the host asks a person who left to come back. The bot sends one DM
+/// with Confirm and Decline. The UI asks twice first.
+#[tauri::command]
+pub fn host_restore_participant(app: AppHandle, user_id: String) -> Result<PeopleDataDto, String> {
+    let db = open_db(&app)?;
+    let people = restore_participant(&db, &user_id)?;
+    #[cfg(feature = "live")]
+    app.state::<crate::live_runtime::LiveRuntime>().wake();
+    Ok(people)
+}
+
+fn restore_participant(db: &Db, user_id: &str) -> Result<PeopleDataDto, String> {
+    let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+    request_restore(db, &event.id, user_id, now_secs()).map_err(|error| error.to_string())?;
     people_data(db)
 }
 
@@ -957,42 +1099,62 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
         ParticipantRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
     let availability = AvailabilityRepo::list_for_event(db.conn(), &event.id)
         .map_err(|error| error.to_string())?;
+    let restores: Vec<_> = RestoreRepo::list_pending(db.conn(), &event.id)
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .filter(|request| now_secs() <= request.requested_at + swap_engine::RESTORE_REQUEST_SECS)
+        .collect();
+    let expiry_states =
+        ExpiryStateRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    let now = now_secs();
     let rows = participants
         .into_iter()
-        .map(|participant| PersonRowDto {
-            away: availability
+        .map(|participant| {
+            let expiry = expiry_states
                 .iter()
-                .filter(|range| range.participant_id == participant.user_id)
-                .map(|range| AwayDto {
-                    id: range.id.clone(),
-                    starts_at: range.starts_at,
-                    ends_at: range.ends_at,
-                    note: range.note.clone(),
-                })
-                .collect(),
-            id: participant.user_id.clone(),
-            display_name: participant.display_name,
-            role: match participant.role {
-                Role::Participant => "Seed",
-                Role::FillIn => "Fill-in",
+                .find(|state| state.participant_id == participant.user_id);
+            PersonRowDto {
+                restore_pending: restores
+                    .iter()
+                    .any(|restore| restore.user_id == participant.user_id),
+                away: availability
+                    .iter()
+                    .filter(|range| range.participant_id == participant.user_id)
+                    .map(|range| AwayDto {
+                        id: range.id.clone(),
+                        starts_at: range.starts_at,
+                        ends_at: range.ends_at,
+                        note: range.note.clone(),
+                    })
+                    .collect(),
+                id: participant.user_id.clone(),
+                display_name: participant.display_name,
+                role: match participant.role {
+                    Role::Participant => "Seed",
+                    Role::FillIn => "Fill-in",
+                }
+                .to_string(),
+                status: if participant.membership == Membership::Left {
+                    "Left"
+                } else if participant.readiness == swap_core::Readiness::Paused {
+                    "Paused"
+                } else {
+                    "Ready"
+                }
+                .to_string(),
+                seed_track: tracks
+                    .iter()
+                    .find(|track| track.owner_id == participant.user_id)
+                    .map(|track| track.code.clone()),
+                timezone: participant.timezone,
+                max_handoffs: participant.max_handoffs,
+                joined: String::new(),
+                delivery_risk: false,
+                expiry_strikes: expiry.map(|state| state.strikes).unwrap_or(0),
+                cooldown_until: expiry
+                    .and_then(|state| state.cooldown_until)
+                    .filter(|until| *until > now),
             }
-            .to_string(),
-            status: if participant.membership == Membership::Left {
-                "Left"
-            } else if participant.readiness == swap_core::Readiness::Paused {
-                "Paused"
-            } else {
-                "Ready"
-            }
-            .to_string(),
-            seed_track: tracks
-                .iter()
-                .find(|track| track.owner_id == participant.user_id)
-                .map(|track| track.code.clone()),
-            timezone: participant.timezone,
-            max_handoffs: participant.max_handoffs,
-            joined: String::new(),
-            delivery_risk: false,
         })
         .collect();
     Ok(PeopleDataDto {
@@ -1432,12 +1594,13 @@ fn create_host_event(db: &Db, draft: EventDraftDto) -> Result<EventSummaryDto, S
     if draft.name.trim().is_empty() {
         return Err("the event name is empty".to_string());
     }
+    let mode = if draft.mode == "Async" {
+        Mode::Async
+    } else {
+        Mode::Classic
+    };
     let settings = EventSettings {
-        mode: if draft.mode == "Async" {
-            Mode::Async
-        } else {
-            Mode::Classic
-        },
+        mode,
         rounds: draft.rounds,
         seed_window_secs: 7 * 24 * 60 * 60,
         final_round_window_secs: 48 * 60 * 60,
@@ -1461,8 +1624,21 @@ fn create_host_event(db: &Db, draft: EventDraftDto) -> Result<EventSummaryDto, S
         async_release_time: Some(draft.async_release_time),
         async_wave_offset_secs: 2 * 60 * 60,
         async_late_seeds: Some(draft.async_late_seeds),
+        host_timezone: (!draft.host_timezone.trim().is_empty())
+            .then(|| draft.host_timezone.clone()),
+        // The claim reminder is an async setting. A classic draft can still
+        // carry a stale value after the host switches the mode (MSW-086).
+        claim_reminder_secs: draft
+            .claim_reminder_hours
+            .filter(|_| mode == Mode::Async)
+            .map(|hours| hours * 3600),
+        expiry_protection: draft.expiry_protection,
+        reoffer_after_expiry: draft.reoffer_after_expiry,
         quiet_hours_start: draft.quiet_hours_start,
         quiet_hours_end: draft.quiet_hours_end,
+        fill_in_window_secs: draft.fill_in_window_hours.unwrap_or(24) * 3600,
+        fill_in_claim_window_secs: draft.fill_in_claim_window_hours.unwrap_or(6) * 3600,
+        fill_in_flow: draft.fill_in_flow.unwrap_or_default(),
     };
     settings.validate().map_err(|error| error.to_string())?;
     let now = now_secs();
@@ -1583,6 +1759,25 @@ pub struct FillInCandidateDto {
     display_name: String,
     seen: usize,
     cap: u32,
+    /// "volunteer" or "extra_turn" (D-050).
+    tier: &'static str,
+    edits: usize,
+}
+
+impl From<swap_engine::FillInCandidate> for FillInCandidateDto {
+    fn from(candidate: swap_engine::FillInCandidate) -> Self {
+        Self {
+            tier: match candidate.tier {
+                swap_engine::FillInTier::Volunteer => "volunteer",
+                swap_engine::FillInTier::ExtraTurn => "extra_turn",
+            },
+            edits: candidate.edits,
+            participant_id: candidate.participant_id,
+            display_name: candidate.display_name,
+            seen: candidate.seen,
+            cap: candidate.cap,
+        }
+    }
 }
 
 #[tauri::command]
@@ -1593,16 +1788,13 @@ pub fn host_fill_in_candidates(
 ) -> Result<Vec<FillInCandidateDto>, String> {
     let db = open_db(&app)?;
     let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    Ok(fill_in_candidates(&db, &event.id, &track_code, round_no)
-        .map_err(|error| error.to_string())?
-        .into_iter()
-        .map(|candidate| FillInCandidateDto {
-            participant_id: candidate.participant_id,
-            display_name: candidate.display_name,
-            seen: candidate.seen,
-            cap: candidate.cap,
-        })
-        .collect())
+    Ok(
+        fill_in_candidates(&db, &event.id, &track_code, round_no, now_secs())
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .map(FillInCandidateDto::from)
+            .collect(),
+    )
 }
 
 #[tauri::command]
@@ -1611,6 +1803,7 @@ pub fn host_assign_fill_in(
     track_code: String,
     round_no: u32,
     participant_id: String,
+    due_at: Option<i64>,
 ) -> Result<(), String> {
     let db = open_db(&app)?;
     let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
@@ -1620,10 +1813,44 @@ pub fn host_assign_fill_in(
         &track_code,
         round_no,
         &participant_id,
+        due_at,
         now_secs(),
     )
     .map_err(|error| error.to_string())?;
     Ok(())
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FillInListDto {
+    offered_to: Option<String>,
+    status: String,
+    decision_opened: bool,
+}
+
+#[tauri::command]
+pub fn host_start_fill_in_list(
+    app: AppHandle,
+    track_code: String,
+    round_no: u32,
+    participant_ids: Vec<String>,
+) -> Result<FillInListDto, String> {
+    let db = open_db(&app)?;
+    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+    let outcome = swap_engine::start_fill_in_list(
+        &db,
+        &event.id,
+        &track_code,
+        round_no,
+        &participant_ids,
+        now_secs(),
+    )
+    .map_err(|error| error.to_string())?;
+    Ok(FillInListDto {
+        offered_to: outcome.offered_to,
+        status: outcome.status,
+        decision_opened: outcome.decision_opened,
+    })
 }
 
 #[tauri::command]
@@ -1871,7 +2098,11 @@ fn reveal_track_dto(track: TrackCredits) -> RevealTrackDto {
     }
 }
 
-fn reveal_package_dto(db: &Db) -> Result<RevealPackageDto, String> {
+/// Build the reveal package and register each version for the preview
+/// protocol. The caller loads the preview secret before this function checks
+/// the current event, so a call on an install without an event creates the
+/// secret file.
+fn reveal_package_dto(secret: &[u8; 32], db: &Db) -> Result<RevealPackageDto, String> {
     let Some(event) = current_event(db)? else {
         return Ok(RevealPackageDto {
             event_name: String::new(),
@@ -1929,7 +2160,7 @@ fn reveal_package_dto(db: &Db) -> Result<RevealPackageDto, String> {
                             swap_engine::RevealVersionRole::Edit => "edit".to_string(),
                         },
                         round: version.round,
-                        file_id: crate::preview::register(&version.file_id),
+                        file_id: crate::preview::register(&version.file_id, secret),
                         extension: version.extension,
                         created_at: version.created_at,
                         playable: version.playable,
@@ -1950,7 +2181,8 @@ fn reveal_package_dto(db: &Db) -> Result<RevealPackageDto, String> {
 #[tauri::command]
 pub fn host_reveal_package(app: AppHandle) -> Result<RevealPackageDto, String> {
     let db = open_db(&app)?;
-    reveal_package_dto(&db)
+    let secret = crate::preview::secret(&app)?;
+    reveal_package_dto(&secret, &db)
 }
 
 #[tauri::command]
@@ -1963,7 +2195,8 @@ pub fn host_set_track_title(
     let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
     set_track_title(&db, &event.id, &track_code, &title, "host", now_secs())
         .map_err(|error| error.to_string())?;
-    reveal_package_dto(&db)
+    let secret = crate::preview::secret(&app)?;
+    reveal_package_dto(&secret, &db)
 }
 
 #[tauri::command]
@@ -1986,7 +2219,8 @@ pub fn host_add_track_comment(
         now_secs(),
     )
     .map_err(|error| error.to_string())?;
-    reveal_package_dto(&db)
+    let secret = crate::preview::secret(&app)?;
+    reveal_package_dto(&secret, &db)
 }
 
 #[tauri::command]
@@ -1996,7 +2230,8 @@ pub fn host_redact_track_comment(
 ) -> Result<RevealPackageDto, String> {
     let db = open_db(&app)?;
     redact_track_comment(&db, &comment_id, now_secs()).map_err(|error| error.to_string())?;
-    reveal_package_dto(&db)
+    let secret = crate::preview::secret(&app)?;
+    reveal_package_dto(&secret, &db)
 }
 
 #[tauri::command]
@@ -2030,6 +2265,19 @@ pub fn host_decide_deadline(
     let db = open_db(&app)?;
     swap_engine::decide_deadline(&db, &assignment_id, &action, hours, &reason, now_secs())
         .map_err(|error| error.to_string())?;
+    #[cfg(feature = "live")]
+    app.state::<crate::live_runtime::LiveRuntime>().wake();
+    Ok(())
+}
+
+#[tauri::command]
+pub fn host_decide_expiry(
+    app: AppHandle,
+    decision_id: String,
+    action: String,
+) -> Result<(), String> {
+    let db = open_db(&app)?;
+    decide_expiry(&db, &decision_id, &action, now_secs()).map_err(|error| error.to_string())?;
     #[cfg(feature = "live")]
     app.state::<crate::live_runtime::LiveRuntime>().wake();
     Ok(())
@@ -2233,8 +2481,9 @@ fn mission_control_with_health(
     };
     let event_summary = summary(db, &event)?;
     let plan = PlanRepo::latest(db.conn(), &event.id).map_err(|error| error.to_string())?;
-    let settings_json: EventSettings =
-        serde_json::from_str(&event.settings_json).unwrap_or_default();
+    let settings_json: EventSettings = serde_json::from_str::<EventSettings>(&event.settings_json)
+        .unwrap_or_default()
+        .normalized();
     let audit =
         AuditRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
     let activity = audit
@@ -2447,6 +2696,9 @@ fn mission_control_with_health(
             deadline: None,
             new_deadline: None,
             extensions_used: None,
+            track_code: None,
+            round_no: None,
+            can_reoffer: false,
         });
     }
     if let Ok(open) = swap_db::HostDecisionRepo::list_open(db.conn(), &event.id) {
@@ -2480,6 +2732,43 @@ fn mission_control_with_health(
                         "Track {track_code} keeps its holder until the host decides. The deadline does not move yet."
                     ),
                 )
+            } else if decision.kind == "fill_in" {
+                let round_no = assignment
+                    .map(|assignment| assignment.round + 2)
+                    .unwrap_or(2);
+                let next: Vec<String> =
+                    fill_in_candidates(db, &event.id, &track_code, round_no, now_secs())
+                        .unwrap_or_default()
+                        .into_iter()
+                        .take(3)
+                        .map(|candidate| match candidate.tier {
+                            swap_engine::FillInTier::Volunteer => candidate.display_name,
+                            swap_engine::FillInTier::ExtraTurn => {
+                                format!("{} (extra turn)", candidate.display_name)
+                            }
+                        })
+                        .collect();
+                (
+                    "Fill-in",
+                    format!("Track {track_code} needs a fill-in"),
+                    if next.is_empty() {
+                        "No person can take the track now. If you open the next round, the track passes unchanged.".to_string()
+                    } else {
+                        format!("Next eligible: {}.", next.join(", "))
+                    },
+                )
+            } else if decision.kind == "expiry" {
+                (
+                    "Expiry",
+                    format!(
+                        "{} did not claim track {track_code}",
+                        participant
+                            .map(|participant| participant.display_name.as_str())
+                            .unwrap_or("A participant")
+                    ),
+                    "The offer expired and the pair is not seen. Pause the participant, set a cooldown, ignore the expiry, or re-offer when the setting allows."
+                        .to_string(),
+                )
             } else {
                 (
                     "Deadline",
@@ -2510,6 +2799,10 @@ fn mission_control_with_health(
                 deadline,
                 new_deadline,
                 extensions_used,
+                track_code: assignment.map(|assignment| assignment.track_code.clone()),
+                round_no: assignment.map(|assignment| assignment.round + 2),
+                can_reoffer: decision.kind == "expiry"
+                    && settings_json.reoffer_after_expiry == ReofferAfterExpiry::HostDecides,
             });
         }
     }
@@ -2553,6 +2846,28 @@ fn mission_control_with_health(
             value: settings.timezone.clone(),
         },
     ];
+    if let Ok(status) = swap_engine::event_status(db, &event.id) {
+        let participants =
+            ParticipantRepo::list_for_event(db.conn(), &event.id).unwrap_or_default();
+        for waiting in status.waiting_fill_ins {
+            let name = participants
+                .iter()
+                .find(|participant| participant.user_id == waiting.participant_id)
+                .map(|participant| participant.display_name.clone())
+                .unwrap_or_else(|| "A fill-in".to_string());
+            facts.push(EventFactDto {
+                label: "Next round waits on".to_string(),
+                value: format!(
+                    "Track {} with {name}, due {}",
+                    waiting.track_code,
+                    waiting
+                        .due_at
+                        .map(|at| format_local_time(at, &settings.timezone))
+                        .unwrap_or_else(|| "with the round".to_string())
+                ),
+            });
+        }
+    }
     if settings_json.mode == Mode::Async {
         facts.retain(|fact| fact.label != "Seed round" && fact.label != "Exchange round");
         facts.insert(
@@ -2580,11 +2895,12 @@ fn mission_control_with_health(
             EventFactDto {
                 label: "Release".to_string(),
                 value: format!(
-                    "{} UTC, two waves",
+                    "{} {}, two waves",
                     settings_json
                         .async_release_time
                         .as_deref()
-                        .unwrap_or("18:00")
+                        .unwrap_or("18:00"),
+                    settings_json.host_timezone.as_deref().unwrap_or("UTC")
                 ),
             },
         );
@@ -2768,10 +3084,24 @@ fn audit_log(db: &Db, settings: &SettingsDto) -> Result<Vec<AuditEntryDto>, Stri
             actor: entry.actor,
             action: entry.action,
             subject: entry.subject.unwrap_or_default(),
-            reason: String::new(),
+            reason: audit_reason(&entry.detail_json),
             code: format!("A-{:04}", entry.id),
         })
         .collect())
+}
+
+/// The worker stores the offer or skip reason in the audit detail. The host
+/// log and the CSV export show it in the Reason column.
+fn audit_reason(detail_json: &str) -> String {
+    serde_json::from_str::<serde_json::Value>(detail_json)
+        .ok()
+        .and_then(|detail| {
+            detail
+                .get("reason")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_string)
+        })
+        .unwrap_or_default()
 }
 
 pub(crate) fn read_settings(app: &AppHandle) -> Result<SettingsDto, String> {
@@ -2964,6 +3294,7 @@ mod tests {
         assert_eq!(bot_health(&settings, true, None).status, "Offline");
     }
 
+    // scenario: The bot token is never shown again
     #[test]
     fn the_settings_payload_has_no_secret_field() {
         let json = serde_json::to_string(&SettingsDto::default()).unwrap();
@@ -3049,6 +3380,257 @@ mod tests {
         .unwrap();
     }
 
+    /// D-051: the host marks a person as left and later asks them back.
+    #[test]
+    fn the_host_marks_a_person_as_left_and_asks_them_back() {
+        let (db, _directory) = test_db("leave-and-restore");
+        let draft = EventDraftDto {
+            name: "Leave Rotation".to_string(),
+            ..default_draft()
+        };
+        let created = create_host_event(&db, draft).unwrap();
+        seed_person(&db, &created.id, "u-alice", "Alice");
+        seed_person(&db, &created.id, "u-bob", "Bob");
+
+        let left = mark_participant_left(&db, "u-alice").unwrap();
+        assert_eq!(left.rows[0].status, "Left");
+        assert!(!left.rows[0].restore_pending);
+        assert!(mark_participant_left(&db, "u-alice").is_err());
+
+        let asked = restore_participant(&db, "u-alice").unwrap();
+        assert_eq!(asked.rows[0].status, "Left");
+        assert!(asked.rows[0].restore_pending);
+        assert!(restore_participant(&db, "u-bob").is_err());
+
+        let entries = audit_log(&db, &SettingsDto::default()).unwrap();
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry.action == "Restore requested")
+        );
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry.action == "Participant left")
+        );
+    }
+
+    #[test]
+    fn the_async_expiry_settings_round_trip_through_the_host_dto() {
+        let (db, _directory) = test_db("async-expiry-settings");
+        let draft = EventDraftDto {
+            name: "Async Settings".to_string(),
+            mode: "Async".to_string(),
+            host_timezone: "America/New_York".to_string(),
+            claim_reminder_hours: Some(6),
+            expiry_protection: ExpiryProtection::HostReview,
+            reoffer_after_expiry: ReofferAfterExpiry::HostDecides,
+            async_release_time: "21:30".to_string(),
+            ..default_draft()
+        };
+        let created = create_host_event(&db, draft).unwrap();
+        let event = EventRepo::get(db.conn(), &created.id).unwrap().unwrap();
+        let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap();
+        assert_eq!(settings.host_timezone.as_deref(), Some("America/New_York"));
+        assert_eq!(settings.claim_reminder_secs, Some(6 * 3_600));
+        assert_eq!(settings.expiry_protection, ExpiryProtection::HostReview);
+        assert_eq!(
+            settings.reoffer_after_expiry,
+            ReofferAfterExpiry::HostDecides
+        );
+
+        let setup = setup_data(&db, "Europe/Stockholm").unwrap();
+        assert_eq!(setup.draft.host_timezone, "America/New_York");
+        assert_eq!(setup.draft.claim_reminder_hours, Some(6));
+        assert_eq!(setup.draft.expiry_protection, ExpiryProtection::HostReview);
+        assert_eq!(
+            setup.draft.reoffer_after_expiry,
+            ReofferAfterExpiry::HostDecides
+        );
+
+        let bad = EventDraftDto {
+            name: "Bad Reminder".to_string(),
+            mode: "Async".to_string(),
+            claim_window_hours: 6,
+            claim_reminder_hours: Some(6),
+            ..default_draft()
+        };
+        assert!(create_host_event(&db, bad).is_err());
+    }
+
+    // scenario: A classic event ignores the async claim reminder
+    #[test]
+    fn a_classic_event_ignores_a_stale_invalid_reminder() {
+        let (db, directory) = test_db("classic-reminder");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Classic Reminder".to_string(),
+                claim_window_hours: 6,
+                claim_reminder_hours: Some(6),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let event = EventRepo::get(db.conn(), &created.id).unwrap().unwrap();
+        let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap();
+        assert_eq!(settings.mode, Mode::Classic);
+        assert_eq!(settings.claim_reminder_secs, None);
+
+        let setup = setup_data(&db, "Europe/Stockholm").unwrap();
+        assert_eq!(setup.draft.claim_reminder_hours, None);
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // scenario: The audit log shows the offer reason
+    #[test]
+    fn the_audit_log_shows_the_offer_reason() {
+        let (db, directory) = test_db("audit-reason");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Audit Reason".to_string(),
+                mode: "Async".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        AuditRepo::insert(
+            db.conn(),
+            &created.id,
+            100,
+            "worker",
+            "Async offer",
+            Some("T01"),
+            &serde_json::json!({
+                "round": 0,
+                "trackCode": "T01",
+                "participantId": "u-01",
+                "reason": "re-offer as a last resort",
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let entries = audit_log(&db, &SettingsDto::default()).unwrap();
+        let entry = entries
+            .iter()
+            .find(|entry| entry.action == "Async offer")
+            .expect("the audit row is shown to the host");
+        assert_eq!(entry.reason, "re-offer as a last resort");
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // scenario: The host resumes a participant and clears the expiry state
+    #[test]
+    fn a_host_resume_clears_the_expiry_state() {
+        let (db, _directory) = test_db("host-expiry-resume");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Expiry Resume".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        seed_person(&db, &created.id, "u-alice", "Alice");
+        ExpiryStateRepo::upsert(
+            db.conn(),
+            &swap_db::ExpiryStateRecord {
+                event_id: created.id.clone(),
+                participant_id: "u-alice".to_string(),
+                strikes: 2,
+                cooldown_until: Some(now_secs() + 3_600),
+                paused_at: Some(now_secs()),
+                updated_at: now_secs(),
+            },
+        )
+        .unwrap();
+
+        let people = set_participant_paused(&db, "u-alice", false).unwrap();
+        assert_eq!(people.rows[0].status, "Ready");
+        assert_eq!(people.rows[0].expiry_strikes, 0);
+        assert_eq!(people.rows[0].cooldown_until, None);
+        assert!(
+            ExpiryStateRepo::get(db.conn(), &created.id, "u-alice")
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            AuditRepo::list_for_event(db.conn(), &created.id)
+                .unwrap()
+                .iter()
+                .any(|entry| entry.action == "Expiry state reset")
+        );
+    }
+
+    #[test]
+    fn a_past_cooldown_is_hidden_in_the_people_dto() {
+        let (db, _directory) = test_db("host-expiry-cooldown");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Cooldown".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        seed_person(&db, &created.id, "u-alice", "Alice");
+        let state = |until| swap_db::ExpiryStateRecord {
+            event_id: created.id.clone(),
+            participant_id: "u-alice".to_string(),
+            strikes: 1,
+            cooldown_until: Some(until),
+            paused_at: None,
+            updated_at: now_secs(),
+        };
+        ExpiryStateRepo::upsert(db.conn(), &state(now_secs() - 60)).unwrap();
+        assert_eq!(people_data(&db).unwrap().rows[0].cooldown_until, None);
+        ExpiryStateRepo::upsert(db.conn(), &state(now_secs() + 3_600)).unwrap();
+        assert!(people_data(&db).unwrap().rows[0].cooldown_until.is_some());
+    }
+
+    // scenario: An old event uses UTC for the release
+    #[test]
+    fn a_pre_014_async_event_uses_the_utc_release_anchor() {
+        let (db, _directory) = test_db("old-async-event");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Old Async".to_string(),
+                mode: "Async".to_string(),
+                host_timezone: "Europe/Stockholm".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let old_json = serde_json::json!({
+            "mode": "async",
+            "claim_window_secs": 21_600
+        })
+        .to_string();
+        db.conn()
+            .execute(
+                "UPDATE events SET settings_json = ?1 WHERE id = ?2",
+                [old_json.as_str(), created.id.as_str()],
+            )
+            .unwrap();
+
+        let setup = setup_data(&db, "Europe/Stockholm").unwrap();
+        assert_eq!(setup.draft.host_timezone, "UTC");
+        assert_eq!(setup.draft.claim_reminder_hours, None);
+        let release = next_async_release(&db, &created.id, 1_768_435_200).unwrap();
+        assert_eq!(release.next_wave, 1);
+        assert_eq!(
+            release.next_at, 1_768_500_000,
+            "the first wave is 18:00 UTC on 15 January 2026"
+        );
+    }
+
     #[test]
     fn the_setup_people_and_plan_commands_read_the_same_event() {
         let (db, directory) = test_db("event-round-trip");
@@ -3063,7 +3645,7 @@ mod tests {
         assert_eq!(created.name, "Test Rotation");
         assert_eq!(created.rounds, 3);
 
-        let setup = setup_data(&db).unwrap();
+        let setup = setup_data(&db, "Europe/Stockholm").unwrap();
         assert!(!setup.first_run);
         assert_eq!(setup.event.as_ref().unwrap().name, "Test Rotation");
         assert_eq!(setup.draft.name, "Test Rotation");
@@ -3184,6 +3766,7 @@ mod tests {
         fs::remove_dir_all(directory).unwrap();
     }
 
+    // scenario: Group sizes stay in the soft bounds
     #[test]
     fn a_small_group_produces_a_soft_warning() {
         let (db, directory) = test_db("small-group");
@@ -3220,6 +3803,7 @@ mod tests {
         fs::remove_dir_all(directory).unwrap();
     }
 
+    // scenario: Merge is a repair, not a routine phase
     #[test]
     fn group_repair_merges_the_underfilled_group_and_records_it() {
         let (db, directory) = test_db("group-repair");
@@ -3314,7 +3898,7 @@ mod tests {
             ..default_draft()
         };
         assert!(create_host_event(&db, draft).is_err());
-        assert!(setup_data(&db).unwrap().first_run);
+        assert!(setup_data(&db, "Europe/Stockholm").unwrap().first_run);
         drop(db);
         fs::remove_dir_all(directory).unwrap();
     }
@@ -3551,6 +4135,7 @@ mod tests {
         fs::remove_dir_all(directory).unwrap();
     }
 
+    // scenario: Locking the schedule publishes a commitment
     #[test]
     fn starting_an_event_publishes_the_commitment() {
         use swap_db::DeliveryRepo;

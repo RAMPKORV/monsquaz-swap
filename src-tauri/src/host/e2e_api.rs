@@ -74,6 +74,12 @@ impl E2eHost {
         &self.settings
     }
 
+    /// The preview secret lives in the same data directory as the database.
+    /// The bridge has no `AppHandle`, so it loads the secret from the path.
+    fn preview_secret(&self) -> Result<[u8; 32], String> {
+        crate::preview::secret_in(&self.data_dir)
+    }
+
     pub fn settings_value(&self) -> Result<Value, String> {
         serde_json::to_value(&self.settings).map_err(|error| error.to_string())
     }
@@ -171,7 +177,7 @@ impl E2eHost {
                 self.clear_bot()?;
                 self.settings_value()
             }
-            "host_event_setup" => to_value(setup_data(db)?),
+            "host_event_setup" => to_value(setup_data(db, &self.settings.timezone)?),
             "host_mission_control" => {
                 to_value(mission_control_with_health(db, &self.settings, None)?)
             }
@@ -189,6 +195,14 @@ impl E2eHost {
                 let user_id = string(args, "userId")?;
                 let paused = bool_arg(args, "paused")?;
                 to_value(set_participant_paused(db, &user_id, paused)?)
+            }
+            "host_mark_participant_left" => {
+                let user_id = string(args, "userId")?;
+                to_value(mark_participant_left(db, &user_id)?)
+            }
+            "host_restore_participant" => {
+                let user_id = string(args, "userId")?;
+                to_value(restore_participant(db, &user_id)?)
             }
             "host_add_availability" => {
                 let participant_id = string(args, "participantId")?;
@@ -239,14 +253,14 @@ impl E2eHost {
                 Ok(json!({ "round": round, "offers": outcome.offers }))
             }
             "host_reveal" => self.reveal(db),
-            "host_reveal_package" => to_value(reveal_package_dto(db)?),
+            "host_reveal_package" => to_value(reveal_package_dto(&self.preview_secret()?, db)?),
             "host_set_track_title" => {
                 let track_code = string(args, "trackCode")?;
                 let title = string(args, "title")?;
                 let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
                 set_track_title(db, &event.id, &track_code, &title, "host", now_secs())
                     .map_err(|error| error.to_string())?;
-                to_value(reveal_package_dto(db)?)
+                to_value(reveal_package_dto(&self.preview_secret()?, db)?)
             }
             "host_add_track_comment" => {
                 let track_code = string(args, "trackCode")?;
@@ -264,13 +278,13 @@ impl E2eHost {
                     now_secs(),
                 )
                 .map_err(|error| error.to_string())?;
-                to_value(reveal_package_dto(db)?)
+                to_value(reveal_package_dto(&self.preview_secret()?, db)?)
             }
             "host_redact_track_comment" => {
                 let comment_id = string(args, "commentId")?;
                 redact_track_comment(db, &comment_id, now_secs())
                     .map_err(|error| error.to_string())?;
-                to_value(reveal_package_dto(db)?)
+                to_value(reveal_package_dto(&self.preview_secret()?, db)?)
             }
             "host_decide_extension" => {
                 let decision_id = string(args, "decisionId")?;
@@ -302,6 +316,13 @@ impl E2eHost {
                     now_secs(),
                 )
                 .map_err(|error| error.to_string())?;
+                Ok(Value::Null)
+            }
+            "host_decide_expiry" => {
+                let decision_id = string(args, "decisionId")?;
+                let action = string(args, "action")?;
+                swap_engine::decide_expiry(db, &decision_id, &action, now_secs())
+                    .map_err(|error| error.to_string())?;
                 Ok(Value::Null)
             }
             "host_plan_edit_candidates" => {
@@ -452,17 +473,13 @@ impl E2eHost {
                 let track_code = string(args, "trackCode")?;
                 let round_no = u32_arg(args, "roundNo")?;
                 let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                let candidates = fill_in_candidates(db, &event.id, &track_code, round_no)
-                    .map_err(|error| error.to_string())?;
+                let candidates =
+                    fill_in_candidates(db, &event.id, &track_code, round_no, now_secs())
+                        .map_err(|error| error.to_string())?;
                 to_value(
                     candidates
                         .into_iter()
-                        .map(|candidate| FillInCandidateDto {
-                            participant_id: candidate.participant_id,
-                            display_name: candidate.display_name,
-                            seen: candidate.seen,
-                            cap: candidate.cap,
-                        })
+                        .map(FillInCandidateDto::from)
                         .collect::<Vec<_>>(),
                 )
             }
@@ -470,6 +487,7 @@ impl E2eHost {
                 let track_code = string(args, "trackCode")?;
                 let round_no = u32_arg(args, "roundNo")?;
                 let participant_id = string(args, "participantId")?;
+                let due_at = args.get("dueAt").and_then(Value::as_i64);
                 let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
                 assign_fill_in(
                     db,
@@ -477,10 +495,36 @@ impl E2eHost {
                     &track_code,
                     round_no,
                     &participant_id,
+                    due_at,
                     now_secs(),
                 )
                 .map_err(|error| error.to_string())?;
                 Ok(Value::Null)
+            }
+            "host_start_fill_in_list" => {
+                let track_code = string(args, "trackCode")?;
+                let round_no = u32_arg(args, "roundNo")?;
+                let people: Vec<String> = args
+                    .get("participantIds")
+                    .and_then(Value::as_array)
+                    .map(|values| {
+                        values
+                            .iter()
+                            .filter_map(|value| value.as_str().map(str::to_string))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let outcome = swap_engine::start_fill_in_list(
+                    db,
+                    &event.id,
+                    &track_code,
+                    round_no,
+                    &people,
+                    now_secs(),
+                )
+                .map_err(|error| error.to_string())?;
+                Ok(json!({ "offeredTo": outcome.offered_to, "status": outcome.status }))
             }
             "host_export_reveal_zip" => {
                 let path = string(args, "path")?;

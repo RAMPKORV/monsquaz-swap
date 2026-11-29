@@ -10,11 +10,20 @@ description = "Deterministic simulation harness for Monsquaz Swap"
 [dependencies]
 swap-core = { path = "../swap-core" }
 swap-db = { path = "../swap-db" }
+swap-discord = { path = "../swap-discord", default-features = false }
 swap-engine = { path = "../swap-engine" }
 swap-files = { path = "../swap-files" }
+rusqlite = { version = "0.43", default-features = false, features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 tempfile = "3"
 thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }
 
-[dev-dependencies]
-swap-discord = { path = "../swap-discord", default-features = false }
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+[[bin]]
+name = "endgame-matrix"
+path = "src/bin/endgame-matrix.rs"
+
+[[bin]]
+name = "emit-trace"
+path = "src/bin/emit-trace.rs"

@@ -6,6 +6,10 @@ import {
 } from "@tauri-apps/plugin-notification";
 import type {
   AuditEntry,
+  BackupStatus,
+  RestoreDone,
+  RestorePreview,
+  RestoreSource,
   BotPreview,
   BotSetupInput,
   BotStatus,
@@ -14,6 +18,7 @@ import type {
   EventSummary,
   FillInCandidate,
   GuildOption,
+  HostProblem,
   HostSettings,
   LateSeed,
   MissionControl,
@@ -34,6 +39,7 @@ import type {
 } from "../types";
 import {
   demoAuditLog,
+  demoBackupStatus,
   demoBotPreview,
   demoChannels,
   demoGuilds,
@@ -47,12 +53,56 @@ import {
 
 export class HostError extends Error {
   readonly code: string;
+  readonly detail: string | null;
 
-  constructor(message: string, code: string) {
+  constructor(message: string, code: string, detail: string | null = null) {
     super(message);
     this.name = "HostError";
     this.code = code;
+    this.detail = detail;
   }
+}
+
+export function describeHostError(
+  error: unknown,
+  fallbackCode = "MSW-UI-001",
+): HostProblem {
+  if (error && typeof error === "object") {
+    const candidate = error as Partial<HostProblem>;
+    if (
+      typeof candidate.code === "string" &&
+      typeof candidate.message === "string"
+    ) {
+      return {
+        code: candidate.code,
+        message: candidate.message,
+        detail:
+          typeof candidate.detail === "string" ? candidate.detail : null,
+      };
+    }
+  }
+  if (error instanceof HostError) {
+    return {
+      code: error.code,
+      message: error.message,
+      detail: error.detail,
+    };
+  }
+  if (typeof error === "string") {
+    const match = /^(MSW-[A-Z]+-\d{3}):\s*([\s\S]+)$/.exec(error.trim());
+    if (match) {
+      return { code: match[1], message: match[2], detail: null };
+    }
+    return { code: fallbackCode, message: error, detail: null };
+  }
+  if (error instanceof Error) {
+    return { code: fallbackCode, message: error.message, detail: null };
+  }
+  return {
+    code: fallbackCode,
+    message: "The command failed.",
+    detail: null,
+  };
 }
 
 export function isDemoMode(): boolean {
@@ -86,6 +136,8 @@ export function initialScenario(): Scenario {
     "infeasible",
     "flexible",
     "async",
+    "async-invalid",
+    "expiry",
   ];
   return allowed.includes(value as Scenario) ? (value as Scenario) : "default";
 }
@@ -113,12 +165,6 @@ export function initialTheme(): Theme {
   return media?.matches ? "light" : "dark";
 }
 
-export function initialDialog(): "delete" | null {
-  return new URLSearchParams(window.location.search).get("dialog") === "delete"
-    ? "delete"
-    : null;
-}
-
 function pause(milliseconds: number): Promise<void> {
   return new Promise((resolve) => {
     window.setTimeout(resolve, milliseconds);
@@ -133,7 +179,7 @@ function forceLoading<T>(): Promise<T> {
 
 function forceError(): never {
   throw new HostError(
-    "The local service did not answer. Your event data is safe.",
+    "The local service did not answer. The app did not change your event data.",
     "MSW-UI-001",
   );
 }
@@ -393,6 +439,24 @@ export async function setParticipantPaused(
     return demoPeople("default");
   }
   return invoke<PeopleData>("host_set_participant_paused", { userId, paused });
+}
+
+/** D-051: the host marks a participant as left. The UI confirms twice. */
+export async function markParticipantLeft(userId: string): Promise<PeopleData> {
+  if (isDemoMode()) {
+    await pause(220);
+    return demoPeople("default");
+  }
+  return invoke<PeopleData>("host_mark_participant_left", { userId });
+}
+
+/** D-051: the bot asks a participant who left to come back. */
+export async function restoreParticipant(userId: string): Promise<PeopleData> {
+  if (isDemoMode()) {
+    await pause(220);
+    return demoPeople("default");
+  }
+  return invoke<PeopleData>("host_restore_participant", { userId });
 }
 
 export async function addAvailability(
@@ -694,6 +758,18 @@ export async function decideDeadline(
   });
 }
 
+/** Decide one expired offer (MSW-084, MSW-085). */
+export async function decideExpiry(
+  decisionId: string,
+  action: string,
+): Promise<void> {
+  if (isDemoMode()) {
+    await pause(300);
+    return;
+  }
+  return invoke<void>("host_decide_expiry", { decisionId, action });
+}
+
 let demoRevealState: RevealPackage | null = null;
 
 export function resetDemoReveal(): void {
@@ -824,8 +900,22 @@ export async function loadFillInCandidates(
   if (isDemoMode()) {
     await pause(200);
     return [
-      { participantId: "user-04", displayName: "Jules", seen: 3, cap: 8 },
-      { participantId: "user-08", displayName: "Tove", seen: 2, cap: 8 },
+      {
+        participantId: "user-08",
+        displayName: "Tove",
+        seen: 2,
+        cap: 8,
+        tier: "volunteer",
+        edits: 1,
+      },
+      {
+        participantId: "user-04",
+        displayName: "Jules",
+        seen: 3,
+        cap: 8,
+        tier: "volunteer",
+        edits: 3,
+      },
     ];
   }
   return invoke<FillInCandidate[]>("host_fill_in_candidates", {
@@ -834,10 +924,12 @@ export async function loadFillInCandidates(
   });
 }
 
+/** `dueAt` is UTC seconds. Without it, the app uses the default due time. */
 export async function assignFillIn(
   trackCode: string,
   roundNo: number,
   participantId: string,
+  dueAt?: number,
 ): Promise<void> {
   if (isDemoMode()) {
     await pause(220);
@@ -847,6 +939,34 @@ export async function assignFillIn(
     trackCode,
     roundNo,
     participantId,
+    dueAt: dueAt ?? null,
+  });
+}
+
+export type FillInListResult = {
+  offeredTo: string | null;
+  status: string;
+  decisionOpened: boolean;
+};
+
+/** The bot offers the track down the ordered list, one person at a time. */
+export async function startFillInList(
+  trackCode: string,
+  roundNo: number,
+  participantIds: string[],
+): Promise<FillInListResult> {
+  if (isDemoMode()) {
+    await pause(220);
+    return {
+      offeredTo: participantIds[0] ?? null,
+      status: "active",
+      decisionOpened: false,
+    };
+  }
+  return invoke<FillInListResult>("host_start_fill_in_list", {
+    trackCode,
+    roundNo,
+    participantIds,
   });
 }
 
@@ -901,6 +1021,9 @@ export async function createEvent(draft: EventDraft): Promise<EventSummary> {
       packId: null,
       openSchedule: false,
       handoffPolicy: "Strict",
+      fillInFlow: draft.fillInFlow,
+      fillInWindowHours: draft.fillInWindowHours,
+      fillInClaimWindowHours: draft.fillInClaimWindowHours,
     };
   }
   return invoke<EventSummary>("host_create_event", { draft });
@@ -1019,6 +1142,245 @@ function demoEventSummary(
     packId: "pack-demo",
     openSchedule: false,
     handoffPolicy: "Strict",
+    fillInFlow: "host_appoints",
+    fillInWindowHours: 24,
+    fillInClaimWindowHours: 6,
     ...overrides,
   };
+}
+
+// Backups, the restore wizard, and the single-writer guard. The main process
+// keeps every folder path; the UI receives display names and opaque ids.
+
+function demoBackupScenario():
+  | "default"
+  | "empty"
+  | "long"
+  | "foreign"
+  | "locked"
+  | "lost"
+  | "no-lock"
+  | "last-failure"
+  | "error" {
+  const value = new URLSearchParams(window.location.search).get("backup");
+  return value === "empty" ||
+    value === "long" ||
+    value === "foreign" ||
+    value === "locked" ||
+    value === "lost" ||
+    value === "no-lock" ||
+    value === "last-failure" ||
+    value === "error"
+    ? value
+    : "default";
+}
+
+export async function loadBackupStatus(): Promise<BackupStatus> {
+  if (isDemoMode()) {
+    const state = new URLSearchParams(window.location.search).get("backup");
+    if (state === "loading") {
+      return new Promise<BackupStatus>(() => {
+        // A deliberate non-resolving promise for the loading review state.
+      });
+    }
+    if (state === "status-error") {
+      throw new HostError(
+        "The app could not read the backup and bot lock status. The app did not change your event data. Choose Retry.",
+        "MSW-UI-001",
+        "The local service did not answer.",
+      );
+    }
+    await pause(120);
+    return demoBackupStatus(demoBackupScenario());
+  }
+  return invoke<BackupStatus>("host_backup_status");
+}
+
+export async function chooseBackupFolder(): Promise<BackupStatus> {
+  if (isDemoMode()) {
+    await pause(200);
+    return demoBackupStatus(
+      demoBackupScenario() === "long" ? "long" : "default",
+    );
+  }
+  return invoke<BackupStatus>("host_backup_choose_folder");
+}
+
+export async function backupNow(): Promise<BackupStatus> {
+  if (isDemoMode()) {
+    await pause(300);
+    return demoBackupStatus(
+      demoBackupScenario() === "long" ? "long" : "default",
+    );
+  }
+  return invoke<BackupStatus>("host_backup_now");
+}
+
+export async function purgeBackups(confirmation: string): Promise<BackupStatus> {
+  if (isDemoMode()) {
+    await pause(200);
+    if (confirmation.trim() !== "DELETE") {
+      throw new HostError(
+        "Type DELETE in capital letters to continue.",
+        "MSW-BACKUP-004",
+      );
+    }
+    return { ...demoBackupStatus(), backups: [], lastFailure: null };
+  }
+  return invoke<BackupStatus>("host_backup_purge", { confirmation });
+}
+
+export async function takeOverWriter(confirmation: string): Promise<BackupStatus> {
+  if (isDemoMode()) {
+    await pause(200);
+    if (confirmation.trim() !== "TAKE OVER") {
+      throw new HostError(
+        "Type TAKE OVER in capital letters to continue.",
+        "MSW-BACKUP-004",
+      );
+    }
+    return {
+      ...demoBackupStatus(),
+      writer: {
+        state: "own",
+        heartbeatAt: Math.floor(Date.now() / 1000),
+        lostLockAt: null,
+      },
+    };
+  }
+  return invoke<BackupStatus>("host_writer_takeover", { confirmation });
+}
+
+export async function revealBackupFolder(): Promise<void> {
+  if (isDemoMode()) {
+    await pause(120);
+    return;
+  }
+  return invoke<void>("host_backup_reveal_folder");
+}
+
+export async function openRecoveryFolder(): Promise<void> {
+  if (isDemoMode()) {
+    await pause(120);
+    return;
+  }
+  return invoke<void>("host_open_recovery_folder");
+}
+
+export async function loadRestoreSource(): Promise<RestoreSource> {
+  if (isDemoMode()) {
+    await pause(120);
+    const state = new URLSearchParams(window.location.search).get("restore");
+    if (state === "nofolder") {
+      return { folderName: null, backups: [] };
+    }
+    if (state === "folder-error") {
+      throw new HostError(
+        "The app could not read the restore folder. The app did not change your event data. Choose Retry to read the same folder, or choose another folder.",
+        "MSW-BACKUP-001",
+        "The folder is not readable.",
+      );
+    }
+    if (state === "empty") {
+      return { folderName: "Swap backups", backups: [] };
+    }
+    if (state === "dense") {
+      const status = demoBackupStatus("long");
+      return { folderName: status.folderName, backups: status.backups };
+    }
+    const status = demoBackupStatus();
+    return { folderName: status.folderName, backups: status.backups };
+  }
+  return invoke<RestoreSource>("host_restore_source");
+}
+
+export async function chooseRestoreFolder(): Promise<RestoreSource> {
+  if (isDemoMode()) {
+    await pause(100);
+    const status = demoBackupStatus();
+    return { folderName: status.folderName, backups: status.backups };
+  }
+  return invoke<RestoreSource>("host_restore_choose_folder");
+}
+
+export async function previewRestore(id: string): Promise<RestorePreview> {
+  if (isDemoMode()) {
+    await pause(260);
+    const state = new URLSearchParams(window.location.search).get("restore");
+    if (state === "error") {
+      throw new HostError(
+        "The app cannot use this backup. One file is damaged. The app did not change your event data. Choose another backup, then choose Check backup.",
+        "MSW-BACKUP-002",
+        "The backup has a file or record that the app cannot read.",
+      );
+    }
+    const backup = demoBackupStatus().backups.find((item) => item.id === id);
+    const staleness = new URLSearchParams(window.location.search).get(
+      "staleness",
+    );
+    return {
+      id,
+      kind: backup?.kind ?? "daily",
+      createdAt: backup?.createdAt ?? 0,
+      appVersion:
+        new URLSearchParams(window.location.search).get("appVersion") ??
+        "0.1.1",
+      files: 31,
+      events: backup?.events ?? [],
+      staleness:
+        staleness === "none" || state === "none"
+          ? "none"
+          : state === "same"
+            ? "same"
+            : state === "newer"
+              ? "newer"
+              : "older",
+      newerEntries: 4,
+    };
+  }
+  return invoke<RestorePreview>("host_restore_preview", { id });
+}
+
+export async function restoreBackup(
+  id: string,
+  confirmation: string,
+): Promise<RestoreDone> {
+  if (isDemoMode()) {
+    await pause(400);
+    if (confirmation.trim() !== "RESTORE") {
+      throw new HostError(
+        "Type RESTORE in capital letters to continue.",
+        "MSW-BACKUP-004",
+      );
+    }
+    const state = new URLSearchParams(window.location.search).get("restore");
+    if (state === "busy") {
+      return new Promise<RestoreDone>(() => {
+        // A deliberate non-resolving promise for the busy review state.
+      });
+    }
+    if (state === "failed") {
+      throw new HostError(
+        "The app could not restore the backup. The bot is off. The app did not change your event data. Check that the drive is connected and has free space, and that the folder is writable. Then check the backup again.",
+        "MSW-BACKUP-003",
+        "No space left on the drive.",
+      );
+    }
+    if (state === "applied") {
+      throw new HostError(
+        "The restore applied the backup, but the app could not write the audit entry. The event data now matches the backup. The bot is off. Choose Reconnect bot.",
+        "MSW-BACKUP-006",
+        "The audit log is not writable.",
+      );
+    }
+    const preview = await previewRestore(id);
+    const staleness = new URLSearchParams(window.location.search).get(
+      "staleness",
+    );
+    return {
+      events: preview.events,
+      keptPrevious: state !== "none" && staleness !== "none",
+    };
+  }
+  return invoke<RestoreDone>("host_restore", { id, confirmation });
 }

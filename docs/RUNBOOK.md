@@ -2,6 +2,9 @@
 
 Use this file to run a real event. The app guides you, but this is the checklist.
 
+A step marked **Not built yet** describes a decided capability that the app
+does not have. Do not rely on that step. Use the workaround in the same step.
+
 ## 1. Install
 
 1. Download the Windows NSIS installer or the Linux `.deb`/AppImage from
@@ -33,14 +36,17 @@ The app stores the token in the OS keychain. It never shows the token again.
 6. Set deadlines, claim window, release time, and reminders.
 7. Choose anonymity and reveal settings.
 8. Read the warnings. Accept or change the plan.
-9. Run the dry run.
+9. **Not built yet:** the host dry run. Use `swap-sim` from a development
+   checkout, or skip this step.
 
 ## 4. Seed phase
 
 1. Post the join announcement. Pin it.
 2. Tell participants to enable DMs from server members.
-3. Watch the DM risk list. Help anyone with blocked DMs.
-4. Check the pack report for seeds that need review.
+3. **Not built yet:** the DM risk list. Use the test DM in setup and ask
+   participants to open their DMs.
+4. **Not built yet:** the pack report in seed intake. Listen to each seed if
+   the pack rules matter.
 5. Remind non-seeders before the seed deadline.
 6. Lock the roster. Unseeded signups become fill-ins by default.
 
@@ -86,13 +92,13 @@ The app stores the token in the OS keychain. It never shows the token again.
 
 ## 7. Reveal
 
-1. Build the runbook in the app.
+1. **Not built yet:** the runbook export. Write the running order by hand.
 2. Open the presenter window. Turn on stream-safe mode.
 3. Run the release stream. Show the lineage, play R1, then the final.
 4. Finish the stream.
 5. Press Reveal. The app publishes to the whole server.
 6. Verify the credits, comments, schedule, and album links.
-7. Export the ZIP and the personal keepsakes.
+7. Export the reveal ZIP. **Not built yet:** the personal keepsakes.
 8. Send the album link and the runbook.
 
 ## 8. Incidents
@@ -100,10 +106,10 @@ The app stores the token in the OS keychain. It never shows the token again.
 | Incident | Action |
 |---|---|
 | Token leaked | Rotate the token. Stop the bot. Follow the security policy. |
-| File is malicious | Quarantine it. Warn recipients. Do not distribute it. |
-| Schedule is infeasible | Use the planner's repair. If you replan, record the reason. |
-| Too many dropouts | Pause the event. Rebalance or merge groups. Use fill-ins. |
-| Data loss | Restore a backup. Check the ledger. Do not restore a stale backup. |
+| File is malicious | Do not distribute it. Warn recipients. **Not built yet:** quarantine in the app. |
+| Schedule is infeasible | Before the start, use the planner's group repair. **Not built yet:** replan after the start. |
+| Too many dropouts | Use fill-ins. Move the round deadline. **Not built yet:** event pause (MSW-113, D-055) and active-phase regrouping. |
+| Data loss | **Not built yet:** automatic backups and the restore wizard (MSW-115, D-057). Until then, close the app and copy the app data folder by hand before each round. |
 | Participant harassment | Stop the event. Preserve evidence. Remove the person. |
 | Accidental reveal | Stop. Tell the participants. Record what happened. Do not amplify. |
 
@@ -117,8 +123,23 @@ The app stores the token in the OS keychain. It never shows the token again.
 
 ## 10. Backups
 
-- The app backs up before transitions and daily.
-- Keep one copy outside the machine.
-- Test a restore before the first real event.
-- Backups expire after 90 days by default.
-- Do not put the database in a cloud-synced folder.
+1. Open Settings. Choose "Backups and restore".
+2. Choose a backup folder on another disk or a USB drive.
+3. Do not choose the app data folder. The app data folder does not survive a disk loss.
+4. Do not choose a cloud-synced folder.
+5. The app writes a backup record before each event state change and once a day while the app runs.
+6. A backup record holds participant data, stored track files, and the audit log. It never holds the bot token.
+7. The app keeps the newest 20 state-change and manual backups and the newest 14 daily backups.
+8. Keep one copy of the backup folder off this computer.
+9. If the last backup failed, connect the drive and choose "Back up now".
+10. Choose "Restore from a backup" to start a restore.
+11. Choose a backup. Choose "Check backup". Type `RESTORE` in capital letters.
+12. The app stops the bot and replaces the event data. It keeps the replaced event data in a recovery folder.
+13. Choose "Open recovery folder" to see the replaced event data.
+14. The bot token stays in the operating system keychain. Choose "Reconnect bot" to start the bot.
+15. An older backup removes claims and submissions after the backup. A participant can receive a track that they already had. Restore only if you must.
+16. Choose "Delete all backups" and type `DELETE` to delete backups for every event.
+17. The bot lock stops two computers from running the bot for the same data folder.
+18. If the app shows "Another computer", stop the bot on that computer. Choose "Take over" and type `TAKE OVER`.
+19. The bot lock clears 5 minutes after the last check. Choose "Check bot lock" to check again.
+20. Test a restore before the first real event.

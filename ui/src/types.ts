@@ -27,7 +27,9 @@ export type Scenario =
   | "seed-setup"
   | "infeasible"
   | "flexible"
-  | "async";
+  | "async"
+  | "async-invalid"
+  | "expiry";
 
 export type MissionControl = {
   firstRun: boolean;
@@ -82,6 +84,9 @@ export type EventSummary = {
   packId: string | null;
   openSchedule: boolean;
   handoffPolicy: "Strict" | "Flexible";
+  fillInFlow: "host_appoints" | "auto_chain" | "host_list";
+  fillInWindowHours: number;
+  fillInClaimWindowHours: number;
 };
 
 export type PackInfo = {
@@ -110,6 +115,9 @@ export type FillInCandidate = {
   displayName: string;
   seen: number;
   cap: number;
+  /** "volunteer" is a dedicated fill-in; "extra_turn" is a seeded participant (D-050). */
+  tier: "volunteer" | "extra_turn";
+  edits: number;
 };
 
 export type BotHealth = {
@@ -136,7 +144,9 @@ export type Decision = {
     | "Offer"
     | "Schedule"
     | "Delivery"
-    | "Seeds";
+    | "Seeds"
+    | "Fill-in"
+    | "Expiry";
   title: string;
   detail: string;
   due: string;
@@ -147,6 +157,10 @@ export type Decision = {
   deadline?: string;
   newDeadline?: string;
   extensionsUsed?: number;
+  trackCode?: string;
+  roundNo?: number;
+  /** The host can re-offer the expired pair (MSW-085). */
+  canReoffer?: boolean;
 };
 
 export type ActivityEntry = {
@@ -272,7 +286,28 @@ export type EventDraft = {
   asyncClaimsPerParticipant: number | null;
   asyncReleaseTime: string;
   asyncLateSeeds: boolean;
+  /** The host IANA zone for the release wall-clock time (MSW-087). */
+  hostTimezone: string;
+  /** `null` disables the claim reminder (MSW-086). */
+  claimReminderHours: number | null;
+  expiryProtection: ExpiryProtection;
+  reofferAfterExpiry: ReofferAfterExpiry;
+  fillInWindowHours: number;
+  fillInClaimWindowHours: number;
+  fillInFlow: "host_appoints" | "auto_chain" | "host_list";
 };
+
+export type ExpiryProtection =
+  | "strike_cooldown"
+  | "cooldown_only"
+  | "host_review"
+  | "none";
+
+export type ReofferAfterExpiry =
+  | "never"
+  | "after_cooldown"
+  | "last_resort"
+  | "host_decides";
 
 export type SetupData = {
   firstRun: boolean;
@@ -292,6 +327,12 @@ export type PersonRow = {
   joined: string;
   deliveryRisk: boolean;
   away: AwayRange[];
+  /** The bot asked a participant who left to come back (D-051). */
+  restorePending?: boolean;
+  /** Expired offers since the last resume (MSW-084). */
+  expiryStrikes: number;
+  /** The end of the expiry cooldown, in UTC seconds (MSW-084). */
+  cooldownUntil: number | null;
 };
 
 export type AwayRange = {
@@ -469,4 +510,65 @@ export type RevealStats = {
   fillIns: number;
   skips: number;
   contributors: number;
+};
+
+export type BackupEvent = {
+  name: string;
+  state: string;
+};
+
+export type BackupItem = {
+  id: string;
+  kind: "transition" | "daily" | "manual" | string;
+  createdAt: number;
+  complete: boolean;
+  events: BackupEvent[];
+};
+
+export type HostProblem = {
+  code: string;
+  message: string;
+  detail: string | null;
+};
+
+export type BackupFailure = HostProblem & {
+  at: number;
+};
+
+export type WriterStatus = {
+  state: "free" | "own" | "foreign";
+  heartbeatAt: number | null;
+  lostLockAt: number | null;
+};
+
+export type BackupStatus = {
+  folderName: string | null;
+  folderError: HostProblem | null;
+  lastFailure: BackupFailure | null;
+  checkedAt: number;
+  keepTransition: number;
+  keepDaily: number;
+  backups: BackupItem[];
+  writer: WriterStatus;
+};
+
+export type RestoreSource = {
+  folderName: string | null;
+  backups: BackupItem[];
+};
+
+export type RestorePreview = {
+  id: string;
+  kind: string;
+  createdAt: number;
+  appVersion: string;
+  files: number;
+  events: BackupEvent[];
+  staleness: "none" | "same" | "older" | "newer" | "diverged";
+  newerEntries: number;
+};
+
+export type RestoreDone = {
+  events: BackupEvent[];
+  keptPrevious: boolean;
 };

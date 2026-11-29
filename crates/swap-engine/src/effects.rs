@@ -36,6 +36,21 @@ pub enum Effect {
         key: String,
         content: String,
     },
+    /// A reminder or a deadline prompt to a participant. The DM carries a
+    /// Leave button (D-051).
+    Prompt {
+        user_id: String,
+        event_id: String,
+        content: String,
+    },
+    /// The one claim reminder for an offer (MSW-086). The delivery worker
+    /// drops it when the offer is no longer open.
+    ClaimReminder {
+        user_id: String,
+        event_id: String,
+        assignment_id: String,
+        content: String,
+    },
 }
 
 /// Deliver every effect. Failures are returned per effect so the caller can
@@ -52,26 +67,58 @@ pub async fn dispatch(
                     .send_dm(
                         &DiscordUserId::new(user_id.clone()),
                         OutboundMessage {
+                            buttons: Vec::new(),
                             content: content.clone(),
+                        },
+                    )
+                    .await
+            }
+            Effect::Prompt {
+                user_id,
+                event_id,
+                content,
+            } => {
+                discord
+                    .send_dm(
+                        &DiscordUserId::new(user_id.clone()),
+                        OutboundMessage {
+                            content: content.clone(),
+                            buttons: crate::delivery::leave_button(event_id),
+                        },
+                    )
+                    .await
+            }
+            Effect::ClaimReminder {
+                user_id,
+                event_id,
+                content,
+                ..
+            } => {
+                discord
+                    .send_dm(
+                        &DiscordUserId::new(user_id.clone()),
+                        OutboundMessage {
+                            content: content.clone(),
+                            buttons: crate::delivery::leave_button(event_id),
                         },
                     )
                     .await
             }
             Effect::Offer {
                 user_id,
+                event_id,
                 track_code,
                 due_at,
-                claim_window_secs,
                 ..
             } => {
-                let hours = (*claim_window_secs as f64) / 3600.0;
-                let content = format!(
-                    "Track {track_code} is available. Claim within {hours} hours (due {due_at})."
-                );
+                let content = crate::delivery::offer_content(track_code, *due_at);
                 discord
                     .send_dm(
                         &DiscordUserId::new(user_id.clone()),
-                        OutboundMessage { content },
+                        OutboundMessage {
+                            content,
+                            buttons: crate::delivery::leave_button(event_id),
+                        },
                     )
                     .await
             }
@@ -86,6 +133,7 @@ pub async fn dispatch(
                     .send_file(
                         &DiscordUserId::new(user_id.clone()),
                         OutboundFile {
+                            buttons: Vec::new(),
                             filename: filename.clone(),
                             bytes: bytes.clone(),
                             caption: caption.clone(),
@@ -101,6 +149,7 @@ pub async fn dispatch(
                     .send_channel_message(
                         &DiscordChannelId::new(channel_id.clone()),
                         OutboundMessage {
+                            buttons: Vec::new(),
                             content: content.clone(),
                         },
                     )

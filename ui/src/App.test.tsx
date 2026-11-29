@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App from "./App";
 import {
   loadRevealPackage,
@@ -315,19 +315,21 @@ describe("App", () => {
   it("explains when no valid swap exists", async () => {
     setUrl("?demo=1&view=plan&state=dense&dialog=edit&nocandidates=1");
     render(<App />);
-    const dialog = await screen.findByRole("dialog", {
+    await screen.findByRole("heading", {
+      level: 1,
+      name: "Schedule planner",
+    });
+    await screen.findByRole("dialog", {
       name: "Change Round 2 assignment",
     });
     expect(
-      await within(dialog).findByText(
-        /No person in this round can take this track/,
-      ),
+      await screen.findByText(/No person in this round can take this track/),
     ).toBeInTheDocument();
     expect(
-      await within(dialog).findByRole("button", { name: "Replace draft" }),
+      await screen.findByRole("button", { name: "Replace draft" }),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByRole("button", { name: "Save change" }),
+      screen.getByRole("button", { name: "Save change" }),
     ).toBeDisabled();
   });
 
@@ -422,25 +424,6 @@ describe("App", () => {
     expect(screen.getByText("2 of 14 entries")).toBeInTheDocument();
   });
 
-  it("confirms destructive deletion with a typed word", async () => {
-    render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-    await screen.findByRole("heading", {
-      level: 1,
-      name: "Settings",
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Delete event data" }));
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-    const confirm = screen.getByRole("button", { name: "Delete local data" });
-    expect(confirm).toBeDisabled();
-    const input = screen.getByLabelText("Type delete to confirm");
-    input.focus();
-    fireEvent.change(input, { target: { value: "delete" } });
-    expect(input).toHaveFocus();
-    expect(confirm).toBeEnabled();
-  });
-
   it("switches between dark and light themes", async () => {
     const { container } = render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
@@ -501,6 +484,175 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the backup card and opens the restore wizard in settings", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    expect(
+      await screen.findByRole("heading", { name: "Backups and restore" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("4 backups")).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Restore from a backup" }),
+    );
+    expect(
+      await screen.findByRole("dialog", { name: "Restore from a backup" }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        document.querySelector(".page-header__actions")?.textContent ?? "",
+      ).not.toContain("Reconnect bot"),
+    );
+  });
+
+  it("replaces a stale online badge with Bot stopped after a restore", async () => {
+    setUrl("?demo=1&view=settings&scroll=backups");
+    render(<App />);
+    await screen.findByRole("heading", { name: "Backups and restore" });
+    expect(await screen.findByText("Swap backups")).toBeInTheDocument();
+    expect(document.querySelector(".statusbar__bot")).toHaveTextContent(
+      "Bot online",
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Restore from a backup" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Restore from a backup",
+    });
+    const check = await within(dialog).findByRole("button", {
+      name: "Check backup",
+    });
+    fireEvent.click(check);
+    const input = await within(dialog).findByLabelText("Confirmation");
+    fireEvent.change(input, { target: { value: "RESTORE" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
+
+    await within(dialog).findAllByText(/The bot is off/i);
+    expect(document.querySelector(".statusbar__bot")).toHaveTextContent(
+      "Bot off",
+    );
+    expect(document.querySelector(".statusbar__bot")).not.toHaveTextContent(
+      "Bot online",
+    );
+    expect(screen.getAllByText("Offline").length).toBeGreaterThan(0);
+  });
+
+  it("shows a foreign bot lock in the shell and gateway", async () => {
+    setUrl("?demo=1&view=settings&backup=foreign&scroll=backups");
+    render(<App />);
+    await screen.findByText("Another computer");
+    await waitFor(() =>
+      expect(document.querySelector(".statusbar__bot")).toHaveTextContent(
+        "Bot lock held by another computer",
+      ),
+    );
+    expect(document.querySelector(".statusbar__bot")).not.toHaveTextContent(
+      "Bot online",
+    );
+    expect(screen.getAllByText("Offline").length).toBeGreaterThan(0);
+    expect(
+      screen.getByText(/while another computer holds the bot lock/i),
+    ).toBeInTheDocument();
+    expect(
+      document.querySelector(".page-header__actions")?.textContent ?? "",
+    ).not.toContain("Reconnect bot");
+  });
+
+  it("shows a free bot lock as not started in the chrome", async () => {
+    setUrl("?demo=1&view=mission&backup=no-lock");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    await waitFor(() =>
+      expect(document.querySelector(".statusbar__bot")).toHaveTextContent(
+        "Bot not started",
+      ),
+    );
+    expect(document.querySelector(".statusbar__bot")).not.toHaveTextContent(
+      "Bot online",
+    );
+    const sidebar = document.querySelector(".sidebar-bot");
+    expect(sidebar).toHaveTextContent("Bot not started");
+    await waitFor(() => expect(sidebar).toHaveTextContent("Monsquaz Bot"));
+  });
+
+  it("shows a lost bot lock as off in the chrome", async () => {
+    setUrl("?demo=1&view=mission&backup=lost");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    await waitFor(() =>
+      expect(document.querySelector(".statusbar__bot")).toHaveTextContent(
+        "Bot off",
+      ),
+    );
+    expect(document.querySelector(".statusbar__bot")).not.toHaveTextContent(
+      "Bot online",
+    );
+  });
+
+  it("blocks the bot start while a foreign lock is held", async () => {
+    setUrl("?demo=1&view=settings&state=empty&backup=foreign&dialog=bot");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Connect the Discord bot",
+    });
+    expect(
+      within(dialog).getAllByText(/Another computer holds the bot lock/i).length,
+    ).toBeGreaterThan(0);
+    expect(
+      within(dialog).getByRole("button", { name: "Save connection" }),
+    ).toBeDisabled();
+  });
+
+  it("shows unknown bot status instead of stale online", async () => {
+    setUrl("?demo=1&view=settings&backup=status-error");
+    render(<App />);
+    await screen.findAllByText(/could not read the backup and bot lock status/i);
+    await waitFor(() =>
+      expect(document.querySelector(".statusbar__bot")).toHaveTextContent(
+        "Bot status unknown",
+      ),
+    );
+    expect(document.querySelector(".statusbar__bot")).not.toHaveTextContent(
+      "Bot online",
+    );
+    expect(screen.getAllByText("Unknown").length).toBeGreaterThan(0);
+  });
+
+  it("says the own bot is online when the gateway is online", async () => {
+    setUrl("?demo=1&view=settings&scroll=backups");
+    render(<App />);
+    await screen.findByText("Swap backups");
+    expect(
+      screen.getByText(/This computer holds the bot lock\. The bot is online\./i),
+    ).toBeInTheDocument();
+  });
+
+  it("hides the backup-delete note when the delete button is hidden", async () => {
+    setUrl("?demo=1&view=settings&backup=foreign&scroll=backups");
+    render(<App />);
+    await screen.findByText("Another computer");
+    expect(
+      screen.queryByRole("button", { name: "Delete all backups" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/The app does not delete backups/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("opens backups from the command palette", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    fireEvent.click(screen.getByRole("option", { name: /go to backups/i }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Settings" }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Backups and restore" }),
+    ).toBeInTheDocument();
+  });
+
   it("opens the command palette with Ctrl K and navigates", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
@@ -524,6 +676,81 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create event" }));
+    expect(
+      await screen.findByText(/Preview: Night Shift Vol. 2 is ready/i),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the async expiry, re-offer, reminder, and zoned release settings", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Event setup" }));
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    fireEvent.click(screen.getByRole("radio", { name: /Async/ }));
+    expect(screen.getByLabelText("Expiry protection")).toHaveValue(
+      "strike_cooldown",
+    );
+    expect(screen.getByLabelText("Re-offer after expiry")).toHaveValue("never");
+    expect(screen.getByLabelText("Claim reminder")).toHaveValue("6");
+    expect(
+      screen.getByLabelText("Release time"),
+    ).toHaveAttribute("type", "time");
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByText("Strike and cooldown")).toBeInTheDocument();
+    expect(
+      screen.getByText("6 hours after the offer"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/two waves/)).toBeInTheDocument();
+  });
+
+  it("refuses a claim reminder at the end of the claim window", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Event setup" }));
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    fireEvent.click(screen.getByRole("radio", { name: /Async/ }));
+    fireEvent.change(screen.getByLabelText("Claim window"), {
+      target: { value: "6" },
+    });
+    fireEvent.change(screen.getByLabelText("Claim reminder"), {
+      target: { value: "6" },
+    });
+    expect(
+      screen.getByText(/claim reminder must be before the end of the 6-hour/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Claim window"), {
+      target: { value: "12" },
+    });
+    expect(
+      screen.queryByText(/claim reminder must be before/i),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+  });
+
+  // scenario: A classic event ignores the async claim reminder
+  it("creates a classic event after an invalid async reminder", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Event setup" }));
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    fireEvent.click(screen.getByRole("radio", { name: /Async/ }));
+    fireEvent.change(screen.getByLabelText("Claim window"), {
+      target: { value: "6" },
+    });
+    fireEvent.change(screen.getByLabelText("Claim reminder"), {
+      target: { value: "6" },
+    });
+    expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("radio", { name: /Classic/ }));
+    expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(screen.getByRole("button", { name: "Create event" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Create event" }));
     expect(
       await screen.findByText(/Preview: Night Shift Vol. 2 is ready/i),
@@ -563,6 +790,66 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pause Noor" }));
     expect(
       await screen.findByText(/the participant is paused/i),
+    ).toBeInTheDocument();
+  });
+
+  it("clears the expiry strikes when the host resumes a participant", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Participants" }));
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    expect(screen.getByText("2 expired offers")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Resume Ari" }));
+    expect(screen.queryByText("2 expired offers")).not.toBeInTheDocument();
+    expect(
+      await screen.findByText(/expiry strikes and the cooldown are cleared/i),
+    ).toBeInTheDocument();
+  });
+
+  it("marks a participant as left only after two confirmations", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Participants" }));
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    fireEvent.click(screen.getByRole("button", { name: "Mark Noor as left" }));
+    expect(
+      screen.getByText(/held track is skipped now and returns unchanged/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/only you can undo this/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark as left now" }));
+    expect(
+      await screen.findByText(/the participant left the event/i),
+    ).toBeInTheDocument();
+  });
+
+  it("cancels a leave without a change", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Participants" }));
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    fireEvent.click(screen.getByRole("button", { name: "Mark Noor as left" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(
+      screen.queryByText(/held track is skipped now/i),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/the participant left the event/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("asks a left participant back only after two confirmations", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Participants" }));
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    const [restore] = screen.getAllByRole("button", { name: /^Restore / });
+    fireEvent.click(restore);
+    expect(screen.getByText(/the bot sends one DM/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send the restore DM" }));
+    expect(
+      await screen.findByText(/the bot asks the participant/i),
     ).toBeInTheDocument();
   });
 
@@ -823,8 +1110,8 @@ describe("App", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(
-      await screen.findByRole("button", { name: "Add bot token" }),
-    ).toBeInTheDocument();
+      (await screen.findAllByRole("button", { name: "Add bot token" })).length,
+    ).toBeGreaterThan(0);
     expect(screen.getByText("Not configured")).toBeInTheDocument();
   });
 
@@ -924,3 +1211,78 @@ describe("async queue", () => {
     ).toBeInTheDocument();
   });
 });
+
+
+  it("sets the fill-in flow and both fill-in windows", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Event setup" }));
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    const flow = screen.getByLabelText("Fill-in flow");
+    expect(flow).toHaveValue("host_appoints");
+    fireEvent.change(flow, { target: { value: "auto_chain" } });
+    fireEvent.change(screen.getByLabelText("Fill-in edit window"), {
+      target: { value: "48" },
+    });
+    fireEvent.change(screen.getByLabelText("Fill-in claim window"), {
+      target: { value: "12" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(
+      await screen.findByText(/Automatic chain · 12 h to claim, 48 h to edit/),
+    ).toBeInTheDocument();
+  });
+
+  it("reorders and removes people from the fill-in offer list", async () => {
+    setUrl("?demo=1&dialog=fillin");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const dialog = await screen.findByRole("dialog", { name: "Assign a fill-in" });
+    fireEvent.change(within(dialog).getByLabelText("Track code"), {
+      target: { value: "S7F3A" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Find people" }));
+    const person = await within(dialog).findByLabelText("Person");
+    await within(dialog).findByRole("option", { name: /Tove/ });
+    fireEvent.change(person, { target: { value: "user-08" } });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Add to offer list" }),
+    );
+    fireEvent.change(person, { target: { value: "user-04" } });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Add to offer list" }),
+    );
+    expect(
+      within(dialog).getByText(/6-hour claim window/),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Move Tove down" }),
+    );
+    const list = within(dialog).getByRole("list");
+    expect(within(list).getAllByRole("listitem")[0]).toHaveTextContent("Jules");
+    fireEvent.click(
+      within(dialog).getByRole("button", {
+        name: "Remove Jules from the offer list",
+      }),
+    );
+    expect(within(list).queryByText(/Jules/)).not.toBeInTheDocument();
+  });
+
+
+  it("shows the fill-in branch of the leave dialog", async () => {
+    setUrl("?demo=1&view=people&dialog=leave&person=fillin");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: /Mark Jules as left/,
+    });
+    expect(
+      within(dialog).getByText(
+        "This person has no personal seed track.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByText(/seed track stays in the event/),
+    ).not.toBeInTheDocument();
+  });

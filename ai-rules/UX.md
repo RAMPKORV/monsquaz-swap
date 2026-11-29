@@ -20,7 +20,7 @@ what to do, when, and what is private. Clarity wins over cleverness.
 
 **Offer (DM):**
 > Track `S7F3A` is yours if you want it.
-> Claim within 12h; the deadline starts when you claim.
+> Claim within 24h; the deadline starts when you claim.
 > [Claim] [Not now]
 
 **After claim:**
@@ -29,7 +29,8 @@ what to do, when, and what is private. Clarity wins over cleverness.
 
 **Reminder:**
 > 6h left on `S7F3A`. [Still working] [Need +6h] [Skip]
-> Quiet hours respected; this is the only nudge before the deadline.
+> Quiet hours respected. You get a nudge at 50%, 80%, and 95% of the time,
+> and one at the deadline.
 
 **Deadline passed:**
 > The deadline passed on `S7F3A`. The host has been notified.
@@ -73,6 +74,40 @@ Rules for messages:
   motion, semantic headings, screen-reader labels, 200% zoom.
 - **Theme:** dark playful default, light theme; no external fonts required.
 
+### Simplification
+
+- Do not ask for a value the app knows or can derive. Carry the caller's
+  context into the action.
+- Do not ask for an opaque ID, a track code, or a round number. Use an inline
+  action, a picker, or a default.
+- Classify every field, step, dialog, command, and confirmation: `REMOVE`,
+  `DERIVE`, `DEFAULT`, `CARRY`, `PICK`, or `KEEP`.
+- Prefer an action on the object (cell, card, row) over a form that describes
+  the object again.
+- Confirm only an irreversible action, once, with the consequence. A
+  reversible action gets undo, not a confirmation.
+- If a human coder would reject the interaction as unnecessary, remove it
+  before review.
+
+### UX contract
+
+D-079 makes friction a code-level contract.
+
+- Every field declares provenance: `user`, `derived`, `default`, `carried`, or
+  `picked`. Only `user` and `picked` fields render an input.
+- Every action carries its target. No form asks for a track code, a round
+  number, an opaque ID, or a known value.
+- Actions are a typed registry with target, precondition, label,
+  irreversibility, confirmation or undo, and handler.
+- Host and participant copy is in a catalog with typed variables. Use Discord
+  `<t:...>` timestamps. Do not print raw epochs, opaque IDs, or implementation
+  words.
+- An action-agreement test checks that an action the UI enables succeeds and
+  an action the UI disables is refused or absent.
+- Setup to Round 1, fill-in, and reveal have step bounds. A regression fails.
+- Run one 5-user think-aloud before the first real event. Structural checks do
+  not measure comprehension, cognitive load, or trust.
+
 ## Fun without pressure
 
 - A host-only fun score is a planning aid. Do not show it to participants as a
@@ -93,6 +128,9 @@ Rules for messages:
 - Is a skip/leave framed without shame?
 - Does an error tell them how to fix it?
 - Would a first-time participant understand "claim" vs "submit"?
+- Does the flow ask for anything the app already knows?
+- Is this the shortest flow that keeps the functionality?
+- Does any field or step fail the `REMOVE`/`DERIVE`/`DEFAULT`/`CARRY`/`PICK`/`KEEP` test?
 
 ## UI quality gate
 
@@ -123,55 +161,9 @@ and consistent. It must not look like a generated admin template.
 - Every loading state avoids layout shift.
 - Every error state keeps the user's work and offers a fix.
 
-### Screenshot matrix
+### Screenshots, review waves, and reject list
 
-Capture every view in these states:
-
-| State | Required |
-|---|---|
-| Empty / first run | yes |
-| Loading / skeleton | yes |
-| Populated with realistic data | yes |
-| Error / permission denied | yes |
-| Long content / long names | yes |
-| Dense table / many rows | yes |
-| 1280×800 | yes |
-| 1024×700 minimum | yes |
-| 200% zoom | yes |
-| Dark and light | yes |
-
-Views: setup wizard, mission control, event wizard, participant manager,
-schedule planner (matrix + graph), round board, file browser, audit log, reveal
-presenter, export, settings, logs, dry run.
-
-Store curated screenshots under `docs/ui/screens/`. Name them by view and state.
-Use a deterministic seed and sample data.
-
-### Review waves
-
-Run at least three independent reviews for a major UI milestone:
-
-1. **Visual design:** alignment, spacing, hierarchy, density, consistency,
-   typography, color, overflow, responsive behavior.
-2. **UX and copy:** task clarity, next action, jargon, empty/error states,
-   destructive confirmations, first-time host.
-3. **Accessibility:** contrast, focus order, keyboard, screen-reader labels,
-   color-only status, zoom, motion.
-
-Use fresh subagents with no memory of building the UI. Give them the screenshots
-and the user tasks. Record findings in the tracker. Fix every must-fix and
-re-capture. Repeat until no must-fix remains.
-
-### Reject list
-
-- Misaligned labels or inputs.
-- Inconsistent gaps between sections.
-- Crowded tables with no detail view.
-- More than one primary button per screen.
-- Placeholder or fake data in a review screenshot.
-- A modal inside a modal.
-- Scrollbars inside scrollbars.
-- A chart or graph that does not explain itself.
-- A playful visual that hides the next action.
-- A screen that only works at one width.
-
+`docs/UI_REVIEW.md` owns the screenshot matrix, the view list, the review
+waves, the finding format, and the reject list. Do not copy them here.
+`ai-rules/DESIGN.md` owns the deterministic design gate. The skill
+`ai-rules/skills/design-review/SKILL.md` explains how to run the waves.

@@ -1,6 +1,7 @@
 import type {
   ActivityEntry,
   AuditEntry,
+  BackupStatus,
   BotPreview,
   ChannelOption,
   Decision,
@@ -167,6 +168,9 @@ function baseMission(): MissionControl {
       packId: "pack-demo",
       openSchedule: false,
       handoffPolicy: "Strict",
+      fillInFlow: "auto_chain",
+      fillInWindowHours: 24,
+      fillInClaimWindowHours: 6,
     },
     bot: {
       status: "Online",
@@ -223,6 +227,15 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
 
   const mission = baseMission();
 
+  if (new URLSearchParams(window.location.search).get("bot") === "0") {
+    mission.bot = {
+      status: "Not configured",
+      label: "No bot connected",
+      detail: "Add the bot token in Settings to send offers and collect files.",
+      lastSeen: null,
+    };
+  }
+
   if (scenario === "async") {
     mission.event = {
       ...mission.event!,
@@ -269,7 +282,22 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
       secondaryLabel: null,
       tone: "attention",
     };
-    mission.decisions = [];
+    mission.decisions = [
+      {
+        id: "expiry-demo",
+        kind: "Expiry",
+        title: "Mira did not claim track S4K2M",
+        detail:
+          "The offer expired and the pair is not seen. Pause the participant, set a cooldown, ignore the expiry, or re-offer the track.",
+        due: "Awaiting host",
+        actionLabel: "Review",
+        assignmentId: "a-expiry",
+        decisionId: "a-expiry:expiry",
+        trackCode: "S4K2M",
+        roundNo: 1,
+        canReoffer: true,
+      },
+    ];
     mission.activity = [];
     mission.facts = [
       { label: "Mode", value: "Async queue" },
@@ -277,7 +305,7 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
       { label: "Tracks", value: "12 anonymous tracks" },
       { label: "Expected songs", value: "12" },
       { label: "Claims target", value: "8 per person" },
-      { label: "Release", value: "18:00 UTC, two waves" },
+      { label: "Release", value: "18:00 Europe/Stockholm, two waves" },
       { label: "Timezone", value: "Europe/Stockholm" },
     ];
     return mission;
@@ -610,6 +638,9 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
       packId: "pack-demo",
       openSchedule: false,
       handoffPolicy: "Strict",
+      fillInFlow: "auto_chain",
+      fillInWindowHours: 24,
+      fillInClaimWindowHours: 6,
     };
     mission.bot = {
       status: "Online",
@@ -735,6 +766,16 @@ const defaultSettings: HostSettings = {
 };
 
 export function demoSettings(scenario: Scenario): HostSettings {
+  if (new URLSearchParams(window.location.search).get("bot") === "0") {
+    return {
+      ...defaultSettings,
+      botConfigured: false,
+      botIdentity: "",
+      tokenStorage: "none",
+      gateway: undefined,
+      theme: "system",
+    };
+  }
   if (scenario === "empty") {
     return {
       ...defaultSettings,
@@ -989,6 +1030,9 @@ function eventSummary(
     packId: "pack-demo",
     openSchedule: false,
     handoffPolicy: "Strict",
+    fillInFlow: "auto_chain",
+    fillInWindowHours: 24,
+    fillInClaimWindowHours: 6,
   };
 }
 
@@ -1015,6 +1059,13 @@ function defaultDraft(): EventDraft {
     asyncClaimsPerParticipant: null,
     asyncReleaseTime: "18:00",
     asyncLateSeeds: false,
+    hostTimezone: "Europe/Stockholm",
+    claimReminderHours: 6,
+    expiryProtection: "strike_cooldown",
+    reofferAfterExpiry: "never",
+    fillInWindowHours: 24,
+    fillInClaimWindowHours: 6,
+    fillInFlow: "host_appoints",
   };
 }
 
@@ -1057,6 +1108,7 @@ export function demoSetup(scenario: Scenario): SetupData {
         asyncClaimsPerParticipant: 8,
         asyncReleaseTime: "18:00",
         asyncLateSeeds: false,
+        claimReminderHours: 12,
       },
       warnings: [
         warning(
@@ -1066,6 +1118,24 @@ export function demoSetup(scenario: Scenario): SetupData {
           "12 seed tracks and 8 claims per participant give 8 editors per track. The queue reports every missing pair.",
         ),
       ],
+    };
+  }
+  if (scenario === "async-invalid") {
+    return {
+      firstRun: false,
+      event: null,
+      draft: {
+        ...draft,
+        mode: "Async",
+        rounds: null,
+        claimWindowHours: 6,
+        asyncExpectedSongs: 12,
+        asyncClaimsPerParticipant: 8,
+        asyncReleaseTime: "18:00",
+        asyncLateSeeds: false,
+        claimReminderHours: 6,
+      },
+      warnings: [],
     };
   }
   if (scenario === "long") {
@@ -1176,6 +1246,9 @@ function personRow(index: number, long = false): PersonRow {
     maxHandoffs: 12,
     joined: `25 Nov, ${String(9 + (index % 8)).padStart(2, "0")}:${String((index * 7) % 60).padStart(2, "0")}`,
     deliveryRisk: index === 6,
+    expiryStrikes: index === 3 ? 2 : index === 5 ? 1 : 0,
+    cooldownUntil:
+      index === 5 ? Math.floor(Date.now() / 1000) + 12 * 3600 : null,
     away:
       index === 0
         ? [
@@ -1193,6 +1266,22 @@ function personRow(index: number, long = false): PersonRow {
 export function demoPeople(scenario: Scenario): PeopleData {
   if (scenario === "empty") {
     return { event: null, rows: [] };
+  }
+  if (scenario === "expiry") {
+    const rows = Array.from({ length: 3 }, (_, index) => personRow(index, false));
+    rows[0] = {
+      ...rows[0],
+      status: "Paused",
+      expiryStrikes: 2,
+      cooldownUntil: null,
+    };
+    rows[1] = {
+      ...rows[1],
+      expiryStrikes: 1,
+      cooldownUntil: Math.floor(Date.now() / 1000) + 12 * 3600,
+    };
+    rows[2] = { ...rows[2], expiryStrikes: 0, cooldownUntil: null };
+    return { event: eventSummary(3, 3, 2), rows };
   }
   const count = scenario === "dense" || scenario === "long" ? 40 : 12;
   const rows = Array.from({ length: count }, (_, index) =>
@@ -1756,5 +1845,147 @@ export function demoRevealPackage(scenario: Scenario): RevealPackage {
     eventState: "Active",
     published: false,
     album: Array.from({ length: count }, (_, index) => revealTrack(index, long)),
+  };
+}
+
+export type BackupScenario =
+  | "default"
+  | "empty"
+  | "long"
+  | "foreign"
+  | "locked"
+  | "lost"
+  | "no-lock"
+  | "last-failure"
+  | "error";
+
+const longBackupEvent =
+  "Midwinter Relay: Twelve Producers, One Long Night (Deluxe Edition)";
+
+export function demoBackupStatus(
+  scenario: BackupScenario = "default",
+): BackupStatus {
+  const now = Math.floor(Date.now() / 1000);
+  const event = (state: string, name = "Night Shift Vol. 2") => [
+    { name, state },
+  ];
+  const backup = (
+    id: string,
+    kind: string,
+    age: number,
+    state: string,
+    name = "Night Shift Vol. 2",
+  ) => ({
+    id,
+    kind,
+    createdAt: now - age,
+    complete: true,
+    events: event(state, name),
+  });
+  const folderName =
+    scenario === "long"
+      ? "Samsung_T9_Shield_Backups_2026_11_28_Night_Shift_Vol_2"
+      : "Swap backups";
+  const manual = [
+    backup("demo-manual", "manual", 25 * 60, "active"),
+    backup("demo-daily", "daily", 9 * 3600, "active"),
+    backup("demo-transition", "transition", 2 * 86_400, "schedule_review"),
+    backup("demo-signup", "transition", 6 * 86_400, "signup"),
+  ];
+  const long = [
+    ...manual,
+    backup("demo-draft", "transition", 8 * 86_400, "draft", longBackupEvent),
+    backup("demo-seed", "transition", 10 * 86_400, "signup", longBackupEvent),
+    backup(
+      "demo-lock",
+      "transition",
+      12 * 86_400,
+      "schedule_review",
+      longBackupEvent,
+    ),
+    backup("demo-round", "transition", 14 * 86_400, "active", longBackupEvent),
+    backup("demo-pause", "transition", 18 * 86_400, "paused", longBackupEvent),
+    backup(
+      "demo-archive",
+      "transition",
+      21 * 86_400,
+      "archived",
+      longBackupEvent,
+    ),
+    {
+      id: "demo-incomplete",
+      kind: "transition",
+      createdAt: 0,
+      complete: false,
+      events: [],
+    },
+  ];
+  const backups =
+    scenario === "empty" || scenario === "error"
+      ? []
+      : scenario === "long"
+        ? long
+        : manual;
+  const folderError =
+    scenario === "error"
+      ? {
+          code: "MSW-BACKUP-001",
+          message:
+            "The app cannot read the backup folder. Connect the drive, then choose Retry. If the folder moved, choose Change folder. The app did not change your event data while the backup fails.",
+          detail: "The folder is not readable.",
+        }
+      : null;
+  const lastFailure =
+    scenario === "last-failure"
+      ? {
+          at: now - 1_200,
+          code: "MSW-BACKUP-003",
+          message:
+            "The app could not write the backup. The app did not change your event data. Check that the drive is connected and has free space, and that the folder is writable. Then choose Back up now.",
+          detail: "No space left on the drive.",
+        }
+      : null;
+  const writer =
+    scenario === "foreign"
+      ? {
+          state: "foreign" as const,
+          heartbeatAt: now - 42,
+          lostLockAt: null,
+        }
+      : scenario === "locked"
+        ? {
+            // The other computer checked in 2 minutes ago; the takeover is
+            // older. The lock is still active and clears 5 minutes after the
+            // last check.
+            state: "foreign" as const,
+            heartbeatAt: now - 120,
+            lostLockAt: now - 60,
+          }
+        : scenario === "lost"
+          ? {
+              state: "free" as const,
+              heartbeatAt: null,
+              lostLockAt: now - 60,
+            }
+          : scenario === "no-lock"
+            ? {
+              state: "free" as const,
+              heartbeatAt: null,
+              lostLockAt: null,
+            }
+          : {
+              state: "own" as const,
+              heartbeatAt: now - 120,
+              lostLockAt: null,
+            };
+  return {
+    folderName: scenario === "empty" ? null : folderName,
+    folderError,
+    lastFailure,
+    checkedAt: now - 15,
+    keepTransition: 20,
+    keepDaily: 14,
+    backups,
+    writer,
   };
 }

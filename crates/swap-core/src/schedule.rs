@@ -96,6 +96,8 @@ pub enum ScheduleError {
     DuplicateTrack(TrackCode),
     #[error("track owner is not in the roster: {0:?}")]
     MissingOwner(TrackCode),
+    #[error("free track owner is in the roster: {0:?}")]
+    FreeTrackOwnerInRoster(TrackCode),
     #[error("requested {requested} rounds, but the maximum is {max}")]
     TooManyRounds { requested: u32, max: u32 },
     #[error("no perfect matching exists in round {round}")]
@@ -133,6 +135,33 @@ impl Schedule {
         seed: u64,
         strategy: ScheduleStrategy,
     ) -> Result<Self, ScheduleError> {
+        Self::generate_with_free_tracks(participants, tracks, &[], rounds, seed, strategy)
+    }
+
+    /// Generate a schedule that also carries free tracks. A free track is a
+    /// seed whose owner left before the roster lock (D-051). The owner is not
+    /// in the roster, so no own-track rule applies to a free track. When the
+    /// tracks outnumber the people, every person still gets one track in each
+    /// round, and the tracks that rest change from round to round.
+    pub fn generate_with_free_tracks(
+        participants: &[ParticipantId],
+        tracks: &[TrackSpec],
+        free_tracks: &[TrackCode],
+        rounds: u32,
+        seed: u64,
+        strategy: ScheduleStrategy,
+    ) -> Result<Self, ScheduleError> {
+        for code in free_tracks {
+            let Some(spec) = tracks.iter().find(|spec| &spec.code == code) else {
+                return Err(ScheduleError::MissingOwner(code.clone()));
+            };
+            if participants.contains(&spec.owner) {
+                // A free track belongs to a person who left before the roster
+                // lock. A caller cannot use the free list to bypass the
+                // own-track rule for a person in the roster.
+                return Err(ScheduleError::FreeTrackOwnerInRoster(code.clone()));
+            }
+        }
         if participants.is_empty() || tracks.is_empty() {
             return Err(ScheduleError::EmptyRoster);
         }
@@ -155,7 +184,11 @@ impl Schedule {
             }
         }
 
-        if specs.len() > people.len() {
+        let owned_tracks = specs
+            .iter()
+            .filter(|spec| !free_tracks.contains(&spec.code))
+            .count();
+        if owned_tracks > people.len() {
             return Err(ScheduleError::NotEnoughParticipants {
                 tracks: specs.len(),
                 participants: people.len(),
@@ -180,6 +213,9 @@ impl Schedule {
         let owners: Vec<usize> = specs
             .iter()
             .map(|spec| {
+                if free_tracks.contains(&spec.code) {
+                    return Ok(NO_OWNER);
+                }
                 person_index
                     .get(&spec.owner)
                     .copied()
@@ -282,6 +318,11 @@ impl Schedule {
     }
 }
 
+/// The owner index of a free track. No person has this index.
+const NO_OWNER: usize = usize::MAX;
+/// The base cost that lets a rested track win the next round.
+const REST_BASE_COST: i64 = 900;
+
 /// A randomized cyclic Latin square. It is valid when every participant owns
 /// exactly one track. The row, column, and symbol permutations make the square
 /// look varied while preserving the Latin property.
@@ -298,7 +339,7 @@ fn cyclic_schedule(
     let count = people.len();
     let mut track_for_owner = vec![None; count];
     for (track, owner) in owners.iter().copied().enumerate() {
-        if track_for_owner[owner].replace(track).is_some() {
+        if owner == NO_OWNER || track_for_owner[owner].replace(track).is_some() {
             return None;
         }
     }
@@ -412,10 +453,15 @@ fn attempt_random(
         rng.shuffle(&mut order);
 
         let mut match_person: Vec<Option<usize>> = vec![None; people.len()];
+        let mut unmatched = 0;
         for &track_index in &order {
             let mut visited = vec![false; people.len()];
             if !try_kuhn(track_index, &adjacency, &mut visited, &mut match_person) {
-                return Err(round);
+                unmatched += 1;
+                // A track can rest only when the tracks outnumber the people.
+                if specs.len() - unmatched < specs.len().min(people.len()) {
+                    return Err(round);
+                }
             }
         }
 
@@ -447,6 +493,7 @@ fn attempt_balanced(
 ) -> Result<Vec<ScheduledAssignment>, u32> {
     let mut history: Vec<HashSet<usize>> = vec![HashSet::new(); specs.len()];
     let mut last_holder = owners.to_vec();
+    let mut rests = vec![0u32; specs.len()];
     let mut met: HashMap<(usize, usize), u32> = HashMap::new();
     let mut recent: HashMap<(usize, usize), u32> = HashMap::new();
     let mut rng = SplitMix64::new(seed ^ 0xBADA_55ED_1234_5678);
@@ -468,6 +515,10 @@ fn attempt_balanced(
             flow.add_edge(person_node(person), sink, 1, 0);
         }
 
+        // With more tracks than people, one or more tracks rest in a round.
+        // A track that rested more often gets a lower cost, so the rest
+        // rotates. Without extra tracks the costs stay as before.
+        let extra_tracks = track_count > person_count;
         let mut candidates: Vec<Vec<(usize, usize)>> = vec![Vec::new(); track_count];
         for track in 0..track_count {
             for person in 0..person_count {
@@ -481,13 +532,19 @@ fn attempt_balanced(
                     _ => 0,
                 };
                 let jitter = rng.next_bounded(8) as i64;
-                let cost = meetings * 100 + recent_penalty + jitter;
+                let mut cost = meetings * 100 + recent_penalty + jitter;
+                if extra_tracks {
+                    cost += REST_BASE_COST - (i64::from(rests[track]) * 300).min(REST_BASE_COST);
+                }
                 let edge = flow.add_edge(track_node(track), person_node(person), 1, cost);
                 candidates[track].push((person, edge));
             }
         }
 
-        if flow.min_cost_flow(source, sink, track_count).is_none() {
+        if flow
+            .min_cost_flow(source, sink, track_count.min(person_count))
+            .is_none()
+        {
             return Err(round);
         }
 
@@ -502,6 +559,10 @@ fn attempt_balanced(
         }
         for (track, person) in person_of_track.into_iter().enumerate() {
             if person == usize::MAX {
+                if extra_tracks {
+                    rests[track] += 1;
+                    continue;
+                }
                 return Err(round);
             }
             if round > 0 {
@@ -791,6 +852,7 @@ mod tests {
         );
     }
 
+    // scenario: Every participant receives one unseen track per round
     #[test]
     fn a_full_event_has_no_repeats_or_own_tracks() {
         let people = people(8);
@@ -893,6 +955,318 @@ mod tests {
             serde_json::from_str(r#"{"seed":1,"rounds":0,"assignments":[]}"#).unwrap();
         assert_eq!(schedule.strategy, ScheduleStrategy::Balanced);
         assert!(!schedule.fallback);
+    }
+
+    #[test]
+    fn generate_with_requires_a_roster_and_tracks() {
+        let people = people(2);
+        let tracks = tracks(&people);
+        assert_eq!(
+            Schedule::generate_with(&[], &tracks, 1, 1, ScheduleStrategy::Balanced),
+            Err(ScheduleError::EmptyRoster)
+        );
+        assert_eq!(
+            Schedule::generate_with(&people, &[], 1, 1, ScheduleStrategy::Balanced),
+            Err(ScheduleError::EmptyRoster)
+        );
+    }
+
+    #[test]
+    fn balance_counts_repeated_handoffs() {
+        let assignment = |round, track: &str, participant: &str| ScheduledAssignment {
+            round,
+            track: TrackCode::new(track),
+            participant: ParticipantId::new(participant),
+        };
+        let schedule = Schedule {
+            seed: 0,
+            rounds: 3,
+            strategy: ScheduleStrategy::Balanced,
+            fallback: false,
+            assignments: vec![
+                assignment(0, "T1", "P02"),
+                assignment(1, "T1", "P01"),
+                assignment(2, "T1", "P02"),
+            ],
+        };
+        assert_eq!(
+            schedule.balance(),
+            BalanceReport {
+                repeated_handoffs: 1,
+                max_pair_meetings: 2,
+                unique_pairs: 1,
+            }
+        );
+    }
+
+    #[test]
+    fn an_equal_roster_uses_the_cyclic_square_without_fallback() {
+        let people = people(6);
+        let tracks = tracks(&people);
+        let schedule =
+            Schedule::generate_with(&people, &tracks, 5, 7, ScheduleStrategy::Cyclic).unwrap();
+        assert!(!schedule.fallback);
+    }
+
+    #[test]
+    fn balanced_keeps_the_first_best_attempt() {
+        let people = people(6);
+        let tracks = tracks(&people);
+        let owners: Vec<usize> = (0..people.len()).collect();
+        let mut saw_tie = false;
+        for seed in 0u64..40 {
+            let attempts: Vec<Vec<ScheduledAssignment>> = (0..BALANCED_ATTEMPTS)
+                .filter_map(|attempt| {
+                    let attempt_seed =
+                        seed.wrapping_add(u64::from(attempt).wrapping_mul(SPLITMIX_GOLDEN));
+                    attempt_balanced(&people, &tracks, &owners, 5, attempt_seed).ok()
+                })
+                .collect();
+            let chosen = balanced_schedule(&people, &tracks, &owners, 5, seed).unwrap();
+            let chosen_report = balance_of(&chosen);
+            let best = attempts
+                .iter()
+                .map(|attempt| balance_of(attempt))
+                .min_by_key(|report| (report.repeated_handoffs, report.max_pair_meetings))
+                .unwrap();
+            assert_eq!(
+                (
+                    chosen_report.repeated_handoffs,
+                    chosen_report.max_pair_meetings
+                ),
+                (best.repeated_handoffs, best.max_pair_meetings),
+                "seed {seed}"
+            );
+            let first = attempts
+                .iter()
+                .find(|attempt| {
+                    let report = balance_of(attempt);
+                    (report.repeated_handoffs, report.max_pair_meetings)
+                        == (best.repeated_handoffs, best.max_pair_meetings)
+                })
+                .unwrap();
+            assert_eq!(&chosen, first, "seed {seed}");
+            if attempts
+                .iter()
+                .filter(|attempt| {
+                    let report = balance_of(attempt);
+                    (report.repeated_handoffs, report.max_pair_meetings)
+                        == (best.repeated_handoffs, best.max_pair_meetings)
+                })
+                .count()
+                > 1
+            {
+                saw_tie = true;
+            }
+        }
+        assert!(saw_tie, "no tied attempts in the sample");
+    }
+
+    #[test]
+    fn a_tie_between_random_and_balanced_keeps_balanced() {
+        let mut saw_tie = false;
+        for count in 3..=6 {
+            let people = people(count);
+            let tracks = tracks(&people);
+            let owners: Vec<usize> = (0..count).collect();
+            for seed in 0..200 {
+                let balanced =
+                    balanced_schedule(&people, &tracks, &owners, count as u32 - 1, seed).unwrap();
+                let random =
+                    random_schedule(&people, &tracks, &owners, count as u32 - 1, seed).unwrap();
+                let balanced_report = balance_of(&balanced);
+                let random_report = balance_of(&random);
+                if (
+                    random_report.repeated_handoffs,
+                    random_report.max_pair_meetings,
+                ) == (
+                    balanced_report.repeated_handoffs,
+                    balanced_report.max_pair_meetings,
+                ) {
+                    let chosen = Schedule::generate_with(
+                        &people,
+                        &tracks,
+                        count as u32 - 1,
+                        seed,
+                        ScheduleStrategy::Balanced,
+                    )
+                    .unwrap();
+                    assert!(!chosen.fallback, "count {count}, seed {seed}");
+                    saw_tie = true;
+                }
+            }
+        }
+        assert!(saw_tie, "no balanced/random tie in the sample");
+    }
+
+    #[test]
+    fn ordered_pair_is_canonical() {
+        assert_eq!(ordered_pair(5, 2), (2, 5));
+        assert_eq!(ordered_pair(2, 5), (2, 5));
+        assert_eq!(ordered_pair(2, 2), (2, 2));
+    }
+
+    #[test]
+    fn match_round_refuses_a_mismatched_shape() {
+        let forbidden = HashSet::new();
+        assert_eq!(match_round(2, 3, &forbidden, 1), None);
+        assert_eq!(match_round(0, 0, &forbidden, 1), None);
+        assert!(match_round(3, 3, &forbidden, 1).is_some());
+    }
+
+    #[test]
+    fn bounded_values_stay_in_range() {
+        let mut rng = SplitMix64::new(42);
+        for upper in 2..=17 {
+            for _ in 0..100 {
+                assert!(rng.next_bounded(upper) < upper);
+            }
+        }
+    }
+
+    #[test]
+    fn shuffle_handles_small_slices() {
+        let mut two = ["a", "b"];
+        SplitMix64::new(2).shuffle(&mut two);
+        assert_eq!(two, ["b", "a"]);
+        let mut two = ["a", "b"];
+        SplitMix64::new(0).shuffle(&mut two);
+        assert_eq!(two, ["a", "b"]);
+        let mut three = ["a", "b", "c"];
+        SplitMix64::new(1).shuffle(&mut three);
+        assert_eq!(three, ["a", "b", "c"]);
+    }
+
+    #[test]
+    fn a_known_seed_produces_a_known_schedule() {
+        let people = people(4);
+        let tracks = tracks(&people);
+        let schedule = Schedule::generate(&people, &tracks, 3, 42).unwrap();
+        assert!(!schedule.fallback);
+        let actual: Vec<(u32, &str, &str)> = schedule
+            .assignments
+            .iter()
+            .map(|assignment| {
+                (
+                    assignment.round,
+                    assignment.track.0.as_str(),
+                    assignment.participant.0.as_str(),
+                )
+            })
+            .collect();
+        let expected = vec![
+            (0, "T00", "P01"),
+            (0, "T01", "P00"),
+            (0, "T02", "P03"),
+            (0, "T03", "P02"),
+            (1, "T00", "P03"),
+            (1, "T01", "P02"),
+            (1, "T02", "P00"),
+            (1, "T03", "P01"),
+            (2, "T00", "P02"),
+            (2, "T01", "P03"),
+            (2, "T02", "P01"),
+            (2, "T03", "P00"),
+        ];
+        assert_eq!(actual, expected);
+    }
+
+    fn schedule_fingerprint(schedule: &Schedule) -> u64 {
+        let mut hash = 0xCBF2_9CE4_8422_2325_u64;
+        let mut eat = |bytes: &[u8]| {
+            for byte in bytes {
+                hash ^= u64::from(*byte);
+                hash = hash.wrapping_mul(0x0000_0100_0000_01B3);
+            }
+        };
+        for assignment in &schedule.assignments {
+            eat(&assignment.round.to_le_bytes());
+            eat(assignment.track.0.as_bytes());
+            eat(b":");
+            eat(assignment.participant.0.as_bytes());
+            eat(b";");
+        }
+        hash
+    }
+
+    #[test]
+    fn known_seeds_produce_known_schedules() {
+        // A deterministic schedule is part of the contract. The fingerprints
+        // protect the cost and recent-pair terms that no report-only test sees.
+        let cases = [
+            (5usize, 4u32, 1u64, 0x6b6d1c414ea88d75),
+            (6, 5, 7, 0x1e34d1469cc6cfad),
+            (7, 6, 42, 0x9abd566c8d2c6190),
+            (8, 7, 42, 0x7b80ef698f9a9485),
+            (8, 7, 123, 0xea38576fbb62f795),
+            (8, 7, 1, 0xcbe8c0b0e464028d),
+        ];
+        for (count, rounds, seed, expected) in cases {
+            let people = people(count);
+            let tracks = tracks(&people);
+            let schedule = Schedule::generate(&people, &tracks, rounds, seed).unwrap();
+            assert_eq!(
+                schedule_fingerprint(&schedule),
+                expected,
+                "{count} people, {rounds} rounds, seed {seed}"
+            );
+        }
+    }
+
+    #[test]
+    fn known_cyclic_seeds_produce_known_schedules() {
+        let people = people(8);
+        let tracks = tracks(&people);
+        for (seed, expected) in [(5u64, 0xeaa17af2c39b6d3d), (42, 0xfc6c8fc33f994105)] {
+            let schedule =
+                Schedule::generate_with(&people, &tracks, 7, seed, ScheduleStrategy::Cyclic)
+                    .unwrap();
+            assert_eq!(schedule_fingerprint(&schedule), expected, "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn free_tracks_rest_evenly() {
+        let roster = people(5);
+        let mut specs = tracks(&roster);
+        let free = [
+            TrackSpec {
+                code: TrackCode::new("T98"),
+                owner: ParticipantId::new("left-a"),
+            },
+            TrackSpec {
+                code: TrackCode::new("T99"),
+                owner: ParticipantId::new("left-b"),
+            },
+        ];
+        specs.extend_from_slice(&free);
+        let free_codes = [free[0].code.clone(), free[1].code.clone()];
+        let schedule = Schedule::generate_with_free_tracks(
+            &roster,
+            &specs,
+            &free_codes,
+            4,
+            42,
+            ScheduleStrategy::Balanced,
+        )
+        .unwrap();
+        assert_eq!(schedule.assignments.len(), 20);
+        let mut appearances: HashMap<&str, u32> = HashMap::new();
+        for assignment in &schedule.assignments {
+            *appearances.entry(assignment.track.0.as_str()).or_default() += 1;
+        }
+        assert_eq!(appearances.len(), 7);
+        assert_eq!(appearances.values().sum::<u32>(), 20);
+        let min = *appearances.values().min().unwrap();
+        let max = *appearances.values().max().unwrap();
+        assert!(min >= 2 && max <= 3, "rests are not even: {appearances:?}");
+        for code in &free_codes {
+            assert!(
+                appearances.contains_key(code.0.as_str()),
+                "free track {} never circulates",
+                code.0
+            );
+        }
     }
 
     #[test]
@@ -1142,6 +1516,98 @@ mod tests {
                 tracks: 3,
                 participants: 2
             })
+        );
+    }
+
+    /// D-051: a seed whose owner left before the roster lock keeps
+    /// circulating. The roster has one track more than people, so one track
+    /// rests in each round. Every person still gets one track per round.
+    #[test]
+    fn a_seed_without_its_owner_circulates() {
+        for strategy in [
+            ScheduleStrategy::Balanced,
+            ScheduleStrategy::Cyclic,
+            ScheduleStrategy::RandomMatching,
+        ] {
+            for seed in 0..20u64 {
+                let roster = people(5);
+                let mut specs = tracks(&roster);
+                let orphan = TrackSpec {
+                    code: TrackCode::new("T99"),
+                    owner: ParticipantId::new("left"),
+                };
+                specs.push(orphan.clone());
+                let schedule = Schedule::generate_with_free_tracks(
+                    &roster,
+                    &specs,
+                    std::slice::from_ref(&orphan.code),
+                    4,
+                    seed,
+                    strategy,
+                )
+                .unwrap();
+                let mut pairs = HashSet::new();
+                for round in 0..4 {
+                    let rows: Vec<_> = schedule
+                        .assignments
+                        .iter()
+                        .filter(|assignment| assignment.round == round)
+                        .collect();
+                    assert_eq!(rows.len(), 5, "every person works in round {round}");
+                    let people_in_round: HashSet<_> =
+                        rows.iter().map(|row| row.participant.clone()).collect();
+                    assert_eq!(people_in_round.len(), 5);
+                    let tracks_in_round: HashSet<_> =
+                        rows.iter().map(|row| row.track.clone()).collect();
+                    assert_eq!(tracks_in_round.len(), 5);
+                    for row in rows {
+                        let spec = specs.iter().find(|spec| spec.code == row.track).unwrap();
+                        assert_ne!(spec.owner, row.participant, "own track");
+                        assert!(pairs.insert((row.track.clone(), row.participant.clone())));
+                    }
+                }
+                assert!(
+                    schedule
+                        .assignments
+                        .iter()
+                        .any(|assignment| assignment.track == orphan.code),
+                    "the seed without its owner circulates"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_free_track_must_name_a_known_track() {
+        let roster = people(3);
+        let specs = tracks(&roster);
+        assert_eq!(
+            Schedule::generate_with_free_tracks(
+                &roster,
+                &specs,
+                &[TrackCode::new("nope")],
+                2,
+                1,
+                ScheduleStrategy::Balanced,
+            ),
+            Err(ScheduleError::MissingOwner(TrackCode::new("nope")))
+        );
+    }
+
+    #[test]
+    fn a_free_track_owner_in_the_roster_is_refused() {
+        let roster = people(3);
+        let specs = tracks(&roster);
+        assert_eq!(
+            Schedule::generate_with_free_tracks(
+                &roster,
+                &specs,
+                &[specs[0].code.clone()],
+                2,
+                1,
+                ScheduleStrategy::Balanced,
+            ),
+            Err(ScheduleError::FreeTrackOwnerInRoster(specs[0].code.clone()))
         );
     }
 

@@ -1,0 +1,220 @@
+{
+  "$comment": "scripts/formal/changed.mjs reads 'always' (path prefixes) and, for each model, 'spec', 'configs', and 'covers[].path' (exact file paths, or prefixes that end in '/'). A change to any of them runs the formal gate. 'functions' and 'actions' are a guide for reviewers; the gate matches files only. The 'trace' object is the NDJSON trace-validation scope (MSW-106). 'scripts/formal/changed.mjs --trace' returns 0 for a mapped file or a trace file, and runs the trace job.",
+  "always": ["specs/tla/", "scripts/formal/"],
+  "trace": {
+    "models": ["SwapClaim", "SwapSchedule", "SwapReveal"],
+    "covers": [
+      ".github/workflows/formal.yml",
+      "crates/swap-sim/Cargo.toml",
+      "crates/swap-sim/src/lib.rs",
+      "crates/swap-sim/src/trace.rs",
+      "crates/swap-sim/src/bin/emit-trace.rs",
+      "crates/swap-sim/tests/trace.rs",
+      "scripts/trace_check.py",
+      "scripts/trace-check.sh",
+      "specs/tla/traces/"
+    ]
+  },
+  "models": [
+    {
+      "name": "SwapClaim",
+      "spec": "specs/tla/SwapClaim.tla",
+      "configs": ["specs/tla/SwapClaimPR.cfg", "specs/tla/SwapClaimNightly.cfg", "specs/tla/SwapClaimMutation.cfg"],
+      "actions": ["Offer", "Claim", "Expire", "SkipBefore", "SkipAfter", "Submit", "Tick"],
+      "covers": [
+        {
+          "path": "crates/swap-engine/src/engine.rs",
+          "functions": ["open_round", "dispatch_async_wave", "dispatch_async_release", "claim", "submit", "submit_attachment", "submit_inner", "skip", "expire_offer", "tick_deadlines", "decide_deadline", "assign_fill_in", "move_track", "apply_expiry_policy", "record_expired_pair", "decide_expiry"]
+        },
+        {
+          "path": "crates/swap-core/src/ledger.rs",
+          "functions": ["SeenLedger::apply", "SeenLedger::mark", "SeenLedger::validate_assignment", "Touch::counts_as_seen"]
+        },
+        {
+          "path": "crates/swap-core/src/state.rs",
+          "functions": ["Assignment::claim", "Assignment::submit", "Assignment::skip", "Assignment::expire", "Assignment::mark_overdue", "Assignment::records_seen", "Readiness::can_receive_offer"]
+        },
+        {
+          "path": "crates/swap-core/src/async_queue.rs",
+          "functions": ["offer selection"]
+        },
+        {
+          "path": "crates/swap-core/tests/assignment_machine.rs",
+          "functions": ["proptest-state-machine reference model"]
+        },
+        {
+          "path": "crates/swap-db/src/repos.rs",
+          "functions": ["SeenRepo::record", "AssignmentRepo::claim", "AssignmentRepo::submit", "AssignmentRepo::update_status", "ExpiredPairRepo::record", "ExpiredPairRepo::get"]
+        },
+        {
+          "path": "crates/swap-db/src/migrations.rs",
+          "functions": ["seen_pairs primary key", "assignments.status"]
+        }
+      ]
+    },
+    {
+      "name": "SwapDelivery",
+      "spec": "specs/tla/SwapDelivery.tla",
+      "configs": ["specs/tla/SwapDeliveryPR.cfg", "specs/tla/SwapDeliveryNightly.cfg", "specs/tla/SwapDeliveryMutation.cfg"],
+      "actions": ["Enqueue", "Send", "Ack", "Retry", "Fail", "Restart"],
+      "covers": [
+        {
+          "path": "crates/swap-engine/src/delivery.rs",
+          "functions": ["DeliveryWorker::drain", "DeliveryWorker::notify_host", "dispatch_pending", "Delivery::dedupe_key"]
+        },
+        {
+          "path": "crates/swap-engine/src/effects.rs",
+          "functions": ["dispatch"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine.rs",
+          "functions": ["enqueue_effect"]
+        },
+        {
+          "path": "crates/swap-db/src/repos.rs",
+          "functions": ["DeliveryRepo::enqueue", "DeliveryRepo::pending", "DeliveryRepo::mark_sent", "DeliveryRepo::mark_retry", "DeliveryRepo::mark_failed"]
+        },
+        {
+          "path": "crates/swap-db/src/migrations.rs",
+          "functions": ["deliveries table"]
+        }
+      ]
+    },
+    {
+      "name": "SwapSchedule",
+      "spec": "specs/tla/SwapSchedule.tla",
+      "configs": ["specs/tla/SwapSchedulePR.cfg", "specs/tla/SwapScheduleGroupPR.cfg", "specs/tla/SwapScheduleNightly.cfg", "specs/tla/SwapScheduleMutation.cfg"],
+      "actions": ["AssignRound", "Seal"],
+      "covers": [
+        {
+          "path": "crates/swap-core/src/schedule.rs",
+          "functions": ["Schedule::generate", "Schedule::generate_with", "cyclic_schedule", "random_schedule", "balanced_schedule", "match_round"]
+        },
+        {
+          "path": "crates/swap-core/src/groups.rs",
+          "functions": ["group_schedule"]
+        },
+        {
+          "path": "crates/swap-core/src/state.rs",
+          "functions": ["RoundKind"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine.rs",
+          "functions": ["generate_schedule", "generate_schedule_internal"]
+        },
+        {
+          "path": "crates/swap-engine/tests/classic_flow.rs",
+          "functions": ["the_event_scheduler_setting_selects_each_strategy_and_keeps_the_plan_valid", "group_events_rotate_participants_and_keep_tracks"]
+        },
+        {
+          "path": "crates/swap-db/src/repos.rs",
+          "functions": ["PlanRepo::latest", "PlanRepo::insert_assignment", "PlanRepo::list_assignments"]
+        },
+        {
+          "path": "crates/swap-db/src/migrations.rs",
+          "functions": ["plans table", "plan_assignments table", "event_rounds kind"]
+        }
+      ]
+    },
+    {
+      "name": "SwapReveal",
+      "spec": "specs/tla/SwapReveal.tla",
+      "configs": ["specs/tla/SwapRevealPR.cfg", "specs/tla/SwapRevealNightly.cfg", "specs/tla/SwapRevealMutation.cfg", "specs/tla/SwapRevealOpenMutation.cfg"],
+      "actions": ["HostPress", "Publish", "Reject", "Claim", "Resolve", "CompletePlan", "VerifyCommitment", "ConfirmStreamSafeOff", "DisableStreamSafe", "EnableStreamSafe"],
+      "covers": [
+        {
+          "path": "crates/swap-engine/src/engine.rs",
+          "functions": ["reveal", "reveal_with_channel", "verify_plan_commitment", "participant_schedule"]
+        },
+        {
+          "path": "crates/swap-engine/src/inbound.rs",
+          "functions": ["handle_schedule"]
+        },
+        {
+          "path": "crates/swap-core/src/state.rs",
+          "functions": ["EventState::can_transition_to", "EventState::transition_to"]
+        },
+        {
+          "path": "crates/swap-engine/tests/classic_flow.rs",
+          "functions": ["the_classic_loop_reaches_a_reveal"]
+        },
+        {
+          "path": "crates/swap-db/src/repos.rs",
+          "functions": ["AssignmentRepo::list_active", "EventRepo::set_state", "PlanRepo::latest", "PlanRepo::list_assignments"]
+        },
+        {
+          "path": "crates/swap-db/src/migrations.rs",
+          "functions": ["events.state", "assignments.status", "plans table", "plan_assignments table"]
+        },
+        {
+          "path": "src-tauri/src/host.rs",
+          "functions": ["host_reveal"]
+        }
+      ]
+    },
+    {
+      "name": "SwapFillIn",
+      "spec": "specs/tla/SwapFillIn.tla",
+      "configs": ["specs/tla/SwapFillInPR.cfg", "specs/tla/SwapFillInLeavePR.cfg", "specs/tla/SwapFillInNightly.cfg", "specs/tla/SwapFillInMutation.cfg", "specs/tla/SwapFillInLeaveMutation.cfg", "specs/tla/SwapFillInOwnerMutation.cfg"],
+      "actions": ["HostOpenRound", "StartAutoChain", "StartHostList", "AutoOfferTier1", "AutoOfferTier2", "AutoExhaust", "HostListOffer", "HostListExhaust", "HostAppoint", "PassGap", "ClaimPlanned", "ClaimFill", "SubmitPlanned", "SubmitFill", "SkipPlanned", "SkipFill", "ExpirePlanned", "ExpireFill", "Leave", "RestoreInvite", "RestoreAccept", "RestoreDecline", "RestoreExpire", "Tick"],
+      "covers": [
+        {
+          "path": "crates/swap-engine/src/fill_in.rs",
+          "functions": ["Slot::load", "Slot::tier", "Slot::ranked", "Slot::candidates", "is_fill_in_turn", "open_round_deadline", "default_due_at", "ensure_stranded", "offer_fill_in", "fill_in_candidates", "assign_fill_in", "waiting_fill_ins"]
+        },
+        {
+          "path": "crates/swap-engine/src/fill_in_chain.rs",
+          "functions": ["on_slot_stranded", "on_claimed", "host_took_over", "on_round_open", "resume_waiting", "start_fill_in_list", "new_chain", "advance", "next_person", "exhaust", "open_decision", "close_decisions"]
+        },
+        {
+          "path": "crates/swap-engine/src/leave.rs",
+          "functions": ["leave_confirm_token", "leave_confirm_expired", "leave_event", "request_restore", "answer_restore"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine.rs",
+          "functions": ["open_round", "claim", "submit", "submit_attachment", "submit_inner", "skip", "skip_in", "expire_offer", "tick_deadlines", "move_track"]
+        }
+      ]
+    },
+    {
+      "name": "SwapAsync",
+      "spec": "specs/tla/SwapAsync.tla",
+      "configs": ["specs/tla/SwapAsyncPR.cfg", "specs/tla/SwapAsyncNightly.cfg", "specs/tla/SwapAsyncMutation.cfg", "specs/tla/SwapAsyncCooldownMutation.cfg", "specs/tla/SwapAsyncLastResortMutation.cfg"],
+      "actions": ["Wave", "Claim", "Expire", "SkipBefore", "Submit", "SkipAfter", "Pause", "Resume", "EventPause", "EventResume", "Tick"],
+      "covers": [
+        {
+          "path": "crates/swap-engine/src/engine.rs",
+          "functions": ["dispatch_async_wave", "dispatch_async_release", "async_coverage", "set_participant_ready", "claim", "skip", "skip_in", "expire_offer", "apply_expiry_policy", "decide_expiry"]
+        },
+        {
+          "path": "crates/swap-core/src/async_queue.rs",
+          "functions": ["choose_async_offers", "assign_person", "AsyncCandidate", "AsyncChoice"]
+        },
+        {
+          "path": "crates/swap-core/src/state.rs",
+          "functions": ["Participant::can_receive_offer", "Participant::pause", "Participant::resume", "Readiness", "AssignmentStatus"]
+        },
+        {
+          "path": "crates/swap-engine/src/settings.rs",
+          "functions": ["ExpiryProtection", "ReofferAfterExpiry", "EventSettings::validate", "claim_window_secs", "async_claims_per_participant"]
+        },
+        {
+          "path": "crates/swap-db/src/repos.rs",
+          "functions": ["AssignmentRepo::claim", "AssignmentRepo::update_status", "AssignmentRepo::list_active", "SeenRepo::record", "SeenRepo::has", "ExpiredPairRepo::record", "ExpiredPairRepo::set_cooldown", "ExpiryStateRepo::reset", "ParticipantRepo::upsert"]
+        },
+        {
+          "path": "crates/swap-db/src/migrations.rs",
+          "functions": ["assignments.status", "seen_pairs primary key", "expired_pairs primary key", "participant_expiry_state"]
+        },
+        {
+          "path": "crates/swap-engine/tests/async_expiry.rs",
+          "functions": ["async expiry, re-offer, pause, and resume tests"]
+        },
+        {
+          "path": "crates/swap-e2e/tests/async_journey.rs",
+          "functions": ["the full async journey reaches a reveal"]
+        }
+      ]
+    }
+  ]
+}

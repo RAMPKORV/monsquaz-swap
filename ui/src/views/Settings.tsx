@@ -1,6 +1,8 @@
-import type { HostSettings } from "../types";
+import { useState } from "react";
+import type { HostSettings, WriterStatus } from "../types";
 import { Button, Field, PageHeader, Skeleton, StatusPill, Toggle } from "../components";
 import { Icon } from "../icons";
+import { BackupCard } from "./Backups";
 
 const timezones = [
   "Europe/Stockholm",
@@ -27,27 +29,34 @@ const themes: Array<{
 
 export function SettingsView({
   settings,
-  eventName,
   dirty,
   onSettings,
   onSave,
-  onDelete,
   onTheme,
   onConfigureBot,
   onDiscard,
   onTestNotification,
+  onRestored,
+  onBotStopped,
+  onBotLock,
+  botOffReason,
+  backupRefresh,
 }: {
   settings: HostSettings;
-  eventName: string;
   dirty: boolean;
   onSettings: (next: HostSettings) => void;
   onSave: () => void;
-  onDelete: () => void;
   onTheme: (theme: HostSettings["theme"]) => void;
   onConfigureBot: () => void;
   onDiscard: () => void;
   onTestNotification: () => void;
+  onRestored: () => void;
+  onBotStopped: () => void;
+  onBotLock: (writer: WriterStatus | "unknown") => void;
+  botOffReason: "stopped" | "foreign" | "lost" | "free" | "unknown" | null;
+  backupRefresh: number;
 }) {
+  const [backupDialogOpen, setBackupDialogOpen] = useState(false);
   function update<K extends keyof HostSettings>(
     key: K,
     value: HostSettings[K],
@@ -55,25 +64,53 @@ export function SettingsView({
     onSettings({ ...settings, [key]: value });
   }
 
+  const gateway =
+    botOffReason === "unknown"
+      ? null
+      : botOffReason
+        ? {
+            state: "stopped" as const,
+            attempt: 0,
+            lastError: null,
+            connectedAt: null,
+            handlerErrors: 0,
+          }
+        : settings.gateway;
+  const gatewayHelp = botOffReason
+    ? botOffReason === "foreign"
+      ? "The bot stays off on this computer while another computer holds the bot lock. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait."
+      : botOffReason === "lost"
+        ? "Check bot lock to clear the takeover. Then Reconnect bot to start the bot, or Back up now."
+        : botOffReason === "free"
+          ? "No computer holds the bot lock. The bot is not started."
+          : botOffReason === "unknown"
+            ? "The app could not read the bot lock status. Choose Check bot lock in Backups and restore."
+            : settings.botConfigured
+              ? "The bot is off. Choose Reconnect bot to start it."
+              : "The bot is off. Add the bot token to start it."
+    : null;
   const connectionTone = !settings.botConfigured
     ? ("warn" as const)
-    : settings.gateway?.state === "online"
+    : gateway?.state === "online"
       ? ("ok" as const)
-      : settings.gateway?.state === "reconnecting" ||
-          settings.gateway?.state === "starting"
+      : gateway?.state === "reconnecting" ||
+          gateway?.state === "starting"
         ? ("warn" as const)
-        : settings.gateway
+        : gateway
           ? ("danger" as const)
           : ("muted" as const);
-  const connectionLabel = !settings.botConfigured
+  const connectionLabel =
+    botOffReason === "unknown"
+      ? "Unknown"
+      : !settings.botConfigured
     ? "Not configured"
-    : settings.gateway?.state === "online"
+    : gateway?.state === "online"
       ? "Connected"
-      : settings.gateway?.state === "starting"
+      : gateway?.state === "starting"
         ? "Connecting"
-        : settings.gateway?.state === "reconnecting"
+        : gateway?.state === "reconnecting"
           ? "Reconnecting"
-          : settings.gateway
+          : gateway
             ? "Offline"
             : "Token stored";
 
@@ -87,7 +124,7 @@ export function SettingsView({
       >
         <PageHeader
           title="Settings"
-          description="Connection, channels, schedule defaults, and retention. The app never shows the bot token again after you save it."
+          description="Connection, channels, schedule defaults, retention, and backups. The app never shows the bot token again after you save it."
           actions={
             dirty ? (
               <div className="settings-header-actions">
@@ -98,7 +135,9 @@ export function SettingsView({
                   Save changes
                 </Button>
               </div>
-            ) : (
+            ) : backupDialogOpen ||
+              botOffReason === "foreign" ||
+              botOffReason === "lost" ? null : (
               <Button
                 variant={settings.botConfigured ? "secondary" : "primary"}
                 icon="bot"
@@ -166,35 +205,38 @@ export function SettingsView({
               <div className="connection-row__copy">
                 <span className="field-label">Gateway</span>
                 <span className="field-help">
-                  {settings.gateway
-                    ? settings.gateway.state === "online"
-                      ? `Connected to Discord.${settings.gateway.attempt > 0 ? ` Connected after ${settings.gateway.attempt} ${settings.gateway.attempt === 1 ? "retry" : "retries"}.` : ""}`
-                      : settings.gateway.state === "starting"
-                        ? "Starting the gateway."
-                        : settings.gateway.state === "reconnecting"
-                          ? `Attempt ${settings.gateway.attempt}. Offers and replies wait in the local queue until the gateway reconnects.${settings.gateway.lastError ? ` ${settings.gateway.lastError}` : ""}`
-                          : settings.gateway.lastError ?? "The gateway is not running."
-                    : "The gateway is not running."}
+                  {gatewayHelp ??
+                    (gateway
+                      ? gateway.state === "online"
+                        ? `Connected to Discord.${gateway.attempt > 0 ? ` Connected after ${gateway.attempt} ${gateway.attempt === 1 ? "retry" : "retries"}.` : ""}`
+                        : gateway.state === "starting"
+                          ? "Starting the gateway."
+                          : gateway.state === "reconnecting"
+                            ? `Attempt ${gateway.attempt}. Offers and replies wait in the local queue until the gateway reconnects.${gateway.lastError ? ` ${gateway.lastError}` : ""}`
+                            : gateway.lastError ?? "The gateway is not running."
+                      : "The gateway is not running.")}
                 </span>
               </div>
               <StatusPill
                 tone={
-                  !settings.gateway
+                  !gateway
                     ? "muted"
-                    : settings.gateway.state === "online"
+                    : gateway.state === "online"
                       ? "ok"
-                      : settings.gateway.state === "failed" ||
-                          settings.gateway.state === "stopped"
+                      : gateway.state === "failed" ||
+                          gateway.state === "stopped"
                         ? "danger"
                         : "warn"
                 }
               >
-                {!settings.gateway
+                {botOffReason === "unknown"
+                  ? "Unknown"
+                  : !gateway
                   ? "Not started"
-                  : settings.gateway.state === "online"
+                  : gateway.state === "online"
                     ? "Online"
-                    : settings.gateway.state === "reconnecting" ||
-                        settings.gateway.state === "starting"
+                    : gateway.state === "reconnecting" ||
+                        gateway.state === "starting"
                       ? "Reconnecting"
                       : "Offline"}
               </StatusPill>
@@ -325,7 +367,7 @@ export function SettingsView({
                 label="Keep files for"
                 htmlFor="retention"
                 helpId="retention-help"
-                help="Days after the reveal. Backups follow the same window."
+                help="Days after the reveal. This setting does not change backup retention."
               >
                 <div className="number-control">
                   <input
@@ -461,34 +503,18 @@ export function SettingsView({
             </div>
           </section>
 
-          <section
-            className="card danger-zone"
-            aria-labelledby="danger-title"
-          >
-            <div className="card__header">
-              <div>
-                <h2 id="danger-title">Danger zone</h2>
-                <p className="card__subtitle">
-                  This removes local data. Discord messages stay where they are.
-                </p>
-              </div>
-            </div>
-            <div className="danger-zone__row">
-              <div>
-                <span className="field-label">
-                  Delete {eventName} from this computer
-                </span>
-                <span className="field-help">
-                  Removes the local database, every track version, and every local
-                  backup for {eventName}. Other events are not touched. Discord
-                  messages and exported albums stay.
-                </span>
-              </div>
-              <Button variant="danger" icon="trash" onClick={onDelete}>
-                Delete event data
-              </Button>
-            </div>
-          </section>
+          <BackupCard
+            timezone={settings.timezone}
+            tokenConfigured={settings.botConfigured}
+            onEnterToken={onConfigureBot}
+            onRestored={onRestored}
+            onBotStopped={onBotStopped}
+            onBotLock={onBotLock}
+            onDialogChange={setBackupDialogOpen}
+            refreshToken={backupRefresh}
+            botOnline={botOffReason === null && gateway?.state === "online"}
+          />
+
         </div>
 
       </form>

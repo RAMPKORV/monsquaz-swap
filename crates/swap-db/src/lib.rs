@@ -3,20 +3,24 @@
 //! The database is a single-writer projection. This crate stays synchronous;
 //! callers use `spawn_blocking` when they build the Tauri service layer.
 
+pub mod backup;
 pub mod codec;
 pub mod db;
 pub mod migrations;
 pub mod repos;
+pub mod writer;
 
-pub use db::{Db, DbError};
+pub use db::{Db, DbError, TransitionHook};
 pub use repos::{
     AssignmentDeadlineRecord, AssignmentRecord, AssignmentRepo, AuditRecord, AuditRepo,
     AvailabilityRecord, AvailabilityRepo, DeadlineRepo, DeliveryRecord, DeliveryRepo,
-    DmCursorRecord, DmCursorRepo, EventRecord, EventRepo, EventRoundRecord, FileRecord, FileRepo,
-    HostDecisionRecord, HostDecisionRepo, IdentityCounts, LateSeedRecord, LateSeedRepo, MetaRepo,
-    PackRecord, PackRepo, ParticipantRecord, ParticipantRepo, PlanAssignmentRecord,
-    PlanCommitmentMeta, PlanRecord, PlanRepo, PrivacyRepo, ProcessedAttachmentRepo, RoundRepo,
-    SeedOwnerRepo, SeenPairRecord, SeenRepo, TrackCommentRecord, TrackCommentRepo, TrackRecord,
-    TrackRepo, TrackTitleRecord, TrackTitleRepo,
+    DmCursorRecord, DmCursorRepo, EventRecord, EventRepo, EventRoundRecord, ExpiredPairRecord,
+    ExpiredPairRepo, ExpiryStateRecord, ExpiryStateRepo, FileRecord, FileRepo, FillInChainRecord,
+    FillInChainRepo, HostDecisionRecord, HostDecisionRepo, IdentityCounts, LateSeedRecord,
+    LateSeedRepo, MetaRepo, PackRecord, PackRepo, ParticipantRecord, ParticipantRepo,
+    PlanAssignmentRecord, PlanCommitmentMeta, PlanRecord, PlanRepo, PrivacyRepo,
+    ProcessedAttachmentRepo, RestoreRecord, RestoreRepo, RoundRepo, SeedOwnerRepo, SeenPairRecord,
+    SeenRepo, TrackCommentRecord, TrackCommentRepo, TrackRecord, TrackRepo, TrackTitleRecord,
+    TrackTitleRepo,
 };
 pub use rusqlite::{Connection, Transaction, TransactionBehavior};

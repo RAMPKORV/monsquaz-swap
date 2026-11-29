@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use chrono::{TimeZone, Timelike, Utc};
+use chrono::{Duration as ChronoDuration, NaiveDate, Offset, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
 use swap_core::{
     AssignmentStatus, AsyncCandidate, EventState, Membership, ParticipantId, Readiness, Role,
@@ -9,7 +9,8 @@ use swap_core::{
 };
 use swap_db::{
     AssignmentRecord, AssignmentRepo, AuditRepo, AvailabilityRecord, AvailabilityRepo, Connection,
-    Db, DbError, DeadlineRepo, EventRecord, EventRepo, EventRoundRecord, FileRecord, FileRepo,
+    Db, DbError, DeadlineRepo, EventRecord, EventRepo, EventRoundRecord, ExpiredPairRecord,
+    ExpiredPairRepo, ExpiryStateRecord, ExpiryStateRepo, FileRecord, FileRepo, FillInChainRepo,
     HostDecisionRecord, HostDecisionRepo, LateSeedRecord, LateSeedRepo, MetaRepo, PackRecord,
     PackRepo, ParticipantRecord, ParticipantRepo, PlanAssignmentRecord, PlanRecord, PlanRepo,
     ProcessedAttachmentRepo, RoundRepo, SeedOwnerRepo, SeenRepo, TrackCommentRecord,
@@ -21,12 +22,13 @@ use thiserror::Error;
 
 use crate::delivery::{DeliveryError, PendingDelivery, enqueue_effect, enqueue_pending};
 use crate::effects::Effect;
+use crate::fill_in::is_fill_in_turn;
 use crate::ids::{
-    CommitmentInputs, assignment_id, plan_commitment, plan_commitment_v2, random_hex_128,
-    track_code, track_code_from_secret,
+    CommitmentInputs, RandomError, assignment_id, plan_commitment, plan_commitment_v2,
+    random_hex_128, track_code, track_code_from_secret,
 };
 use crate::prepare::{DeliveryPreparer, PreparedBytes};
-use crate::settings::{EventSettings, Mode, SettingsError};
+use crate::settings::{EventSettings, ExpiryProtection, Mode, ReofferAfterExpiry, SettingsError};
 
 #[derive(Debug, Error)]
 pub enum EngineError {
@@ -48,6 +50,8 @@ pub enum EngineError {
     Delivery(#[from] DeliveryError),
     #[error(transparent)]
     State(#[from] StateError),
+    #[error(transparent)]
+    Random(#[from] RandomError),
     #[error("event not found: {0}")]
     EventNotFound(String),
     #[error("event already exists: {0}")]
@@ -104,6 +108,18 @@ pub enum EngineError {
     LateSeedNotPending,
     #[error("the availability range is invalid")]
     InvalidAvailability,
+    #[error("participant {participant} has already seen track {track}; the offer is refused")]
+    SeenPairOffer { track: String, participant: String },
+    #[error("participant {participant} owns track {track}; the offer is refused")]
+    OwnTrackOffer { track: String, participant: String },
+    #[error("a fill-in list needs at least one person")]
+    FillInListEmpty,
+    #[error("a fill-in list cannot name the same person twice")]
+    FillInListDuplicate,
+    #[error("the fill-in due time must be in the future")]
+    FillInDueInPast,
+    #[error("the fill-in due time is more than 14 days away")]
+    FillInDueTooFar,
     #[error("the participant cannot take this fill-in: {0}")]
     FillInNotEligible(String),
     #[error("strict participation cannot honor {count} away ranges; use flexible participation")]
@@ -158,6 +174,10 @@ pub enum EngineError {
     DecisionNotOpen,
     #[error("the host decision has an unexpected kind: {0}")]
     WrongDecisionKind(String),
+    #[error("the re-offer setting does not allow a host re-offer")]
+    ReofferNotAllowed,
+    #[error("the participant cannot take a new offer: {0}")]
+    ExpiryNotEligible(String),
     #[error("the assignment has used the maximum number of extensions")]
     ExtensionLimit,
     #[error("the assignment has no edit deadline")]
@@ -214,6 +234,12 @@ pub enum EngineError {
     PlanChanged,
     #[error("the plan is not valid: {0}")]
     PlanInvalid(String),
+    #[error("the participant has not left the event")]
+    ParticipantNotLeft,
+    #[error("a restore request is already pending for this participant")]
+    RestorePending,
+    #[error("there is no pending restore request for this participant")]
+    NoPendingRestore,
 }
 
 #[derive(Debug, Clone)]
@@ -280,6 +306,15 @@ pub struct GroupRepairOutcome {
 pub struct AsyncWaveOutcome {
     pub offers: usize,
     pub effects: Vec<Effect>,
+    /// Ready people that the wave passed over, with the reason.
+    pub skips: Vec<AsyncSkip>,
+}
+
+/// One ready participant that the queue did not offer a track this wave.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AsyncSkip {
+    pub participant_id: String,
+    pub reason: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -453,6 +488,8 @@ pub struct EventStatus {
     pub committed: bool,
     pub active_assignments: usize,
     pub submitted_assignments: usize,
+    /// The fill-in turns that the next classic round waits on.
+    pub waiting_fill_ins: Vec<crate::fill_in::WaitingFillIn>,
 }
 
 pub fn create_event(
@@ -487,6 +524,16 @@ pub fn create_event_with_secret(
     if EventRepo::get(db.conn(), id)?.is_some() {
         return Err(EngineError::EventExists(id.to_string()));
     }
+    // Generate the secret before the first write, so a random failure leaves
+    // no event without a secret.
+    let generated_secret;
+    let secret = match secret_hex {
+        Some(secret) => secret,
+        None => {
+            generated_secret = random_hex_128()?;
+            generated_secret.as_str()
+        }
+    };
     EventRepo::insert(
         db.conn(),
         &EventRecord {
@@ -499,7 +546,7 @@ pub fn create_event_with_secret(
             updated_at: now,
         },
     )?;
-    EventRepo::set_secret_hex(db.conn(), id, secret_hex.unwrap_or(&random_hex_128()))?;
+    EventRepo::set_secret_hex(db.conn(), id, secret)?;
     EventRepo::set_round_model(db.conn(), id, 1)?;
     Ok(())
 }
@@ -648,7 +695,7 @@ pub fn open_seed_round(
         return Err(EngineError::PackRequired);
     }
 
-    let transaction = begin(db)?;
+    let transaction = begin_transition(db, event_id)?;
     let current = EventRepo::get(&transaction, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
     if current.state != EventState::Draft {
@@ -795,7 +842,7 @@ pub fn reopen_seed_round(
     if !AssignmentRepo::list_active(db.conn(), event_id)?.is_empty() {
         return Err(EngineError::RoundNotResolved { round: 1 });
     }
-    let transaction = begin(db)?;
+    let transaction = begin_transition(db, event_id)?;
     let current = EventRepo::get(&transaction, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
     if current.state != EventState::ScheduleReview {
@@ -1106,7 +1153,7 @@ pub fn join_with_seed(
 pub fn lock_roster(db: &Db, event_id: &str, now: i64) -> Result<LockOutcome, EngineError> {
     let event = load_event(db, event_id)?;
     require_state(&event, EventState::Signup, "roster lock", "signup")?;
-    let transaction = begin(db)?;
+    let transaction = begin_transition(db, event_id)?;
     let current = EventRepo::get(&transaction, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
     if current.state != EventState::Signup {
@@ -1525,11 +1572,28 @@ fn generate_schedule_internal(
         .iter()
         .map(|participant| participant.user_id.as_str())
         .collect();
+    // D-051: the seed of a person who left before the roster lock keeps
+    // circulating. That track has no owner in the roster.
+    let departed_ids: Vec<&str> = participants
+        .iter()
+        .filter(|participant| {
+            participant.membership == Membership::Left && participant.role == Role::Participant
+        })
+        .map(|participant| participant.user_id.as_str())
+        .collect();
     let tracks: Vec<TrackRecord> = TrackRepo::list_for_event(db.conn(), event_id)?
         .into_iter()
-        .filter(|track| active_ids.contains(&track.owner_id.as_str()))
+        .filter(|track| {
+            active_ids.contains(&track.owner_id.as_str())
+                || departed_ids.contains(&track.owner_id.as_str())
+        })
         .collect();
-    if tracks.len() != active.len() {
+    let free_tracks: Vec<TrackCode> = tracks
+        .iter()
+        .filter(|track| departed_ids.contains(&track.owner_id.as_str()))
+        .map(|track| TrackCode::new(track.code.clone()))
+        .collect();
+    if tracks.len() - free_tracks.len() != active.len() {
         return Err(EngineError::NoSeededTracks);
     }
     let max_rounds = active.len().saturating_sub(1) as u32;
@@ -1630,8 +1694,7 @@ fn generate_schedule_internal(
         Some(value) => swap_core::ScheduleStrategy::parse(value).ok_or(SettingsError::Scheduler)?,
         None => swap_core::ScheduleStrategy::default(),
     };
-    let previous = PlanRepo::latest(db.conn(), event_id)?;
-    let version = previous.map(|plan| plan.version + 1).unwrap_or(1);
+    let version = PlanRepo::next_version(db.conn(), event_id)?;
     let round_model = EventRepo::round_model(db.conn(), event_id)?;
     let secret_hex = EventRepo::secret_hex(db.conn(), event_id)?;
     let plan_seed = if round_model == 1 {
@@ -1639,50 +1702,62 @@ fn generate_schedule_internal(
     } else {
         event.seed.wrapping_add(u64::from(version - 1))
     };
-    let (mut assignments, fallback) =
-        if settings.mode == Mode::Classic && settings.group_count.unwrap_or(1) > 1 {
-            let mut grouped: Vec<&ParticipantRecord> = active.clone();
-            grouped.sort_by(|left, right| {
-                left.display_name
-                    .cmp(&right.display_name)
-                    .then_with(|| left.user_id.cmp(&right.user_id))
-            });
-            let group_people: Vec<ParticipantId> = grouped
-                .iter()
-                .map(|participant| ParticipantId::new(participant.user_id.clone()))
-                .collect();
-            let group_specs: Vec<TrackSpec> = tracks
-                .iter()
-                .map(|track| TrackSpec {
-                    code: TrackCode::new(track.code.clone()),
-                    owner: ParticipantId::new(track.owner_id.clone()),
-                })
-                .collect();
-            let group_sizes = swap_core::group_sizes(
-                grouped.len(),
-                settings.group_count.unwrap_or(1),
-                settings.group_size.unwrap_or(0),
-            );
-            let cadence = if settings.swap_cadence.as_deref() == Some("Exhausted") {
-                let largest = group_sizes.iter().copied().max().unwrap_or(1);
-                largest.saturating_sub(1).max(1)
-            } else {
-                swap_core::default_cadence(rounds)
-            };
-            let group_plan = swap_core::group_schedule(
-                &group_people,
-                &group_specs,
-                &group_sizes,
-                rounds,
-                cadence,
-                plan_seed,
-            )?;
-            let fallback = group_plan.phases.iter().any(|phase| phase.global_pool);
-            (group_plan.assignments, fallback)
+    let grouped_plan = settings.mode == Mode::Classic && settings.group_count.unwrap_or(1) > 1;
+    if grouped_plan && !free_tracks.is_empty() {
+        return Err(EngineError::PlanInvalid(
+            "a group plan cannot carry a seed whose owner left; use a single group".to_string(),
+        ));
+    }
+    let (mut assignments, fallback) = if grouped_plan {
+        let mut grouped: Vec<&ParticipantRecord> = active.clone();
+        grouped.sort_by(|left, right| {
+            left.display_name
+                .cmp(&right.display_name)
+                .then_with(|| left.user_id.cmp(&right.user_id))
+        });
+        let group_people: Vec<ParticipantId> = grouped
+            .iter()
+            .map(|participant| ParticipantId::new(participant.user_id.clone()))
+            .collect();
+        let group_specs: Vec<TrackSpec> = tracks
+            .iter()
+            .map(|track| TrackSpec {
+                code: TrackCode::new(track.code.clone()),
+                owner: ParticipantId::new(track.owner_id.clone()),
+            })
+            .collect();
+        let group_sizes = swap_core::group_sizes(
+            grouped.len(),
+            settings.group_count.unwrap_or(1),
+            settings.group_size.unwrap_or(0),
+        );
+        let cadence = if settings.swap_cadence.as_deref() == Some("Exhausted") {
+            let largest = group_sizes.iter().copied().max().unwrap_or(1);
+            largest.saturating_sub(1).max(1)
         } else {
-            let schedule = Schedule::generate_with(&people, &specs, rounds, plan_seed, strategy)?;
-            (schedule.assignments, schedule.fallback)
+            swap_core::default_cadence(rounds)
         };
+        let group_plan = swap_core::group_schedule(
+            &group_people,
+            &group_specs,
+            &group_sizes,
+            rounds,
+            cadence,
+            plan_seed,
+        )?;
+        let fallback = group_plan.phases.iter().any(|phase| phase.global_pool);
+        (group_plan.assignments, fallback)
+    } else {
+        let schedule = Schedule::generate_with_free_tracks(
+            &people,
+            &specs,
+            &free_tracks,
+            rounds,
+            plan_seed,
+            strategy,
+        )?;
+        (schedule.assignments, schedule.fallback)
+    };
 
     let mut gaps = 0u32;
     if flexible {
@@ -1737,7 +1812,7 @@ fn generate_schedule_internal(
         })
         .collect();
     let pack = PackRepo::get_for_event(db.conn(), event_id)?;
-    let nonce = random_hex_128();
+    let nonce = random_hex_128()?;
     let seed_owners: Vec<(String, String)> = tracks
         .iter()
         .map(|track| (track.code.clone(), track.owner_id.clone()))
@@ -1826,6 +1901,7 @@ type PlanRoster = (
     std::collections::BTreeSet<String>,
     std::collections::BTreeMap<String, String>,
     std::collections::BTreeMap<String, String>,
+    std::collections::BTreeSet<String>,
 );
 
 fn plan_roster(conn: &Connection, event_id: &str) -> Result<PlanRoster, EngineError> {
@@ -1840,14 +1916,26 @@ fn plan_roster(conn: &Connection, event_id: &str) -> Result<PlanRoster, EngineEr
         .map(|participant| participant.user_id.clone())
         .collect::<std::collections::BTreeSet<_>>();
     let names = participants
-        .into_iter()
-        .map(|participant| (participant.user_id, participant.display_name))
+        .iter()
+        .map(|participant| {
+            (
+                participant.user_id.clone(),
+                participant.display_name.clone(),
+            )
+        })
         .collect::<std::collections::BTreeMap<_, _>>();
+    // D-051: a person who left keeps their planned rows as gaps, and their
+    // seed keeps circulating. The plan can still name them.
+    let departed = participants
+        .iter()
+        .filter(|participant| participant.membership == Membership::Left)
+        .map(|participant| participant.user_id.clone())
+        .collect::<std::collections::BTreeSet<_>>();
     let owners = TrackRepo::list_for_event(conn, event_id)?
         .into_iter()
         .map(|track| (track.code, track.owner_id))
         .collect::<std::collections::BTreeMap<_, _>>();
-    Ok((active, owners, names))
+    Ok((active, owners, names, departed))
 }
 
 fn swapped_assignments(
@@ -1895,8 +1983,10 @@ fn validate_plan_assignments(
     rounds: u32,
     active: &std::collections::BTreeSet<String>,
     owners: &std::collections::BTreeMap<String, String>,
+    departed: &std::collections::BTreeSet<String>,
     allow_gaps: bool,
 ) -> Result<(), EngineError> {
+    let known = |user_id: &String| active.contains(user_id) || departed.contains(user_id);
     let active_tracks = owners
         .iter()
         .filter(|(_, owner)| active.contains(*owner))
@@ -1910,13 +2000,13 @@ fn validate_plan_assignments(
         let owner = owners
             .get(&assignment.track_code)
             .ok_or_else(|| EngineError::TrackNotFound(assignment.track_code.clone()))?;
-        if !active.contains(&assignment.participant_id) {
+        if !known(&assignment.participant_id) {
             return Err(EngineError::PlanInvalid(format!(
                 "{} is not active and ready",
                 assignment.participant_id
             )));
         }
-        if !active.contains(owner) {
+        if !known(owner) {
             return Err(EngineError::PlanInvalid(format!(
                 "track {} belongs to an inactive participant",
                 assignment.track_code
@@ -1938,7 +2028,34 @@ fn validate_plan_assignments(
             });
         }
     }
-    if !allow_gaps {
+    if !allow_gaps && !departed.is_empty() {
+        // A leave (D-051) leaves gaps and can leave one track more than
+        // people. Every active person still works once in each round.
+        for round in 0..rounds {
+            let people = assignments
+                .iter()
+                .filter(|assignment| assignment.round == round)
+                .map(|assignment| assignment.participant_id.as_str())
+                .collect::<Vec<_>>();
+            let distinct = people
+                .iter()
+                .copied()
+                .collect::<std::collections::BTreeSet<_>>();
+            if distinct.len() != people.len() {
+                return Err(EngineError::PlanInvalid(format!(
+                    "round {round} gives one person two tracks"
+                )));
+            }
+            if !active
+                .iter()
+                .all(|person| distinct.contains(person.as_str()))
+            {
+                return Err(EngineError::PlanInvalid(format!(
+                    "round {round} is missing an active person"
+                )));
+            }
+        }
+    } else if !allow_gaps {
         for round in 0..rounds {
             let people = assignments
                 .iter()
@@ -1996,9 +2113,16 @@ pub fn plan_edit_candidates(
         });
     }
     let assignments = PlanRepo::list_assignments(db.conn(), event_id, plan.version)?;
-    let (active, owners, names) = plan_roster(db.conn(), event_id)?;
+    let (active, owners, names, departed) = plan_roster(db.conn(), event_id)?;
     let allow_gaps = parse_settings(&event)?.handoff_policy.as_deref() == Some("Flexible");
-    validate_plan_assignments(&assignments, plan.rounds, &active, &owners, allow_gaps)?;
+    validate_plan_assignments(
+        &assignments,
+        plan.rounds,
+        &active,
+        &owners,
+        &departed,
+        allow_gaps,
+    )?;
     let target = assignments
         .iter()
         .find(|assignment| assignment.round == round && assignment.track_code == track_code)
@@ -2012,7 +2136,16 @@ pub fn plan_edit_candidates(
     }) {
         let swapped =
             swapped_assignments(&assignments, round, track_code, &assignment.participant_id)?;
-        if validate_plan_assignments(&swapped, plan.rounds, &active, &owners, allow_gaps).is_ok() {
+        if validate_plan_assignments(
+            &swapped,
+            plan.rounds,
+            &active,
+            &owners,
+            &departed,
+            allow_gaps,
+        )
+        .is_ok()
+        {
             candidates.push(PlanEditCandidate {
                 participant_id: assignment.participant_id.clone(),
                 participant_name: names
@@ -2059,9 +2192,16 @@ pub fn edit_plan_assignment(
         });
     }
     let assignments = PlanRepo::list_assignments(db.conn(), event_id, plan.version)?;
-    let (active, owners, _) = plan_roster(db.conn(), event_id)?;
+    let (active, owners, _, departed) = plan_roster(db.conn(), event_id)?;
     let allow_gaps = parse_settings(&event)?.handoff_policy.as_deref() == Some("Flexible");
-    validate_plan_assignments(&assignments, plan.rounds, &active, &owners, allow_gaps)?;
+    validate_plan_assignments(
+        &assignments,
+        plan.rounds,
+        &active,
+        &owners,
+        &departed,
+        allow_gaps,
+    )?;
     let target = assignments
         .iter()
         .find(|assignment| assignment.round == round && assignment.track_code == track_code)
@@ -2072,7 +2212,14 @@ pub fn edit_plan_assignment(
         })?;
     let displaced = target.participant_id.clone();
     let mut assignments = swapped_assignments(&assignments, round, track_code, participant_id)?;
-    validate_plan_assignments(&assignments, plan.rounds, &active, &owners, allow_gaps)?;
+    validate_plan_assignments(
+        &assignments,
+        plan.rounds,
+        &active,
+        &owners,
+        &departed,
+        allow_gaps,
+    )?;
 
     let version = plan.version + 1;
     for assignment in &mut assignments {
@@ -2081,7 +2228,7 @@ pub fn edit_plan_assignment(
     let round_model = EventRepo::round_model(db.conn(), event_id)?;
     let secret_hex = EventRepo::secret_hex(db.conn(), event_id)?;
     let pack = PackRepo::get_for_event(db.conn(), event_id)?;
-    let nonce = random_hex_128();
+    let nonce = random_hex_128()?;
     let seed_owners = if round_model == 1 {
         SeedOwnerRepo::list(db.conn(), event_id, plan.version)?
     } else {
@@ -2260,7 +2407,7 @@ pub fn start_event_with_channel(
         "event start",
         "schedule review",
     )?;
-    let transaction = begin(db)?;
+    let transaction = begin_transition(db, event_id)?;
     let current = EventRepo::get(&transaction, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
     if current.state != EventState::ScheduleReview {
@@ -2279,13 +2426,14 @@ pub fn start_event_with_channel(
         }
     }
     let assignments = PlanRepo::list_assignments(&transaction, event_id, plan.version)?;
-    let (active, owners, _) = plan_roster(&transaction, event_id)?;
+    let (active, owners, _, departed) = plan_roster(&transaction, event_id)?;
     let settings = parse_settings(&event)?;
     validate_plan_assignments(
         &assignments,
         plan.rounds,
         &active,
         &owners,
+        &departed,
         settings.handoff_policy.as_deref() == Some("Flexible"),
     )?;
     verify_plan_commitment(&transaction, event_id, &plan, &assignments)?;
@@ -2375,7 +2523,7 @@ pub fn start_async_event(db: &Db, event_id: &str, now: i64) -> Result<(), Engine
     {
         return Err(EngineError::AsyncClaimTarget { claims, tracks });
     }
-    let transaction = begin(db)?;
+    let transaction = begin_transition(db, event_id)?;
     let current = EventRepo::get(&transaction, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
     if current.state != EventState::ScheduleReview {
@@ -2431,19 +2579,39 @@ pub fn set_participant_ready(
     };
     participant.updated_at = now;
     ParticipantRepo::upsert(&transaction, &participant)?;
-    AuditRepo::insert(
-        &transaction,
-        event_id,
-        now,
-        "Participant",
-        if ready {
-            "Participant ready"
-        } else {
-            "Participant paused"
-        },
-        Some(user_id),
-        "{}",
-    )?;
+    if ready {
+        let reset = ExpiryStateRepo::reset(&transaction, event_id, user_id)?;
+        AuditRepo::insert(
+            &transaction,
+            event_id,
+            now,
+            "Participant",
+            "Participant ready",
+            Some(user_id),
+            &serde_json::json!({ "expiryStrikesReset": reset }).to_string(),
+        )?;
+        if reset {
+            AuditRepo::insert(
+                &transaction,
+                event_id,
+                now,
+                "Participant",
+                "Expiry state reset",
+                Some(user_id),
+                "{}",
+            )?;
+        }
+    } else {
+        AuditRepo::insert(
+            &transaction,
+            event_id,
+            now,
+            "Participant",
+            "Participant paused",
+            Some(user_id),
+            "{}",
+        )?;
+    }
     commit(transaction)?;
     Ok(())
 }
@@ -2546,18 +2714,79 @@ pub struct AsyncRelease {
     pub next_at: i64,
 }
 
-fn async_release_anchor(settings: &EventSettings, now: i64) -> i64 {
-    let (hour, minute) = settings
+fn async_release_parts(settings: &EventSettings) -> (u32, u32) {
+    settings
         .async_release_time
         .as_deref()
         .and_then(|value| {
-            let hour = value.get(..2)?.parse::<i64>().ok()?;
-            let minute = value.get(3..)?.parse::<i64>().ok()?;
+            let hour = value.get(..2)?.parse::<u32>().ok()?;
+            let minute = value.get(3..)?.parse::<u32>().ok()?;
             Some((hour, minute))
         })
-        .unwrap_or((18, 0));
-    let day = now.div_euclid(86_400) * 86_400;
-    day + hour * 3_600 + minute * 60
+        .unwrap_or((18, 0))
+}
+
+fn release_zone(settings: &EventSettings) -> Tz {
+    settings
+        .host_timezone
+        .as_deref()
+        .and_then(|zone| zone.parse::<Tz>().ok())
+        .unwrap_or(chrono_tz::UTC)
+}
+
+/// The UTC instant of one local wall-clock time (D-042).
+///
+/// A time in a spring-forward gap moves forward to the first valid local time.
+/// A time in a fall-back overlap uses the earlier offset.
+fn local_release_instant(date: NaiveDate, hour: u32, minute: u32, zone: Tz) -> i64 {
+    let naive = date.and_hms_opt(hour, minute, 0).unwrap_or_else(|| {
+        // A hand-edited settings row can hold an impossible time. Use the
+        // documented default instead of panicking.
+        date.and_hms_opt(18, 0, 0)
+            .expect("18:00 is always a valid wall-clock time")
+    });
+    match zone.from_local_datetime(&naive) {
+        chrono::LocalResult::Single(value) => value.timestamp(),
+        chrono::LocalResult::Ambiguous(earliest, _) => earliest.timestamp(),
+        chrono::LocalResult::None => {
+            // The wall-clock time is inside a spring-forward gap. Move the
+            // time forward by the width of the gap, which keeps the minute.
+            for step in 1..=180 {
+                let shifted = naive + ChronoDuration::minutes(step);
+                match zone.from_local_datetime(&shifted) {
+                    chrono::LocalResult::Single(first_valid) => {
+                        let before = first_valid - ChronoDuration::minutes(1);
+                        let width = i64::from(
+                            first_valid.offset().fix().local_minus_utc()
+                                - before.offset().fix().local_minus_utc(),
+                        );
+                        let adjusted = naive + ChronoDuration::seconds(width);
+                        return match zone.from_local_datetime(&adjusted) {
+                            chrono::LocalResult::Single(value) => value.timestamp(),
+                            chrono::LocalResult::Ambiguous(earliest, _) => earliest.timestamp(),
+                            chrono::LocalResult::None => first_valid.timestamp(),
+                        };
+                    }
+                    chrono::LocalResult::Ambiguous(earliest, _) => return earliest.timestamp(),
+                    chrono::LocalResult::None => {}
+                }
+            }
+            naive.and_utc().timestamp()
+        }
+    }
+}
+
+/// The first wave of the release day that contains `now`, and that local day.
+fn async_release_anchor(settings: &EventSettings, now: i64) -> (i64, NaiveDate) {
+    let (hour, minute) = async_release_parts(settings);
+    let zone = release_zone(settings);
+    let local_now = Utc
+        .timestamp_opt(now, 0)
+        .single()
+        .unwrap_or_else(|| Utc.timestamp_opt(0, 0).unwrap())
+        .with_timezone(&zone);
+    let date = local_now.date_naive();
+    (local_release_instant(date, hour, minute, zone), date)
 }
 
 pub fn next_async_release(db: &Db, event_id: &str, now: i64) -> Result<AsyncRelease, EngineError> {
@@ -2566,7 +2795,7 @@ pub fn next_async_release(db: &Db, event_id: &str, now: i64) -> Result<AsyncRele
     if settings.mode != Mode::Async {
         return Err(EngineError::NotAsyncMode);
     }
-    let first = async_release_anchor(&settings, now);
+    let (first, date) = async_release_anchor(&settings, now);
     let second = first + settings.async_wave_offset_secs;
     if now < first {
         Ok(AsyncRelease {
@@ -2579,15 +2808,17 @@ pub fn next_async_release(db: &Db, event_id: &str, now: i64) -> Result<AsyncRele
             next_at: second,
         })
     } else {
+        let (hour, minute) = async_release_parts(&settings);
+        let tomorrow = date.succ_opt().unwrap_or(date);
         Ok(AsyncRelease {
             next_wave: 1,
-            next_at: first + 86_400,
+            next_at: local_release_instant(tomorrow, hour, minute, release_zone(&settings)),
         })
     }
 }
 
 /// Dispatch the release wave that is due now. The host can call this from the
-/// periodic worker. It never sends the same wave twice for one day.
+/// periodic worker. It never sends the same wave twice for one local day.
 pub fn dispatch_async_release(
     db: &Db,
     event_id: &str,
@@ -2598,24 +2829,28 @@ pub fn dispatch_async_release(
     if settings.mode != Mode::Async {
         return Err(EngineError::NotAsyncMode);
     }
-    let first = async_release_anchor(&settings, now);
+    let (first, date) = async_release_anchor(&settings, now);
     let second = first + settings.async_wave_offset_secs;
-    let (wave, wave_at) = if now >= second {
-        (2, second)
+    let wave = if now >= second {
+        2
     } else if now >= first {
-        (1, first)
+        1
     } else {
         return Ok(AsyncWaveOutcome {
             offers: 0,
             effects: Vec::new(),
+            skips: Vec::new(),
         });
     };
-    let day = wave_at.div_euclid(86_400);
-    let key = format!("async-release:{event_id}:{day}:{wave}");
+    let key = format!(
+        "async-release:{event_id}:{}:{wave}",
+        date.format("%Y-%m-%d")
+    );
     if MetaRepo::get(db.conn(), &key)?.is_some() {
         return Ok(AsyncWaveOutcome {
             offers: 0,
             effects: Vec::new(),
+            skips: Vec::new(),
         });
     }
     let outcome = dispatch_async_wave(db, event_id, now)?;
@@ -2644,26 +2879,41 @@ pub fn dispatch_async_wave(
         return Err(EngineError::NotAsyncMode);
     }
     let participants = ParticipantRepo::list_for_event(db.conn(), event_id)?;
-    let ready: Vec<&ParticipantRecord> = participants
+    let expiry_states = ExpiryStateRepo::list_for_event(db.conn(), event_id)?;
+    let state_by_person: HashMap<&str, &ExpiryStateRecord> = expiry_states
         .iter()
-        .filter(|participant| {
-            participant.membership == Membership::Active
-                && participant.role == Role::Participant
-                && participant.readiness == Readiness::Ready
-                && MetaRepo::get(
-                    db.conn(),
-                    &format!("async-cooldown:{}:{}", event_id, participant.user_id),
-                )
-                .ok()
-                .flatten()
-                .and_then(|value| value.parse::<i64>().ok())
-                .is_none_or(|until| until <= now)
-        })
+        .map(|state| (state.participant_id.as_str(), state))
         .collect();
+    let mut ready: Vec<&ParticipantRecord> = Vec::new();
+    let mut skips: Vec<AsyncSkip> = Vec::new();
+    for participant in &participants {
+        if participant.membership != Membership::Active
+            || participant.role != Role::Participant
+            || participant.readiness != Readiness::Ready
+        {
+            continue;
+        }
+        if let Some(until) = state_by_person
+            .get(participant.user_id.as_str())
+            .and_then(|state| state.cooldown_until)
+            && until > now
+        {
+            skips.push(AsyncSkip {
+                participant_id: participant.user_id.clone(),
+                reason: format!(
+                    "the expiry cooldown runs until {until}; the queue waits {}",
+                    human_duration(until - now)
+                ),
+            });
+            continue;
+        }
+        ready.push(participant);
+    }
     if ready.is_empty() {
         return Ok(AsyncWaveOutcome {
             offers: 0,
             effects: Vec::new(),
+            skips,
         });
     }
     let assignments = AssignmentRepo::list_for_event(db.conn(), event_id)?;
@@ -2681,13 +2931,13 @@ pub fn dispatch_async_wave(
         .iter()
         .map(|pair| (pair.track_code.as_str(), pair.participant_id.as_str()))
         .collect();
-    let expired: HashSet<(&str, &str)> = assignments
+    let expired_pairs = ExpiredPairRepo::list_for_event(db.conn(), event_id)?;
+    let expired: HashMap<(&str, &str), &ExpiredPairRecord> = expired_pairs
         .iter()
-        .filter(|assignment| assignment.status == AssignmentStatus::Expired)
-        .map(|assignment| {
+        .map(|pair| {
             (
-                assignment.track_code.as_str(),
-                assignment.participant_id.as_str(),
+                (pair.track_code.as_str(), pair.participant_id.as_str()),
+                pair,
             )
         })
         .collect();
@@ -2737,32 +2987,92 @@ pub fn dispatch_async_wave(
         .filter(|participant| !active_people.contains(participant.user_id.as_str()))
         .map(|participant| ParticipantId::new(participant.user_id.clone()))
         .collect();
-    let mut candidates: BTreeMap<ParticipantId, Vec<AsyncCandidate>> = BTreeMap::new();
+    let pair_meetings = |participant: &str, track: &str| -> u32 {
+        let mut meetings = 0u32;
+        if let Some(people) = holders.get(track) {
+            for other in people {
+                if *other == participant {
+                    continue;
+                }
+                meetings += pair_counts
+                    .get(&ordered_pair(participant, other))
+                    .copied()
+                    .unwrap_or(0);
+            }
+        }
+        meetings
+    };
+    // The base options exclude every expired pair. The re-offer setting can
+    // add a pair back: after the pair cooldown, or as a last resort when no
+    // other person can take the track (MSW-085).
+    let mut base: BTreeMap<ParticipantId, Vec<AsyncCandidate>> = BTreeMap::new();
     for participant in &ready_people {
         let mut options = Vec::new();
         for track in &tracks {
             if track.owner_id == participant.0
                 || seen.contains(&(track.code.as_str(), participant.0.as_str()))
-                || expired.contains(&(track.code.as_str(), participant.0.as_str()))
+                || expired.contains_key(&(track.code.as_str(), participant.0.as_str()))
             {
                 continue;
             }
-            let mut pair_meetings = 0u32;
-            if let Some(people) = holders.get(track.code.as_str()) {
-                for other in people {
-                    if *other == participant.0 {
-                        continue;
-                    }
-                    pair_meetings += pair_counts
-                        .get(&ordered_pair(&participant.0, other))
-                        .copied()
-                        .unwrap_or(0);
+            options.push(AsyncCandidate {
+                track: TrackCode::new(track.code.clone()),
+                pair_meetings: pair_meetings(&participant.0, track.code.as_str()),
+            });
+        }
+        if !options.is_empty() {
+            base.insert(participant.clone(), options);
+        }
+    }
+    let tracks_with_candidate: HashSet<String> = base
+        .values()
+        .flat_map(|options| options.iter().map(|candidate| candidate.track.0.clone()))
+        .collect();
+    let mut offer_reasons: HashMap<(String, String), &'static str> = HashMap::new();
+    let mut candidates = base;
+    for participant in &ready_people {
+        let mut options = candidates.get(participant).cloned().unwrap_or_default();
+        for track in &tracks {
+            if track.owner_id == participant.0
+                || seen.contains(&(track.code.as_str(), participant.0.as_str()))
+            {
+                continue;
+            }
+            let Some(pair) = expired.get(&(track.code.as_str(), participant.0.as_str())) else {
+                continue;
+            };
+            let (allowed, reason) = match settings.reoffer_after_expiry {
+                ReofferAfterExpiry::Never => (false, "the re-offer rule is never"),
+                ReofferAfterExpiry::AfterCooldown => {
+                    let host_waiting = pair.last_assignment_id.as_deref().is_some_and(|id| {
+                        HostDecisionRepo::open_for_assignment(db.conn(), id, "expiry")
+                            .ok()
+                            .flatten()
+                            .is_some()
+                    });
+                    (
+                        !host_waiting && pair.cooldown_until.is_none_or(|until| until <= now),
+                        "re-offer after the cooldown",
+                    )
                 }
+                ReofferAfterExpiry::LastResort => (
+                    !tracks_with_candidate.contains(&track.code),
+                    "re-offer as a last resort",
+                ),
+                ReofferAfterExpiry::HostDecides => (false, "the host decides the re-offer"),
+            };
+            if !allowed
+                || options
+                    .iter()
+                    .any(|candidate| candidate.track.0 == track.code)
+            {
+                continue;
             }
             options.push(AsyncCandidate {
                 track: TrackCode::new(track.code.clone()),
-                pair_meetings,
+                pair_meetings: pair_meetings(&participant.0, track.code.as_str()),
             });
+            offer_reasons.insert((participant.0.clone(), track.code.clone()), reason);
         }
         if !options.is_empty() {
             candidates.insert(participant.clone(), options);
@@ -2774,10 +3084,26 @@ pub fn dispatch_async_wave(
         &candidates,
         event.seed.wrapping_add(now as u64),
     );
+    let chosen: HashSet<&str> = choices
+        .iter()
+        .map(|choice| choice.participant.0.as_str())
+        .collect();
+    for participant in &ready_people {
+        if !chosen.contains(participant.0.as_str()) {
+            skips.push(AsyncSkip {
+                participant_id: participant.0.clone(),
+                reason: format!(
+                    "no eligible track under the re-offer rule {:?}",
+                    settings.reoffer_after_expiry
+                ),
+            });
+        }
+    }
     if choices.is_empty() {
         return Ok(AsyncWaveOutcome {
             offers: 0,
             effects: Vec::new(),
+            skips,
         });
     }
     let round = assignments
@@ -2800,7 +3126,7 @@ pub fn dispatch_async_wave(
     for choice in &choices {
         let id = assignment_id(event_id, round, &choice.track.0);
         let due_at = now + settings.claim_window_secs;
-        AssignmentRepo::insert(
+        if let Err(error) = insert_offer(
             &transaction,
             &AssignmentRecord {
                 id: id.clone(),
@@ -2816,7 +3142,47 @@ pub fn dispatch_async_wave(
                 created_at: now,
                 updated_at: now,
                 extension_secs: 0,
+                claim_deadline_at: Some(due_at),
             },
+        ) {
+            if matches!(error, EngineError::SeenPairOffer { .. }) {
+                AuditRepo::insert(
+                    &transaction,
+                    event_id,
+                    now,
+                    "worker",
+                    "Async gap skipped",
+                    Some(&choice.track.0),
+                    &serde_json::json!({
+                        "round": round,
+                        "trackCode": choice.track.0,
+                        "participantId": choice.participant.0,
+                        "reason": "the seen ledger already has this pair",
+                    })
+                    .to_string(),
+                )?;
+                continue;
+            }
+            return Err(error);
+        }
+        let reason = offer_reasons
+            .get(&(choice.participant.0.clone(), choice.track.0.clone()))
+            .copied()
+            .unwrap_or("eligible track");
+        AuditRepo::insert(
+            &transaction,
+            event_id,
+            now,
+            "worker",
+            "Async offer",
+            Some(&choice.track.0),
+            &serde_json::json!({
+                "round": round,
+                "trackCode": choice.track.0,
+                "participantId": choice.participant.0,
+                "reason": reason,
+            })
+            .to_string(),
         )?;
         move_track(&transaction, event_id, &choice.track.0, TrackState::Offered)?;
         let effect = Effect::Offer {
@@ -2837,12 +3203,21 @@ pub fn dispatch_async_wave(
         "worker",
         "Async wave dispatched",
         None,
-        &serde_json::json!({ "offers": choices.len(), "round": round }).to_string(),
+        &serde_json::json!({
+            "offers": effects.len(),
+            "round": round,
+            "skips": skips.iter().map(|skip| serde_json::json!({
+                "participantId": skip.participant_id,
+                "reason": skip.reason,
+            })).collect::<Vec<_>>(),
+        })
+        .to_string(),
     )?;
     commit(transaction)?;
     Ok(AsyncWaveOutcome {
         offers: effects.len(),
         effects,
+        skips,
     })
 }
 
@@ -2873,13 +3248,20 @@ pub fn open_round(
     if assignments
         .iter()
         .any(|assignment| assignment.round == round)
+        || RoundRepo::get(db.conn(), event_id, round + 2)?
+            .is_some_and(|row| row.opened_at.is_some())
     {
         return Err(EngineError::RoundAlreadyOpened { round });
     }
     for previous in 0..round {
-        if !assignments
-            .iter()
-            .any(|assignment| assignment.round == previous)
+        // A round can open with only gaps after a leave (D-051). The round
+        // row then shows that the round opened.
+        let opened = RoundRepo::get(db.conn(), event_id, previous + 2)?
+            .is_some_and(|row| row.opened_at.is_some());
+        if !opened
+            && !assignments
+                .iter()
+                .any(|assignment| assignment.round == previous)
         {
             return Err(EngineError::RoundOutOfOrder {
                 expected: previous,
@@ -2899,12 +3281,6 @@ pub fn open_round(
         .iter()
         .filter(|assignment| assignment.round == round)
         .collect();
-    if for_round.is_empty() {
-        return Err(EngineError::RoundOutOfRange {
-            round,
-            rounds: plan.rounds,
-        });
-    }
 
     let round_no = round + 2;
     let final_round = round + 1 == plan.rounds;
@@ -2913,6 +3289,48 @@ pub fn open_round(
     } else {
         now + settings.round_window_secs
     };
+    if for_round.is_empty() {
+        // A flexible plan can cap every person below the event length. The
+        // later round then has no cells (participation.feature, REQ-SCHED-012).
+        // It still opens, with zero offers, so the host can finish the plan
+        // and reveal. Strict plans, and flexible plans with an available
+        // person, must not pass an empty round.
+        if settings.handoff_policy.as_deref() != Some("Flexible") {
+            return Err(EngineError::RoundOutOfRange {
+                round,
+                rounds: plan.rounds,
+            });
+        }
+        let participants = ParticipantRepo::list_for_event(db.conn(), event_id)?;
+        let availability = AvailabilityRepo::list_for_event(db.conn(), event_id)?;
+        let capacity_remains = participants.iter().any(|participant| {
+            if participant.role != Role::Participant
+                || participant.membership != Membership::Active
+                || participant.readiness != Readiness::Ready
+            {
+                return false;
+            }
+            // A planned turn at or after this round is remaining capacity.
+            let planned_turns = planned.iter().any(|assignment| {
+                assignment.participant_id == participant.user_id && assignment.round >= round
+            });
+            if !planned_turns {
+                return false;
+            }
+            let away = availability.iter().any(|range| {
+                range.participant_id == participant.user_id
+                    && range.starts_at < deadline_at
+                    && range.ends_at > now
+            });
+            !away
+        });
+        if capacity_remains {
+            return Err(EngineError::RoundOutOfRange {
+                round,
+                rounds: plan.rounds,
+            });
+        }
+    }
     let remaining_claim = (deadline_at - now).max(1);
 
     let mut effects = Vec::with_capacity(for_round.len());
@@ -2939,6 +3357,7 @@ pub fn open_round(
         }
     }
     RoundRepo::close_open_rounds(&transaction, event_id, now)?;
+    crate::fill_in_chain::on_round_open(&transaction, event_id, now)?;
     if !RoundRepo::plan_to_open(&transaction, event_id, round_no, now, deadline_at)? {
         RoundRepo::insert(
             &transaction,
@@ -2964,14 +3383,69 @@ pub fn open_round(
             .ok_or_else(|| {
                 EngineError::ParticipantNotFound(planned_assignment.participant_id.clone())
             })?;
+        if participant.membership == Membership::Left {
+            // D-051: the planned turn of a person who left is a gap. The
+            // track passes unchanged; nobody gets an offer for this cell.
+            AuditRepo::insert(
+                &transaction,
+                event_id,
+                now,
+                "Host",
+                "Planned turn skipped",
+                Some(&format!("R{round_no}")),
+                &serde_json::json!({
+                    "round": round_no,
+                    "trackCode": planned_assignment.track_code,
+                    "reason": "the participant left",
+                })
+                .to_string(),
+            )?;
+            continue;
+        }
         if participant.membership != Membership::Active || participant.readiness != Readiness::Ready
         {
             return Err(EngineError::ParticipantNotReady(
                 planned_assignment.participant_id.clone(),
             ));
         }
+        if SeenRepo::has(
+            &transaction,
+            event_id,
+            &planned_assignment.track_code,
+            &planned_assignment.participant_id,
+        )? {
+            // D-051/MSW-080: an upgraded event can already have this pair in
+            // the seen ledger. The cell becomes a gap; the round still opens.
+            AuditRepo::insert(
+                &transaction,
+                event_id,
+                now,
+                "Host",
+                "Planned turn skipped",
+                Some(&format!("R{round_no}")),
+                &serde_json::json!({
+                    "round": round_no,
+                    "trackCode": planned_assignment.track_code,
+                    "reason": "the seen ledger already has this pair",
+                })
+                .to_string(),
+            )?;
+            enqueue_effect(
+                &transaction,
+                event_id,
+                &Effect::HostAlert {
+                    key: format!(
+                        "notice:plan-gap:{}:{}:{}",
+                        event_id, round_no, planned_assignment.track_code
+                    ),
+                    content: "A planned turn is a gap because the person already saw the track. Open the host app to fill the slot.".to_string(),
+                },
+                now,
+            )?;
+            continue;
+        }
         let id = assignment_id(event_id, round, &planned_assignment.track_code);
-        AssignmentRepo::insert(
+        insert_offer(
             &transaction,
             &AssignmentRecord {
                 id: id.clone(),
@@ -2987,6 +3461,7 @@ pub fn open_round(
                 created_at: now,
                 updated_at: now,
                 extension_secs: 0,
+                claim_deadline_at: Some(deadline_at),
             },
         )?;
         move_track(
@@ -3039,9 +3514,11 @@ pub struct MoveDeadlineOutcome {
 }
 
 /// Move the whole deadline of the open classic round. Every offered, claimed,
-/// and overdue assignment gets the new deadline plus its own extension. Overdue
-/// work returns to claimed. Submitted work keeps its final status. One audit
-/// entry records the move.
+/// and overdue planned assignment gets the new deadline plus its own extension,
+/// and its claim deadline moves to the new round deadline. A fill-in assignment
+/// keeps its own claim and edit deadlines (D-069). Overdue work returns to
+/// claimed. Submitted work keeps its final status. One audit entry records the
+/// move.
 pub fn move_round_deadline(
     db: &Db,
     event_id: &str,
@@ -3090,12 +3567,18 @@ pub fn move_round_deadline(
         ) {
             continue;
         }
-        let due_at = new_deadline + assignment.extension_secs;
-        AssignmentRepo::set_due(
+        // A fill-in has its own claim and edit deadlines (D-069). A round
+        // move never shortens or extends them.
+        if is_fill_in_turn(event_id, assignment) {
+            continue;
+        }
+        let due_at = (new_deadline + assignment.extension_secs).max(assignment.due_at.unwrap_or(0));
+        AssignmentRepo::set_due_and_claim(
             &transaction,
             &assignment.id,
             due_at,
             assignment.extension_secs,
+            new_deadline,
             now,
         )?;
         if assignment.status == AssignmentStatus::Overdue {
@@ -3112,7 +3595,7 @@ pub fn move_round_deadline(
         effects.push(Effect::Dm {
             user_id: assignment.participant_id.clone(),
             content: format!(
-                "The host moved the deadline for Round {round_no} to {new_deadline} UTC. Your track {} follows the new round deadline.",
+                "The host moved the deadline for Round {round_no} to {new_deadline} UTC. Your track {} is due at {due_at} UTC.",
                 assignment.track_code
             ),
         });
@@ -3145,197 +3628,6 @@ pub fn move_round_deadline(
     })
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FillInCandidate {
-    pub participant_id: String,
-    pub display_name: String,
-    pub seen: usize,
-    pub cap: u32,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FillInOutcome {
-    pub assignment_id: String,
-    pub track_code: String,
-}
-
-/// List the active people who can take a stranded track in an open round.
-pub fn fill_in_candidates(
-    db: &Db,
-    event_id: &str,
-    track_code: &str,
-    round_no: u32,
-) -> Result<Vec<FillInCandidate>, EngineError> {
-    let event = load_event(db, event_id)?;
-    require_open_event(&event, "fill-in candidates")?;
-    let round = RoundRepo::get(db.conn(), event_id, round_no)?
-        .ok_or(EngineError::RoundNotOpen { round: round_no })?;
-    if round.status != RoundStatus::Open {
-        return Err(EngineError::RoundNotOpen { round: round_no });
-    }
-    let track = TrackRepo::get(db.conn(), event_id, track_code)?
-        .ok_or_else(|| EngineError::TrackNotFound(track_code.to_string()))?;
-    let participants = ParticipantRepo::list_for_event(db.conn(), event_id)?;
-    let seen = SeenRepo::list_for_event(db.conn(), event_id)?;
-    let active_people: HashSet<String> = AssignmentRepo::list_active(db.conn(), event_id)?
-        .iter()
-        .map(|assignment| assignment.participant_id.clone())
-        .collect();
-    let mut candidates = Vec::new();
-    for participant in participants {
-        if participant.membership != Membership::Active
-            || participant.readiness != Readiness::Ready
-            || participant.user_id == track.owner_id
-            || active_people.contains(&participant.user_id)
-        {
-            continue;
-        }
-        if seen
-            .iter()
-            .any(|pair| pair.track_code == track_code && pair.participant_id == participant.user_id)
-        {
-            continue;
-        }
-        let seen_count = seen
-            .iter()
-            .filter(|pair| pair.participant_id == participant.user_id)
-            .count();
-        if participant.max_handoffs > 0 && seen_count as u32 >= participant.max_handoffs {
-            continue;
-        }
-        candidates.push(FillInCandidate {
-            participant_id: participant.user_id.clone(),
-            display_name: participant.display_name,
-            seen: seen_count,
-            cap: participant.max_handoffs,
-        });
-    }
-    candidates.sort_by(|left, right| left.display_name.cmp(&right.display_name));
-    Ok(candidates)
-}
-
-/// Assign a stranded track to one eligible person in an open round. The person
-/// must not own the track and must not have seen it. The handoff cap applies.
-pub fn assign_fill_in(
-    db: &Db,
-    event_id: &str,
-    track_code: &str,
-    round_no: u32,
-    user_id: &str,
-    now: i64,
-) -> Result<FillInOutcome, EngineError> {
-    let event = load_event(db, event_id)?;
-    require_open_event(&event, "fill-in assignment")?;
-    if round_no < 2 {
-        return Err(EngineError::RoundNotOpen { round: round_no });
-    }
-    let transaction = begin(db)?;
-    let round = RoundRepo::get(&transaction, event_id, round_no)?
-        .ok_or(EngineError::RoundNotOpen { round: round_no })?;
-    if round.status != RoundStatus::Open {
-        return Err(EngineError::RoundNotOpen { round: round_no });
-    }
-    let deadline = round
-        .deadline_at
-        .ok_or(EngineError::RoundDeadlineMissing { round: round_no })?;
-    let track = TrackRepo::get(&transaction, event_id, track_code)?
-        .ok_or_else(|| EngineError::TrackNotFound(track_code.to_string()))?;
-    if AssignmentRepo::list_active(&transaction, event_id)?
-        .iter()
-        .any(|assignment| assignment.track_code == track_code)
-    {
-        return Err(EngineError::FillInNotEligible(
-            "the track has an active holder".to_string(),
-        ));
-    }
-    let mut participant = ParticipantRepo::get(&transaction, event_id, user_id)?
-        .ok_or_else(|| EngineError::ParticipantNotFound(user_id.to_string()))?;
-    if participant.membership != Membership::Active {
-        return Err(EngineError::FillInNotEligible(
-            "the person is not active".to_string(),
-        ));
-    }
-    if AssignmentRepo::list_active(&transaction, event_id)?
-        .iter()
-        .any(|assignment| assignment.participant_id == user_id)
-    {
-        return Err(EngineError::FillInNotEligible(
-            "the person already holds a track".to_string(),
-        ));
-    }
-    if track.owner_id == user_id {
-        return Err(EngineError::FillInNotEligible(
-            "the person owns the track".to_string(),
-        ));
-    }
-    if SeenRepo::has(&transaction, event_id, track_code, user_id)? {
-        return Err(EngineError::FillInNotEligible(
-            "the person has seen the track".to_string(),
-        ));
-    }
-    let seen_count = SeenRepo::list_for_participant(&transaction, event_id, user_id)?.len();
-    if participant.max_handoffs > 0 && seen_count as u32 >= participant.max_handoffs {
-        return Err(EngineError::FillInNotEligible(
-            "the person reached the handoff cap".to_string(),
-        ));
-    }
-    participant.readiness = Readiness::Ready;
-    participant.updated_at = now;
-    ParticipantRepo::upsert(&transaction, &participant)?;
-    let index = round_no - 2;
-    let id = format!(
-        "{}-{}",
-        assignment_id(event_id, index, track_code),
-        &swap_files::sha256_hex(format!("fill-in:{event_id}:{user_id}").as_bytes())[..8]
-    );
-    AssignmentRepo::insert(
-        &transaction,
-        &AssignmentRecord {
-            id: id.clone(),
-            event_id: event_id.to_string(),
-            track_code: track_code.to_string(),
-            participant_id: user_id.to_string(),
-            round: index,
-            status: AssignmentStatus::Offered,
-            offered_at: now,
-            claimed_at: None,
-            due_at: Some(deadline),
-            submitted_at: None,
-            created_at: now,
-            updated_at: now,
-            extension_secs: 0,
-        },
-    )?;
-    move_track(&transaction, event_id, track_code, TrackState::Offered)?;
-    let effect = Effect::Offer {
-        user_id: user_id.to_string(),
-        event_id: event_id.to_string(),
-        assignment_id: id.clone(),
-        track_code: track_code.to_string(),
-        due_at: deadline,
-        claim_window_secs: (deadline - now).max(1),
-    };
-    enqueue_effect(&transaction, event_id, &effect, now)?;
-    AuditRepo::insert(
-        &transaction,
-        event_id,
-        now,
-        "Host",
-        "Fill-in assigned",
-        Some(track_code),
-        &serde_json::json!({
-            "round": round_no,
-            "participantId": user_id,
-        })
-        .to_string(),
-    )?;
-    commit(transaction)?;
-    Ok(FillInOutcome {
-        assignment_id: id,
-        track_code: track_code.to_string(),
-    })
-}
-
 pub fn claim(
     db: &Db,
     store: &BlobStore,
@@ -3356,13 +3648,29 @@ pub fn claim(
         return Err(EngineError::WrongAssignmentState(assignment.status));
     }
     let due_at = assignment.due_at.ok_or(EngineError::OfferExpired)?;
-    if now > due_at {
+    let claim_deadline_at = assignment.claim_deadline_at.unwrap_or(due_at);
+    if now > claim_deadline_at {
         return Err(EngineError::OfferExpired);
     }
+    let chained = FillInChainRepo::active_for_assignment(db.conn(), &assignment.id)?.is_some();
     let next_due = if EventRepo::round_model(db.conn(), event_id)? == 1 {
-        RoundRepo::get(db.conn(), event_id, assignment.round + 2)?
-            .and_then(|round| round.deadline_at)
-            .unwrap_or(now + settings.round_window_secs)
+        if is_fill_in_turn(event_id, &assignment) {
+            if chained {
+                // D-069: the edit window of a chain or host-list offer starts
+                // at the claim.
+                now + settings.fill_in_window_secs
+            } else {
+                // The host set this due time. A claim keeps it, even when it
+                // is before the round deadline (MSW-080).
+                due_at
+            }
+        } else {
+            // A planned offer has the shared round deadline.
+            RoundRepo::get(db.conn(), event_id, assignment.round + 2)?
+                .and_then(|round| round.deadline_at)
+                .unwrap_or(now + settings.round_window_secs)
+                .max(due_at)
+        }
     } else {
         now + settings.round_window_secs
     };
@@ -3386,11 +3694,13 @@ pub fn claim(
     if !AssignmentRepo::claim(&transaction, assignment.id.as_str(), now, next_due, now)? {
         return Err(EngineError::WrongAssignmentState(assignment.status));
     }
+    crate::fill_in_chain::on_claimed(&transaction, &assignment, now)?;
     SeenRepo::record(
         &transaction,
         event_id,
         &assignment.track_code,
         user_id,
+        &assignment.id,
         "claim",
         now,
     )?;
@@ -3523,6 +3833,7 @@ fn submit_inner(
         request.event_id,
         &assignment.track_code,
         request.user_id,
+        &assignment.id,
         "submit",
         now,
     )?;
@@ -3637,14 +3948,12 @@ pub fn skip(db: &Db, event_id: &str, user_id: &str, now: i64) -> Result<SkipOutc
     require_open_event(&event, "skip")?;
     let assignment = AssignmentRepo::latest_for_participant(db.conn(), event_id, user_id)?
         .ok_or(EngineError::NoActiveAssignment)?;
-    let (status, seen_reason) = match assignment.status {
-        AssignmentStatus::Offered => (AssignmentStatus::SkippedBeforeClaim, None),
-        AssignmentStatus::Claimed | AssignmentStatus::Overdue => (
-            AssignmentStatus::SkippedAfterClaim,
-            Some("skip_after_claim"),
-        ),
-        other => return Err(EngineError::WrongAssignmentState(other)),
-    };
+    if !matches!(
+        assignment.status,
+        AssignmentStatus::Offered | AssignmentStatus::Claimed | AssignmentStatus::Overdue
+    ) {
+        return Err(EngineError::WrongAssignmentState(assignment.status));
+    }
 
     let receipt = Effect::Dm {
         user_id: user_id.to_string(),
@@ -3655,41 +3964,53 @@ pub fn skip(db: &Db, event_id: &str, user_id: &str, now: i64) -> Result<SkipOutc
     };
     let transaction = begin(db)?;
     open_event_in(&transaction, event_id, "skip")?;
-    for kind in ["extension", "overdue"] {
-        if let Some(open) =
-            HostDecisionRepo::open_for_assignment(&transaction, &assignment.id, kind)?
-        {
-            HostDecisionRepo::close(
-                &transaction,
-                &open.id,
-                "addressed",
-                now,
-                "the participant skipped",
-            )?;
-        }
-    }
-    AssignmentRepo::update_status(&transaction, &assignment.id, status, now)?;
-    if let Some(reason) = seen_reason {
-        SeenRepo::record(
-            &transaction,
-            event_id,
-            &assignment.track_code,
-            user_id,
-            reason,
-            now,
-        )?;
-    }
-    move_track(
-        &transaction,
-        event_id,
-        &assignment.track_code,
-        TrackState::Pool,
-    )?;
     enqueue_effect(&transaction, event_id, &receipt, now)?;
+    let status = skip_in(&transaction, &assignment, "the participant skipped", now)?;
     commit(transaction)?;
 
     let effects = vec![receipt];
     Ok(SkipOutcome { status, effects })
+}
+
+/// Skip one active assignment inside the caller's transaction. An offer that
+/// is not claimed is not seen. A claimed or overdue track is seen, with the
+/// assignment id. The track returns to the pool unchanged, and the fill-in
+/// flow starts for the stranded slot. A skip and a leave (D-051) share this.
+pub(crate) fn skip_in(
+    conn: &Connection,
+    assignment: &AssignmentRecord,
+    reason: &str,
+    now: i64,
+) -> Result<AssignmentStatus, EngineError> {
+    let (status, seen_reason) = match assignment.status {
+        AssignmentStatus::Offered => (AssignmentStatus::SkippedBeforeClaim, None),
+        AssignmentStatus::Claimed | AssignmentStatus::Overdue => (
+            AssignmentStatus::SkippedAfterClaim,
+            Some("skip_after_claim"),
+        ),
+        other => return Err(EngineError::WrongAssignmentState(other)),
+    };
+    let event_id = assignment.event_id.as_str();
+    for kind in ["extension", "overdue"] {
+        if let Some(open) = HostDecisionRepo::open_for_assignment(conn, &assignment.id, kind)? {
+            HostDecisionRepo::close(conn, &open.id, "addressed", now, reason)?;
+        }
+    }
+    AssignmentRepo::update_status(conn, &assignment.id, status, now)?;
+    if let Some(seen_reason) = seen_reason {
+        SeenRepo::record(
+            conn,
+            event_id,
+            &assignment.track_code,
+            &assignment.participant_id,
+            &assignment.id,
+            seen_reason,
+            now,
+        )?;
+    }
+    move_track(conn, event_id, &assignment.track_code, TrackState::Pool)?;
+    crate::fill_in_chain::on_slot_stranded(conn, assignment, now)?;
+    Ok(status)
 }
 
 pub fn expire_offer(
@@ -3705,7 +4026,11 @@ pub fn expire_offer(
     if assignment.status != AssignmentStatus::Offered {
         return Err(EngineError::WrongAssignmentState(assignment.status));
     }
-    if assignment.due_at.is_some_and(|due_at| now < due_at) {
+    let claim_deadline_at = assignment
+        .claim_deadline_at
+        .or(assignment.due_at)
+        .ok_or(EngineError::OfferExpired)?;
+    if now < claim_deadline_at {
         return Err(EngineError::OfferNotDue);
     }
 
@@ -3718,6 +4043,23 @@ pub fn expire_offer(
         &assignment.track_code,
         TrackState::Pool,
     )?;
+    let settings = parse_settings(&event)?;
+    apply_expiry_policy(&transaction, &assignment, &settings, now)?;
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        "worker",
+        "Offer expired",
+        None,
+        &serde_json::json!({
+            "assignmentId": assignment.id,
+            "trackCode": assignment.track_code,
+            "participantId": assignment.participant_id,
+        })
+        .to_string(),
+    )?;
+    crate::fill_in_chain::on_slot_stranded(&transaction, &assignment, now)?;
     commit(transaction)?;
 
     Ok(ExpireOutcome {
@@ -3747,7 +4089,7 @@ pub fn reveal_with_channel(
             });
         }
     }
-    let transaction = begin(db)?;
+    let transaction = begin_transition(db, event_id)?;
     let current = EventRepo::get(&transaction, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
     if !matches!(current.state, EventState::Active | EventState::Paused) {
@@ -3768,9 +4110,12 @@ pub fn reveal_with_channel(
     let assignments = AssignmentRepo::list_for_event(&transaction, event_id)?;
     if let Some(plan) = PlanRepo::latest(&transaction, event_id)? {
         for round in 0..plan.rounds {
-            if !assignments
-                .iter()
-                .any(|assignment| assignment.round == round)
+            let opened = RoundRepo::get(&transaction, event_id, round + 2)?
+                .is_some_and(|row| row.opened_at.is_some());
+            if !opened
+                && !assignments
+                    .iter()
+                    .any(|assignment| assignment.round == round)
             {
                 return Err(EngineError::PlanNotFinished { round });
             }
@@ -3805,10 +4150,11 @@ pub fn reveal_with_channel(
                 participant_id: assignment.participant_id.clone(),
                 display_name: participant_name(&assignment.participant_id),
                 status: assignment.status,
-                fill_in: participants
-                    .iter()
-                    .find(|participant| participant.user_id == assignment.participant_id)
-                    .is_some_and(|participant| participant.role == Role::FillIn),
+                fill_in: crate::fill_in::is_fill_in_turn(event_id, assignment)
+                    || participants
+                        .iter()
+                        .find(|participant| participant.user_id == assignment.participant_id)
+                        .is_some_and(|participant| participant.role == Role::FillIn),
             })
             .collect();
         tracks.push(TrackCredits {
@@ -3990,10 +4336,11 @@ pub fn reveal_package(db: &Db, event_id: &str) -> Result<RevealPackage, EngineEr
         {
             match assignment.status {
                 AssignmentStatus::Submitted => {
-                    let fill_in = participants
-                        .iter()
-                        .find(|participant| participant.user_id == assignment.participant_id)
-                        .is_some_and(|participant| participant.role == Role::FillIn);
+                    let fill_in = crate::fill_in::is_fill_in_turn(event_id, assignment)
+                        || participants
+                            .iter()
+                            .find(|participant| participant.user_id == assignment.participant_id)
+                            .is_some_and(|participant| participant.role == Role::FillIn);
                     credits.push(CreditEntry {
                         round: assignment.round,
                         participant_id: assignment.participant_id.clone(),
@@ -4756,10 +5103,11 @@ pub fn decide_deadline(
             let round_model = EventRepo::round_model(&transaction, &assignment.event_id)?;
             let extra = hours * 3_600;
             let extension_secs = assignment.extension_secs + extra;
-            let new_due = if round_model == 1 {
+            let new_due = if round_model == 1 && !is_fill_in_turn(&assignment.event_id, &assignment)
+            {
                 RoundRepo::get(&transaction, &assignment.event_id, assignment.round + 2)?
                     .and_then(|round| round.deadline_at)
-                    .map(|deadline_at| deadline_at + extension_secs)
+                    .map(|deadline_at| (deadline_at + extension_secs).max(due_at + extra))
                     .unwrap_or(due_at.max(now) + extra)
             } else {
                 due_at.max(now) + extra
@@ -4805,6 +5153,7 @@ pub fn decide_deadline(
                 &assignment.event_id,
                 &assignment.track_code,
                 &assignment.participant_id,
+                &assignment.id,
                 "deadline_missed",
                 now,
             )?;
@@ -4820,6 +5169,7 @@ pub fn decide_deadline(
                 &assignment.track_code,
                 TrackState::Pool,
             )?;
+            crate::fill_in_chain::on_slot_stranded(&transaction, &assignment, now)?;
             if let Some(decision) = decision {
                 HostDecisionRepo::close(&transaction, &decision.id, "addressed", now, reason)?;
             }
@@ -4870,8 +5220,454 @@ pub fn decide_deadline(
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExpiryDecisionOutcome {
+    pub action: String,
+    pub assignment_id: Option<String>,
+}
+
+/// Decide one expired offer (MSW-084, MSW-085). The host can pause the
+/// participant, start a cooldown, ignore the expiry, or re-offer the same
+/// track when the re-offer setting is `host_decides`.
+pub fn decide_expiry(
+    db: &Db,
+    decision_id: &str,
+    action: &str,
+    now: i64,
+) -> Result<ExpiryDecisionOutcome, EngineError> {
+    let transaction = begin(db)?;
+    let decision = HostDecisionRepo::get(&transaction, decision_id)?
+        .ok_or_else(|| EngineError::DecisionNotFound(decision_id.to_string()))?;
+    if decision.kind != "expiry" {
+        return Err(EngineError::WrongDecisionKind(decision.kind));
+    }
+    if decision.status != "open" {
+        return Err(EngineError::DecisionNotOpen);
+    }
+    let assignment_id = decision
+        .assignment_id
+        .clone()
+        .ok_or_else(|| EngineError::DecisionNotFound(decision_id.to_string()))?;
+    let assignment = AssignmentRepo::get(&transaction, &assignment_id)?
+        .ok_or_else(|| EngineError::AssignmentNotFound(assignment_id.clone()))?;
+    let event = EventRepo::get(&transaction, &assignment.event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(assignment.event_id.clone()))?;
+    require_open_event(&event, "expiry decision")?;
+    let settings = parse_settings(&event)?;
+    let mut participant = ParticipantRepo::get(
+        &transaction,
+        &assignment.event_id,
+        &assignment.participant_id,
+    )?
+    .ok_or_else(|| EngineError::ParticipantNotFound(assignment.participant_id.clone()))?;
+    match action {
+        "ignore" => {
+            HostDecisionRepo::close(&transaction, &decision.id, "addressed", now, action)?;
+        }
+        "cooldown" => {
+            let until = now + EXPIRY_COOLDOWN_SECS;
+            let mut state = ExpiryStateRepo::get(
+                &transaction,
+                &assignment.event_id,
+                &assignment.participant_id,
+            )?
+            .unwrap_or_else(|| ExpiryStateRecord {
+                event_id: assignment.event_id.clone(),
+                participant_id: assignment.participant_id.clone(),
+                updated_at: now,
+                ..ExpiryStateRecord::default()
+            });
+            state.cooldown_until = Some(until);
+            state.updated_at = now;
+            ExpiryStateRepo::upsert(&transaction, &state)?;
+            ExpiredPairRepo::set_cooldown(
+                &transaction,
+                &assignment.event_id,
+                &assignment.track_code,
+                &assignment.participant_id,
+                Some(until),
+            )?;
+            HostDecisionRepo::close(&transaction, &decision.id, "addressed", now, action)?;
+            enqueue_effect(
+                &transaction,
+                &assignment.event_id,
+                &Effect::Dm {
+                    user_id: assignment.participant_id.clone(),
+                    content: "The host set a 24-hour cooldown on your next offer.".to_string(),
+                },
+                now,
+            )?;
+        }
+        "pause" => {
+            participant.readiness = Readiness::Paused;
+            participant.updated_at = now;
+            ParticipantRepo::upsert(&transaction, &participant)?;
+            let mut state = ExpiryStateRepo::get(
+                &transaction,
+                &assignment.event_id,
+                &assignment.participant_id,
+            )?
+            .unwrap_or_else(|| ExpiryStateRecord {
+                event_id: assignment.event_id.clone(),
+                participant_id: assignment.participant_id.clone(),
+                updated_at: now,
+                ..ExpiryStateRecord::default()
+            });
+            state.paused_at = Some(now);
+            state.updated_at = now;
+            ExpiryStateRepo::upsert(&transaction, &state)?;
+            HostDecisionRepo::close(&transaction, &decision.id, "addressed", now, action)?;
+            enqueue_effect(
+                &transaction,
+                &assignment.event_id,
+                &Effect::Dm {
+                    user_id: assignment.participant_id.clone(),
+                    content: "The host paused your offers. Use /swap resume when you are ready."
+                        .to_string(),
+                },
+                now,
+            )?;
+        }
+        "reoffer" => {
+            if settings.reoffer_after_expiry != ReofferAfterExpiry::HostDecides {
+                return Err(EngineError::ReofferNotAllowed);
+            }
+            if participant.readiness != Readiness::Ready
+                || participant.membership != Membership::Active
+            {
+                return Err(EngineError::ExpiryNotEligible(
+                    "the participant is not ready".to_string(),
+                ));
+            }
+            if AssignmentRepo::list_active(&transaction, &assignment.event_id)?
+                .iter()
+                .any(|active| active.participant_id == assignment.participant_id)
+            {
+                return Err(EngineError::ExpiryNotEligible(
+                    "the participant already holds a track".to_string(),
+                ));
+            }
+            if SeenRepo::has(
+                &transaction,
+                &assignment.event_id,
+                &assignment.track_code,
+                &assignment.participant_id,
+            )? {
+                return Err(EngineError::SeenPairOffer {
+                    track: assignment.track_code.clone(),
+                    participant: assignment.participant_id.clone(),
+                });
+            }
+            let track = TrackRepo::get(&transaction, &assignment.event_id, &assignment.track_code)?
+                .ok_or_else(|| EngineError::TrackNotFound(assignment.track_code.clone()))?;
+            if matches!(track.state, TrackState::Final | TrackState::Retired) {
+                return Err(EngineError::TrackPath(assignment.track_code.clone()));
+            }
+            if AssignmentRepo::list_active(&transaction, &assignment.event_id)?
+                .iter()
+                .any(|active| active.track_code == assignment.track_code)
+            {
+                return Err(EngineError::ExpiryNotEligible(
+                    "the track has an active holder".to_string(),
+                ));
+            }
+            let round = AssignmentRepo::list_for_event(&transaction, &assignment.event_id)?
+                .iter()
+                .map(|row| row.round)
+                .max()
+                .map(|round| round + 1)
+                .unwrap_or(0);
+            let id = crate::ids::assignment_id(&assignment.event_id, round, &assignment.track_code);
+            let due_at = now + settings.claim_window_secs;
+            insert_offer(
+                &transaction,
+                &AssignmentRecord {
+                    id: id.clone(),
+                    event_id: assignment.event_id.clone(),
+                    track_code: assignment.track_code.clone(),
+                    participant_id: assignment.participant_id.clone(),
+                    round,
+                    status: AssignmentStatus::Offered,
+                    offered_at: now,
+                    claimed_at: None,
+                    due_at: Some(due_at),
+                    submitted_at: None,
+                    created_at: now,
+                    updated_at: now,
+                    extension_secs: 0,
+                    claim_deadline_at: Some(due_at),
+                },
+            )?;
+            move_track(
+                &transaction,
+                &assignment.event_id,
+                &assignment.track_code,
+                TrackState::Offered,
+            )?;
+            HostDecisionRepo::close(&transaction, &decision.id, "addressed", now, action)?;
+            enqueue_effect(
+                &transaction,
+                &assignment.event_id,
+                &Effect::Offer {
+                    user_id: assignment.participant_id.clone(),
+                    event_id: assignment.event_id.clone(),
+                    assignment_id: id.clone(),
+                    track_code: assignment.track_code.clone(),
+                    due_at,
+                    claim_window_secs: settings.claim_window_secs,
+                },
+                now,
+            )?;
+            AuditRepo::insert(
+                &transaction,
+                &assignment.event_id,
+                now,
+                "Host",
+                "Expired pair re-offered",
+                Some(&assignment.track_code),
+                &serde_json::json!({
+                    "participantId": assignment.participant_id,
+                    "assignmentId": id,
+                    "round": round,
+                })
+                .to_string(),
+            )?;
+            AuditRepo::insert(
+                &transaction,
+                &assignment.event_id,
+                now,
+                "Host",
+                "Expiry decided",
+                Some(&assignment.participant_id),
+                &serde_json::json!({
+                    "action": action,
+                    "assignmentId": assignment_id,
+                })
+                .to_string(),
+            )?;
+            commit(transaction)?;
+            return Ok(ExpiryDecisionOutcome {
+                action: action.to_string(),
+                assignment_id: Some(id),
+            });
+        }
+        _ => {
+            return Err(EngineError::WrongDecisionKind(format!(
+                "unknown expiry action {action}"
+            )));
+        }
+    }
+    AuditRepo::insert(
+        &transaction,
+        &assignment.event_id,
+        now,
+        "Host",
+        "Expiry decided",
+        Some(&assignment.participant_id),
+        &serde_json::json!({
+            "action": action,
+            "assignmentId": assignment.id,
+        })
+        .to_string(),
+    )?;
+    commit(transaction)?;
+    Ok(ExpiryDecisionOutcome {
+        action: action.to_string(),
+        assignment_id: None,
+    })
+}
+
 pub fn open_decisions(db: &Db, event_id: &str) -> Result<Vec<HostDecisionRecord>, EngineError> {
     Ok(HostDecisionRepo::list_open(db.conn(), event_id)?)
+}
+
+/// The length of the automatic cooldown after an expired offer (D-041).
+pub const EXPIRY_COOLDOWN_SECS: i64 = 24 * 60 * 60;
+
+fn record_expired_pair(
+    conn: &Connection,
+    assignment: &AssignmentRecord,
+    now: i64,
+    cooldown_until: Option<i64>,
+) -> Result<(), EngineError> {
+    ExpiredPairRepo::record(
+        conn,
+        &ExpiredPairRecord {
+            event_id: assignment.event_id.clone(),
+            track_code: assignment.track_code.clone(),
+            participant_id: assignment.participant_id.clone(),
+            expiries: 1,
+            last_expired_at: now,
+            cooldown_until,
+            last_assignment_id: Some(assignment.id.clone()),
+        },
+    )?;
+    Ok(())
+}
+
+/// Apply the expiry protection preset (MSW-084). A classic expiry only
+/// records the pair: classic has no async cooldown or pause.
+pub(crate) fn apply_expiry_policy(
+    conn: &Connection,
+    assignment: &AssignmentRecord,
+    settings: &EventSettings,
+    now: i64,
+) -> Result<(), EngineError> {
+    let event_id = assignment.event_id.as_str();
+    if settings.mode == Mode::Classic {
+        record_expired_pair(conn, assignment, now, Some(now + EXPIRY_COOLDOWN_SECS))?;
+        return Ok(());
+    }
+    record_expired_pair(conn, assignment, now, None)?;
+    let Some(mut participant) = ParticipantRepo::get(conn, event_id, &assignment.participant_id)?
+    else {
+        return Ok(());
+    };
+    let mut state = ExpiryStateRepo::get(conn, event_id, &assignment.participant_id)?
+        .unwrap_or_else(|| ExpiryStateRecord {
+            event_id: event_id.to_string(),
+            participant_id: assignment.participant_id.clone(),
+            updated_at: now,
+            ..ExpiryStateRecord::default()
+        });
+    state.strikes = state.strikes.saturating_add(1);
+    state.updated_at = now;
+    let mut cooldown_until = None;
+    let mut pause = false;
+    let mut host_review = false;
+    match settings.expiry_protection {
+        ExpiryProtection::StrikeCooldown => {
+            if state.strikes >= 2 {
+                pause = true;
+                state.paused_at = Some(now);
+            } else {
+                cooldown_until = Some(now + EXPIRY_COOLDOWN_SECS);
+            }
+        }
+        ExpiryProtection::CooldownOnly => {
+            cooldown_until = Some(now + EXPIRY_COOLDOWN_SECS);
+        }
+        ExpiryProtection::HostReview => host_review = true,
+        ExpiryProtection::None => {}
+    }
+    state.cooldown_until = cooldown_until;
+    ExpiryStateRepo::upsert(conn, &state)?;
+    if let Some(until) = cooldown_until {
+        ExpiredPairRepo::set_cooldown(
+            conn,
+            event_id,
+            &assignment.track_code,
+            &assignment.participant_id,
+            Some(until),
+        )?;
+    }
+    if pause {
+        participant.readiness = Readiness::Paused;
+        participant.updated_at = now;
+        ParticipantRepo::upsert(conn, &participant)?;
+        enqueue_effect(
+            conn,
+            event_id,
+            &Effect::Dm {
+                user_id: assignment.participant_id.clone(),
+                content: "A second offer expired. The queue paused your offers until you use /swap resume or the host resumes you.".to_string(),
+            },
+            now,
+        )?;
+        enqueue_effect(
+            conn,
+            event_id,
+            &Effect::HostAlert {
+                key: format!("expiry-pause:{}", assignment.id),
+                content: format!(
+                    "{} had a second expired offer. The queue paused {} until a resume or a host action.",
+                    participant.display_name, participant.display_name
+                ),
+            },
+            now,
+        )?;
+        AuditRepo::insert(
+            conn,
+            event_id,
+            now,
+            "worker",
+            "Participant auto-paused",
+            Some(&assignment.participant_id),
+            &serde_json::json!({
+                "reason": "second expired offer",
+                "assignmentId": assignment.id,
+                "trackCode": assignment.track_code,
+                "strikes": state.strikes,
+            })
+            .to_string(),
+        )?;
+    } else if let Some(until) = cooldown_until {
+        let hours = (until - now).max(0) / 3_600;
+        enqueue_effect(
+            conn,
+            event_id,
+            &Effect::Dm {
+                user_id: assignment.participant_id.clone(),
+                content: format!(
+                    "Your offer expired. The queue waits {hours} hours before the next offer."
+                ),
+            },
+            now,
+        )?;
+    }
+    if host_review || settings.reoffer_after_expiry == ReofferAfterExpiry::HostDecides {
+        if HostDecisionRepo::open_for_assignment(conn, &assignment.id, "expiry")?.is_none() {
+            HostDecisionRepo::insert(
+                conn,
+                &HostDecisionRecord {
+                    id: format!("{}:expiry", assignment.id),
+                    event_id: event_id.to_string(),
+                    assignment_id: Some(assignment.id.clone()),
+                    kind: "expiry".to_string(),
+                    status: "open".to_string(),
+                    requested_hours: None,
+                    created_at: now,
+                    decided_at: None,
+                    reason: Some(format!(
+                        "expiry protection {:?}; re-offer {:?}",
+                        settings.expiry_protection, settings.reoffer_after_expiry
+                    )),
+                },
+            )?;
+            enqueue_effect(
+                conn,
+                event_id,
+                &Effect::HostAlert {
+                    key: format!("expiry-review:{}", assignment.id),
+                    content: format!(
+                        "An offer for track {} expired. The host decides the next step.",
+                        assignment.track_code
+                    ),
+                },
+                now,
+            )?;
+        }
+        enqueue_effect(
+            conn,
+            event_id,
+            &Effect::Dm {
+                user_id: assignment.participant_id.clone(),
+                content: "Your offer expired. The host decides the next step.".to_string(),
+            },
+            now,
+        )?;
+    } else if !pause && cooldown_until.is_none() {
+        enqueue_effect(
+            conn,
+            event_id,
+            &Effect::Dm {
+                user_id: assignment.participant_id.clone(),
+                content: "Your offer expired. The track returns to the pool.".to_string(),
+            },
+            now,
+        )?;
+    }
+    Ok(())
 }
 
 pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> {
@@ -4896,10 +5692,11 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
                 .iter()
                 .filter(|assignment| assignment.status == AssignmentStatus::Offered)
             {
-                let Some(due_at) = assignment.due_at else {
+                let Some(claim_deadline_at) = assignment.claim_deadline_at.or(assignment.due_at)
+                else {
                     continue;
                 };
-                if now >= due_at {
+                if now >= claim_deadline_at {
                     AssignmentRepo::update_status(
                         &transaction,
                         &assignment.id,
@@ -4928,6 +5725,8 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
                         .to_string(),
                     )?;
                     report.expired_offers += 1;
+                    apply_expiry_policy(&transaction, assignment, &settings, now)?;
+                    crate::fill_in_chain::on_slot_stranded(&transaction, assignment, now)?;
                 }
             }
         }
@@ -4936,10 +5735,11 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
                 .iter()
                 .filter(|assignment| assignment.status == AssignmentStatus::Offered)
             {
-                let Some(due_at) = assignment.due_at else {
+                let Some(claim_deadline_at) = assignment.claim_deadline_at.or(assignment.due_at)
+                else {
                     continue;
                 };
-                if now >= due_at {
+                if now >= claim_deadline_at {
                     AssignmentRepo::update_status(
                         &transaction,
                         &assignment.id,
@@ -4952,50 +5752,7 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
                         &assignment.track_code,
                         TrackState::Pool,
                     )?;
-                    if let Some(mut participant) =
-                        ParticipantRepo::get(&transaction, &event.id, &assignment.participant_id)?
-                    {
-                        let strike_key =
-                            format!("async-strikes:{}:{}", event.id, assignment.participant_id);
-                        let strikes = MetaRepo::get(&transaction, &strike_key)?
-                            .and_then(|value| value.parse::<u32>().ok())
-                            .unwrap_or(0)
-                            + 1;
-                        MetaRepo::set(&transaction, &strike_key, &strikes.to_string())?;
-                        if strikes >= 2 {
-                            participant.readiness = Readiness::Paused;
-                            participant.updated_at = now;
-                            ParticipantRepo::upsert(&transaction, &participant)?;
-                            enqueue_effect(
-                                &transaction,
-                                &event.id,
-                                &Effect::Dm {
-                                    user_id: assignment.participant_id.clone(),
-                                    content: "A second offer expired. The queue paused your offers until you use /swap resume.".to_string(),
-                                },
-                                now,
-                            )?;
-                        } else {
-                            let cooldown_key = format!(
-                                "async-cooldown:{}:{}",
-                                event.id, assignment.participant_id
-                            );
-                            MetaRepo::set(
-                                &transaction,
-                                &cooldown_key,
-                                &(now + 24 * 60 * 60).to_string(),
-                            )?;
-                            enqueue_effect(
-                                &transaction,
-                                &event.id,
-                                &Effect::Dm {
-                                    user_id: assignment.participant_id.clone(),
-                                    content: "Your offer expired. The queue waits 24 hours before the next offer.".to_string(),
-                                },
-                                now,
-                            )?;
-                        }
-                    }
+                    apply_expiry_policy(&transaction, assignment, &settings, now)?;
                     AuditRepo::insert(
                         &transaction,
                         &event.id,
@@ -5011,24 +5768,29 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
                         .to_string(),
                     )?;
                     report.expired_offers += 1;
-                } else if due_at - now <= 12 * 60 * 60 {
-                    let key = format!("async-claim-reminded:{}", assignment.id);
-                    if MetaRepo::get(&transaction, &key)?.is_none() {
-                        enqueue_effect(
-                            &transaction,
-                            &event.id,
-                            &Effect::Dm {
-                                user_id: assignment.participant_id.clone(),
-                                content: format!(
-                                    "Track {} expires in 12 hours. Claim it in the server.",
-                                    assignment.track_code
-                                ),
-                            },
-                            now,
-                        )?;
-                        MetaRepo::set(&transaction, &key, "1")?;
-                        report.reminders += 1;
-                    }
+                } else if let Some(reminder_secs) = settings.claim_reminder_secs
+                    && claim_deadline_at - now <= reminder_secs
+                    && AssignmentRepo::mark_claim_reminder(&transaction, &assignment.id, now)?
+                {
+                    let remaining = claim_deadline_at - now;
+                    enqueue_effect(
+                        &transaction,
+                        &event.id,
+                        &Effect::ClaimReminder {
+                            user_id: assignment.participant_id.clone(),
+                            event_id: event.id.clone(),
+                            assignment_id: assignment.id.clone(),
+                            content: format!(
+                                "Track {} is still unclaimed. The claim window ends in {} at <t:{}:f> (<t:{}:R>).",
+                                assignment.track_code,
+                                human_duration(remaining),
+                                claim_deadline_at,
+                                claim_deadline_at
+                            ),
+                        },
+                        now,
+                    )?;
+                    report.reminders += 1;
                 }
             }
         }
@@ -5100,8 +5862,9 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
                     enqueue_effect(
                         &transaction,
                         &event.id,
-                        &Effect::Dm {
+                        &Effect::Prompt {
                             user_id: assignment.participant_id.clone(),
+                            event_id: event.id.clone(),
                             content: format!(
                                 "The edit deadline for track {} has passed. The host decides the next step.",
                                 assignment.track_code
@@ -5149,8 +5912,9 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
                 enqueue_effect(
                     &transaction,
                     &event.id,
-                    &Effect::Dm {
+                    &Effect::Prompt {
                         user_id: assignment.participant_id.clone(),
+                        event_id: event.id.clone(),
                         content: format!(
                             "Track {}: {step} percent of the edit window has passed. Send your edit before the deadline.",
                             assignment.track_code
@@ -5161,19 +5925,42 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
                 report.reminders += 1;
             }
         }
+        if settings.mode == Mode::Classic && round_model == 1 {
+            crate::fill_in_chain::resume_waiting(&transaction, &event.id, now)?;
+        }
         commit(transaction)?;
     }
     Ok(report)
 }
 
-fn participant_timezone(participants: &[ParticipantRecord], user_id: &str) -> Option<Tz> {
+pub(crate) fn participant_timezone(
+    participants: &[ParticipantRecord],
+    user_id: &str,
+) -> Option<Tz> {
     participants
         .iter()
         .find(|participant| participant.user_id == user_id)
         .and_then(|participant| participant.timezone.parse().ok())
 }
 
-fn quiet_hours(now: i64, timezone: Tz, start: u8, end: u8) -> bool {
+pub(crate) fn human_duration(seconds: i64) -> String {
+    let seconds = seconds.max(0);
+    let hours = seconds / 3_600;
+    let minutes = (seconds % 3_600) / 60;
+    match (hours, minutes) {
+        (0, 0) => "less than a minute".to_string(),
+        (0, 1) => "1 minute".to_string(),
+        (0, minutes) => format!("{minutes} minutes"),
+        (1, 0) => "1 hour".to_string(),
+        (hours, 0) => format!("{hours} hours"),
+        (1, 1) => "1 hour and 1 minute".to_string(),
+        (1, minutes) => format!("1 hour and {minutes} minutes"),
+        (hours, 1) => format!("{hours} hours and 1 minute"),
+        (hours, minutes) => format!("{hours} hours and {minutes} minutes"),
+    }
+}
+
+pub(crate) fn quiet_hours(now: i64, timezone: Tz, start: u8, end: u8) -> bool {
     if start == end {
         return false;
     }
@@ -5323,6 +6110,7 @@ pub fn participant_schedule(
 
 pub fn event_status(db: &Db, event_id: &str) -> Result<EventStatus, EngineError> {
     let event = load_event(db, event_id)?;
+    let classic = parse_settings(&event)?.mode == Mode::Classic;
     let plan = PlanRepo::latest(db.conn(), event_id)?;
     let assignments = AssignmentRepo::list_for_event(db.conn(), event_id)?;
     let seed_round = RoundRepo::get(db.conn(), event_id, 1)?;
@@ -5351,28 +6139,41 @@ pub fn event_status(db: &Db, event_id: &str) -> Result<EventStatus, EngineError>
             .iter()
             .filter(|assignment| assignment.status == AssignmentStatus::Submitted)
             .count(),
+        waiting_fill_ins: if classic {
+            crate::fill_in::waiting_fill_ins(db.conn(), event_id)?
+        } else {
+            Vec::new()
+        },
     })
 }
 
-fn begin(db: &Db) -> Result<Transaction<'_>, EngineError> {
+/// Begin the transaction for an event state transition. The database runs its
+/// transition hook first (the pre-transition backup); a hook error refuses the
+/// transition before anything changes.
+fn begin_transition<'a>(db: &'a Db, event_id: &str) -> Result<Transaction<'a>, EngineError> {
+    db.before_transition(event_id)?;
+    begin(db)
+}
+
+pub(crate) fn begin(db: &Db) -> Result<Transaction<'_>, EngineError> {
     Ok(
         Transaction::new_unchecked(db.conn(), TransactionBehavior::Immediate)
             .map_err(DbError::from)?,
     )
 }
 
-fn commit(transaction: Transaction<'_>) -> Result<(), EngineError> {
+pub(crate) fn commit(transaction: Transaction<'_>) -> Result<(), EngineError> {
     transaction.commit().map_err(DbError::from)?;
     Ok(())
 }
 
-fn load_event(db: &Db, event_id: &str) -> Result<EventRecord, EngineError> {
+pub(crate) fn load_event(db: &Db, event_id: &str) -> Result<EventRecord, EngineError> {
     EventRepo::get(db.conn(), event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))
 }
 
-fn parse_settings(event: &EventRecord) -> Result<EventSettings, EngineError> {
-    Ok(serde_json::from_str(&event.settings_json)?)
+pub(crate) fn parse_settings(event: &EventRecord) -> Result<EventSettings, EngineError> {
+    Ok(serde_json::from_str::<EventSettings>(&event.settings_json)?.normalized())
 }
 
 fn require_state(
@@ -5421,7 +6222,10 @@ fn open_event_in(
     Ok(event)
 }
 
-fn require_open_event(event: &EventRecord, action: &'static str) -> Result<(), EngineError> {
+pub(crate) fn require_open_event(
+    event: &EventRecord,
+    action: &'static str,
+) -> Result<(), EngineError> {
     match event.state {
         EventState::Active | EventState::Paused => Ok(()),
         state => Err(EngineError::WrongEventState {
@@ -5491,7 +6295,33 @@ fn latest_file(db: &Db, event_id: &str, track_code: &str) -> Result<FileRecord, 
         .ok_or_else(|| EngineError::NoFile(track_code.to_string()))
 }
 
-fn move_track(
+/// Insert one offer. Every offer path uses this guard: a seen pair or an own
+/// track is refused with a typed error before the database sees the row.
+pub(crate) fn insert_offer(conn: &Connection, offer: &AssignmentRecord) -> Result<(), EngineError> {
+    if SeenRepo::has(
+        conn,
+        &offer.event_id,
+        &offer.track_code,
+        &offer.participant_id,
+    )? {
+        return Err(EngineError::SeenPairOffer {
+            track: offer.track_code.clone(),
+            participant: offer.participant_id.clone(),
+        });
+    }
+    if TrackRepo::get(conn, &offer.event_id, &offer.track_code)?
+        .is_some_and(|track| track.owner_id == offer.participant_id)
+    {
+        return Err(EngineError::OwnTrackOffer {
+            track: offer.track_code.clone(),
+            participant: offer.participant_id.clone(),
+        });
+    }
+    AssignmentRepo::insert(conn, offer)?;
+    Ok(())
+}
+
+pub(crate) fn move_track(
     connection: &Connection,
     event_id: &str,
     track_code: &str,
@@ -5552,6 +6382,7 @@ mod reveal_tests {
         );
     }
 
+    // scenario: Comments are published with attribution
     #[test]
     fn reveal_messages_include_titles_fill_ins_gaps_and_comments() {
         let track = TrackCredits {
@@ -5623,5 +6454,190 @@ mod reveal_tests {
         assert!(text.contains("@ everyone"));
         assert!(text.contains("@ here"));
         assert!(text.contains("< @123>"));
+    }
+}
+
+#[cfg(test)]
+mod random_tests {
+    use super::*;
+    use crate::ids::fail_next_random;
+    use crate::prepare::PassthroughPreparer;
+
+    fn seed_settings() -> EventSettings {
+        EventSettings {
+            pack_required: Some(false),
+            ..EventSettings::default()
+        }
+    }
+
+    fn seed(db: &Db, store: &BlobStore, index: u8, now: i64) {
+        let user = format!("user-{index}");
+        let mut bytes = b"IMPM".to_vec();
+        bytes.push(index);
+        bytes.resize(64, index);
+        join_with_seed(
+            db,
+            store,
+            &PassthroughPreparer,
+            &JoinRequest {
+                event_id: "evt-1",
+                user_id: &user,
+                display_name: &user,
+                timezone: "Europe/Stockholm",
+                max_handoffs: 5,
+                filename: "seed.it",
+                bytes: &bytes,
+            },
+            now,
+        )
+        .unwrap();
+    }
+
+    /// An event with five seeds, a locked roster, and a committed plan of two
+    /// rounds. The event is in schedule review and no round is open.
+    fn scheduled_event(db: &Db, store: &BlobStore) {
+        let settings = EventSettings {
+            pack_required: Some(false),
+            rounds: Some(2),
+            ..EventSettings::default()
+        };
+        create_event_with_secret(
+            db,
+            "evt-1",
+            "Test Swap",
+            42,
+            &settings,
+            Some("0000000000000000000000000000002a"),
+            1_000,
+        )
+        .unwrap();
+        open_seed_round(db, "evt-1", 2_000, None, 1_000).unwrap();
+        seed(db, store, 1, 1_100);
+        seed(db, store, 2, 1_100);
+        seed(db, store, 3, 1_100);
+        seed(db, store, 4, 1_100);
+        seed(db, store, 5, 1_100);
+        lock_roster(db, "evt-1", 1_500).unwrap();
+        generate_schedule(db, "evt-1", 1_600).unwrap();
+    }
+
+    #[test]
+    fn event_creation_fails_when_the_os_random_source_fails() {
+        let db = Db::open_in_memory().unwrap();
+        fail_next_random();
+        let result = create_event(
+            &db,
+            "evt-1",
+            "Test Swap",
+            42,
+            &EventSettings::default(),
+            1_000,
+        );
+        assert!(matches!(result, Err(EngineError::Random(_))));
+        assert!(EventRepo::get(db.conn(), "evt-1").unwrap().is_none());
+    }
+
+    #[test]
+    fn schedule_commitment_fails_when_the_os_random_source_fails() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(directory.path().join("files"));
+        let db = Db::open_in_memory().unwrap();
+        create_event_with_secret(
+            &db,
+            "evt-1",
+            "Test Swap",
+            42,
+            &seed_settings(),
+            Some("0000000000000000000000000000002a"),
+            1_000,
+        )
+        .unwrap();
+        open_seed_round(&db, "evt-1", 2_000, None, 1_000).unwrap();
+        seed(&db, &store, 1, 1_100);
+        seed(&db, &store, 2, 1_100);
+        lock_roster(&db, "evt-1", 1_500).unwrap();
+        fail_next_random();
+        let result = generate_schedule(&db, "evt-1", 1_600);
+        assert!(matches!(result, Err(EngineError::Random(_))));
+        assert!(PlanRepo::latest(db.conn(), "evt-1").unwrap().is_none());
+    }
+
+    #[test]
+    fn plan_edit_fails_when_the_os_random_source_fails() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(directory.path().join("files"));
+        let db = Db::open_in_memory().unwrap();
+        scheduled_event(&db, &store);
+        let plan = PlanRepo::latest(db.conn(), "evt-1").unwrap().unwrap();
+        let assignments = PlanRepo::list_assignments(db.conn(), "evt-1", plan.version).unwrap();
+        let target = assignments
+            .iter()
+            .find(|row| row.round == 0)
+            .cloned()
+            .unwrap();
+        let candidate = plan_edit_candidates(&db, "evt-1", 0, &target.track_code)
+            .unwrap()
+            .into_iter()
+            .next()
+            .unwrap();
+        fail_next_random();
+        let result = edit_plan_assignment(
+            &db,
+            "evt-1",
+            0,
+            &target.track_code,
+            &candidate.participant_id,
+            plan.version,
+            1_700,
+        );
+        assert!(
+            matches!(result, Err(EngineError::Random(_))),
+            "unexpected result: {result:?}"
+        );
+        let latest = PlanRepo::latest(db.conn(), "evt-1").unwrap().unwrap();
+        assert_eq!(
+            latest.version, plan.version,
+            "the failed edit writes no plan version"
+        );
+    }
+
+    #[test]
+    fn fill_in_list_start_fails_when_the_os_random_source_fails() {
+        use crate::fill_in_chain::start_fill_in_list;
+
+        let directory = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(directory.path().join("files"));
+        let db = Db::open_in_memory().unwrap();
+        scheduled_event(&db, &store);
+        let plan = PlanRepo::latest(db.conn(), "evt-1").unwrap().unwrap();
+        let assignments = PlanRepo::list_assignments(db.conn(), "evt-1", plan.version).unwrap();
+        let target = assignments
+            .iter()
+            .find(|row| row.round == 0)
+            .cloned()
+            .unwrap();
+        let incoming = assignments
+            .iter()
+            .find(|row| row.round == 0 && row.track_code != target.track_code)
+            .unwrap();
+        start_event(&db, "evt-1", 1_700).unwrap();
+        open_round(&db, "evt-1", 0, 2_000).unwrap();
+        skip(&db, "evt-1", &target.participant_id, 2_100).unwrap();
+        fail_next_random();
+        let result = start_fill_in_list(
+            &db,
+            "evt-1",
+            &target.track_code,
+            2,
+            std::slice::from_ref(&incoming.participant_id),
+            2_200,
+        );
+        assert!(matches!(result, Err(EngineError::Random(_))));
+        assert!(
+            FillInChainRepo::list_for_event(db.conn(), "evt-1")
+                .unwrap()
+                .is_empty(),
+            "the failed chain leaves no row"
+        );
     }
 }

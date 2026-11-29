@@ -6,6 +6,9 @@ worktrees/
 *.db-shm
 project/ledger/*.tmp
 
+# generated decision dump; ai-rules/DECISIONS.md is the single decision log
+docs/generated/DECISIONS.md
+
 # secrets and local config
 .env
 .env.*
@@ -49,6 +52,9 @@ coverage/
 # Rust
 target/
 
+# mutation testing output (nightly artifact is uploaded, never committed)
+mutants.out/
+
 # Go
 bin/*
 !bin/project
@@ -63,3 +69,11 @@ bin/*
 artifacts/
 logs/
 *.log
+
+# Verus compiled conformance binary
+crates/swap-plan-check/verus/flat_plan_check
+
+# TLC state queue and trace-exploration output
+states/
+specs/tla/states/
+specs/tla/*_TTrace_*

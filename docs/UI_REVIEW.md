@@ -1,7 +1,9 @@
 # UI review plan
 
 The host UI must be beautiful, calm, and easy to understand. It must not look
-like a generic generated admin panel. This file is the review contract.
+like a generic generated admin panel. This file is the review contract. It is
+the single owner of the screenshot matrix, the review waves, the finding format,
+and the reject list. `ai-rules/UX.md` owns the voice, copy, and layout rules.
 
 ## Screenshot inventory
 
@@ -21,12 +23,17 @@ Capture each view in the required states. Use realistic sample data.
 | Reveal presenter | yes | yes | yes | yes | yes | yes |
 | Export/reveal package | yes | yes | yes | yes | n/a | yes |
 | Settings | yes | n/a | yes | yes | yes | yes |
+| Backups and restore (Settings) | yes | yes | yes | yes | yes | yes |
 | Logs | n/a | yes | yes | yes | yes | yes |
-| Dry run | yes | yes | yes | yes | yes | yes |
+| Dry run (MSW-122; not built) | yes | yes | yes | yes | yes | yes |
+
+Capture every state at 1280×800 and at the 1024×700 minimum. Use a
+deterministic seed and sample data. Store curated screenshots under
+`docs/ui/screens/` and name them by view and state.
 
 Also capture:
 
-- light theme for every populated view;
+- dark and light theme for every populated view;
 - 200% zoom for the mission control, planner, participant table, and reveal;
 - the reveal presenter in stream-safe mode;
 - a destructive confirmation;
@@ -49,7 +56,9 @@ gate can pass a layout with a weak hierarchy.
 ## Review waves
 
 Each wave uses a fresh reviewer with no memory of building the UI. Give the
-reviewer the screenshots, the user task, and the relevant event rules.
+reviewer the screenshots, the user task, and the relevant event rules. Run at
+least the first three waves for every UI issue. The procedure is in
+`ai-rules/skills/design-review/SKILL.md`.
 
 ### Wave 1 — Visual design
 
@@ -77,7 +86,33 @@ Check:
 - jargon is defined;
 - a first-time host can complete the main journey;
 - no public shaming or pressure;
-- the reveal feels generous and clear.
+- the reveal feels generous and clear;
+- no field asks for a value the app knows, an opaque ID, a track code, or a
+  round number;
+- the caller's context is carried into the action, not entered again;
+- every field, step, dialog, command, and confirmation has a `REMOVE`,
+  `DERIVE`, `DEFAULT`, `CARRY`, `PICK`, or `KEEP` justification;
+- the host can act where the schedule is visible;
+- the flow is the shortest flow that keeps the functionality.
+
+### UX contract checks
+
+The UX contract in D-079 is a blocking check, not advice.
+
+- Every field declares provenance: `user`, `derived`, `default`, `carried`, or
+  `picked`. Only `user` and `picked` fields render an input.
+- Every command and action carries a typed target. No form asks for a track
+  code, a round number, an opaque ID, or a known value.
+- Every action is a typed registry entry with target, precondition, label,
+  irreversibility, confirmation or undo, and handler. The lint fails on a
+  string dispatch or an unhandled primary action.
+- Host and participant copy is in the catalog with typed variables and Discord
+  timestamps. The lint fails on a raw epoch, opaque ID, or implementation word.
+- The action-agreement test and the three flow step bounds (setup to Round 1,
+  fill-in, reveal) pass.
+- A missing provenance, a known-value field, an unhandled primary action, an
+  enabled action the engine refuses, a raw timestamp, or a step regression is a
+  `must-fix`.
 
 ### Wave 3 — Accessibility
 
@@ -97,6 +132,51 @@ Repeat the matrix after the full event loop exists. Check density at real data
 volume (40 participants, 20 tracks, 10 rounds), the reveal presenter on a
 projector, and the stream-safe mode.
 
+## Stop condition
+
+One clean round is not enough. After each simplification wave, run fresh
+critical host, participant, settings, and interaction reviews. Fix every
+`must-fix` and re-capture. Stop only when:
+
+- two consecutive fresh rounds find no `must-fix`;
+- no D-077 or D-079 violation remains;
+- every `should-fix` is fixed or accepted with a recorded reason;
+- the 5-user think-aloud is complete.
+
+A repeated defect class is a process failure. Do not mark the UI done until the
+stop condition is met.
+
+## Human in the loop
+
+The human reviews the UI at every checkpoint. The agent does not continue
+without the human.
+
+1. At every UI checkpoint, the agent captures fresh screenshots of the
+   affected views.
+2. The agent publishes the screenshots to the shared review gallery for the
+   human.
+3. The agent continues only after the human approves the checkpoint or writes
+   a comment in the gallery. The agent must not treat its own publication as
+   approval.
+4. When a visual choice is open, the agent renders 2 or 3 variants (A, B, C)
+   as screenshots.
+5. The agent publishes the variants and asks the human to choose one. The
+   agent must not choose silently.
+6. Before the next iteration, the agent reads the human's comments in the
+   gallery.
+7. The agent fixes or answers every comment in the next iteration.
+
+A UI checkpoint is the end of each review wave, a visual choice, and the end
+of the UI issue.
+
+The review gallery is a private page. The repository is public, so the docs
+must not contain the gallery link.
+
+- The orchestrating agent publishes the checkpoint screenshots to the private
+  review gallery.
+- The orchestrating agent puts the gallery link in the PR body.
+- `docs/ui/screens/` keeps the curated screenshots that the change commits.
+
 ## Finding format
 
 ```
@@ -109,7 +189,7 @@ the review. Do not close the issue until the latest wave has no must-fix.
 ## Reject list
 
 - Misaligned labels or inputs.
-- Inconsistent gaps.
+- Inconsistent gaps between sections.
 - Crowded tables with no detail view.
 - More than one primary action.
 - Placeholder data in a review screenshot.

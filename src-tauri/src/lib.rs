@@ -1,3 +1,4 @@
+mod backup_host;
 // The setup service starts this host after it reads the keychain token.
 #[cfg(feature = "live")]
 mod gateway_host;
@@ -101,7 +102,8 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .manage(setup_host::BotRuntime::new());
+        .manage(setup_host::BotRuntime::new())
+        .manage(backup_host::BackupRuntime::new());
     #[cfg(feature = "live")]
     let builder = builder.manage(live_runtime::LiveRuntime::new());
     let app = builder
@@ -110,6 +112,7 @@ pub fn run() {
             if let Err(error) = host::setup_tray(app) {
                 eprintln!("tray unavailable: {error}");
             }
+            backup_host::spawn_timer(app.handle().clone());
             #[cfg(feature = "live")]
             {
                 let settings = host::read_settings(app.handle()).unwrap_or_default();
@@ -152,6 +155,8 @@ pub fn run() {
             host::host_add_availability,
             host::host_remove_availability,
             host::host_set_participant_paused,
+            host::host_mark_participant_left,
+            host::host_restore_participant,
             host::host_plan,
             host::host_generate_plan,
             host::host_repair_groups,
@@ -173,11 +178,13 @@ pub fn run() {
             host::host_export_reveal_zip,
             host::host_fill_in_candidates,
             host::host_assign_fill_in,
+            host::host_start_fill_in_list,
             host::host_set_track_title,
             host::host_add_track_comment,
             host::host_redact_track_comment,
             host::host_decide_extension,
             host::host_decide_deadline,
+            host::host_decide_expiry,
             host::host_start_event,
             host::host_start_async_event,
             host::host_create_event,
@@ -187,7 +194,19 @@ pub fn run() {
             setup_host::host_bot_save,
             setup_host::host_bot_test_dm,
             setup_host::host_bot_status,
-            setup_host::host_bot_clear
+            setup_host::host_bot_clear,
+            backup_host::host_backup_status,
+            backup_host::host_backup_choose_folder,
+            backup_host::host_backup_set_retention,
+            backup_host::host_backup_now,
+            backup_host::host_backup_purge,
+            backup_host::host_backup_reveal_folder,
+            backup_host::host_writer_takeover,
+            backup_host::host_restore_choose_folder,
+            backup_host::host_restore_source,
+            backup_host::host_restore_preview,
+            backup_host::host_restore,
+            backup_host::host_open_recovery_folder
         ])
         .build(tauri::generate_context!())
         .expect("error while building Monsquaz Swap");

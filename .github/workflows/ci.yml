@@ -38,6 +38,33 @@ jobs:
       - name: Tracker smoke tests
         run: python3 -m unittest discover -s tests -p 'test_tracker_smoke.py' -v
 
+  spec-gates:
+    name: Spec gates
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Gate script tests
+        run: node --test scripts/tests/
+      - name: STE lint
+        run: node scripts/ste-lint.mjs
+      - name: Gherkin traceability
+        run: node scripts/trace-scenarios.mjs --check
+      - name: Shortcut debt gate
+        run: node scripts/shortcut-debt.mjs --check
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install requirement solver
+        run: python -m pip install --disable-pip-version-check -r specs/requirements/requirements.txt
+      - name: Requirement consistency
+        run: scripts/requirements-check.sh --check
+
   ui:
     name: UI
     runs-on: ubuntu-24.04
@@ -175,10 +202,22 @@ jobs:
     name: E2E
     uses: ./.github/workflows/e2e.yml
 
+  formal:
+    name: Formal
+    # The PR model job runs only when a mapped file changed. A skipped job
+    # counts as success in ci-gate.
+    uses: ./.github/workflows/formal.yml
+
+  assurance:
+    name: Assurance
+    # Miri, Kani, fuzzing, and Loom. Each job is path-filtered on a pull
+    # request; a skipped job counts as success in ci-gate.
+    uses: ./.github/workflows/assurance.yml
+
   ci-gate:
     name: ci-gate
     if: always()
-    needs: [tracker, ui, design, rust, tauri-smoke, e2e]
+    needs: [tracker, spec-gates, ui, design, rust, tauri-smoke, e2e, formal, assurance]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

@@ -39,13 +39,16 @@ location.
 |---|---|
 | Active event data | until the event is archived or deleted |
 | Archived event | until the host deletes it |
-| Backups | 90 days, then deleted by the app; pruning is implemented |
+| Backups | newest 20 state-change and manual backups and newest 14 daily backups; the host can delete every backup for every event |
 | Local logs | 30 days, then rotated |
 | Transient DM payloads | dropped after ingest |
 | Public reveal package | controlled by the host |
 
 The host can change the archive retention. The app must show the current
-retention and the backup age.
+retention and the backup age. The app removes each backup file that no kept
+backup refers to. Backups never hold the bot token. The host can delete every
+backup for every event. The app keeps the bot token in the operating system
+keychain during a restore.
 
 ## Export and delete
 
@@ -82,7 +85,7 @@ privacy policy. The app cannot control Discord's retention or access.
 ## Anonymity limits
 
 - Participants are anonymous from each other until the reveal.
-- The host and co-hosts can see the mapping.
+- The host can see the mapping. Co-hosts will see it too (decided, building in MSW-117).
 - The host machine, Discord, and server admins are outside the anonymity
   boundary.
 - Small events and distinctive musical style can reveal identity by inference.

@@ -1,0 +1,304 @@
+name: Assurance
+
+# The code-tier checks from D-071 that are too slow for every pull request:
+# Miri, Kani, cargo-fuzz, and Loom (MSW-135). ci.yml calls this workflow for
+# every pull request. Each job is path-filtered, so a skipped job counts as a
+# success in ci-gate. The nightly run is unconditional.
+on:
+  workflow_call:
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: assurance-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: "1"
+
+jobs:
+  changed:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      miri: ${{ steps.filter.outputs.miri }}
+      kani: ${{ steps.filter.outputs.kani }}
+      fuzz: ${{ steps.filter.outputs.fuzz }}
+      loom: ${{ steps.filter.outputs.loom }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check which assurance scope changed
+        id: filter
+        shell: bash
+        run: |
+          base="${{ github.event.pull_request.base.sha }}"
+          files="$(git diff --name-only "$base" HEAD)"
+          miri=false
+          kani=false
+          fuzz=false
+          loom=false
+          case "$files" in
+            *crates/swap-core/*|*crates/swap-db/*|*crates/swap-files/*|*crates/swap-discord/*|*scripts/miri.sh|*Cargo.toml*|*Cargo.lock*|*.github/workflows/assurance.yml)
+              miri=true ;;
+          esac
+          case "$files" in
+            *crates/swap-core/*|*crates/swap-files/*|*crates/swap-discord/*|*scripts/kani.sh|*scripts/kani-mutations.py|*Cargo.toml*|*Cargo.lock*|*.github/workflows/assurance.yml)
+              kani=true ;;
+          esac
+          case "$files" in
+            *fuzz/*|*crates/swap-files/*|*crates/swap-discord/*|*scripts/fuzz.sh|*Cargo.toml*|*Cargo.lock*|*.github/workflows/assurance.yml)
+              fuzz=true ;;
+          esac
+          case "$files" in
+            *crates/swap-engine/*|*scripts/loom.sh|*Cargo.toml*|*Cargo.lock*|*.github/workflows/assurance.yml)
+              loom=true ;;
+          esac
+          echo "miri=$miri" >> "$GITHUB_OUTPUT"
+          echo "kani=$kani" >> "$GITHUB_OUTPUT"
+          echo "fuzz=$fuzz" >> "$GITHUB_OUTPUT"
+          echo "loom=$loom" >> "$GITHUB_OUTPUT"
+
+  miri-pr:
+    if: github.event_name == 'pull_request' && needs.changed.outputs.miri == 'true'
+    needs: [changed]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-11-20
+          components: miri
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          shared-key: miri
+          cache-on-failure: true
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/miri
+          key: miri-${{ runner.os }}-nightly-2026-11-20
+      - name: Miri setup
+        run: cargo miri setup
+      - name: Miri bounded set
+        run: scripts/miri.sh --all
+
+  miri-nightly:
+    if: github.workflow == 'Assurance' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-11-20
+          components: miri
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          shared-key: miri
+          cache-on-failure: true
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/miri
+          key: miri-${{ runner.os }}-nightly-2026-11-20
+      - name: Miri setup
+        run: cargo miri setup
+      - name: Miri bounded set
+        run: scripts/miri.sh --all
+
+  kani-pr:
+    if: github.event_name == 'pull_request' && needs.changed.outputs.kani == 'true'
+    needs: [changed]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/kani
+            ~/.cargo/bin/cargo-kani
+            ~/.kani
+            ~/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu
+          key: kani-${{ runner.os }}-0.68.0-v3
+      - name: Install the pinned Kani 0.68.0 plugin
+        run: |
+          if ! cargo kani --version >/dev/null 2>&1; then
+            cargo install --locked kani-verifier --version 0.68.0
+          fi
+      # `cargo kani setup` installs the bundle toolchain and links it at
+      # ~/.kani/kani-0.68.0/toolchain. Kani runs `cargo metadata` through that
+      # link, so a bundle without setup fails with "failed to start `cargo
+      # metadata`". The guard skips the download when the cache is complete.
+      - name: Set up the pinned Kani 0.68.0 toolchain
+        run: |
+          if [ ! -x "$HOME/.kani/kani-0.68.0/toolchain/bin/cargo" ]; then
+            cargo kani setup
+          fi
+          test -x "$HOME/.kani/kani-0.68.0/toolchain/bin/cargo"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.kani/kani-0.68.0/bin" >> "$GITHUB_PATH"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          shared-key: kani
+          cache-on-failure: true
+      - name: Kani version
+        run: |
+          export PATH="$HOME/.cargo/bin:$HOME/.kani/kani-0.68.0/bin:$PATH"
+          cargo kani --version
+          test -x "$HOME/.kani/kani-0.68.0/toolchain/bin/cargo"
+      - name: Kani bounded harnesses
+        run: |
+          export PATH="$HOME/.cargo/bin:$HOME/.kani/kani-0.68.0/bin:$PATH"
+          scripts/kani.sh
+
+  kani-nightly:
+    if: github.workflow == 'Assurance' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/kani
+            ~/.cargo/bin/cargo-kani
+            ~/.kani
+            ~/.rustup/toolchains/nightly-2026-08-21-x86_64-unknown-linux-gnu
+          key: kani-${{ runner.os }}-0.68.0-v3
+      - name: Install the pinned Kani 0.68.0 plugin
+        run: |
+          if ! cargo kani --version >/dev/null 2>&1; then
+            cargo install --locked kani-verifier --version 0.68.0
+          fi
+      # `cargo kani setup` installs the bundle toolchain and links it at
+      # ~/.kani/kani-0.68.0/toolchain. Kani runs `cargo metadata` through that
+      # link, so a bundle without setup fails with "failed to start `cargo
+      # metadata`". The guard skips the download when the cache is complete.
+      - name: Set up the pinned Kani 0.68.0 toolchain
+        run: |
+          if [ ! -x "$HOME/.kani/kani-0.68.0/toolchain/bin/cargo" ]; then
+            cargo kani setup
+          fi
+          test -x "$HOME/.kani/kani-0.68.0/toolchain/bin/cargo"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.kani/kani-0.68.0/bin" >> "$GITHUB_PATH"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          shared-key: kani
+          cache-on-failure: true
+      - name: Kani version
+        run: |
+          export PATH="$HOME/.cargo/bin:$HOME/.kani/kani-0.68.0/bin:$PATH"
+          cargo kani --version
+          test -x "$HOME/.kani/kani-0.68.0/toolchain/bin/cargo"
+      - name: Kani bounded harnesses
+        run: |
+          export PATH="$HOME/.cargo/bin:$HOME/.kani/kani-0.68.0/bin:$PATH"
+          scripts/kani.sh
+
+  fuzz-pr:
+    if: github.event_name == 'pull_request' && needs.changed.outputs.fuzz == 'true'
+    needs: [changed]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-11-20
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-fuzz
+          key: cargo-fuzz-${{ runner.os }}-0.13.2
+      - name: Install cargo-fuzz 0.13.2
+        run: |
+          if ! cargo fuzz --version >/dev/null 2>&1; then
+            cargo install cargo-fuzz --locked --version 0.13.2
+          fi
+      - name: Build every fuzz target
+        run: scripts/fuzz.sh --check
+
+  fuzz-nightly:
+    if: github.workflow == 'Assurance' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-11-20
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-fuzz
+          key: cargo-fuzz-${{ runner.os }}-0.13.2
+      - name: Install cargo-fuzz 0.13.2
+        run: |
+          if ! cargo fuzz --version >/dev/null 2>&1; then
+            cargo install cargo-fuzz --locked --version 0.13.2
+          fi
+      - name: Fuzz every target for 120 seconds
+        run: scripts/fuzz.sh --nightly
+      - name: Upload a crash artifact
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-crash-${{ github.run_id }}
+          path: |
+            fuzz/artifacts/
+            fuzz/corpus/**/crash-*
+          if-no-files-found: warn
+          retention-days: 30
+
+  loom-pr:
+    if: github.event_name == 'pull_request' && needs.changed.outputs.loom == 'true'
+    needs: [changed]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          shared-key: assurance-loom
+          cache-on-failure: true
+      - name: Loom queue registry
+        run: scripts/loom.sh
+
+  loom-nightly:
+    if: github.workflow == 'Assurance' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+          shared-key: assurance-loom
+          cache-on-failure: true
+      - name: Loom queue registry
+        run: scripts/loom.sh

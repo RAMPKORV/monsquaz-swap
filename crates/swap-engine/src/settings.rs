@@ -12,6 +12,53 @@ pub enum Mode {
     Async,
 }
 
+/// How the bot finds a fill-in for a stranded classic slot (D-040).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum FillInFlow {
+    /// The host picks one eligible person. A decline or an expiry opens a
+    /// host decision.
+    #[default]
+    HostAppoints,
+    /// The bot offers the slot to up to 3 ranked eligible people across both
+    /// tiers, one at a time. The first claim wins (D-064).
+    AutoChain,
+    /// The host orders a list without a size limit. The bot offers the slot
+    /// down the list, one person at a time. Tier 1 still comes first; the host
+    /// order applies inside each tier (D-050, D-070).
+    HostList,
+}
+
+/// How the app protects the queue after an unclaimed offer expires (D-041).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ExpiryProtection {
+    /// The first expiry starts a 24-hour cooldown. The second expiry pauses
+    /// the participant until a resume or a host action.
+    #[default]
+    StrikeCooldown,
+    /// Every expiry starts a 24-hour cooldown. The app never pauses the
+    /// participant.
+    CooldownOnly,
+    /// The expiry opens a host decision. No automatic cooldown or pause.
+    HostReview,
+    /// The expiry has no automatic effect. The re-offer setting still
+    /// applies.
+    None,
+}
+
+/// When the queue can offer an expired `(track, participant)` pair again
+/// (D-041). The default is never.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ReofferAfterExpiry {
+    #[default]
+    Never,
+    AfterCooldown,
+    LastResort,
+    HostDecides,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EventSettings {
@@ -39,8 +86,23 @@ pub struct EventSettings {
     pub async_release_time: Option<String>,
     pub async_wave_offset_secs: i64,
     pub async_late_seeds: Option<bool>,
+    /// The IANA zone of the host for the release wall-clock time (D-042).
+    /// `None` keeps the old UTC behaviour for an event that has no zone.
+    pub host_timezone: Option<String>,
+    /// Seconds after the offer when the bot reminds the holder to claim.
+    /// `None` disables the reminder. It must be before the claim window
+    /// (MSW-086).
+    pub claim_reminder_secs: Option<i64>,
+    pub expiry_protection: ExpiryProtection,
+    pub reoffer_after_expiry: ReofferAfterExpiry,
     pub quiet_hours_start: u8,
     pub quiet_hours_end: u8,
+    /// The default edit time a fill-in has after the claim, in seconds.
+    pub fill_in_window_secs: i64,
+    /// The claim window of a chain or host-list fill-in offer, in seconds
+    /// (D-069).
+    pub fill_in_claim_window_secs: i64,
+    pub fill_in_flow: FillInFlow,
 }
 
 impl Default for EventSettings {
@@ -73,8 +135,15 @@ impl Default for EventSettings {
             async_release_time: None,
             async_wave_offset_secs: 2 * 60 * 60,
             async_late_seeds: None,
+            host_timezone: None,
+            claim_reminder_secs: Some(12 * 60 * 60),
+            expiry_protection: ExpiryProtection::StrikeCooldown,
+            reoffer_after_expiry: ReofferAfterExpiry::Never,
             quiet_hours_start: 22,
             quiet_hours_end: 8,
+            fill_in_window_secs: 24 * 60 * 60,
+            fill_in_claim_window_secs: 6 * 60 * 60,
+            fill_in_flow: FillInFlow::HostAppoints,
         }
     }
 }
@@ -111,13 +180,35 @@ pub enum SettingsError {
     AsyncClaims,
     #[error("the release time must use HH:MM")]
     AsyncReleaseTime,
+    #[error("the host timezone must be a valid IANA zone")]
+    HostTimezone,
+    #[error("the claim reminder must be before the end of the claim window")]
+    ClaimReminder,
     #[error("the second wave offset must be positive")]
     AsyncWaveOffset,
     #[error("the quiet hours must be between 0 and 23")]
     QuietHours,
+    #[error("the fill-in window must be between 1 hour and 14 days")]
+    FillInWindow,
+    #[error("the fill-in claim window must be between 1 and 48 hours")]
+    FillInClaimWindow,
 }
 
 impl EventSettings {
+    /// Older events can hold a reminder that is now invalid, because the
+    /// reminder field is newer than the claim window. Disable it on load
+    /// instead of failing or sending a reminder after the window (MSW-086).
+    /// The reminder is an async setting, so a classic event keeps no value.
+    pub fn normalized(mut self) -> Self {
+        let invalid = self
+            .claim_reminder_secs
+            .is_some_and(|reminder| reminder <= 0 || reminder >= self.claim_window_secs);
+        if self.mode != Mode::Async || invalid {
+            self.claim_reminder_secs = None;
+        }
+        self
+    }
+
     pub fn validate(&self) -> Result<(), SettingsError> {
         if self.claim_window_secs <= 0 {
             return Err(SettingsError::ClaimWindow);
@@ -188,8 +279,25 @@ impl EventSettings {
         if self.async_wave_offset_secs <= 0 {
             return Err(SettingsError::AsyncWaveOffset);
         }
+        if let Some(timezone) = &self.host_timezone
+            && timezone.parse::<chrono_tz::Tz>().is_err()
+        {
+            return Err(SettingsError::HostTimezone);
+        }
+        if self.mode == Mode::Async
+            && let Some(reminder) = self.claim_reminder_secs
+            && (reminder <= 0 || reminder >= self.claim_window_secs)
+        {
+            return Err(SettingsError::ClaimReminder);
+        }
         if self.quiet_hours_start > 23 || self.quiet_hours_end > 23 {
             return Err(SettingsError::QuietHours);
+        }
+        if !(60 * 60..=14 * 24 * 60 * 60).contains(&self.fill_in_window_secs) {
+            return Err(SettingsError::FillInWindow);
+        }
+        if !(60 * 60..=48 * 60 * 60).contains(&self.fill_in_claim_window_secs) {
+            return Err(SettingsError::FillInClaimWindow);
         }
         let mut seen = BTreeSet::new();
         for extension in &self.allowed_extensions {
@@ -289,9 +397,211 @@ mod tests {
     }
 
     #[test]
+    fn the_fill_in_window_defaults_to_24_hours_and_is_bounded() {
+        assert_eq!(EventSettings::default().fill_in_window_secs, 86_400);
+        for (secs, valid) in [
+            (0, false),
+            (3_599, false),
+            (3_600, true),
+            (1_209_600, true),
+            (1_209_601, false),
+        ] {
+            let settings = EventSettings {
+                fill_in_window_secs: secs,
+                ..EventSettings::default()
+            };
+            assert_eq!(settings.validate().is_ok(), valid, "{secs}");
+        }
+    }
+
+    #[test]
+    fn the_fill_in_claim_window_defaults_to_6_hours_and_is_bounded() {
+        assert_eq!(EventSettings::default().fill_in_claim_window_secs, 21_600);
+        for (secs, valid) in [
+            (0, false),
+            (3_599, false),
+            (3_600, true),
+            (172_800, true),
+            (172_801, false),
+        ] {
+            let settings = EventSettings {
+                fill_in_claim_window_secs: secs,
+                ..EventSettings::default()
+            };
+            assert_eq!(settings.validate().is_ok(), valid, "{secs}");
+        }
+    }
+
+    #[test]
+    fn the_fill_in_flow_uses_snake_case_and_defaults_to_host_appoints() {
+        assert_eq!(
+            EventSettings::default().fill_in_flow,
+            FillInFlow::HostAppoints
+        );
+        let settings: EventSettings =
+            serde_json::from_str(r#"{"fill_in_flow": "auto_chain"}"#).unwrap();
+        assert_eq!(settings.fill_in_flow, FillInFlow::AutoChain);
+        assert!(serde_json::from_str::<EventSettings>(r#"{"fill_in_flow": "random"}"#).is_err());
+    }
+
+    #[test]
     fn an_old_settings_json_uses_defaults() {
         let settings: EventSettings = serde_json::from_str(r#"{"rounds": 2}"#).unwrap();
         assert_eq!(settings.rounds, Some(2));
         assert_eq!(settings.claim_window_secs, 86_400);
+        assert_eq!(settings.fill_in_window_secs, 86_400);
+        assert_eq!(settings.fill_in_claim_window_secs, 21_600);
+        assert_eq!(settings.fill_in_flow, FillInFlow::HostAppoints);
+        assert_eq!(settings.claim_reminder_secs, Some(43_200));
+        assert_eq!(settings.expiry_protection, ExpiryProtection::StrikeCooldown);
+        assert_eq!(settings.reoffer_after_expiry, ReofferAfterExpiry::Never);
+        assert_eq!(settings.host_timezone, None);
+    }
+
+    #[test]
+    fn the_expiry_and_reoffer_presets_use_snake_case() {
+        let settings: EventSettings = serde_json::from_str(
+            r#"{
+                "expiry_protection": "host_review",
+                "reoffer_after_expiry": "last_resort"
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(settings.expiry_protection, ExpiryProtection::HostReview);
+        assert_eq!(
+            settings.reoffer_after_expiry,
+            ReofferAfterExpiry::LastResort
+        );
+        for (expiry, reoffer) in [
+            ("cooldown_only", "after_cooldown"),
+            ("none", "host_decides"),
+            ("strike_cooldown", "never"),
+        ] {
+            let json = format!(
+                r#"{{"expiry_protection": "{expiry}", "reoffer_after_expiry": "{reoffer}"}}"#
+            );
+            let settings: EventSettings = serde_json::from_str(&json).unwrap();
+            settings.validate().unwrap();
+        }
+        assert!(
+            serde_json::from_str::<EventSettings>(r#"{"expiry_protection": "pause"}"#).is_err()
+        );
+        assert!(
+            serde_json::from_str::<EventSettings>(r#"{"reoffer_after_expiry": "always"}"#).is_err()
+        );
+    }
+
+    // scenario: The default expiry preset is strike and cooldown
+    #[test]
+    fn the_default_expiry_preset_is_strike_and_cooldown() {
+        let settings = EventSettings::default();
+        assert_eq!(settings.expiry_protection, ExpiryProtection::StrikeCooldown);
+        assert_eq!(settings.reoffer_after_expiry, ReofferAfterExpiry::Never);
+    }
+
+    // scenario: The claim reminder presets are 6, 12, none, and custom
+    #[test]
+    fn the_claim_reminder_presets_are_accepted() {
+        for (window, reminder) in [
+            (24 * 3_600, None),
+            (24 * 3_600, Some(6 * 3_600)),
+            (24 * 3_600, Some(12 * 3_600)),
+            (24 * 3_600, Some(7 * 3_600)),
+            (6 * 3_600, Some(5 * 3_600)),
+        ] {
+            let settings = EventSettings {
+                mode: Mode::Async,
+                claim_window_secs: window,
+                claim_reminder_secs: reminder,
+                ..EventSettings::default()
+            };
+            settings.validate().unwrap();
+        }
+    }
+
+    // scenario: The claim reminder must be before the claim window
+    #[test]
+    fn the_claim_reminder_must_be_before_the_claim_window() {
+        for (window, reminder, valid) in [
+            (86_400_i64, None, true),
+            (86_400, Some(21_600), true),
+            (86_400, Some(43_200), true),
+            (86_400, Some(86_400), false),
+            (86_400, Some(86_401), false),
+            (86_400, Some(0), false),
+            (86_400, Some(-1), false),
+            (6 * 3_600, Some(6 * 3_600), false),
+            (6 * 3_600, Some(5 * 3_600), true),
+        ] {
+            let settings = EventSettings {
+                mode: Mode::Async,
+                claim_window_secs: window,
+                claim_reminder_secs: reminder,
+                ..EventSettings::default()
+            };
+            assert_eq!(
+                settings.validate().is_ok(),
+                valid,
+                "window={window} reminder={reminder:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_classic_event_ignores_the_async_claim_reminder() {
+        let settings = EventSettings {
+            mode: Mode::Classic,
+            claim_window_secs: 6 * 3_600,
+            claim_reminder_secs: Some(6 * 3_600),
+            ..EventSettings::default()
+        };
+        settings.validate().unwrap();
+        assert_eq!(settings.normalized().claim_reminder_secs, None);
+
+        let settings = EventSettings {
+            mode: Mode::Classic,
+            claim_window_secs: 24 * 3_600,
+            claim_reminder_secs: Some(12 * 3_600),
+            ..EventSettings::default()
+        };
+        assert_eq!(settings.normalized().claim_reminder_secs, None);
+    }
+
+    #[test]
+    fn an_old_event_disables_a_reminder_that_is_not_before_the_window() {
+        let settings = EventSettings {
+            mode: Mode::Async,
+            claim_window_secs: 6 * 3_600,
+            claim_reminder_secs: Some(12 * 3_600),
+            ..EventSettings::default()
+        };
+        let normalized = settings.normalized();
+        assert_eq!(normalized.claim_reminder_secs, None);
+        normalized.validate().unwrap();
+
+        let settings = EventSettings {
+            mode: Mode::Async,
+            claim_window_secs: 24 * 3_600,
+            claim_reminder_secs: Some(12 * 3_600),
+            ..EventSettings::default()
+        };
+        assert_eq!(
+            settings.clone().normalized().claim_reminder_secs,
+            Some(12 * 3_600)
+        );
+    }
+
+    #[test]
+    fn an_invalid_host_zone_is_refused() {
+        let settings = EventSettings {
+            host_timezone: Some("Europe/Nowhere".to_string()),
+            ..EventSettings::default()
+        };
+        assert_eq!(settings.validate(), Err(SettingsError::HostTimezone));
+        let settings = EventSettings {
+            host_timezone: Some("America/New_York".to_string()),
+            ..EventSettings::default()
+        };
+        settings.validate().unwrap();
     }
 }

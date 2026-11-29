@@ -182,13 +182,49 @@ async fn the_full_async_journey_reaches_a_reveal() {
     .expect("the participant must be paused");
 
     app.advance(day());
-    let resumed_wave = app
-        .dispatch_async_wave(&event)
-        .expect("the queue must offer again");
-    assert!(resumed_wave >= 1);
-    app.wait_for_dm(jonas, "is available", timeout())
-        .await
-        .expect("the resumed offer must arrive");
+    // The periodic worker and this host call can both dispatch the wave. If the
+    // worker wins, the host call returns 0 even though jonas already has an
+    // offer and the "is available" DM is on its way. Wait for the offer row,
+    // not the host-call count. Advance one hour per retry, for up to three
+    // attempts, in case the cooldown boundary is still ahead.
+    let mut offered = false;
+    for _ in 0..3 {
+        app.dispatch_async_wave(&event)
+            .expect("the queue must offer again");
+        offered = app.with_db(|db| {
+            swap_db::AssignmentRepo::latest_for_participant(db.conn(), &event, jonas)
+                .ok()
+                .flatten()
+                .is_some_and(|assignment| assignment.status == AssignmentStatus::Offered)
+        });
+        if offered {
+            break;
+        }
+        app.advance(hour());
+    }
+    let (readiness, cooldown) = app.with_db(|db| {
+        let readiness = swap_db::ParticipantRepo::get(db.conn(), &event, jonas)
+            .unwrap()
+            .unwrap()
+            .readiness;
+        let cooldown = swap_db::ExpiryStateRepo::get(db.conn(), &event, jonas)
+            .unwrap()
+            .and_then(|state| state.cooldown_until);
+        (readiness, cooldown)
+    });
+    assert!(
+        offered,
+        "jonas must have an active offer after the resume wave; readiness={readiness:?}, \
+         cooldown_until={cooldown:?}, now={}",
+        app.now()
+    );
+    if let Err(error) = app.wait_for_dm(jonas, "is available", timeout()).await {
+        panic!(
+            "the resumed offer DM did not arrive: {error}; readiness={readiness:?}, \
+             cooldown_until={cooldown:?}, now={}",
+            app.now()
+        );
+    }
     app.claim(jonas).expect("the resumed claim must send");
     app.wait_for_assignment(&event, jonas, AssignmentStatus::Claimed, timeout())
         .await

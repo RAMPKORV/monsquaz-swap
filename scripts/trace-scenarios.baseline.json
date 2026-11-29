@@ -1,0 +1,4 @@
+{
+  "$comment": "Feature files that are temporarily exempt from the unmapped-scenario rule. Every entry needs a reason and an issue or an expiry (YYYY-MM-DD).",
+  "features": []
+}

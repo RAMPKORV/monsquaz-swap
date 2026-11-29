@@ -6,7 +6,8 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::path::PathBuf;
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 use sha2::{Digest, Sha256};
@@ -18,6 +19,7 @@ use swap_files::{BlobStore, OpenMptRenderer, render_preview};
 
 const PROTOCOL: &str = "swap-preview";
 const PREVIEW_SECONDS: u32 = 120;
+const SECRET_FILE: &str = "preview.secret";
 
 #[derive(Default)]
 struct PreviewRegistry {
@@ -31,16 +33,16 @@ fn registry() -> &'static Mutex<PreviewRegistry> {
 }
 
 /// Register a file for the current app process and return an opaque token.
-/// The token is stable for one file in one process. It never contains the
-/// event, track, or storage path.
-pub fn register(file_id: &str) -> String {
+/// The token is stable for one file while the secret is unchanged, including
+/// across a restart. It never contains the event, track, or storage path.
+pub fn register(file_id: &str, secret: &[u8; 32]) -> String {
     let mut registry = registry()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     if let Some(token) = registry.by_file.get(file_id) {
         return token.clone();
     }
-    let token = token_for(file_id);
+    let token = token_for(file_id, secret);
     registry.by_token.insert(token.clone(), file_id.to_string());
     registry.by_file.insert(file_id.to_string(), token.clone());
     token
@@ -65,9 +67,9 @@ fn resolve(token: &str) -> Option<String> {
         .cloned()
 }
 
-fn token_for(file_id: &str) -> String {
+fn token_for(file_id: &str, secret: &[u8; 32]) -> String {
     let mut hasher = Sha256::new();
-    hasher.update(secret());
+    hasher.update(secret);
     hasher.update(file_id.as_bytes());
     let digest = hasher.finalize();
     digest[..16]
@@ -76,21 +78,113 @@ fn token_for(file_id: &str) -> String {
         .collect()
 }
 
-fn secret() -> &'static [u8; 32] {
-    static SECRET: OnceLock<[u8; 32]> = OnceLock::new();
-    SECRET.get_or_init(|| {
-        let mut hasher = Sha256::new();
-        hasher.update(std::process::id().to_le_bytes());
-        hasher.update(
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|duration| duration.as_nanos())
-                .unwrap_or(0)
-                .to_le_bytes(),
-        );
-        hasher.update((std::ptr::addr_of!(SECRET) as usize).to_le_bytes());
-        hasher.finalize().into()
+/// The per-installation preview secret. The secret is 32 random bytes from
+/// the operating system.
+///
+/// On Unix, the file is created with mode 0600 and the mode is tightened on
+/// every load. Only the current user can read it.
+///
+/// On Windows and other non-Unix targets, the file inherits the access
+/// control list of the app-data directory. The code sets no explicit DACL,
+/// so the operating system ACL protects the file (D-085).
+///
+/// The app-data directory is created with the process umask. On Unix it can
+/// be 0755, so other local users can list it. The file mode is the boundary.
+pub fn secret<R: Runtime>(app: &AppHandle<R>) -> Result<[u8; 32], String> {
+    secret_in(&data_dir(app)?)
+}
+
+/// Load or create the preview secret in one data directory.
+///
+/// The browser E2E bridge has no `AppHandle`, so it calls this function with
+/// `E2eHost::data_dir`. The permission rules in [`secret`] also apply.
+pub(crate) fn secret_in(data_dir: &Path) -> Result<[u8; 32], String> {
+    load_or_create_secret(&data_dir.join(SECRET_FILE))
+        .map_err(|error| format!("the preview secret is unavailable: {error}"))
+}
+
+fn load_or_create_secret(path: &Path) -> io::Result<[u8; 32]> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    if let Some(secret) = read_secret(path)? {
+        return Ok(secret);
+    }
+    let mut secret = [0_u8; 32];
+    getrandom::fill(&mut secret).map_err(|error| {
+        io::Error::other(format!(
+            "the operating system random source failed: {error}"
+        ))
+    })?;
+    if write_secret(path, &secret)? {
+        return Ok(secret);
+    }
+    // Another process created the file between the read and the write.
+    read_secret(path)?.ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::NotFound,
+            "the preview secret disappeared during creation",
+        )
     })
+}
+
+fn read_secret(path: &Path) -> io::Result<Option<[u8; 32]>> {
+    // Check the length before the read, so a large or corrupt file does not
+    // allocate memory. A file that is not 32 bytes fails closed. Recovery is
+    // manual: delete the file, then the next start creates a new secret.
+    let length = match fs::metadata(path) {
+        Ok(metadata) => metadata.len(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    if length != 32 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "the preview secret must be 32 bytes; delete the file to create a new secret",
+        ));
+    }
+    let bytes = fs::read(path)?;
+    let secret: [u8; 32] = bytes.try_into().map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            "the preview secret must be 32 bytes; delete the file to create a new secret",
+        )
+    })?;
+    restrict_permissions(path)?;
+    Ok(Some(secret))
+}
+
+fn write_secret(path: &Path, secret: &[u8; 32]) -> io::Result<bool> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    match options.open(path) {
+        Ok(mut file) => {
+            file.write_all(secret)?;
+            file.sync_all()?;
+            Ok(true)
+        }
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+#[cfg(unix)]
+fn restrict_permissions(path: &Path) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600))
+}
+
+/// Windows and other non-Unix targets have no mode bits. This function is a
+/// no-op there. The file keeps the ACL that it inherits from the app-data
+/// directory, and no explicit DACL is set (D-085).
+#[cfg(not(unix))]
+fn restrict_permissions(_path: &Path) -> io::Result<()> {
+    Ok(())
 }
 
 pub fn register_protocol<R: Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
@@ -314,9 +408,11 @@ mod tests {
 
     #[test]
     fn preview_tokens_are_opaque_and_stable() {
-        let first = register("evt-1:SAAAA:1");
-        let second = register("evt-2:SBBBB:1");
-        assert_eq!(first, register("evt-1:SAAAA:1"));
+        let directory = tempfile::tempdir().unwrap();
+        let secret = load_or_create_secret(&directory.path().join("preview.secret")).unwrap();
+        let first = register("evt-1:SAAAA:1", &secret);
+        let second = register("evt-2:SBBBB:1", &secret);
+        assert_eq!(first, register("evt-1:SAAAA:1", &secret));
         assert_ne!(first, second);
         assert_eq!(first.len(), 32);
         assert!(first.chars().all(|character| character.is_ascii_hexdigit()));
@@ -325,8 +421,77 @@ mod tests {
         assert_eq!(resolve("not-a-token"), None);
         reset();
         assert_eq!(resolve(&first), None);
-        let next = register("evt-1:SAAAA:1");
+        let next = register("evt-1:SAAAA:1", &secret);
+        assert_eq!(next, first, "the same secret gives the same token");
         assert_eq!(resolve(&next).as_deref(), Some("evt-1:SAAAA:1"));
+    }
+
+    #[test]
+    fn a_restart_with_the_same_secret_reuses_the_token() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("preview.secret");
+        let first_secret = load_or_create_secret(&path).unwrap();
+        let token = register("evt-restart:SAAAA:1", &first_secret);
+        reset();
+        let second_secret = load_or_create_secret(&path).unwrap();
+        assert_eq!(first_secret, second_secret);
+        assert_eq!(register("evt-restart:SAAAA:1", &second_secret), token);
+    }
+
+    #[test]
+    fn a_different_secret_gives_a_different_token() {
+        let first = tempfile::tempdir().unwrap();
+        let second = tempfile::tempdir().unwrap();
+        let left = load_or_create_secret(&first.path().join("preview.secret")).unwrap();
+        let right = load_or_create_secret(&second.path().join("preview.secret")).unwrap();
+        let left_token = register("evt-different:SAAAA:1", &left);
+        reset();
+        let right_token = register("evt-different:SAAAA:1", &right);
+        assert_ne!(left_token, right_token);
+    }
+
+    #[test]
+    fn two_starts_create_different_preview_secrets() {
+        let first = tempfile::tempdir().unwrap();
+        let second = tempfile::tempdir().unwrap();
+        let left = load_or_create_secret(&first.path().join("preview.secret")).unwrap();
+        let right = load_or_create_secret(&second.path().join("preview.secret")).unwrap();
+        assert_ne!(left, right);
+    }
+
+    #[test]
+    fn an_existing_preview_secret_is_reused() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("preview.secret");
+        let known = [7_u8; 32];
+        fs::write(&path, known).unwrap();
+        assert_eq!(load_or_create_secret(&path).unwrap(), known);
+        assert_eq!(load_or_create_secret(&path).unwrap(), known);
+    }
+
+    #[test]
+    fn an_invalid_preview_secret_fails_closed() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("preview.secret");
+        fs::write(&path, b"short").unwrap();
+        assert!(load_or_create_secret(&path).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_preview_secret_is_private_to_the_user() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("preview.secret");
+        let secret = load_or_create_secret(&path).unwrap();
+        let mode = fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0, "preview secret mode {mode:o}");
+
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(load_or_create_secret(&path).unwrap(), secret);
+        let mode = fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0, "preview secret mode {mode:o}");
     }
 
     #[test]

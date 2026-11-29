@@ -608,3 +608,85 @@ mod tests {
         }
     }
 }
+
+// Kani bounded checks (MSW-135). The scrub has no unsafe code. These harnesses
+// prove that the size arithmetic cannot overflow and that the IT header path is
+// total for a bounded 256-byte file. Run `scripts/kani.sh`.
+#[cfg(kani)]
+mod kani_proofs {
+    use super::*;
+
+    /// `checked_add` and `checked_mul` are exact. They return `OutOfBounds` for
+    /// an overflow and for no other reason.
+    #[kani::proof]
+    fn the_size_arithmetic_is_exact() {
+        let left: usize = kani::any();
+        let right: usize = kani::any();
+        match checked_add(left, right) {
+            Ok(sum) => {
+                kani::assert(sum == left.wrapping_add(right), "the sum is exact");
+                kani::assert(
+                    left.checked_add(right) == Some(sum),
+                    "a successful add cannot overflow",
+                );
+            }
+            Err(ScrubError::OutOfBounds) => {
+                kani::assert(left.checked_add(right).is_none(), "only an overflow fails")
+            }
+            Err(_) => kani::assert(false, "checked_add returns only OutOfBounds"),
+        }
+        match checked_mul(left, right) {
+            Ok(product) => {
+                kani::assert(product == left.wrapping_mul(right), "the product is exact");
+                kani::assert(
+                    left.checked_mul(right) == Some(product),
+                    "a successful multiply cannot overflow",
+                );
+            }
+            Err(ScrubError::OutOfBounds) => {
+                kani::assert(left.checked_mul(right).is_none(), "only an overflow fails")
+            }
+            Err(_) => kani::assert(false, "checked_mul returns only OutOfBounds"),
+        }
+    }
+
+    /// `zero` refuses a range outside the file and, inside the file, clears
+    /// exactly that range without changing the length.
+    #[kani::proof]
+    #[kani::unwind(20)]
+    fn zero_clears_only_an_in_bounds_range() {
+        let mut bytes: [u8; 16] = kani::any();
+        let offset: usize = kani::any();
+        let length: usize = kani::any();
+        let before = bytes;
+        match zero(&mut bytes, offset, length) {
+            Ok(_) => {
+                kani::assert(
+                    offset.checked_add(length).is_some(),
+                    "an in-bounds range cannot overflow",
+                );
+                let end = offset + length;
+                kani::assert(end <= before.len(), "an in-bounds range stays in the file");
+                kani::assert(
+                    bytes[offset..end].iter().all(|byte| *byte == 0),
+                    "the range is cleared",
+                );
+                kani::assert(
+                    bytes[..offset].iter().eq(before[..offset].iter()),
+                    "the prefix is unchanged",
+                );
+                kani::assert(
+                    bytes[end..].iter().eq(before[end..].iter()),
+                    "the suffix is unchanged",
+                );
+            }
+            Err(ScrubError::OutOfBounds) => {
+                kani::assert(
+                    offset.checked_add(length).is_none() || offset + length > before.len(),
+                    "only an out-of-bounds range fails",
+                );
+            }
+            Err(_) => kani::assert(false, "zero returns only OutOfBounds"),
+        }
+    }
+}

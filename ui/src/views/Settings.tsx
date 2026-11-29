@@ -107,16 +107,16 @@ export function SettingsView({
                   Save changes
                 </Button>
               </div>
-            ) : settings.botConfigured ? (
+            ) : (
               <Button
-                variant="secondary"
+                variant={settings.botConfigured ? "secondary" : "primary"}
                 icon="bot"
                 onClick={onConfigureBot}
                 disabled={backupDialogOpen}
               >
-                Reconnect bot
+                {settings.botConfigured ? "Reconnect bot" : "Add bot token"}
               </Button>
-            ) : null
+            )
           }
         />
 

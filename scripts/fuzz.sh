@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# cargo-fuzz: the module-header parser, the zip intake, and the custom-ID codec
-# (MSW-135).
+# cargo-fuzz: the module-header parser, the audio tag scrub (MSW-182), the zip
+# intake, and the custom-ID codec (MSW-135).
 #
 # The targets are in-memory. They read no file and open no socket; the corpus is
 # the only input. A pull request builds the targets. Nightly runs each target
@@ -20,7 +20,7 @@ cd "$(dirname "$0")/.."
 TOOLCHAIN="${FUZZ_TOOLCHAIN:-nightly-2026-11-20}"
 FUZZ_SECONDS="${FUZZ_SECONDS:-60}"
 FUZZ_NIGHTLY_SECONDS="${FUZZ_NIGHTLY_SECONDS:-120}"
-TARGETS=(module_header zip_intake custom_id)
+TARGETS=(module_header audio_tags zip_intake custom_id)
 
 if ! command -v rustup >/dev/null 2>&1; then
   cat >&2 <<EOF

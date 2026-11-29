@@ -52,8 +52,8 @@ pub use engine::{
     reopen_seed_round, repair_group_schedule, request_extension, reveal, reveal_package,
     reveal_with_channel, reveal_zip, set_participant_ready, set_track_title,
     set_track_title_for_user, set_track_title_for_user_on_track, signup, skip, start_async_event,
-    start_event, start_event_with_channel, submit, submit_attachment, tick_deadlines,
-    titles_waiting, upload_pack, verify_commitment,
+    start_event, start_event_with_channel, submit, submit_attachment, submit_for_participant,
+    tick_deadlines, titles_waiting, upload_pack, verify_commitment,
 };
 pub use fill_in::{
     FillInCandidate, FillInIneligible, FillInOutcome, FillInReview, FillInTier, WaitingFillIn,

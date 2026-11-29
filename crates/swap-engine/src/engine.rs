@@ -175,6 +175,8 @@ pub enum EngineError {
     RevealZip(String),
     #[error("the attachment was already processed")]
     AttachmentAlreadyProcessed,
+    #[error("That file is already the current version.")]
+    DuplicateFile,
     #[error("an extension must be between 1 and 12 hours")]
     InvalidExtensionHours,
     #[error("host decision not found: {0}")]
@@ -1580,6 +1582,7 @@ pub fn accept_late_seed(
             audio_verified: seed.audio_verified,
             scrub_summary_json: seed.scrub_summary_json.clone(),
             created_at: now,
+            source: "participant".to_string(),
         },
     )?;
     LateSeedRepo::set_status(&transaction, event_id, late_seed_id, "accepted", now)?;
@@ -3732,6 +3735,7 @@ fn dispatch_async_wave_in(
                 updated_at: now,
                 extension_secs: 0,
                 claim_deadline_at: Some(due_at),
+                late_by_host: false,
             },
         ) {
             if matches!(error, EngineError::SeenPairOffer { .. }) {
@@ -4061,6 +4065,7 @@ pub fn open_round(
                 updated_at: now,
                 extension_secs: 0,
                 claim_deadline_at: Some(deadline_at),
+                late_by_host: false,
             },
         )?;
         move_track(
@@ -4332,7 +4337,28 @@ pub fn submit(
     request: &SubmitRequest<'_>,
     now: i64,
 ) -> Result<SubmitOutcome, EngineError> {
-    submit_inner(db, store, preparer, request, None, now)
+    submit_inner(
+        db,
+        store,
+        preparer,
+        request,
+        Submitter::Participant,
+        None,
+        now,
+    )
+}
+
+/// The host adds a file for a participant who cannot send it through Discord
+/// (MSW-201). Intake, the seen ledger, and the track move match a participant
+/// upload. A late add counts and marks the turn; the deadline still stands.
+pub fn submit_for_participant(
+    db: &Db,
+    store: &BlobStore,
+    preparer: &dyn DeliveryPreparer,
+    request: &SubmitRequest<'_>,
+    now: i64,
+) -> Result<SubmitOutcome, EngineError> {
+    submit_inner(db, store, preparer, request, Submitter::Host, None, now)
 }
 
 pub fn submit_attachment(
@@ -4343,7 +4369,22 @@ pub fn submit_attachment(
     source: SubmissionSource<'_>,
     now: i64,
 ) -> Result<SubmitOutcome, EngineError> {
-    submit_inner(db, store, preparer, request, Some(source), now)
+    submit_inner(
+        db,
+        store,
+        preparer,
+        request,
+        Submitter::Participant,
+        Some(source),
+        now,
+    )
+}
+
+/// Who sends the file. The participant path and the host path share the rest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Submitter {
+    Participant,
+    Host,
 }
 
 fn submit_inner(
@@ -4351,6 +4392,7 @@ fn submit_inner(
     store: &BlobStore,
     preparer: &dyn DeliveryPreparer,
     request: &SubmitRequest<'_>,
+    submitter: Submitter,
     source: Option<SubmissionSource<'_>>,
     now: i64,
 ) -> Result<SubmitOutcome, EngineError> {
@@ -4374,18 +4416,36 @@ fn submit_inner(
         .map_or(now, |sent_at| sent_at.min(now));
     // A deadline is soft: a late file still counts while the overdue decision
     // is open (the host has not decided or chose to keep waiting) or while an
-    // outage holds the deadline (D-054).
-    if EventRepo::round_model(db.conn(), request.event_id)? == 1
-        && assignment.due_at.is_some_and(|due_at| sent_at > due_at)
+    // outage holds the deadline (D-054). A host add is accepted after the
+    // deadline; the turn is marked late instead (MSW-201).
+    let past_deadline = EventRepo::round_model(db.conn(), request.event_id)? == 1
+        && assignment.due_at.is_some_and(|due_at| sent_at > due_at);
+    if past_deadline
         && HostDecisionRepo::open_for_assignment(db.conn(), &assignment.id, "overdue")?.is_none()
         && !is_held(
             &outage_holds(db.conn(), request.event_id)?,
             assignment.due_at,
         )
+        && submitter == Submitter::Participant
     {
         return Err(EngineError::DeadlinePassed);
     }
+    // A turn that is already submitted was resolved; a later host add is a
+    // correction, not a late turn.
+    let resolved = assignment.status == AssignmentStatus::Submitted;
+    let late_by_host = submitter == Submitter::Host && past_deadline && !resolved;
     let current = latest_file(db, request.event_id, &assignment.track_code)?;
+    if submitter == Submitter::Host {
+        let digest = swap_files::sha256_hex(request.bytes);
+        let same = current
+            .original_sha256
+            .as_deref()
+            .map_or(current.sha256.as_str(), |original| original)
+            == digest;
+        if same {
+            return Err(EngineError::DuplicateFile);
+        }
+    }
     let validated = settings
         .file_policy()
         .validate(request.filename, request.bytes)?;
@@ -4417,9 +4477,21 @@ fn submit_inner(
         },
         now,
     );
+    let mut file = file;
+    file.source = match submitter {
+        Submitter::Participant => "participant".to_string(),
+        Submitter::Host => "host".to_string(),
+    };
     let receipt = Effect::Dm {
         user_id: request.user_id.to_string(),
-        content: crate::delivery::receipt_content(&assignment.track_code, assignment.due_at),
+        content: match submitter {
+            Submitter::Participant => {
+                crate::delivery::receipt_content(&assignment.track_code, assignment.due_at)
+            }
+            Submitter::Host => {
+                crate::delivery::host_added_file(&assignment.track_code, assignment.due_at)
+            }
+        },
     };
     let transaction = begin(db)?;
     let current = EventRepo::get(&transaction, request.event_id)?
@@ -4432,7 +4504,7 @@ fn submit_inner(
         });
     }
     FileRepo::insert(&transaction, &file)?;
-    if !AssignmentRepo::submit(&transaction, &assignment.id, now, now)? {
+    if !AssignmentRepo::submit(&transaction, &assignment.id, now, now, late_by_host)? {
         return Err(EngineError::WrongAssignmentState(assignment.status));
     }
     SeenRepo::record(
@@ -4453,9 +4525,32 @@ fn submit_inner(
                 &open.id,
                 "addressed",
                 now,
-                "a submission arrived",
+                match submitter {
+                    Submitter::Participant => "a submission arrived",
+                    Submitter::Host => "the host added a file",
+                },
             )?;
         }
+    }
+    if submitter == Submitter::Host {
+        // The audit names the person and the track, never a path or a token.
+        let name = ParticipantRepo::get(&transaction, request.event_id, request.user_id)?
+            .map(|person| person.display_name)
+            .unwrap_or_else(|| "a participant".to_string());
+        AuditRepo::insert(
+            &transaction,
+            request.event_id,
+            now,
+            "Host",
+            "File added by host",
+            Some(&format!("{} · track {}", name, assignment.track_code)),
+            &serde_json::json!({
+                "userId": request.user_id,
+                "trackCode": assignment.track_code,
+                "late": late_by_host,
+            })
+            .to_string(),
+        )?;
     }
     move_track(
         &transaction,
@@ -6132,6 +6227,7 @@ pub fn decide_expiry(
                     updated_at: now,
                     extension_secs: 0,
                     claim_deadline_at: Some(due_at),
+                    late_by_host: false,
                 },
             )?;
             move_track(
@@ -7291,6 +7387,7 @@ fn file_record(
         audio_verified: stored.prepared.audio_verified,
         scrub_summary_json: stored.prepared.scrub_summary_json.clone(),
         created_at: now,
+        source: "participant".to_string(),
     }
 }
 

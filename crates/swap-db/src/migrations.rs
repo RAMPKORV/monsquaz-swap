@@ -636,6 +636,13 @@ CREATE TABLE outage_holds (
     offline_to INTEGER NOT NULL CHECK (offline_to > offline_from)
 ) STRICT;
 "#,
+    r#"
+-- Migration 017: the host adds a file for a participant (MSW-201). The source
+-- tells a host-added version from a participant upload. late_by_host marks a
+-- turn the host resolved after its deadline; the deadline itself stays.
+ALTER TABLE files ADD COLUMN source TEXT NOT NULL DEFAULT 'participant';
+ALTER TABLE assignments ADD COLUMN late_by_host INTEGER NOT NULL DEFAULT 0;
+"#,
 ];
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;

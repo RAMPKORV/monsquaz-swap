@@ -15,13 +15,15 @@ export const messages = {
     intro: "Join the swap:",
     commandLabel: "In the server, run /swap join.",
     command: "/swap join",
-    retry: "If the bot does not answer within a minute, run /swap join again.",
+    retry:
+      "If the bot does not answer within a minute, you can run /swap join again.",
+    timezone: "Set your timezone, for example {timezone}.",
     options:
-      "Set timezone (for example {timezone}). Set tracks to how many other tracks you will edit, from {minimum} to 20. Your seed does not count.",
+      "Set tracks: how many other tracks you can edit, from {minimum} to 20. Your seed does not count.",
     strictOptions:
-      "Set timezone (for example {timezone}). Set tracks to how many other tracks you will edit, from {minimum} to 20. A lower number blocks the schedule.",
+      "Set tracks: how many other tracks you can edit, from {minimum} to 20. A lower number blocks the schedule.",
     asyncOptions:
-      "Set timezone (for example {timezone}). Leave tracks empty: the host sets how many tracks you claim.",
+      "Leave tracks empty. The host sets how many tracks you can claim.",
     seedLabel:
       "Make one track from the starter pack and send it to the bot in a direct message before the seed deadline.",
     seedHelp: "A seed is a track you made. Round 1 is the seed round.",
@@ -36,7 +38,7 @@ export const messages = {
     copyFallback: "Select this text and copy it:",
     closed:
       "The roster is locked. These are the instructions this event used.",
-    open: "Join phase open",
+    open: "Joining is open",
     preview: "Draft preview",
     previewHelp:
       "Create the event first. Then copy the instructions on mission control.",
@@ -83,17 +85,17 @@ export function joinInstructions(
   return [
     messages.join.intro,
     `1. ${messages.join.commandLabel} ${messages.join.retry}`,
-    `2. ${joinOptions(exampleTimezone, mode, exchangeRounds, handoffPolicy)}`,
-    `3. ${messages.join.seedLabel} ${messages.join.seedHelp}`,
+    `2. ${format(messages.join.timezone, { timezone: exampleTimezone })}`,
+    `3. ${joinOptions(mode, exchangeRounds, handoffPolicy)}`,
+    `4. ${messages.join.seedLabel} ${messages.join.seedHelp}`,
     `${messages.join.formats} ${formats.map((item) => `.${item}`).join(", ")}`,
     format(messages.join.size, { size: maxMib }),
     asyncMode ? messages.join.asyncNext : messages.join.next,
   ].join("\n");
 }
 
-/** Step 2 of the join card. The screen and the copied text share it. */
+/** Step 3 of the join card. The screen and the copied text share it. */
 export function joinOptions(
-  exampleTimezone: string,
   mode: "Classic" | "Async" = "Classic",
   exchangeRounds = 0,
   handoffPolicy: "Strict" | "Flexible" = "Strict",
@@ -105,5 +107,5 @@ export function joinOptions(
       : handoffPolicy === "Strict" && exchangeRounds > 0
         ? messages.join.strictOptions
         : messages.join.options;
-  return format(options, { timezone: exampleTimezone, minimum });
+  return format(options, { minimum });
 }

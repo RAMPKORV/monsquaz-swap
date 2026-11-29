@@ -23,21 +23,22 @@ describe("i18n", () => {
     const text = joinInstructions("Europe/Stockholm", ["it", "xm"], 20);
     expect(text).toContain("1. In the server, run /swap join.");
     expect(text).toContain(
-      "If the bot does not answer within a minute, run /swap join again.",
+      "If the bot does not answer within a minute, you can run /swap join again.",
     );
-    expect(text).toContain("2. Set timezone");
-    expect(text).toContain("from 1 to 20");
+    // Timezone and tracks are two steps, not one.
+    expect(text).toContain("2. Set your timezone, for example Europe/Stockholm.");
+    expect(text).toContain("3. Set tracks: how many other tracks you can edit, from 1 to 20.");
     expect(text).not.toContain("{minimum}");
-    expect(text).toContain("3. Make one track from the starter pack");
+    expect(text).toContain("4. Make one track from the starter pack");
     expect(text).toContain(".it, .xm");
     expect(text).toContain("20 MiB");
   });
 
   it("uses mode-specific copy in async", () => {
     const text = joinInstructions("Europe/Stockholm", ["it"], 20, "Async");
-    expect(text).toContain("the host sets how many tracks you claim.");
+    expect(text).toContain("3. Leave tracks empty. The host sets how many tracks you can claim.");
     expect(text).toContain("opens the queue.");
-    expect(text).not.toContain("Set tracks to");
+    expect(text).not.toContain("Set tracks:");
     expect(text).not.toContain("locks the roster, and opens the exchange rounds");
   });
 });

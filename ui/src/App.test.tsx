@@ -676,7 +676,7 @@ describe("App", () => {
       expect.stringContaining("20 MiB"),
     );
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
-      expect.stringContaining("3. Make one track from the starter pack"),
+      expect.stringContaining("4. Make one track from the starter pack"),
     );
   });
 

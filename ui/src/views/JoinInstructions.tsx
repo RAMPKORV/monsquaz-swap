@@ -119,18 +119,20 @@ export function JoinInstructions({
         <p className="field-help">{messages.join.closed}</p>
       ) : null}
       <ol className="join-steps" role="list">
+        {/* Plain steps: the numbers carry the order, no bold needed. */}
         <li>
-          <strong>{messages.join.commandLabel}</strong>
+          <span>{messages.join.commandLabel}</span>
           <code>{messages.join.command}</code>
           <p>{messages.join.retry}</p>
         </li>
         <li>
-          <strong>
-            {joinOptions(zone, mode, exchangeRounds, handoffPolicy)}
-          </strong>
+          <span>{format(messages.join.timezone, { timezone: zone })}</span>
         </li>
         <li>
-          <strong>{messages.join.seedLabel}</strong>
+          <span>{joinOptions(mode, exchangeRounds, handoffPolicy)}</span>
+        </li>
+        <li>
+          <span>{messages.join.seedLabel}</span>
           <p>{messages.join.seedHelp}</p>
         </li>
       </ol>

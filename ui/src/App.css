@@ -3890,7 +3890,7 @@ select.input {
   font-size: var(--text-md);
 }
 
-.join-steps strong {
+.join-steps li > span {
   display: block;
   font-size: var(--text-md);
 }

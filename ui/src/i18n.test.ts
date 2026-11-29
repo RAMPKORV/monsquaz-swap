@@ -26,9 +26,11 @@ describe("i18n", () => {
       "If the bot does not answer within a minute, run /swap join again.",
     );
     // D-086: the join command takes no option. The bot asks with buttons.
+    // The number is always a maximum, never a promise (D-086).
     expect(text).toContain(
-      "2. The bot then asks in your DMs how many tracks you will edit (1–20) and your timezone. Press a button to answer.",
+      "2. The bot then asks in your DMs if you want a lower limit. You can edit up to 20 tracks, because each person edits at most as many as the rounds. It then asks for your timezone. Press a button to answer.",
     );
+    expect(text).not.toContain("{maximum}");
     expect(text).not.toContain("{minimum}");
     expect(text).not.toMatch(/Set your timezone|option/);
     expect(text).not.toContain("Round 1 is the seed round");
@@ -42,7 +44,8 @@ describe("i18n", () => {
 
   it("drops the blocking warning from the strict options", () => {
     const text = joinInstructions("Europe/Stockholm", ["it"], 20, "Classic", 4);
-    expect(text).toContain("how many tracks you will edit, from 4 to 20, and your timezone");
+    expect(text).toContain("You can edit up to 4 tracks");
+    expect(text).not.toContain("lower limit");
     expect(text).not.toContain("blocks");
   });
 

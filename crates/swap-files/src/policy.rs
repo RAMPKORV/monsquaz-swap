@@ -30,6 +30,27 @@ pub enum FileKind {
 }
 
 impl FileKind {
+    /// The extension that the detected type needs. `None` for a type that the
+    /// app does not name.
+    pub fn extension(self) -> Option<&'static str> {
+        Some(match self {
+            Self::It => "it",
+            Self::Mptm => "mptm",
+            Self::Xm => "xm",
+            Self::Mod => "mod",
+            Self::S3m => "s3m",
+            Self::Mtm => "mtm",
+            Self::SixSixNine => "669",
+            Self::Far => "far",
+            Self::Wav => "wav",
+            Self::Flac => "flac",
+            Self::Mp3 => "mp3",
+            Self::Ogg => "ogg",
+            Self::Zip => "zip",
+            Self::Unknown => return None,
+        })
+    }
+
     pub fn is_module(self) -> bool {
         matches!(
             self,
@@ -333,6 +354,29 @@ mod tests {
         let mut bytes = vec![0u8; 1200];
         bytes[1080..1084].copy_from_slice(b"M.K.");
         bytes
+    }
+
+    #[test]
+    fn every_known_kind_names_the_extension_it_accepts() {
+        for kind in [
+            FileKind::It,
+            FileKind::Mptm,
+            FileKind::Xm,
+            FileKind::Mod,
+            FileKind::S3m,
+            FileKind::Mtm,
+            FileKind::SixSixNine,
+            FileKind::Far,
+            FileKind::Wav,
+            FileKind::Flac,
+            FileKind::Mp3,
+            FileKind::Ogg,
+            FileKind::Zip,
+        ] {
+            let extension = kind.extension().expect("a known kind has an extension");
+            assert!(kind.matches_extension(extension), "{kind:?}");
+        }
+        assert_eq!(FileKind::Unknown.extension(), None);
     }
 
     #[test]

@@ -616,7 +616,7 @@ function BasicsStep({
             label="Claim cap"
             htmlFor="async-claims"
             helpId="async-claims-help"
-            help="The target number of tracks each person edits. The app computes editors per track. A fractional result is a warning. Enter 1 to 40."
+            help="The most tracks each person claims. The app computes editors per track. A fractional result is a warning. Enter 1 to 40."
           >
             <input
               id="async-claims"
@@ -1122,7 +1122,7 @@ function ReviewStep({
               <dt>Claim cap</dt>
               <dd>
                 {draft.asyncClaimsPerParticipant
-                  ? `${draft.asyncClaimsPerParticipant} per person · ${draft.asyncClaimsPerParticipant} editors per track`
+                  ? `up to ${draft.asyncClaimsPerParticipant} tracks per person · ${draft.asyncClaimsPerParticipant} editors per track`
                   : "From the seeded roster"}
               </dd>
             </div>

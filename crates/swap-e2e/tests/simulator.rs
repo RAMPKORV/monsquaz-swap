@@ -39,6 +39,7 @@ async fn the_gateway_and_http_round_trip() {
     port.send_dm(
         &mira,
         OutboundMessage {
+            select: None,
             nonce: None,
             buttons: Vec::new(),
             content: "Welcome to the swap.".to_string(),
@@ -90,6 +91,7 @@ async fn a_participant_upload_arrives_as_a_dm_attachment() {
     port.send_dm(
         &mira,
         OutboundMessage {
+            select: None,
             nonce: None,
             buttons: Vec::new(),
             content: "Send a seed.".to_string(),
@@ -304,6 +306,7 @@ async fn buttons_and_ephemeral_replies_are_recorded() {
     port.send_dm(
         &mira,
         OutboundMessage {
+            select: None,
             nonce: None,
             content: "Track S7F3A is available.".to_string(),
             buttons: vec![leave.clone()],
@@ -334,6 +337,7 @@ async fn buttons_and_ephemeral_replies_are_recorded() {
     port.reply_ephemeral(
         &swap_discord::InteractionRef::new("700", "token-700"),
         swap_discord::InteractionReply {
+            select: None,
             content: "Leave this swap?".to_string(),
             buttons: vec![swap_discord::Button {
                 custom_id: "swap:evt-1:leave_ok:1700000000".to_string(),
@@ -361,6 +365,7 @@ async fn a_repeated_nonce_stores_one_message() {
     let port = HttpDiscordPort::with_proxy(sim.token(), sim.http_host()).unwrap();
     let mira = DiscordUserId::new(sim.participant("mira").unwrap());
     let message = OutboundMessage {
+        select: None,
         nonce: Some("row-nonce-1".to_string()),
         buttons: Vec::new(),
         content: "Track S7F3A is available.".to_string(),

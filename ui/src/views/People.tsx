@@ -349,8 +349,8 @@ export function PeopleView({
         >
           <table className="people-table">
             <caption className="visually-hidden">
-              Participants, role, status, seed track, timezone, handoffs, join
-              date, and actions
+              Participants, role, status, seed track, timezone, claim cap,
+              join date, and actions
             </caption>
             <thead>
               <tr>
@@ -361,8 +361,12 @@ export function PeopleView({
                 <th scope="col" className="col-timezone">
                   Timezone
                 </th>
-                <th scope="col" className="col-handoffs">
-                  Handoffs
+                <th
+                  scope="col"
+                  className="col-handoffs"
+                  title="Most tracks per person"
+                >
+                  Claim cap
                 </th>
                 <th scope="col" className="col-joined">
                   Joined
@@ -461,7 +465,7 @@ export function PeopleView({
                     {row.timezone}
                   </td>
                   <td className="col-handoffs">
-                    <span className="cell-label">Handoffs</span>
+                    <span className="cell-label">Claim cap</span>
                     <span className="handoff-count">
                       <strong>{row.handoffsUsed}</strong> / {row.maxHandoffs}
                     </span>

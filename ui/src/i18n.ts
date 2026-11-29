@@ -14,9 +14,9 @@ export const messages = {
     command: "/swap join",
     retry: "If the bot does not answer within a minute, run /swap join again.",
     options:
-      "The bot then asks in your DMs how many tracks you will edit ({minimum}–20) and your timezone. Press a button to answer.",
+      "The bot then asks in your DMs if you want a lower limit. You can edit up to {maximum} tracks, because each person edits at most as many as the rounds. It then asks for your timezone. Press a button to answer.",
     strictOptions:
-      "The bot then asks in your DMs how many tracks you will edit, from {minimum} to 20, and your timezone. Press a button to answer.",
+      "The bot then asks in your DMs for your timezone. You can edit up to {maximum} tracks, because each person edits at most as many as the rounds. Press a button to answer.",
     asyncOptions:
       "The bot then asks in your DMs for your timezone. Press a button to answer. The host sets the number of tracks you claim.",
     seedLabel:
@@ -95,12 +95,12 @@ export function joinOptions(
   exchangeRounds = 0,
   handoffPolicy: "Strict" | "Flexible" = "Strict",
 ): string {
-  const minimum = Math.max(1, exchangeRounds);
+  const maximum = exchangeRounds > 0 ? Math.min(exchangeRounds, 20) : 20;
   const options =
     mode === "Async"
       ? messages.join.asyncOptions
       : handoffPolicy === "Strict" && exchangeRounds > 0
         ? messages.join.strictOptions
         : messages.join.options;
-  return format(options, { timezone: exampleTimezone, minimum });
+  return format(options, { timezone: exampleTimezone, maximum });
 }

@@ -19,7 +19,7 @@ use twilight_model::id::marker::{ChannelMarker, MessageMarker, UserMarker};
 use twilight_model::channel::message::MessageFlags;
 use twilight_model::channel::message::component::{
     ActionRow, Button as DiscordButton, ButtonStyle as DiscordButtonStyle, Component, Label,
-    TextInput, TextInputStyle,
+    SelectMenu as DiscordSelectMenu, SelectMenuOption, SelectMenuType, TextInput, TextInputStyle,
 };
 use twilight_model::http::interaction::{
     InteractionResponse, InteractionResponseData, InteractionResponseType,
@@ -30,7 +30,7 @@ use crate::inbound::{DmAttachment, InteractionRef};
 use crate::port::{
     AttachmentError, AttachmentFetcher, Button, ButtonStyle, ChannelMessage, DiscordError,
     DiscordPort, InboundDm, InteractionReply, ModalRequest, OutboundFile, OutboundMessage,
-    OwnHistory, ThreadHistory,
+    OwnHistory, SelectMenu, ThreadHistory,
 };
 
 /// A safety stop for one history read: 500 pages of 100 messages. A read
@@ -85,7 +85,7 @@ impl HttpDiscordPort {
         message: &OutboundMessage,
     ) -> Result<MessageId, DiscordError> {
         let allowed = AllowedMentions::default();
-        let components = components(&message.buttons);
+        let components = components(&message.buttons, message.select.as_ref());
         let payload = match &message.nonce {
             Some(nonce) => nonce_payload(&message.content, &components, nonce, None)?,
             None => Vec::new(),
@@ -126,7 +126,7 @@ impl HttpDiscordPort {
             title: None,
             waveform: None,
         };
-        let components = components(&file.buttons);
+        let components = components(&file.buttons, None);
         let payload = match &file.nonce {
             Some(nonce) => nonce_payload(&file.caption, &components, nonce, Some(filename))?,
             None => Vec::new(),
@@ -538,7 +538,7 @@ impl DiscordPort for HttpDiscordPort {
         reply: InteractionReply,
     ) -> Result<(), DiscordError> {
         let interaction_id = parse_id(&interaction.id)?;
-        let components = components(&reply.buttons);
+        let components = components(&reply.buttons, reply.select.as_ref());
         let response = InteractionResponse {
             kind: InteractionResponseType::ChannelMessageWithSource,
             data: Some(InteractionResponseData {
@@ -630,12 +630,43 @@ fn nonce_payload(
     serde_json::to_vec(&body).map_err(|error| DiscordError::Other(error.to_string()))
 }
 
-/// Put the buttons in action rows of five. Discord allows five rows.
-fn components(buttons: &[Button]) -> Vec<Component> {
-    buttons
-        .chunks(5)
-        .take(5)
-        .map(|row| {
+/// Put the select menu and then the buttons in action rows of five. Discord
+/// allows five rows per message, so a message with a menu has four button
+/// rows.
+fn components(buttons: &[Button], select: Option<&SelectMenu>) -> Vec<Component> {
+    let rows = if select.is_some() { 4 } else { 5 };
+    let menu = select.map(|select| {
+        Component::ActionRow(ActionRow {
+            id: None,
+            components: vec![Component::SelectMenu(DiscordSelectMenu {
+                channel_types: None,
+                custom_id: select.custom_id.clone(),
+                default_values: None,
+                disabled: false,
+                id: None,
+                kind: SelectMenuType::Text,
+                max_values: Some(1),
+                min_values: Some(1),
+                options: Some(
+                    select
+                        .options
+                        .iter()
+                        .map(|option| SelectMenuOption {
+                            default: false,
+                            description: None,
+                            emoji: None,
+                            label: option.label.clone(),
+                            value: option.value.clone(),
+                        })
+                        .collect(),
+                ),
+                placeholder: Some(select.placeholder.clone()),
+                required: None,
+            })],
+        })
+    });
+    menu.into_iter()
+        .chain(buttons.chunks(5).take(rows).map(|row| {
             Component::ActionRow(ActionRow {
                 id: None,
                 components: row
@@ -658,7 +689,7 @@ fn components(buttons: &[Button]) -> Vec<Component> {
                     })
                     .collect(),
             })
-        })
+        }))
         .collect()
 }
 

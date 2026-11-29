@@ -6,7 +6,7 @@
 
 use swap_core::{EventState, Membership};
 use swap_db::{AuditRepo, Db, EventRepo, ParticipantRepo};
-use swap_discord::{Action, Button, ButtonStyle, CustomId, ModalRequest};
+use swap_discord::{Action, Button, ButtonStyle, CustomId, ModalRequest, SelectMenu, SelectOption};
 
 use crate::engine::EngineError;
 use crate::settings::{EventSettings, Mode};
@@ -119,6 +119,42 @@ pub fn minimum_tracks(settings: &EventSettings) -> u32 {
     }
 }
 
+/// The most tracks that the event states for one person, when it has a
+/// number: the editing rounds, or the async claim cap and planned count. A
+/// lower limit is never a promise; the join DM says "up to".
+pub fn stated_maximum(settings: &EventSettings) -> Option<u32> {
+    match settings.mode {
+        // The host can set an async claim cap above MAX_TRACKS.
+        Mode::Async => settings
+            .async_claims_per_participant
+            .or(settings.async_expected_songs)
+            .map(|count| count.max(1)),
+        Mode::Classic => settings.rounds.map(|rounds| rounds.clamp(1, MAX_TRACKS)),
+    }
+}
+
+/// The most tracks one person can cap in the menu and the form. It never
+/// passes MAX_TRACKS; without a stated number it is MAX_TRACKS.
+pub fn claim_cap_max(settings: &EventSettings) -> u32 {
+    stated_maximum(settings)
+        .unwrap_or(MAX_TRACKS)
+        .clamp(1, MAX_TRACKS)
+}
+
+/// The claim caps below the maximum, for the select menu: the smallest cap to
+/// the maximum minus one. `None` when the event fixes the cap, because no
+/// lower value is possible.
+pub fn lower_cap_range(settings: &EventSettings) -> Option<(u32, u32)> {
+    let minimum = minimum_tracks(settings);
+    let maximum = claim_cap_max(settings);
+    (minimum < maximum).then_some((minimum, maximum - 1))
+}
+
+/// "track" for one and "tracks" for more.
+pub fn tracks_word(count: u32) -> &'static str {
+    if count == 1 { "track" } else { "tracks" }
+}
+
 /// True when the participant picks a claim cap. In async mode the host
 /// sets it.
 pub fn picks_tracks(settings: &EventSettings) -> bool {
@@ -141,24 +177,69 @@ fn button(
         })
 }
 
-/// One button per claim cap. The current cap is the primary button.
-pub fn track_buttons(event_id: &str, user_id: &str, minimum: u32, current: u32) -> Vec<Button> {
-    (minimum..=MAX_TRACKS)
-        .filter_map(|count| {
-            let style = if count == current {
-                ButtonStyle::Primary
-            } else {
-                ButtonStyle::Secondary
-            };
-            button(
-                event_id,
-                Action::Tracks,
-                Some(owned(user_id, &count.to_string())),
-                &count.to_string(),
-                style,
-            )
-        })
-        .collect()
+/// The join question: keep the maximum, or set a lower limit.
+pub fn lower_limit_buttons(event_id: &str, user_id: &str, maximum: u32) -> Vec<Button> {
+    [
+        (
+            "Keep the maximum",
+            maximum.to_string(),
+            ButtonStyle::Primary,
+        ),
+        ("Set a lower limit", String::new(), ButtonStyle::Secondary),
+    ]
+    .into_iter()
+    .filter_map(|(label, value, style)| {
+        button(
+            event_id,
+            Action::Tracks,
+            Some(owned(user_id, &value)),
+            label,
+            style,
+        )
+    })
+    .collect()
+}
+
+/// The select menu of the claim caps below the maximum. The menu carries the
+/// same token as the "Set a lower limit" button, so one handler serves both.
+pub fn cap_menu(event_id: &str, user_id: &str, range: (u32, u32)) -> Option<SelectMenu> {
+    let (minimum, below_maximum) = range;
+    let custom_id = CustomId::new(event_id, Action::Tracks, Some(owned(user_id, ""))).ok()?;
+    Some(SelectMenu {
+        custom_id: custom_id.to_string(),
+        placeholder: "Pick the most tracks you want to edit".to_string(),
+        options: (minimum..=below_maximum)
+            .map(|count| SelectOption {
+                label: format!("Up to {count} {}", tracks_word(count)),
+                value: count.to_string(),
+            })
+            .collect(),
+    })
+}
+
+/// The button that opens the one-field form for a number outside the menu.
+pub fn other_cap_button(event_id: &str, user_id: &str) -> Option<Button> {
+    button(
+        event_id,
+        Action::TracksOther,
+        Some(owned(user_id, "")),
+        "Other number…",
+        ButtonStyle::Secondary,
+    )
+}
+
+/// The field of the claim cap form.
+pub const CAP_FIELD: &str = "cap";
+
+/// The one-field form for a claim cap that the menu does not list.
+pub fn cap_modal(custom_id: &str, minimum: u32, maximum: u32) -> ModalRequest {
+    ModalRequest {
+        custom_id: custom_id.to_string(),
+        title: "Set a lower limit".to_string(),
+        field_id: CAP_FIELD.to_string(),
+        label: format!("A number from {minimum} to {maximum}"),
+        max_length: 2,
+    }
 }
 
 /// The region step: one button per region, and Skip.
@@ -232,7 +313,7 @@ pub fn status_buttons(
     settings: &EventSettings,
 ) -> Vec<Button> {
     let open = matches!(state, EventState::Draft | EventState::Signup);
-    let tracks = (open && picks_tracks(settings))
+    let tracks = (open && picks_tracks(settings) && lower_cap_range(settings).is_some())
         .then(|| {
             button(
                 event_id,
@@ -355,7 +436,15 @@ pub fn set_participant_tracks(
         });
     }
     let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap_or_default();
-    let count = count.clamp(minimum_tracks(&settings), MAX_TRACKS);
+    let maximum = claim_cap_max(&settings);
+    if count > maximum {
+        return Err(EngineError::ClaimCapTooHigh {
+            requested: count,
+            maximum,
+            rounds: settings.rounds,
+        });
+    }
+    let count = count.clamp(minimum_tracks(&settings), maximum);
     let mut participant = member(db, event_id, user_id)?;
     if participant.max_handoffs != count {
         participant.max_handoffs = count;
@@ -409,6 +498,57 @@ mod tests {
         assert_eq!(split_owner("user-09_eu"), Some(("user-09", "eu")));
         assert_eq!(split_owner("123_"), Some(("123", "")));
         assert_eq!(split_owner("_eu"), None);
+    }
+
+    #[test]
+    fn the_cap_range_follows_the_mode() {
+        // Strict: the cap is the editing rounds, so no lower limit exists.
+        let strict = EventSettings {
+            rounds: Some(4),
+            ..EventSettings::default()
+        };
+        assert_eq!(stated_maximum(&strict), Some(4));
+        assert_eq!(lower_cap_range(&strict), None);
+
+        // Flexible: every cap from 1 to one below the rounds.
+        let flexible = EventSettings {
+            rounds: Some(8),
+            handoff_policy: Some("Flexible".to_string()),
+            ..EventSettings::default()
+        };
+        assert_eq!(stated_maximum(&flexible), Some(8));
+        assert_eq!(lower_cap_range(&flexible), Some((1, 7)));
+
+        // A classic event without rounds: 1 to one below MAX_TRACKS.
+        let open = EventSettings::default();
+        assert_eq!(lower_cap_range(&open), Some((1, MAX_TRACKS - 1)));
+
+        // Async: the planned count is the stated maximum, and the host sets
+        // the cap, so no participant menu exists.
+        let async_event = EventSettings {
+            mode: Mode::Async,
+            async_expected_songs: Some(6),
+            ..EventSettings::default()
+        };
+        assert_eq!(stated_maximum(&async_event), Some(6));
+        assert!(!picks_tracks(&async_event));
+        assert_eq!(claim_cap_max(&async_event), 6);
+    }
+
+    #[test]
+    fn the_menu_lists_only_the_caps_below_the_maximum() {
+        let menu = cap_menu("evt-1", "u1", (1, 3)).unwrap();
+        let values: Vec<&str> = menu
+            .options
+            .iter()
+            .map(|option| option.value.as_str())
+            .collect();
+        assert_eq!(values, ["1", "2", "3"]);
+        assert_eq!(menu.options[0].label, "Up to 1 track");
+        assert_eq!(menu.options[2].label, "Up to 3 tracks");
+        let custom_id = CustomId::parse(&menu.custom_id).unwrap();
+        assert_eq!(custom_id.action(), Action::Tracks);
+        assert_eq!(split_owner(custom_id.token().unwrap()), Some(("u1", "")));
     }
 
     #[test]

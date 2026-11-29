@@ -23,8 +23,11 @@ pub enum Action {
     Status,
     Schedule,
     Help,
-    /// Set the claim cap. The token is the cap; none shows the choice.
+    /// Set the claim cap. The token is the cap; an empty token shows the
+    /// choices.
     Tracks,
+    /// Open the one-field form for a claim cap that the menu does not list.
+    TracksOther,
     /// Show the zones of one region. The token is the region; none shows
     /// the regions.
     Region,
@@ -55,6 +58,7 @@ impl Action {
             Self::Schedule => "schedule",
             Self::Help => "help",
             Self::Tracks => "tracks",
+            Self::TracksOther => "tracks_other",
             Self::Region => "region",
             Self::Zone => "zone",
             Self::Verify => "verify",
@@ -82,6 +86,7 @@ impl Action {
             "schedule" => Self::Schedule,
             "help" => Self::Help,
             "tracks" => Self::Tracks,
+            "tracks_other" => Self::TracksOther,
             "region" => Self::Region,
             "zone" => Self::Zone,
             "verify" => Self::Verify,

@@ -49,10 +49,13 @@ Rules:
   R1 seed and N-1 exchanges.
 - The `rounds` settings key stores the exchange rounds only, `N-1`. The total
   is the exchange rounds plus the R1 seed round. The planner, the strict
-  check, and the join buttons use the exchange rounds.
+  check, and the join question use the exchange rounds.
 - Strict participation requires every active claim cap to cover every
-  exchange round. The join buttons start at the exchange rounds. Flexible participation gives each person the earliest rounds
-  up to the cap and leaves coverage gaps. The host fills the gaps.
+  exchange round, so the cap is exactly the exchange rounds. The join DM
+  states that maximum as "up to" and offers no lower limit. Flexible
+  participation gives each person the earliest rounds up to the claim cap and
+  leaves coverage gaps. The host fills the gaps. The lower limit menu lists
+  only the caps below the maximum; the maximum is the default.
 - An away range removes the overlapping projected rounds. Strict participation
   refuses the plan and asks for flexible participation.
 - Open schedule shows which participant edits which track code in each round.

@@ -170,7 +170,10 @@ async fn status_shows_the_offer_and_the_turns_in_plain_words() {
 
     command(&service, &user_id, SlashCommand::Status).await;
     let text = last_dm(&discord, &user_id);
-    assert!(text.contains("You have edited 0 tracks."), "{text}");
+    assert!(
+        text.contains("You can edit up to 20 tracks; 0 so far."),
+        "{text}"
+    );
     assert!(
         text.contains(&format!("Open offer: track {track_code}, claim by <t:")),
         "{text}"
@@ -552,6 +555,16 @@ fn signup_open() -> Fixture {
     })
 }
 
+/// A flexible classic event with 8 exchange rounds in signup, no participant.
+fn flexible_signup() -> Fixture {
+    signup_open_with(EventSettings {
+        rounds: Some(8),
+        handoff_policy: Some("Flexible".to_string()),
+        host_timezone: Some("Europe/Berlin".to_string()),
+        ..EventSettings::default()
+    })
+}
+
 fn signup_open_with(settings: EventSettings) -> Fixture {
     let directory = tempfile::tempdir().unwrap();
     let store = BlobStore::new(directory.path().join("blobs"));
@@ -597,11 +610,48 @@ fn claim_cap_audits(db: &Arc<Mutex<Db>>) -> usize {
         .count()
 }
 
-/// Join and press one claim cap: the region step is the last answer.
+/// Join, set one claim cap through the menu, and stop at the region step.
 async fn join_and_pick(service: &InboundService, discord: &FakeDiscord, user_id: &str, cap: &str) {
     command(service, user_id, SlashCommand::Join).await;
     let join = last_dm_message(discord, user_id);
-    press(service, user_id, &button(&join.buttons, cap).custom_id).await;
+    press(
+        service,
+        user_id,
+        &button(&join.buttons, "Set a lower limit").custom_id,
+    )
+    .await;
+    let menu = last_reply(discord).select.expect("the lower limit menu");
+    choose(service, user_id, &menu.custom_id, cap).await;
+}
+
+/// A choice in the claim cap select menu.
+async fn choose(service: &InboundService, user_id: &str, custom_id: &str, value: &str) {
+    service
+        .process(InboundEvent::Select {
+            interaction: InteractionRef::new("s-1", "token"),
+            user_id: DiscordUserId::new(user_id),
+            guild_id: None,
+            custom_id: swap_discord::CustomId::parse(custom_id).unwrap(),
+            values: vec![value.to_string()],
+        })
+        .await
+        .unwrap();
+}
+
+/// A submit of the one-field claim cap form.
+async fn submit_cap(service: &InboundService, user_id: &str, custom_id: &str, value: &str) {
+    let mut fields = std::collections::BTreeMap::new();
+    fields.insert("cap".to_string(), value.to_string());
+    service
+        .process(InboundEvent::ModalSubmit {
+            interaction: InteractionRef::new("c-1", "token"),
+            user_id: DiscordUserId::new(user_id),
+            guild_id: None,
+            custom_id: swap_discord::CustomId::parse(custom_id).unwrap(),
+            fields,
+        })
+        .await
+        .unwrap();
 }
 
 const REGIONS: [&str; 5] = [
@@ -614,11 +664,10 @@ const REGIONS: [&str; 5] = [
 
 // scenario: The join DM asks for the claim cap and the timezone with buttons
 #[tokio::test]
-async fn join_asks_for_the_claim_cap_with_buttons() {
-    let (service, discord, db, _directory) = service(signup_open());
+async fn the_join_dm_states_the_maximum_and_offers_a_lower_limit() {
+    let (service, discord, db, _directory) = service(flexible_signup());
     let user_id = "user-09";
     command(&service, user_id, SlashCommand::Join).await;
-    // The strict event has 4 exchange rounds, so the choice is 4 to 20.
     let join = last_dm_message(&discord, user_id);
     assert!(
         join.content
@@ -626,33 +675,288 @@ async fn join_asks_for_the_claim_cap_with_buttons() {
         "{}",
         join.content
     );
-    let caps: Vec<String> = (4..=20).map(|cap| cap.to_string()).collect();
-    assert_eq!(labels(&join.buttons), caps);
+    assert!(
+        join.content.contains(
+            "You will edit up to 8 tracks. They arrive one at a time. Want a lower limit?"
+        ),
+        "{}",
+        join.content
+    );
+    // The maximum is the default, so the DM asks one question with two answers.
     assert_eq!(
-        button(&join.buttons, "20").style,
+        labels(&join.buttons),
+        ["Keep the maximum", "Set a lower limit"]
+    );
+    assert_eq!(join.buttons.len(), 2, "the DM holds no number buttons");
+    assert_eq!(
+        button(&join.buttons, "Keep the maximum").style,
         swap_discord::ButtonStyle::Primary
     );
-    assert_eq!(
-        button(&join.buttons, "6").style,
-        swap_discord::ButtonStyle::Secondary
-    );
+    assert!(join.select.is_none());
+    assert_eq!(participant(&db, user_id).max_handoffs, 8);
+}
 
-    let six = button(&join.buttons, "6").custom_id.clone();
-    press(&service, user_id, &six).await;
-    press(&service, user_id, &six).await;
-    assert_eq!(participant(&db, user_id).max_handoffs, 6);
-    assert_eq!(
-        claim_cap_audits(&db),
-        1,
-        "the same claim cap twice is one change"
+#[tokio::test]
+async fn a_member_who_presses_nothing_keeps_the_maximum() {
+    let (service, _discord, db, _directory) = service(flexible_signup());
+    command(&service, "user-09", SlashCommand::Join).await;
+    assert_eq!(participant(&db, "user-09").max_handoffs, 8);
+    assert_eq!(claim_cap_audits(&db), 0, "the default records nothing");
+}
+
+#[tokio::test]
+async fn keep_the_maximum_continues_to_the_region_step() {
+    let (service, discord, db, _directory) = service(flexible_signup());
+    let user_id = "user-09";
+    command(&service, user_id, SlashCommand::Join).await;
+    let keep = button(
+        &last_dm_message(&discord, user_id).buttons,
+        "Keep the maximum",
+    )
+    .custom_id
+    .clone();
+    press(&service, user_id, &keep).await;
+    press(&service, user_id, &keep).await;
+    assert_eq!(participant(&db, user_id).max_handoffs, 8);
+    assert_eq!(claim_cap_audits(&db), 0, "the same cap twice is one change");
+    let reply = last_reply(&discord);
+    assert!(
+        reply
+            .content
+            .starts_with("Saved. You can edit up to 8 tracks."),
+        "{}",
+        reply.content
     );
-    assert_eq!(labels(&last_reply(&discord).buttons), REGIONS);
+    assert_eq!(labels(&reply.buttons), REGIONS);
+}
+
+#[tokio::test]
+async fn the_lower_limit_menu_lists_only_the_possible_caps() {
+    let (service, discord, _db, _directory) = service(flexible_signup());
+    let user_id = "user-09";
+    command(&service, user_id, SlashCommand::Join).await;
+    press(
+        &service,
+        user_id,
+        &button(
+            &last_dm_message(&discord, user_id).buttons,
+            "Set a lower limit",
+        )
+        .custom_id
+        .clone(),
+    )
+    .await;
+    let reply = last_reply(&discord);
+    let menu = reply.select.expect("the lower limit menu");
+    let values: Vec<String> = menu
+        .options
+        .iter()
+        .map(|option| option.value.clone())
+        .collect();
+    assert_eq!(values, ["1", "2", "3", "4", "5", "6", "7"]);
+    assert_eq!(menu.options[0].label, "Up to 1 track");
+    assert_eq!(menu.options[6].label, "Up to 7 tracks");
+    assert_eq!(labels(&reply.buttons), ["Other number…"]);
+    // An impossible value, and the maximum itself, never appear in the menu.
+    assert!(!values.iter().any(|value| value == "8"));
+    assert!(!values.iter().any(|value| value.parse::<u32>().unwrap() > 8));
+}
+
+#[tokio::test]
+async fn a_menu_pick_sets_the_claim_cap_one_time() {
+    let (service, discord, db, _directory) = service(flexible_signup());
+    let user_id = "user-09";
+    command(&service, user_id, SlashCommand::Join).await;
+    press(
+        &service,
+        user_id,
+        &button(
+            &last_dm_message(&discord, user_id).buttons,
+            "Set a lower limit",
+        )
+        .custom_id
+        .clone(),
+    )
+    .await;
+    let menu = last_reply(&discord).select.expect("the lower limit menu");
+    choose(&service, user_id, &menu.custom_id, "3").await;
+    assert_eq!(participant(&db, user_id).max_handoffs, 3);
+    assert_eq!(claim_cap_audits(&db), 1);
+    let reply = last_reply(&discord);
+    assert_eq!(
+        reply.content,
+        "Saved. You can edit up to 3 tracks. Now pick your region for quiet hours, or press Skip."
+    );
+    assert_eq!(labels(&reply.buttons), REGIONS);
+
+    choose(&service, user_id, &menu.custom_id, "3").await;
+    assert_eq!(participant(&db, user_id).max_handoffs, 3);
+    assert_eq!(claim_cap_audits(&db), 1, "the same cap twice is one change");
+}
+
+#[tokio::test]
+async fn the_other_number_form_accepts_a_cap_in_range() {
+    let (service, discord, db, _directory) = service(flexible_signup());
+    let user_id = "user-09";
+    command(&service, user_id, SlashCommand::Join).await;
+    press(
+        &service,
+        user_id,
+        &button(
+            &last_dm_message(&discord, user_id).buttons,
+            "Set a lower limit",
+        )
+        .custom_id
+        .clone(),
+    )
+    .await;
+    let other = button(&last_reply(&discord).buttons, "Other number…")
+        .custom_id
+        .clone();
+    press(&service, user_id, &other).await;
+    let modal = discord
+        .modals()
+        .last()
+        .expect("the claim cap form")
+        .modal
+        .clone();
+    assert_eq!(modal.title, "Set a lower limit");
+    assert_eq!(modal.field_id, "cap");
+    assert_eq!(modal.label, "A number from 1 to 8");
+
+    submit_cap(&service, user_id, &modal.custom_id, "5").await;
+    assert_eq!(participant(&db, user_id).max_handoffs, 5);
+    assert_eq!(claim_cap_audits(&db), 1);
+    assert!(
+        last_reply(&discord)
+            .content
+            .starts_with("Saved. You can edit up to 5 tracks."),
+        "{}",
+        last_reply(&discord).content
+    );
+}
+
+#[tokio::test]
+async fn the_form_refuses_a_number_above_the_editing_rounds() {
+    let (service, discord, db, _directory) = service(flexible_signup());
+    let user_id = "user-09";
+    command(&service, user_id, SlashCommand::Join).await;
+    submit_cap(
+        &service,
+        user_id,
+        &cap_modal_id(&service, &discord, user_id).await,
+        "12",
+    )
+    .await;
+    let reply = last_reply(&discord);
+    assert_eq!(
+        reply.content,
+        "This event has 8 editing rounds, so pick up to 8 tracks."
+    );
+    assert!(reply.buttons.is_empty());
+    assert_eq!(participant(&db, user_id).max_handoffs, 8);
+    assert_eq!(claim_cap_audits(&db), 0);
+}
+
+#[tokio::test]
+async fn the_form_refuses_text() {
+    let (service, discord, db, _directory) = service(flexible_signup());
+    let user_id = "user-09";
+    command(&service, user_id, SlashCommand::Join).await;
+    submit_cap(
+        &service,
+        user_id,
+        &cap_modal_id(&service, &discord, user_id).await,
+        "eight",
+    )
+    .await;
+    assert_eq!(
+        last_reply(&discord).content,
+        "Enter a whole number from 1 to 8."
+    );
+    assert_eq!(participant(&db, user_id).max_handoffs, 8);
+}
+
+#[tokio::test]
+async fn a_menu_pick_and_the_same_form_value_record_one_cap() {
+    let (service, discord, db, _directory) = service(flexible_signup());
+    let user_id = "user-09";
+    command(&service, user_id, SlashCommand::Join).await;
+    press(
+        &service,
+        user_id,
+        &button(
+            &last_dm_message(&discord, user_id).buttons,
+            "Set a lower limit",
+        )
+        .custom_id
+        .clone(),
+    )
+    .await;
+    let menu = last_reply(&discord).select.expect("the lower limit menu");
+    choose(&service, user_id, &menu.custom_id, "3").await;
+    submit_cap(
+        &service,
+        user_id,
+        &cap_modal_id(&service, &discord, user_id).await,
+        "3",
+    )
+    .await;
+    assert_eq!(participant(&db, user_id).max_handoffs, 3);
+    assert_eq!(claim_cap_audits(&db), 1, "one value, one record");
+    assert!(
+        last_reply(&discord)
+            .content
+            .starts_with("Saved. You can edit up to 3 tracks."),
+        "{}",
+        last_reply(&discord).content
+    );
+}
+
+/// The custom id of the claim cap form, reached through the join DM.
+async fn cap_modal_id(service: &InboundService, discord: &FakeDiscord, user_id: &str) -> String {
+    let lower = button(
+        &last_dm_message(discord, user_id).buttons,
+        "Set a lower limit",
+    )
+    .custom_id
+    .clone();
+    press(service, user_id, &lower).await;
+    let other = button(&last_reply(discord).buttons, "Other number…")
+        .custom_id
+        .clone();
+    press(service, user_id, &other).await;
+    discord
+        .modals()
+        .last()
+        .expect("the claim cap form")
+        .modal
+        .custom_id
+        .clone()
+}
+
+#[tokio::test]
+async fn a_strict_event_has_no_lower_limit() {
+    let (service, discord, db, _directory) = service(signup_open());
+    let user_id = "user-09";
+    command(&service, user_id, SlashCommand::Join).await;
+    let join = last_dm_message(&discord, user_id);
+    assert!(
+        join.content
+            .contains("You will edit up to 4 tracks. They arrive one at a time."),
+        "{}",
+        join.content
+    );
+    assert!(!join.content.contains("Want a lower limit?"));
+    assert!(join.select.is_none());
+    assert_eq!(labels(&join.buttons), REGIONS);
+    assert_eq!(participant(&db, user_id).max_handoffs, 4);
 }
 
 // scenario: The member picks a timezone by region and zone
 #[tokio::test]
 async fn a_new_member_skips_then_picks_a_timezone() {
-    let (service, discord, db, _directory) = service(signup_open());
+    let (service, discord, db, _directory) = service(flexible_signup());
     let user_id = "user-09";
     join_and_pick(&service, &discord, user_id, "6").await;
     let regions = last_reply(&discord);
@@ -694,6 +998,7 @@ async fn a_new_member_skips_then_picks_a_timezone() {
 fn async_signup() -> Fixture {
     signup_open_with(EventSettings {
         mode: swap_engine::Mode::Async,
+        async_expected_songs: Some(6),
         ..EventSettings::default()
     })
 }
@@ -705,12 +1010,47 @@ async fn an_async_join_starts_at_the_region_step() {
     command(&service, "user-09", SlashCommand::Join).await;
     let join = last_dm_message(&discord, "user-09");
     assert_eq!(labels(&join.buttons), REGIONS);
+    assert!(join.select.is_none());
+    assert!(
+        join.content
+            .contains("You will edit up to 6 tracks. They arrive one at a time."),
+        "{}",
+        join.content
+    );
+    assert!(!join.content.contains("lower limit"));
+}
+
+#[tokio::test]
+async fn status_states_the_maximum_and_the_real_count() {
+    let (service, discord, _db, _directory) = service(flexible_signup());
+    let user_id = "user-09";
+    command(&service, user_id, SlashCommand::Join).await;
+    let keep = button(
+        &last_dm_message(&discord, user_id).buttons,
+        "Keep the maximum",
+    )
+    .custom_id
+    .clone();
+    press(&service, user_id, &keep).await;
+    command(&service, user_id, SlashCommand::Status).await;
+    let status = last_dm_message(&discord, user_id);
+    assert!(
+        status
+            .content
+            .starts_with("You can edit up to 8 tracks; 0 so far."),
+        "{}",
+        status.content
+    );
+    assert_eq!(
+        labels(&status.buttons),
+        ["Change tracks", "Change timezone"]
+    );
 }
 
 // scenario: The status command offers to change the choices
 #[tokio::test]
 async fn status_offers_both_changes_before_the_signups_close() {
-    let (service, discord, _db, _directory) = service(signup_open());
+    let (service, discord, _db, _directory) = service(flexible_signup());
     command(&service, "user-09", SlashCommand::Join).await;
     command(&service, "user-09", SlashCommand::Status).await;
     let status = last_dm_message(&discord, "user-09");
@@ -724,7 +1064,10 @@ async fn status_offers_both_changes_before_the_signups_close() {
         &button(&status.buttons, "Change tracks").custom_id,
     )
     .await;
-    assert_eq!(last_reply(&discord).buttons.len(), 17);
+    // The same menu as the join question, not a second implementation.
+    let menu = last_reply(&discord).select.expect("the lower limit menu");
+    assert_eq!(menu.options.len(), 7);
+    assert_eq!(labels(&last_reply(&discord).buttons), ["Other number…"]);
 }
 
 // scenario: The status command offers only the timezone after the signups close
@@ -746,16 +1089,32 @@ async fn status_offers_only_the_timezone_after_close_or_in_async() {
     );
 }
 
+#[tokio::test]
+async fn a_strict_event_offers_no_change_tracks_button() {
+    let (service, discord, _db, _directory) = service(signup_open());
+    command(&service, "user-09", SlashCommand::Join).await;
+    command(&service, "user-09", SlashCommand::Status).await;
+    assert_eq!(
+        labels(&last_dm_message(&discord, "user-09").buttons),
+        ["Change timezone"]
+    );
+}
+
 // scenario: An old Change tracks button does nothing after the signups close
 #[tokio::test]
 async fn an_old_change_tracks_button_does_nothing_after_close() {
-    let fixture = signup_open();
+    let fixture = flexible_signup();
     let (service, discord, db, _directory) = service(fixture);
     let user_id = "user-09";
     command(&service, user_id, SlashCommand::Join).await;
-    let cap_button = button(&last_dm_message(&discord, user_id).buttons, "6")
-        .custom_id
-        .clone();
+    let lower = button(
+        &last_dm_message(&discord, user_id).buttons,
+        "Set a lower limit",
+    )
+    .custom_id
+    .clone();
+    press(&service, user_id, &lower).await;
+    let menu = last_reply(&discord).select.expect("the lower limit menu");
     command(&service, user_id, SlashCommand::Status).await;
     let change = button(&last_dm_message(&discord, user_id).buttons, "Change tracks")
         .custom_id
@@ -766,16 +1125,21 @@ async fn an_old_change_tracks_button_does_nothing_after_close() {
             .execute("UPDATE events SET state = 'active' WHERE id = ?1", [EVENT])
             .unwrap();
     }
-    for old in [&change, &cap_button] {
+    for old in [&change, &lower] {
         press(&service, user_id, old).await;
         let reply = last_reply(&discord);
         assert_eq!(
             reply.content,
-            "Signups are closed, so your claim cap stays as it is."
+            "Signups are closed, so you cannot change the number of tracks now."
         );
         assert!(reply.buttons.is_empty());
     }
-    assert_eq!(participant(&db, user_id).max_handoffs, 20);
+    choose(&service, user_id, &menu.custom_id, "3").await;
+    assert_eq!(
+        last_reply(&discord).content,
+        "Signups are closed, so you cannot change the number of tracks now."
+    );
+    assert_eq!(participant(&db, user_id).max_handoffs, 8);
     assert_eq!(claim_cap_audits(&db), 0);
 }
 
@@ -1004,15 +1368,18 @@ async fn another_member_cannot_use_a_participants_buttons() {
     assert!(reply.buttons.is_empty());
 
     // The claim cap and zone buttons are bound to the participant too.
-    let (service, discord, db, _directory) = service(signup_open());
+    let (service, discord, db, _directory) = service(flexible_signup());
     command(&service, "user-09", SlashCommand::Join).await;
-    let six_cap = button(&last_dm_message(&discord, "user-09").buttons, "6")
-        .custom_id
-        .clone();
+    let lower = button(
+        &last_dm_message(&discord, "user-09").buttons,
+        "Set a lower limit",
+    )
+    .custom_id
+    .clone();
     command(&service, "user-10", SlashCommand::Join).await;
-    press(&service, "user-10", &six_cap).await;
-    assert_eq!(participant(&db, "user-09").max_handoffs, 20);
-    assert_eq!(participant(&db, "user-10").max_handoffs, 20);
+    press(&service, "user-10", &lower).await;
+    assert_eq!(participant(&db, "user-09").max_handoffs, 8);
+    assert_eq!(participant(&db, "user-10").max_handoffs, 8);
     assert_eq!(
         last_reply(&discord).content,
         "These buttons belong to another participant. Nothing changed."

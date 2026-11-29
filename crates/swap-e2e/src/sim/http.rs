@@ -345,25 +345,32 @@ fn payload_components(payload: &Value) -> Result<Vec<Value>, ApiError> {
                 "a top-level component must be an action row",
             ));
         }
-        let buttons = row
+        let controls = row
             .get("components")
             .and_then(Value::as_array)
             .ok_or_else(|| ApiError::bad_request("an action row needs components"))?;
-        if buttons.is_empty() || buttons.len() > 5 {
+        if controls.is_empty() || controls.len() > 5 {
             return Err(ApiError::bad_request(
-                "an action row holds one to five buttons",
+                "an action row holds one to five controls",
             ));
         }
-        for button in buttons {
-            let custom_id = button
+        for control in controls {
+            let custom_id = control
                 .get("custom_id")
                 .and_then(Value::as_str)
                 .unwrap_or_default();
-            if button.get("type").and_then(Value::as_u64) != Some(2)
-                || custom_id.is_empty()
-                || custom_id.len() > 100
+            let kind = control.get("type").and_then(Value::as_u64);
+            // A button is type 2, a text select menu is type 3 (D-086).
+            if !matches!(kind, Some(2) | Some(3)) || custom_id.is_empty() || custom_id.len() > 100 {
+                return Err(ApiError::bad_request("a control needs a custom id"));
+            }
+            if kind == Some(3)
+                && control
+                    .get("options")
+                    .and_then(Value::as_array)
+                    .is_none_or(Vec::is_empty)
             {
-                return Err(ApiError::bad_request("a button needs a custom id"));
+                return Err(ApiError::bad_request("a select menu needs options"));
             }
         }
     }

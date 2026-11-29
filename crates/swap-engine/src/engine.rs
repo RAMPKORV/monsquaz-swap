@@ -87,6 +87,12 @@ pub enum EngineError {
         allowed: u32,
         required: u32,
     },
+    #[error("the claim cap {requested} is above the event maximum {maximum}")]
+    ClaimCapTooHigh {
+        requested: u32,
+        maximum: u32,
+        rounds: Option<u32>,
+    },
     #[error("the event has no active participants")]
     NoParticipants,
     #[error("the event has no seeded tracks")]

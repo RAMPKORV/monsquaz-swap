@@ -63,6 +63,15 @@ pub enum InboundEvent {
         guild_id: Option<DiscordGuildId>,
         custom_id: CustomId,
     },
+    /// A choice in a select menu. The chosen values are the menu's values,
+    /// in the order that the person picked them.
+    Select {
+        interaction: InteractionRef,
+        user_id: DiscordUserId,
+        guild_id: Option<DiscordGuildId>,
+        custom_id: CustomId,
+        values: Vec<String>,
+    },
     ModalSubmit {
         interaction: InteractionRef,
         user_id: DiscordUserId,
@@ -142,6 +151,21 @@ impl fmt::Debug for InboundEvent {
                 .field("action", &custom_id.action())
                 .field("field_count", &fields.len())
                 .finish(),
+            Self::Select {
+                interaction,
+                user_id,
+                guild_id,
+                custom_id,
+                values,
+            } => formatter
+                .debug_struct("Select")
+                .field("interaction", interaction)
+                .field("user_id", user_id)
+                .field("guild_id", guild_id)
+                .field("event_id", &custom_id.event_id())
+                .field("action", &custom_id.action())
+                .field("value_count", &values.len())
+                .finish(),
             Self::DmAttachment {
                 user_id,
                 channel_id,
@@ -170,6 +194,7 @@ impl InboundEvent {
         match self {
             Self::SlashCommand { user_id, .. }
             | Self::Button { user_id, .. }
+            | Self::Select { user_id, .. }
             | Self::ModalSubmit { user_id, .. }
             | Self::DmAttachment { user_id, .. }
             | Self::MemberJoin { user_id, .. } => user_id,
@@ -180,6 +205,7 @@ impl InboundEvent {
         match self {
             Self::SlashCommand { guild_id, .. }
             | Self::Button { guild_id, .. }
+            | Self::Select { guild_id, .. }
             | Self::ModalSubmit { guild_id, .. } => guild_id.as_ref(),
             Self::MemberJoin { guild_id, .. } => Some(guild_id),
             Self::DmAttachment { .. } => None,

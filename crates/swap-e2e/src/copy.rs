@@ -138,6 +138,30 @@ mod tests {
         assert!(participant_copy_defects("Track CAPS7: done").is_empty());
     }
 
+    /// The claim cap and the refused-seed copy: the participant reads a
+    /// maximum and a reason, never an internal word.
+    #[test]
+    fn the_new_participant_copy_passes_the_guard() {
+        for text in [
+            "You will edit up to 8 tracks. They arrive one at a time. Want a lower limit?",
+            "Pick the most tracks you want to edit. You can edit up to 8 tracks.",
+            "Saved. You can edit up to 3 tracks. Now pick your region for quiet hours, or press Skip.",
+            "This event has 8 editing rounds, so pick up to 8 tracks.",
+            "Enter a whole number from 1 to 8.",
+            "This event gives every person the same number of tracks. There is no lower limit to set.",
+            "Signups are closed, so you cannot change the number of tracks now.",
+            "You can edit up to 8 tracks; 2 so far.",
+            "R15.it is 9.09 MiB. This swap accepts up to 8 MiB. Ask the host to raise the limit, or export with fewer samples.",
+            "This swap accepts .it, .xm. R15.rar is a .rar file.",
+            "R15.it is named .it but its content is .xm. Export it as .xm.",
+            "The app cannot read R15.it as a tracker module. Export it again as .it.",
+            "R15.it is empty. Export the track again, or send a different file.",
+            "R15.zip is an archive the app cannot use. Send the module files, not a zip.",
+        ] {
+            assert_eq!(participant_copy_defects(text), Vec::<&str>::new(), "{text}");
+        }
+    }
+
     #[test]
     fn a_discord_timestamp_passes() {
         assert!(copy_defects("Claim before <t:1764412800:f> (<t:1764412800:R>).").is_empty());

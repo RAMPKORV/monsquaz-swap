@@ -634,6 +634,7 @@ impl DeliveryWorker {
             .send_channel_message(
                 &thread,
                 OutboundMessage {
+                    select: None,
                     content,
                     buttons,
                     nonce,
@@ -918,6 +919,7 @@ impl DeliveryWorker {
             .send_channel_message(
                 &thread,
                 OutboundMessage {
+                    select: None,
                     nonce,
                     buttons: Vec::new(),
                     content: content.to_string(),
@@ -1001,6 +1003,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    select: None,
                     nonce: nonce.clone(),
                     buttons: Vec::new(),
                     content: content.clone(),
@@ -1020,6 +1023,7 @@ async fn deliver(
                 .send_dm(
                     &DiscordUserId::new(user_id.clone()),
                     OutboundMessage {
+                        select: None,
                         nonce: nonce.clone(),
                         content,
                         buttons: offer_buttons(event_id, assignment_id),
@@ -1082,6 +1086,7 @@ async fn deliver(
             .send_channel_message(
                 &DiscordChannelId::new(channel_id.clone()),
                 OutboundMessage {
+                    select: None,
                     nonce: nonce.clone(),
                     buttons: Vec::new(),
                     content: content.clone(),
@@ -1121,6 +1126,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    select: None,
                     nonce: nonce.clone(),
                     content: content.clone(),
                     buttons: leave_button(event_id),
@@ -1137,6 +1143,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    select: None,
                     nonce: nonce.clone(),
                     content: content.clone(),
                     buttons: prompt_buttons(event_id, Some(action)),
@@ -1148,6 +1155,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    select: None,
                     nonce: nonce.clone(),
                     content: crate::restore_recovery::LEFT_TEXT.to_string(),
                     buttons: Vec::new(),
@@ -1163,6 +1171,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    select: None,
                     nonce: nonce.clone(),
                     content: content.clone(),
                     buttons: buttons.clone(),
@@ -1176,6 +1185,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    select: None,
                     nonce: nonce.clone(),
                     content: RESTORE_TEXT.to_string(),
                     buttons: restore_buttons(event_id),

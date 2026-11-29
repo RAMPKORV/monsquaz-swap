@@ -25,11 +25,29 @@ pub struct Button {
     pub style: ButtonStyle,
 }
 
+/// One option of a select menu. The value is the same token that a button
+/// carries, so one handler serves both controls.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SelectOption {
+    pub label: String,
+    pub value: String,
+}
+
+/// One select menu. Discord shows it in its own row above the buttons.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SelectMenu {
+    pub custom_id: String,
+    pub placeholder: String,
+    pub options: Vec<SelectOption>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OutboundMessage {
     pub content: String,
     /// Buttons in rows of five. Discord allows at most five rows.
     pub buttons: Vec<Button>,
+    /// One select menu, in the first action row. `None` shows no menu.
+    pub select: Option<SelectMenu>,
     /// An idempotency key. Discord drops a repeat with the same nonce for a
     /// few minutes (`enforce_nonce`) and returns the first message.
     pub nonce: Option<String>,
@@ -51,6 +69,7 @@ impl OutboundMessage {
         Self {
             content: content.into(),
             buttons: Vec::new(),
+            select: None,
             nonce: None,
         }
     }
@@ -73,6 +92,7 @@ pub struct OutboundFile {
 pub struct InteractionReply {
     pub content: String,
     pub buttons: Vec<Button>,
+    pub select: Option<SelectMenu>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

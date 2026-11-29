@@ -475,9 +475,7 @@ describe("App", () => {
     const card = heading.closest("section")!;
     expect(card.textContent).not.toMatch(/\{[a-z]+\}/);
     expect(card.textContent).toContain("Run /swap join in the server.");
-    expect(card.textContent).toMatch(
-      /The bot then asks in your DMs how many tracks you will edit/,
-    );
+    expect(card.textContent).toMatch(/You can edit up to 5 tracks/);
     expect(card.querySelector(".join-steps strong")).toBeNull();
   });
 

@@ -21,7 +21,7 @@ use swap_discord::{
     DiscordPort, DiscordUserId, DmAttachment, InboundEvent, InboundHandler, InteractionRef,
     InteractionReply, MessageId, OutboundMessage,
 };
-use swap_files::BlobStore;
+use swap_files::{BlobStore, FileError};
 
 use crate::clock::Clock;
 use crate::delivery::{DeliveryReport, DeliveryWorker, PendingDelivery, enqueue_pending};
@@ -35,9 +35,11 @@ use crate::leave::{
     leave_confirm_token, leave_event,
 };
 use crate::preferences::{
-    TITLE_FIELD, ZoneChoice, extend_buttons, minimum_tracks, owned, parse_extend_token,
-    picks_tracks, region_buttons, set_participant_timezone, set_participant_tracks, split_owner,
-    status_buttons, title_buttons, title_modal, track_buttons, zone_buttons, zone_for_token,
+    CAP_FIELD, TITLE_FIELD, ZoneChoice, cap_menu, cap_modal, claim_cap_max, extend_buttons,
+    lower_cap_range, lower_limit_buttons, minimum_tracks, other_cap_button, owned,
+    parse_extend_token, picks_tracks, region_buttons, set_participant_timezone,
+    set_participant_tracks, split_owner, stated_maximum, status_buttons, title_buttons,
+    title_modal, tracks_word, zone_buttons, zone_for_token,
 };
 use crate::prepare::DeliveryPreparer;
 use crate::queues::QueueRegistry;
@@ -601,10 +603,26 @@ impl InboundService {
     ) -> Result<(), String> {
         let settings: EventSettings =
             serde_json::from_str(&event.settings_json).map_err(|error| error.to_string())?;
+        let (participant, display_name) = {
+            let db = self.lock();
+            let participant = swap_db::ParticipantRepo::get(db.conn(), &event.id, user_id)
+                .map_err(|error| error.to_string())?;
+            let name = display_name(&db, &event.id, author_name, participant.as_ref())?;
+            (participant, name)
+        };
         if attachment.size > settings.max_file_bytes {
-            self.notify(
+            let error = EngineError::File(FileError::TooLarge {
+                size: attachment.size,
+                max: settings.max_file_bytes,
+            });
+            self.refuse_seed(
+                &event.id,
                 user_id,
-                "That seed is larger than this event allows. Send a smaller file.",
+                &display_name,
+                message_id,
+                &attachment.filename,
+                &error,
+                &settings,
             )
             .await;
             self.mark_processed(user_id, message_id, &attachment.id)?;
@@ -626,13 +644,6 @@ impl InboundService {
                 return Err(error.to_string());
             }
         };
-        let (participant, display_name) = {
-            let db = self.lock();
-            let participant = swap_db::ParticipantRepo::get(db.conn(), &event.id, user_id)
-                .map_err(|error| error.to_string())?;
-            let name = display_name(&db, &event.id, author_name, participant.as_ref())?;
-            (participant, name)
-        };
         let timezone = participant
             .as_ref()
             .map(|participant| participant.timezone.clone())
@@ -640,13 +651,14 @@ impl InboundService {
         let max_handoffs = participant
             .as_ref()
             .map(|participant| participant.max_handoffs)
-            .unwrap_or(20);
+            .unwrap_or_else(|| claim_cap_max(&settings));
         let db = self.db.clone();
         let store = self.store.clone();
         let preparer = self.preparer.clone();
         let event_id = event.id.clone();
         let user = user_id.to_string();
         let filename = attachment.filename.clone();
+        let request_name = display_name.clone();
         let now = self.now();
         let outcome = tokio::task::spawn_blocking(move || {
             let db = db.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -657,7 +669,7 @@ impl InboundService {
                 &JoinRequest {
                     event_id: &event_id,
                     user_id: &user,
-                    display_name: &display_name,
+                    display_name: &request_name,
                     timezone: &timezone,
                     max_handoffs,
                     filename: &filename,
@@ -678,7 +690,21 @@ impl InboundService {
                 Ok(())
             }
             Err(error) if terminal_join(&error) => {
-                self.notify(user_id, &join_message(&error)).await;
+                match &error {
+                    EngineError::File(_) | EngineError::Prepare(_) => {
+                        self.refuse_seed(
+                            &event.id,
+                            user_id,
+                            &display_name,
+                            message_id,
+                            &attachment.filename,
+                            &error,
+                            &settings,
+                        )
+                        .await;
+                    }
+                    _ => self.notify(user_id, &join_message(&error)).await,
+                }
                 self.mark_processed(user_id, message_id, &attachment.id)?;
                 self.update_cursor(user_id, channel_id, message_id)?;
                 Ok(())
@@ -1104,7 +1130,7 @@ impl InboundService {
         let max_handoffs = participant
             .as_ref()
             .map(|participant| participant.max_handoffs)
-            .unwrap_or(crate::preferences::MAX_TRACKS);
+            .unwrap_or_else(|| claim_cap_max(&settings));
         // D-090: a person that a restored backup does not know may have had
         // tracks after the backup. Read their DMs before the join.
         let late_read = if participant.is_none() {
@@ -1163,16 +1189,26 @@ impl InboundService {
             .collect::<Vec<_>>()
             .join(", ");
         let max_mib = settings.max_file_bytes / (1024 * 1024);
-        let (step, buttons) = if picks_tracks(&settings) {
-            (
-                "Pick how many tracks you will edit.",
-                track_buttons(&event.id, user_id, minimum_tracks(&settings), max_handoffs),
+        let maximum = claim_cap_max(&settings);
+        let lower_limit = picks_tracks(&settings) && lower_cap_range(&settings).is_some();
+        let cap_line = stated_maximum(&settings).map(|maximum| {
+            format!(
+                "You will edit up to {maximum} {}. They arrive one at a time.",
+                tracks_word(maximum)
             )
+        });
+        let step = match (cap_line, lower_limit) {
+            (Some(cap_line), true) => format!("{cap_line} Want a lower limit?"),
+            (Some(cap_line), false) => {
+                format!("{cap_line} Pick your region for quiet hours, or press Skip.")
+            }
+            (None, true) => "They arrive one at a time. Want a lower limit?".to_string(),
+            (None, false) => "Pick your region for quiet hours, or press Skip.".to_string(),
+        };
+        let buttons = if lower_limit {
+            lower_limit_buttons(&event.id, user_id, maximum)
         } else {
-            (
-                "Pick your region for quiet hours, or press Skip.",
-                region_buttons(&event.id, user_id),
-            )
+            region_buttons(&event.id, user_id)
         };
         let content = format!(
             "You're in. Now send your seed here: one track you made ({formats}, up to {max_mib} MiB). The swap starts when signups close.\n\n{step}"
@@ -1182,6 +1218,7 @@ impl InboundService {
             .send_dm(
                 &DiscordUserId::new(user_id),
                 swap_discord::OutboundMessage {
+                    select: None,
                     nonce: None,
                     content,
                     buttons,
@@ -1197,6 +1234,40 @@ impl InboundService {
             }
         }
         Ok(())
+    }
+
+    /// Tell the participant why the seed did not go in, and tell the host
+    /// once for that message. A retry of the same message does not alert
+    /// again.
+    #[allow(clippy::too_many_arguments)]
+    async fn refuse_seed(
+        &self,
+        event_id: &str,
+        user_id: &str,
+        display_name: &str,
+        message_id: &str,
+        filename: &str,
+        error: &EngineError,
+        settings: &EventSettings,
+    ) {
+        let reason = crate::copy::seed_refusal(filename, error, settings);
+        self.notify(user_id, &reason).await;
+        let key = format!("seed_refused:{event_id}:{user_id}:{message_id}");
+        let first = {
+            let db = self.lock();
+            match MetaRepo::get(db.conn(), &key) {
+                Ok(Some(_)) => false,
+                Ok(None) => MetaRepo::set(db.conn(), &key, "1").is_ok(),
+                Err(error) => {
+                    eprintln!("seed refusal key failed: {error}");
+                    false
+                }
+            }
+        };
+        if first {
+            let alert = crate::copy::refused_seed_alert(display_name, user_id, &reason);
+            self.worker.notify_host(self.discord.as_ref(), &alert).await;
+        }
     }
 
     async fn handle_claim(
@@ -1341,8 +1412,9 @@ impl InboundService {
         }
     }
 
-    /// The claim cap step. A cap sets it and moves to the region step. The
-    /// same cap twice is one change. After the signups close nothing changes.
+    /// The claim cap step. An empty value shows the select menu of the caps
+    /// below the maximum. A number sets the cap. The same cap twice is one
+    /// change. After the signups close nothing changes.
     async fn tracks_choice(
         &self,
         interaction: &InteractionRef,
@@ -1365,15 +1437,55 @@ impl InboundService {
             self.reply(interaction, SIGNUPS_CLOSED, Vec::new()).await;
             return Ok(());
         }
-        let Ok(count) = value.parse::<u32>() else {
+        if !value.is_empty() {
             let settings = self.event_settings(event_id)?;
-            let current = self
-                .participant_record(event_id, user_id)?
-                .map(|participant| participant.max_handoffs)
-                .unwrap_or(crate::preferences::MAX_TRACKS);
-            let buttons = track_buttons(event_id, user_id, minimum_tracks(&settings), current);
-            self.reply(interaction, "Pick how many tracks you will edit.", buttons)
+            return self
+                .set_cap(interaction, user_id, event_id, &settings, value)
                 .await;
+        }
+        let settings = self.event_settings(event_id)?;
+        let Some(range) = lower_cap_range(&settings) else {
+            self.reply(interaction, FIXED_CAP, Vec::new()).await;
+            return Ok(());
+        };
+        let maximum = claim_cap_max(&settings);
+        let Some(menu) = cap_menu(event_id, user_id, range) else {
+            self.reply(interaction, CHOICE_FAILED, Vec::new()).await;
+            return Ok(());
+        };
+        let buttons: Vec<Button> = other_cap_button(event_id, user_id).into_iter().collect();
+        self.reply_choice(
+            interaction,
+            &format!(
+                "Pick the most tracks you want to edit. You can edit up to {maximum} {}.",
+                tracks_word(maximum)
+            ),
+            buttons,
+            Some(menu),
+        )
+        .await;
+        Ok(())
+    }
+
+    /// One claim cap value from a menu, a button, or the form. Every carrier
+    /// takes this path, so the bounds stay in one place.
+    async fn set_cap(
+        &self,
+        interaction: &InteractionRef,
+        user_id: &str,
+        event_id: &str,
+        settings: &EventSettings,
+        value: &str,
+    ) -> Result<(), String> {
+        let maximum = claim_cap_max(settings);
+        let minimum = minimum_tracks(settings);
+        let Ok(count) = value.trim().parse::<u32>() else {
+            self.reply(
+                interaction,
+                &format!("Enter a whole number from {minimum} to {maximum}."),
+                Vec::new(),
+            )
+            .await;
             return Ok(());
         };
         let outcome = {
@@ -1385,11 +1497,28 @@ impl InboundService {
                 self.reply(
                     interaction,
                     &format!(
-                        "You will edit up to {count} tracks. Now pick your region for quiet hours, or press Skip."
+                        "Saved. You can edit up to {count} {}. Now pick your region for quiet hours, or press Skip.",
+                        tracks_word(count)
                     ),
                     region_buttons(event_id, user_id),
                 )
                 .await
+            }
+            Err(EngineError::ClaimCapTooHigh {
+                maximum, rounds, ..
+            }) => {
+                let text = match rounds {
+                    Some(rounds) => format!(
+                        "This event has {rounds} editing {}, so pick up to {maximum} {}.",
+                        if rounds == 1 { "round" } else { "rounds" },
+                        tracks_word(maximum)
+                    ),
+                    None => format!(
+                        "This event gives you up to {maximum} {}, so pick {maximum} or less.",
+                        tracks_word(maximum)
+                    ),
+                };
+                self.reply(interaction, &text, Vec::new()).await
             }
             Err(EngineError::WrongEventState { .. }) => {
                 self.reply(interaction, SIGNUPS_CLOSED, Vec::new()).await
@@ -1398,6 +1527,31 @@ impl InboundService {
                 eprintln!("claim cap failed: {error}");
                 self.reply(interaction, CHOICE_FAILED, Vec::new()).await
             }
+        }
+        Ok(())
+    }
+
+    /// The "Other number…" button opens one form with one number field.
+    async fn cap_form(
+        &self,
+        interaction: &InteractionRef,
+        user_id: &str,
+        event_id: &str,
+    ) -> Result<(), String> {
+        let Ok(settings) = self.event_settings(event_id) else {
+            self.reply(interaction, CHOICE_FAILED, Vec::new()).await;
+            return Ok(());
+        };
+        let maximum = claim_cap_max(&settings);
+        let minimum = minimum_tracks(&settings);
+        let Ok(custom_id) = CustomId::new(event_id, Action::TracksOther, Some(owned(user_id, "")))
+        else {
+            self.reply(interaction, CHOICE_FAILED, Vec::new()).await;
+            return Ok(());
+        };
+        let modal = cap_modal(&custom_id.to_string(), minimum, maximum);
+        if let Err(error) = self.discord.show_modal(interaction, modal).await {
+            eprintln!("claim cap form failed: {error}");
         }
         Ok(())
     }
@@ -1658,9 +1812,15 @@ impl InboundService {
         };
         let settings: EventSettings =
             serde_json::from_str(&event.settings_json).unwrap_or_default();
+        let cap = match settings.mode {
+            crate::settings::Mode::Async => settings.async_claims_per_participant,
+            crate::settings::Mode::Classic => self
+                .participant_record(&event.id, user_id)?
+                .map(|participant| participant.max_handoffs),
+        };
         self.notify_with(
             user_id,
-            &status_text(&view),
+            &status_text(&view, cap),
             status_buttons(&event.id, user_id, event.state, &settings),
         )
         .await;
@@ -1941,11 +2101,23 @@ impl InboundService {
     }
 
     async fn reply(&self, interaction: &InteractionRef, content: &str, buttons: Vec<Button>) {
+        self.reply_choice(interaction, content, buttons, None).await;
+    }
+
+    /// An answer with a select menu above its buttons.
+    async fn reply_choice(
+        &self,
+        interaction: &InteractionRef,
+        content: &str,
+        buttons: Vec<Button>,
+        select: Option<swap_discord::SelectMenu>,
+    ) {
         if let Err(error) = self
             .discord
             .reply_ephemeral(
                 interaction,
                 InteractionReply {
+                    select,
                     content: content.to_string(),
                     buttons,
                 },
@@ -2003,6 +2175,7 @@ impl InboundService {
                     .send_dm(
                         &DiscordUserId::new(user_id),
                         OutboundMessage {
+                            select: None,
                             content: content.to_string(),
                             buttons,
                             nonce: None,
@@ -2088,7 +2261,9 @@ const NO_CLAIMED_TRACK: &str = "You have no claimed track to extend. Claim an of
 
 const NOT_YOURS: &str = "These buttons belong to another participant. Nothing changed.";
 
-const SIGNUPS_CLOSED: &str = "Signups are closed, so your claim cap stays as it is.";
+const SIGNUPS_CLOSED: &str = "Signups are closed, so you cannot change the number of tracks now.";
+const FIXED_CAP: &str =
+    "This event gives every person the same number of tracks. There is no lower limit to set.";
 
 impl InboundService {
     pub async fn process(&self, event: InboundEvent) -> Result<(), String> {
@@ -2184,6 +2359,17 @@ impl InboundService {
                     )
                     .await
                 }
+                Action::TracksOther => {
+                    if self
+                        .owned_value(&interaction, &user_id.0, custom_id.token())
+                        .await
+                        .is_none()
+                    {
+                        return Ok(());
+                    }
+                    self.cap_form(&interaction, &user_id.0, custom_id.event_id())
+                        .await
+                }
                 Action::Tracks | Action::Region | Action::Zone => {
                     let Some(value) = self
                         .owned_value(&interaction, &user_id.0, custom_id.token())
@@ -2210,6 +2396,31 @@ impl InboundService {
                 Action::Title => self.title_button(&interaction, &custom_id).await,
                 _ => Ok(()),
             },
+            InboundEvent::Select {
+                interaction,
+                user_id,
+                custom_id,
+                values,
+                ..
+            } => {
+                if self.left_gate(&interaction, &user_id.0).await? {
+                    return Ok(());
+                }
+                if custom_id.action() != Action::Tracks {
+                    self.reply(&interaction, CHOICE_FAILED, Vec::new()).await;
+                    return Ok(());
+                }
+                if self
+                    .owned_value(&interaction, &user_id.0, custom_id.token())
+                    .await
+                    .is_none()
+                {
+                    return Ok(());
+                }
+                let value = values.first().cloned().unwrap_or_default();
+                self.tracks_choice(&interaction, &user_id.0, custom_id.event_id(), &value)
+                    .await
+            }
             InboundEvent::ModalSubmit {
                 interaction,
                 user_id,
@@ -2224,6 +2435,25 @@ impl InboundService {
                     Action::Title => {
                         self.title_submit(&interaction, &user_id.0, &custom_id, &fields)
                             .await
+                    }
+                    Action::TracksOther => {
+                        if self
+                            .owned_value(&interaction, &user_id.0, custom_id.token())
+                            .await
+                            .is_none()
+                        {
+                            return Ok(());
+                        }
+                        let value = fields.get(CAP_FIELD).cloned().unwrap_or_default();
+                        let settings = self.event_settings(custom_id.event_id())?;
+                        self.set_cap(
+                            &interaction,
+                            &user_id.0,
+                            custom_id.event_id(),
+                            &settings,
+                            &value,
+                        )
+                        .await
                     }
                     _ => {
                         self.reply(&interaction, CHOICE_FAILED, Vec::new()).await;
@@ -2370,6 +2600,7 @@ impl InboundHandler for InboundService {
         let interaction = match &event {
             InboundEvent::SlashCommand { interaction, .. }
             | InboundEvent::Button { interaction, .. }
+            | InboundEvent::Select { interaction, .. }
             | InboundEvent::ModalSubmit { interaction, .. } => Some(interaction),
             InboundEvent::DmAttachment { .. } | InboundEvent::MemberJoin { .. } => None,
         };
@@ -2474,10 +2705,7 @@ fn join_message(error: &EngineError) -> String {
         EngineError::AlreadySeeded => "You already sent a seed.".to_string(),
         EngineError::ParticipantLeft => "You left this swap.".to_string(),
         EngineError::WrongEventState { .. } => crate::copy::SEED_NOT_ADDED.to_string(),
-        EngineError::File(_) | EngineError::Prepare(_) => {
-            "That seed file is not allowed. Check the format and size.".to_string()
-        }
-        _ => "The seed was rejected. Ask the host for help.".to_string(),
+        _ => "The seed was not stored. Send the file again or ask the host.".to_string(),
     }
 }
 
@@ -2566,9 +2794,16 @@ fn submit_message(error: &EngineError) -> String {
     }
 }
 
-fn status_text(view: &crate::ParticipantScheduleView) -> String {
+fn status_text(view: &crate::ParticipantScheduleView, cap: Option<u32>) -> String {
     let plural = if view.edited == 1 { "" } else { "s" };
-    let mut content = format!("You have edited {} track{plural}.", view.edited);
+    let mut content = match cap {
+        Some(cap) => format!(
+            "You can edit up to {cap} {}; {} so far.",
+            tracks_word(cap),
+            view.edited
+        ),
+        None => format!("You have edited {} track{plural}.", view.edited),
+    };
     if let Some(offer) = &view.current_offer {
         content.push_str(&format!(" Open offer: track {}", offer.track_code));
         match offer.due_at {

@@ -157,6 +157,7 @@ async fn the_http_port_sends_a_dm_through_the_mock() {
         .send_dm(
             &DiscordUserId::new("42"),
             OutboundMessage {
+                select: None,
                 nonce: None,
                 buttons: Vec::new(),
                 content: "Monsquaz Swap test message.".to_string(),
@@ -300,6 +301,7 @@ async fn a_dm_and_a_file_carry_buttons_as_one_action_row() {
     port.send_dm(
         &DiscordUserId::new("42"),
         OutboundMessage {
+            select: None,
             nonce: None,
             content: "Track S7F3A is available.".to_string(),
             buttons: vec![leave.clone()],
@@ -347,6 +349,7 @@ async fn an_ephemeral_reply_uses_the_interaction_callback() {
     port.reply_ephemeral(
         &InteractionRef::new("777", "secret-token"),
         InteractionReply {
+            select: None,
             content: "Leave the event? Confirm below.".to_string(),
             buttons: vec![Button {
                 custom_id: "swap:evt-1:leave_ok:1700000000".to_string(),
@@ -387,6 +390,7 @@ async fn a_nonce_is_sent_with_enforce_nonce() {
     port.send_dm(
         &DiscordUserId::new("42"),
         OutboundMessage {
+            select: None,
             nonce: Some("abc123".to_string()),
             content: "Track S7F3A is available.".to_string(),
             buttons: vec![leave.clone()],

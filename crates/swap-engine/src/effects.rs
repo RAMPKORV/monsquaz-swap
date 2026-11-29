@@ -148,6 +148,7 @@ pub async fn dispatch(
             Effect::Offer {
                 user_id,
                 event_id,
+                assignment_id,
                 track_code,
                 due_at,
                 ..
@@ -159,7 +160,7 @@ pub async fn dispatch(
                         OutboundMessage {
                             nonce: None,
                             content,
-                            buttons: crate::delivery::leave_button(event_id),
+                            buttons: crate::delivery::offer_buttons(event_id, assignment_id),
                         },
                     )
                     .await
@@ -251,5 +252,13 @@ mod tests {
         assert_eq!(discord.sent_files().len(), 1);
         assert_eq!(discord.channel_messages().len(), 1);
         assert_eq!(discord.sent_files()[0].file.filename, "SAAAA.it");
+        // The offer carries the same buttons as the production outbox path.
+        let labels: Vec<String> = discord.sent_dms()[1]
+            .message
+            .buttons
+            .iter()
+            .map(|button| button.label.clone())
+            .collect();
+        assert_eq!(labels, ["Claim", "Skip", "Leave event"]);
     }
 }

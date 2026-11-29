@@ -610,9 +610,9 @@ the model. A stale button on an old message is outside the model. Five
 reachability witnesses (`Never...`) must be violated, so the guarded states
 are reachable.
 
-The test-only `effects::dispatch` path sends the offer with a Leave button
-only. The production outbox path uses `offer_buttons` (Claim, Skip, Leave).
-The model follows the production path.
+The test-only `effects::dispatch` path sends the offer with the production
+`offer_buttons` (Claim, Skip, Leave). The model follows the production
+`deliver` path.
 
 ## Inductive invariants
 

@@ -8,7 +8,7 @@ import { join } from "node:path";
 const root = new URL("..", import.meta.url).pathname;
 const capture = readFileSync(join(root, "docs/ui/capture.sh"), "utf8");
 const names = new Set(
-  [...capture.matchAll(/^shot\s+(\S+)/gm)].map((match) => match[1]),
+  [...capture.matchAll(/^(?:pw)?shot\s+(\S+)/gm)].map((match) => match[1]),
 );
 const files = readdirSync(join(root, "docs/ui/screens"))
   .filter((name) => name.endsWith(".png"))

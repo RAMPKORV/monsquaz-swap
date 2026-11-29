@@ -40,6 +40,26 @@ fi
 PROFILE="$(mktemp -d)"
 trap 'kill "$PREVIEW_PID" 2>/dev/null || true; rm -rf "$PROFILE"' EXIT
 
+# A state with a positioned popup open on load: Playwright waits for the
+# layout to settle, so the popup sits where a person sees it.
+pwshot() {
+  local name="$1"
+  local query="$2"
+  local width="$3"
+  local height="$4"
+  if [ -n "${ONLY:-}" ] && [[ "$name" != *"$ONLY"* ]]; then
+    return
+  fi
+  if [[ "$name" == *-light-* ]]; then
+    THEME=light
+  else
+    THEME=dark
+  fi
+  CHROMIUM_PATH="$(command -v "$CHROMIUM")" node ui/scripts/pw-shot.mjs \
+    "http://localhost:$PORT/?demo=1&static=1&theme=$THEME&$query" \
+    "$width" "$height" "$OUT/$name.png"
+}
+
 shot() {
   local name="$1"
   local query="$2"
@@ -141,12 +161,12 @@ shot plan-stranded-light-1024 "view=plan&state=stranded&theme=light" 1024 700
 shot mission-expiry-dark-640 "view=mission&state=expiry" 640 800
 shot people-populated-dark-640 "view=people" 640 900
 shot people-dense-dark-640 "view=people&state=dense" 640 1200
-shot people-menu-dark-1280 "view=people&menu=first" 1280 800
-shot people-menu-dark-1024 "view=people&menu=first" 1024 700
-shot people-menu-dark-640 "view=people&menu=first" 640 900
-shot people-menu-light-1280 "view=people&menu=first&theme=light" 1280 800
-shot people-menu-light-1024 "view=people&menu=first&theme=light" 1024 700
-shot people-menu-light-640 "view=people&menu=first&theme=light" 640 900
+pwshot people-menu-dark-1280 "view=people&menu=first" 1280 800
+pwshot people-menu-dark-1024 "view=people&menu=first" 1024 700
+pwshot people-menu-dark-640 "view=people&menu=first" 640 900
+pwshot people-menu-light-1280 "view=people&menu=first&theme=light" 1280 800
+pwshot people-menu-light-1024 "view=people&menu=first&theme=light" 1024 700
+pwshot people-menu-light-640 "view=people&menu=first&theme=light" 640 900
 shot setup-populated-dark-640 "view=setup" 640 900
 shot setup-async-basics-dark-640 "view=setup&state=async" 640 900
 shot plan-dense-dark-640 "view=plan&state=dense" 640 900

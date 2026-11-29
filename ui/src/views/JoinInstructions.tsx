@@ -144,7 +144,10 @@ export function JoinInstructions({
         </ul>
         <span>{format(messages.join.size, { size: maxMib })}</span>
       </div>
-      {/* The copied text keeps the "what happens next" line; the host knows it. */}
+      <p className="field-help">
+        {mode === "Async" ? messages.join.asyncNext : messages.join.next}
+      </p>
+      {/* The copied text repeats the "what happens next" line above. */}
       <div className="join-actions">
         {hideCopy ? null : (
           <Button

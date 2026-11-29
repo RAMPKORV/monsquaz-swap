@@ -28,9 +28,9 @@ export const messages = {
     seedHelp: "A seed is a track you made.",
     formats: "Allowed formats:",
     size: "Maximum size: {size} MiB.",
-    next: "The swap starts when the host closes joining. Tracks to edit then arrive in your DMs.",
+    next: "The swap starts when the host closes joining. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
     asyncNext:
-      "The swap starts when seed intake closes. Tracks to edit then arrive in your DMs.",
+      "The swap starts when seed intake closes. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
     copy: "Copy join instructions",
     copied: "Join instructions copied.",
     copyFailed: "Could not copy. Select the text below and copy it.",

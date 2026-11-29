@@ -126,9 +126,7 @@ fn describe(reject: PlanReject) -> (usize, &'static str) {
 /// Map the plan to the dense checker input. `None` means that the checker
 /// cannot represent the plan.
 fn plan_input(lock: &LockInput<'_>) -> Option<(PlanInput, Vec<String>, Vec<String>)> {
-    // shortcut: a plan above the checker bounds (16 people, 16 tracks, 16
-    // rounds) skips the independent check and keeps validate_plan_assignments,
-    // upgrade when an event above 16 people is supported.
+    // shortcut: a plan above 16 people, tracks, or rounds skips the independent check, upgrade when an event above 16 people is supported.
     let known = |id: &String| lock.active.contains(id) || lock.departed.contains(id);
     let people: Vec<String> = lock
         .active

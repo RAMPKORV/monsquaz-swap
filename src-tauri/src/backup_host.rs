@@ -318,9 +318,7 @@ fn read_config(data: &Path) -> BackupConfig {
 
 fn write_config(data: &Path, config: &BackupConfig) -> Result<(), String> {
     let json = serde_json::to_vec_pretty(config).map_err(|error| error.to_string())?;
-    let partial = data.join(format!("{CONFIG_FILE}.partial"));
-    std::fs::write(&partial, json).map_err(|error| error.to_string())?;
-    std::fs::rename(&partial, data.join(CONFIG_FILE)).map_err(|error| error.to_string())
+    crate::host::write_atomic(&data.join(CONFIG_FILE), &json).map_err(|error| error.to_string())
 }
 
 fn machine_id(data: &Path) -> Result<String, String> {

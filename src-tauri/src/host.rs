@@ -3581,10 +3581,32 @@ pub(crate) fn read_settings(app: &AppHandle) -> Result<SettingsDto, String> {
 }
 
 pub(crate) fn write_settings(app: &AppHandle, settings: &SettingsDto) -> Result<(), String> {
+    write_settings_at(&settings_path(app)?, settings)
+}
+
+fn write_settings_at(path: &Path, settings: &SettingsDto) -> Result<(), String> {
     validate_settings(settings)?;
-    let path = settings_path(app)?;
     let contents = serde_json::to_string_pretty(settings).map_err(|error| error.to_string())?;
-    fs::write(path, contents).map_err(|error| error.to_string())
+    write_atomic(path, contents.as_bytes()).map_err(|error| error.to_string())
+}
+
+/// Replace a file in one step: write a sibling temporary file, flush it to
+/// disk, then rename it over the target. A crash or a full disk leaves the
+/// old file whole (MSW-147).
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut partial = path.as_os_str().to_owned();
+    partial.push(".partial");
+    let partial = PathBuf::from(partial);
+    let result = (|| {
+        let mut file = fs::File::create(&partial)?;
+        std::io::Write::write_all(&mut file, bytes)?;
+        file.sync_all()?;
+        fs::rename(&partial, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&partial);
+    }
+    result
 }
 
 #[tauri::command]
@@ -4620,6 +4642,47 @@ mod tests {
 
         drop(db);
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    // MSW-147: a settings save replaces the file instead of rewriting it in
+    // place, so a crash mid-write cannot leave a truncated file. A hard link
+    // to the old file keeps the old bytes only after a replace.
+    #[cfg(unix)]
+    #[test]
+    fn a_settings_save_replaces_the_file_in_one_step() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("host-settings.json");
+        let old = SettingsDto::default();
+        write_settings_at(&path, &old).unwrap();
+        let before = fs::read_to_string(&path).unwrap();
+        let link = directory.path().join("old-settings.json");
+        fs::hard_link(&path, &link).unwrap();
+
+        let new = SettingsDto {
+            retention_days: old.retention_days + 1,
+            ..SettingsDto::default()
+        };
+        write_settings_at(&path, &new).unwrap();
+        assert_eq!(fs::read_to_string(&link).unwrap(), before);
+        let saved: SettingsDto = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(saved.retention_days, new.retention_days);
+        assert!(!directory.path().join("host-settings.json.partial").exists());
+    }
+
+    #[test]
+    fn a_failed_settings_save_keeps_the_old_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("host-settings.json");
+        write_settings_at(&path, &SettingsDto::default()).unwrap();
+        let before = fs::read_to_string(&path).unwrap();
+        // A directory in the place of the temporary file makes the write fail.
+        fs::create_dir(directory.path().join("host-settings.json.partial")).unwrap();
+        let new = SettingsDto {
+            retention_days: 7,
+            ..SettingsDto::default()
+        };
+        assert!(write_settings_at(&path, &new).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), before);
     }
 
     #[test]

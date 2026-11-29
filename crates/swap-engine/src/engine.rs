@@ -258,6 +258,20 @@ pub enum EngineError {
     Confirmation(&'static str),
     #[error("no restore check is waiting")]
     NoRestoreCheck,
+    /// MSW-202: a field that the roster lock froze.
+    #[error("{label} cannot change {when}.")]
+    SettingsLocked {
+        label: &'static str,
+        when: &'static str,
+    },
+    #[error("The event already has {planned} exchange rounds. The length cannot go below that.")]
+    RoundsBelowPlan { planned: u32 },
+    #[error("The mode cannot change because seeds exist.")]
+    ModeHasSeeds,
+    #[error("The allowlist cannot change because files are stored.")]
+    FormatHasFiles,
+    #[error("The starter pack type cannot change because a pack or file is stored.")]
+    PackTypeHasFiles,
 }
 
 #[derive(Debug, Clone)]
@@ -7140,7 +7154,10 @@ pub fn event_status(db: &Db, event_id: &str) -> Result<EventStatus, EngineError>
 /// Begin the transaction for an event state transition. The database runs its
 /// transition hook first (the pre-transition backup); a hook error refuses the
 /// transition before anything changes.
-fn begin_transition<'a>(db: &'a Db, event_id: &str) -> Result<Transaction<'a>, EngineError> {
+pub(crate) fn begin_transition<'a>(
+    db: &'a Db,
+    event_id: &str,
+) -> Result<Transaction<'a>, EngineError> {
     db.before_transition(event_id)?;
     begin(db)
 }

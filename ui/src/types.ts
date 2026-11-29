@@ -119,6 +119,8 @@ export type EventSummary = {
   packId: string | null;
   /** The format the uploaded module template sets (D-087). */
   templateFormat?: string | null;
+  /** The starter pack type; the pack picker offers its files. */
+  packType?: EventDraft["packType"];
   openSchedule: boolean;
   handoffPolicy: "Strict" | "Flexible";
   fillInFlow: "host_appoints" | "auto_chain" | "host_list";

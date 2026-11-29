@@ -130,6 +130,8 @@ pub struct EventSummaryDto {
     /// The format the uploaded module template sets (D-087). `None` without a
     /// template upload.
     template_format: Option<String>,
+    /// The starter pack type; the pack picker offers its files.
+    pack_type: String,
     open_schedule: bool,
     handoff_policy: String,
     fill_in_flow: String,
@@ -1058,6 +1060,10 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
             .track_format
             .clone()
             .filter(|_| pack_id.is_some() && settings.template_pack()),
+        pack_type: settings
+            .pack_type
+            .clone()
+            .unwrap_or_else(|| "Module template + samples".to_string()),
         pack_id,
         open_schedule: settings.schedule_visibility.as_deref() == Some("Open"),
         handoff_policy: settings

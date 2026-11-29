@@ -7,6 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import App, { lifecycleState } from "./App";
+import { packExtensions } from "./views/MissionControl";
 import { demoMissionControl } from "./data/demo";
 import {
   loadRevealPackage,
@@ -1624,6 +1625,28 @@ describe("App", () => {
     expect(
       screen.getByRole("button", { name: "Retry" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("starter pack picker", () => {
+  it("offers only the files the app accepts for the pack type", () => {
+    expect(packExtensions("Module template + samples")).toEqual([
+      "zip", "it", "xm", "mod", "s3m", "mptm", "mtm", "669",
+    ]);
+    expect(packExtensions("Samples only")).toEqual(["zip"]);
+    expect(packExtensions("Reference track")).toEqual([
+      "it", "xm", "mod", "s3m", "mptm", "mtm", "669", "wav", "flac", "mp3", "ogg",
+    ]);
+    expect(packExtensions("None")).toEqual([]);
+  });
+
+  it("names the accepted files in seed setup", async () => {
+    setUrl("?demo=1&state=seed-setup&view=mission");
+    render(<App />);
+    expect(
+      await screen.findByText(/Allowed pack files: \.zip, \.it, \.xm/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/7z|rar/)).not.toBeInTheDocument();
   });
 });
 

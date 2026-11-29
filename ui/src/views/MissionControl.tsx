@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import type {
   Decision,
+  EventDraft,
   EventSummary,
   FillInReview,
   MissionControl,
@@ -1006,12 +1007,10 @@ function SeedRoundCard({
         const picked = await openDialog({
           multiple: false,
           directory: false,
-          filters: [
-            {
-              name: "Starter pack",
-              extensions: PACK_EXTENSIONS,
-            },
-          ],
+          filters:
+            packFiles.length > 0
+              ? [{ name: "Starter pack", extensions: packFiles }]
+              : [],
         });
         if (!picked || Array.isArray(picked)) {
           return;
@@ -1078,6 +1077,7 @@ function SeedRoundCard({
   }
 
   const ready = pack !== null || event.packId !== null;
+  const packFiles = packExtensions(event.packType ?? "Module template + samples");
   const templateFormat = pack ? pack.trackFormat : event.templateFormat;
   const asyncMode = event.mode === "Async";
   const openLabel = asyncMode ? "open seed intake" : "open Round 1";
@@ -1128,7 +1128,7 @@ function SeedRoundCard({
               <div className="join-formats">
                 <span>Allowed pack files:</span>
                 <ul role="list">
-                  {PACK_EXTENSIONS.map((item) => (
+                  {packFiles.map((item) => (
                     <li key={item}>
                       <code>.{item}</code>
                     </li>
@@ -1349,7 +1349,24 @@ function SeedRoundCard({
   );
 }
 
-const PACK_EXTENSIONS = ["zip", "7z", "rar", "it", "xm", "mod", "s3m"];
+const MODULE_FILES = ["it", "xm", "mod", "s3m", "mptm", "mtm", "669"];
+
+/**
+ * The starter pack files the picker offers for a pack type. A template pack
+ * is one module or a zip with the template (D-087).
+ */
+export function packExtensions(packType: EventDraft["packType"]): string[] {
+  switch (packType) {
+    case "Module template + samples":
+      return ["zip", ...MODULE_FILES];
+    case "Samples only":
+      return ["zip"];
+    case "Reference track":
+      return [...MODULE_FILES, "wav", "flac", "mp3", "ogg"];
+    default:
+      return [];
+  }
+}
 
 function defaultSeedDeadline() {
   return Math.floor(nowSecs()) + 7 * 24 * 60 * 60;

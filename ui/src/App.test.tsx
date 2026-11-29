@@ -1650,6 +1650,17 @@ describe("App", () => {
     expect(screen.queryByText(/The reveal is public\./)).toBeNull();
   });
 
+  it("takes the host from the publish dialog to the comments", async () => {
+    setUrl("?demo=1&view=reveal&state=reveal-ready&stream=0&dialog=publish");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", { name: "Publish the reveal?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Open comments" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() =>
+      expect(document.activeElement).toHaveAccessibleName("Comments and answers"),
+    );
+  });
+
   it("does not open the publish dialog while publishing is blocked", async () => {
     setUrl("?demo=1&view=reveal&stream=0&dialog=publish&blocked=1");
     render(<App />);

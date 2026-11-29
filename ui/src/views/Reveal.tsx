@@ -573,7 +573,9 @@ export function RevealView({
 
             <section className="card" aria-labelledby="reveal-comments-title">
               <div className="card__header">
-                <h2 id="reveal-comments-title">Comments and answers</h2>
+                <h2 id="reveal-comments-title" tabIndex={-1}>
+                  Comments and answers
+                </h2>
                 <span className="card__meta">
                   {selected.comments.length}{" "}
                   {plural(
@@ -792,7 +794,24 @@ export function RevealView({
             The bot publishes the titles, credits, and comments to the reveal
             channel. This ends anonymity and cannot be undone.
           </p>
-          <p className="dialog__meta">Check every comment first.</p>
+          <p className="dialog__meta">
+            Check every comment first.{" "}
+            <button
+              type="button"
+              className="link-button"
+              onClick={() => {
+                setConfirmPublish(false);
+                // Focus moves after the dialog has closed and given focus back.
+                window.setTimeout(() => {
+                  const heading = document.getElementById("reveal-comments-title");
+                  heading?.scrollIntoView?.({ block: "start" });
+                  heading?.focus();
+                }, 0);
+              }}
+            >
+              Open comments
+            </button>
+          </p>
         </Dialog>
       ) : null}
 

@@ -1216,7 +1216,7 @@ export function PlannerView({
           <p className="field-help">
             No music file is posted.{" "}
             {data.event?.openSchedule
-              ? "Everyone can already see the matrix, seed owners, editor names, titles, and comments. This event has no anonymity."
+              ? "Everyone can already see who edits which track. Locking does not reveal an owner, a track title, or a comment."
               : "Locking does not reveal an owner, a track title, or a comment."}
           </p>
         </Dialog>

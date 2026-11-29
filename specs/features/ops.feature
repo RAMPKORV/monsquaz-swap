@@ -33,8 +33,19 @@ Feature: Host operations and recovery
     When the bot connects to Discord
     Then the app registers the swap command in that guild
     And the command contains the participant subcommands
-    And the command contains the host subcommands
+    And no subcommand has an option
     And the app reports the bot as online after Discord sends ready
+
+  Scenario: The bot registers no host command
+    When the bot registers the guild command
+    Then the command has no host-lock subcommand
+    And the command has no host-reveal subcommand
+    And the command has no host-status subcommand
+
+  Scenario: The help text names only the current commands
+    When the participant uses the help command
+    Then the help text tells the participant to send the file in the DM
+    And the help text names the stepin command
 
   @pending
   Scenario: Closing the window keeps the bot online

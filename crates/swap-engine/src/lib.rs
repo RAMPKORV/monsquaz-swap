@@ -6,6 +6,7 @@
 //! transport and the UI call the same commands.
 
 pub mod clock;
+mod copy;
 pub mod delivery;
 pub mod effects;
 pub mod engine;
@@ -14,6 +15,7 @@ pub mod fill_in_chain;
 pub mod ids;
 pub mod inbound;
 pub mod leave;
+pub mod preferences;
 pub mod prepare;
 #[cfg(not(loom))]
 mod queues;
@@ -27,7 +29,7 @@ pub use clock::{Clock, FixedClock, SystemClock};
 pub use delivery::{
     DeliveryError, DeliveryReport, DeliveryWorker, PendingDelivery, RESTORE_TEXT, dispatch_pending,
 };
-pub use effects::{Effect, dispatch};
+pub use effects::{Effect, PromptAction, dispatch};
 pub use engine::{
     AsyncCoverage, AsyncGap, AsyncSkip, AsyncWaveOutcome, ClaimOutcome, CreditEntry,
     DeadlineDecisionOutcome, DeadlineReport, EngineError, EventStatus, ExpireOutcome,
@@ -47,8 +49,8 @@ pub use engine::{
     request_extension, reveal, reveal_package, reveal_with_channel, reveal_zip,
     set_participant_ready, set_track_title, set_track_title_for_user,
     set_track_title_for_user_on_track, signup, skip, start_async_event, start_event,
-    start_event_with_channel, submit, submit_attachment, tick_deadlines, upload_pack,
-    verify_commitment,
+    start_event_with_channel, submit, submit_attachment, tick_deadlines, titles_waiting,
+    upload_pack, verify_commitment,
 };
 pub use fill_in::{
     FillInCandidate, FillInIneligible, FillInOutcome, FillInReview, FillInTier, WaitingFillIn,
@@ -71,4 +73,5 @@ pub use prepare::{
 };
 pub use settings::{
     EventSettings, ExpiryProtection, FillInFlow, Mode, ReofferAfterExpiry, SettingsError,
+    SkipVisibility,
 };

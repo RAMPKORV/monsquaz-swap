@@ -5,19 +5,14 @@ pub enum SlashCommand {
     Join,
     Status,
     Claim,
-    Submit,
     Skip,
     Pause,
     Resume,
     Extend,
     Leave,
     Help,
-    Schedule,
-    FillIn,
+    StepIn,
     Title,
-    HostLock,
-    HostReveal,
-    HostStatus,
 }
 
 pub fn parse_swap_subcommand(value: &str) -> Option<SlashCommand> {
@@ -25,19 +20,14 @@ pub fn parse_swap_subcommand(value: &str) -> Option<SlashCommand> {
         "join" => SlashCommand::Join,
         "status" => SlashCommand::Status,
         "claim" => SlashCommand::Claim,
-        "submit" => SlashCommand::Submit,
         "skip" => SlashCommand::Skip,
         "pause" => SlashCommand::Pause,
         "resume" => SlashCommand::Resume,
         "extend" => SlashCommand::Extend,
         "leave" => SlashCommand::Leave,
         "help" => SlashCommand::Help,
-        "schedule" => SlashCommand::Schedule,
-        "fillin" => SlashCommand::FillIn,
+        "stepin" => SlashCommand::StepIn,
         "title" => SlashCommand::Title,
-        "host-lock" => SlashCommand::HostLock,
-        "host-reveal" => SlashCommand::HostReveal,
-        "host-status" => SlashCommand::HostStatus,
         _ => return None,
     })
 }
@@ -54,19 +44,23 @@ mod tests {
     }
 
     #[test]
-    fn host_commands_are_recognized() {
-        assert_eq!(
-            parse_swap_subcommand("host-lock"),
-            Some(SlashCommand::HostLock)
-        );
-        assert_eq!(
-            parse_swap_subcommand("host-reveal"),
-            Some(SlashCommand::HostReveal)
-        );
+    fn host_commands_are_refused() {
+        // Hosts act in the host app. The bot has no host check.
+        for host in ["host-lock", "host-reveal", "host-status"] {
+            assert_eq!(parse_swap_subcommand(host), None, "/swap {host}");
+        }
     }
 
     #[test]
     fn unknown_commands_are_refused() {
         assert_eq!(parse_swap_subcommand("dance"), None);
+    }
+
+    #[test]
+    fn removed_commands_are_refused_and_step_in_is_recognized() {
+        for removed in ["submit", "schedule", "fillin"] {
+            assert_eq!(parse_swap_subcommand(removed), None, "/swap {removed}");
+        }
+        assert_eq!(parse_swap_subcommand("stepin"), Some(SlashCommand::StepIn));
     }
 }

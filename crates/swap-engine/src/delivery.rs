@@ -21,7 +21,7 @@ use swap_discord::{
 use swap_files::{BlobStore, StoreError, sha256_hex};
 use thiserror::Error;
 
-use crate::effects::Effect;
+use crate::effects::{Effect, PromptAction, prompt_buttons};
 
 const BACKOFF_BASE_SECS: i64 = 30;
 const BACKOFF_CAP_SECS: i64 = 900;
@@ -89,6 +89,21 @@ pub enum PendingDelivery {
         assignment_id: String,
         content: String,
     },
+    /// A prompt with action buttons besides Leave (D-086): extension hours
+    /// or the title modal.
+    ActionPrompt {
+        user_id: String,
+        event_id: String,
+        content: String,
+        action: PromptAction,
+    },
+    /// A DM with choice buttons (D-086): the claim cap, the timezone, the
+    /// title, or the extension hours. The buttons are stored as sent.
+    ButtonDm {
+        user_id: String,
+        content: String,
+        buttons: Vec<Button>,
+    },
 }
 
 /// The text of the restore DM. It names no other participant.
@@ -148,10 +163,22 @@ impl PendingDelivery {
                 user_id,
                 event_id,
                 content,
+                action: None,
             } => Self::Prompt {
                 user_id: user_id.clone(),
                 event_id: event_id.clone(),
                 content: content.clone(),
+            },
+            Effect::Prompt {
+                user_id,
+                event_id,
+                content,
+                action: Some(action),
+            } => Self::ActionPrompt {
+                user_id: user_id.clone(),
+                event_id: event_id.clone(),
+                content: content.clone(),
+                action: action.clone(),
             },
             Effect::ClaimReminder {
                 user_id,
@@ -174,6 +201,8 @@ impl PendingDelivery {
             | Self::File { user_id, .. }
             | Self::Pack { user_id, .. }
             | Self::Prompt { user_id, .. }
+            | Self::ActionPrompt { user_id, .. }
+            | Self::ButtonDm { user_id, .. }
             | Self::ClaimReminder { user_id, .. }
             | Self::Restore { user_id, .. } => Some(user_id),
             Self::Channel { .. } | Self::HostAlert { .. } => None,
@@ -182,13 +211,13 @@ impl PendingDelivery {
 
     pub fn kind(&self) -> &'static str {
         match self {
-            Self::Dm { .. } => "dm",
+            Self::Dm { .. } | Self::ButtonDm { .. } => "dm",
             Self::Offer { .. } => "offer",
             Self::File { .. } => "file",
             Self::Pack { .. } => "pack",
             Self::Channel { .. } => "channel",
             Self::HostAlert { .. } => "host_alert",
-            Self::Prompt { .. } => "prompt",
+            Self::Prompt { .. } | Self::ActionPrompt { .. } => "prompt",
             Self::Restore { .. } => "restore",
             Self::ClaimReminder { .. } => "claim_reminder",
         }
@@ -196,7 +225,10 @@ impl PendingDelivery {
 
     pub fn dedupe_key(&self, now: i64) -> String {
         match self {
-            Self::Dm { user_id, content } => {
+            Self::Dm { user_id, content }
+            | Self::ButtonDm {
+                user_id, content, ..
+            } => {
                 format!("dm:{user_id}:{now}:{}", sha256_hex(content.as_bytes()))
             }
             Self::Offer {
@@ -224,6 +256,9 @@ impl PendingDelivery {
                 format!("host_alert:{key}:{now}:{}", sha256_hex(content.as_bytes()))
             }
             Self::Prompt {
+                user_id, content, ..
+            }
+            | Self::ActionPrompt {
                 user_id, content, ..
             } => format!("prompt:{user_id}:{now}:{}", sha256_hex(content.as_bytes())),
             Self::ClaimReminder {
@@ -504,6 +539,23 @@ impl DeliveryWorker {
             }
             PendingDelivery::Prompt { content, .. }
             | PendingDelivery::ClaimReminder { content, .. } => content.clone(),
+            PendingDelivery::ButtonDm {
+                content,
+                buttons: stored,
+                ..
+            } => {
+                buttons = stored.clone();
+                content.clone()
+            }
+            PendingDelivery::ActionPrompt {
+                event_id,
+                content,
+                action,
+                ..
+            } => {
+                buttons = prompt_buttons(event_id, Some(action));
+                content.clone()
+            }
             PendingDelivery::Restore { event_id, .. } => {
                 buttons = restore_buttons(event_id);
                 RESTORE_TEXT.to_string()
@@ -992,6 +1044,37 @@ async fn deliver(
             )
             .await
             .map(Some),
+        PendingDelivery::ActionPrompt {
+            user_id,
+            event_id,
+            content,
+            action,
+        } => discord
+            .send_dm(
+                &DiscordUserId::new(user_id.clone()),
+                OutboundMessage {
+                    nonce: nonce.clone(),
+                    content: content.clone(),
+                    buttons: prompt_buttons(event_id, Some(action)),
+                },
+            )
+            .await
+            .map(Some),
+        PendingDelivery::ButtonDm {
+            user_id,
+            content,
+            buttons,
+        } => discord
+            .send_dm(
+                &DiscordUserId::new(user_id.clone()),
+                OutboundMessage {
+                    nonce: nonce.clone(),
+                    content: content.clone(),
+                    buttons: buttons.clone(),
+                },
+            )
+            .await
+            .map(Some),
         PendingDelivery::Restore {
             user_id, event_id, ..
         } => discord
@@ -1049,6 +1132,8 @@ fn user_of(delivery: &PendingDelivery) -> Option<&str> {
         | PendingDelivery::File { user_id, .. }
         | PendingDelivery::Pack { user_id, .. }
         | PendingDelivery::Prompt { user_id, .. }
+        | PendingDelivery::ActionPrompt { user_id, .. }
+        | PendingDelivery::ButtonDm { user_id, .. }
         | PendingDelivery::ClaimReminder { user_id, .. }
         | PendingDelivery::Restore { user_id, .. } => Some(user_id),
         PendingDelivery::Channel { .. } | PendingDelivery::HostAlert { .. } => None,

@@ -1,7 +1,7 @@
 # Decision log
 
 This file is the single human-readable decision log. It holds the
-hand-written decisions D-001..D-028 and the tracker decisions D-029..D-085.
+hand-written decisions D-001..D-028 and the tracker decisions D-029..D-086.
 The entries D-077..D-084 are tracker-only; the tracker is their only record in
 this repository. The tracker (`./bin/project decision`) is the durable record
 for D-029 and later. The repository does not keep a generated decision dump.
@@ -900,3 +900,16 @@ control list of the app-data directory, and the app sets no explicit DACL.
 **Consequences:** on Windows the operating system ACL is the only protection
 for the preview secret. A local administrator or SYSTEM process can read the
 file. A later issue can add an explicit DACL if a security review requires it.
+
+## D-086 — Slash commands take no options
+
+**Date:** 2026-11-29.
+**Decision:** no `/swap` subcommand has an option. A participant never types a
+parameter. The bot shows every choice as buttons, one step at a time. Free
+text uses a button that opens a Discord modal with one field. The join DM asks
+for the claim cap and then the timezone. A title prompt has a "Name the
+track" button. A deadline prompt has 1, 6, and 12 hour buttons. A button binds
+to the person and to the turn, so a double press is one action.
+**Consequences:** a registration test fails when a subcommand has an option.
+The swap command has no host subcommand. Hosts act in the host app. Host
+buttons in Discord need a host check first (see `docs/GATEWAY.md`).

@@ -606,7 +606,9 @@ fn swap_command(guild_id: Id<GuildMarker>) -> Command {
             min_value: None,
             name: (*name).to_string(),
             name_localizations: None,
-            options: subcommand_options(name),
+            // D-086: no subcommand takes an option. Buttons and modals
+            // carry every choice.
+            options: None,
             required: None,
         })
         .collect();
@@ -627,82 +629,6 @@ fn swap_command(guild_id: Id<GuildMarker>) -> Command {
         options,
         version: Id::new(1),
     }
-}
-
-fn subcommand_options(name: &str) -> Option<Vec<CommandOption>> {
-    let option = |name: &str, description: &str, kind, required: bool| CommandOption {
-        autocomplete: None,
-        channel_types: None,
-        choices: None,
-        description: description.to_string(),
-        description_localizations: None,
-        file_types: None,
-        kind,
-        max_length: None,
-        max_value: None,
-        min_length: None,
-        min_value: None,
-        name: name.to_string(),
-        name_localizations: None,
-        options: None,
-        required: Some(required),
-    };
-    let options = match name {
-        "join" => vec![
-            option(
-                "timezone",
-                "Your IANA timezone, such as Europe/Stockholm.",
-                CommandOptionType::String,
-                false,
-            ),
-            option(
-                "tracks",
-                "How many other tracks you will edit. Your seed does not count.",
-                CommandOptionType::Integer,
-                false,
-            ),
-        ],
-        "title" => vec![
-            option(
-                "title",
-                "The anonymous title for the track you hold.",
-                CommandOptionType::String,
-                true,
-            ),
-            option(
-                "track",
-                "Optional track code when you name a track from an earlier round.",
-                CommandOptionType::String,
-                false,
-            ),
-        ],
-        "extend" => vec![option(
-            "hours",
-            "How many extra hours you need: 1, 6, or 12.",
-            CommandOptionType::Integer,
-            false,
-        )],
-        "host-lock" => vec![option(
-            "scope",
-            "Use roster or schedule.",
-            CommandOptionType::String,
-            true,
-        )],
-        "host-reveal" => vec![option(
-            "confirm",
-            "Set true to reveal the event.",
-            CommandOptionType::Boolean,
-            false,
-        )],
-        "claim" | "skip" => vec![option(
-            "token",
-            "Optional offer token.",
-            CommandOptionType::String,
-            false,
-        )],
-        _ => Vec::new(),
-    };
-    (!options.is_empty()).then_some(options)
 }
 
 fn fatal_close_error(code: u16) -> Option<GatewayError> {
@@ -859,18 +785,47 @@ mod tests {
                 .iter()
                 .all(|option| option.kind == CommandOptionType::SubCommand)
         );
-        let title = command
-            .options
-            .iter()
-            .find(|option| option.name == "title")
-            .unwrap();
-        let title_option = &title.options.as_ref().unwrap()[0];
-        assert_eq!(title_option.kind, CommandOptionType::String);
-        assert_eq!(title_option.required, Some(true));
-        let track_option = &title.options.as_ref().unwrap()[1];
-        assert_eq!(track_option.name, "track");
-        assert_eq!(track_option.kind, CommandOptionType::String);
-        assert_eq!(track_option.required, Some(false));
+        // The Claim and Skip buttons carry the offer, so the commands take no token.
+        for name in ["claim", "skip"] {
+            let subcommand = command
+                .options
+                .iter()
+                .find(|option| option.name == name)
+                .unwrap();
+            assert!(subcommand.options.is_none(), "/swap {name} has options");
+        }
+    }
+
+    // D-086: people never type a parameter. Buttons, select steps, and
+    // one-field modals carry every choice.
+    // scenario: The bot registers the guild command
+    #[test]
+    fn no_subcommand_has_an_option() {
+        let command = swap_command(Id::new(42));
+        // The check covers every registered subcommand, not an empty list.
+        assert_eq!(command.options.len(), crate::SWAP_SUBCOMMANDS.len());
+        assert!(!command.options.is_empty());
+        for subcommand in &command.options {
+            assert!(
+                subcommand.options.as_ref().is_none_or(Vec::is_empty),
+                "/swap {} has options",
+                subcommand.name
+            );
+        }
+    }
+
+    // `register_commands` uses a bulk overwrite (`set_guild_commands`), so a
+    // removed subcommand disappears from the guild on the next start.
+    // scenario: The bot registers no host command
+    #[test]
+    fn the_command_has_no_host_subcommand() {
+        let command = swap_command(Id::new(42));
+        for host in ["host-lock", "host-reveal", "host-status"] {
+            assert!(
+                command.options.iter().all(|option| option.name != host),
+                "/swap {host} is registered"
+            );
+        }
     }
 
     #[test]
@@ -886,18 +841,18 @@ mod tests {
     #[test]
     fn a_slash_command_maps_to_the_contract() {
         let options = [CommandDataOption {
-            name: "claim".to_string(),
+            name: "extend".to_string(),
             value: CommandOptionValue::SubCommand(vec![CommandDataOption {
-                name: "token".to_string(),
-                value: CommandOptionValue::String("a1".to_string()),
+                name: "hours".to_string(),
+                value: CommandOptionValue::Integer(6),
             }]),
         }];
-        assert_eq!(parse_swap_subcommand("claim"), Some(SlashCommand::Claim));
+        assert_eq!(parse_swap_subcommand("extend"), Some(SlashCommand::Extend));
         let nested = match &options[0].value {
             CommandOptionValue::SubCommand(options) => options,
             _ => panic!("expected a subcommand"),
         };
         let fields = flatten_options(nested);
-        assert_eq!(fields.get("token").map(String::as_str), Some("a1"));
+        assert_eq!(fields.get("hours").map(String::as_str), Some("6"));
     }
 }

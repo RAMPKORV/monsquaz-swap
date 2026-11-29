@@ -21,14 +21,16 @@ use swap_files::{BlobStore, FileError, StoredBlob, ValidatedFile};
 use thiserror::Error;
 
 use crate::delivery::{DeliveryError, PendingDelivery, enqueue_effect, enqueue_pending};
-use crate::effects::Effect;
+use crate::effects::{Effect, PromptAction};
 use crate::fill_in::is_fill_in_turn;
 use crate::ids::{
     CommitmentInputs, RandomError, assignment_id, plan_commitment, plan_commitment_v2,
     random_hex_128, track_code, track_code_from_secret,
 };
 use crate::prepare::{DeliveryPreparer, PreparedBytes};
-use crate::settings::{EventSettings, ExpiryProtection, Mode, ReofferAfterExpiry, SettingsError};
+use crate::settings::{
+    EventSettings, ExpiryProtection, Mode, ReofferAfterExpiry, SettingsError, SkipVisibility,
+};
 
 #[derive(Debug, Error)]
 pub enum EngineError {
@@ -190,6 +192,8 @@ pub enum EngineError {
     TitleTooLong,
     #[error("only the latest holder or the host can name this track")]
     NotTitleHolder,
+    #[error("more than one track waits for a title: {0:?}")]
+    TitleTrackChoice(Vec<String>),
     #[error("the host has already named this track")]
     TitleAlreadySet,
     #[error("the comment is empty")]
@@ -1326,7 +1330,7 @@ pub fn accept_late_seed(
         &Effect::Dm {
             user_id: seed.user_id.clone(),
             content: format!(
-                "The host approved your late seed for track {}. The seed deadline was extended for you. Send a new file before the host closes Round 1 if you want to replace it.",
+                "The host accepted your late seed for track {}. You're in.",
                 seed.track_code
             ),
         },
@@ -1366,7 +1370,7 @@ pub fn reject_late_seed(
         event_id,
         &Effect::Dm {
             user_id: seed.user_id.clone(),
-            content: "The host did not accept your late seed. If the host needs a fill-in, the bot sends you an offer here.".to_string(),
+            content: crate::copy::SEED_NOT_ADDED.to_string(),
         },
         now,
     )?;
@@ -2481,7 +2485,7 @@ pub fn start_event_with_channel(
         .map(|channel_id| Effect::Channel {
             channel_id: channel_id.to_string(),
             content: format!(
-                "Schedule locked for {}. Commitment: {}. You can verify this after the reveal.",
+                "{} has started. Your first tracks arrive in your DMs. Proof code: {} (check it after the reveal).",
                 event.name, plan.commitment
             ),
         });
@@ -3832,10 +3836,13 @@ fn submit_inner(
     );
     let receipt = Effect::Dm {
         user_id: request.user_id.to_string(),
-        content: format!(
-            "Received version {version} of track {}. To replace it, send a new file here before the deadline.",
-            assignment.track_code
-        ),
+        content: match assignment.due_at {
+            Some(due) => format!(
+                "Got your edit of track {}. You can send a newer file until <t:{due}:f>.",
+                assignment.track_code
+            ),
+            None => format!("Got your edit of track {}.", assignment.track_code),
+        },
     };
     let transaction = begin(db)?;
     let current = EventRepo::get(&transaction, request.event_id)?
@@ -3896,12 +3903,16 @@ fn submit_inner(
         && assignment.round + 1 == plan.rounds
         && TrackTitleRepo::get(&transaction, request.event_id, &assignment.track_code)?.is_none()
     {
-        let final_request = Effect::Dm {
+        let final_request = Effect::Prompt {
             user_id: request.user_id.to_string(),
+            event_id: request.event_id.to_string(),
             content: format!(
-                "Your edit closes track {}. Name the final track with /swap title in the server.",
+                "Your edit closes track {}. Press Name the track to give it a title.",
                 assignment.track_code
             ),
+            action: Some(PromptAction::Title {
+                track_code: assignment.track_code.clone(),
+            }),
         };
         let fallback = title_fallback_holder(
             &transaction,
@@ -3909,14 +3920,16 @@ fn submit_inner(
             &assignment.track_code,
             assignment.round,
         )?
-        .map(|(user_id, previous_round)| Effect::Dm {
+        .map(|(user_id, _)| Effect::Prompt {
             user_id,
+            event_id: request.event_id.to_string(),
             content: format!(
-                "You submitted track {} in round {}. It has no final title yet. If the final holder does not name it, name it with /swap title title:<name> track:{}.",
-                assignment.track_code,
-                previous_round + 1,
+                "You edited track {}. If nobody names it, press Name the track.",
                 assignment.track_code
             ),
+            action: Some(PromptAction::Title {
+                track_code: assignment.track_code.clone(),
+            }),
         });
         (Some(final_request), fallback)
     } else {
@@ -3966,6 +3979,13 @@ fn title_fallback_holder(
         .map(|assignment| (assignment.participant_id, assignment.round)))
 }
 
+/// The DM when an offer expires and the participant has nothing to do.
+fn expired_offer_text(track_code: &str) -> String {
+    format!(
+        "Your offer for track {track_code} expired. Nothing to do. Your next offer arrives here."
+    )
+}
+
 pub fn skip(db: &Db, event_id: &str, user_id: &str, now: i64) -> Result<SkipOutcome, EngineError> {
     let event = load_event(db, event_id)?;
     require_open_event(&event, "skip")?;
@@ -3981,7 +4001,7 @@ pub fn skip(db: &Db, event_id: &str, user_id: &str, now: i64) -> Result<SkipOutc
     let receipt = Effect::Dm {
         user_id: user_id.to_string(),
         content: format!(
-            "You skipped track {}. The track returns to the pool unchanged.",
+            "You skipped track {}. Someone else gets it.",
             assignment.track_code
         ),
     };
@@ -4216,10 +4236,11 @@ pub fn reveal_with_channel(
             .position(|code| code == &track.track_code)
             .unwrap_or(usize::MAX)
     });
+    let skip_visibility = parse_settings(&event)?.skip_visibility;
     let effects = reveal_channel_id
         .filter(|channel_id| !channel_id.trim().is_empty())
         .map(|channel_id| {
-            reveal_messages(&event.name, &tracks)
+            reveal_messages(&event.name, &tracks, skip_visibility)
                 .into_iter()
                 .map(|content| Effect::Channel {
                     channel_id: channel_id.to_string(),
@@ -4238,7 +4259,11 @@ pub fn reveal_with_channel(
     Ok(RevealOutcome { tracks, effects })
 }
 
-fn reveal_messages(event_name: &str, tracks: &[TrackCredits]) -> Vec<String> {
+fn reveal_messages(
+    event_name: &str,
+    tracks: &[TrackCredits],
+    skips: SkipVisibility,
+) -> Vec<String> {
     const LIMIT: usize = 1_800;
     let event_name = safe_reveal_text(event_name);
     let mut messages = Vec::new();
@@ -4252,16 +4277,16 @@ fn reveal_messages(event_name: &str, tracks: &[TrackCredits]) -> Vec<String> {
                 .map(|entry| {
                     let name = safe_reveal_text(&entry.display_name);
                     if entry.fill_in {
-                        format!("{name} (fill-in)")
+                        format!("{name} (stepped in)")
                     } else {
                         name
                     }
                 })
                 .collect::<Vec<_>>();
             if names.is_empty() {
-                "no edits".to_string()
+                String::new()
             } else {
-                names.join(", ")
+                format!(" · edited by {}", names.join(", "))
             }
         };
         let title = track
@@ -4269,22 +4294,36 @@ fn reveal_messages(event_name: &str, tracks: &[TrackCredits]) -> Vec<String> {
             .as_deref()
             .map(safe_reveal_text)
             .unwrap_or_else(|| track.track_code.clone());
-        let gaps = track
+        let skipped = track
             .entries
             .iter()
-            .filter(|entry| entry.status != AssignmentStatus::Submitted)
-            .count();
+            .filter(|entry| {
+                matches!(
+                    entry.status,
+                    AssignmentStatus::SkippedBeforeClaim | AssignmentStatus::SkippedAfterClaim
+                )
+            })
+            .collect::<Vec<_>>();
+        let skip_text = match (skips, skipped.len()) {
+            (SkipVisibility::HostOnly, _) | (_, 0) => String::new(),
+            (SkipVisibility::AnonymousAggregate, 1) => " · 1 skipped turn".to_string(),
+            (SkipVisibility::AnonymousAggregate, count) => format!(" · {count} skipped turns"),
+            (SkipVisibility::PublicNamed, _) => format!(
+                " · skipped by {}",
+                skipped
+                    .iter()
+                    .map(|entry| safe_reveal_text(&entry.display_name))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        };
         let mut line = format!(
-            "\n{} ({}) — seed: {}; edits: {}{}",
+            "\n**{}** ({})\nStarted by {}{}{}",
             title,
             track.track_code,
             safe_reveal_text(&track.seed_owner_name),
             editors,
-            if gaps > 0 {
-                format!("; gaps: {gaps}")
-            } else {
-                String::new()
-            }
+            skip_text,
         );
         for comment in &track.comments {
             line.push_str(&format!(
@@ -4671,16 +4710,65 @@ pub fn set_track_title_for_user_on_track(
     if let Some(track_code) = track_code {
         return set_track_title(db, event_id, track_code, title, user_id, now);
     }
-    let assignment = AssignmentRepo::latest_for_participant(db.conn(), event_id, user_id)?
-        .filter(|assignment| assignment.status == AssignmentStatus::Submitted)
-        .ok_or(EngineError::NotTitleHolder)?;
+    let (waiting, holds_final) = titles_waiting(db, event_id, user_id)?;
+    let mut waiting = waiting;
+    let track_code = match waiting.len() {
+        0 if holds_final => return Err(EngineError::TitleAlreadySet),
+        0 => return Err(EngineError::NotTitleHolder),
+        1 => waiting.remove(0),
+        _ => return Err(EngineError::TitleTrackChoice(waiting)),
+    };
+    set_track_title(db, event_id, &track_code, title, user_id, now)
+}
+
+/// The tracks that wait for a title from this person, and whether the person
+/// holds a submitted final edit. A track waits when the person holds its
+/// final edit, or edited it before and its final edit is in.
+pub fn titles_waiting(
+    db: &Db,
+    event_id: &str,
+    user_id: &str,
+) -> Result<(Vec<String>, bool), EngineError> {
     let final_round = PlanRepo::latest(db.conn(), event_id)?
         .map(|plan| plan.rounds.saturating_sub(1))
         .ok_or(EngineError::NoPlan)?;
-    if assignment.round != final_round {
-        return Err(EngineError::NotTitleHolder);
+    let assignments = AssignmentRepo::list_for_event(db.conn(), event_id)?;
+    let submitted = |round_ok: &dyn Fn(u32) -> bool| {
+        assignments
+            .iter()
+            .filter(|assignment| {
+                assignment.participant_id == user_id
+                    && assignment.status == AssignmentStatus::Submitted
+                    && round_ok(assignment.round)
+            })
+            .map(|assignment| assignment.track_code.clone())
+            .collect::<Vec<_>>()
+    };
+    let own = submitted(&|round| round == final_round);
+    let mut waiting = Vec::new();
+    for code in own
+        .iter()
+        .cloned()
+        .chain(submitted(&|round| round < final_round))
+    {
+        let fallback = !own.contains(&code);
+        let finished = assignments.iter().any(|assignment| {
+            assignment.track_code == code
+                && assignment.round == final_round
+                && assignment.status == AssignmentStatus::Submitted
+        });
+        let may_name = !fallback
+            || (finished
+                && title_fallback_holder(db.conn(), event_id, &code, final_round)?
+                    .is_some_and(|(holder, _)| holder == user_id));
+        if may_name
+            && !waiting.contains(&code)
+            && TrackTitleRepo::get(db.conn(), event_id, &code)?.is_none()
+        {
+            waiting.push(code);
+        }
     }
-    set_track_title(db, event_id, &assignment.track_code, title, user_id, now)
+    Ok((waiting, !own.is_empty()))
 }
 
 pub fn add_track_comment(
@@ -4824,8 +4912,7 @@ pub fn request_extension(
             event_id,
             &Effect::Dm {
                 user_id: user_id.to_string(),
-                content: "This assignment has used its extensions. Submit, skip, or ask the host."
-                    .to_string(),
+                content: crate::copy::no_more_extensions(&assignment.track_code, due_at),
             },
             now,
         )?;
@@ -4942,7 +5029,9 @@ pub fn request_extension(
         event_id,
         &Effect::Dm {
             user_id: user_id.to_string(),
-            content: "The host will review your extension request.".to_string(),
+            content: format!(
+                "You asked for {hours} more hours. You get a message here when the host decides."
+            ),
         },
         now,
     )?;
@@ -5006,9 +5095,7 @@ pub fn decide_extension(
                 &decision.event_id,
                 &Effect::Dm {
                     user_id: assignment.participant_id.clone(),
-                    content:
-                        "The assignment has used its extensions. Submit, skip, or ask the host."
-                            .to_string(),
+                    content: crate::copy::no_more_extensions(&assignment.track_code, due_at),
                 },
                 now,
             )?;
@@ -5074,9 +5161,9 @@ pub fn decide_extension(
         &decision.event_id,
         &Effect::Dm {
             user_id: assignment.participant_id.clone(),
-            content:
-                "The host refused the extension. Submit, skip, or ask the host for a decision."
-                    .to_string(),
+            content: format!(
+                "The host said no to more time. Your deadline stays <t:{due_at}:f> (<t:{due_at}:R>)."
+            ),
         },
         now,
     )?;
@@ -5322,7 +5409,9 @@ pub fn decide_expiry(
                 &assignment.event_id,
                 &Effect::Dm {
                     user_id: assignment.participant_id.clone(),
-                    content: "The host set a 24-hour cooldown on your next offer.".to_string(),
+                    content: format!(
+                        "The host paused offers to you. Next offer earliest <t:{until}:R>."
+                    ),
                 },
                 now,
             )?;
@@ -5678,7 +5767,7 @@ pub(crate) fn apply_expiry_policy(
             event_id,
             &Effect::Dm {
                 user_id: assignment.participant_id.clone(),
-                content: "Your offer expired. The host decides the next step.".to_string(),
+                content: expired_offer_text(&assignment.track_code),
             },
             now,
         )?;
@@ -5688,7 +5777,7 @@ pub(crate) fn apply_expiry_policy(
             event_id,
             &Effect::Dm {
                 user_id: assignment.participant_id.clone(),
-                content: "Your offer expired. The track returns to the pool.".to_string(),
+                content: expired_offer_text(&assignment.track_code),
             },
             now,
         )?;
@@ -6135,9 +6224,13 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
                             user_id: assignment.participant_id.clone(),
                             event_id: event.id.clone(),
                             content: format!(
-                                "The edit deadline for track {} has passed. You can still send your file here, or ask for more time with /swap extend. The host decides the next step.",
+                                "The edit deadline for track {} has passed. You can still send your file here, or ask for more time.",
                                 assignment.track_code
                             ),
+                            action: Some(PromptAction::Extend {
+                                assignment_id: assignment.id.clone(),
+                                due_at,
+                            }),
                         },
                         now,
                     )?;
@@ -6185,9 +6278,13 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
                         user_id: assignment.participant_id.clone(),
                         event_id: event.id.clone(),
                         content: format!(
-                            "Track {}: {step} percent of the edit window has passed. Send your edit before the deadline.",
+                            "Track {}: {step}% of your time is gone. Due <t:{due_at}:R>.",
                             assignment.track_code
                         ),
+                        action: Some(PromptAction::Extend {
+                            assignment_id: assignment.id.clone(),
+                            due_at,
+                        }),
                     },
                     now,
                 )?;
@@ -6254,13 +6351,12 @@ pub struct ParticipantTurn {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// One cell of the open schedule: who edits which track code in which round.
+/// It never carries a seed owner, a title, or a comment (invariant 3, D-045).
 pub struct ParticipantCell {
     pub round_no: u32,
     pub track_code: String,
     pub participant_name: String,
-    pub owner_name: String,
-    pub title: Option<String>,
-    pub comments: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -6275,8 +6371,8 @@ pub struct ParticipantScheduleView {
 }
 
 /// The participant schedule surface. With the default visibility it returns
-/// only the caller's turns. With the open schedule it returns the full matrix,
-/// seed owners, names, titles, and comments.
+/// only the caller's turns. With the open schedule it also returns who edits
+/// which track code in each round, and nothing more before the reveal.
 pub fn participant_schedule(
     db: &Db,
     event_id: &str,
@@ -6303,9 +6399,6 @@ pub fn participant_schedule(
     let full = if open {
         let plan = PlanRepo::latest(db.conn(), event_id)?.ok_or(EngineError::NoPlan)?;
         let participants = ParticipantRepo::list_for_event(db.conn(), event_id)?;
-        let tracks = TrackRepo::list_for_event(db.conn(), event_id)?;
-        let titles = TrackTitleRepo::list_for_event(db.conn(), event_id)?;
-        let comments = TrackCommentRepo::list_for_event(db.conn(), event_id)?;
         let name_for = |id: &str| {
             participants
                 .iter()
@@ -6313,31 +6406,14 @@ pub fn participant_schedule(
                 .map(|participant| participant.display_name.clone())
                 .unwrap_or_else(|| id.to_string())
         };
-        let mut cells = Vec::new();
-        for assignment in PlanRepo::list_assignments(db.conn(), event_id, plan.version)? {
-            let owner = tracks
-                .iter()
-                .find(|track| track.code == assignment.track_code)
-                .map(|track| track.owner_id.as_str())
-                .unwrap_or("");
-            cells.push(ParticipantCell {
+        let cells = PlanRepo::list_assignments(db.conn(), event_id, plan.version)?
+            .into_iter()
+            .map(|assignment| ParticipantCell {
                 round_no: assignment.round + 2,
-                track_code: assignment.track_code.clone(),
                 participant_name: name_for(&assignment.participant_id),
-                owner_name: name_for(owner),
-                title: titles
-                    .iter()
-                    .find(|title| title.track_code == assignment.track_code)
-                    .map(|title| title.title.clone()),
-                comments: comments
-                    .iter()
-                    .filter(|comment| {
-                        comment.track_code == assignment.track_code && comment.redacted_at.is_none()
-                    })
-                    .map(|comment| comment.body.clone())
-                    .collect(),
-            });
-        }
+                track_code: assignment.track_code,
+            })
+            .collect::<Vec<_>>();
         Some(cells)
     } else {
         None
@@ -6642,7 +6718,7 @@ mod reveal_tests {
             }],
             comments: Vec::new(),
         };
-        let messages = reveal_messages("Long reveal", &[track]);
+        let messages = reveal_messages("Long reveal", &[track], SkipVisibility::default());
         assert!(messages.len() > 1);
         assert!(
             messages
@@ -6653,7 +6729,7 @@ mod reveal_tests {
 
     // scenario: Comments are published with attribution
     #[test]
-    fn reveal_messages_include_titles_fill_ins_gaps_and_comments() {
+    fn reveal_messages_include_titles_step_ins_and_comments() {
         let track = TrackCredits {
             track_code: "SAAAA".to_string(),
             title: Some("Midnight Draft".to_string()),
@@ -6684,13 +6760,69 @@ mod reveal_tests {
                 created_at: 10,
             }],
         };
-        let messages = reveal_messages("Reveal", &[track]);
+        let messages = reveal_messages("Reveal", &[track], SkipVisibility::default());
         let text = messages.join("\n");
-        assert!(text.contains("Midnight Draft (SAAAA)"));
-        assert!(text.contains("Editor (fill-in)"));
-        assert!(text.contains("gaps: 1"));
+        assert!(text.contains(
+            "**Midnight Draft** (SAAAA)\nStarted by Seed · edited by Editor (stepped in) · 1 skipped turn"
+        ));
         assert!(text.contains("Editor: A great bassline."));
-        assert!(!text.contains("No edit;"));
+        assert!(!text.contains("No edit"));
+    }
+
+    fn skipped_track(skips: usize) -> TrackCredits {
+        let mut entries = vec![CreditEntry {
+            round: 0,
+            participant_id: "u2".to_string(),
+            display_name: "Editor".to_string(),
+            status: AssignmentStatus::Submitted,
+            fill_in: false,
+        }];
+        for index in 0..skips {
+            entries.push(CreditEntry {
+                round: 1 + index as u32,
+                participant_id: format!("s{index}"),
+                display_name: format!("Skipper {index}"),
+                status: AssignmentStatus::SkippedBeforeClaim,
+                fill_in: false,
+            });
+        }
+        TrackCredits {
+            track_code: "SAAAA".to_string(),
+            title: None,
+            seed_owner: "u1".to_string(),
+            seed_owner_name: "Seed".to_string(),
+            entries,
+            comments: Vec::new(),
+        }
+    }
+
+    // The default reveal shows skips as an anonymous count (REQ-ANON-006).
+    #[test]
+    fn the_default_reveal_post_counts_skips_without_names() {
+        let post = |skips| {
+            reveal_messages("R", &[skipped_track(skips)], SkipVisibility::default()).join("\n")
+        };
+        assert!(post(0).ends_with("Started by Seed · edited by Editor"));
+        assert!(post(1).ends_with("Started by Seed · edited by Editor · 1 skipped turn"));
+        let two = post(2);
+        assert!(two.ends_with("Started by Seed · edited by Editor · 2 skipped turns"));
+        assert!(!two.contains("Skipper"));
+    }
+
+    #[test]
+    fn a_host_only_reveal_post_has_no_skip_text() {
+        let text = reveal_messages("R", &[skipped_track(2)], SkipVisibility::HostOnly).join("\n");
+        assert!(text.ends_with("Started by Seed · edited by Editor"));
+        assert!(!text.contains("skip"));
+    }
+
+    #[test]
+    fn a_public_named_reveal_post_names_who_skipped() {
+        let text =
+            reveal_messages("R", &[skipped_track(2)], SkipVisibility::PublicNamed).join("\n");
+        assert!(
+            text.ends_with("Started by Seed · edited by Editor · skipped by Skipper 0, Skipper 1")
+        );
     }
 
     #[test]
@@ -6716,7 +6848,8 @@ mod reveal_tests {
                 created_at: 10,
             }],
         };
-        let text = reveal_messages("Event @everyone", &[track]).join("\n");
+        let text =
+            reveal_messages("Event @everyone", &[track], SkipVisibility::default()).join("\n");
         assert!(!text.contains("@everyone"));
         assert!(!text.contains("@here"));
         assert!(!text.contains("<@123>"));

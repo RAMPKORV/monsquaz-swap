@@ -18,7 +18,8 @@ use twilight_model::id::marker::{ChannelMarker, MessageMarker, UserMarker};
 
 use twilight_model::channel::message::MessageFlags;
 use twilight_model::channel::message::component::{
-    ActionRow, Button as DiscordButton, ButtonStyle as DiscordButtonStyle, Component,
+    ActionRow, Button as DiscordButton, ButtonStyle as DiscordButtonStyle, Component, Label,
+    TextInput, TextInputStyle,
 };
 use twilight_model::http::interaction::{
     InteractionResponse, InteractionResponseData, InteractionResponseType,
@@ -28,7 +29,7 @@ use twilight_model::id::marker::ApplicationMarker;
 use crate::inbound::{DmAttachment, InteractionRef};
 use crate::port::{
     AttachmentError, AttachmentFetcher, Button, ButtonStyle, ChannelMessage, DiscordError,
-    DiscordPort, InboundDm, InteractionReply, OutboundFile, OutboundMessage,
+    DiscordPort, InboundDm, InteractionReply, ModalRequest, OutboundFile, OutboundMessage,
 };
 use crate::setup::validate_bot_token_shape;
 use crate::{DiscordChannelId, DiscordUserId, MessageId};
@@ -390,6 +391,47 @@ impl DiscordPort for HttpDiscordPort {
             .map_err(map_http_error)?;
         Ok(())
     }
+
+    async fn show_modal(
+        &self,
+        interaction: &InteractionRef,
+        modal: ModalRequest,
+    ) -> Result<(), DiscordError> {
+        let interaction_id = parse_id(&interaction.id)?;
+        #[allow(deprecated)]
+        let input = TextInput {
+            custom_id: modal.field_id,
+            id: None,
+            label: None,
+            max_length: Some(modal.max_length),
+            min_length: Some(1),
+            placeholder: None,
+            required: Some(true),
+            style: TextInputStyle::Short,
+            value: None,
+        };
+        let response = InteractionResponse {
+            kind: InteractionResponseType::Modal,
+            data: Some(InteractionResponseData {
+                custom_id: Some(modal.custom_id),
+                title: Some(modal.title),
+                components: Some(vec![Component::Label(Label {
+                    component: Box::new(Component::TextInput(input)),
+                    description: None,
+                    id: None,
+                    label: modal.label,
+                })]),
+                ..InteractionResponseData::default()
+            }),
+        };
+        let application = Id::<ApplicationMarker>::new(1);
+        self.http
+            .interaction(application)
+            .create_response(interaction_id, interaction.token(), &response)
+            .await
+            .map_err(map_http_error)?;
+        Ok(())
+    }
 }
 
 /// The create-message body with `nonce` and `enforce_nonce`. Twilight 0.18
@@ -419,34 +461,36 @@ fn nonce_payload(
     serde_json::to_vec(&body).map_err(|error| DiscordError::Other(error.to_string()))
 }
 
-/// Put the buttons in one action row. Discord allows five buttons in a row.
+/// Put the buttons in action rows of five. Discord allows five rows.
 fn components(buttons: &[Button]) -> Vec<Component> {
-    if buttons.is_empty() {
-        return Vec::new();
-    }
-    vec![Component::ActionRow(ActionRow {
-        id: None,
-        components: buttons
-            .iter()
-            .take(5)
-            .map(|button| {
-                Component::Button(DiscordButton {
-                    custom_id: Some(button.custom_id.clone()),
-                    disabled: false,
-                    emoji: None,
-                    id: None,
-                    label: Some(button.label.clone()),
-                    sku_id: None,
-                    style: match button.style {
-                        ButtonStyle::Primary => DiscordButtonStyle::Primary,
-                        ButtonStyle::Secondary => DiscordButtonStyle::Secondary,
-                        ButtonStyle::Danger => DiscordButtonStyle::Danger,
-                    },
-                    url: None,
-                })
+    buttons
+        .chunks(5)
+        .take(5)
+        .map(|row| {
+            Component::ActionRow(ActionRow {
+                id: None,
+                components: row
+                    .iter()
+                    .map(|button| {
+                        Component::Button(DiscordButton {
+                            custom_id: Some(button.custom_id.clone()),
+                            disabled: false,
+                            emoji: None,
+                            id: None,
+                            label: Some(button.label.clone()),
+                            sku_id: None,
+                            style: match button.style {
+                                ButtonStyle::Primary => DiscordButtonStyle::Primary,
+                                ButtonStyle::Secondary => DiscordButtonStyle::Secondary,
+                                ButtonStyle::Danger => DiscordButtonStyle::Danger,
+                            },
+                            url: None,
+                        })
+                    })
+                    .collect(),
             })
-            .collect(),
-    })]
+        })
+        .collect()
 }
 
 fn parse_id<M>(value: &str) -> Result<Id<M>, DiscordError> {

@@ -9,7 +9,7 @@ use crate::{DiscordChannelId, DiscordUserId, MessageId};
 
 /// The look of a message button. Discord maps these to button styles 1, 2,
 /// and 4.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ButtonStyle {
     Primary,
     Secondary,
@@ -18,7 +18,7 @@ pub enum ButtonStyle {
 
 /// One message button. The custom id is a `CustomId` string. The app checks
 /// the event state and the actor again when a person presses the button.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Button {
     pub custom_id: String,
     pub label: String,
@@ -28,11 +28,22 @@ pub struct Button {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OutboundMessage {
     pub content: String,
-    /// Buttons in one action row. Discord allows at most five.
+    /// Buttons in rows of five. Discord allows at most five rows.
     pub buttons: Vec<Button>,
     /// An idempotency key. Discord drops a repeat with the same nonce for a
     /// few minutes (`enforce_nonce`) and returns the first message.
     pub nonce: Option<String>,
+}
+
+/// A modal with one text field (D-086). It is the answer to a button press.
+/// The submit carries `custom_id` and the field value under `field_id`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ModalRequest {
+    pub custom_id: String,
+    pub title: String,
+    pub field_id: String,
+    pub label: String,
+    pub max_length: u16,
 }
 
 impl OutboundMessage {
@@ -240,6 +251,20 @@ pub trait DiscordPort: Send + Sync {
         interaction: &InteractionRef,
         reply: InteractionReply,
     ) -> Result<(), DiscordError>;
+
+    /// Answer an interaction with a modal (callback type 9). The modal is
+    /// the one answer to that interaction.
+    async fn show_modal(
+        &self,
+        interaction: &InteractionRef,
+        modal: ModalRequest,
+    ) -> Result<(), DiscordError>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShownModal {
+    pub interaction_id: String,
+    pub modal: ModalRequest,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -303,6 +328,7 @@ struct FakeState {
     channel_files: Vec<SentChannelFile>,
     edits: Vec<EditedMessage>,
     replies: Vec<EphemeralReply>,
+    modals: Vec<ShownModal>,
     inbound: Vec<(DiscordUserId, InboundDm)>,
     /// Every channel message with its id and current text, oldest first.
     channel_log: Vec<(DiscordChannelId, ChannelMessage)>,
@@ -381,6 +407,10 @@ impl FakeDiscord {
 
     pub fn ephemeral_replies(&self) -> Vec<EphemeralReply> {
         self.lock().replies.clone()
+    }
+
+    pub fn modals(&self) -> Vec<ShownModal> {
+        self.lock().modals.clone()
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, FakeState> {
@@ -604,6 +634,18 @@ impl DiscordPort for FakeDiscord {
         self.lock().replies.push(EphemeralReply {
             interaction_id: interaction.id.clone(),
             reply,
+        });
+        Ok(())
+    }
+
+    async fn show_modal(
+        &self,
+        interaction: &InteractionRef,
+        modal: ModalRequest,
+    ) -> Result<(), DiscordError> {
+        self.lock().modals.push(ShownModal {
+            interaction_id: interaction.id.clone(),
+            modal,
         });
         Ok(())
     }

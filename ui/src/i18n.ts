@@ -10,23 +10,23 @@ export const messages = {
     detail:
       "Send these instructions in the server before you lock the roster.",
     intro: "Join the swap:",
-    commandLabel: "In the server, run /swap join.",
+    commandLabel: "Run /swap join in the server.",
     command: "/swap join",
     retry: "If the bot does not answer within a minute, run /swap join again.",
     options:
-      "Set timezone (for example {timezone}). Set tracks to how many other tracks you will edit, from {minimum} to 20. Your seed does not count.",
+      "The bot then asks in your DMs how many tracks you will edit ({minimum}–20) and your timezone. Press a button to answer.",
     strictOptions:
-      "Set timezone (for example {timezone}). Set tracks to how many other tracks you will edit, from {minimum} to 20. A lower number blocks the schedule.",
+      "The bot then asks in your DMs how many tracks you will edit, from {minimum} to 20, and your timezone. Press a button to answer.",
     asyncOptions:
-      "Set timezone (for example {timezone}). Leave tracks empty: the host sets how many tracks you claim.",
+      "The bot then asks in your DMs for your timezone. Press a button to answer. The host sets the number of tracks you claim.",
     seedLabel:
       "Make one track from the starter pack and send it to the bot in a direct message before the seed deadline.",
-    seedHelp: "A seed is a track you made. Round 1 is the seed round.",
+    seedHelp: "A seed is a track you made.",
     formats: "Allowed formats:",
     size: "Maximum size: {size} MiB.",
-    next: "The host closes the seed round, locks the roster, and opens the exchange rounds.",
+    next: "The swap starts when signups close. Tracks to edit then arrive in your DMs.",
     asyncNext:
-      "The host closes seed intake, locks the roster, and opens the queue.",
+      "The swap starts when seed intake closes. Tracks to edit then arrive in your DMs.",
     copy: "Copy join instructions",
     copied: "Join instructions copied.",
     copyFailed: "Could not copy. Select the text below and copy it.",

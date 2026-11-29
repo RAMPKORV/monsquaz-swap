@@ -357,17 +357,44 @@ fn payload_components(payload: &Value) -> Result<Vec<Value>, ApiError> {
     Ok(rows.clone())
 }
 
-/// Record an interaction callback. Only type 4 (a message) is accepted.
+/// Record an interaction callback: type 4 (a message) or type 9 (a modal).
 async fn interaction_callback(
     State(shared): State<Arc<SimShared>>,
     Path((interaction_id, _token)): Path<(String, String)>,
     Json(payload): Json<Value>,
 ) -> Result<axum::http::StatusCode, ApiError> {
     let kind = payload.get("type").and_then(Value::as_u64).unwrap_or(0);
-    if kind != 4 {
-        return Err(ApiError::bad_request("only callback type 4 is simulated"));
+    if kind != 4 && kind != 9 {
+        return Err(ApiError::bad_request(
+            "only callback types 4 and 9 are simulated",
+        ));
     }
     let data = payload.get("data").cloned().unwrap_or(Value::Null);
+    if kind == 9 {
+        // A modal has one label with one text input (D-086).
+        let custom_id = data
+            .get("custom_id")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if custom_id.is_empty() || custom_id.len() > 100 {
+            return Err(ApiError::bad_request("a modal needs a custom id"));
+        }
+        shared
+            .state_mut()
+            .interaction_replies
+            .push(super::state::SimInteractionReply {
+                interaction_id,
+                kind,
+                content: data
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string(),
+                ephemeral: false,
+                button_ids: vec![custom_id.to_string()],
+            });
+        return Ok(axum::http::StatusCode::NO_CONTENT);
+    }
     let components = payload_components(&data)?;
     let button_ids = components
         .iter()

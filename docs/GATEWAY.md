@@ -172,15 +172,16 @@ entry and a direct message.
 
 ## Deferred work
 
-- The app must enforce the host permission for `host-lock`, `host-reveal`, and
-  `host-status`. Discord command permissions do not apply per subcommand.
+- The swap command has no host subcommand. Hosts act in the host app. Host
+  buttons in Discord need a host check first, because Discord command
+  permissions do not apply per subcommand.
 - The settings screen has no dedicated host-alert channel. The worker creates a
   private thread under the announcement channel and adds no participant. The
   host must be a thread member to read the alert. Keep the announcement channel
   free of participants, or add a host-alert channel before beta.
 - The DM handshake test message and away dates are not collected in this slice.
-  The timezone and handoff budget use slash options with UTC and four as
-  defaults. A later issue adds the handshake.
+  The join DM asks for the claim cap and the timezone with buttons (D-086).
+  Before a choice, the count is 20 and the zone is the host zone or UTC.
 - Transport nonce or reconciliation must close the duplicate-send window
   (MSW-044).
 - The real test guild smoke test needs `DISCORD_TOKEN` and `DISCORD_GUILD`.

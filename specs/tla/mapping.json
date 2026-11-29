@@ -132,7 +132,7 @@
         },
         {
           "path": "crates/swap-engine/src/inbound.rs",
-          "functions": ["handle_schedule"]
+          "functions": ["handle_status"]
         },
         {
           "path": "crates/swap-core/src/state.rs",

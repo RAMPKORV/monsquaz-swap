@@ -1043,7 +1043,7 @@ async fn an_attachment_is_downloaded_stored_and_processed_once() {
         discord
             .sent_dms()
             .iter()
-            .any(|sent| { sent.message.content.contains("Received version 2") })
+            .any(|sent| { sent.message.content.contains("Got your edit of track") })
     );
     {
         let db = db.lock().unwrap();
@@ -2678,26 +2678,24 @@ fn the_final_holder_is_asked_for_a_title_once() {
     .unwrap();
     assert_eq!(first.effects.len(), 3);
     assert!(first.effects.iter().any(|effect| {
-        matches!(effect, Effect::Dm { content, .. } if content.contains("/swap title"))
+        matches!(effect, Effect::Prompt { content, action: Some(_), .. } if content.contains("Name the track"))
     }));
     assert!(first.effects.iter().any(|effect| {
-        matches!(effect, Effect::Dm { content, .. } if content.contains(&track_code))
+        matches!(effect, Effect::Prompt { content, .. } if content.contains(&track_code))
     }));
     let fallback = first
         .effects
         .iter()
         .find_map(|effect| match effect {
-            Effect::Dm { user_id, content } if content.contains("If the final holder") => {
-                Some((user_id, content))
-            }
+            Effect::Prompt {
+                user_id, content, ..
+            } if content.contains("If nobody names it") => Some((user_id, content)),
             _ => None,
         })
         .expect("the previous submitter gets the fallback prompt");
     assert_ne!(fallback.0, &user_id);
     assert!(fallback.1.contains(&track_code));
-    assert!(fallback.1.contains("track:"));
-    assert!(fallback.1.contains("You submitted track"));
-    assert!(fallback.1.contains("round 1"));
+    assert!(fallback.1.contains("You edited track"));
     assert!(set_track_title_for_user(&fixture.db, EVENT, &user_id, "Final Name", T7).is_ok());
     let early_user = &first_round[0].0;
     assert!(matches!(
@@ -2801,13 +2799,14 @@ fn the_previous_submitter_can_name_the_final_track() {
         .effects
         .iter()
         .find_map(|effect| match effect {
-            Effect::Dm { user_id, content } if user_id == &previous => Some(content),
+            Effect::Prompt {
+                user_id, content, ..
+            } if user_id == &previous => Some(content),
             _ => None,
         })
         .expect("the previous submitter gets the title prompt");
     assert!(prompt.contains(&final_track));
-    assert!(prompt.contains("round 1"));
-    assert!(prompt.contains("/swap title"));
+    assert!(prompt.contains("Name the track"));
 
     let untitled = reveal_package(&fixture.db, EVENT).unwrap();
     let untitled_track = untitled
@@ -3051,6 +3050,8 @@ async fn a_join_command_creates_a_signed_up_participant() {
             user_id: DiscordUserId::new("user-join"),
             guild_id: None,
             command: SlashCommand::Join,
+            // D-086: an option from an old client is ignored. Buttons set
+            // the track count and the timezone after the join.
             options: [
                 ("timezone".to_string(), "Europe/Stockholm".to_string()),
                 ("tracks".to_string(), "6".to_string()),
@@ -3067,8 +3068,8 @@ async fn a_join_command_creates_a_signed_up_participant() {
             .unwrap()
     };
     assert_eq!(participant.membership, Membership::SignedUp);
-    assert_eq!(participant.timezone, "Europe/Stockholm");
-    assert_eq!(participant.max_handoffs, 6);
+    assert_eq!(participant.timezone, "UTC");
+    assert_eq!(participant.max_handoffs, 20);
     let cursor = {
         let db = db.lock().unwrap();
         DmCursorRepo::get(db.conn(), "user-join").unwrap().unwrap()
@@ -3090,14 +3091,13 @@ async fn a_join_command_creates_a_signed_up_participant() {
             .unwrap()
             .unwrap()
     };
-    assert_eq!(participant.timezone, "Europe/Stockholm");
-    assert_eq!(participant.max_handoffs, 6);
-    assert!(
-        discord
-            .sent_dms()
-            .iter()
-            .any(|dm| dm.message.content.contains("signed up"))
-    );
+    assert_eq!(participant.timezone, "UTC");
+    assert_eq!(participant.max_handoffs, 20);
+    assert!(discord.sent_dms().iter().any(|dm| {
+        dm.message
+            .content
+            .starts_with("You're in. Now send your seed here")
+    }));
 }
 
 #[tokio::test]
@@ -3715,7 +3715,7 @@ fn participant_schedule_redacts_by_default_and_opens_on_request() {
     assert!(open.open);
     let full = open.full.unwrap();
     assert_eq!(full.len(), 6);
-    assert!(full.iter().all(|cell| !cell.owner_name.is_empty()));
+    assert!(full.iter().all(|cell| cell.round_no >= 2));
 }
 
 fn async_fixture(settings: EventSettings) -> Fixture {
@@ -3964,7 +3964,7 @@ fn the_reveal_zip_carries_the_tracks_and_credits() {
 /// within three seconds. Every participant command and button must get exactly
 /// one private answer, even when the real answer is a DM.
 // scenario: A swap command gets one ephemeral answer before the DM
-// scenario: A Claim, Skip, or Extend button gets one ephemeral answer before the DM
+// scenario: A Claim, Skip, or extension button gets one ephemeral answer before the DM
 #[tokio::test]
 async fn every_participant_interaction_gets_one_private_answer() {
     use std::sync::{Arc, Mutex};
@@ -4003,9 +4003,7 @@ async fn every_participant_interaction_gets_one_private_answer() {
     let commands = [
         SlashCommand::Status,
         SlashCommand::Help,
-        SlashCommand::Schedule,
-        SlashCommand::Submit,
-        SlashCommand::FillIn,
+        SlashCommand::StepIn,
         SlashCommand::Title,
         SlashCommand::Pause,
         SlashCommand::Resume,

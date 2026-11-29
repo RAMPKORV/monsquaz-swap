@@ -26,13 +26,7 @@ pub const RESTORE_REQUEST_SECS: i64 = 7 * 24 * 60 * 60;
 
 /// The warning that every leave path shows before the confirm. It names no
 /// other participant and no track owner.
-pub const LEAVE_WARNING: &str = "Leave this swap? Read this first:\n\
-- If you hold a track, the track is skipped now and returns unchanged.\n\
-- A seed that you own stays in the event and keeps circulating.\n\
-- Your past credits keep your name.\n\
-- The bot sends you no DMs unless the host asks you to return.\n\
-- Only the host can undo this, and you must confirm.\n\
-Press Confirm in the next 15 minutes to leave. If you do nothing, nothing changes.";
+pub const LEAVE_WARNING: &str = "Leave the swap? A track you hold moves on unchanged. Your seed and credits stay. The bot stops messaging you. Only the host can ask you back. Press Confirm within 15 minutes.";
 
 /// Who started the leave. The audit log records the actor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -379,11 +373,11 @@ mod tests {
     #[test]
     fn the_warning_states_every_consequence() {
         for phrase in [
-            "skipped now and returns unchanged",
-            "A seed that you own stays",
-            "past credits keep your name",
-            "no DMs unless the host asks you to return",
-            "Only the host can undo this",
+            "A track you hold moves on unchanged.",
+            "Your seed and credits stay.",
+            "The bot stops messaging you.",
+            "Only the host can ask you back.",
+            "Press Confirm within 15 minutes.",
         ] {
             assert!(LEAVE_WARNING.contains(phrase), "missing: {phrase}");
         }

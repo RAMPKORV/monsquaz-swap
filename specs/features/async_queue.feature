@@ -39,7 +39,7 @@ Feature: Async per-person queue
     Then the queue waits for the cooldown
     When a second offer expires
     Then the queue pauses the participant
-    And the participant must use /swap resume to return
+    And the participant must use the resume command to return
     And the queue sends no offer while the participant is paused
 
   @pending

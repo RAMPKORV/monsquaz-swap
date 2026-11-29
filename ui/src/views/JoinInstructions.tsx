@@ -44,7 +44,7 @@ export function JoinInstructions({
   const text = [
     joinInstructions(zone, formats, maxMib, mode, exchangeRounds, handoffPolicy),
     openSchedule
-      ? "Open schedule: everyone can see the full matrix, seed owners, editor names, titles, and comments. This event has no anonymity."
+      ? "Open schedule: everyone can see who edits which track in each round. Seed owners, titles, and comments stay hidden until the reveal."
       : "",
   ]
     .filter(Boolean)
@@ -94,9 +94,9 @@ export function JoinInstructions({
       <p>{messages.join.detail}</p>
       {showOpenBanner ? (
         <div className="banner banner--warn" role="status">
-          This event uses an open schedule. Everyone can see the full matrix,
-          seed owners, editor names, titles, and comments. The event has no
-          anonymity.
+          This event uses an open schedule. Everyone can see who edits which
+          track in each round. Seed owners, titles, and comments stay hidden
+          until the reveal.
         </div>
       ) : null}
       {preview ? (
@@ -106,18 +106,17 @@ export function JoinInstructions({
       ) : null}
       <ol className="join-steps" role="list">
         <li>
-          <strong>{messages.join.commandLabel}</strong>
+          <p>{messages.join.commandLabel}</p>
           <code>{messages.join.command}</code>
           <p>{messages.join.retry}</p>
         </li>
         <li>
-          <strong>
-            {joinOptions(zone, mode, exchangeRounds, handoffPolicy)}
-          </strong>
+          <p>{joinOptions(zone, mode, exchangeRounds, handoffPolicy)}</p>
         </li>
         <li>
-          <strong>{messages.join.seedLabel}</strong>
-          <p>{messages.join.seedHelp}</p>
+          <p>
+            {messages.join.seedLabel} {messages.join.seedHelp}
+          </p>
         </li>
       </ol>
       <div className="join-formats">

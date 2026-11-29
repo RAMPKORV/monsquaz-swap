@@ -453,8 +453,23 @@ describe("App", () => {
     ).toBeInTheDocument();
     expect(writeText).toHaveBeenCalled();
     expect(
-      screen.getByText(/1\. In the server, run \/swap join\./),
+      screen.getByText(/1\. Run \/swap join in the server\./),
     ).toBeInTheDocument();
+  });
+
+  it("renders every join step with its values and no placeholder", async () => {
+    setUrl("?demo=1&state=join-phase&view=mission");
+    render(<App />);
+    const heading = await screen.findByRole("heading", {
+      name: "Invite participants",
+    });
+    const card = heading.closest("section")!;
+    expect(card.textContent).not.toMatch(/\{[a-z]+\}/);
+    expect(card.textContent).toContain("Run /swap join in the server.");
+    expect(card.textContent).toMatch(
+      /The bot then asks in your DMs how many tracks you will edit/,
+    );
+    expect(card.querySelector(".join-steps strong")).toBeNull();
   });
 
   it("shows the join instructions in the setup review", async () => {

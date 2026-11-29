@@ -147,3 +147,25 @@ Feature: Deadlines, reminders, and extensions
     Then the app does not mark the assignment overdue
     And the app opens no deadline decision for the track
     And the app stores the file when the bot is online again
+
+  Scenario: The extension hours are buttons
+    Given a participant with a claimed track
+    When the bot sends a deadline reminder
+    Then the DM has the allowed buttons among "1 more hour", "6 more hours", and "12 more hours"
+
+  Scenario: A double press of an extension button is one request
+    Given a participant with a claimed track
+    When the participant presses "6 more hours" two times
+    Then the app records one extension
+
+  Scenario: Another member cannot use a participant's buttons
+    Given a participant whose DMs go to a private thread
+    When another member presses "6 more hours" in that thread
+    Then the app does not change the participant's deadline
+    And another member cannot change the claim cap or the timezone of that participant
+
+  Scenario: An old extension button without hours shows the hour buttons
+    Given a reminder with an extension button that names no hours
+    When the participant presses the button
+    Then the app does not request an extension
+    And the bot answers with the hour buttons

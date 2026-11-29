@@ -111,6 +111,40 @@ const utilityItems: Array<{ view: ViewKey; label: string; icon: IconName }> = [
   { view: "settings", label: "Settings", icon: "settings" },
 ];
 
+/** A confirmation is readable five times over; longer would only linger. */
+const TOAST_DWELL_MS = 5000;
+
+export type ToastTone = "success" | "info" | "warning" | "error";
+
+/**
+ * Everything the host must act on stays until dismissed. A confirmation or a
+ * preview leaves on its own. The copy is host-written, so the prefix decides.
+ */
+export function toastTone(text: string): ToastTone {
+  if (
+    text.startsWith("Could not") ||
+    text.startsWith("Notifications are blocked")
+  ) {
+    return "error";
+  }
+  if (
+    text.startsWith("Reveal blocked") ||
+    text.startsWith("Resolve ") ||
+    text.startsWith("The bot asks ")
+  ) {
+    return "warning";
+  }
+  if (text.startsWith("Preview:")) {
+    return "info";
+  }
+  return "success";
+}
+
+function isTransientToast(text: string): boolean {
+  const tone = toastTone(text);
+  return tone === "success" || tone === "info";
+}
+
 export default function App() {
   const scenario = useMemo<Scenario>(() => initialScenario(), []);
   const demo = useMemo(() => isDemoMode(), []);
@@ -195,7 +229,14 @@ export default function App() {
     return value === "light" || value === "dark" ? value : "system";
   });
   const [systemTheme, setSystemTheme] = useState<Theme>("dark");
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToastState] = useState<{ text: string; id: number } | null>(
+    null,
+  );
+  const [toastHovered, setToastHovered] = useState(false);
+  const [toastFocused, setToastFocused] = useState(false);
+  const toastId = useRef(0);
+  const toastDwellLeft = useRef(TOAST_DWELL_MS);
+  const toastTouched = useRef(false);
   const [botDialogOpen, setBotDialogOpen] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "bot",
   );
@@ -208,6 +249,53 @@ export default function App() {
       isDemoMode() &&
       new URLSearchParams(window.location.search).get("palette") === "1",
   );
+
+  function setToast(text: string | null) {
+    toastTouched.current = true;
+    setToastHovered(false);
+    setToastFocused(false);
+    setToastState(text === null ? null : { text, id: ++toastId.current });
+  }
+
+  // A screen change clears a stale confirmation. A toast that the same action
+  // just produced, such as a save that closes its dialog, stays.
+  useEffect(() => {
+    if (toastTouched.current) {
+      return;
+    }
+    setToastState((current) =>
+      current && isTransientToast(current.text) ? null : current,
+    );
+  }, [view, botDialogOpen, paletteOpen]);
+
+  useEffect(() => {
+    toastTouched.current = false;
+  });
+
+  // Each message gets the full dwell window. A pause keeps what is left, so
+  // leaving the toast does not restart it.
+  useEffect(() => {
+    toastDwellLeft.current = TOAST_DWELL_MS;
+  }, [toast?.id]);
+
+  const toastPaused = toastHovered || toastFocused;
+  useEffect(() => {
+    if (!toast || !isTransientToast(toast.text) || toastPaused) {
+      return;
+    }
+    const startedAt = Date.now();
+    const remaining = toastDwellLeft.current;
+    const timer = window.setTimeout(() => {
+      setToastState(null);
+    }, remaining);
+    return () => {
+      window.clearTimeout(timer);
+      toastDwellLeft.current = Math.max(
+        0,
+        remaining - (Date.now() - startedAt),
+      );
+    };
+  }, [toast, toastPaused]);
 
   const resolvedTheme: Theme =
     themeChoice === "system" ? systemTheme : themeChoice;
@@ -1218,14 +1306,24 @@ export default function App() {
         <div
           className="toast"
           role={
-            toast.startsWith("Could not") ||
-            toast.startsWith("Notifications are blocked")
+            toast.text.startsWith("Could not") ||
+            toast.text.startsWith("Notifications are blocked")
               ? "alert"
               : "status"
           }
+          onPointerEnter={() => setToastHovered(true)}
+          onPointerLeave={() => setToastHovered(false)}
+          onFocus={() => setToastFocused(true)}
+          onBlur={(event) => {
+            if (
+              !event.currentTarget.contains(event.relatedTarget as Node | null)
+            ) {
+              setToastFocused(false);
+            }
+          }}
         >
           <Icon name="check" size={18} />
-          <span>{toast}</span>
+          <span>{toast.text}</span>
           <button
             type="button"
             className="toast__close"

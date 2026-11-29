@@ -1,19 +1,31 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  act,
   fireEvent,
   render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react";
-import App, { lifecycleState } from "./App";
+import App, { lifecycleState, toastTone } from "./App";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { demoMissionControl } from "./data/demo";
 import {
   loadRevealPackage,
   resetDemoPlan,
   resetDemoReveal,
+  sendTestNotification,
 } from "./data/client";
+
+// Keep every client call real, except that a test can make the notification
+// test succeed or fail on demand.
+vi.mock("./data/client", async (importOriginal) => {
+  const original = await importOriginal<typeof import("./data/client")>();
+  return {
+    ...original,
+    sendTestNotification: vi.fn(original.sendTestNotification),
+  };
+});
 
 vi.mock("@tauri-apps/plugin-notification", () => ({
   isPermissionGranted: vi.fn().mockResolvedValue(true),
@@ -1173,6 +1185,182 @@ describe("App", () => {
     expect(
       screen.getByRole("button", { name: "Retry" }),
     ).toBeInTheDocument();
+  });
+});
+
+describe("toast lifecycle", () => {
+  const notificationTest = vi.mocked(sendTestNotification);
+  const realNotificationTest = notificationTest.getMockImplementation();
+
+  async function advance(milliseconds: number) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(milliseconds);
+    });
+  }
+
+  // Open Settings with real timers, then take over time before the toast
+  // starts, so the dwell window is exact.
+  async function showNotificationToast() {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    vi.useFakeTimers();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Send test notification" }),
+    );
+    await advance(250);
+  }
+
+  afterEach(() => {
+    vi.useRealTimers();
+    notificationTest.mockReset();
+    if (realNotificationTest) {
+      notificationTest.mockImplementation(realNotificationTest);
+    }
+  });
+
+  it("expires a success toast after five seconds", async () => {
+    vi.mocked(sendTestNotification).mockResolvedValueOnce(
+      "Test notification sent.",
+    );
+    await showNotificationToast();
+    expect(screen.getByText("Test notification sent.")).toBeInTheDocument();
+    await advance(4999);
+    expect(screen.getByText("Test notification sent.")).toBeInTheDocument();
+    await advance(2);
+    expect(
+      screen.queryByText("Test notification sent."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("expires an info toast after five seconds", async () => {
+    vi.mocked(sendTestNotification).mockResolvedValueOnce(
+      "Preview: native notifications are not sent in this build.",
+    );
+    await showNotificationToast();
+    expect(
+      screen.getByText(
+        "Preview: native notifications are not sent in this build.",
+      ),
+    ).toBeInTheDocument();
+    await advance(5002);
+    expect(
+      screen.queryByText(
+        "Preview: native notifications are not sent in this build.",
+      ),
+    ).not.toBeInTheDocument();
+  });
+
+  it("reads the tone from the message", () => {
+    expect(toastTone("Could not save the title.")).toBe("error");
+    expect(toastTone("Resolve the claim cap in mission control.")).toBe(
+      "warning",
+    );
+    expect(toastTone("Preview: the schedule is locked.")).toBe("info");
+    expect(toastTone("Schedule saved as a new version.")).toBe("success");
+  });
+
+  it("pauses a success toast on hover and resumes on leave", async () => {
+    vi.mocked(sendTestNotification).mockResolvedValueOnce(
+      "Test notification sent.",
+    );
+    await showNotificationToast();
+    const toast = screen.getByText("Test notification sent.").closest(".toast");
+    expect(toast).not.toBeNull();
+    fireEvent.pointerOver(toast as Element);
+    await advance(6000);
+    expect(screen.getByText("Test notification sent.")).toBeInTheDocument();
+    fireEvent.pointerOut(toast as Element);
+    await advance(4999);
+    expect(screen.getByText("Test notification sent.")).toBeInTheDocument();
+    await advance(2);
+    expect(
+      screen.queryByText("Test notification sent."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("pauses a success toast while focus is inside it", async () => {
+    vi.mocked(sendTestNotification).mockResolvedValueOnce(
+      "Test notification sent.",
+    );
+    await showNotificationToast();
+    act(() => {
+      screen.getByRole("button", { name: "Dismiss message" }).focus();
+    });
+    await advance(6000);
+    expect(screen.getByText("Test notification sent.")).toBeInTheDocument();
+    act(() => {
+      screen.getByRole("heading", { level: 1, name: "Settings" }).focus();
+    });
+    await advance(4999);
+    expect(screen.getByText("Test notification sent.")).toBeInTheDocument();
+    await advance(2);
+    expect(
+      screen.queryByText("Test notification sent."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps an error toast after ten seconds", async () => {
+    vi.mocked(sendTestNotification).mockRejectedValueOnce(new Error("offline"));
+    await showNotificationToast();
+    expect(
+      screen.getByText("Could not send the test notification."),
+    ).toBeInTheDocument();
+    await advance(10_000);
+    expect(
+      screen.getByText("Could not send the test notification."),
+    ).toBeInTheDocument();
+  });
+
+  it("clears a success toast on navigation", async () => {
+    vi.mocked(sendTestNotification).mockResolvedValueOnce(
+      "Test notification sent.",
+    );
+    await showNotificationToast();
+    fireEvent.click(screen.getByRole("button", { name: "Mission control" }));
+    await advance(0);
+    expect(
+      screen.queryByText("Test notification sent."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps an error toast on navigation", async () => {
+    vi.mocked(sendTestNotification).mockRejectedValueOnce(new Error("offline"));
+    await showNotificationToast();
+    fireEvent.click(screen.getByRole("button", { name: "Mission control" }));
+    await advance(0);
+    expect(
+      screen.getByText("Could not send the test notification."),
+    ).toBeInTheDocument();
+  });
+
+  it("clears a success toast when a dialog opens", async () => {
+    vi.mocked(sendTestNotification).mockResolvedValueOnce(
+      "Test notification sent.",
+    );
+    await showNotificationToast();
+    fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    await advance(0);
+    expect(
+      screen.queryByText("Test notification sent."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not move focus when a toast expires", async () => {
+    vi.mocked(sendTestNotification).mockResolvedValueOnce(
+      "Test notification sent.",
+    );
+    await showNotificationToast();
+    const settingsButton = screen.getByRole("button", { name: "Settings" });
+    act(() => {
+      settingsButton.focus();
+    });
+    await advance(5002);
+    expect(
+      screen.queryByText("Test notification sent."),
+    ).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(settingsButton);
   });
 });
 

@@ -3120,9 +3120,11 @@ select.input {
   box-shadow: var(--shadow-dialog);
   color: var(--text);
   font-size: var(--text-md);
-  /* A toast must not block the action behind it. Only the close button takes
-     pointer events. */
-  pointer-events: none;
+  /* The timer pauses while the pointer is over the toast, so the toast must
+     take pointer events. It is small and sits at the screen corner. */
+  pointer-events: auto;
+  /* The toast leaves at once. It has no exit animation, so a reduced-motion
+     user sees the same instant dismissal as everyone else. */
 }
 
 .toast > svg {

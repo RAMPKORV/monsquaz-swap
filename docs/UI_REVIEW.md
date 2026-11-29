@@ -96,6 +96,8 @@ Check:
 - every field, step, dialog, command, and confirmation has a `REMOVE`,
   `DERIVE`, `DEFAULT`, `CARRY`, `PICK`, or `KEEP` justification;
 - the host can act where the schedule is visible;
+- a confirmation toast expires by itself, and a warning or an error stays until
+  the host dismisses it;
 - the flow is the shortest flow that keeps the functionality.
 
 ### UX contract checks

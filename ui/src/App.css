@@ -3095,9 +3095,14 @@ select.input {
   flex-direction: column;
 }
 
-/* The accent rule must not weld onto the bordered facts grid below it. */
-.warnings + .review-grid {
+/* The accent rule must not weld onto the bordered facts grid, in either order. */
+.warnings + .review-grid,
+.review-grid + .warnings {
   margin-top: 12px;
+}
+
+.async-gap-summary > h3 {
+  font-size: 13px;
 }
 
 .warning {

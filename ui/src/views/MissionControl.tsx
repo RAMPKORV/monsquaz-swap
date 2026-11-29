@@ -404,7 +404,9 @@ export function MissionControlView({
             <p>{data.nextAction.detail}</p>
             {revealBlocked ? (
               <p className="field-help" id="reveal-late-seed-reason">
-                Accept or decline the late seed in Late seeds first. A pending seed blocks the reveal.
+                {event.mode === "Async"
+                ? "Accept or decline the late seed in the queue above. A pending seed blocks the reveal."
+                : "Accept or decline the late seed in Late seeds. A pending seed blocks the reveal."}
               </p>
             ) : null}
           </div>
@@ -808,7 +810,16 @@ export function MissionControlView({
                 Use the late-seed card above.
               </p>
             ) : (
-              <ul className="decision-list">
+              <>
+                {data.lateSeeds.length > 0 ? (
+                  <p className="field-help">
+                    {data.lateSeeds.length === 1
+                      ? "1 late seed also waits for a decision."
+                      : `${data.lateSeeds.length} late seeds also wait for a decision.`}{" "}
+                    Use the late-seed card above.
+                  </p>
+                ) : null}
+                <ul className="decision-list">
                 {data.decisions.map((decision) => (
                   <li className="decision" key={decision.id}>
                     <div
@@ -869,7 +880,8 @@ export function MissionControlView({
                     </div>
                   </li>
                 ))}
-              </ul>
+                </ul>
+              </>
             )}
           </section>
 
@@ -1241,7 +1253,9 @@ export function MissionControlView({
           </p>
           {revealBlocked ? (
             <p className="field-help" id="reveal-dialog-late-seed-reason">
-              Accept or decline the late seed in Late seeds first. A pending seed blocks the reveal.
+              {event.mode === "Async"
+                ? "Accept or decline the late seed in the queue above. A pending seed blocks the reveal."
+                : "Accept or decline the late seed in Late seeds. A pending seed blocks the reveal."}
             </p>
           ) : null}
         </Dialog>

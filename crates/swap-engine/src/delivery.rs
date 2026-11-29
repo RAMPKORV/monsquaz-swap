@@ -409,8 +409,33 @@ pub(crate) fn leave_button(event_id: &str) -> Vec<Button> {
 
 /// The offer DM. It uses a Discord timestamp, never a raw epoch second and
 /// never a rounded hour count.
-pub(crate) fn offer_content(track_code: &str, due_at: i64) -> String {
+pub fn offer_content(track_code: &str, due_at: i64) -> String {
     format!("Track {track_code} is available. Claim before <t:{due_at}:f> (<t:{due_at}:R>).")
+}
+
+/// The caption of the track file after a claim. Restore recovery reads it
+/// back as a claim (D-090), so keep the start `Track <code>. Your turn`.
+pub fn track_file_caption(track_code: &str, due_at: i64) -> String {
+    format!(
+        "Track {track_code}. Your turn: edit it and send the file back here before <t:{due_at}:f> (<t:{due_at}:R>)."
+    )
+}
+
+/// The receipt for a skip. Restore recovery reads it back (D-090): a new
+/// form needs a parser case and a row in its caption history test.
+pub fn skip_receipt(track_code: &str) -> String {
+    format!("You skipped track {track_code}. Someone else gets it.")
+}
+
+/// The receipt for a submission. Restore recovery reads it back (D-090): a
+/// new form needs a parser case and a row in its caption history test.
+pub fn receipt_content(track_code: &str, due_at: Option<i64>) -> String {
+    match due_at {
+        Some(due) => format!(
+            "Got your edit of track {track_code}. You can send a newer file until <t:{due}:f>."
+        ),
+        None => format!("Got your edit of track {track_code}."),
+    }
 }
 
 /// The offer DM buttons: Claim this offer, Skip it, or Leave the event. The
@@ -611,7 +636,15 @@ impl DeliveryWorker {
         now: i64,
         limit: usize,
     ) -> Result<DeliveryReport, DeliveryError> {
-        let rows = DeliveryRepo::due(db_guard(self).conn(), now, limit)?;
+        let rows = {
+            let db = db_guard(self);
+            // D-090: after a restore nothing is sent until the restore check
+            // has read the bot's DMs.
+            if swap_db::restore_recovery::is_pending(db.conn())? {
+                return Ok(DeliveryReport::default());
+            }
+            DeliveryRepo::due(db.conn(), now, limit)?
+        };
         let mut report = DeliveryReport::default();
         for row in rows {
             // Single-writer fence (writer::still_writer): a takeover stops this send.
@@ -905,6 +938,9 @@ pub async fn dispatch_pending(
     now: i64,
     limit: usize,
 ) -> Result<DeliveryReport, DeliveryError> {
+    if swap_db::restore_recovery::is_pending(db.conn())? {
+        return Ok(DeliveryReport::default());
+    }
     let rows = DeliveryRepo::due(db.conn(), now, limit)?;
     let mut report = DeliveryReport::default();
     for row in rows {

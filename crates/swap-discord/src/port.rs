@@ -89,6 +89,15 @@ pub struct ChannelMessage {
     pub content: String,
 }
 
+/// One private thread that the bot made under a channel: its members and the
+/// bot's own messages in it, oldest first. Restore recovery reads it (D-090).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThreadHistory {
+    pub thread_id: DiscordChannelId,
+    pub members: Vec<DiscordUserId>,
+    pub messages: Vec<ChannelMessage>,
+}
+
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum AttachmentError {
     #[error("the attachment URL is not a Discord CDN URL")]
@@ -235,6 +244,21 @@ pub trait DiscordPort: Send + Sync {
         limit: usize,
     ) -> Result<Vec<ChannelMessage>, DiscordError>;
 
+    /// The bot's own messages in the direct-message channel with a person,
+    /// oldest first. A file message has its caption as the content. Restore
+    /// recovery reads them (D-090); it never sends.
+    async fn fetch_own_dms(
+        &self,
+        user_id: &DiscordUserId,
+    ) -> Result<Vec<ChannelMessage>, DiscordError>;
+
+    /// Every private thread that the bot made under `channel_id` (the
+    /// private-thread fallback), with members and the bot's own messages.
+    async fn fetch_own_threads(
+        &self,
+        channel_id: &DiscordChannelId,
+    ) -> Result<Vec<ThreadHistory>, DiscordError>;
+
     /// Replace the text of a message that the bot sent to a channel.
     async fn edit_channel_message(
         &self,
@@ -332,6 +356,8 @@ struct FakeState {
     inbound: Vec<(DiscordUserId, InboundDm)>,
     /// Every channel message with its id and current text, oldest first.
     channel_log: Vec<(DiscordChannelId, ChannelMessage)>,
+    /// Every DM and file the bot sent, with its id, oldest first.
+    dm_log: Vec<(DiscordUserId, ChannelMessage)>,
     fail_next_dm: Option<DiscordError>,
     fail_next_thread: Option<DiscordError>,
     fail_next_fetch: Option<DiscordError>,
@@ -458,7 +484,14 @@ impl DiscordPort for FakeDiscord {
             return Err(error);
         }
         let nonce = message.nonce.clone();
-        Self::accept(&mut state, nonce.as_ref(), |state, _| {
+        Self::accept(&mut state, nonce.as_ref(), |state, message_id| {
+            state.dm_log.push((
+                user_id.clone(),
+                ChannelMessage {
+                    message_id: message_id.clone(),
+                    content: message.content.clone(),
+                },
+            ));
             state.dms.push(SentDm {
                 user_id: user_id.clone(),
                 message,
@@ -473,7 +506,14 @@ impl DiscordPort for FakeDiscord {
     ) -> Result<MessageId, DiscordError> {
         let mut state = self.lock();
         let nonce = file.nonce.clone();
-        Self::accept(&mut state, nonce.as_ref(), |state, _| {
+        Self::accept(&mut state, nonce.as_ref(), |state, message_id| {
+            state.dm_log.push((
+                user_id.clone(),
+                ChannelMessage {
+                    message_id: message_id.clone(),
+                    content: file.caption.clone(),
+                },
+            ));
             state.files.push(SentFile {
                 user_id: user_id.clone(),
                 file,
@@ -558,7 +598,14 @@ impl DiscordPort for FakeDiscord {
     ) -> Result<MessageId, DiscordError> {
         let mut state = self.lock();
         let nonce = file.nonce.clone();
-        Self::accept(&mut state, nonce.as_ref(), |state, _| {
+        Self::accept(&mut state, nonce.as_ref(), |state, message_id| {
+            state.channel_log.push((
+                channel_id.clone(),
+                ChannelMessage {
+                    message_id: message_id.clone(),
+                    content: file.caption.clone(),
+                },
+            ));
             state.channel_files.push(SentChannelFile {
                 channel_id: channel_id.clone(),
                 file,
@@ -607,6 +654,52 @@ impl DiscordPort for FakeDiscord {
             .filter(|(channel, _)| channel == channel_id)
             .take(limit)
             .map(|(_, message)| message.clone())
+            .collect())
+    }
+
+    async fn fetch_own_dms(
+        &self,
+        user_id: &DiscordUserId,
+    ) -> Result<Vec<ChannelMessage>, DiscordError> {
+        let mut state = self.lock();
+        if let Some(error) = state.fail_next_fetch.take() {
+            return Err(error);
+        }
+        Ok(state
+            .dm_log
+            .iter()
+            .filter(|(candidate, _)| candidate == user_id)
+            .map(|(_, message)| message.clone())
+            .collect())
+    }
+
+    async fn fetch_own_threads(
+        &self,
+        channel_id: &DiscordChannelId,
+    ) -> Result<Vec<ThreadHistory>, DiscordError> {
+        let mut state = self.lock();
+        if let Some(error) = state.fail_next_fetch.take() {
+            return Err(error);
+        }
+        Ok(state
+            .threads
+            .iter()
+            .filter(|thread| &thread.parent_id == channel_id)
+            .map(|thread| ThreadHistory {
+                thread_id: thread.channel_id.clone(),
+                members: state
+                    .thread_members
+                    .iter()
+                    .filter(|member| member.thread_id == thread.channel_id)
+                    .map(|member| member.user_id.clone())
+                    .collect(),
+                messages: state
+                    .channel_log
+                    .iter()
+                    .filter(|(channel, _)| channel == &thread.channel_id)
+                    .map(|(_, message)| message.clone())
+                    .collect(),
+            })
             .collect())
     }
 

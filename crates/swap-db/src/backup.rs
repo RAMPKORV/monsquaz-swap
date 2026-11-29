@@ -523,6 +523,15 @@ pub fn restore_backup(
         for hash in &manifest.blobs {
             copy_blob(&blob_path(&blobs, hash)?, blob_root, hash)?;
         }
+        // D-090: the pending state goes into the staged copy before the
+        // rename, so no crash can leave a restored event that can send.
+        let staged_db = Db::open(&staged)?;
+        crate::restore_recovery::mark_pending(staged_db.conn(), manifest.created_at, now)?;
+        staged_db
+            .conn()
+            .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
+        drop(staged_db);
+        sync_file(&staged)?;
         Ok(())
     })();
     if let Err(error) = staged_result {

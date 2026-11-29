@@ -64,6 +64,7 @@ pub struct InboundService {
     backfill_notify: Arc<Notify>,
     backfill_warned: Arc<AtomicBool>,
     gateway_down: Arc<AtomicBool>,
+    fallback_channel: Option<DiscordChannelId>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -103,6 +104,7 @@ impl InboundService {
             backfill_notify: Arc::new(Notify::new()),
             backfill_warned: Arc::new(AtomicBool::new(false)),
             gateway_down: Arc::new(AtomicBool::new(false)),
+            fallback_channel: None,
         }
     }
 
@@ -237,9 +239,41 @@ impl InboundService {
 
     pub fn with_fallback_channel(mut self, channel_id: Option<String>) -> Self {
         if let Some(channel_id) = channel_id.filter(|value| !value.trim().is_empty()) {
+            self.fallback_channel = Some(DiscordChannelId::new(channel_id.clone()));
             self.worker = self.worker.with_fallback_channel(channel_id);
         }
         self
+    }
+
+    fn restore_check_pending(&self) -> bool {
+        // A read error counts as pending: no send without a known state.
+        swap_db::restore_recovery::is_pending(self.lock().conn()).unwrap_or(true)
+    }
+
+    /// Run the restore check (D-090) when one is waiting. Returns true when
+    /// sending can run.
+    pub async fn restore_check(&self) -> bool {
+        if !self.restore_check_pending() {
+            return true;
+        }
+        let outcome = crate::restore_recovery::recover(
+            &self.db,
+            self.discord.as_ref(),
+            self.fallback_channel.as_ref(),
+            self.now(),
+        )
+        .await;
+        match outcome {
+            Ok(crate::restore_recovery::RecoveryOutcome::Blocked(_)) => false,
+            Ok(_) => {
+                self.wake.notify_one();
+                true
+            }
+            Err(error) => {
+                eprintln!("restore check failed: {error}");
+                false
+            }
+        }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Db> {
@@ -257,6 +291,7 @@ impl InboundService {
     /// or decision runs before the backfill reads it.
     pub fn tick_deadlines(&self) -> Result<crate::engine::DeadlineReport, String> {
         let waiting = self.gateway_down.load(Ordering::SeqCst)
+            || self.restore_check_pending()
             || !self
                 .backfill_pending
                 .lock()
@@ -289,6 +324,11 @@ impl InboundService {
     /// outage are held first (D-054), then the backfill reads the gap, and
     /// only then the deadline tick can expire an offer or open a decision.
     pub async fn startup_recovery(&self) {
+        // D-090: after a restore nothing else runs until the bot has read
+        // its own DMs. The dispatch loop tries again.
+        if !self.restore_check().await {
+            return;
+        }
         let outage = {
             let db = self.lock();
             crate::engine::recover_outage(&db, self.now())
@@ -315,6 +355,14 @@ impl InboundService {
 
     /// Retry only the participants whose startup backfill has not succeeded.
     pub async fn retry_backfill(&self) -> Result<BackfillReport, String> {
+        if self.restore_check_pending() {
+            // The startup sequence stopped at the restore check. When the
+            // check passes now, run the rest of it once.
+            if self.restore_check().await {
+                Box::pin(self.startup_recovery()).await;
+            }
+            return Ok(BackfillReport::default());
+        }
         let pending = self
             .backfill_pending
             .lock()

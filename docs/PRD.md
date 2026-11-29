@@ -101,7 +101,7 @@ reveal one track with credits. This proves the Tauri ↔ bot ↔ SQLite ↔ file
 
 **v1 scope:** both classic and async modes; classic groups/participant rotation;
 async global queue with the diversity objective; claim-first delivery;
-skips/fill-ins; deadlines/extensions; host pack and file pipeline; anonymity and
+skips/fill-ins; deadlines/extensions; starter pack and file pipeline; anonymity and
 reveal presenter; exports; Windows + Linux installers.
 
 **Deferred:** album audio render, listening party, macOS, auto-update, paid
@@ -219,7 +219,7 @@ named command. IDs are stable.
 | ID | Pri | Requirement | Verification |
 |---|---|---|---|
 | REQ-FILES-001 | must | The pipeline SHALL enforce a per-event allowlist (default modules+audio+zip) and block executables/scripts. | `files.feature` |
-| REQ-FILES-002 | must | The host pack SHALL be a module template + samples; the app SHALL produce a hash-based sample report and host review, never a false-positive auto-reject. | `files.feature` |
+| REQ-FILES-002 | must | The starter pack SHALL be a module template + samples; the app SHALL produce a hash-based sample report and host review, never a false-positive auto-reject. | `files.feature` |
 | REQ-FILES-003 | must | Instruments MAY be added; new samples are disallowed by default; slight derivatives of pack samples are allowed and flagged for review. | `files.feature` |
 | REQ-FILES-004 | must | Format changes SHALL be forbidden by default. | `files.feature` |
 | REQ-FILES-005 | must | Files over 20 MiB SHALL be rejected with alternatives; the bot SHALL download external links when possible, otherwise the host mediates. | `files.feature` |
@@ -306,7 +306,7 @@ anonymity test suites green.
 
 | # | Question | Status / default | Trigger |
 |---|---|---|---|
-| 1 | Host pack delivery: DM vs channel | DM to each participant at join/start; the host can also pin it. | Before REQ-FILES-002 |
+| 1 | Starter pack delivery: DM vs channel | DM to each participant at join/start; the host can also pin it. | Before REQ-FILES-002 |
 | 2 | Default retention period after archive | Keep until host deletes; document; backups follow the count-based retention. | Before public release |
 | 3 | Windows SmartScreen copy and checksum UX | Document; no signing in v1. | Before beta |
 | 4 | Render pipeline (openmpt123 vs WASM) | openmpt123 sidecar; preview v1, render later. | Before REQ-FILES-008 |

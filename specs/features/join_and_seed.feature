@@ -8,7 +8,7 @@ Feature: Joining and seeding
     Given an open event in the join phase
     When a guild member submits an allowed seed file and accepts the rules
     Then the app records the member as seeded
-    And the bot sends a receipt with the file hash and size
+    And the bot sends a receipt that names the track and how to replace the seed
     And the seed is not visible to other participants
 
   @pending
@@ -43,7 +43,7 @@ Feature: Joining and seeding
 
   @pending
   Scenario: The host opens Round 1 with the pack
-    Given an event draft with a required host pack
+    Given an event draft with a required starter pack
     When the host opens Round 1 and sets the seed deadline
     Then the app enters the seed round
     And the bot sends the pack to every pre-signup
@@ -250,8 +250,8 @@ Feature: Joining and seeding
     And the app shows the change in the audit log
 
   @pending
-  Scenario: The host pack is required with a review
-    Given an event with a host pack
+  Scenario: The starter pack is required with a review
+    Given an event with a starter pack
     When a participant submits a seed that adds an unknown sample
     Then the app flags the seed in the pack report
     And the app does not reject the seed automatically

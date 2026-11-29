@@ -8,6 +8,7 @@ pub mod app;
 #[cfg(feature = "bridge")]
 pub mod bridge;
 pub mod clock;
+pub mod copy;
 pub mod fixtures;
 pub mod report;
 pub mod sim;

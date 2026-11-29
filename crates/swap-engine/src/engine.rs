@@ -607,7 +607,7 @@ pub struct PackOutcome {
     pub size: u64,
 }
 
-/// Upload or replace the host pack before Round 1 opens. The bytes stay in the
+/// Upload or replace the starter pack before Round 1 opens. The bytes stay in the
 /// local content store. The UI receives the opaque pack id and the hash, never
 /// the bytes or an absolute path.
 pub fn upload_pack(
@@ -742,8 +742,8 @@ pub fn open_seed_round(
                     filename: pack.filename.clone(),
                     sha256: pack.sha256.clone(),
                     caption: format!(
-                        "Monsquaz Swap pack {}. Round 1 seed deadline: {deadline_at} UTC.",
-                        pack.id
+                        "Starter pack {}. Send your seed before <t:{deadline_at}:f> (<t:{deadline_at}:R>).",
+                        pack.filename
                     ),
                 },
                 now,
@@ -773,7 +773,7 @@ pub fn open_seed_round(
             .map(|pack| format!(" Pack: {}.", pack.filename))
             .unwrap_or_default();
         let instruction = if pack.is_some() {
-            "Make one track from the host pack and send it to the bot in a direct message"
+            "Make one track from the starter pack and send it to the bot in a direct message"
         } else {
             "Make one track and send it to the bot in a direct message"
         };
@@ -961,8 +961,8 @@ pub fn join_with_seed(
         let receipt = Effect::Dm {
             user_id: request.user_id.to_string(),
             content: format!(
-                "Seed replaced for track {}. SHA-256: {}. Size: {} bytes.",
-                track.code, original_blob.sha256, original_blob.size
+                "Seed replaced for track {}. The newest file before the seed deadline counts.",
+                track.code
             ),
         };
         let transaction = begin(db)?;
@@ -1120,8 +1120,7 @@ pub fn join_with_seed(
     let receipt = Effect::Dm {
         user_id: request.user_id.to_string(),
         content: format!(
-            "Seed received for track {code}. SHA-256: {}. Size: {} bytes.",
-            original_blob.sha256, original_blob.size
+            "Seed received for track {code}. To replace it, send a new file here before the seed deadline."
         ),
     };
     let transaction = begin(db)?;
@@ -1367,7 +1366,7 @@ pub fn reject_late_seed(
         event_id,
         &Effect::Dm {
             user_id: seed.user_id.clone(),
-            content: "The host did not accept your late seed. You can join as a fill-in if the host needs one.".to_string(),
+            content: "The host did not accept your late seed. If the host needs a fill-in, the bot sends you an offer here.".to_string(),
         },
         now,
     )?;
@@ -3605,7 +3604,7 @@ pub fn move_round_deadline(
         effects.push(Effect::Dm {
             user_id: assignment.participant_id.clone(),
             content: format!(
-                "The host moved the deadline for Round {round_no} to {new_deadline} UTC. Your track {} is due at {due_at} UTC.",
+                "The host moved the deadline for Round {round_no} to <t:{new_deadline}:f>. Your track {} is now due <t:{due_at}:f> (<t:{due_at}:R>).",
                 assignment.track_code
             ),
         });
@@ -3687,7 +3686,7 @@ pub fn claim(
     let current = latest_file(db, event_id, &assignment.track_code)?;
     let filename = format!("{}.{}", assignment.track_code, current.extension);
     let caption = format!(
-        "Track {}. Your turn. Due at {next_due} UTC.",
+        "Track {}. Your turn: edit it and send the file back here before <t:{next_due}:f> (<t:{next_due}:R>).",
         assignment.track_code
     );
     let bytes = store.read(&current.sha256)?;
@@ -3820,8 +3819,8 @@ fn submit_inner(
     let receipt = Effect::Dm {
         user_id: request.user_id.to_string(),
         content: format!(
-            "Received version {version} of track {}. SHA-256: {}. Latest version wins.",
-            assignment.track_code, original_blob.sha256
+            "Received version {version} of track {}. To replace it, send a new file here before the deadline.",
+            assignment.track_code
         ),
     };
     let transaction = begin(db)?;
@@ -4867,7 +4866,7 @@ pub fn request_extension(
             &Effect::Dm {
                 user_id: user_id.to_string(),
                 content: format!(
-                    "Extension approved for {hours} hours. Track {} keeps its current holder.",
+                    "You have {hours} more hours for track {}. New deadline: <t:{new_due}:f> (<t:{new_due}:R>).",
                     assignment.track_code
                 ),
             },
@@ -5032,7 +5031,10 @@ pub fn decide_extension(
             &decision.event_id,
             &Effect::Dm {
                 user_id: assignment.participant_id.clone(),
-                content: format!("The host approved your extension for {hours} hours."),
+                content: format!(
+                    "The host approved your extension for track {}. New deadline: <t:{new_due}:f> (<t:{new_due}:R>).",
+                    assignment.track_code
+                ),
             },
             now,
         )?;
@@ -5144,7 +5146,10 @@ pub fn decide_deadline(
                 &assignment.event_id,
                 &Effect::Dm {
                     user_id: assignment.participant_id.clone(),
-                    content: format!("The host extended your deadline by {hours} hours."),
+                    content: format!(
+                        "The host gave you {hours} more hours for track {}. New deadline: <t:{new_due}:f> (<t:{new_due}:R>).",
+                        assignment.track_code
+                    ),
                 },
                 now,
             )?;
@@ -5612,15 +5617,12 @@ pub(crate) fn apply_expiry_policy(
             .to_string(),
         )?;
     } else if let Some(until) = cooldown_until {
-        let hours = (until - now).max(0) / 3_600;
         enqueue_effect(
             conn,
             event_id,
             &Effect::Dm {
                 user_id: assignment.participant_id.clone(),
-                content: format!(
-                    "Your offer expired. The queue waits {hours} hours before the next offer."
-                ),
+                content: format!("Your offer expired. The next offer can come <t:{until}:R>."),
             },
             now,
         )?;
@@ -5876,7 +5878,7 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
                             user_id: assignment.participant_id.clone(),
                             event_id: event.id.clone(),
                             content: format!(
-                                "The edit deadline for track {} has passed. The host decides the next step.",
+                                "The edit deadline for track {} has passed. You can still send your file here, or ask for more time with /swap extend. The host decides the next step.",
                                 assignment.track_code
                             ),
                         },

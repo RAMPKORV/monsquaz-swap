@@ -509,7 +509,7 @@ impl InboundService {
         }
     }
 
-    /// Send the host pack to a participant who joins while Round 1 is open.
+    /// Send the starter pack to a participant who joins while Round 1 is open.
     ///
     /// The pack is enqueued in the durable outbox. A failed DM stays in the
     /// outbox for the worker and the private-thread fallback.
@@ -539,8 +539,8 @@ impl InboundService {
             filename: pack.filename.clone(),
             sha256: pack.sha256.clone(),
             caption: format!(
-                "Monsquaz Swap pack {}. Round 1 seed deadline: {deadline} UTC.",
-                pack.id
+                "Starter pack {}. Send your seed before <t:{deadline}:f> (<t:{deadline}:R>).",
+                pack.filename
             ),
         };
         enqueue_pending(db.conn(), event_id, &delivery, now).map_err(|error| error.to_string())?;
@@ -871,7 +871,12 @@ impl InboundService {
             }
             Some(swap_core::Membership::SignedUp) | None => {}
         }
-        let has_options = options.contains_key("timezone") || options.contains_key("max_handoffs");
+        // `tracks` replaced `max_handoffs`; a client with a cached command list can
+        // still send the old name for a while.
+        let track_count = options
+            .get("tracks")
+            .or_else(|| options.get("max_handoffs"));
+        let has_options = options.contains_key("timezone") || track_count.is_some();
         if participant.is_none() || has_options {
             let timezone = options
                 .get("timezone")
@@ -889,8 +894,7 @@ impl InboundService {
                 })
                 .unwrap_or("UTC")
                 .to_string();
-            let max_handoffs = options
-                .get("max_handoffs")
+            let max_handoffs = track_count
                 .and_then(|value| value.parse::<u32>().ok())
                 .or_else(|| {
                     participant
@@ -1048,8 +1052,12 @@ impl InboundService {
         match outcome {
             Ok(_) => Ok(()),
             Err(error) => {
-                self.notify(user_id, &format!("The skip failed: {error}"))
-                    .await;
+                eprintln!("skip refused: {error}");
+                self.notify(
+                    user_id,
+                    "There is no open offer to skip. It may have expired or been claimed.",
+                )
+                .await;
                 Ok(())
             }
         }
@@ -1355,6 +1363,9 @@ impl InboundService {
     }
 }
 
+/// The private answer to a command or button. The real answer is a DM.
+const ACK_TEXT: &str = "Got it. The bot answers in your direct messages.";
+
 impl InboundService {
     pub async fn process(&self, event: InboundEvent) -> Result<(), String> {
         if !self.wait_for_backfill(&event.user_id().0).await {
@@ -1413,11 +1424,16 @@ impl InboundService {
                 }
                 _ if self.left_gate(&interaction, &user_id.0).await? => Ok(()),
                 Action::Claim => {
+                    self.reply(&interaction, ACK_TEXT, Vec::new()).await;
                     self.handle_claim(custom_id.event_id(), &user_id.0, custom_id.token())
                         .await
                 }
-                Action::Skip => self.handle_skip(custom_id.event_id(), &user_id.0).await,
+                Action::Skip => {
+                    self.reply(&interaction, ACK_TEXT, Vec::new()).await;
+                    self.handle_skip(custom_id.event_id(), &user_id.0).await
+                }
                 Action::Extend => {
+                    self.reply(&interaction, ACK_TEXT, Vec::new()).await;
                     self.handle_extension(custom_id.event_id(), &user_id.0, 6)
                         .await
                 }
@@ -1429,117 +1445,138 @@ impl InboundService {
                 command,
                 options,
                 ..
-            } => match command {
-                swap_discord::SlashCommand::Leave => {
-                    self.leave_prompt(&interaction, &user_id.0, None).await
+            } => {
+                if command == swap_discord::SlashCommand::Leave {
+                    return self.leave_prompt(&interaction, &user_id.0, None).await;
                 }
-                _ if self.left_gate(&interaction, &user_id.0).await? => Ok(()),
-                swap_discord::SlashCommand::Claim => {
-                    let Some(event_id) = self.active_event(&user_id.0).await? else {
-                        self.notify(&user_id.0, "There is no active swap event for you.")
-                            .await;
-                        return Ok(());
-                    };
-                    self.handle_claim(&event_id, &user_id.0, None).await
+                if self.left_gate(&interaction, &user_id.0).await? {
+                    return Ok(());
                 }
-                swap_discord::SlashCommand::Skip => {
-                    let Some(event_id) = self.active_event(&user_id.0).await? else {
-                        self.notify(&user_id.0, "There is no active swap event for you.")
-                            .await;
-                        return Ok(());
-                    };
-                    self.handle_skip(&event_id, &user_id.0).await
-                }
-                swap_discord::SlashCommand::Extend => {
-                    let Some(event_id) = self.active_event(&user_id.0).await? else {
-                        self.notify(&user_id.0, "There is no active swap event for you.")
-                            .await;
-                        return Ok(());
-                    };
-                    let hours = options
-                        .get("hours")
-                        .and_then(|value| value.parse::<i64>().ok())
-                        .unwrap_or(6);
-                    self.handle_extension(&event_id, &user_id.0, hours).await
-                }
-                swap_discord::SlashCommand::Title => {
-                    let Some(event_id) = self.active_event(&user_id.0).await? else {
-                        self.notify(&user_id.0, "There is no active swap event for you.")
-                            .await;
-                        return Ok(());
-                    };
-                    let Some(title) = options.get("title") else {
-                        self.notify(&user_id.0, "Send /swap title with the final track name.")
-                            .await;
-                        return Ok(());
-                    };
-                    let track_code = options.get("track").map(String::as_str);
-                    self.handle_title(&event_id, &user_id.0, track_code, title)
-                        .await
-                }
-                swap_discord::SlashCommand::Join => self.handle_join(&user_id.0, &options).await,
-                swap_discord::SlashCommand::Status => {
-                    self.notify(&user_id.0, "Use the offer in your direct messages.")
-                        .await;
-                    Ok(())
-                }
-                swap_discord::SlashCommand::Schedule => self.handle_schedule(&user_id.0).await,
-                swap_discord::SlashCommand::Pause => {
-                    let Some(event_id) = self.active_event(&user_id.0).await? else {
-                        self.notify(&user_id.0, "There is no active swap event for you.")
-                            .await;
-                        return Ok(());
-                    };
-                    let now = self.clock.now();
-                    let result = {
-                        let db = self.lock();
-                        set_participant_ready(&db, &event_id, &user_id.0, false, now)
-                    };
-                    match result {
-                        Ok(()) => {
-                            self.notify(
+                // Discord needs an answer within three seconds, or it shows
+                // "The application did not respond". The real answer is a DM.
+                self.reply(&interaction, ACK_TEXT, Vec::new()).await;
+                match command {
+                    swap_discord::SlashCommand::Claim => {
+                        let Some(event_id) = self.active_event(&user_id.0).await? else {
+                            self.notify(&user_id.0, "There is no active swap event for you.")
+                                .await;
+                            return Ok(());
+                        };
+                        self.handle_claim(&event_id, &user_id.0, None).await
+                    }
+                    swap_discord::SlashCommand::Skip => {
+                        let Some(event_id) = self.active_event(&user_id.0).await? else {
+                            self.notify(&user_id.0, "There is no active swap event for you.")
+                                .await;
+                            return Ok(());
+                        };
+                        self.handle_skip(&event_id, &user_id.0).await
+                    }
+                    swap_discord::SlashCommand::Extend => {
+                        let Some(event_id) = self.active_event(&user_id.0).await? else {
+                            self.notify(&user_id.0, "There is no active swap event for you.")
+                                .await;
+                            return Ok(());
+                        };
+                        let hours = options
+                            .get("hours")
+                            .and_then(|value| value.parse::<i64>().ok())
+                            .unwrap_or(6);
+                        self.handle_extension(&event_id, &user_id.0, hours).await
+                    }
+                    swap_discord::SlashCommand::Title => {
+                        let Some(event_id) = self.active_event(&user_id.0).await? else {
+                            self.notify(&user_id.0, "There is no active swap event for you.")
+                                .await;
+                            return Ok(());
+                        };
+                        let Some(title) = options.get("title") else {
+                            self.notify(&user_id.0, "Send /swap title with the final track name.")
+                                .await;
+                            return Ok(());
+                        };
+                        let track_code = options.get("track").map(String::as_str);
+                        self.handle_title(&event_id, &user_id.0, track_code, title)
+                            .await
+                    }
+                    swap_discord::SlashCommand::Join => {
+                        self.handle_join(&user_id.0, &options).await
+                    }
+                    swap_discord::SlashCommand::Status => self.handle_schedule(&user_id.0).await,
+                    swap_discord::SlashCommand::Submit => {
+                        self.notify(
+                        &user_id.0,
+                        "To submit, send your edited file to this direct message. The latest file before the deadline counts.",
+                    )
+                    .await;
+                        Ok(())
+                    }
+                    swap_discord::SlashCommand::FillIn => {
+                        self.notify(
+                        &user_id.0,
+                        "The host picks fill-ins. If the host needs you, the bot sends you an offer here.",
+                    )
+                    .await;
+                        Ok(())
+                    }
+                    swap_discord::SlashCommand::Schedule => self.handle_schedule(&user_id.0).await,
+                    swap_discord::SlashCommand::Pause => {
+                        let Some(event_id) = self.active_event(&user_id.0).await? else {
+                            self.notify(&user_id.0, "There is no active swap event for you.")
+                                .await;
+                            return Ok(());
+                        };
+                        let now = self.clock.now();
+                        let result = {
+                            let db = self.lock();
+                            set_participant_ready(&db, &event_id, &user_id.0, false, now)
+                        };
+                        match result {
+                            Ok(()) => {
+                                self.notify(
                                 &user_id.0,
                                 "You are paused. The queue stops new offers. Use /swap resume when you are ready.",
                             )
                             .await;
-                            Ok(())
+                                Ok(())
+                            }
+                            Err(error) => Err(error.to_string()),
                         }
-                        Err(error) => Err(error.to_string()),
                     }
-                }
-                swap_discord::SlashCommand::Resume => {
-                    let Some(event_id) = self.active_event(&user_id.0).await? else {
-                        self.notify(&user_id.0, "There is no active swap event for you.")
-                            .await;
-                        return Ok(());
-                    };
-                    let now = self.clock.now();
-                    let result = {
-                        let db = self.lock();
-                        set_participant_ready(&db, &event_id, &user_id.0, true, now)
-                    };
-                    match result {
-                        Ok(()) => {
-                            self.notify(
-                                &user_id.0,
-                                "You are ready. The next release wave can send you an offer.",
-                            )
-                            .await;
-                            Ok(())
+                    swap_discord::SlashCommand::Resume => {
+                        let Some(event_id) = self.active_event(&user_id.0).await? else {
+                            self.notify(&user_id.0, "There is no active swap event for you.")
+                                .await;
+                            return Ok(());
+                        };
+                        let now = self.clock.now();
+                        let result = {
+                            let db = self.lock();
+                            set_participant_ready(&db, &event_id, &user_id.0, true, now)
+                        };
+                        match result {
+                            Ok(()) => {
+                                self.notify(
+                                    &user_id.0,
+                                    "You are ready. The next offer can come with the next release.",
+                                )
+                                .await;
+                                Ok(())
+                            }
+                            Err(error) => Err(error.to_string()),
                         }
-                        Err(error) => Err(error.to_string()),
                     }
-                }
-                swap_discord::SlashCommand::Help => {
-                    self.notify(
+                    swap_discord::SlashCommand::Help => {
+                        self.notify(
                         &user_id.0,
-                        "Send a file to submit your claimed track. Use /swap claim or /swap skip. The final holder names the track with /swap title. A previous submitter can name it with the track code.",
+                        "Everything happens in this direct message. When a track is offered, press Claim or Skip. Send your edited file here before the deadline. Need more time? Use /swap extend. Need a break? Use /swap pause, then /swap resume. To quit, use /swap leave. The last editor names the track with /swap title.",
                     )
                     .await;
-                    Ok(())
+                        Ok(())
+                    }
+                    _ => Ok(()),
                 }
-                _ => Ok(()),
-            },
+            }
             _ => Ok(()),
         }
     }

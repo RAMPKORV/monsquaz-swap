@@ -1909,7 +1909,6 @@ mod tests {
         }
     }
 
-    // TODO(scenario, after approval): A seed in another format is refused with the track format
     #[test]
     fn a_wrong_format_names_the_track_format() {
         let error = EngineError::WrongTrackFormat {
@@ -1923,7 +1922,6 @@ mod tests {
         assert_eq!(submit_message(&error), expected);
     }
 
-    // TODO(scenario, after approval): Participant copy names the track format
     #[test]
     fn the_signup_and_help_messages_name_the_track_format() {
         let signup = signup_message(&one_format("it"));

@@ -60,7 +60,7 @@ fn seed(db: &Db, store: &BlobStore, filename: &str, bytes: &[u8]) -> Result<(), 
     .map(|_| ())
 }
 
-// TODO(scenario, after approval): The template starter file sets the track format
+// scenario: The template starter file sets the track format
 #[test]
 fn a_template_starter_file_sets_the_track_format() {
     let (db, store, _directory) = event("Module template + samples");
@@ -69,7 +69,6 @@ fn a_template_starter_file_sets_the_track_format() {
     assert_eq!(settings(&db).track_format.as_deref(), Some("it"));
 }
 
-// TODO(scenario, after approval): A starter pack without a module template is refused
 #[test]
 fn a_template_starter_pack_without_a_module_is_refused() {
     let (db, store, _directory) = event("Module template + samples");
@@ -86,7 +85,6 @@ fn a_samples_only_pack_keeps_the_chosen_format() {
     assert_eq!(settings(&db).track_format.as_deref(), Some("xm"));
 }
 
-// TODO(scenario, after approval): A seed in another format is refused with the track format
 #[test]
 fn a_seed_in_another_format_is_refused_with_the_track_format() {
     let (db, store, _directory) = event("Module template + samples");
@@ -104,7 +102,6 @@ fn a_seed_in_another_format_is_refused_with_the_track_format() {
     seed(&db, &store, "seed.it", &it_bytes()).unwrap();
 }
 
-// TODO(scenario, after approval): The Round 1 post names the track format
 #[test]
 fn the_round_one_post_names_the_track_format() {
     let (db, store, _directory) = event("Module template + samples");
@@ -119,4 +116,202 @@ fn the_round_one_post_names_the_track_format() {
         })
         .unwrap();
     assert!(post.contains("as an .it file"), "{post}");
+}
+
+fn blob_count(path: &std::path::Path) -> usize {
+    std::fs::read_dir(path)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|entry| {
+                    let path = entry.path();
+                    if path.is_dir() { blob_count(&path) } else { 1 }
+                })
+                .sum()
+        })
+        .unwrap_or(0)
+}
+
+fn inbound(
+    db: Db,
+    store: &BlobStore,
+    fetcher: std::sync::Arc<swap_discord::FakeAttachmentFetcher>,
+) -> (
+    swap_engine::InboundService,
+    std::sync::Arc<swap_discord::FakeDiscord>,
+    std::sync::Arc<std::sync::Mutex<Db>>,
+) {
+    use std::sync::{Arc, Mutex};
+    let discord = Arc::new(swap_discord::FakeDiscord::new());
+    let db = Arc::new(Mutex::new(db));
+    let service = swap_engine::InboundService::new(
+        db.clone(),
+        store.clone(),
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        fetcher,
+        Arc::new(swap_engine::FixedClock(T0 + 10)),
+    );
+    (service, discord, db)
+}
+
+fn template_event_open(channel: Option<&str>) -> (Db, BlobStore, tempfile::TempDir, String) {
+    let (db, store, directory) = event("Module template + samples");
+    upload_pack(&db, &store, EVENT, "start.it", &it_bytes(), T0).unwrap();
+    let outcome = open_seed_round(&db, EVENT, T0 + 1_000_000, channel, T0).unwrap();
+    let post = outcome
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            swap_engine::Effect::Channel { content, .. } => Some(content.clone()),
+            _ => None,
+        })
+        .unwrap_or_default();
+    (db, store, directory, post)
+}
+
+// scenario: A seed in another format is refused
+#[tokio::test]
+async fn a_seed_dm_in_another_format_is_refused_with_the_track_format() {
+    use swap_discord::{
+        DiscordChannelId, DiscordUserId, DmAttachment, FakeAttachmentFetcher, InboundEvent,
+        MessageId,
+    };
+    let (db, store, directory, _) = template_event_open(None);
+    let url = "https://cdn.discordapp.com/attachments/1/2/seed.xm";
+    let fetcher = std::sync::Arc::new(FakeAttachmentFetcher::new());
+    fetcher.add(url, &xm_bytes());
+    let (service, discord, db) = inbound(db, &store, fetcher);
+    service
+        .process(InboundEvent::DmAttachment {
+            user_id: DiscordUserId::new("user-xm"),
+            channel_id: DiscordChannelId::new("dm-1"),
+            message_id: MessageId::new("m-seed"),
+            author_name: Some("Ari".to_string()),
+            attachment: DmAttachment {
+                id: "a-seed".to_string(),
+                filename: "seed.xm".to_string(),
+                size: xm_bytes().len() as u64,
+                url: url.to_string(),
+            },
+        })
+        .await
+        .unwrap();
+    service.drain_pending().await.unwrap();
+    assert!(
+        discord
+            .sent_dms()
+            .iter()
+            .any(|dm| dm.message.content
+                == "This swap uses .it files. Send your track as an .it file."),
+        "{:?}",
+        discord.sent_dms()
+    );
+    // Only the starter pack is in the content store.
+    assert_eq!(blob_count(&directory.path().join("blobs")), 1);
+    let db = db.lock().unwrap();
+    assert!(
+        swap_db::TrackRepo::list_for_event(db.conn(), EVENT)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        swap_db::ParticipantRepo::get(db.conn(), EVENT, "user-xm")
+            .unwrap()
+            .is_none_or(|participant| participant.membership != swap_core::Membership::Seeded)
+    );
+}
+
+// scenario: Participant messages name the track format
+#[tokio::test]
+async fn the_signup_help_claim_and_round_one_messages_name_the_track_format() {
+    use swap_discord::{
+        DiscordUserId, FakeAttachmentFetcher, InboundEvent, InteractionRef, SlashCommand,
+    };
+
+    let (db, store, _directory, post) = template_event_open(Some("chan"));
+    assert!(post.contains("as an .it file"), "{post}");
+
+    // Four seeds, so the claim of the first exchange round can run.
+    for index in 0..4u8 {
+        let mut bytes = it_bytes();
+        bytes[5] = index;
+        join_with_seed(
+            &db,
+            &store,
+            &PassthroughPreparer,
+            &JoinRequest {
+                event_id: EVENT,
+                user_id: &format!("user-{index}"),
+                display_name: &format!("User {index}"),
+                timezone: "Europe/Stockholm",
+                max_handoffs: 20,
+                filename: "seed.it",
+                bytes: &bytes,
+            },
+            T0 + 1,
+        )
+        .unwrap();
+    }
+
+    let (service, discord, db) = inbound(
+        db,
+        &store,
+        std::sync::Arc::new(FakeAttachmentFetcher::new()),
+    );
+    for (command, id) in [
+        (SlashCommand::Join, "i-join"),
+        (SlashCommand::Help, "i-help"),
+    ] {
+        service
+            .process(InboundEvent::SlashCommand {
+                interaction: InteractionRef::new(id, "token"),
+                user_id: DiscordUserId::new("user-new"),
+                guild_id: None,
+                command,
+                options: Default::default(),
+            })
+            .await
+            .unwrap();
+    }
+    service.drain_pending().await.unwrap();
+    let dms = discord.sent_dms();
+    assert!(
+        dms.iter()
+            .any(|dm| dm.message.content.contains("Send one seed as an .it file")),
+        "{dms:?}"
+    );
+    assert!(
+        dms.iter()
+            .any(|dm| dm.message.content.starts_with("This swap uses .it files.")),
+        "{dms:?}"
+    );
+
+    let db = db.lock().unwrap();
+    swap_engine::lock_roster(&db, EVENT, T0 + 2).unwrap();
+    swap_engine::generate_schedule(&db, EVENT, T0 + 3).unwrap();
+    swap_engine::start_event(&db, EVENT, T0 + 4).unwrap();
+    let opened = swap_engine::open_round(&db, EVENT, 0, T0 + 5).unwrap();
+    let (user_id, assignment_id) = opened
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            swap_engine::Effect::Offer {
+                user_id,
+                assignment_id,
+                ..
+            } => Some((user_id.clone(), assignment_id.clone())),
+            _ => None,
+        })
+        .unwrap();
+    let claimed = swap_engine::claim(&db, &store, EVENT, &assignment_id, &user_id, T0 + 6).unwrap();
+    let caption = claimed
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            swap_engine::Effect::TrackFile { caption, .. } => Some(caption.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert!(caption.contains("as an .it file"), "{caption}");
 }

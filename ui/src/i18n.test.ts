@@ -34,7 +34,6 @@ describe("i18n", () => {
     expect(text).toContain("20 MiB");
   });
 
-  // TODO(scenario, after approval): Participant copy names the track format
   it("names the one track format in the join instructions", () => {
     const text = joinInstructions("Europe/Stockholm", ["it"], 20);
     expect(text).toContain("Send every seed and edit as an .it file.");

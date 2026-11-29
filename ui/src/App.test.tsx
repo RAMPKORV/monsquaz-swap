@@ -963,7 +963,7 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
-  // TODO(scenario, after approval): Setup asks for one track format without a template
+  // scenario: Setup asks for one track format without a template
   it("asks for no file types and derives the track format from the template", async () => {
     setUrl("?demo=1&view=setup&step=1");
     render(<App />);
@@ -993,6 +993,25 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByText(".xm files only")).toBeInTheDocument();
     expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
+  });
+
+  // scenario: A changed pack type keeps the template track format
+  it("keeps the template track format when the host picks samples only", async () => {
+    setUrl("?demo=1&view=setup&step=1");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(
+      screen.queryByText(/template you uploaded is not part of the pack/),
+    ).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Starter pack type"), {
+      target: { value: "Samples only" },
+    });
+    expect(screen.getByLabelText("Track format")).toHaveValue("it");
+    expect(
+      screen.getByText(
+        "The .it template you uploaded is not part of the pack now. Every seed and edit must use the track format below.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("shows the async expiry, re-offer, reminder, and zoned release settings", async () => {
@@ -1651,6 +1670,7 @@ describe("starter pack picker", () => {
 });
 
 describe("classic seed round", () => {
+  // scenario: The template starter file sets the track format
   it("opens Round 1 after the host uploads a pack", async () => {
     setUrl("?demo=1&state=seed-setup&view=mission");
     render(<App />);
@@ -1661,7 +1681,6 @@ describe("classic seed round", () => {
     expect(
       await screen.findByText("demo-pack.zip · 11.8 MiB"),
     ).toBeInTheDocument();
-    // TODO(scenario, after approval): The template starter file sets the track format
     expect(
       screen.getByText("Track format: .it, from your starter file."),
     ).toBeInTheDocument();

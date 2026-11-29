@@ -31,6 +31,9 @@ function draftFormats(draft: EventDraft): string[] {
   if (draft.seedFormats === "one" || templatePack(draft)) {
     return templatePack(draft) ? [] : [draft.trackFormat];
   }
+  if (draft.seedFormats === "saved") {
+    return draft.savedFormats;
+  }
   return draft.seedFormats === "modules_audio"
     ? [...trackFormats, "wav", "flac", "mp3", "ogg"]
     : trackFormats;
@@ -196,7 +199,13 @@ export function SetupView({
         {step === 0 ? (
           <BasicsStep draft={draft} update={update} timezone={timezone} />
         ) : null}
-        {step === 1 ? <FilesStep draft={draft} update={update} /> : null}
+        {step === 1 ? (
+          <FilesStep
+            draft={draft}
+            update={update}
+            uploadedTemplate={data.event?.templateFormat ?? null}
+          />
+        ) : null}
         {step === 2 ? (
           draft.mode === "Async" ? (
             <div className="wizard-grid">
@@ -820,9 +829,12 @@ function BasicsStep({
 function FilesStep({
   draft,
   update,
+  uploadedTemplate,
 }: {
   draft: EventDraft;
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
+  /** The format of the template the host uploaded for the event (D-087). */
+  uploadedTemplate: string | null;
 }) {
   return (
     <div className="wizard-grid">
@@ -861,6 +873,12 @@ function FilesStep({
         </p>
       ) : (
         <>
+          {uploadedTemplate ? (
+            <p className="field-help">
+              The .{uploadedTemplate} template you uploaded is not part of the
+              pack now. Every seed and edit must use the track format below.
+            </p>
+          ) : null}
           <div className="form-grid">
             <Field
               label="Track format"
@@ -906,6 +924,12 @@ function FilesStep({
                 <option value="one">One track format (recommended)</option>
                 <option value="modules">Any module format</option>
                 <option value="modules_audio">Any module or audio format</option>
+                {draft.savedFormats.length > 0 ? (
+                  <option value="saved">
+                    Keep the saved file types (
+                    {draft.savedFormats.map((item) => `.${item}`).join(", ")})
+                  </option>
+                ) : null}
               </select>
             </Field>
           </details>
@@ -1274,9 +1298,11 @@ function ReviewStep({
               ? "From your starter file"
               : draft.seedFormats === "one"
                 ? `.${draft.trackFormat} files only`
-                : draft.seedFormats === "modules_audio"
-                  ? "Any module or audio format"
-                  : "Any module format"
+                : draft.seedFormats === "saved"
+                  ? draft.savedFormats.map((item) => `.${item}`).join(", ")
+                  : draft.seedFormats === "modules_audio"
+                    ? "Any module or audio format"
+                    : "Any module format"
           }
         />
       </ReviewSection>

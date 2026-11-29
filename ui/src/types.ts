@@ -361,7 +361,9 @@ export type EventDraft = {
   /** D-087: the one track format without a module template. */
   trackFormat: string;
   /** Advanced: several seed formats; each track keeps its seed format. */
-  seedFormats: "one" | "modules" | "modules_audio";
+  seedFormats: "one" | "modules" | "modules_audio" | "saved";
+  /** The exact file types of an event from before D-087, for `saved`. */
+  savedFormats: string[];
   packType: "Module template + samples" | "Samples only" | "Reference track" | "None";
   packRequired: boolean;
   groupMode: "Lookup" | "Single group" | "Manual";

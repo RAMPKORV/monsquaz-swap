@@ -5700,6 +5700,7 @@
         "rotation": "Participants",
         "roundWindowHours": 48,
         "rounds": 10,
+        "savedFormats": [],
         "scheduleVisibility": "Hidden",
         "seedFormats": "one",
         "swapCadence": "K rounds",

@@ -1329,6 +1329,7 @@
         "rotation": "Participants",
         "roundWindowHours": 48,
         "rounds": null,
+        "savedFormats": [],
         "scheduleVisibility": "Hidden",
         "seedFormats": "one",
         "swapCadence": "K rounds",

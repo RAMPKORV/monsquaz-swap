@@ -1498,7 +1498,7 @@ export async function restoreBackup(
       events: preview.events,
       keptPrevious: state !== "none" && staleness !== "none",
       checkPending: preview.events.some(
-        (event) => event.state === "active" || event.state === "paused",
+        (event) => event.state !== "reveal" && event.state !== "archived",
       ),
     };
   }

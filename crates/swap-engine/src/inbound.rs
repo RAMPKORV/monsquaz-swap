@@ -1913,7 +1913,19 @@ impl InboundService {
         };
         let content = match outcome {
             Ok(RestoreAnswer::Restored) => {
-                "Welcome back. You get your planned turns again from the next round that opens."
+                // D-090: the return is a DM, so a restore check can read it.
+                let db = self.lock();
+                enqueue_pending(
+                    db.conn(),
+                    event_id,
+                    &PendingDelivery::Dm {
+                        user_id: user_id.to_string(),
+                        content: crate::restore_recovery::WELCOME_TEXT.to_string(),
+                    },
+                    self.now(),
+                )
+                .map_err(|error| error.to_string())?;
+                ACK_TEXT
             }
             Ok(RestoreAnswer::Declined) => {
                 "You stay out of the event. The bot sends you no DMs unless the host asks you again."

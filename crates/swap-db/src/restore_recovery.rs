@@ -42,7 +42,7 @@ pub struct KnownThread {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PendingRecovery {
-    /// The events past the roster lock when the backup was made.
+    /// The events that were not revealed when the backup was made.
     pub events: Vec<String>,
     pub backup_at: i64,
     pub restored_at: i64,
@@ -113,30 +113,21 @@ fn events_in(conn: &Connection, states: &str) -> Result<Vec<String>, DbError> {
     Ok(events)
 }
 
-/// Mark every event past the roster lock as pending. Returns true when at
-/// least one event needs the check. An event before the roster lock needs
-/// no check; it is kept as restored, so a later join reads the DMs first.
+/// Mark every event that is not revealed as pending (D-090). The bot may
+/// have sent a track after the backup time even when the backup is from
+/// before the roster lock, so the restored state does not decide. Returns
+/// true when at least one event needs the check.
 pub fn mark_pending(
     conn: &Connection,
     backup_at: i64,
     now: i64,
     threads: Vec<KnownThread>,
 ) -> Result<bool, DbError> {
-    let events = events_in(conn, "'active', 'paused'")?;
+    let events = events_in(
+        conn,
+        "'draft', 'signup', 'schedule_review', 'active', 'paused'",
+    )?;
     if events.is_empty() {
-        let early = events_in(conn, "'draft', 'signup', 'schedule_review'")?;
-        if !early.is_empty() {
-            let value = serde_json::to_string(&FinishedRecovery {
-                events: early,
-                backup_at,
-                summary: RecoverySummary {
-                    at: now,
-                    ..RecoverySummary::default()
-                },
-                checked: false,
-            })?;
-            MetaRepo::set(conn, LAST_KEY, &value)?;
-        }
         return Ok(false);
     }
     let mut threads = threads;
@@ -234,7 +225,7 @@ mod tests {
     use crate::Db;
 
     #[test]
-    fn only_an_event_past_the_roster_lock_is_pending() {
+    fn every_event_before_the_reveal_is_pending() {
         let db = Db::open_in_memory().unwrap();
         db.conn()
             .execute_batch(
@@ -242,12 +233,15 @@ mod tests {
                  VALUES ('draft', 'D', 'signup', 1, '{}', 1, 1);",
             )
             .unwrap();
-        assert!(!mark_pending(db.conn(), 5, 10, Vec::new()).unwrap());
-        assert!(!is_pending(db.conn()).unwrap());
-        // A restore before the roster lock is kept for a later join.
-        let early = last(db.conn()).unwrap().unwrap();
-        assert_eq!(early.events, vec!["draft".to_string()]);
-        assert!(!early.checked);
+        // An event before the roster lock needs the check too (D-090).
+        assert!(mark_pending(db.conn(), 5, 10, Vec::new()).unwrap());
+        assert_eq!(
+            pending(db.conn()).unwrap().unwrap().events,
+            vec!["draft".to_string()]
+        );
+        db.conn()
+            .execute_batch("UPDATE events SET state = 'reveal' WHERE id = 'draft'")
+            .unwrap();
         db.conn()
             .execute_batch(
                 "INSERT INTO events (id, name, state, seed, settings_json, created_at, updated_at)
@@ -260,6 +254,7 @@ mod tests {
         };
         assert!(mark_pending(db.conn(), 5, 10, vec![thread.clone()]).unwrap());
         let state = pending(db.conn()).unwrap().unwrap();
+        // A revealed event needs no check.
         assert_eq!(state.events, vec!["live".to_string()]);
         assert_eq!(state.backup_at, 5);
         assert_eq!(state.threads, vec![thread]);

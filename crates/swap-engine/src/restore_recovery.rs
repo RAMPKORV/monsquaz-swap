@@ -1,5 +1,5 @@
-//! Restore recovery (D-090): after a restore of an event past the roster
-//! lock, the bot reads its own Discord messages before it sends anything.
+//! Restore recovery (D-090): after a restore of an event that is not
+//! revealed, the bot reads its own Discord messages before it sends anything.
 //!
 //! A backup does not know the tracks that the bot sent after it. The bot's
 //! DMs and fallback threads still hold them: the track file after a claim,
@@ -35,6 +35,11 @@ pub const PAUSE_TEXT: &str = "The bot is checking its messages. Try again in a f
 
 /// The leave message, a DM so that the check can read it (D-090).
 pub const LEFT_TEXT: &str = "You left the swap. The bot won't message you again.";
+
+/// The return message after a restore invitation, a DM so that the check
+/// can read it (D-090). The later of a leave and a return wins.
+pub const WELCOME_TEXT: &str =
+    "Welcome back. You get your planned turns again from the next round that opens.";
 
 /// What one message from the bot proves about a track.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,16 +113,41 @@ fn lock(db: &Mutex<Db>) -> std::sync::MutexGuard<'_, Db> {
     db.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// One message with its place in time. Discord message ids grow with time,
+/// so the digits of the id order the DM and the thread messages together.
+type Timed = (u64, String);
+
+fn order_of(message_id: &str) -> u64 {
+    message_id
+        .chars()
+        .filter(char::is_ascii_digit)
+        .collect::<String>()
+        .parse()
+        .unwrap_or(0)
+}
+
+fn timed(messages: &[swap_discord::ChannelMessage]) -> impl Iterator<Item = Timed> + '_ {
+    messages
+        .iter()
+        .map(|message| (order_of(&message.message_id.0), message.content.clone()))
+}
+
+/// The contents in time order.
+fn in_order(mut messages: Vec<Timed>) -> Vec<String> {
+    messages.sort_by_key(|(order, _)| *order);
+    messages.into_iter().map(|(_, content)| content).collect()
+}
+
 /// One complete read, or why it is not complete.
 fn take(
     history: Result<OwnHistory, DiscordError>,
-    into: &mut Vec<String>,
+    into: &mut Vec<Timed>,
 ) -> Result<(), &'static str> {
     let history = history.map_err(|error| block_reason(&error))?;
     if !history.complete {
         return Err("partial");
     }
-    into.extend(history.messages.into_iter().map(|message| message.content));
+    into.extend(timed(&history.messages));
     Ok(())
 }
 
@@ -128,7 +158,7 @@ async fn read_person(
     user: &str,
     threads: &[String],
     since: i64,
-) -> Result<Vec<String>, &'static str> {
+) -> Result<Vec<Timed>, &'static str> {
     let mut contents = Vec::new();
     take(
         discord
@@ -148,7 +178,9 @@ async fn read_person(
 }
 
 /// The people the check still has to read: every participant of the
-/// restored events at the first run, without the people who left.
+/// restored events at the first run, also a person who left (they can have
+/// returned after the backup). A later run drops a person who is left now:
+/// the host removed them, and the bot sends them nothing.
 fn unread_people(db: &Db, pending: &PendingRecovery) -> Result<Vec<String>, EngineError> {
     let mut people = Vec::new();
     let mut left = HashSet::new();
@@ -156,7 +188,8 @@ fn unread_people(db: &Db, pending: &PendingRecovery) -> Result<Vec<String>, Engi
         for participant in ParticipantRepo::list_for_event(db.conn(), event_id)? {
             if participant.membership == Membership::Left {
                 left.insert(participant.user_id.clone());
-            } else if !people.contains(&participant.user_id) {
+            }
+            if !people.contains(&participant.user_id) {
                 people.push(participant.user_id);
             }
         }
@@ -201,7 +234,7 @@ pub async fn recover(
     }
 
     // Read first. The lock is never held across a Discord call.
-    let mut listed: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut listed: BTreeMap<String, Vec<Timed>> = BTreeMap::new();
     let mut listing_failed = None;
     if let Some(channel) = fallback {
         match discord.fetch_own_threads(channel, since).await {
@@ -212,13 +245,10 @@ pub async fn recover(
                         continue;
                     }
                     for member in thread.members {
-                        listed.entry(member.0).or_default().extend(
-                            thread
-                                .history
-                                .messages
-                                .iter()
-                                .map(|message| message.content.clone()),
-                        );
+                        listed
+                            .entry(member.0)
+                            .or_default()
+                            .extend(timed(&thread.history.messages));
                     }
                 }
             }
@@ -240,7 +270,10 @@ pub async fn recover(
         match read_person(discord, user, &threads, since).await {
             Ok(mut contents) => {
                 contents.extend(listed.remove(user).unwrap_or_default());
-                read.insert(user.clone(), contents);
+                // A thread that both stores and lists can repeat a message.
+                contents.sort();
+                contents.dedup();
+                read.insert(user.clone(), in_order(contents));
             }
             Err(why) => {
                 reason.get_or_insert(why);
@@ -257,11 +290,18 @@ pub async fn recover(
     let turns = turns_of(&read);
     let mut found = apply(&transaction, &current.events, &turns, now)?;
     cancel_delivered_files(&transaction, &turns, now)?;
+    // The later of a leave and a return wins.
     let leavers: Vec<String> = read
         .iter()
-        .filter(|(_, contents)| contents.iter().any(|content| left_evidence(content)))
+        .filter(|(_, contents)| last_membership(contents) == Some(true))
         .map(|(user, _)| user.clone())
         .collect();
+    let returners: Vec<String> = read
+        .iter()
+        .filter(|(_, contents)| last_membership(contents) == Some(false))
+        .map(|(user, _)| user.clone())
+        .collect();
+    return_after_backup(&transaction, &current.events, &returners, now)?;
     found.left = leavers.len();
     add(&mut current.found, &found);
     let still: Vec<String> = unread
@@ -378,6 +418,52 @@ fn turns_of(read: &BTreeMap<String, Vec<String>>) -> BTreeMap<(String, String), 
     turns
 }
 
+/// The last leave or return message: `Some(true)` for a leave.
+fn last_membership(contents: &[String]) -> Option<bool> {
+    contents.iter().rev().find_map(|content| {
+        if left_evidence(content) {
+            Some(true)
+        } else if content.starts_with(WELCOME_TEXT) {
+            Some(false)
+        } else {
+            None
+        }
+    })
+}
+
+/// A person who returned after the backup is active again, as they were
+/// then. A person who is not left in the restored data needs nothing.
+fn return_after_backup(
+    conn: &swap_db::Connection,
+    events: &[String],
+    returners: &[String],
+    now: i64,
+) -> Result<(), EngineError> {
+    for user in returners {
+        for event_id in events {
+            let Some(mut participant) = ParticipantRepo::get(conn, event_id, user)? else {
+                continue;
+            };
+            if participant.membership != Membership::Left {
+                continue;
+            }
+            participant.membership = participant.membership.transition_to(Membership::Active)?;
+            participant.updated_at = now;
+            ParticipantRepo::upsert(conn, &participant)?;
+            AuditRepo::insert(
+                conn,
+                event_id,
+                now,
+                "worker",
+                "Return found after restore",
+                Some(&participant.display_name),
+                &serde_json::json!({ "participantId": user }).to_string(),
+            )?;
+        }
+    }
+    Ok(())
+}
+
 /// A person who left after the backup leaves again, as they did then. The
 /// leave runs its own transaction: it skips open turns and alerts the host.
 fn leave_after_backup(
@@ -431,7 +517,9 @@ pub async fn read_before_join(
         }
     };
     Ok(Some(
-        read_person(discord, user_id, &[], backup_at - SINCE_MARGIN_SECS).await,
+        read_person(discord, user_id, &[], backup_at - SINCE_MARGIN_SECS)
+            .await
+            .map(in_order),
     ))
 }
 

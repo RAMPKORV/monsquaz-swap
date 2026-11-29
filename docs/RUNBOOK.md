@@ -138,7 +138,7 @@ The app stores the token in the OS keychain. It never shows the token again.
 13. Choose "Open recovery folder" to see the replaced event data.
 14. The bot token stays in the operating system keychain. Choose "Reconnect bot" to start the bot.
 15. An older backup removes claims and submissions after the backup. Restore only if you must.
-16. After a restore of an active or paused event, the bot sends nothing until the restore check ends. The check starts when the bot starts.
+16. After a restore of an event that is not revealed, the bot sends nothing until the restore check ends. The check starts when the bot starts.
 17. The bot reads its own DMs and private delivery threads back to the backup time. It marks each track that it sent after the backup as seen. It sends nothing during the check. A button or a command gets the answer "The bot is checking its messages. Try again in a few minutes."
 18. A participant file from after the backup stays in the DM. The bot reads it again when the turn is open. Otherwise the host decides.
 19. The Backups card shows the result. The host channel gets one summary.

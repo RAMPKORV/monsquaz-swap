@@ -282,6 +282,14 @@ Feature: Host operations and recovery
     Then the app records the participant as left
     And the track that the participant claimed stays seen
 
+  Scenario: A return after a leave stays a return after a restore
+    Given a participant who leaves after the backup
+    And the participant returns after the leave
+    When the host restores the backup
+    And the restore check ends
+    Then the participant is active
+    And the bot sends the return as a DM
+
   Scenario: A join after a restore reads the DMs first
     Given a restored event that a person did not join in the backup
     When the person joins the event
@@ -300,11 +308,14 @@ Feature: Host operations and recovery
     When the restore check reads the message
     Then the app finds the track code or the leave
 
-  Scenario: A restore before the roster lock needs no restore check
-    Given an event before the roster lock
-    When the host restores a backup
-    Then the app runs no restore check
-    And the bot does not wait
+  Scenario: A restore of an event before the reveal runs the restore check
+    Given a backup from before the roster lock
+    And the bot sends offers and track files after the backup
+    When the host restores the backup
+    Then the restore check reads the DMs of every person in the restored roster
+    And the app marks each track that the bot sent after a claim as seen
+    And no participant gets a track again
+    And the bot does not wait when the DMs show nothing after the backup
 
   Scenario: The host must type a confirmation to restore
     Given a checked backup

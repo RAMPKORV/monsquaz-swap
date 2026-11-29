@@ -772,8 +772,17 @@ async fn a_join_after_a_restore_reads_the_dms_before_it_is_accepted() {
     let code = swap_db::TrackRepo::list_for_event(db.conn(), EVENT).unwrap()[0]
         .code
         .clone();
-    // The restore of a backup from before the roster lock: no check ran.
-    swap_db::restore_recovery::mark_pending(db.conn(), T0, T0 + 10, Vec::new()).unwrap();
+    // A restore check for this event ended; the person was not in the roster.
+    swap_db::restore_recovery::finish(
+        db.conn(),
+        &swap_db::restore_recovery::FinishedRecovery {
+            events: vec![EVENT.to_string()],
+            backup_at: T0,
+            summary: Default::default(),
+            checked: true,
+        },
+    )
+    .unwrap();
     let db = Arc::new(Mutex::new(db));
     let discord = Arc::new(FakeDiscord::new());
     swap_discord::DiscordPort::send_dm(

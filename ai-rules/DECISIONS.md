@@ -925,8 +925,9 @@ buttons in Discord need a host check first (see `docs/GATEWAY.md`).
 restore during an event could give a participant a track that they already
 had. The bot's DMs and private fallback threads in Discord still hold the
 track files, receipts, and leave messages that it sent.
-**Decision:** after a restore of an event past the roster lock, the bot sends
-nothing until the restore check ends. The check reads the bot's own DMs and
+**Decision:** after a restore of an event that is not revealed, the bot
+sends nothing until the restore check ends. The time decides, not the
+restored state: a backup from before the roster lock gets the check too. The check reads the bot's own DMs and
 fallback threads of each participant back to the backup time. It finds a
 fallback thread by the thread id that the replaced and the restored data
 store, also when the participant left the thread. It marks each track file
@@ -939,7 +940,8 @@ sends again to every participant that it read, and each unread participant
 stays paused until a read succeeds or the host removes the participant. The
 audit log records the choice. During the check a button or a command gets
 one answer and does not run later. A person who was not in the restored
-roster is read before a join is accepted. The leave confirmation is a DM.
+roster is read before a join is accepted. The leave confirmation and the
+return confirmation are DMs; the later of the two wins.
 **Consequences:** the restore preview says what the app checks. New durable
 restore check state, a `SwapRestore` TLA+ model, scenarios in `ops.feature`,
 and a test for each caption form that the app has sent. A new caption form

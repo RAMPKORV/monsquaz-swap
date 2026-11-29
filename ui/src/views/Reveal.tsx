@@ -290,16 +290,11 @@ export function RevealView({
     <div className={`view reveal-view${streamSafe ? " reveal-view--safe" : ""}`}>
       <header className="reveal-header">
         <div>
-          <p className="eyebrow">
-            {data.published
-              ? "Published reveal package"
-              : "Host-only reveal package"}
-          </p>
           <h1 tabIndex={-1}>Reveal show</h1>
           <p className="lede">
             {data.published
               ? "The reveal is published. This window is the read-only show for the stream."
-              : "Check titles, credits, comments, and audio before you publish. Nothing is public yet."}
+              : "Check titles, credits, comments, and audio before you publish."}
           </p>
         </div>
         <div className="reveal-header__actions">
@@ -445,6 +440,8 @@ export function RevealView({
                 <span className="card__meta">R1 seed and final version</span>
               </div>
               <div className="reveal-audio-grid">
+                {/* AudioPlayer says nothing when a preview is missing; the
+                    section says it once below. */}
                 {seedVersion ? (
                   <AudioPlayer
                     label="R1 seed"
@@ -460,6 +457,13 @@ export function RevealView({
                   />
                 ) : null}
               </div>
+              {[seedVersion, finalVersion].some(
+                (version) => version && !previewUrl(version.fileId),
+              ) ? (
+                <p className="muted">
+                  The preview is not ready. Export the album to listen.
+                </p>
+              ) : null}
             </section>
 
             <section className="card" aria-labelledby="reveal-lineage-title">
@@ -765,10 +769,7 @@ export function RevealView({
             The bot publishes the titles, credits, and comments to the reveal
             channel. This ends anonymity and cannot be undone.
           </p>
-          <p className="dialog__meta">
-            The album has {data.album.length} tracks. Check every comment
-            before you publish. Hide names if the screen is shared.
-          </p>
+          <p className="dialog__meta">Check every comment first.</p>
           {publishBlocked.length > 0 ? (
             <div className="dialog__blocked" role="alert">
               <strong>The reveal is still blocked.</strong>
@@ -869,11 +870,7 @@ function AudioPlayer({
             </span>
           ) : null}
         </>
-      ) : (
-        <p className="muted">
-          The preview is not ready. Export the album to listen to this version.
-        </p>
-      )}
+      ) : null}
       <span className="reveal-audio__kind">.{version.extension}</span>
     </div>
   );

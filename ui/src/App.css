@@ -3326,7 +3326,6 @@ select.input {
   margin: 4px 0 8px;
   font-size: var(--text-3xl);
   line-height: 1.1;
-  color: var(--brand-pink-text);
 }
 
 .reveal-header .lede {
@@ -3336,9 +3335,10 @@ select.input {
 
 .reveal-header__actions {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: flex-end;
 }
 
@@ -4518,6 +4518,7 @@ select.input {
   }
 
   .reveal-header__actions {
+    flex-wrap: wrap;
     justify-content: flex-start;
   }
 

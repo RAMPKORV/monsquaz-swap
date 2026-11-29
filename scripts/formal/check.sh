@@ -173,6 +173,20 @@ run_fill_in_owner_mutation() {
     "specs/tla/SwapFillInOwner.tla"
 }
 
+run_async_mutation_in() {
+  local config="$1"
+  shift
+  run_named_mutation "$1" "$2" \
+    specs/tla/SwapAsync.tla \
+    "$config" \
+    specs/tla/SwapAsyncMutation.tla \
+    "$3" "$4"
+}
+
+run_async_mutation() {
+  run_async_mutation_in specs/tla/SwapAsyncMutation.cfg "$@"
+}
+
 echo "TLA+ PR model"
 run_tlc specs/tla/SwapClaimPR.cfg specs/tla/SwapClaimPR.tla
 run_claim_mutation "clock leaves the natural numbers" "TypeOK" "now' = now + 1" "now' = -1"
@@ -476,6 +490,54 @@ run_fill_in_mutation "an exhausted gap opens a host decision" "ChainBudget" \
                    THEN chain.cell ELSE NoDecision" \
   "    /\ decision' = chain.cell"
 
+echo "TLA+ async PR model"
+run_tlc specs/tla/SwapAsyncPR.cfg specs/tla/SwapAsyncPR.tla
+run_async_mutation "strike count leaves the bound" "TypeOK" \
+  "    /\ strikes' = [strikes EXCEPT ![p] = 0]" \
+  "    /\ strikes' = [strikes EXCEPT ![p] = 3]"
+run_async_mutation "ready gate removed" "ReadyGate" \
+  '            /\ readiness[p] = "ready"' \
+  '            /\ TRUE'
+run_async_mutation "claim window ignored" "ClaimWithinWindow" \
+  '    /\ now <= due[t][p]' \
+  '    /\ TRUE'
+run_async_mutation "expiry ban removed" "NoExpiredReoffer" \
+  '    /\ (<<t, p>> \notin expired \/ ReofferAllowed(t, p))' \
+  '    /\ TRUE'
+run_async_mutation "participant cooldown ignored" "CooldownGate" \
+  '            /\ cooldown[p] <= now' \
+  '            /\ TRUE'
+run_async_mutation "event pause ignored" "NoPausedWave" \
+  'Wave(f) ==
+    /\ eventState = "active"' \
+  'Wave(f) ==
+    /\ TRUE'
+run_async_mutation "claim target ignored" "ClaimsWithinCap" \
+  '            /\ Claims(p) < ClaimsPerParticipant' \
+  '            /\ TRUE'
+run_async_mutation "two active offers" "AtMostOneOfferPerPerson" \
+  '            /\ \A t \in Tracks : <<t, p>> \notin offered /\ <<t, p>> \notin claimed' \
+  '            /\ TRUE'
+run_async_mutation "wave gives one track to two people" "AtMostOneOfferPerTrack" \
+  '    /\ \A p, q \in Participants :
+         (p /= q /\ f[p] /= NoTrack /\ f[q] /= NoTrack) => f[p] /= f[q]' \
+  '    /\ TRUE'
+run_async_mutation "wave repeats a seen pair" "NoRepeat" \
+  '    /\ <<t, p>> \notin seen' \
+  '    /\ TRUE'
+run_async_mutation "left or fill-in participant gets an offer" "EligibilityGate" \
+  '/\ p \notin Left' \
+  '/\ TRUE'
+run_async_mutation_in specs/tla/SwapAsyncCooldownMutation.cfg "pair cooldown ignored" "ExpiredPairCooldown" \
+  '      [] policy = "after_cooldown" -> pair_cool[t][p] <= now' \
+  '      [] policy = "after_cooldown" -> TRUE'
+run_async_mutation_in specs/tla/SwapAsyncLastResortMutation.cfg "last-resort guard ignored" "LastResortOnlyNeeded" \
+  '      [] policy = "last_resort" -> ~OtherCanTake(t, p)' \
+  '      [] policy = "last_resort" -> TRUE'
+run_async_mutation "own track offered" "NoOwnOffer" \
+  '    /\ Owner[t] /= p' \
+  '    /\ TRUE'
+
 if [ "$MODE" = "nightly" ]; then
   echo "TLA+ claim nightly model"
   run_tlc specs/tla/SwapClaimNightly.cfg specs/tla/SwapClaimNightly.tla
@@ -487,4 +549,6 @@ if [ "$MODE" = "nightly" ]; then
   run_tlc specs/tla/SwapRevealNightly.cfg specs/tla/SwapRevealNightly.tla
   echo "TLA+ fill-in nightly model"
   run_tlc specs/tla/SwapFillInNightly.cfg specs/tla/SwapFillInNightly.tla
+  echo "TLA+ async nightly model"
+  run_tlc specs/tla/SwapAsyncNightly.cfg specs/tla/SwapAsyncNightly.tla
 fi

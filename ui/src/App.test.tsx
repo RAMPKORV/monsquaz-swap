@@ -963,6 +963,76 @@ describe("App", () => {
     );
   });
 
+  it("accepts one visible text channel and saves it for both posts", async () => {
+    setUrl("?demo=1&view=settings&dialog=bot&botChannels=one");
+    render(<App />);
+    expect(
+      await screen.findByRole("dialog", { name: "Connect the Discord bot" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
+    await screen.findByText(/token accepted/i);
+    expect(screen.getByLabelText("Announcement channel")).toHaveValue(
+      "1184276040001",
+    );
+    expect(screen.getByLabelText("Reveal channel")).toHaveValue(
+      "1184276040001",
+    );
+    // PICK: the only visible channel, for both the announcement and the reveal.
+    expect(
+      screen.getByText(
+        "The reveal will post in #swap-announcements too. A separate #reveal channel keeps it apart; you can change this later.",
+      ),
+    ).toBeInTheDocument();
+    const save = screen.getByRole("button", { name: "Save connection" });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+    expect(
+      await screen.findByText(/connection saved\. send a test direct message/i),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the same-channel note only when both pickers match", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    fireEvent.change(screen.getByLabelText("Bot token"), {
+      target: {
+        value:
+          "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
+    await screen.findByText(/token accepted/i);
+    expect(screen.queryByText(/the reveal will post in/i)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Reveal channel"), {
+      target: { value: "1184276040001" },
+    });
+    expect(screen.getByText(/the reveal will post in #swap-announcements/i)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Reveal channel"), {
+      target: { value: "1184276040002" },
+    });
+    expect(screen.queryByText(/the reveal will post in/i)).not.toBeInTheDocument();
+  });
+
+  it("blocks the save when the bot can see no text channel", async () => {
+    setUrl("?demo=1&view=settings&dialog=bot&botChannels=none");
+    render(<App />);
+    expect(
+      await screen.findByRole("dialog", { name: "Connect the Discord bot" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
+    expect(
+      await screen.findByText(
+        /this server has no text channels that the bot can see/i,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Save connection" }),
+    ).toBeDisabled();
+  });
+
   it("maps an optional host channel for the bot lock message", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });

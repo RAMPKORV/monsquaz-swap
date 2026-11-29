@@ -215,6 +215,16 @@
       "query": "demo=1&static=1&view=settings&dialog=bot"
     },
     {
+      "id": "settings-bot-one-channel",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botChannels=one",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-one-channel-light",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botChannels=one&theme=light",
+      "contrast": true
+    },
+    {
       "id": "settings-bot-light",
       "query": "demo=1&static=1&view=settings&dialog=bot&theme=light",
       "contrast": true

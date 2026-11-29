@@ -287,6 +287,12 @@ shot settings-full-light-1280x2000 "view=settings&theme=light" 1280 2000
 shot settings-bot-dialog-dark-1280 "view=settings&dialog=bot" 1280 800
 shot settings-bot-dialog-light-1280 "view=settings&dialog=bot&theme=light" 1280 800
 shot settings-bot-dialog-dark-1024 "view=settings&dialog=bot" 1024 700
+shot settings-bot-one-channel-dark-1280 "view=settings&dialog=bot&botChannels=one" 1280 800
+shot settings-bot-one-channel-light-1280 "view=settings&dialog=bot&botChannels=one&theme=light" 1280 800
+shot settings-bot-one-channel-dark-1024 "view=settings&dialog=bot&botChannels=one" 1024 700
+shot settings-bot-one-channel-light-1024 "view=settings&dialog=bot&botChannels=one&theme=light" 1024 700
+shot settings-bot-one-channel-dark-640 "view=settings&dialog=bot&botChannels=one" 640 900
+shot settings-bot-one-channel-light-640 "view=settings&dialog=bot&botChannels=one&theme=light" 640 900
 shot settings-bot-dialog-empty-dark-1280 "view=settings&dialog=bot&state=empty" 1280 800
 shot settings-bot-dialog-token-error-dark-1280 "view=settings&dialog=bot&botError=token" 1280 800
 shot settings-bot-dialog-test-error-dark-1280 "view=settings&dialog=bot&botError=test" 1280 800

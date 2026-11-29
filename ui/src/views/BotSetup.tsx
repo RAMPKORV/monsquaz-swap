@@ -15,7 +15,11 @@ import {
   sendBotTestDm,
   validateBotToken,
 } from "../data/client";
-import { demoBotPreview, demoChannels, demoGuilds } from "../data/demo";
+import {
+  demoBotChannels,
+  demoBotPreview,
+  demoGuilds,
+} from "../data/demo";
 import { Button, Dialog, Field } from "../components";
 import { Icon } from "../icons";
 
@@ -96,8 +100,15 @@ export function BotSetupDialog({
           : null;
   const demoToken =
     "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc";
+  const demoChannelPick = demo
+    ? new URLSearchParams(window.location.search).get("botChannels")
+    : null;
   const [token, setToken] = useState(
-    demoErrorKey === "keychain" || demoErrorKey === "token" ? demoToken : "",
+    demoErrorKey === "keychain" ||
+      demoErrorKey === "token" ||
+      demoChannelPick !== null
+      ? demoToken
+      : "",
   );
   const [validatedToken, setValidatedToken] = useState("");
   const [preview, setPreview] = useState<BotPreview | null>(() => {
@@ -123,18 +134,23 @@ export function BotSetupDialog({
       ? demoGuilds
       : [],
   );
-  const [channels, setChannels] = useState<ChannelOption[]>(
+  const demoChannelsForGuild =
     demo &&
-    (settings.botConfigured || demoErrorKey === "keychain") &&
+    (settings.botConfigured ||
+      demoErrorKey === "keychain" ||
+      demoChannelPick !== null) &&
     demoErrorKey !== "token"
-      ? demoChannels
-      : [],
-  );
-  const [guildId, setGuildId] = useState(settings.guildId);
-  const [announcementId, setAnnouncementId] = useState(
+      ? demoBotChannels()
+      : [];
+  const demoPicks = channelDefaults(
+    demoChannelsForGuild,
     settings.announcementChannelId,
+    settings.revealChannelId,
   );
-  const [revealId, setRevealId] = useState(settings.revealChannelId);
+  const [channels, setChannels] = useState<ChannelOption[]>(demoChannelsForGuild);
+  const [guildId, setGuildId] = useState(settings.guildId);
+  const [announcementId, setAnnouncementId] = useState(demoPicks.announcementId);
+  const [revealId, setRevealId] = useState(demoPicks.revealId);
   const [hostId, setHostId] = useState(settings.hostChannelId);
   const [userId, setUserId] = useState(
     demoErrorKey === "test" ? "not-a-user" : "",
@@ -189,11 +205,10 @@ export function BotSetupDialog({
     token.trim().length > 0 &&
     preview !== null &&
     guilds.length > 0 &&
-    channels.length >= 2 &&
+    channels.length >= 1 &&
     guildId.length > 0 &&
     announcementId.length > 0 &&
     revealId.length > 0 &&
-    announcementId !== revealId &&
     (!keychainBlocked || sessionOnly) &&
     busy === null;
   const showSave = !saved || token.trim().length > 0;
@@ -221,10 +236,8 @@ export function BotSetupDialog({
         : !guildId
           ? "Choose a server that the bot can join."
           : !announcementId || !revealId
-            ? "Choose two text channels that the bot can see."
-            : announcementId === revealId
-              ? "Choose two different channels for announcements and the reveal."
-              : "";
+            ? "Choose a text channel that the bot can see."
+            : "";
 
   function keepFocusInDialog() {
     document.getElementById("bot-setup-intro")?.focus();
@@ -235,6 +248,8 @@ export function BotSetupDialog({
   const announcementName =
     channels.find((channel) => channel.id === announcementId)?.name ??
     settings.announcementChannelName;
+  const sameChannel =
+    announcementId.length > 0 && announcementId === revealId;
   const revealName =
     channels.find((channel) => channel.id === revealId)?.name ??
     settings.revealChannelName;
@@ -246,14 +261,13 @@ export function BotSetupDialog({
   async function fetchChannels(nextGuildId: string) {
     const list = await loadBotChannels(token, nextGuildId);
     setChannels(list);
-    const announcement =
-      list.find((channel) => channel.id === settings.announcementChannelId) ??
-      list[0];
-    const reveal =
-      list.find((channel) => channel.id === settings.revealChannelId) ??
-      list.find((channel) => channel.id !== announcement?.id);
-    setAnnouncementId(announcement?.id ?? "");
-    setRevealId(reveal?.id ?? "");
+    const picked = channelDefaults(
+      list,
+      settings.announcementChannelId,
+      settings.revealChannelId,
+    );
+    setAnnouncementId(picked.announcementId);
+    setRevealId(picked.revealId);
     setHostId(
       list.some((channel) => channel.id === settings.hostChannelId)
         ? settings.hostChannelId
@@ -293,11 +307,11 @@ export function BotSetupDialog({
       setGuildId(nextGuild.id);
       const nextChannels = await fetchChannels(nextGuild.id);
       setNotice(
-        nextChannels.length < 2
-          ? channelWarning(nextChannels.length)
+        nextChannels.length === 0
+          ? noChannelWarning()
           : {
               tone: "ok",
-              text: "Token accepted. Choose the server and two channels.",
+              text: "Token accepted. Choose the server and the channels.",
             },
       );
     } catch (nextError) {
@@ -314,8 +328,8 @@ export function BotSetupDialog({
     setNotice(null);
     try {
       const list = await fetchChannels(nextGuildId);
-      if (list.length < 2) {
-        setNotice(channelWarning(list.length));
+      if (list.length === 0) {
+        setNotice(noChannelWarning());
       }
     } catch (nextError) {
       setChannels([]);
@@ -362,8 +376,8 @@ export function BotSetupDialog({
       setGuildId(nextGuild.id);
       const list = await fetchChannels(nextGuild.id);
       setNotice(
-        list.length < 2
-          ? channelWarning(list.length)
+        list.length === 0
+          ? noChannelWarning()
           : { tone: "ok", text: "Server list refreshed." },
       );
     } catch (nextError) {
@@ -742,19 +756,14 @@ export function BotSetupDialog({
               className="input"
               value={announcementId}
               aria-describedby={
-                announcementId === revealId
-                  ? "bot-announcement-help bot-channel-error"
-                  : error?.focusId === "bot-announcement"
-                    ? "bot-announcement-help bot-error-mapping"
+                error?.focusId === "bot-announcement"
+                  ? "bot-announcement-help bot-error-mapping"
+                  : sameChannel
+                    ? "bot-announcement-help bot-channel-note"
                     : "bot-announcement-help"
               }
-              aria-invalid={
-                (error?.focusId === "bot-announcement" ||
-                  (announcementId.length > 0 &&
-                    announcementId === revealId)) ||
-                undefined
-              }
-              disabled={busy === "channels" || channels.length < 2}
+              aria-invalid={error?.focusId === "bot-announcement" || undefined}
+              disabled={busy === "channels" || channels.length < 1}
               onChange={(event) => setAnnouncementId(event.target.value)}
             >
               {channels.map((channel) => (
@@ -776,18 +785,13 @@ export function BotSetupDialog({
               className="input"
               value={revealId}
               aria-describedby={
-                announcementId === revealId
-                  ? "bot-reveal-help bot-channel-error"
-                  : error?.focusId === "bot-announcement"
-                    ? "bot-reveal-help bot-error-mapping"
+                error?.focusId === "bot-announcement"
+                  ? "bot-reveal-help bot-error-mapping"
+                  : sameChannel
+                    ? "bot-reveal-help bot-channel-note"
                     : "bot-reveal-help"
               }
-              aria-invalid={
-                (error?.focusId === "bot-announcement" ||
-                  (revealId.length > 0 && announcementId === revealId)) ||
-                undefined
-              }
-              disabled={busy === "channels" || channels.length < 2}
+              disabled={busy === "channels" || channels.length < 1}
               onChange={(event) => setRevealId(event.target.value)}
             >
               {channels.map((channel) => (
@@ -797,6 +801,13 @@ export function BotSetupDialog({
               ))}
             </select>
           </Field>
+
+          {sameChannel ? (
+            <p className="field-help bot-channel-note" id="bot-channel-note">
+              The reveal will post in #{announcementName} too. A separate
+              #reveal channel keeps it apart; you can change this later.
+            </p>
+          ) : null}
 
           <Field
             label="Host channel"
@@ -809,7 +820,7 @@ export function BotSetupDialog({
               className="input"
               value={hostId}
               aria-describedby="bot-host-help"
-              disabled={busy === "channels" || channels.length < 2}
+              disabled={busy === "channels" || channels.length < 1}
               onChange={(event) => setHostId(event.target.value)}
             >
               <option value="">Same as announcements</option>
@@ -820,12 +831,6 @@ export function BotSetupDialog({
               ))}
             </select>
           </Field>
-
-          {announcementId && announcementId === revealId ? (
-            <p className="field-error" id="bot-channel-error" role="alert">
-              Choose two different channels for announcements and the reveal.
-            </p>
-          ) : null}
         </div>
       ) : null}
 
@@ -1015,17 +1020,25 @@ function ErrorNote({ error }: { error: BotError }) {
   );
 }
 
-function channelWarning(count: number): Notice {
-  if (count === 0) {
-    return {
-      tone: "warn",
-      text: "This server has no text channels that the bot can see. Create a text channel, then select Refresh servers.",
-    };
-  }
+function noChannelWarning(): Notice {
   return {
     tone: "warn",
-    text: "This server has one text channel. Create a second text channel, then select Refresh servers.",
+    text: "This server has no text channels that the bot can see. Create a text channel, then select Refresh servers.",
   };
+}
+
+function channelDefaults(
+  list: ChannelOption[],
+  announcement: string,
+  reveal: string,
+): { announcementId: string; revealId: string } {
+  const first =
+    list.find((channel) => channel.id === announcement) ?? list[0];
+  const second =
+    list.find((channel) => channel.id === reveal) ??
+    list.find((channel) => channel.id !== first?.id) ??
+    first;
+  return { announcementId: first?.id ?? "", revealId: second?.id ?? "" };
 }
 
 function describeError(error: unknown, where: Where): BotError {
@@ -1098,13 +1111,12 @@ function describeError(error: unknown, where: Where): BotError {
   }
   if (
     lower.includes("announcement channel") ||
-    lower.includes("reveal channel") ||
-    lower.includes("two different")
+    lower.includes("reveal channel")
   ) {
     return {
       where: "mapping",
       code: "MSW-BOT-005",
-      message: "Choose two different text channels that the bot can see.",
+      message: "Choose a text channel that the bot can see.",
       focusId: "bot-announcement",
     };
   }

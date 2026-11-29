@@ -1576,6 +1576,11 @@ select.input {
   grid-column: 1 / -1;
 }
 
+.bot-mapping > .bot-channel-note {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
 .bot-fallback {
   display: flex;
   align-items: flex-start;

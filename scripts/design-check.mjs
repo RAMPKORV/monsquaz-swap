@@ -29,6 +29,7 @@ import {
   pinkScopeViolations,
   relativeLuminance,
   rhythmVerdicts,
+  shellViolations,
   subjectClasses,
   tsxClassNames,
 } from "./design-rules.mjs";
@@ -315,6 +316,7 @@ if (!hasFocusVisible) {
 // ------------------------------------------------------------- browser pass
 
 const renderedViewport = pages.renderedViewport ?? "1280x800";
+const shellViewports = pages.shellViewports ?? ["1280x800", "1024x700"];
 // The capture covers every enforced viewport, including the rendered one.
 const captureViewports = [...new Set([renderedViewport, ...pages.viewports])];
 const typeFloor = policy.rules["type-floor"]?.minPx ?? 12;
@@ -689,6 +691,18 @@ async function renderedChecks(pageDef, page) {
   }
 }
 
+async function shellChecks(pageDef, page) {
+  const snapshot = await runStep(
+    pageDef.id,
+    "shell zones",
+    () => page.evaluate(shellSnapshotInPage),
+    stepTimeout,
+  );
+  for (const problem of shellViolations(snapshot)) {
+    emit("shell", `${pageDef.id}|${problem}`, `${pageDef.id} ${problem}`);
+  }
+}
+
 async function contrastChecks(pageDef, url) {
   for (const viewport of pages.contrastViewports) {
     const [width, height] = viewport.split("x").map(Number);
@@ -841,6 +855,9 @@ async function auditPage(pageDef) {
           );
         }
         await capture(pageDef, page, path.join(out, `${viewport}.png`), viewport);
+        if (shellViewports.includes(viewport)) {
+          await shellChecks(pageDef, page);
+        }
         const shotFindings = await runStep(
           pageDef.id,
           `${viewport}: overflow findings`,
@@ -911,6 +928,57 @@ async function auditPage(pageDef) {
   }
 }
 
+// The shell rule must fail on a page whose sidebar scrolls out. This page is
+// broken on purpose: the gate fails when the rule misses it, so a green matrix
+// cannot come from a rule that never fires.
+async function shellFixtureCheck() {
+  const def = { id: "shell-fixture" };
+  const { context, page } = await openPage(def, "must-fail fixture", {
+    viewport: { width: 1280, height: 800 },
+  });
+  try {
+    await runStep(
+      "shell-fixture",
+      "load the known-bad page",
+      () =>
+        page.setContent(
+          `<!doctype html><html><body style="margin:0">
+<div class="topbar" style="height:48px"></div>
+<div class="band" style="height:3px"></div>
+<aside class="sidebar" style="position:absolute;top:51px;left:0;width:200px">
+  <nav><button class="nav-item" style="display:block;width:190px;height:36px">Mission control</button></nav>
+  <nav style="position:absolute;top:5000px"><button class="nav-item" style="display:block;width:190px;height:36px">Settings</button></nav>
+</aside>
+<div style="height:6000px"></div>
+</body></html>`,
+          { waitUntil: "domcontentloaded" },
+        ),
+      stepTimeout,
+    );
+    await runStep(
+      "shell-fixture",
+      "scroll the page down",
+      () => page.evaluate(() => window.scrollTo(0, 1200)),
+      stepTimeout,
+    );
+    const snapshot = await runStep(
+      "shell-fixture",
+      "shell audit",
+      () => page.evaluate(shellSnapshotInPage),
+      stepTimeout,
+    );
+    const problems = shellViolations(snapshot);
+    if (problems.length === 0) {
+      fail("the shell rule missed the known-bad page where the sidebar scrolls out");
+    }
+    console.log(
+      `design: shell must-fail fixture caught ${problems.length} violation(s), as expected`,
+    );
+  } finally {
+    await closeContext(def, context);
+  }
+}
+
 try {
   await runPool(matrix, concurrency, auditPage);
 } catch (error) {
@@ -925,6 +993,17 @@ try {
   } else {
     console.error(`design: ${error.stack ?? error}`);
   }
+  await browser.close().catch(() => undefined);
+  process.exit(1);
+}
+
+try {
+  await shellFixtureCheck();
+} catch (error) {
+  clearTimeout(watchdog);
+  console.error(
+    `design: the shell must-fail fixture failed: ${error.message ?? error}`,
+  );
   await browser.close().catch(() => undefined);
   process.exit(1);
 }
@@ -1009,6 +1088,56 @@ async function focusInPage(page) {
     await page.keyboard.press("Tab");
   }
   return results;
+}
+
+function shellSnapshotInPage() {
+  const rect = (el) => {
+    if (!el) {
+      return null;
+    }
+    const box = el.getBoundingClientRect();
+    return {
+      top: box.top,
+      left: box.left,
+      bottom: box.bottom,
+      right: box.right,
+    };
+  };
+  const sidebar = document.querySelector(".sidebar");
+  const navs = [...document.querySelectorAll(".sidebar nav")];
+  const firstNav = navs[0];
+  const lastNav = navs[navs.length - 1];
+  const first = firstNav ? firstNav.querySelector(".nav-item") : null;
+  const last = lastNav ? lastNav.querySelector(".nav-item:last-child") : null;
+  const content =
+    document.querySelector("#main") ?? document.querySelector(".content");
+  const measure = () => ({
+    first: rect(first),
+    last: rect(last),
+    topbar: rect(document.querySelector(".topbar")),
+    band: rect(document.querySelector(".band")),
+    sidebarScrollTop: sidebar ? sidebar.scrollTop : 0,
+    contentScrollTop: content ? content.scrollTop : 0,
+  });
+  const atTop = measure();
+  if (content) {
+    content.scrollTop = content.scrollHeight;
+  }
+  const atBottom = measure();
+  const scroller = document.scrollingElement ?? document.documentElement;
+  const before = scroller.scrollTop;
+  window.scrollTo(0, before + 200);
+  const pageScroll = scroller.scrollTop - before;
+  window.scrollTo(0, before);
+  if (content) {
+    content.scrollTop = 0;
+  }
+  return {
+    viewport: { width: window.innerWidth, height: window.innerHeight },
+    atTop,
+    atBottom,
+    pageScroll,
+  };
 }
 
 function renderedAuditInPage({ typeFloor, copySources }) {

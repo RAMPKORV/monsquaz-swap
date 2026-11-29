@@ -47,10 +47,11 @@ Also capture:
 Run `scripts/design-check.sh` before the review waves. It renders the page
 matrix at 1280×800, 1024×700, and 640×400, checks overflow and clipping with
 Refract, checks text contrast and keyboard focus with Playwright, and checks
-the CSS policy in `design/policy.json`. Existing accepted debt lives in
-`design/baseline.json`. The rules and the change process are in
-`ai-rules/DESIGN.md`. Use `scripts/design-check.sh --only <page>` to run one
-page while you work.
+the CSS policy in `design/policy.json`. The `shell` rule also checks that the
+side menu, the top bar, and the band stay in the viewport before and after the
+content scrolls. Existing accepted debt lives in `design/baseline.json`. The
+rules and the change process are in `ai-rules/DESIGN.md`. Use
+`scripts/design-check.sh --only <page>` to run one page while you work.
 
 The review waves do not replace the gate. The gate does not replace the review
 waves. A screenshot can show a beautiful layout with a clipped control; the
@@ -74,6 +75,7 @@ Check:
 - typography and line length;
 - color, contrast, and status coding;
 - overflow, truncation, and wrapping;
+- the side menu and the top bar stay in place; only the content scrolls;
 - responsive behavior at 1024 px;
 - consistency of cards, tables, buttons, tabs, and modals;
 - no nested scrollbars or card-inside-card-inside-card.
@@ -221,6 +223,7 @@ request. Prose is not a fix.
 | The same decision offered twice, or two primaries | the hierarchy review; no count linter, because a second primary is legitimate on some screens |
 | Evidence is stale, duplicated, or the wrong size | `scripts/evidence-check.mjs` |
 | Lost stack rule or cramped rhythm: a label touches its help, a control touches its help, or the next label sits as close as the help | `text-rhythm` and the subject-rule `unstyled-class` check in `scripts/design-check.mjs` (MSW-174) |
+| The shell scrolls with the page, so the menu or the top bar leaves the viewport | the `shell` rule in `scripts/design-check.mjs` and its must-fail fixture page |
 
 ## Review rounds
 

@@ -78,6 +78,55 @@ export function meetsTargetSize(width, height, minimum = 24) {
   return width + 0.5 >= minimum && height + 0.5 >= minimum;
 }
 
+/**
+ * Check the shell zones from a measured snapshot. The menu belongs to the
+ * shell, not to the page: the first sidebar item, the last utility item, the
+ * top bar, and the band stay inside the viewport, before and after the main
+ * content scrolls. The sidebar never scrolls as a whole; only the event-step
+ * zone and the main content may scroll.
+ * Returns one message per violation.
+ */
+export function shellViolations(snapshot) {
+  const { viewport, atTop, atBottom, pageScroll } = snapshot;
+  const messages = [];
+  const inside = (rect) =>
+    rect !== null &&
+    rect.top >= -0.5 &&
+    rect.left >= -0.5 &&
+    rect.right <= viewport.width + 0.5 &&
+    rect.bottom <= viewport.height + 0.5;
+  const label = (rect) =>
+    rect === null
+      ? "missing"
+      : `${Math.round(rect.left)},${Math.round(rect.top)}..${Math.round(rect.right)},${Math.round(rect.bottom)}`;
+
+  for (const [phase, state] of [
+    ["at the top", atTop],
+    ["after the content scrolled", atBottom],
+  ]) {
+    for (const [name, rect] of [
+      ["the first sidebar item", state.first],
+      ["the last utility item", state.last],
+      ["the top bar", state.topbar],
+      ["the round band", state.band],
+    ]) {
+      if (!inside(rect)) {
+        messages.push(`${name} is outside the viewport ${phase}: ${label(rect)}`);
+      }
+    }
+    if (state.sidebarScrollTop > 0.5) {
+      messages.push(
+        `the sidebar scrolled as a whole ${phase}: ${Math.round(state.sidebarScrollTop)}px`,
+      );
+    }
+  }
+
+  if (pageScroll > 0.5) {
+    messages.push(`the page scrolled ${Math.round(pageScroll)}px, so only the content may scroll`);
+  }
+  return messages;
+}
+
 /** Composite a possibly translucent colour over an opaque colour. */
 export function compositeColor(top, bottom) {
   const alpha = top.a + bottom.a * (1 - top.a);

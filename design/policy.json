@@ -49,6 +49,10 @@
       "status": "locked",
       "description": "A rendered page must declare width=device-width."
     },
+    "shell": {
+      "status": "locked",
+      "description": "The shell never scrolls. At 1280 and 1024, the first sidebar item, the last utility item, the top bar, and the round band stay fully inside the viewport before and after the main content scrolls. Only the event-step zone and the main content scroll."
+    },
     "spacing-scale": {
       "status": "locked",
       "description": "Padding, margin, and gap values must use the spacing scale (ADR 0009).",

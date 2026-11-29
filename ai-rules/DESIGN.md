@@ -10,7 +10,7 @@ adjustable, but a locked rule is a contract.
   keyboard focus, the Refract overflow findings, the spacing, type, and radius
   scales, the 12px type floor, one primary button, copy hygiene, one date
   formatter, the 24px target size, the status triple, the pink scope, the
-  text rhythm, and the subject-rule check for class names.
+  text rhythm, the subject-rule check for class names, and the shell zones.
 - **Advisory:** shadow tokens and reduced motion.
 - ADR 0009 (D-046, D-047, D-048) sets the current identity, scales, and gate
   rules. It supersedes ADR 0006. A reviewed exception needs a baseline entry
@@ -71,6 +71,15 @@ and a re-run of the gate.
     (`unstyled-class`, locked). A rule such as `.error-code code` or
     `.seed-round-row .field` does not count. A hook class needs an `allow`
     entry with a reason in `design/policy.json`.
+19. The shell never scrolls. The side menu has three zones: the top menu
+    (Mission control), the event-step zone, and the bottom utilities (Audit
+    log and Settings). The viewport keeps the top and bottom zones. Only the
+    event-step zone scrolls, and only when the window is too short. The main
+    content is the only page-level scroller. The top bar and the band never
+    scroll away. At 640 px the zones form one horizontal strip, the event
+    steps scroll sideways, and the utilities stay reachable. The `shell` rule
+    in the gate checks this at 1280 and 1024. A known-bad fixture page proves
+    that the rule fires when the menu scrolls out.
 
 ## Text rhythm
 

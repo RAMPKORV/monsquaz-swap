@@ -978,26 +978,26 @@ function SeedRoundCard({
   const isTauri = "__TAURI_INTERNALS__" in window;
 
   async function choosePack() {
-    let path = "demo-pack.zip";
-    if (isTauri) {
-      const picked = await openDialog({
-        multiple: false,
-        directory: false,
-        filters: [
-          {
-            name: "Starter pack",
-            extensions: ["zip", "7z", "rar", "it", "xm", "mod", "s3m"],
-          },
-        ],
-      });
-      if (!picked || Array.isArray(picked)) {
-        return;
-      }
-      path = picked;
-    }
-    setBusy(true);
     setError(null);
     try {
+      let path = "demo-pack.zip";
+      if (isTauri) {
+        const picked = await openDialog({
+          multiple: false,
+          directory: false,
+          filters: [
+            {
+              name: "Starter pack",
+              extensions: ["zip", "7z", "rar", "it", "xm", "mod", "s3m"],
+            },
+          ],
+        });
+        if (!picked || Array.isArray(picked)) {
+          return;
+        }
+        path = picked;
+      }
+      setBusy(true);
       setPack(await onUploadPack(path));
     } catch (uploadError) {
       setError(

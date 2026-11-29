@@ -204,7 +204,7 @@ impl Slot {
                 Ok(Ok((FillInTier::Volunteer, reoffer)))
             }
             Role::Participant => {
-                // An extra turn does not count toward the handoff cap.
+                // An extra turn does not count toward the claim cap.
                 if !self.finished_turn.contains(user_id) {
                     return Ok(Err(
                         "the person did not submit their own turn in this round",

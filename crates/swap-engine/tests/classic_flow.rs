@@ -3612,7 +3612,7 @@ fn strict_participation_refuses_a_low_handoff_cap() {
     ));
 }
 
-// scenario: Flexible participation honors each handoff cap
+// scenario: Flexible participation honors each claim cap
 #[test]
 fn flexible_participation_keeps_earliest_rounds_and_reports_gaps() {
     let settings = EventSettings {

@@ -915,7 +915,7 @@
           "title": "The strict plan cannot place every turn"
         },
         {
-          "detail": "Raise the handoff caps in Participants, or switch to Flexible participation in Setup. The earlier rounds keep their assignments.",
+          "detail": "Raise the claim caps in Participants, or switch to Flexible participation in Setup. The earlier rounds keep their assignments.",
           "id": "infeasible-fix",
           "severity": "info",
           "title": "What can change"

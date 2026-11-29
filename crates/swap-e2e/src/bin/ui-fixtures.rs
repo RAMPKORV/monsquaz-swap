@@ -597,7 +597,7 @@ fn review(shape: Shape, state: &str, note: &str, low_cap: bool) -> Result<Value>
                 "id": "infeasible-fix",
                 "severity": "info",
                 "title": "What can change",
-                "detail": "Raise the handoff caps in Participants, or switch to Flexible participation in Setup. The earlier rounds keep their assignments."
+                "detail": "Raise the claim caps in Participants, or switch to Flexible participation in Setup. The earlier rounds keep their assignments."
             }
         ]);
     }
@@ -1093,7 +1093,7 @@ fn run(out: &Path) -> Result<()> {
             review(
                 shape,
                 "flexible",
-                "Flexible participation. Two people chose a low handoff cap.",
+                "Flexible participation. Two people chose a low claim cap.",
                 true,
             )
         }),

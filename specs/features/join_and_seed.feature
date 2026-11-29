@@ -37,7 +37,7 @@ Feature: Joining and seeding
   Scenario: Signup collects scheduling inputs
     Given a guild member who joins
     Then the app records the member's timezone
-    And the app records the maximum handoff budget
+    And the app records the claim cap
     And the app records optional away dates
     And the app records notification preferences
 

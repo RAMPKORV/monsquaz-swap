@@ -1,6 +1,6 @@
 # Upgrade fixture from v0.2.0
 
-`monsquaz.db` is a sanitized database that the v0.2.0 code wrote. It opens at
+`monsquaz.sqlite` is a sanitized database that the v0.2.0 code wrote. It opens at
 schema version 15 (`user_version = 15`). The current code must migrate it to
 head, run an event step on it, and back it up and restore it.
 

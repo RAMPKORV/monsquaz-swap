@@ -44,7 +44,7 @@ fn a_v0_2_0_database_migrates_runs_an_event_and_restores() {
     let directory = tempfile::tempdir().unwrap();
     let data = directory.path().join("data");
     copy_dir(&fixture(), &data);
-    let db_path = data.join("monsquaz.db");
+    let db_path = data.join("monsquaz.sqlite");
     let blobs = data.join("blobs");
     let store = BlobStore::new(&blobs);
 
@@ -127,13 +127,13 @@ fn a_v0_2_0_database_migrates_runs_an_event_and_restores() {
         &backup.id,
         RESTORE_CONFIRMATION,
         &restored_dir,
-        "monsquaz.db",
+        "monsquaz.sqlite",
         &restored_dir.join("files"),
         T0 + 200,
     )
     .expect("restore the migrated database");
 
-    let restored = Db::open(restored_dir.join("monsquaz.db")).unwrap();
+    let restored = Db::open(restored_dir.join("monsquaz.sqlite")).unwrap();
     assert_eq!(restored.schema_version().unwrap(), LATEST_VERSION);
     let event = EventRepo::get(restored.conn(), EVENT).unwrap().unwrap();
     assert_eq!(event.seed, 42);

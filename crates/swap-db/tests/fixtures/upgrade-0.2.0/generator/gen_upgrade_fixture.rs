@@ -33,8 +33,8 @@ fn main() {
     fs::create_dir_all(&data).expect("data dir");
     let blobs = build.join("blobs");
 
-    build_event(&data.join("monsquaz.db"), &blobs);
-    export(&data.join("monsquaz.db"), &blobs, &out);
+    build_event(&data.join("monsquaz.sqlite"), &blobs);
+    export(&data.join("monsquaz.sqlite"), &blobs, &out);
 }
 
 fn build_event(db_path: &Path, blob_root: &Path) {
@@ -107,7 +107,7 @@ fn export(db_path: &Path, blobs: &Path, out: &Path) {
     db.conn()
         .execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
         .expect("checkpoint");
-    let target = out.join("monsquaz.db");
+    let target = out.join("monsquaz.sqlite");
     let _ = fs::remove_file(&target);
     let target_text = target.to_str().expect("utf-8 path");
     db.conn()

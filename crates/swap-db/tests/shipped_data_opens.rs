@@ -50,14 +50,14 @@ fn a_shipped_0_2_0_database_opens_and_keeps_its_data() {
     let data = data_dir(directory.path());
     // Guard the fixture itself: a regenerated fixture at head would make this
     // test pass without proving that shipped v0.2.0 data opens.
-    let raw = swap_db::Connection::open(data.join("monsquaz.db")).unwrap();
+    let raw = swap_db::Connection::open(data.join("monsquaz.sqlite")).unwrap();
     let fixture_version: i64 = raw
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
     assert_eq!(fixture_version, 15, "the committed fixture must be v0.2.0");
     drop(raw);
 
-    let db = Db::open(data.join("monsquaz.db")).expect("a shipped v0.2.0 database must open");
+    let db = Db::open(data.join("monsquaz.sqlite")).expect("a shipped v0.2.0 database must open");
 
     assert_eq!(
         db.schema_version().unwrap(),
@@ -114,7 +114,7 @@ fn a_shipped_0_2_0_database_opens_and_keeps_its_data() {
 fn a_v0_2_0_database_backs_up_and_restores() {
     let directory = tempfile::tempdir().unwrap();
     let data = data_dir(directory.path());
-    let db = Db::open(data.join("monsquaz.db")).unwrap();
+    let db = Db::open(data.join("monsquaz.sqlite")).unwrap();
     let root = backup::backup_root(&directory.path().join("usb"));
     let blobs = data.join("blobs");
     let target = BackupTarget {
@@ -135,13 +135,13 @@ fn a_v0_2_0_database_backs_up_and_restores() {
         &outcome.id,
         RESTORE_CONFIRMATION,
         &restored_dir,
-        "monsquaz.db",
+        "monsquaz.sqlite",
         &restored_blobs,
         NOW + 1,
     )
     .expect("the v0.2.0 backup must restore");
 
-    let restored = Db::open(restored_dir.join("monsquaz.db")).expect("restored database opens");
+    let restored = Db::open(restored_dir.join("monsquaz.sqlite")).expect("restored database opens");
     assert_eq!(restored.schema_version().unwrap(), LATEST_VERSION);
     let event = EventRepo::get(restored.conn(), EVENT)
         .unwrap()

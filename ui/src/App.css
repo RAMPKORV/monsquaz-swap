@@ -1255,6 +1255,11 @@ button.status-chip:hover {
   font-size: var(--text-sm);
 }
 
+/* The page header already draws the line above a state panel. */
+.page-header + .state-panel {
+  border-top: 0;
+}
+
 .state-panel {
   display: flex;
   flex-direction: column;

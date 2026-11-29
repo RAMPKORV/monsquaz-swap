@@ -381,6 +381,18 @@ for (const pageDef of pages.pages) {
         renderedViewport,
         await page.evaluate(collectRhythmPairsInPage, rhythmRule),
       );
+      // 1024 stacks columns that sit side by side at 1280. Resize the loaded
+      // page instead of a second navigation; the page-specific checks below
+      // run after the page is back at the rendered viewport.
+      for (const viewport of pages.contrastViewports) {
+        if (viewport === renderedViewport) continue;
+        const [w, h] = viewport.split("x").map(Number);
+        await page.setViewportSize({ width: w, height: h });
+        await page.waitForTimeout(150);
+        emitRhythm(pageDef.id, viewport, await page.evaluate(collectRhythmPairsInPage, rhythmRule));
+      }
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(150);
     }
     for (const item of audit.typeFloor) {
       emit(
@@ -550,20 +562,6 @@ for (const pageDef of pages.pages) {
       }
       await forced.close();
     }
-  }
-
-  // The text rhythm also runs at the other contrast viewports: 1024 stacks
-  // columns that sit side by side at 1280.
-  for (const viewport of rhythmRule ? pages.contrastViewports : []) {
-    if (viewport === renderedViewport) {
-      continue;
-    }
-    const [width, height] = viewport.split("x").map(Number);
-    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
-    const page = await context.newPage();
-    await ready(page, url);
-    emitRhythm(pageDef.id, viewport, await page.evaluate(collectRhythmPairsInPage, rhythmRule));
-    await context.close();
   }
 
   if (pageDef.contrast) {

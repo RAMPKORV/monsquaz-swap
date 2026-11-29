@@ -4199,7 +4199,10 @@ fn a_late_async_seed_waits_for_review_and_joins_the_queue() {
     assert_eq!(joined.membership, Membership::Active);
     assert_eq!(joined.role, Role::Participant);
     let dm = dms_to(&fixture, &user(3));
-    assert!(dm.contains("You can claim 2 tracks.") && dm.contains("1 editor"), "{dm}");
+    assert!(
+        dm.contains("You can claim 2 tracks.") && dm.contains("1 editor"),
+        "{dm}"
+    );
 
     let wave = dispatch_async_wave(&fixture.db, EVENT, T5).unwrap();
     assert!(

@@ -367,7 +367,6 @@ export function EligiblePersonPicker({
           visible.map((candidate) => {
             const extraTurnBlocked =
               candidate.tier === "extra_turn" && hasVolunteer;
-            const inList = ordered.includes(candidate.participantId);
             return (
               <div key={candidate.participantId} role="listitem">
                 {mode === "single" ? (
@@ -390,15 +389,10 @@ export function EligiblePersonPicker({
                     <Button
                       id={`fill-in-add-${candidate.participantId}`}
                       variant="secondary"
-                      ariaDisabled={inList}
-                      ariaLabel={
-                        inList
-                          ? `Added: ${candidate.displayName} is in the list`
-                          : `Add ${candidate.displayName} to the list`
-                      }
+                      ariaLabel={`Add ${candidate.displayName} to the list`}
                       onClick={() => add(candidate)}
                     >
-                      {inList ? "Added" : "Add"}
+                      Add
                     </Button>
                   </div>
                 )}
@@ -798,9 +792,9 @@ export function FillInLauncher({
               </div>
               <details className="fill-in-override">
                 <summary>
-                <Icon name="chevron-down" size={16} />
-                Choose another person
-              </summary>
+                  <Icon name="chevron-down" size={16} />
+                  Choose another person
+                </summary>
                 <EligiblePersonPicker
                   mode="single"
                   candidates={candidates}

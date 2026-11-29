@@ -1542,6 +1542,11 @@ select.input {
   flex: 1;
 }
 
+/* Label, help, formats, and status each get their own line of air. */
+.seed-round-row > div:first-child > * + * {
+  margin-top: var(--space-2);
+}
+
 .bot-identity .field-help {
   color: var(--faint);
 }

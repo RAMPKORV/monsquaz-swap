@@ -630,19 +630,23 @@ function QuietState({
     action && !setup
       ? ("title" in action && action.title) || action.label
       : quietLine(event, zone, overview);
-  return (
-    <section className="queue queue--quiet" aria-labelledby="quiet-title">
-      <div className="queue__empty-mark" aria-hidden="true">
-        {/* A step with work shows an arrow; a check would read as done. */}
-        <Icon name={action ? "arrow-right" : "check"} size={18} />
-      </div>
-      <div>
-        <Eyebrow>Next step</Eyebrow>
-        <h2 id="quiet-title">{headline}</h2>
-        {action?.detail ? (
-          <p className="queue__consequence">{action.detail}</p>
-        ) : null}
-        {action ? (
+  // A step with work uses the same Next step card as the queue in every
+  // phase; only a truly quiet page uses the calm check line.
+  if (action) {
+    return (
+      <div className="queue">
+        <section className="card next-call" aria-labelledby="quiet-title">
+          <div className="next-call__copy">
+            <div className="next-call__head">
+              <Eyebrow as="span">Next step</Eyebrow>
+            </div>
+            <h2 className="queue__title" id="quiet-title" tabIndex={-1}>
+              {headline}
+            </h2>
+            {action.detail ? (
+              <p className="queue__consequence">{action.detail}</p>
+            ) : null}
+          </div>
           <div className="queue__actions">
             <Button
               variant="primary"
@@ -652,7 +656,18 @@ function QuietState({
               {action.label}
             </Button>
           </div>
-        ) : null}
+        </section>
+      </div>
+    );
+  }
+  return (
+    <section className="queue queue--quiet" aria-labelledby="quiet-title">
+      <div className="queue__empty-mark" aria-hidden="true">
+        <Icon name="check" size={18} />
+      </div>
+      <div>
+        <Eyebrow>Next step</Eyebrow>
+        <h2 id="quiet-title">{headline}</h2>
       </div>
     </section>
   );

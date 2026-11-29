@@ -864,6 +864,18 @@ describe("App", () => {
     expect(screen.queryByRole("dialog", { name: "Lock the roster?" })).toBeNull();
   });
 
+  it("keeps the upload step first when no bot is set up and no computer runs one", async () => {
+    // A clean first launch: no token, so no computer runs the bot. That is
+    // not news; the next step stays the starter pack upload.
+    setUrl("?demo=1&view=mission&state=seed-setup&bot=0&backup=no-lock");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    expect(
+      await screen.findByRole("button", { name: "Upload the starter pack…" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("The bot is not running")).toBeNull();
+  });
+
   it("keeps the view title on an error state", async () => {
     setUrl("?demo=1&view=people&state=error");
     render(<App />);

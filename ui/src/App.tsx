@@ -164,6 +164,9 @@ export default function App() {
     !foreignLock &&
     !lostLock &&
     botLock?.state === "free";
+  // Without a bot token, "no computer runs the bot" and "could not check"
+  // are not news: nothing could run it. Another computer running it still is.
+  const botSetUp = settings?.botConfigured ?? true;
   // An own lock is not a reason: the gateway state says whether the bot runs.
   const botOffReason:
     | "foreign"
@@ -174,11 +177,13 @@ export default function App() {
     ? "foreign"
     : lostLock
       ? "lost"
-      : freeLock || botStopped
-        ? "free"
-        : unknownLock
-          ? "unknown"
-          : null;
+      : !botSetUp
+        ? null
+        : freeLock || botStopped
+          ? "free"
+          : unknownLock
+            ? "unknown"
+            : null;
   // The lock decides whether this computer runs the bot at all.
   const missionShown = useMemo(
     () =>

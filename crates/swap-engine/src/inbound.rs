@@ -2042,8 +2042,21 @@ fn terminal_join(error: &EngineError) -> bool {
     )
 }
 
+/// The scrub cannot remove Ogg tags safely, so the app refuses Ogg (MSW-182).
+const OGG_REFUSED: &str = "Ogg files are not accepted. Send WAV, FLAC or MP3 instead.";
+
+fn is_ogg_refusal(error: &EngineError) -> bool {
+    matches!(
+        error,
+        EngineError::Prepare(swap_files::PrepareError::Scrub(
+            swap_files::ScrubError::Unsupported(swap_files::FileKind::Ogg)
+        ))
+    )
+}
+
 fn join_message(error: &EngineError) -> String {
     match error {
+        error if is_ogg_refusal(error) => OGG_REFUSED.to_string(),
         EngineError::AlreadySeeded => "You already sent a seed.".to_string(),
         EngineError::ParticipantLeft => "You left this swap.".to_string(),
         EngineError::WrongEventState { .. } => crate::copy::SEED_NOT_ADDED.to_string(),
@@ -2121,6 +2134,7 @@ fn terminal_claim(error: &EngineError) -> bool {
 
 fn submit_message(error: &EngineError) -> String {
     match error {
+        error if is_ogg_refusal(error) => OGG_REFUSED.to_string(),
         EngineError::NoActiveAssignment => {
             "You have no active track. Claim an offer first.".to_string()
         }
@@ -2218,6 +2232,19 @@ mod tests {
         ));
         assert!(message_is_current(&snowflake(claimed_at), claimed_at));
         assert!(message_is_current(&snowflake(claimed_at + 100), claimed_at));
+    }
+
+    #[test]
+    fn an_ogg_file_gets_a_plain_refusal() {
+        let error = EngineError::Prepare(swap_files::PrepareError::Scrub(
+            swap_files::ScrubError::Unsupported(swap_files::FileKind::Ogg),
+        ));
+        assert_eq!(join_message(&error), OGG_REFUSED);
+        assert_eq!(submit_message(&error), OGG_REFUSED);
+        assert_eq!(
+            OGG_REFUSED,
+            "Ogg files are not accepted. Send WAV, FLAC or MP3 instead."
+        );
     }
 
     #[test]

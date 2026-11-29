@@ -8,7 +8,7 @@ use thiserror::Error;
 pub const DEFAULT_MAX_SIZE: u64 = 20 * 1024 * 1024;
 
 pub const DEFAULT_EXTENSIONS: &[&str] = &[
-    "it", "mptm", "xm", "mod", "s3m", "mtm", "669", "wav", "flac", "mp3", "ogg", "zip",
+    "it", "mptm", "xm", "mod", "s3m", "mtm", "669", "wav", "flac", "mp3", "zip",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -353,6 +353,15 @@ mod tests {
             .validate("song.mod", &mod_bytes())
             .unwrap();
         assert_eq!(validated.kind, FileKind::Mod);
+    }
+
+    #[test]
+    fn the_defaults_do_not_allow_ogg() {
+        let policy = FilePolicy::default();
+        assert!(!policy.is_extension_allowed("ogg"));
+        for extension in ["wav", "flac", "mp3"] {
+            assert!(policy.is_extension_allowed(extension), "{extension}");
+        }
     }
 
     #[test]

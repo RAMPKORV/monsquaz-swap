@@ -30,7 +30,6 @@
           "wav",
           "flac",
           "mp3",
-          "ogg",
           "zip"
         ],
         "maxFileMib": 20
@@ -109,7 +108,6 @@
           "wav",
           "flac",
           "mp3",
-          "ogg",
           "zip"
         ],
         "asyncClaimsPerParticipant": null,

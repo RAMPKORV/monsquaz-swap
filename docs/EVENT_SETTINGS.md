@@ -189,7 +189,7 @@ Rules:
 |---|---|---|---|
 | Allowlist | Modules, audio, zip | Any list of extensions | Yes |
 | Module extensions | `.it`, `.mptm`, `.xm`, `.mod`, `.s3m`, `.mtm`, `.669` | Per-event | Yes |
-| Audio extensions | `.wav`, `.flac`, `.mp3`, `.ogg` | Per-event | Yes |
+| Audio extensions | `.wav`, `.flac`, `.mp3` | Per-event | Yes |
 | Archive extensions | `.zip` | Per-event | Yes |
 | Format change | Forbidden | Forbidden; allowed with warning | Yes |
 | Maximum file size | 20 MiB | 1–20 MiB | Yes |
@@ -204,6 +204,9 @@ Rules:
 - The app must never use the participant filename as a storage path.
 - The bot must remove the original holder and version from the outbound name.
 - The app must keep an untouched original in a host-only vault.
+- The app must remove the tags from a WAV, FLAC, or MP3 file before delivery.
+  The audio data must not change.
+- The app must refuse an Ogg file. The scrub cannot remove Ogg tags safely.
 
 ## 7. Delivery and claim
 

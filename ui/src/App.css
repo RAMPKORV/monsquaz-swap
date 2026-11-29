@@ -357,6 +357,10 @@ summary {
   background: var(--band);
 }
 
+.band--flat {
+  background: var(--line);
+}
+
 .brand {
   display: flex;
   align-items: center;
@@ -1175,6 +1179,7 @@ button.status-chip:hover {
 
 .setup-steps li {
   display: flex;
+  align-items: baseline;
   gap: 8px;
   padding: 0 16px;
   border-left: 1px solid var(--line);

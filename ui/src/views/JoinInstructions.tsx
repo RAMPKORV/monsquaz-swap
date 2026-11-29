@@ -131,9 +131,7 @@ export function JoinInstructions({
         </ul>
         <span>{format(messages.join.size, { size: maxMib })}</span>
       </div>
-      <p className="join-next">
-        {mode === "Async" ? messages.join.asyncNext : messages.join.next}
-      </p>
+      {/* The copied text keeps the "what happens next" line; the host knows it. */}
       <div className="join-actions">
         <Button
           variant={primary ? "primary" : "secondary"}

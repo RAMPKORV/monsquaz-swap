@@ -916,12 +916,12 @@ export default function App() {
         ? "Connection problem"
         : mission?.event
           ? "Event"
-          : "No event yet";
+          : null;
   const topbarTitle =
     status === "error"
       ? "Local service unavailable"
       : mission?.event?.name ??
-        (status === "loading" ? "Loading event…" : "Create one in Setup");
+        (status === "loading" ? "Loading event…" : "No event yet");
 
   const content: ReactNode =
     status === "loading" ? (
@@ -1125,7 +1125,7 @@ export default function App() {
             <span className="brand__wordmark">Monsquaz Swap</span>
           </div>
           <div className="topbar__event">
-            <Eyebrow as="span">{topbarLabel}</Eyebrow>
+            {topbarLabel ? <Eyebrow as="span">{topbarLabel}</Eyebrow> : null}
             <strong title={topbarTitle}>{topbarTitle}</strong>
           </div>
           <div className="topbar__actions">
@@ -1168,8 +1168,16 @@ export default function App() {
             <HelpMenu demo={demo} onOpenPalette={() => setPaletteOpen(true)} />
           </div>
         </header>
-        <div className="band" aria-hidden="true" />
-        <Sidebar view={view} onNavigate={setView} mission={mission} />
+        <div
+          className={`band${mission && !mission.event ? " band--flat" : ""}`}
+          aria-hidden="true"
+        />
+        <Sidebar
+          view={view}
+          onNavigate={setView}
+          mission={mission}
+          botConfigured={settings ? settings.botConfigured : true}
+        />
         <main id="main" className="content" tabIndex={-1}>
           {content}
         </main>
@@ -1263,8 +1271,15 @@ type StepState = "done" | "current" | "next";
  * Setup, Participants, and Schedule are done and mission control carries the
  * phase. Reveal becomes current when the event is ready to reveal.
  */
-export function lifecycleState(mission: MissionControl | null): StepState[] {
+export function lifecycleState(
+  mission: MissionControl | null,
+  botConfigured = true,
+): StepState[] {
   const event = mission?.event;
+  // Before the bot exists, connecting it is the next step, not Setup.
+  if (!event && !botConfigured) {
+    return lifecycleItems.map(() => "next");
+  }
   const stage = event?.stage;
   const revealReady =
     stage === "Reveal" ||
@@ -1323,12 +1338,14 @@ function Sidebar({
   view,
   onNavigate,
   mission,
+  botConfigured,
 }: {
   view: ViewKey;
   onNavigate: (view: ViewKey) => void;
   mission: MissionControl | null;
+  botConfigured: boolean;
 }) {
-  const states = lifecycleState(mission);
+  const states = lifecycleState(mission, botConfigured);
   const phase = phaseLabel(mission);
   const item = (target: ViewKey) => ({
     className: `nav-item${view === target ? " nav-item--active" : ""}`,

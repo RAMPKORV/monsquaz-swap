@@ -40,7 +40,7 @@ describe("mission phase line", () => {
   afterEach(() => setNow(null));
   it("names the current round and its deadline", () => {
     expect(missionPhaseLine(event({}), "Europe/Stockholm")).toBe(
-      "R03 closes Fri 27 Nov · 18:00 (in 6h)",
+      "Round 3 closes Fri 27 Nov · 18:00 (in 6h)",
     );
   });
 
@@ -50,7 +50,7 @@ describe("mission phase line", () => {
         event({ phase: "seed-complete", round: 1, nextRound: 2 }),
         "Europe/Stockholm",
       ),
-    ).toBe("R01 complete · next R02");
+    ).toBe("Round 1 complete · next Round 2");
   });
 
   it("names the next round between rounds", () => {
@@ -59,7 +59,7 @@ describe("mission phase line", () => {
         event({ phase: "between-rounds", round: 3, nextRound: 4 }),
         "Europe/Stockholm",
       ),
-    ).toBe("R03 complete · next R04");
+    ).toBe("Round 3 complete · next Round 4");
   });
 
   it("does not read as not started when all rounds are complete", () => {
@@ -75,7 +75,7 @@ describe("mission phase line", () => {
 describe("quiet line", () => {
   it("keeps the current round deadline in one calm sentence", () => {
     expect(quietLine(event({}), "Europe/Stockholm")).toBe(
-      "Nothing needs you. R03 deadline passed; close the round when the work is in.",
+      "Nothing needs you. Round 3 deadline passed; close the round when the work is in.",
     );
   });
 });

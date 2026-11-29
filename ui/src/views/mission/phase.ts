@@ -7,8 +7,9 @@
 import type { AsyncOverview, EventSummary } from "../../types";
 import { formatInstant, formatRelative, nowSecs } from "../../format";
 
+/** The round in prose. The round grid alone uses the short R01 code. */
 export function roundName(round: number): string {
-  return `R${String(round).padStart(2, "0")}`;
+  return `Round ${round}`;
 }
 
 export function missionPhaseLine(
@@ -101,8 +102,8 @@ export function quietLine(
       return `Nothing needs you. ${roundName(1)} is complete and ${roundName(2)} can open.`;
     case "setup":
       return event.packId
-        ? "The starter pack is ready. Choose the seed deadline, then open R01."
-        : "Upload the starter pack to open R01.";
+        ? "The starter pack is ready. Choose the seed deadline, then open Round 1."
+        : "Upload the starter pack.";
   }
 }
 

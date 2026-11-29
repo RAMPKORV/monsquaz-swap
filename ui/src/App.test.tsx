@@ -73,6 +73,18 @@ describe("App", () => {
     expect(screen.getAllByRole("button", { name: "Reconnect bot" })).toHaveLength(1);
   });
 
+  it("shows one current marker and a plain top bar on first run", async () => {
+    setUrl("?demo=1&view=mission&state=empty");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Set up Monsquaz Swap" });
+    expect(document.querySelector(".topbar__event")).toHaveTextContent(/^No event yet$/);
+    expect(document.querySelectorAll(".nav-item__marker--current")).toHaveLength(0);
+    expect(document.querySelector(".band--flat")).not.toBeNull();
+    expect(
+      screen.queryByText(/only step that needs Discord/),
+    ).not.toBeInTheDocument();
+  });
+
   it("shows only the bot state in the status pill", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
@@ -188,7 +200,7 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     expect(
-      screen.getByText(/Nothing needs you\. R03 closes/),
+      screen.getByText(/Nothing needs you\. Round 3 closes/),
     ).toBeInTheDocument();
   });
 
@@ -1599,6 +1611,8 @@ describe("lifecycleState", () => {
     const setup = await demoMissionControl("empty");
     expect(setup.event).toBeNull();
     expect(lifecycleState(setup)).toEqual(["current", "next", "next", "next"]);
+    // Without a bot, the bot is the next step: Setup is not current yet.
+    expect(lifecycleState(setup, false)).toEqual(["next", "next", "next", "next"]);
     const review = await demoMissionControl("flexible");
     expect(lifecycleState(review)).toEqual(["done", "done", "current", "next"]);
     const running = await demoMissionControl("default");

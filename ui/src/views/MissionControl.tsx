@@ -188,6 +188,24 @@ export function MissionControlView({
           : messages.privacy}
       </p>
 
+      {/* The Next call comes first on every phase. */}
+      <Queue
+        items={queue}
+        handlers={handlers}
+        primary={queuePrimary}
+        empty={
+          <QuietState
+            event={event}
+            zone={zone}
+            overview={data.asyncOverview}
+            nextAction={data.nextAction}
+            onAction={onAction}
+            onConfirmReveal={() => setConfirmReveal(true)}
+            onConfirmLock={() => setConfirmLock(true)}
+          />
+        }
+      />
+
       {event.stage === "Join phase" ? (
         <JoinInstructions
           formats={data.join.formats}
@@ -218,23 +236,6 @@ export function MissionControlView({
 
       <div className="mission-grid">
         <div className="mission-main">
-          <Queue
-            items={queue}
-            handlers={handlers}
-            primary={queuePrimary}
-            empty={
-              <QuietState
-                event={event}
-                zone={zone}
-                overview={data.asyncOverview}
-                nextAction={data.nextAction}
-                onAction={onAction}
-                onConfirmReveal={() => setConfirmReveal(true)}
-                onConfirmLock={() => setConfirmLock(true)}
-              />
-            }
-          />
-
           {data.asyncOverview ? (
             <AsyncCard
               data={data}
@@ -617,7 +618,9 @@ function QuietState({
       <div>
         <Eyebrow>Next call</Eyebrow>
         <h2 id="quiet-title">{quietLine(event, zone, overview)}</h2>
-        {action?.detail ? <p className="queue__consequence">{action.detail}</p> : null}
+        {action?.detail && event.phase !== "setup" ? (
+          <p className="queue__consequence">{action.detail}</p>
+        ) : null}
         {action && event.phase !== "setup" ? (
           <div className="queue__actions">
             <Button
@@ -824,11 +827,9 @@ function FirstRun({
           >
             {botConfigured ? "Start setup" : "Connect the bot"}
           </Button>
-          <p>
-            {botConfigured
-              ? "Choose the event shape next. Nothing is sent until you open a round."
-              : "The bot is the only step that needs Discord. Event setup stays local."}
-          </p>
+          {botConfigured ? (
+            <p>Choose the event shape next. Nothing is sent until you open a round.</p>
+          ) : null}
         </div>
       </div>
     </div>
@@ -1031,9 +1032,7 @@ function SeedRoundCard({
           <p className="card__subtitle">
             {asyncMode
               ? "Each participant makes one track from the starter pack. When intake closes, the roster locks and the queue opens."
-              : `Each seeded participant makes one track from the starter pack. Round 1 is the seed round and counts in the event length. Rounds 2 to ${
-                  event.totalRounds || "N"
-                } are exchanges. Unseeded signups become fill-ins.`}
+              : "Everyone makes one track from the starter pack. Signups without a seed become fill-ins."}
           </p>
         </div>
         <StatusChip tone={event.seedRoundOpen ? "ok" : "info"}>
@@ -1108,7 +1107,6 @@ function SeedRoundCard({
               icon="play"
               onClick={openRound}
               disabled={busy || !ready || !seedDeadlineValid}
-              describedBy={!ready ? "seed-open-help" : undefined}
             >
               {asyncMode ? "Open seed intake" : "Open Round 1"}
             </Button>
@@ -1116,12 +1114,6 @@ function SeedRoundCard({
           {deadlineError ? (
             <p className="field-help field-help--danger" role="alert">
               {deadlineError}
-            </p>
-          ) : null}
-          {!ready ? (
-            <p className="field-help" id="seed-open-help">
-              Upload the starter pack to open Round 1. The pack is stored locally
-              and sent by DM. It never travels through the app window.
             </p>
           ) : null}
         </>
@@ -1196,7 +1188,7 @@ function SeedRoundCard({
             Closing stops seed intake and locks the roster.{" "}
             {asyncMode
               ? "The queue can start after the roster is locked."
-              : `New participants cannot join. Rounds 2 to ${event.totalRounds} start when you continue.`}
+              : "New people cannot join after this."}
           </p>
           {event.seeded < 2 ? (
             <p className="field-help" id="seed-minimum-help">

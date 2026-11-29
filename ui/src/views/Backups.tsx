@@ -721,7 +721,7 @@ export function BackupCard({
             disabled={busy || loading}
             onClick={handleRevealFolder}
           >
-            Reveal backup folder
+            Open backup folder
           </Button>
         ) : null}
         <Button

@@ -56,7 +56,7 @@ export function TargetSummary({
     ? target.holderState
       ? `${target.holderName} · ${target.holderState}`
       : target.holderName
-    : target.holderState ?? "No holder";
+    : target.holderState ?? "nobody";
   return (
     <dl className="target-summary" aria-label="Fill-in target">
       <div>

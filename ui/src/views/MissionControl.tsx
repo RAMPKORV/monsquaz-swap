@@ -109,7 +109,7 @@ export function MissionControlView({
       trackCode: item.trackCode,
       roundNo: item.roundNo ?? 2,
       holderName: item.decision?.holderName ?? null,
-      holderState: item.decision?.holderState ?? "Gap · no holder",
+      holderState: item.decision?.holderState ?? null,
       deadlineAt:
         event && event.round === item.roundNo
           ? (event.roundDeadlineAt ?? null)
@@ -155,7 +155,7 @@ export function MissionControlView({
         trackCode: item.trackCode ?? "",
         roundNo,
         holderName: item.decision?.holderName ?? null,
-        holderState: item.decision?.holderState ?? "Gap · no holder",
+        holderState: item.decision?.holderState ?? null,
         deadlineAt:
           roundNo === event.round ? (event.roundDeadlineAt ?? null) : null,
       });

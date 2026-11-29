@@ -109,7 +109,7 @@ export function PlannerView({
           trackCode: cell.trackCode,
           roundNo: cell.round + 2,
           holderName: null,
-          holderState: "Gap · no holder",
+          holderState: null,
           deadlineAt:
             data.event?.round === cell.round + 2
               ? data.event.roundDeadlineAt ?? null
@@ -259,13 +259,7 @@ export function PlannerView({
   const selectedGroupCount = selectedGroup
     ? data.matrix.filter((track) => track.ownerGroup === selectedGroup).length
     : 0;
-  const fallbackPhases = data.phases
-    .filter((phase) => phase.globalPool)
-    .map((phase) => phase.index + 1);
-  const fallbackLabel =
-    fallbackPhases.length === 1
-      ? `phase ${fallbackPhases[0]}`
-      : `phases ${fallbackPhases.slice(0, -1).join(", ")} and ${fallbackPhases[fallbackPhases.length - 1]}`;
+  const fallback = data.phases.some((phase) => phase.globalPool);
   const roundLabel = (round: number) => `R${String(round).padStart(2, "0")}`;
   const phaseRanges = data.phases
     .map((phase) => {
@@ -310,13 +304,13 @@ export function PlannerView({
   return (
     <div className="view">
       <PageHeader
-        title={viewAsParticipant ? "Redaction preview" : "Schedule planner"}
+        title={viewAsParticipant ? "Participant view" : "Schedule planner"}
         description={
           viewAsParticipant
-            ? "Only the sample participant's assignments are visible. This is not the participant app."
+            ? "One participant's view of the schedule."
             : infeasible
-              ? `${data.event?.name ?? "Event"}. The matrix shows the assignments that could be placed.`
-              : `${data.event?.name ?? "Event"}. The matrix and graph show every assignment.`
+              ? "The matrix shows the assignments that could be placed."
+              : "The matrix and graph show every assignment."
         }
         actions={
           <div className="header-actions">
@@ -341,8 +335,8 @@ export function PlannerView({
               onClick={() => setViewAsParticipant(!viewAsParticipant)}
             >
               {viewAsParticipant
-                ? "Exit redaction preview"
-                : "Preview participant redaction"}
+                ? "Exit participant view"
+                : "View as a participant"}
             </Button>
           </div>
         }
@@ -352,7 +346,7 @@ export function PlannerView({
         <div className="banner banner--info" role="status">
           <Icon name="eye-off" size={20} />
           <div>
-            <strong>Redaction preview, not the participant app.</strong> Only
+            <strong>Not the participant app.</strong> Only
             this sample participant's assignments are visible. The participant
             app also shows dates.
             <span className="banner__meta">
@@ -582,8 +576,8 @@ export function PlannerView({
                       {data.phases.length > 0 ? (
                         <p className="field-help group-rotation-summary">
                           {data.phases.length} phases: {phaseRanges}.{" "}
-                          {fallbackPhases.length > 0
-                            ? `Global pool fallback in ${fallbackLabel}.`
+                          {fallback
+                            ? "Later phases can pull from both groups."
                             : "All phases run in groups."}
                         </p>
                       ) : null}
@@ -725,7 +719,7 @@ export function PlannerView({
                                         trackCode: cell.trackCode,
                                         roundNo: cell.round + 2,
                                         holderName: null,
-                                        holderState: "Gap · no holder",
+                                        holderState: null,
                                         deadlineAt:
                                           data.event?.round === cell.round + 2
                                             ? data.event.roundDeadlineAt ?? null

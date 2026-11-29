@@ -879,7 +879,7 @@ describe("App", () => {
       document.querySelectorAll(".matrix__row--match").length,
     ).toBeGreaterThan(0);
     fireEvent.click(
-      screen.getByRole("button", { name: "Preview participant redaction" }),
+      screen.getByRole("button", { name: "View as a participant" }),
     );
     expect(
       screen.getByText(/only this sample participant's assignments are visible/i),
@@ -1463,7 +1463,7 @@ describe("async queue", () => {
     const dialog = await screen.findByRole("dialog", {
       name: "Assign a fill-in",
     });
-    expect(within(dialog).getByText(/Gap · no holder/)).toBeInTheDocument();
+    expect(within(dialog).getByText("nobody")).toBeInTheDocument();
     expect(
       within(dialog).queryByLabelText("Track code"),
     ).not.toBeInTheDocument();

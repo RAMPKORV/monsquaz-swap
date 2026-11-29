@@ -13,13 +13,18 @@ disagree, stop and decide which is wrong; record the decision.
 | **Participant** | A guild member who joins and seeds a track. |
 | **Fill-in** | A volunteer (or converted non-seeder) who covers a skipped slot; never receives a track twice. |
 | **Seed** | The participant's initial track submission (Round 1 / version 1). |
+| **Seed intake** | The async name for the seed phase. Async has no rounds, so "Round 1" is wrong there. |
+| **Late seed** | A seed offered after the seed deadline. The host accepts or declines it. |
 | **Track / lineage** | The evolving file, identified by an opaque code; versions are append-only. |
 | **Owner** | The participant who seeded the track. Never assigned their own track. |
+| **Wave** | One async handoff cycle, numbered from 1. Not a release: the daily dispatch is a **release**. |
 | **Round** | In classic mode, one synchronized handoff cycle. `R1` is the seed round; `R2..RN` are exchange rounds. A file version is `v1..vN`, where `v1` is the seed. `R#` never means a file version. |
 | **Phase** | A run of rounds with fixed group membership/pools. |
-| **Handoff / assignment** | One participant's turn with one track. |
+| **Handoff** | One participant's turn with one track, as the engine holds it. |
+| **Assignment** | The schedule cell that names the track, the round, and the holder. |
 | **Offer** | A claim-first notification with a track code and deadline; no file yet. |
 | **Claim** | The participant actively accepts the offer; the file is sent and the pair becomes "seen". |
+| **Claim cap** | The most tracks one participant claims in an async event. The host sets it in Basics. |
 | **Claim reminder** | One DM before the claim window ends. It states the remaining time. A claim cancels it. |
 | **Expiry** | The claim window ends before a claim. The pair is not seen. |
 | **Expiry strike** | One recorded expiry for one participant in one event. A resume clears it. |

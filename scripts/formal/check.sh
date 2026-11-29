@@ -292,6 +292,12 @@ run_claim_mutation "claim leaves a seen pair offered" "NoRepeat" \
   '[phase[t] EXCEPT ![p] = "claimed"]' '[phase[t] EXCEPT ![p] = "offered"]'
 run_claim_mutation "expiry keeps a banned pair offered" "NoExpiredReoffer" \
   '[phase[t] EXCEPT ![p] = "idle"]' '[phase[t] EXCEPT ![p] = "offered"]'
+# MSW-201: the host fallback may not resolve a turn without a claim, and it
+# must release the track.
+run_claim_mutation "host add skips the claim" "ActiveWasSeen" \
+  '/\ phase[t][p] \in {"claimed", "overdue"}' '/\ phase[t][p] \in {"idle", "claimed", "overdue"}'
+run_claim_mutation "host add keeps the holder" "HolderHasTurn" \
+  '/\ holder'"'"' = [h \in Tracks |-> IF h = t THEN NoOne ELSE holder[h]]' '/\ holder'"'"' = holder'
 
 echo "TLA+ delivery PR model"
 run_tlc specs/tla/SwapDeliveryPR.cfg specs/tla/SwapDeliveryPR.tla

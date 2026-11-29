@@ -40,9 +40,12 @@ VARIABLES
     \* @type: Str -> (Str -> Int);
     due,
     \* @type: Int;
-    now
+    now,
+    \* Pairs the host resolved after their deadline (MSW-201).
+    \* @type: Set(<<Str, Str>>);
+    late
 
-vars == <<phase, seen, banned, holder, due, now>>
+vars == <<phase, seen, banned, holder, due, now, late>>
 
 Init ==
     /\ phase = [t \in Tracks |-> [p \in Participants |-> "idle"]]
@@ -51,6 +54,7 @@ Init ==
     /\ holder = [t \in Tracks |-> NoOne]
     /\ due = [t \in Tracks |-> [p \in Participants |-> 0]]
     /\ now = 0
+    /\ late = {}
 
 Offer(t, p) ==
     /\ phase[t][p] = "idle"
@@ -63,7 +67,7 @@ Offer(t, p) ==
     /\ <<t, p>> \notin banned
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "offered"]]
     /\ due' = [due EXCEPT ![t] = [due[t] EXCEPT ![p] = now + ClaimWindow]]
-    /\ UNCHANGED <<seen, banned, holder, now>>
+    /\ UNCHANGED <<seen, banned, holder, now, late>>
 
 Claim(t, p) ==
     /\ phase[t][p] = "offered"
@@ -72,36 +76,53 @@ Claim(t, p) ==
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "claimed"]]
     /\ seen' = seen \cup {<<t, p>>}
     /\ holder' = [holder EXCEPT ![t] = p]
-    /\ UNCHANGED <<banned, due, now>>
+    /\ UNCHANGED <<banned, due, now, late>>
 
 Expire(t, p) ==
     /\ phase[t][p] = "offered"
     /\ now >= due[t][p]
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "idle"]]
     /\ banned' = banned \cup {<<t, p>>}
-    /\ UNCHANGED <<seen, holder, due, now>>
+    /\ UNCHANGED <<seen, holder, due, now, late>>
 
 SkipBefore(t, p) ==
     /\ phase[t][p] = "offered"
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "idle"]]
-    /\ UNCHANGED <<seen, banned, holder, due, now>>
+    /\ UNCHANGED <<seen, banned, holder, due, now, late>>
 
 Submit(t, p) ==
     /\ phase[t][p] = "claimed"
+    /\ now <= due[t][p]
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
     /\ holder' = [holder EXCEPT ![t] = NoOne]
+    /\ UNCHANGED <<seen, banned, due, now, late>>
+
+\* The deadline passed and the holder still has the track. The host decides.
+PassDue(t, p) ==
+    /\ phase[t][p] = "claimed"
+    /\ now > due[t][p]
+    /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "overdue"]]
+    /\ UNCHANGED <<seen, banned, holder, due, now, late>>
+
+\* The host adds a file for the holder (MSW-201). It counts before or after
+\* the deadline; a late add is recorded and the holder is released.
+SubmitByHost(t, p) ==
+    /\ phase[t][p] \in {"claimed", "overdue"}
+    /\ late' = IF phase[t][p] = "overdue" THEN late \cup {<<t, p>>} ELSE late
+    /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
+    /\ holder' = [h \in Tracks |-> IF h = t THEN NoOne ELSE holder[h]]
     /\ UNCHANGED <<seen, banned, due, now>>
 
 SkipAfter(t, p) ==
     /\ phase[t][p] = "claimed"
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
     /\ holder' = [holder EXCEPT ![t] = NoOne]
-    /\ UNCHANGED <<seen, banned, due, now>>
+    /\ UNCHANGED <<seen, banned, due, now, late>>
 
 Tick ==
     /\ now < MaxTime
     /\ now' = now + 1
-    /\ UNCHANGED <<phase, seen, banned, holder, due>>
+    /\ UNCHANGED <<phase, seen, banned, holder, due, late>>
 
 Next ==
     \/ \E t \in Tracks, p \in Participants : Offer(t, p)
@@ -109,22 +130,25 @@ Next ==
     \/ \E t \in Tracks, p \in Participants : Expire(t, p)
     \/ \E t \in Tracks, p \in Participants : SkipBefore(t, p)
     \/ \E t \in Tracks, p \in Participants : Submit(t, p)
+    \/ \E t \in Tracks, p \in Participants : PassDue(t, p)
+    \/ \E t \in Tracks, p \in Participants : SubmitByHost(t, p)
     \/ \E t \in Tracks, p \in Participants : SkipAfter(t, p)
     \/ Tick
 
 Spec == Init /\ [][Next]_vars /\ WF_vars(Tick)
 
 TypeOK ==
-    /\ phase \in [Tracks -> [Participants -> {"idle", "offered", "claimed", "done"}]]
+    /\ phase \in [Tracks -> [Participants -> {"idle", "offered", "claimed", "overdue", "done"}]]
     /\ seen \subseteq Tracks \X Participants
     /\ banned \subseteq Tracks \X Participants
     /\ holder \in [Tracks -> Participants \cup {NoOne}]
     /\ due \in [Tracks -> [Participants -> Nat]]
     /\ now \in Nat
+    /\ late \subseteq Tracks \X Participants
 
 NoRepeat ==
     \A t \in Tracks, p \in Participants :
-        <<t, p>> \in seen => phase[t][p] \in {"claimed", "done"}
+        <<t, p>> \in seen => phase[t][p] \in {"claimed", "overdue", "done"}
 
 NoOwnTrack ==
     \A t \in Tracks : holder[t] /= NoOne => holder[t] /= Owner[t]
@@ -154,6 +178,23 @@ AtMostOneActivePerPerson ==
     \A p \in Participants :
         Cardinality({t \in Tracks : holder[t] = p \/ phase[t][p] = "offered"}) <= 1
 
+\* A held or resolved turn was claimed first, so the pair is in the seen
+\* ledger. This form is inductive: a claim adds the pair and no later action
+\* removes it.
+ActiveWasSeen ==
+    \A t \in Tracks, p \in Participants :
+        phase[t][p] \in {"claimed", "overdue", "done"} => <<t, p>> \in seen
+
+\* A track is held only while the holder has an active turn.
+HolderHasTurn ==
+    \A t \in Tracks :
+        holder[t] /= NoOne => phase[t][holder[t]] \in {"claimed", "overdue"}
+
+\* The late mark names a resolved turn and never a live one.
+LateWasDone ==
+    \A t \in Tracks, p \in Participants :
+        <<t, p>> \in late => phase[t][p] = "done"
+
 Inv ==
     /\ TypeOK
     /\ NoRepeat
@@ -163,4 +204,7 @@ Inv ==
     /\ AtMostOneOfferPerTrack
     /\ AtMostOneOfferPerPerson
     /\ AtMostOneActivePerPerson
+    /\ ActiveWasSeen
+    /\ HolderHasTurn
+    /\ LateWasDone
 =============================================================================

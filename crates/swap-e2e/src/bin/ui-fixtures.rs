@@ -586,18 +586,18 @@ fn review(shape: Shape, state: &str, note: &str, low_cap: bool) -> Result<Value>
             .ok_or_else(|| "the plan view is missing".to_string())?;
         plan["status"] = json!("Infeasible");
         plan["gaps"] = json!(0);
+        // The host command returns plain copy; drop the fixture's own
+        // "command: " prefix so the screen shows what the host sees.
+        let detail = error
+            .strip_prefix("host_generate_plan: ")
+            .unwrap_or(&error)
+            .to_string();
         plan["warnings"] = json!([
             {
                 "id": "infeasible-strict",
                 "severity": "danger",
-                "title": "The strict plan cannot place every turn",
-                "detail": format!("The engine refused the plan: {error}")
-            },
-            {
-                "id": "infeasible-fix",
-                "severity": "info",
-                "title": "What can change",
-                "detail": "Raise the claim caps in Participants, or switch to Flexible participation in Setup. The earlier rounds keep their assignments."
+                "title": "The plan cannot give everyone every round",
+                "detail": detail
             }
         ]);
     }

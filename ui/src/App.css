@@ -2072,7 +2072,8 @@ select.input {
   overflow: hidden;
 }
 
-.planner-grid--participant {
+.planner-grid--participant,
+.planner-grid--stacked {
   grid-template-columns: minmax(0, 1fr);
 }
 

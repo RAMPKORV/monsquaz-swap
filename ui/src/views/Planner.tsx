@@ -251,6 +251,9 @@ export function PlannerView({
 
   const noPlan = data.status === "No plan";
   const infeasible = data.status === "Infeasible";
+  // An infeasible plan has no rows: show an empty state, not a bare header,
+  // and let the Groups card take the full width.
+  const emptyMatrix = infeasible && data.matrix.length === 0;
   const matrixRounds = data.matrix.reduce(
     (most, track) => Math.max(most, track.cells.length),
     0,
@@ -555,9 +558,16 @@ export function PlannerView({
         <div
           className={`planner-grid${
             viewAsParticipant ? " planner-grid--participant" : ""
-          }`}
+          }${emptyMatrix ? " planner-grid--stacked" : ""}`}
         >
           <div className="planner-main">
+            {emptyMatrix ? (
+              <EmptyState
+                icon="calendar"
+                title="No assignments yet"
+                detail="The matrix fills in when the plan can place every turn."
+              />
+            ) : (
             <section className="card matrix-card" aria-labelledby="matrix-title">
               <div className="card__header">
                 <div>
@@ -853,6 +863,7 @@ export function PlannerView({
                 </table>
               </div>
             </section>
+            )}
 
             <section className="card graph-card" aria-labelledby="graph-title">
               <div className="card__header">

@@ -463,6 +463,38 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  it("explains an infeasible plan in plain words without an empty matrix", async () => {
+    setUrl("?demo=1&view=plan&state=infeasible");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Raise Kwame's claim cap in Participants");
+    expect(document.body.textContent).not.toMatch(/host_generate_plan|handoffs|engine refused/i);
+    expect(screen.queryByRole("table", { name: /assignment matrix/i })).not.toBeInTheDocument();
+    expect(screen.getByText("No assignments yet")).toBeInTheDocument();
+  });
+
+  it("does not make blocking away dates the primary action", async () => {
+    setUrl("?demo=1&view=people&dialog=away");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", { name: /Away dates for/ });
+    // Full coverage: adding dates blocks the schedule, so it is not primary.
+    expect(within(dialog).queryByRole("button", { name: "Add away range" })).toBeNull();
+    const add = within(dialog).getByRole("button", { name: "Add away dates" });
+    expect(add).not.toHaveClass("button--primary");
+    expect(within(dialog).getByText(/block the schedule/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+    expect(dialog.textContent).not.toMatch(/database|UTC/);
+    // An invalid range is announced and tied to both date fields.
+    fireEvent.change(within(dialog).getByLabelText("Away until"), {
+      target: { value: "2020-01-01T00:00" },
+    });
+    fireEvent.click(add);
+    const error = await within(dialog).findByRole("alert");
+    expect(within(dialog).getByLabelText("Away from").getAttribute("aria-describedby")).toContain(error.id);
+    expect(within(dialog).getByLabelText("Away until").getAttribute("aria-describedby")).toContain(error.id);
+  });
+
   it("roves focus over every interactive matrix cell, gaps included", async () => {
     setUrl("?demo=1&view=plan&state=flexible");
     render(<App />);

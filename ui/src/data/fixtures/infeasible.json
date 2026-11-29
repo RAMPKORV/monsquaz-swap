@@ -909,16 +909,10 @@
       "version": 0,
       "warnings": [
         {
-          "detail": "The engine refused the plan: host_generate_plan: participant Kwame allows 3 handoffs but the strict event needs 11",
+          "detail": "Kwame's claim cap is 3, but full coverage needs 11 editing rounds from everyone. Raise Kwame's claim cap in Participants, or switch Participation to Cap-limited in Setup.",
           "id": "infeasible-strict",
           "severity": "danger",
-          "title": "The strict plan cannot place every turn"
-        },
-        {
-          "detail": "Raise the claim caps in Participants, or switch to Flexible participation in Setup. The earlier rounds keep their assignments.",
-          "id": "infeasible-fix",
-          "severity": "info",
-          "title": "What can change"
+          "title": "The plan cannot give everyone every round"
         }
       ]
     },

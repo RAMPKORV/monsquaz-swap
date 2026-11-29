@@ -1970,7 +1970,7 @@ fn generate_host_plan(db: &Db) -> Result<PlanDataDto, String> {
     if event.state == EventState::Signup {
         return Err("Lock the roster before you generate the schedule.".to_string());
     }
-    let outcome = generate_schedule(db, &event.id, now).map_err(|error| error.to_string())?;
+    let outcome = generate_schedule(db, &event.id, now).map_err(|error| plan_error_copy(&error))?;
     AuditRepo::insert(
         db.conn(),
         &event.id,
@@ -1983,6 +1983,21 @@ fn generate_host_plan(db: &Db) -> Result<PlanDataDto, String> {
     )
     .map_err(|error| error.to_string())?;
     plan_data(db)
+}
+
+/// Host copy for a plan the engine refuses: what is wrong and the next step.
+/// Engine messages name internals: the old cap name and the command name.
+fn plan_error_copy(error: &EngineError) -> String {
+    match error {
+        EngineError::InsufficientHandoffs {
+            participant,
+            allowed,
+            required,
+        } => format!(
+            "{participant}'s claim cap is {allowed}, but full coverage needs {required} editing rounds from everyone. Raise {participant}'s claim cap in Participants, or switch Participation to Cap-limited in Setup."
+        ),
+        other => other.to_string(),
+    }
 }
 
 #[tauri::command]
@@ -3687,6 +3702,21 @@ fn format_local_time(seconds: i64, timezone: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_low_claim_cap_reads_as_a_plain_next_step() {
+        let copy = plan_error_copy(&EngineError::InsufficientHandoffs {
+            participant: "Kwame".to_string(),
+            allowed: 3,
+            required: 11,
+        });
+        assert_eq!(
+            copy,
+            "Kwame's claim cap is 3, but full coverage needs 11 editing rounds from everyone. Raise Kwame's claim cap in Participants, or switch Participation to Cap-limited in Setup."
+        );
+        assert!(!copy.contains("handoff"));
+    }
+
 
     #[test]
     fn the_reveal_blocked_label_uses_the_round_number() {

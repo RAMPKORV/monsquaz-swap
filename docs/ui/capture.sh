@@ -503,6 +503,6 @@ assert_text() {
 
 assert_text mission-expiry-decision "view=mission&state=expiry&dialog=expiry" "Expiry decision"
 assert_text people-menu "view=people&menu=first" "Away dates"
-assert_text plan-infeasible "view=plan&state=infeasible" "What can change"
+assert_text plan-infeasible "view=plan&state=infeasible" "claim cap in Participants"
 assert_text reveal-redact "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" "Redact this comment?"
 assert_text setup-async-basics "view=setup&state=async" "Claim reminder"

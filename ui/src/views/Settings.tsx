@@ -317,7 +317,7 @@ export function SettingsView({
                 label="Timezone"
                 htmlFor="timezone"
                 helpId="timezone-help"
-                help="Dates show in this zone. The database always stores UTC."
+                help="Dates and times show in this zone."
               >
                 <select
                   id="timezone"

@@ -177,6 +177,8 @@ export function PeopleView({
     onSetPaused(row.id, row.status !== "Paused");
   }
 
+  const strictAway = data.event?.handoffPolicy === "Strict";
+
   if (!data.event) {
     return (
       <div className="view">
@@ -561,12 +563,13 @@ export function PeopleView({
           onClose={() => setAwayFor(null)}
           footer={
             <>
-              <Button variant="quiet" onClick={() => setAwayFor(null)}>
-                Keep the schedule
+              <Button variant="secondary" onClick={() => setAwayFor(null)}>
+                Cancel
               </Button>
+              {/* Under full coverage the dates block the schedule: not the
+                  default choice. */}
               <Button
-                variant="primary"
-                disabled={!awayValid}
+                variant={strictAway ? "secondary" : "primary"}
                 onClick={() => {
                   if (!awayValid) {
                     setAwayError("Away until must be after Away from.");
@@ -583,17 +586,22 @@ export function PeopleView({
                   setAwayFor(null);
                 }}
               >
-                Add away range
+                Add away dates
               </Button>
             </>
           }
         >
-          <p>
-            {data.event?.handoffPolicy === "Strict"
-              ? "Full coverage cannot skip a round. This range removes the participant from each exchange round that overlaps it, so the schedule is blocked until you remove the range or switch Participation to Cap-limited."
-              : "The planner skips this person in the exchange rounds that overlap an away range. Each empty round needs a fill-in or a manual edit. The seed round is not affected."}{" "}
-            Times use the event timezone. The database stores UTC.
-          </p>
+          {strictAway ? (
+            <p className="dialog__warning">
+              Away dates block the schedule in this event. Full coverage cannot
+              skip a round, so the plan stops until you remove the dates.
+            </p>
+          ) : (
+            <p>
+              The planner skips this person in the rounds that overlap the away
+              dates. Each empty round needs a fill-in or a manual edit.
+            </p>
+          )}
           {awayFor.away.length > 0 ? (
             <ul className="away-list" role="list">
               {awayFor.away.map((range) => (
@@ -604,7 +612,7 @@ export function PeopleView({
                   </span>
                   <Button
                     variant="quiet"
-                    ariaLabel={`Remove away range for ${awayFor.displayName}`}
+                    ariaLabel={`Remove away dates for ${awayFor.displayName}`}
                     onClick={() => onRemoveAvailability(range.id)}
                   >
                     Remove
@@ -614,7 +622,7 @@ export function PeopleView({
             </ul>
           ) : null}
           {awayError ? (
-            <p className="field-help field-help--danger" role="alert">
+            <p className="field-help field-help--danger" id="away-error" role="alert">
               {awayError}
             </p>
           ) : null}
@@ -622,13 +630,13 @@ export function PeopleView({
             label="Away from"
             htmlFor="away-start"
             helpId="away-start-help"
-            help="The time uses the event timezone. The range ends at the first available time."
+            help="Event time. The dates end at the first time they can work again."
           >
             <input
               id="away-start"
               className="input"
               type="datetime-local"
-              aria-describedby="away-start-help"
+              aria-describedby={awayError ? "away-start-help away-error" : "away-start-help"}
               aria-invalid={awayError ? true : undefined}
               value={awayStart}
               onChange={(event) => setAwayStart(event.target.value)}
@@ -644,7 +652,7 @@ export function PeopleView({
               id="away-end"
               className="input"
               type="datetime-local"
-              aria-describedby="away-end-help"
+              aria-describedby={awayError ? "away-end-help away-error" : "away-end-help"}
               aria-invalid={awayError ? true : undefined}
               value={awayEnd}
               onChange={(event) => setAwayEnd(event.target.value)}

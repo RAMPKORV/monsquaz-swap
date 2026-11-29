@@ -1127,7 +1127,6 @@ export default function App() {
             <button
               type="button"
               className="command-trigger"
-              aria-label="Jump to"
               aria-keyshortcuts="Control+K"
               title="Jump to (Ctrl K)"
               onClick={() => setPaletteOpen(true)}
@@ -1355,7 +1354,7 @@ function Sidebar({
               key={entry.view}
               type="button"
               {...item(entry.view)}
-              aria-label={entry.label}
+              aria-label={`${entry.step} ${entry.label}`}
               aria-description={
                 state === "done"
                   ? "Step done"
@@ -1367,7 +1366,7 @@ function Sidebar({
             >
               <span className="nav-item__index" aria-hidden="true">
                 {entry.step}
-              </span>
+              </span>{" "}
               <span className="nav-item__label">{entry.label}</span>
               {state !== "next" ? (
                 <span

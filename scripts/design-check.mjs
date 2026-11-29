@@ -15,6 +15,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { AxeBuilder } from "@axe-core/playwright";
 import {
   compositeColor,
   contrastRatio,
@@ -460,6 +461,24 @@ for (const pageDef of pages.pages) {
       const page = await context.newPage();
       await page.addInitScript({ content: contrastHelperSource });
       await ready(page, url);
+      if (viewport === "1280x800") {
+        const axe = await new AxeBuilder({ page })
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+          .analyze();
+        for (const violation of axe.violations) {
+          if (!["serious", "critical"].includes(violation.impact ?? "")) {
+            continue;
+          }
+          if (process.env.AXE_VERBOSE) {
+            console.log("AXE", violation.id, JSON.stringify(violation.nodes[0], null, 1));
+          }
+          emit(
+            "axe",
+            `${pageDef.id}|${violation.id}`,
+            `${pageDef.id} ${violation.id}: ${violation.help} (${violation.nodes.length} nodes, first: ${violation.nodes[0]?.target?.join(" ") ?? "?"})`,
+          );
+        }
+      }
       const contrast = await page.evaluate(contrastInPage);
       contrastTotals.pages += 1;
       contrastTotals.withText += contrast.withText;

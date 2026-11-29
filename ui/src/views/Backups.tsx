@@ -234,8 +234,6 @@ export function BackupCard({
   const [liveRevision, setLiveRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
-  // A Restore… on a history row carries that backup into the wizard.
-  const [restoreFrom, setRestoreFrom] = useState<string | undefined>(undefined);
   const [dialog, setDialog] = useState<
     "restore" | "purge" | "takeover" | "send-to-others" | null
   >(() => {
@@ -739,10 +737,7 @@ export function BackupCard({
           icon="refresh"
           disabled={busy || loading || writeBlocked}
           describedBy={writeBlocked ? "backup-write-block" : undefined}
-          onClick={() => {
-            setRestoreFrom(undefined);
-            setDialog("restore");
-          }}
+          onClick={() => setDialog("restore")}
         >
           {status?.folderName
             ? "Restore from a backup"
@@ -841,21 +836,6 @@ export function BackupCard({
                       ? formatStamp(item.createdAt, timezone)
                       : "Not written"}
                   </span>
-                  {item.complete && !writeBlocked ? (
-                      <Button
-                        variant="quiet"
-                        ariaLabel={`Restore the ${kindLabel[item.kind] ?? item.kind} backup from ${formatStamp(item.createdAt, timezone)}`}
-                        disabled={busy || loading}
-                        onClick={() => {
-                          setRestoreFrom(item.id);
-                          setDialog("restore");
-                        }}
-                      >
-                        Restore…
-                      </Button>
-                    ) : (
-                      <span />
-                    )}
                 </li>
               ))}
             </ul>
@@ -886,7 +866,6 @@ export function BackupCard({
 
       {dialog === "restore" ? (
         <RestoreWizard
-          initialId={restoreFrom}
           timezone={timezone}
           tokenConfigured={tokenConfigured}
           returnFocusId={
@@ -1283,7 +1262,6 @@ const stalenessText: Record<RestorePreview["staleness"], string> = {
 };
 
 function RestoreWizard({
-  initialId,
   timezone,
   tokenConfigured,
   returnFocusId,
@@ -1292,7 +1270,6 @@ function RestoreWizard({
   onBotStopped,
   onEnterToken,
 }: {
-  initialId?: string;
   timezone: string;
   tokenConfigured: boolean;
   returnFocusId?: string;
@@ -1342,15 +1319,12 @@ function RestoreWizard({
         const pick = isDemoMode()
           ? new URLSearchParams(window.location.search).get("pick")
           : null;
-        const carried = next.backups.find(
-          (item) => item.complete && item.id === initialId,
-        );
-        const chosen = carried ??
-          (pick === "transition"
+        const chosen =
+          pick === "transition"
             ? (next.backups.find(
                 (item) => item.complete && item.kind === "transition",
               ) ?? first)
-            : first);
+            : first;
         if (chosen) {
           setSelected(chosen.id);
         }
@@ -2021,14 +1995,11 @@ function RestoreWizard({
           ) : null}
           {tokenConfigured ? (
             <>
+              {/* One sentence each: what to do, and where Take over lives. */}
+              <p>Choose Reconnect bot to start it.</p>
               <p>
-                Choose Reconnect bot to start it. The bot token stays in the
-                operating system keychain.
-              </p>
-              <p>
-                If the bot does not start, find Bot runs on in this card. If
-                you stopped the other bot, wait 5 minutes, then choose Check
-                again. Take over only if you cannot wait.
+                If it does not start, Check again and Take over are in the Bot
+                runs on row of Settings › Backups and restore.
               </p>
             </>
           ) : (
@@ -2067,9 +2038,12 @@ function RestoreWizard({
           >
             Check result
           </h3>
+          {/* The outcome first, then which backup it was. */}
           <p id="restore-preview-summary">
+            Check passed: the event data and {preview.files}{" "}
+            {preview.files === 1 ? "file" : "files"}.{" "}
             {kindSentenceFor(preview.kind).replace(/^./, (c) => c.toUpperCase())}{" "}
-            made at {formatInstant(preview.createdAt, timezone)} ({timezone})
+            from {formatStamp(preview.createdAt, timezone)} ({timezone})
             {source?.folderName ? (
               <>
                 {" "}
@@ -2080,9 +2054,7 @@ function RestoreWizard({
               </>
             ) : (
               "."
-            )}{" "}
-            The check passed for the event data and {preview.files}{" "}
-            {preview.files === 1 ? "file" : "files"}.
+            )}
             {preview.appVersion !== APP_VERSION
               ? ` This backup was made by app version ${preview.appVersion}. The app is version ${APP_VERSION}.`
               : ""}

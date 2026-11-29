@@ -5334,7 +5334,7 @@ select.input {
    every Restore… at the same x. */
 .backup-history__row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 16px;
   align-items: center;
   padding: var(--space-3) 0;
@@ -5548,14 +5548,10 @@ select.input {
 
 @media (max-width: 640px) {
   .backup-history__row {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
     gap: 4px;
   }
 
-  /* Narrow: the copy takes the first line; time and action share the next. */
-  .backup-history__row > :first-child {
-    grid-column: 1 / -1;
-  }
   .backup-history__time {
     text-align: left;
   }

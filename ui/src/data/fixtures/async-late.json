@@ -959,6 +959,7 @@
       },
       "groups": [],
       "handoffPolicy": "Flexible",
+      "lockCheck": null,
       "matrix": [],
       "openSchedule": false,
       "participants": 10,

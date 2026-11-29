@@ -4199,7 +4199,7 @@ fn a_late_async_seed_waits_for_review_and_joins_the_queue() {
     assert_eq!(joined.membership, Membership::Active);
     assert_eq!(joined.role, Role::Participant);
     let dm = dms_to(&fixture, &user(3));
-    assert!(dm.contains("2 claims") && dm.contains("1 editor"), "{dm}");
+    assert!(dm.contains("You can claim 2 tracks.") && dm.contains("1 editor"), "{dm}");
 
     let wave = dispatch_async_wave(&fixture.db, EVENT, T5).unwrap();
     assert!(
@@ -4331,7 +4331,7 @@ fn a_late_seed_is_refused_when_no_one_can_claim_another_track() {
     );
     reject_late_seed(&fixture.db, EVENT, &seed.id, "full", T5).unwrap();
     let dm = dms_to(&fixture, &user(3));
-    assert!(dm.contains("The host declined your late seed."), "{dm}");
+    assert!(dm.contains("The host could not add your seed."), "{dm}");
     assert!(dm.contains("You do not need to do anything more."), "{dm}");
     assert!(!dm.contains("not taking new seeds"), "{dm}");
 }

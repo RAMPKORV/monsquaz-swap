@@ -10,8 +10,8 @@ leave, handoff, and scheduling rules. The natural-language source wins.
 A stale model is a defect.
 
 **PASS means model satisfiability and entailment, not implementation.**
-Formalized scenarios marked `@pending`: **5/60**.
-The pilot has 60 formalized scenarios from 52 source scenarios.
+Formalized scenarios marked `@pending`: **5/61**.
+The pilot has 61 formalized scenarios from 53 source scenarios.
 The other Gherkin scenarios are outside the modeled scope.
 
 The base conjunction is the authoritative global check. Pair checks
@@ -24,10 +24,10 @@ Defaults are separate from the current event settings. A host-set
 ## Model
 
 - Solver: `z3 5.3.2`
-- Rules: **66** must rules.
-- Formalized scenarios: **60** (5 pending).
+- Rules: **67** must rules.
+- Formalized scenarios: **61** (5 pending).
 - Reachable premises: **14**.
-- Rule pairs checked: **2145**.
+- Rule pairs checked: **2211**.
 - Participants: **3**, tracks: **3**, rounds: **3**, turns: **6**, invitations: **2**.
 
 ## Rules
@@ -64,7 +64,8 @@ Defaults are separate from the current event settings. A host-set
 | `R-STRICT-REFUSAL` | `behaviour` | [REQ-SCHED-012](../../docs/PRD.md), [Participation](../../docs/EVENT_SETTINGS.md), [Strict participation requires enough handoff budget](../../specs/features/participation.feature) | A strict event must refuse a plan when a handoff cap is below the exchange count. | `S-STRICT-REFUSAL`, `S-JOIN-CLAIM-CAP` |
 | `R-PLAN-CHECK-LOCK` | `behaviour` | [D-037](../../ai-rules/DECISIONS.md), [The plan check refuses a lock with an invalid round](../../specs/features/scheduling.feature) | The app must refuse the lock when a round of a strict plan leaves a person out, and the event must stay in schedule review. | `S-PLAN-CHECK-LOCK` |
 | `R-REVEAL-AFTER-HOST` | `invariant` | [D-017](../../ai-rules/DECISIONS.md), [REQ-REVEAL-001](../../docs/PRD.md), [Reveal trigger](../../docs/EVENT_SETTINGS.md), [A reveal without the host action is refused](../../specs/features/reveal.feature) | The app must not publish the reveal before the host acts. | `S-REVEAL-NO-HOST` |
-| `R-REVEAL-HOST-TRIGGER` | `behaviour` | [D-017](../../ai-rules/DECISIONS.md), [REQ-REVEAL-001](../../docs/PRD.md), [Reveal trigger](../../docs/EVENT_SETTINGS.md), [The host triggers the reveal](../../specs/features/reveal.feature) | The app must publish the reveal when the host acts after the release stream. The event must have no active assignment. | `S-REVEAL-HOST` |
+| `R-REVEAL-HOST-TRIGGER` | `behaviour` | [D-017](../../ai-rules/DECISIONS.md), [REQ-REVEAL-001](../../docs/PRD.md), [Reveal trigger](../../docs/EVENT_SETTINGS.md), [The host triggers the reveal](../../specs/features/reveal.feature) | The app must publish the reveal when the host acts after the release stream. The event must have no active assignment and no pending late seed. | `S-REVEAL-HOST` |
+| `R-REVEAL-NO-LATE-SEED` | `invariant` | [D-044](../../ai-rules/DECISIONS.md), [Async late seeds](../../docs/EVENT_SETTINGS.md), [The reveal waits for late seed decisions](../../specs/features/join_and_seed.feature) | The app must not publish the reveal while a late seed waits for the host. | `S-REVEAL-LATE-SEED` |
 | `R-REVEAL-NO-ACTIVE` | `invariant` | [D-017](../../ai-rules/DECISIONS.md), [D-031](../../ai-rules/DECISIONS.md), [REQ-REVEAL-001](../../docs/PRD.md), [The reveal is refused while work is pending](../../specs/features/reveal.feature) | The app must not publish the reveal while an assignment is active. | `S-REVEAL-PENDING` |
 | `R-LEAVE-SEEN` | `behaviour` | [D-051](../../ai-rules/DECISIONS.md), [REQ-JOIN-005](../../docs/PRD.md), [A participant leaves while holding a track](../../specs/features/join_and_seed.feature) | A leave after a claim must mark the held track as seen. | `S-LEAVE-HOLDING` |
 | `R-LEAVE-NO-FUTURE` | `behaviour` | [D-051](../../ai-rules/DECISIONS.md), [REQ-JOIN-005](../../docs/PRD.md), [A participant leaves while holding a track](../../specs/features/join_and_seed.feature) | A leave must remove the future assignments of the person. | `S-LEAVE-HOLDING` |
@@ -123,6 +124,7 @@ postcondition.
 | `S-REVEAL-HOST` | The host triggers the reveal | The host triggers the reveal | [`specs/features/reveal.feature`](../../specs/features/reveal.feature) | yes | PASS | PASS | `R-REVEAL-HOST-TRIGGER` |
 | `S-REVEAL-NO-HOST` | A reveal without the host action is refused | A reveal without the host action is refused | [`specs/features/reveal.feature`](../../specs/features/reveal.feature) | yes | PASS | PASS | `R-REVEAL-AFTER-HOST` |
 | `S-REVEAL-PENDING` | The reveal is refused while work is pending | The reveal is refused while work is pending | [`specs/features/reveal.feature`](../../specs/features/reveal.feature) | no | PASS | PASS | `R-REVEAL-NO-ACTIVE` |
+| `S-REVEAL-LATE-SEED` | The reveal waits for late seed decisions | The reveal waits for late seed decisions | [`specs/features/join_and_seed.feature`](../../specs/features/join_and_seed.feature) | no | PASS | PASS | `R-REVEAL-NO-LATE-SEED` |
 | `S-SOFT-DEADLINE` | A soft deadline does not move a track | A soft deadline does not move a track | [`specs/features/deadlines_and_extensions.feature`](../../specs/features/deadlines_and_extensions.feature) | no | PASS | PASS | `R-NO-AUTO-ADVANCE` |
 | `S-OUTAGE-HOLD` | The host can move the open deadlines after an outage | The host can move the open deadlines after an outage | [`specs/features/deadlines_and_extensions.feature`](../../specs/features/deadlines_and_extensions.feature) | no | PASS | PASS | `R-NO-AUTO-ADVANCE` |
 | `S-ONE-OPEN-ROUND` | The host opens at most one round at a time | The host opens at most one round at a time | [`specs/features/deadlines_and_extensions.feature`](../../specs/features/deadlines_and_extensions.feature) | yes | PASS | PASS | `R-ONE-OPEN-ROUND` |
@@ -251,6 +253,7 @@ independently exercised by its scenarios.
 | `R-PLAN-CHECK-LOCK` | yes | `S-PLAN-CHECK-LOCK` | `S-PLAN-CHECK-LOCK` |
 | `R-REVEAL-AFTER-HOST` | yes | `S-REVEAL-NO-HOST` | `S-REVEAL-NO-HOST` |
 | `R-REVEAL-HOST-TRIGGER` | yes | `S-REVEAL-HOST` | `S-REVEAL-HOST` |
+| `R-REVEAL-NO-LATE-SEED` | yes | `S-REVEAL-LATE-SEED` | `S-REVEAL-LATE-SEED` |
 | `R-REVEAL-NO-ACTIVE` | yes | `S-REVEAL-PENDING` | `S-REVEAL-PENDING` |
 | `R-LEAVE-SEEN` | yes | `S-LEAVE-HOLDING` | `S-LEAVE-HOLDING` |
 | `R-LEAVE-NO-FUTURE` | yes | `S-LEAVE-HOLDING` | `S-LEAVE-HOLDING` |
@@ -1166,8 +1169,17 @@ first_accept_wins
 ### `R-REVEAL-HOST-TRIGGER`
 
 ```text
-(=> (and host_reveal_action release_stream_finished no_active_assignments)
+(=> (and host_reveal_action
+         release_stream_finished
+         no_active_assignments
+         (not pending_late_seeds))
     reveal_published)
+```
+
+### `R-REVEAL-NO-LATE-SEED`
+
+```text
+(=> reveal_published (not pending_late_seeds))
 ```
 
 ### `R-REVEAL-NO-ACTIVE`

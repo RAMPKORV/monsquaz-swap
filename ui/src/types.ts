@@ -196,7 +196,8 @@ export type Decision = {
     | "Delivery"
     | "Seeds"
     | "Fill-in"
-    | "Expiry";
+    | "Expiry"
+    | "Outage";
   title: string;
   detail: string;
   due: string;

@@ -712,20 +712,30 @@ function RowActions({
     if (!trigger || !panel) {
       return;
     }
-    const rect = trigger.getBoundingClientRect();
-    const width = panel.offsetWidth || 176;
-    const height = panel.offsetHeight || 160;
-    const left = Math.min(
-      Math.max(8, rect.right - width),
-      Math.max(8, window.innerWidth - width - 8),
-    );
-    const below = rect.bottom + 4;
-    const top =
-      below + height > window.innerHeight - 8
-        ? Math.max(8, rect.top - height - 4)
-        : below;
-    setPosition({ top, left });
-    panel.querySelector<HTMLButtonElement>("button")?.focus();
+    // The panel sits below the trigger (or above it near the bottom edge),
+    // never over it. Layout can still move after the menu opens, so place it
+    // again on the next frame and on scroll or resize.
+    function place() {
+      const rect = trigger!.getBoundingClientRect();
+      const width = panel!.offsetWidth || 176;
+      const height = panel!.offsetHeight || 160;
+      const left = Math.min(
+        Math.max(8, rect.right - width),
+        Math.max(8, window.innerWidth - width - 8),
+      );
+      const below = rect.bottom + 4;
+      const top =
+        below + height > window.innerHeight - 8
+          ? Math.max(8, rect.top - height - 4)
+          : below;
+      setPosition({ top, left });
+    }
+    place();
+    const frame = requestAnimationFrame(place);
+    void document.fonts?.ready.then(place);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    panel.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
     // Menu keys: arrows and Home/End move, Escape and Tab close and return
     // focus to the trigger, and focus leaving the menu closes it.
     function onKey(event: KeyboardEvent) {
@@ -762,6 +772,9 @@ function RowActions({
     return () => {
       document.removeEventListener("keydown", onKey);
       panel.removeEventListener("focusout", onFocusOut);
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
       if (trigger.isConnected) {
         trigger.focus();
       }

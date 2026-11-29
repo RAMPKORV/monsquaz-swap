@@ -5044,6 +5044,11 @@ select.input {
     padding-right: 40px;
   }
 
+  .people-table .col-tracks {
+    width: auto;
+    text-align: left;
+  }
+
   .people-table .col-action {
     position: absolute;
     top: 8px;

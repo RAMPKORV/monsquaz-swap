@@ -1165,6 +1165,7 @@ function RestoreWizard({
           (step !== "preview" &&
             step !== "done" &&
             step !== "error" &&
+            step !== "damaged" &&
             step !== "failed" &&
             step !== "applied" &&
             step !== "busy" &&

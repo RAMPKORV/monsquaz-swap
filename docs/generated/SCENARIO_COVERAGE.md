@@ -2,7 +2,7 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 286 scenarios. Mapped: 178. Pending: 108. Exempt: 0.
+Total: 289 scenarios. Mapped: 181. Pending: 108. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
@@ -10,7 +10,7 @@ Total: 286 scenarios. Mapped: 178. Pending: 108. Exempt: 0.
 | `async_queue.feature` | 42 | 33 | 9 | 0 |
 | `core_invariants.feature` (cucumber) | 6 | 6 | 0 | 0 |
 | `deadlines_and_extensions.feature` | 19 | 9 | 10 | 0 |
-| `delivery.feature` | 14 | 7 | 7 | 0 |
+| `delivery.feature` | 17 | 10 | 7 | 0 |
 | `files.feature` | 10 | 1 | 9 | 0 |
 | `fill_ins.feature` | 28 | 27 | 1 | 0 |
 | `groups.feature` | 12 | 5 | 7 | 0 |

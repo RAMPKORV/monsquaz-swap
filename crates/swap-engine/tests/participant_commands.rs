@@ -119,7 +119,14 @@ fn open(db: &Db, round: u32) -> Vec<(String, String, String)> {
         .collect()
 }
 
-fn service(fixture: Fixture) -> (InboundService, Arc<FakeDiscord>, Arc<Mutex<Db>>) {
+fn service(
+    fixture: Fixture,
+) -> (
+    InboundService,
+    Arc<FakeDiscord>,
+    Arc<Mutex<Db>>,
+    tempfile::TempDir,
+) {
     let discord = Arc::new(FakeDiscord::new());
     let db = Arc::new(Mutex::new(fixture.db));
     let service = InboundService::new(
@@ -130,7 +137,7 @@ fn service(fixture: Fixture) -> (InboundService, Arc<FakeDiscord>, Arc<Mutex<Db>
         Arc::new(FakeAttachmentFetcher::new()),
         Arc::new(FixedClock(T5)),
     );
-    (service, discord, db)
+    (service, discord, db, fixture._directory)
 }
 
 async fn command(service: &InboundService, user_id: &str, command: SlashCommand) {
@@ -160,7 +167,7 @@ async fn status_shows_the_offer_and_the_turns_in_plain_words() {
     let fixture = started();
     let offers = open(&fixture.db, 0);
     let (user_id, assignment_id, track_code) = offers[0].clone();
-    let (service, discord, db) = service(fixture);
+    let (service, discord, db, _directory) = service(fixture);
 
     command(&service, &user_id, SlashCommand::Status).await;
     let text = last_dm(&discord, &user_id);
@@ -186,10 +193,11 @@ async fn status_shows_the_offer_and_the_turns_in_plain_words() {
     assert!(!text.contains("Open offer"), "{text}");
 }
 
+// scenario: A claim or skip command without an open turn says so
 #[tokio::test]
 async fn claim_and_skip_without_an_offer_say_so() {
     let fixture = started();
-    let (service, discord, _db) = service(fixture);
+    let (service, discord, _db, _directory) = service(fixture);
     let user_id = user(0);
     command(&service, &user_id, SlashCommand::Claim).await;
     assert_eq!(last_dm(&discord, &user_id), "You have no open offer.");
@@ -200,7 +208,7 @@ async fn claim_and_skip_without_an_offer_say_so() {
 #[tokio::test]
 async fn help_and_step_in_use_participant_words() {
     let fixture = started();
-    let (service, discord, _db) = service(fixture);
+    let (service, discord, _db, _directory) = service(fixture);
     let user_id = user(0);
     command(&service, &user_id, SlashCommand::Help).await;
     let help = last_dm(&discord, &user_id);
@@ -345,7 +353,7 @@ async fn title_without_a_code_lists_two_waiting_tracks_and_picks_none() {
     assert_eq!(waiting.len(), 2);
     assert!(waiting.contains(&own_track));
 
-    let (service, discord, db) = service(fixture);
+    let (service, discord, db, _directory) = service(fixture);
     let mut options = std::collections::BTreeMap::new();
     options.insert("title".to_string(), "Ambiguous".to_string());
     service
@@ -376,4 +384,48 @@ async fn title_without_a_code_lists_two_waiting_tracks_and_picks_none() {
         set_track_title_for_user_on_track(&db, EVENT, &user_id, Some(&own_track), "Picked", T7)
             .unwrap();
     assert_eq!(record.track_code, own_track);
+}
+
+// scenario: The claim command acts on the open offer
+#[tokio::test]
+async fn the_claim_command_claims_the_open_offer_without_a_code() {
+    let fixture = started();
+    let (user_id, assignment_id, _) = open(&fixture.db, 0)[0].clone();
+    let (service, _discord, db, _directory) = service(fixture);
+    // `command` sends no options: the participant types no track code.
+    command(&service, &user_id, SlashCommand::Claim).await;
+    let db = db.lock().unwrap();
+    let turn = AssignmentRepo::get(db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(turn.status, swap_core::AssignmentStatus::Claimed);
+}
+
+// scenario: The skip command acts on the turn that the participant holds
+#[tokio::test]
+async fn the_skip_command_skips_the_claimed_track_as_seen() {
+    let fixture = started();
+    let (user_id, assignment_id, track_code) = open(&fixture.db, 0)[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T5,
+    )
+    .unwrap();
+    let (service, _discord, db, _directory) = service(fixture);
+    command(&service, &user_id, SlashCommand::Skip).await;
+    let db = db.lock().unwrap();
+    let turn = AssignmentRepo::get(db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(turn.status, swap_core::AssignmentStatus::SkippedAfterClaim);
+    assert!(
+        swap_db::SeenRepo::list_for_event(db.conn(), EVENT)
+            .unwrap()
+            .iter()
+            .any(|pair| pair.participant_id == user_id && pair.track_code == track_code)
+    );
 }

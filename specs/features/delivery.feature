@@ -105,3 +105,22 @@ Feature: Claim and submit delivery
     When the bot sends a message that states a time
     Then the message shows the time as a Discord timestamp
     And the message shows no raw epoch and no time labelled UTC
+
+  Scenario: The claim command acts on the open offer
+    Given a participant with one open offer
+    When the participant uses the claim command
+    Then the app claims that offer
+    And the participant does not type a track code
+
+  Scenario: The skip command acts on the turn that the participant holds
+    Given a participant with one claimed track
+    When the participant uses the skip command
+    Then the app skips that track after the claim
+    And the track counts as seen for that participant
+
+  Scenario: A claim or skip command without an open turn says so
+    Given a participant with no open offer and no claimed track
+    When the participant uses the claim command
+    Then the bot answers that the participant has no open offer
+    When the participant uses the skip command
+    Then the bot answers that the participant has no open offer

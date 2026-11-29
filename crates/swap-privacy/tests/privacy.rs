@@ -8,7 +8,8 @@ use swap_db::{
 use swap_engine::{
     Effect, EventSettings, JoinRequest, PassthroughPreparer, SubmitRequest, claim,
     create_event_with_secret, expire_offer, generate_schedule, join_with_seed, lock_roster,
-    open_round, open_seed_round, reveal, start_event, submit,
+    open_round, open_seed_round, pass_fill_in_unchanged, reveal, start_event, submit,
+    unresolved_turns,
 };
 use swap_files::BlobStore;
 use swap_privacy::{PrivacyError, delete_participant, export_participant};
@@ -169,6 +170,18 @@ fn an_export_contains_only_the_participants_data() {
     for (_, assignment_id, _) in &round_one {
         expire_offer(&fixture.db, EVENT, assignment_id, T7 + 172_801).unwrap();
     }
+    // An expired turn is not a resolution: the host passes each track
+    // unchanged before the reveal (MSW-213).
+    for turn in unresolved_turns(&fixture.db, EVENT, 1).unwrap() {
+        pass_fill_in_unchanged(
+            &fixture.db,
+            EVENT,
+            &turn.track_code,
+            turn.round,
+            T7 + 172_802,
+        )
+        .unwrap();
+    }
     reveal(&fixture.db, EVENT, T8).unwrap();
 
     let export = export_participant(&fixture.db, &fixture.store, EVENT, &user(0), T8 + 1).unwrap();
@@ -216,6 +229,18 @@ fn deletion_replaces_direct_identifiers_and_keeps_a_hash_audit() {
     let round_one = fixture.open(1, T7);
     for (_, assignment_id, _) in &round_one {
         expire_offer(&fixture.db, EVENT, assignment_id, T7 + 172_801).unwrap();
+    }
+    // An expired turn is not a resolution: the host passes each track
+    // unchanged before the reveal (MSW-213).
+    for turn in unresolved_turns(&fixture.db, EVENT, 1).unwrap() {
+        pass_fill_in_unchanged(
+            &fixture.db,
+            EVENT,
+            &turn.track_code,
+            turn.round,
+            T7 + 172_802,
+        )
+        .unwrap();
     }
     reveal(&fixture.db, EVENT, T8).unwrap();
 

@@ -303,10 +303,19 @@ fn restore_drill_brings_back_the_seen_ledger_files_and_state() {
     assert_eq!(restore_audits, 1);
 
     // The restored event continues: the last round opens and the reveal runs.
+    // An expired offer is not a resolution, so the host passes each track
+    // unchanged before the reveal (MSW-213).
     let last = open_round(&restored, EVENT, 2, T0 + 3_000).unwrap();
     for effect in &last.effects {
-        if let swap_engine::Effect::Offer { assignment_id, .. } = effect {
+        if let swap_engine::Effect::Offer {
+            assignment_id,
+            track_code,
+            ..
+        } = effect
+        {
             swap_engine::expire_offer(&restored, EVENT, assignment_id, T0 + 10_000_000).unwrap();
+            swap_engine::pass_fill_in_unchanged(&restored, EVENT, track_code, 4, T0 + 10_000_000)
+                .unwrap();
         }
     }
     reveal(&restored, EVENT, T0 + 10_000_001).unwrap();

@@ -133,6 +133,33 @@ describe("one bot state", () => {
   );
 });
 
+describe("the mission pill knows the lock on first paint", () => {
+  it("says the bot is elsewhere when another computer holds the lock", async () => {
+    setUrl("?demo=1&state=default&backup=foreign");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const topbar = document.querySelector<HTMLElement>(".topbar");
+    expect(topbar).not.toBeNull();
+    expect(
+      within(topbar!).getByRole("button", { name: /Bot elsewhere/i }),
+    ).toHaveClass("status-chip--warn");
+    expect(
+      within(topbar!).queryByRole("button", { name: /Bot ok/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says the bot is ok when no computer holds a foreign lock", async () => {
+    setUrl("?demo=1&state=default&backup=no-lock");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const topbar = document.querySelector<HTMLElement>(".topbar");
+    expect(topbar).not.toBeNull();
+    expect(
+      within(topbar!).getByRole("button", { name: /Bot ok/i }),
+    ).toHaveClass("status-chip--ok");
+  });
+});
+
 function revealPackage(published = false): RevealPackage {
   return {
     eventName: "Night Shift Vol. 2",

@@ -993,10 +993,14 @@ export default function App() {
 
   // One bot state for the pill, the connection row, and the Backups card
   // (MSW-207). Every surface renders this value.
+  // The Backups card reports the lock most often. The mission payload carries
+  // it too, so the pill is right on first paint (MSW-207).
+  const writer =
+    botLock && botLock !== "unknown" ? botLock : (mission?.writer ?? null);
   const bot = botState({
     configured: settings?.botConfigured ?? true,
     bot: mission?.bot,
-    writer: botLock,
+    writer,
   });
 
   const content: ReactNode =

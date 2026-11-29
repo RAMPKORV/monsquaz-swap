@@ -37,6 +37,8 @@ pub struct MissionControlDto {
     first_run: bool,
     event: Option<EventSummaryDto>,
     bot: BotHealthDto,
+    /// The bot lock holder, so the shell pill is right before Settings opens.
+    writer: Option<crate::backup_host::WriterDto>,
     next_action: Option<NextActionDto>,
     decisions: Vec<DecisionDto>,
     activity: Vec<ActivityDto>,
@@ -3159,24 +3161,29 @@ pub async fn host_mission_control(
             None
         }
     };
-    mission_control_with_health(&db, &settings, gateway)
+    // The lock row is part of the mission payload, so the shell pill is right
+    // before the Backups card has ever mounted (MSW-207).
+    let writer = crate::backup_host::writer_snapshot(&app, db.conn());
+    mission_control_with_health(&db, &settings, gateway, writer)
 }
 
 #[cfg(test)]
 fn mission_control(db: &Db, settings: &SettingsDto) -> Result<MissionControlDto, String> {
-    mission_control_with_health(db, settings, None)
+    mission_control_with_health(db, settings, None, None)
 }
 
 fn mission_control_with_health(
     db: &Db,
     settings: &SettingsDto,
     gateway: Option<swap_discord::GatewayHealth>,
+    writer: Option<crate::backup_host::WriterDto>,
 ) -> Result<MissionControlDto, String> {
     let Some(event) = current_event(db)? else {
         return Ok(MissionControlDto {
             first_run: true,
             event: None,
             bot: bot_health(settings, false, gateway.as_ref()),
+            writer,
             next_action: None,
             decisions: Vec::new(),
             activity: Vec::new(),
@@ -3765,6 +3772,7 @@ fn mission_control_with_health(
         first_run: false,
         event: Some(event_summary),
         bot: bot_health(settings, true, gateway.as_ref()),
+        writer,
         next_action,
         decisions,
         activity,
@@ -5368,6 +5376,26 @@ mod tests {
         };
         assert!(create_host_event(&db, draft).is_err());
         assert!(setup_data(&db, "Europe/Stockholm").unwrap().first_run);
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn the_mission_payload_carries_the_bot_lock_holder() {
+        let (db, directory) = test_db("mission-writer");
+        let lock = swap_db::writer::WriterLock {
+            machine_id: "other-machine".to_string(),
+            heartbeat_at: 1_800_000_000,
+            epoch: 0,
+        };
+        let writer =
+            crate::backup_host::writer_dto(swap_db::writer::WriterState::Foreign(lock), None);
+        let mission =
+            mission_control_with_health(&db, &SettingsDto::default(), None, Some(writer)).unwrap();
+        let json = serde_json::to_value(mission).unwrap();
+        // The shell pill reads this before the Backups card has mounted.
+        assert_eq!(json["writer"]["state"], "foreign");
+        assert_eq!(json["writer"]["heartbeatAt"], 1_800_000_000);
         drop(db);
         fs::remove_dir_all(directory).unwrap();
     }

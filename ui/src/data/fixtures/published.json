@@ -881,7 +881,8 @@
           "label": "Reveal",
           "state": "current"
         }
-      ]
+      ],
+      "writer": null
     },
     "people": {
       "event": {

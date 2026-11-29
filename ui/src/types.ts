@@ -41,6 +41,8 @@ export type MissionControl = {
   firstRun: boolean;
   event: EventSummary | null;
   bot: BotHealth;
+  /** The bot lock holder, so the pill is right before Settings opens. */
+  writer?: WriterStatus;
   nextAction: NextAction | null;
   decisions: Decision[];
   activity: ActivityEntry[];

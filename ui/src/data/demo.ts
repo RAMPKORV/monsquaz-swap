@@ -21,6 +21,7 @@ import type {
   RevealPackage,
   Scenario,
   SetupData,
+  WriterStatus,
 } from "../types";
 import { nowSecs, setNow } from "../format";
 
@@ -100,7 +101,11 @@ export async function loadFixture(scenario: Scenario): Promise<Fixture> {
 export async function demoMissionControl(
   scenario: Scenario,
 ): Promise<MissionControl> {
-  const mission = (await loadFixture(scenario)).views.mission;
+  const fixture = await loadFixture(scenario);
+  const mission = fixture.views.mission;
+  // The mission payload carries the lock holder in production, so the shell
+  // pill knows it before the Backups card mounts (MSW-207).
+  mission.writer = demoWriter();
   const flow = new URLSearchParams(window.location.search).get("fillinFlow");
   if (
     mission.event &&
@@ -351,6 +356,19 @@ export type BackupScenario =
 const longBackupEvent =
   "Midwinter Relay: Twelve Producers, One Long Night (Deluxe Edition)";
 
+
+/** The lock the review query asks for, as the mission payload carries it. */
+export function demoWriter(): WriterStatus {
+  const state = new URLSearchParams(window.location.search).get("backup");
+  const scenario: BackupScenario =
+    state === "foreign" ||
+    state === "locked" ||
+    state === "lost" ||
+    state === "no-lock"
+      ? state
+      : "default";
+  return demoBackupStatus(scenario).writer;
+}
 
 export function demoBackupStatus(
   scenario: BackupScenario = "default",

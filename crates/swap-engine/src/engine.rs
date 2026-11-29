@@ -1702,8 +1702,7 @@ pub fn reject_late_seed(
         &Effect::Dm {
             user_id: seed.user_id.clone(),
             content: if async_active {
-                "The host declined your late seed. This event is not taking new seeds."
-                    .to_string()
+                "The host declined your late seed. This event is not taking new seeds.".to_string()
             } else {
                 "The host declined your late seed. You can join as a fill-in if the host needs one."
                     .to_string()

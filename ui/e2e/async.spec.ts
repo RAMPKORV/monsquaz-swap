@@ -84,9 +84,9 @@ test("the host runs an async queue from intake to the reveal", async ({
   await expect(
     page
       .locator(".visually-hidden")
-      .filter({ hasText: "pairings have no offer" })
+      .filter({ hasText: "pairs not exposed yet" })
       .first(),
-  ).toContainText("pairings have no offer");
+  ).toContainText("pairs not exposed yet");
   await page.screenshot({
     path: "../target/e2e/screens/async-queue-1280.png",
     fullPage: true,

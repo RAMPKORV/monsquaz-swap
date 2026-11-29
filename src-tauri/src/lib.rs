@@ -195,6 +195,7 @@ pub fn run() {
             setup_host::host_bot_channels,
             setup_host::host_bot_save,
             setup_host::host_bot_test_dm,
+            setup_host::host_bot_members,
             setup_host::host_bot_status,
             setup_host::host_bot_clear,
             backup_host::host_backup_status,

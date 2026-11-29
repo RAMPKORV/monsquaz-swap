@@ -16,6 +16,8 @@ import type {
   BotSetupInput,
   BotStatus,
   ChannelOption,
+  MemberOption,
+  TestDmResult,
   EventDraft,
   EventSummary,
   FillInReview,
@@ -44,6 +46,7 @@ import {
   demoBackupStatus,
   demoBotPreview,
   demoChannels,
+  demoMembers,
   demoGuilds,
   demoMissionControl,
   demoPeople,
@@ -315,12 +318,22 @@ export async function saveBotSetup(
   return invoke<HostSettings>("host_bot_save", { input });
 }
 
-export async function sendBotTestDm(userId: string): Promise<string> {
+/** Members of the saved server. The backend reads the stored token. */
+export async function loadBotMembers(): Promise<MemberOption[]> {
+  if (isDemoMode()) {
+    await pause(200);
+    return demoMembers;
+  }
+  return invoke<MemberOption[]>("host_bot_members");
+}
+
+/** Without a user, the test goes to the bot application owner. */
+export async function sendBotTestDm(userId?: string): Promise<TestDmResult> {
   if (isDemoMode()) {
     await pause(260);
-    return "Preview: the test message is not sent in this build.";
+    return { messageId: "", recipient: "" };
   }
-  return invoke<string>("host_bot_test_dm", { userId });
+  return invoke<TestDmResult>("host_bot_test_dm", { userId: userId ?? null });
 }
 
 export async function clearBotSetup(): Promise<HostSettings> {

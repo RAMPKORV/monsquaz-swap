@@ -261,6 +261,9 @@ export type HostSettings = {
   botConfigured: boolean;
   gateway?: GatewayStatus;
   botIdentity: string;
+  /** The default test message recipient. Empty when Discord did not say. */
+  botOwnerId: string;
+  botOwnerName: string;
   tokenStorage: "keychain" | "session" | "none";
   keychainError?: boolean;
   guildId: string;
@@ -292,6 +295,17 @@ export type BotPreview = {
 export type GuildOption = {
   id: string;
   name: string;
+};
+
+export type MemberOption = {
+  id: string;
+  name: string;
+};
+
+export type TestDmResult = {
+  messageId: string;
+  /** The owner's name for a default send; empty for a picked person. */
+  recipient: string;
 };
 
 export type ChannelOption = {

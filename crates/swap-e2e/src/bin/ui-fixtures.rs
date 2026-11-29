@@ -194,6 +194,8 @@ impl World {
                 reveal_id: "1184276040002".to_string(),
                 reveal_name: "swap-reveal".to_string(),
                 bot_identity: "Monsquaz Bot".to_string(),
+                bot_owner_id: "1184276030001".to_string(),
+                bot_owner_name: "Robin".to_string(),
             },
         );
         host.configure_bot(

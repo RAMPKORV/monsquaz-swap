@@ -48,9 +48,10 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   await page.locator("#bot-reveal").selectOption("900000000000000012");
   await page.getByRole("button", { name: "Save connection" }).click();
   await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
-  await page.locator("#bot-test-user").fill("910000000000000001");
+  // The simulator names no human owner, so the app asks for a person.
+  await page.locator("#bot-test-user").selectOption("910000000000000001");
   await page.getByRole("button", { name: "Send test", exact: true }).click();
-  await expect(page.getByText("The test message was sent")).toBeVisible();
+  await expect(page.getByText("Test message sent to mira.")).toBeVisible();
   await page.getByRole("button", { name: "Done" }).click();
 
   // Create the event in the setup wizard.

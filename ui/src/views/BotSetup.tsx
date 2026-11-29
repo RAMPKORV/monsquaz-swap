@@ -1,16 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
   BotPreview,
   ChannelOption,
   GuildOption,
   HostSettings,
+  MemberOption,
 } from "../types";
 import {
   clearBotSetup,
   isDemoMode,
   loadBotChannels,
   loadBotGuilds,
+  loadBotMembers,
   saveBotSetup,
   sendBotTestDm,
   validateBotToken,
@@ -79,9 +81,9 @@ export function BotSetupDialog({
       : demoErrorKey === "test"
         ? {
             where: "test",
-            code: "MSW-BOT-007",
+            code: "MSW-BOT-006",
             message:
-              "Enter the Discord user id. Open the person menu in Discord and select Copy User ID. Use only the number.",
+              "The person blocks direct messages from server members. Ask them to allow direct messages and send the test again.",
             focusId: "bot-test-user",
           }
         : demoErrorKey === "confirm"
@@ -136,9 +138,12 @@ export function BotSetupDialog({
   );
   const [revealId, setRevealId] = useState(settings.revealChannelId);
   const [hostId, setHostId] = useState(settings.hostChannelId);
-  const [userId, setUserId] = useState(
-    demoErrorKey === "test" ? "not-a-user" : "",
-  );
+  const [ownerName, setOwnerName] = useState(settings.botOwnerName ?? "");
+  // The test goes to the bot owner unless the host picks someone else.
+  const [picking, setPicking] = useState(false);
+  const [members, setMembers] = useState<MemberOption[] | null>(null);
+  const [memberId, setMemberId] = useState("");
+  const pickMember = picking || !ownerName;
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<BotError | null>(demoError);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -156,14 +161,32 @@ export function BotSetupDialog({
   const [confirmClear, setConfirmClear] = useState(
     demoErrorKey === "confirm",
   );
-  const testInputRef = useRef<HTMLInputElement | null>(null);
-
   useEffect(() => {
     if (justSaved) {
-      testInputRef.current?.focus();
+      document.getElementById("bot-test-user")?.focus();
       setJustSaved(false);
     }
   }, [justSaved]);
+
+  const testReady = saved && token.trim().length === 0;
+  useEffect(() => {
+    if (!testReady || !pickMember || members !== null) {
+      return;
+    }
+    let live = true;
+    loadBotMembers().then(
+      (list) => live && setMembers(list),
+      (nextError) => {
+        if (live) {
+          setMembers([]);
+          setError(describeError(nextError, "test"));
+        }
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [testReady, pickMember, members]);
 
   useEffect(() => {
     if (!error) {
@@ -392,6 +415,7 @@ export function BotSetupDialog({
       });
       setSaved(true);
       setJustSaved(true);
+      setOwnerName(nextSettings.botOwnerName ?? "");
       setToken("");
       setValidatedToken("");
       setNotice({
@@ -423,30 +447,22 @@ export function BotSetupDialog({
 
   async function handleTestDm() {
     keepFocusInDialog();
-    if (!/^\d{5,25}$/.test(userId.trim())) {
-      setError({
-        where: "test",
-        code: "MSW-BOT-007",
-        message:
-          "Enter the Discord user id. Open the person menu in Discord and select Copy User ID. Use only the number.",
-      });
-      return;
-    }
     setBusy("test");
     setError(null);
     setNotice(null);
     try {
-      const messageId = await sendBotTestDm(userId);
+      const result = await sendBotTestDm(pickMember ? memberId : undefined);
+      const name =
+        result.recipient ||
+        members?.find((member) => member.id === memberId)?.name ||
+        ownerName;
       setNotice(
         demo
           ? {
               tone: "ok",
               text: "Test preview: this build does not send a message.",
             }
-          : {
-              tone: "ok",
-              text: `Test message sent. Discord message ${messageId}.`,
-            },
+          : { tone: "ok", text: `Test message sent to ${name}.` },
       );
     } catch (nextError) {
       setError(describeError(nextError, "test"));
@@ -499,7 +515,10 @@ export function BotSetupDialog({
     setRevealId("");
     setHostId("");
     setToken("");
-    setUserId("");
+    setOwnerName("");
+    setPicking(false);
+    setMembers(null);
+    setMemberId("");
     setConfirmClear(false);
     setKeychainBlocked(false);
     setSessionOnly(false);
@@ -882,38 +901,73 @@ export function BotSetupDialog({
 
       {saved && !editing ? (
         <div className="bot-test">
-          <Field
-            label="Send a test direct message"
-            htmlFor="bot-test-user"
-            helpId="bot-test-user-help"
-            help="In Discord, open User Settings, select Advanced, and turn on Developer Mode. Right-click the person, select Copy User ID, and paste the number here."
-          >
-            <div className="bot-token-row">
-              <input
-                id="bot-test-user"
-                className="input"
-                inputMode="numeric"
-                value={userId}
-                placeholder="Discord user id"
-                aria-describedby={
-                  error?.where === "test"
-                    ? "bot-test-user-help bot-error-test"
-                    : "bot-test-user-help"
-                }
-                aria-invalid={error?.where === "test" || undefined}
-                ref={testInputRef}
-                onChange={(event) => setUserId(event.target.value)}
-              />
-              <Button
-                variant="secondary"
-                icon="mail"
-                onClick={handleTestDm}
-                disabled={!userId.trim() || busy !== null}
-              >
-                {busy === "test" ? "Sending…" : "Send test"}
+          {pickMember ? (
+            <Field
+              label="Send a test direct message"
+              htmlFor="bot-test-user"
+              helpId="bot-test-user-help"
+              help={
+                members === null
+                  ? "Loading the people in the server."
+                  : "Choose a person in the server."
+              }
+            >
+              <div className="bot-token-row">
+                <select
+                  id="bot-test-user"
+                  className="input"
+                  value={memberId}
+                  disabled={members === null || members.length === 0}
+                  aria-describedby={
+                    error?.where === "test"
+                      ? "bot-test-user-help bot-error-test"
+                      : "bot-test-user-help"
+                  }
+                  aria-invalid={error?.where === "test" || undefined}
+                  onChange={(event) => setMemberId(event.target.value)}
+                >
+                  <option value="" disabled>
+                    Choose a person
+                  </option>
+                  {(members ?? []).map((member) => (
+                    <option key={member.id} value={member.id}>
+                      {member.name}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  variant="secondary"
+                  icon="mail"
+                  onClick={handleTestDm}
+                  disabled={!memberId || busy !== null}
+                >
+                  {busy === "test" ? "Sending…" : "Send test"}
+                </Button>
+              </div>
+            </Field>
+          ) : (
+            <div className="field">
+              <span className="field-label">Send a test direct message</span>
+              <div className="bot-token-row">
+                <p className="field-help" id="bot-test-user-help">
+                  The test goes to {ownerName}, the bot owner.
+                </p>
+                <Button
+                  id="bot-test-user"
+                  variant="secondary"
+                  icon="mail"
+                  describedBy="bot-test-user-help"
+                  onClick={handleTestDm}
+                  disabled={busy !== null}
+                >
+                  {busy === "test" ? "Sending…" : "Send test"}
+                </Button>
+              </div>
+              <Button variant="quiet" onClick={() => setPicking(true)}>
+                Send to someone else
               </Button>
             </div>
-          </Field>
+          )}
           {error?.where === "test" ? <ErrorNote error={error} /> : null}
         </div>
       ) : null}
@@ -1113,7 +1167,7 @@ function describeError(error: unknown, where: Where): BotError {
       where: "test",
       code: "MSW-BOT-007",
       message:
-        "Discord does not know that user id. Copy the user id again and send the test.",
+        "Discord does not know this person. Choose someone else and send the test.",
     };
   }
   if (
@@ -1128,11 +1182,15 @@ function describeError(error: unknown, where: Where): BotError {
         "The person blocks direct messages from server members. Ask them to allow direct messages and send the test again.",
     };
   }
-  if (lower.includes("user id") || lower.includes("snowflake")) {
+  if (
+    lower.includes("user id") ||
+    lower.includes("snowflake") ||
+    lower.includes("bot owner")
+  ) {
     return {
       where: "test",
       code: "MSW-BOT-007",
-      message: "Enter the Discord user id. Use only the number.",
+      message: "Choose a person in the server and send the test again.",
     };
   }
   if (lower.includes("rate-limited") || lower.includes("rate limited")) {

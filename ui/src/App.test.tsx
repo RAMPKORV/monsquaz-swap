@@ -1038,12 +1038,35 @@ describe("App", () => {
     await screen.findByText(/token accepted/i);
     fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
     await screen.findByText(/connection saved\. send a test direct message/i);
-    fireEvent.change(screen.getByLabelText("Send a test direct message"), {
-      target: { value: "11840000000000000" },
-    });
+    // D-077: the owner is the default recipient; no user ID to type.
+    expect(screen.queryByText(/Developer Mode|User ID/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: /test/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/goes to Robin, the bot owner/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Send test" }));
     expect(
       await screen.findByText(/test preview: this build does not send a message/i),
+    ).toBeInTheDocument();
+  });
+
+  it("sends the test direct message to a picked server member", async () => {
+    setUrl("?demo=1&view=settings&dialog=bot");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Connect the Discord bot",
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Send to someone else" }),
+    );
+    const picker = await within(dialog).findByRole("combobox", {
+      name: "Send a test direct message",
+    });
+    await within(picker).findByRole("option", { name: "Mira" });
+    fireEvent.change(picker, {
+      target: { value: within(picker).getByRole("option", { name: "Mira" }).getAttribute("value") },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send test" }));
+    expect(
+      await within(dialog).findByText(/test preview: this build does not send a message/i),
     ).toBeInTheDocument();
   });
 
@@ -1429,17 +1452,26 @@ describe("async queue", () => {
       name: "Expiry decision",
     });
     expect(
-      within(dialog).getByRole("button", { name: "Pause participant" }),
+      within(dialog).getByText(
+        "Kwame did not claim SV76T6 in time. They can still get this track later.",
+      ),
     ).toBeInTheDocument();
+    expect(within(dialog).queryByText(/not seen/)).not.toBeInTheDocument();
+    const actions = ["Pause Kwame", "Pause 24 h", "Offer again", "Dismiss"].map(
+      (name) => within(dialog).getByRole("button", { name }),
+    );
+    // Four equal choices: one weight, no primary, no Cancel.
+    for (const action of actions) {
+      expect(action).toHaveClass("button--secondary");
+    }
     expect(
-      within(dialog).getByRole("button", { name: "24-hour cooldown" }),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog).getByRole("button", { name: "Re-offer the track" }),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog).getByRole("button", { name: "Ignore the expiry" }),
-    ).toBeInTheDocument();
+      within(dialog).queryByRole("button", { name: "Cancel" }),
+    ).not.toBeInTheDocument();
+    expect(dialog.querySelector(".button--primary")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close dialog" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
   });
 
   it("keeps the participant menu in the viewport and returns focus on escape", async () => {

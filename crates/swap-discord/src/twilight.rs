@@ -29,8 +29,8 @@ use crate::http::{HttpDiscordPort, is_text_channel};
 use crate::inbound::{DmAttachment, InboundEvent, InteractionRef};
 use crate::port::{DiscordError, DiscordPort, OutboundMessage};
 use crate::setup::{
-    BotIdentity, ChannelSummary, GuildSummary, SetupDirectory, SetupError, TokenValidator,
-    validate_bot_token_shape,
+    BotIdentity, ChannelSummary, GuildSummary, MemberSummary, SetupDirectory, SetupError,
+    TokenValidator, validate_bot_token_shape,
 };
 use crate::{
     CustomId, DiscordChannelId, DiscordGuildId, DiscordUserId, MessageId, SWAP_COMMAND,
@@ -167,6 +167,61 @@ impl SetupDirectory for TwilightSetup {
                     id: channel.id.get().to_string(),
                     name,
                 })
+            })
+            .collect())
+    }
+
+    async fn application_owner(&self, token: &str) -> Result<MemberSummary, SetupError> {
+        validate_bot_token_shape(token)?;
+        let application = self
+            .client(token)
+            .current_user_application()
+            .await
+            .map_err(map_setup_error)?
+            .model()
+            .await
+            .map_err(|error| SetupError::Discord(error.to_string()))?;
+        // A team application has a pseudo-user owner; DM the team owner instead.
+        let owner = match application.team {
+            Some(team) => team
+                .members
+                .into_iter()
+                .map(|member| member.user)
+                .find(|user| user.id == team.owner_user_id),
+            None => application.owner,
+        }
+        .ok_or_else(|| SetupError::Discord("the application has no owner".to_string()))?;
+        Ok(MemberSummary {
+            id: owner.id.get().to_string(),
+            name: owner.global_name.unwrap_or(owner.name),
+        })
+    }
+
+    async fn members(&self, token: &str, guild_id: &str) -> Result<Vec<MemberSummary>, SetupError> {
+        validate_bot_token_shape(token)?;
+        let guild_id = guild_id
+            .parse::<u64>()
+            .map(Id::new)
+            .map_err(|_| SetupError::InvalidSelection)?;
+        // shortcut: first 1000 members only, page with `after` when a server is larger.
+        let members = self
+            .client(token)
+            .guild_members(guild_id)
+            .limit(1000)
+            .await
+            .map_err(map_setup_error)?
+            .models()
+            .await
+            .map_err(|error| SetupError::Discord(error.to_string()))?;
+        Ok(members
+            .into_iter()
+            .filter(|member| !member.user.bot)
+            .map(|member| MemberSummary {
+                id: member.user.id.get().to_string(),
+                name: member
+                    .nick
+                    .or(member.user.global_name)
+                    .unwrap_or(member.user.name),
             })
             .collect())
     }

@@ -30,6 +30,8 @@ pub struct E2eDefaults {
     pub reveal_id: String,
     pub reveal_name: String,
     pub bot_identity: String,
+    pub bot_owner_id: String,
+    pub bot_owner_name: String,
 }
 
 /// Host settings and the JSON dispatcher for one bridge process.
@@ -104,6 +106,8 @@ impl E2eHost {
     ) -> Result<(), String> {
         self.settings.bot_configured = true;
         self.settings.bot_identity = self.defaults.bot_identity.clone();
+        self.settings.bot_owner_id = self.defaults.bot_owner_id.clone();
+        self.settings.bot_owner_name = self.defaults.bot_owner_name.clone();
         self.settings.token_storage = if session_only {
             "session".to_string()
         } else {
@@ -121,6 +125,8 @@ impl E2eHost {
     pub fn clear_bot(&mut self) -> Result<(), String> {
         self.settings.bot_configured = false;
         self.settings.bot_identity.clear();
+        self.settings.bot_owner_id.clear();
+        self.settings.bot_owner_name.clear();
         self.settings.token_storage = "none".to_string();
         self.settings.guild_id.clear();
         self.settings.guild_name.clear();

@@ -438,62 +438,34 @@ export function MissionControlView({
           title="Expiry decision"
           initialFocusId="expiry-pause"
           onClose={() => setExpiryDecision(null)}
-          footer={
-            <>
-              <Button variant="quiet" onClick={() => setExpiryDecision(null)}>
-                Cancel
-              </Button>
-              <Button
-                id="expiry-pause"
-                variant="primary"
-                icon="pause"
-                onClick={() => {
-                  onDecision(expiryDecision.decision!, "pause");
-                  setExpiryDecision(null);
-                }}
-              >
-                Pause participant
-              </Button>
-            </>
-          }
-        >
-          <p>{expiryDecision.decision.detail}</p>
-          <p className="dialog__meta">
-            The pair is not seen. Pause the participant, set a 24-hour cooldown,
-            ignore the expiry, or re-offer the same track when the rule allows.
-          </p>
-          <div className="header-actions">
+          footer={(
+            [
+              ["pause", `Pause ${expiryDecision.decision.holderName ?? "them"}`],
+              ["cooldown", "Pause 24 h"],
+              ...(expiryDecision.decision.canReoffer
+                ? [["reoffer", "Offer again"]]
+                : []),
+              ["ignore", "Dismiss"],
+            ] as const
+          ).map(([action, label]) => (
             <Button
+              key={action}
+              id={action === "pause" ? "expiry-pause" : undefined}
               variant="secondary"
               onClick={() => {
-                onDecision(expiryDecision.decision!, "cooldown");
+                onDecision(expiryDecision.decision!, action);
                 setExpiryDecision(null);
               }}
             >
-              24-hour cooldown
+              {label}
             </Button>
-            {expiryDecision.decision.canReoffer ? (
-              <Button
-                variant="secondary"
-                icon="shuffle"
-                onClick={() => {
-                  onDecision(expiryDecision.decision!, "reoffer");
-                  setExpiryDecision(null);
-                }}
-              >
-                Re-offer the track
-              </Button>
-            ) : null}
-            <Button
-              variant="quiet"
-              onClick={() => {
-                onDecision(expiryDecision.decision!, "ignore");
-                setExpiryDecision(null);
-              }}
-            >
-              Ignore the expiry
-            </Button>
-          </div>
+          ))}
+        >
+          <p>
+            {expiryDecision.decision.holderName ?? "The participant"} did not
+            claim {expiryDecision.decision.trackCode} in time. They can still
+            get this track later.
+          </p>
         </Dialog>
       ) : null}
 

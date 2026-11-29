@@ -4230,7 +4230,7 @@ async fn no_file_reaches_a_channel_before_the_reveal() {
         discord
             .channel_messages()
             .iter()
-            .any(|message| message.message.content.contains("Commitment")),
+            .any(|message| message.message.content.contains("Proof code:")),
         "the commitment is public"
     );
     assert!(discord.channel_files().is_empty(), "no file in any channel");

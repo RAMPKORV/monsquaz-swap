@@ -90,7 +90,7 @@ ${compositeColor.toString()}
 ${relativeLuminance.toString()}
 ${contrastRatio.toString()}
 ${contrastWithOpacity.toString()}
-window.__designContrast = { contrastWithOpacity };
+window.__designContrast = { contrastWithOpacity, contrastRatio };
 `;
 
 function argument(name) {
@@ -1175,6 +1175,13 @@ function contrastInPage() {
       classes.length ? `.${classes.join(".")}` : ""
     }`;
   };
+  const pageColor = () => {
+    const html = parse(getComputedStyle(document.documentElement).backgroundColor);
+    if (html && html.a > 0) {
+      return over(html, { r: 255, g: 255, b: 255, a: 1 });
+    }
+    return { r: 255, g: 255, b: 255, a: 1 };
+  };
   const background = (element) => {
     const layers = [];
     let node = element;
@@ -1192,25 +1199,29 @@ function contrastInPage() {
       }
       node = node.parentElement;
     }
-    const page = parse(getComputedStyle(document.body).backgroundColor) ??
-      parse(getComputedStyle(document.documentElement).backgroundColor);
-    let result = page && page.a > 0 ? page : { r: 24, g: 26, b: 23, a: 1 };
+    let result = pageColor();
     for (let index = layers.length - 1; index >= 0; index -= 1) {
       result = over(layers[index], result);
     }
     return result;
   };
-  const opacityChain = (element) => {
-    let value = 1;
+  // Group opacity blends the whole control toward what is behind it, so the
+  // ratio needs the backdrop under the highest opacity group, not the raw
+  // tokens. Nested groups are folded into one product; the outermost group
+  // owns the backdrop.
+  const opacityGroup = (element) => {
+    let opacity = 1;
+    let group = null;
     let node = element;
     while (node) {
-      const opacity = Number(getComputedStyle(node).opacity);
-      if (Number.isFinite(opacity)) {
-        value *= Math.max(0, Math.min(1, opacity));
+      const value = Number(getComputedStyle(node).opacity);
+      if (Number.isFinite(value) && value < 1) {
+        opacity *= Math.max(0, value);
+        group = node;
       }
       node = node.parentElement;
     }
-    return value;
+    return { opacity, group };
   };
 
   const results = [];
@@ -1251,18 +1262,28 @@ function contrastInPage() {
       skippedBackground += 1;
       continue;
     }
+    const { opacity, group } = opacityGroup(element);
+    const backdrop = opacity < 1
+      ? background(group?.parentElement ?? element.parentElement)
+      : null;
+    if (opacity < 1 && !backdrop) {
+      skippedBackground += 1;
+      continue;
+    }
     const size = Number.parseFloat(style.fontSize);
     const weight = Number.parseInt(style.fontWeight, 10) || 400;
     const required =
       size >= 24 || (size >= 18.66 && weight >= 700)
         ? 3.0
         : 4.5;
-    const measured = window.__designContrast.contrastWithOpacity(
-      foreground,
-      behind,
-      { r: 255, g: 255, b: 255, a: 1 },
-      opacityChain(element),
-    );
+    const measured = opacity < 1
+      ? window.__designContrast.contrastWithOpacity(
+          foreground,
+          behind,
+          backdrop,
+          opacity,
+        )
+      : window.__designContrast.contrastRatio(foreground, behind);
     if (measured + 0.01 < required) {
       results.push({
         selector: selector(element),

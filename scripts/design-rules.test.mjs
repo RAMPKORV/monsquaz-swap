@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   contrastRatio,
   contrastWithOpacity,
@@ -15,6 +16,26 @@ const color = (hex) => ({
   b: Number.parseInt(hex.slice(5, 7), 16),
   a: 1,
 });
+
+// The real tokens, so a fixture cannot drift away from the stylesheet.
+const tokens = (() => {
+  const css = readFileSync(new URL("../ui/src/App.css", import.meta.url), "utf8");
+  const read = (pattern) => {
+    const block = css.match(new RegExp(`(?:${pattern})\\s*\\{([^}]*)\\}`));
+    assert.ok(block, `App.css has no ${pattern} block`);
+    return Object.fromEntries(
+      [...block[1].matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)].map(
+        ([, name, value]) => [name, value.trim()],
+      ),
+    );
+  };
+  return {
+    dark: read(":root"),
+    light: read(String.raw`\[data-theme="light"\]`),
+  };
+})();
+
+const token = (theme, name) => tokens[theme][name] ?? tokens.dark[name];
 
 test("copy hygiene flags identifiers, placeholders, and banned words", () => {
   assert.deepEqual(copyViolations("Set max_handoffs to 4"), ["snake-case"]);
@@ -80,23 +101,36 @@ test("target size needs 24 by 24 pixels", () => {
   assert.equal(meetsTargetSize(32, 18), false);
 });
 
-test("disabled group opacity is composed before contrast", () => {
-  const white = color("#ffffff");
-  const dangerFill = color("#c2410c");
-  const page = white;
-  // The raw token pair passes, which is why the old gate was blind.
-  assert.ok(contrastRatio(white, dangerFill) >= 4.5);
-  // A danger button at 0.6 group opacity does not pass.
-  assert.ok(contrastWithOpacity(white, dangerFill, page, 0.6) < 4.5);
-
-  // The shared disabled style is surface-3 with the muted label.
-  for (const [label, surface, muted] of [
-    ["light", "#e3e8e2", "#4d5a52"],
-    ["dark", "#242a26", "#a3ada6"],
-  ]) {
+test("a text token at 0.6 opacity fails on its surface, and passes at 1.0", () => {
+  // Known-bad fixtures from the stylesheet. The old probe read the raw token
+  // pair and reported a pass for the 0.6 cases (MSW-136).
+  for (const theme of ["dark", "light"]) {
+    const page = color(token(theme, "--bg"));
+    const label = color(token(theme, "--muted"));
+    const surface = color(token(theme, "--surface-3"));
     assert.ok(
-      contrastWithOpacity(color(muted), color(surface), page, 1) >= 4.5,
-      label,
+      contrastWithOpacity(label, surface, page, 1) >= 4.5,
+      `${theme} muted label on surface-3 at full opacity`,
+    );
+    assert.ok(
+      contrastWithOpacity(label, surface, page, 0.6) < 4.5,
+      `${theme} muted label on surface-3 at 0.6 opacity must fail`,
+    );
+    assert.ok(
+      contrastRatio(label, surface) >= 4.5,
+      `${theme} raw tokens alone would pass, which is the blind spot`,
+    );
+  }
+
+  // The disabled danger fill: 5.18:1 raw, 1.89:1 at 0.6 over the light page.
+  for (const theme of ["dark", "light"]) {
+    const page = color(token(theme, "--bg"));
+    const ink = color(token(theme, "--danger-ink"));
+    const fill = color(token(theme, "--danger-fill"));
+    assert.ok(contrastWithOpacity(ink, fill, page, 1) >= 4.5, `${theme} danger ink`);
+    assert.ok(
+      contrastWithOpacity(ink, fill, page, 0.6) < 4.5,
+      `${theme} danger ink at 0.6 opacity must fail`,
     );
   }
 });

@@ -57,6 +57,13 @@ Feature: Host interface
     When a new offer to the same participant expires
     Then the app opens a new expiry alert
 
+  Scenario: The host types a date and time in the event time zone
+    Given an event with the time zone Europe/Stockholm
+    When the host types a date and time in a date field
+    Then the app shows the time zone next to the field
+    And the app reads the date and time in that time zone
+    And the app refuses a time that a clock change skips
+
   Scenario: The bot row agrees with the gateway
     Given this computer runs the bot
     And the gateway is online

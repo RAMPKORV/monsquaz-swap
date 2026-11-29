@@ -6,6 +6,7 @@ import {
   Dialog,
   EmptyState,
   Field,
+  ZonedDateTimeInput,
   PageHeader,
   Skeleton,
   StatusChip,
@@ -16,8 +17,8 @@ import {
   formatDay,
   formatInstant,
   nowSecs,
-  parseZonedInput,
-  toZonedInput,
+  formatZonedField,
+  zonedEpoch,
 } from "../format";
 import { messages } from "../i18n";
 
@@ -83,10 +84,10 @@ export function PeopleView({
       : null,
   );
   const [awayStart, setAwayStart] = useState(() =>
-    toZonedInput(nowSecs() + 86_400, timezone),
+    formatZonedField(nowSecs() + 86_400, timezone),
   );
   const [awayEnd, setAwayEnd] = useState(() =>
-    toZonedInput(nowSecs() + 2 * 86_400, timezone),
+    formatZonedField(nowSecs() + 2 * 86_400, timezone),
   );
   const [awayNote, setAwayNote] = useState("");
   const [awayError, setAwayError] = useState<string | null>(null);
@@ -143,8 +144,8 @@ export function PeopleView({
   ).length;
   const risk = rows.filter((row) => row.deliveryRisk).length;
   const riskRow = rows.find((row) => row.deliveryRisk);
-  const awayStartAt = parseZonedInput(awayStart, timezone);
-  const awayEndAt = parseZonedInput(awayEnd, timezone);
+  const awayStartAt = zonedEpoch(awayStart, timezone);
+  const awayEndAt = zonedEpoch(awayEnd, timezone);
   const awayValid =
     Number.isFinite(awayStartAt) &&
     Number.isFinite(awayEndAt) &&
@@ -153,8 +154,8 @@ export function PeopleView({
   function openAway(row: PersonRow) {
     setMenuFor(null);
     setAwayFor(row);
-    setAwayStart(toZonedInput(nowSecs() + 86_400, timezone));
-    setAwayEnd(toZonedInput(nowSecs() + 2 * 86_400, timezone));
+    setAwayStart(formatZonedField(nowSecs() + 86_400, timezone));
+    setAwayEnd(formatZonedField(nowSecs() + 2 * 86_400, timezone));
     setAwayNote("");
   }
 
@@ -646,35 +647,33 @@ export function PeopleView({
             label="Away from"
             htmlFor="away-start"
             helpId="away-start-help"
-            help="Event time. The dates end at the first time they can work again."
+            help="The first time they cannot work."
           >
-            <input
+            <ZonedDateTimeInput
               id="away-start"
-              className="input"
-              type="datetime-local"
-              aria-describedby={awayError ? "away-start-help away-error" : "away-start-help"}
-              aria-invalid={awayError ? true : undefined}
+              zone={timezone}
+              describedBy={awayError ? "away-start-help away-error" : "away-start-help"}
+              invalid={Boolean(awayError)}
               value={awayStart}
-              onChange={(event) => setAwayStart(event.target.value)}
+              onChange={setAwayStart}
             />
           </Field>
           <Field
             label="Away until"
             htmlFor="away-end"
             helpId="away-end-help"
-            help="Away until must be after Away from."
+            help="The first time they can work again. It must be after Away from."
           >
-            <input
+            <ZonedDateTimeInput
               id="away-end"
-              className="input"
-              type="datetime-local"
-              aria-describedby={awayError ? "away-end-help away-error" : "away-end-help"}
-              aria-invalid={awayError ? true : undefined}
+              zone={timezone}
+              describedBy={awayError ? "away-end-help away-error" : "away-end-help"}
+              invalid={Boolean(awayError)}
               value={awayEnd}
-              onChange={(event) => setAwayEnd(event.target.value)}
+              onChange={setAwayEnd}
             />
           </Field>
-          <Field label="Note" htmlFor="away-note">
+          <Field label="Note (host only, shown in the audit log)" htmlFor="away-note">
             <input
               id="away-note"
               className="input"

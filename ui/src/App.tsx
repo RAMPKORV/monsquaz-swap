@@ -1236,6 +1236,10 @@ export default function App() {
               reloadView();
             }
           }}
+          onSetUpEvent={() => {
+            setBotDialogOpen(false);
+            setView("setup");
+          }}
         />
       ) : null}
     </>

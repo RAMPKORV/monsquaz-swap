@@ -19,8 +19,7 @@ test("the host runs an async queue from intake to the reveal", async ({
   await page.locator("#bot-announcement").selectOption("900000000000000011");
   await page.locator("#bot-reveal").selectOption("900000000000000012");
   await page.getByRole("button", { name: "Save connection" }).click();
-  await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
-  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Set up the event" }).click();
 
   // Create the async event.
   await page.getByRole("button", { name: "1 Setup", exact: true }).click();

@@ -165,10 +165,21 @@ impl SetupDirectory for TwilightSetup {
             .into_iter()
             .filter(|channel| is_text_channel(channel.kind))
             .filter_map(|channel| {
+                let private = channel
+                    .permission_overwrites
+                    .iter()
+                    .flatten()
+                    .any(|overwrite| {
+                        overwrite.id.get() == guild_id.get()
+                            && overwrite
+                                .deny
+                                .contains(twilight_model::guild::Permissions::VIEW_CHANNEL)
+                    });
                 let name = channel.name?;
                 Some(ChannelSummary {
                     id: channel.id.get().to_string(),
                     name,
+                    private,
                 })
             })
             .collect())

@@ -166,7 +166,7 @@ async fn bot_command(
                 Ok(channels) => Ok(Value::Array(
                     channels
                         .into_iter()
-                        .map(|channel| json!({ "id": channel.id, "name": channel.name }))
+                        .map(|channel| json!({ "id": channel.id, "name": channel.name, "private": channel.private }))
                         .collect(),
                 )),
                 Err(error) => Err(error.to_string()),

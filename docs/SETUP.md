@@ -7,23 +7,39 @@ checks the channel permissions, and sends a test direct message.
 
 ## Before you start
 
+Monsquaz Swap uses a bot that you own. You make it once on Discord. It
+takes about 5 minutes.
+
 - You need a Discord account.
 - You need the **Manage Server** permission on the server for the event.
-  Discord shows only these servers in the invite list.
+  Discord shows only these servers in the invite list. Without it, copy the
+  invite link and send it to the server owner or an admin.
+- You need two text channels, for example `#swap-news` and `#swap-reveal`.
+  Make them in Discord first if you do not have them.
 
 ## Steps
 
-Open **Settings** and select **Add bot token**. The dialog shows three steps.
+Open **Settings** and select **Add bot token**. The dialog shows three
+steps. All steps are open. No step is folded.
 
 ### 1. Make a bot on Discord
 
 1. Select **Open the Developer Portal**.
-2. Select **New Application**. Type a name. Your guests see this name.
+2. Select **New Application**. Type a name. Server members see this name.
 3. Tick the box to accept the terms. Select **Create**.
 4. In the left menu, select **Bot**.
-5. Under **Token**, select **Reset Token**, then **Yes, do it!**.
-   Discord can ask for your password or 2FA code.
-6. Select **Copy**. Discord shows the token only one time.
+5. Under **Token**, select **Reset Token**. Your bot is new, so **Reset
+   Token** is safe. It makes the first token.
+6. Select **"Yes, do it!"**. Discord can ask for your password or 2FA code.
+7. Select **Copy**. Paste the token in the app straight away. If you lose
+   it, select **Reset Token** again.
+
+No switches are needed on the **Bot** page. **Server Members Intent** is
+optional. It only lets you send the test message to someone else.
+
+Optional: turn off **Public Bot** so only you can add the bot. If Discord
+shows an error, open **Installation**, set **Install Link** to **None**, and
+save first. Discord refuses a private bot with **Discord Provided Link**.
 
 Copy the token from the **Bot** page. The **Client Secret** on the
 **OAuth2** page and the **Public Key** on the **General Information** page
@@ -35,6 +51,11 @@ goes offline until you paste the new token.
 Paste the token in **Bot token**. The app checks the token by itself. You
 do not select a button.
 
+The dialog tells you where the token goes. The app keeps the token in the
+password store of the computer. The app sends the token only to Discord. If
+someone sees your token, select **Reset Token** in Discord and paste the new
+token in the app.
+
 1. The app checks the shape of the token on this computer. It names a
    pasted Client Secret, Public Key, or Application ID.
 2. The app calls `GET /users/@me` and shows the bot name.
@@ -43,31 +64,46 @@ do not select a button.
 
 When **Requires OAuth2 Code Grant** is on, the invite fails. The app stops
 and shows **Open the Bot page**. Turn the setting off, select **Save
-Changes**, and select **Check again**.
+Changes**, and select **Check the Bot page again**.
 
 ### 3. Add the bot to your server
 
-Select **Add to server**. In Discord, choose the server and select
-**Authorize**. The app builds the invite link. You do not use the
-**Installation** page or the **OAuth2 URL Generator**.
+Select **Add to server** and choose your server. Discord shows the
+permissions and can ask you to prove you are human. Select **Authorize**.
+The app builds the invite link. Use this button. Discord's own **Install
+Link** can leave the bot out. You do not use the **Installation** page or the
+**OAuth2 URL Generator**.
+
+The bot can read and post messages, attach files, and use private threads.
+It cannot ban, kick, or change the server.
+
+The dialog always shows the invite link with **Copy link**. Without
+**Manage Server**, copy the link and send it to the server owner or an admin.
+The dialog updates when the bot joins.
 
 The app asks Discord for the bot servers every 4 seconds while the step is
-open. You do not select a refresh button. With one server, the app picks
-it. With more servers, choose one in **Server**.
+open. You do not select a refresh button. After one minute, the dialog shows
+"Still waiting? Use Add to server above, or send the link to an admin." With
+one server, the app picks it. With more servers, choose one in **Server**.
 
-Choose the announcement channel and the reveal channel. Select **Save
-connection**. The app then checks the channel permissions. See
-[Channel checks](#channel-checks).
+Choose the announcement channel and the reveal channel. When a chosen
+channel is private, the dialog warns before the save. It shows the
+permission path in Discord. Select **Save connection**. The app then checks
+the channel permissions. See [Channel checks](#channel-checks).
 
 ### After the save
 
-The dialog shows the server and the channels. Select **Send test** to send
-a test direct message to the bot owner.
+The dialog shows "Connection saved. The bot is online but posts nothing until
+you open an event. Next, set up your event."
 
+- **Set up the event** closes the dialog and opens **Setup**.
+- **Send a test message (optional)** sends a direct message to you. The app
+  sends it to the owner of the bot application, because you made the bot.
 - **Change server or channels** uses the stored token. You do not paste it
   again.
 - **Paste a new token** replaces the token, for example after
-  **Reset Token**.
+  **Reset Token**. **Reset Token** stops the old token. The bot is offline
+  until you paste the new token.
 
 ## What the app asks Discord for
 
@@ -121,14 +157,21 @@ channel. It refuses the save and names the missing permission when:
   channels.
 
 The invite gives the bot a role with the name of the bot. A private channel
-hides itself from that role. To fix it, open the channel settings in
-Discord, select **Permissions**, add the bot role, and allow the named
-permissions. Then select **Save connection** again.
+hides itself from that role. The error names the role and the path:
+**Open the channel settings → Permissions → Add members or roles → choose
+{bot name} → allow View Channel and Send Messages.** Then select **Check
+again**. The app tries the save again.
+
+**Private-thread fallback**: if a person blocks direct messages, the bot
+opens a private thread that only that person and the moderators can see. To
+turn it off, open **Settings → Discord connection**.
 
 ## Token storage
 
-- The token is stored in the OS keychain with the service
-  `dev.monsquaz.swap` and the account `discord-bot-token`.
+- The token is stored in the OS password store with the service
+  `dev.monsquaz.swap` and the account `discord-bot-token`. This is Windows
+  Credential Manager, the macOS Keychain, or the Linux Secret Service.
+- The app sends the token only to Discord.
 - The token is never in `host-settings.json`, SQLite, the audit log, a URL, or
   a log line.
 - The UI holds the token only while the host types it. The form clears the
@@ -165,7 +208,8 @@ The test message uses the `DiscordPort` adapter. The adapter opens the direct
 message channel, sends one message, and returns the Discord message id. The
 app does not send a file in the test.
 
-The app sends the test to the owner of the bot application. For a team
+The app sends the test to the owner of the bot application. The dialog
+says "The test goes to you ({name}), because you made the bot." For a team
 application, the app uses the team owner. The app reads the owner from
 `GET /applications/@me` when the host saves the connection. If Discord does
 not name an owner, the app still saves the connection and asks the host to
@@ -175,7 +219,8 @@ To send the test to a different person, select **Send to someone else** and
 choose a member of the server. The app shows this button only when **Server
 Members Intent** is on. Otherwise, the dialog shows **Open the Bot page**. On
 that page, under **Privileged Gateway Intents**, turn on **Server Members
-Intent** and select **Save Changes**. Then select **Check again**. The app
+Intent** and select **Save Changes**. Then select **Check the Bot page
+again**. The app
 does not ask for a Discord ID.
 
 The app does not turn on the intent for you. Discord documents
@@ -211,14 +256,15 @@ server where you have Manage Server, and two text channels.
 | "This looks like the Client Secret" | You copied from the **OAuth2** page. | Copy the token from the **Bot** page. |
 | "This is the Public Key" or "the Application ID" | You copied from **General Information**. | Copy the token from the **Bot** page. |
 | "Discord does not accept this token" (`MSW-BOT-001`) | The token is old or cut short. Another **Reset Token** stops the old token. | Select **Reset Token** again and paste the new token. |
-| "Turn off Requires OAuth2 Code Grant" (`MSW-BOT-013`) | The setting is on, and the invite fails. | Select **Open the Bot page**, turn it off, select **Save Changes**, then **Check again**. |
-| Your server is not in the Discord invite list | You do not have **Manage Server** there. | Ask the server owner for **Manage Server**, or ask the owner to open the invite. |
+| "Turn off Requires OAuth2 Code Grant" (`MSW-BOT-013`) | The setting is on, and the invite fails. | Select **Open the Bot page**, turn it off, select **Save Changes**, then **Check the Bot page again**. |
+| Your server is not in the Discord invite list | You do not have **Manage Server** there. | Select **Copy link** and send the link to the server owner or an admin. |
 | "Waiting for the bot to join a server" stays | The invite was not completed. | Select **Add to server** again and select **Authorize**. |
-| "The bot cannot post in #channel" (`MSW-BOT-014`) | A channel overwrite hides the channel from the bot role. | In the channel settings, add the bot role and allow the named permissions. |
+| "The bot cannot post in #channel" (`MSW-BOT-014`) | A channel overwrite hides the channel from the bot role. | Open the channel settings → Permissions → Add members or roles → choose the bot → allow the named permissions. Then select **Check again**. |
 | "The bot cannot make private threads" (`MSW-BOT-014`) | The fallback needs thread permissions. | Allow **Create Private Threads** and **Send Messages in Threads**, or turn off **Private-thread fallback**. |
 | "The person blocks direct messages" (`MSW-BOT-006`, Discord 50007) | The person turned off direct messages from server members. | In Discord, open **Privacy Settings** for the server and turn on **Direct Messages**. |
 | The bot goes offline with close code 4014 | The app asked for an intent that is off. The app asks for no privileged intent, so report this as a bug. | Send the audit log to the maintainers. |
 | The bot goes offline with close code 4004 | The token was reset after the save. | Select **Paste a new token**. |
+| Someone saw the token | The token gives full control of the bot. | Select **Reset Token** in Discord, then **Paste a new token** in the app. |
 
 ## Rollback
 
@@ -230,7 +276,8 @@ The setup service adds no database migration. To remove the connection:
 4. Select **Confirm remove**.
 
 The app deletes the stored token and the non-secret mapping. The Discord bot
-and its messages stay on Discord. If the computer has no keychain store, the
+and its messages stay on Discord. To remove the bot from your server, kick
+it in Discord. If the computer has no keychain store, the
 removal succeeds. If the keychain is locked, the app clears the in-memory
 session but keeps the mapping. Unlock the keychain and select **Remove
 connection** again.

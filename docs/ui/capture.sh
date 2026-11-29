@@ -303,6 +303,14 @@ shot settings-bot-dialog-map-light-1280 "view=settings&dialog=bot&botError=map&t
 shot settings-bot-dialog-map-dark-640 "view=settings&dialog=bot&botError=map" 640 900
 shot settings-bot-dialog-perm-dark-1280 "view=settings&dialog=bot&botError=perm" 1280 800
 shot settings-bot-dialog-perm-light-1024 "view=settings&dialog=bot&botError=perm&theme=light" 1024 700
+shot settings-bot-dialog-perm-dark-640 "view=settings&dialog=bot&botError=perm" 640 900
+shot settings-bot-dialog-private-dark-1280 "view=settings&dialog=bot&botError=private" 1280 800
+shot settings-bot-dialog-private-light-1024 "view=settings&dialog=bot&botError=private&theme=light" 1024 700
+shot settings-bot-dialog-waitlong-dark-1280 "view=settings&dialog=bot&botError=waitlong" 1280 800
+shot settings-bot-dialog-waitlong-light-640 "view=settings&dialog=bot&botError=waitlong&theme=light" 640 900
+shot settings-bot-dialog-saved-dark-1280 "view=settings&dialog=bot&botError=saved" 1280 800
+shot settings-bot-dialog-saved-light-1024 "view=settings&dialog=bot&botError=saved&theme=light" 1024 700
+shot settings-bot-dialog-saved-dark-640 "view=settings&dialog=bot&botError=saved" 640 900
 shot settings-dirty-dark-1280 "view=settings&dirty=1" 1280 800
 shot settings-dirty-dark-1024 "view=settings&dirty=1" 1024 700
 

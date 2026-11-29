@@ -5,11 +5,13 @@ import {
   BotSetupDialog,
   botPageUrl,
   tokenShapeProblem,
+  tokenStoreName,
 } from "./views/BotSetup";
 import {
   loadBotChannels,
   loadBotGuilds,
   loadBotMembers,
+  saveBotSetup,
   sendBotTestDm,
   validateBotToken,
 } from "./data/client";
@@ -24,6 +26,7 @@ vi.mock("./data/client", async (original) => ({
   validateBotToken: vi.fn(),
   loadBotGuilds: vi.fn(),
   loadBotChannels: vi.fn(),
+  saveBotSetup: vi.fn(),
 }));
 
 const TOKEN = "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc";
@@ -64,7 +67,11 @@ function settings(owner: string): HostSettings {
   };
 }
 
-function open(owner: string, configured = true) {
+function open(
+  owner: string,
+  configured = true,
+  onSetUpEvent: () => void = () => undefined,
+) {
   const base = settings(owner);
   render(
     <BotSetupDialog
@@ -84,6 +91,7 @@ function open(owner: string, configured = true) {
       lockReason={null}
       onClose={() => undefined}
       onSaved={() => undefined}
+      onSetUpEvent={onSetUpEvent}
     />,
   );
   return screen.getByRole("dialog", { name: "Connect the Discord bot" });
@@ -123,7 +131,11 @@ describe("BotSetupDialog test message", () => {
 
   it("sends to the bot owner without a recipient", async () => {
     const dialog = open("Robin");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Send test" }));
+    fireEvent.click(
+      within(dialog).getByRole("button", {
+        name: "Send a test message (optional)",
+      }),
+    );
     await within(dialog).findByText("Test message sent to Robin.");
     expect(sendBotTestDm).toHaveBeenCalledWith(undefined);
   });
@@ -153,7 +165,9 @@ describe("BotSetupDialog test message", () => {
       within(dialog).queryByRole("button", { name: "Send to someone else" }),
     ).toBeNull();
     expect(
-      within(dialog).getByRole("button", { name: "Send test" }),
+      within(dialog).getByRole("button", {
+        name: "Send a test message (optional)",
+      }),
     ).toBeEnabled();
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Open the Bot page" }),
@@ -263,10 +277,122 @@ describe("BotSetupDialog steps", () => {
     );
     vi.mocked(validateBotToken).mockResolvedValue(preview());
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Check again" }),
+      within(dialog).getByRole("button", { name: "Check the Bot page again" }),
     );
     expect(
       await within(dialog).findByRole("button", { name: "Add to server" }),
+    ).toBeInTheDocument();
+  });
+
+  it("says where the token goes before the host pastes it", () => {
+    const dialog = open("", false);
+    expect(
+      within(dialog).getByText(/The app sends the token only to Discord\./),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/No switches are needed on the Bot page\./),
+    ).toBeInTheDocument();
+  });
+
+  // scenario: The host can copy the invite link for a server manager
+  it("shows the invite link with Copy before the browser fails", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    const dialog = open("", false);
+    await paste(dialog, TOKEN);
+    const link = await within(dialog).findByRole("textbox", {
+      name: "Bot invite link",
+    });
+    expect(link).toHaveValue(preview().inviteUrl);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Copy link" }));
+    expect(writeText).toHaveBeenCalledWith(preview().inviteUrl);
+    expect(await within(dialog).findByText("Link copied.")).toBeInTheDocument();
+  });
+
+  // scenario: The host can copy the invite link for a server manager
+  it("offers the admin route after one minute of waiting", async () => {
+    const dialog = open("", false);
+    await paste(dialog, TOKEN);
+    await within(dialog).findByText(/Waiting for the bot to join a server/);
+    expect(within(dialog).queryByText(/Still waiting\?/)).toBeNull();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(61000);
+    });
+    expect(within(dialog).getByText(/Still waiting\?/)).toBeInTheDocument();
+  });
+
+  // scenario: The app warns about a private channel before the save
+  it("warns about a private channel before the save", async () => {
+    vi.mocked(loadBotGuilds).mockResolvedValue([
+      { id: "10", name: "Night Shift" },
+    ]);
+    vi.mocked(loadBotChannels).mockResolvedValue([
+      { id: "11", name: "swap-announcements", private: false },
+      { id: "12", name: "swap-reveal", private: true },
+    ]);
+    const dialog = open("", false);
+    await paste(dialog, TOKEN);
+    expect(
+      await within(dialog).findByText(
+        /#swap-reveal is private\. Before you save, open the channel settings → Permissions → Add members or roles → choose Monsquaz Bot/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  // scenario: The host tries the save again after a permission fix
+  it("retries a refused save with Check again", async () => {
+    vi.mocked(loadBotGuilds).mockResolvedValue([
+      { id: "10", name: "Night Shift" },
+    ]);
+    vi.mocked(saveBotSetup)
+      .mockReset()
+      .mockRejectedValueOnce(
+        "The bot cannot post in #swap-reveal. Open the channel settings → Permissions → Add members or roles → choose Monsquaz Bot → allow View Channel and Send Messages.",
+      )
+      .mockResolvedValueOnce({ ...settings("Robin") });
+    const dialog = open("", false);
+    await paste(dialog, TOKEN);
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: "Save connection" }),
+    );
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: "Check again" }),
+    );
+    expect(
+      await within(dialog).findByText(
+        /Connection saved\. The bot is online but posts nothing until you open an event\./,
+      ),
+    ).toBeInTheDocument();
+    expect(saveBotSetup).toHaveBeenCalledTimes(2);
+  });
+
+  // scenario: The saved connection leads to the event setup
+  it("leads to the event setup after the save", async () => {
+    vi.mocked(loadBotGuilds).mockResolvedValue([
+      { id: "10", name: "Night Shift" },
+    ]);
+    vi.mocked(saveBotSetup)
+      .mockReset()
+      .mockResolvedValue({ ...settings("Robin") });
+    const onSetUpEvent = vi.fn();
+    const dialog = open("", false, onSetUpEvent);
+    await paste(dialog, TOKEN);
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: "Save connection" }),
+    );
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: "Set up the event" }),
+    );
+    expect(onSetUpEvent).toHaveBeenCalled();
+    expect(
+      within(dialog).getByText(
+        "The test goes to you (Robin), because you made the bot.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", {
+        name: "Send a test message (optional)",
+      }),
     ).toBeInTheDocument();
   });
 
@@ -293,6 +419,18 @@ describe("bot setup helpers", () => {
     expect(tokenShapeProblem("a".repeat(64))).toMatch(/Public Key/);
     expect(tokenShapeProblem("x".repeat(32))).toMatch(/Client Secret/);
     expect(tokenShapeProblem("abc.def")).toMatch(/not a bot token/);
+  });
+
+  it("names the password store of each system", () => {
+    expect(tokenStoreName("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe(
+      "Windows Credential Manager",
+    );
+    expect(tokenStoreName("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)")).toBe(
+      "the macOS Keychain",
+    );
+    expect(tokenStoreName("Mozilla/5.0 (X11; Linux x86_64)")).toBe(
+      "the Linux Secret Service",
+    );
   });
 
   it("deep links to the Bot page when the application is known", () => {

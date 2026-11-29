@@ -3,6 +3,7 @@ import type { HostSettings, WriterStatus } from "../types";
 import { Button, Field, PageHeader, Skeleton, StatusChip, Toggle } from "../components";
 import { Icon } from "../icons";
 import { BackupCard } from "./Backups";
+import { tokenStoreName } from "./BotSetup";
 
 const timezones = [
   "Europe/Stockholm",
@@ -214,7 +215,7 @@ export function SettingsView({
                 <span className="field-label">Token storage</span>
                 <span className="field-help">
                   {settings.tokenStorage === "keychain"
-                    ? "Saved in the operating system keychain."
+                    ? `Saved in ${tokenStoreName(navigator.userAgent)}. The app sends the token only to Discord.`
                     : settings.tokenStorage === "session"
                       ? "The token is stored only until you quit the app. The bot stops then. Add the token again after a restart."
                       : "Not stored."}
@@ -239,7 +240,7 @@ export function SettingsView({
                 checked={settings.dmFallback}
                 onChange={(next) => update("dmFallback", next)}
                 label="Private-thread fallback"
-                description="If a direct message fails, the bot opens a private thread with the participant and writes an audit entry. You and server moderators can open the thread. The bot never sends a track through a public channel."
+                description="If a person blocks direct messages, the bot opens a private thread that only that person and the moderators can see. The app writes an audit entry. The bot never sends a track through a public channel."
               />
             </div>
           </section>
@@ -264,8 +265,8 @@ export function SettingsView({
                 <div>
                   <span className="field-label">Announcement channel</span>
                   <span className="field-help">
-                    Round openings, deadlines, and a record that the schedule
-                    did not change.
+                    Round openings, deadlines, and a note when the schedule
+                    stays the same.
                   </span>
                 </div>
                 <span className="channel-map__value">
@@ -278,7 +279,7 @@ export function SettingsView({
                 <div>
                   <span className="field-label">Reveal channel</span>
                   <span className="field-help">
-                    The album, credits, comments, and keepsakes.
+                    The album, credits, comments, and downloads to keep.
                   </span>
                 </div>
                 <span className="channel-map__value">

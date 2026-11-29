@@ -317,6 +317,8 @@ export type TestDmResult = {
 export type ChannelOption = {
   id: string;
   name: string;
+  /** The everyone role cannot view the channel. */
+  private?: boolean;
 };
 
 export type BotStatus = {

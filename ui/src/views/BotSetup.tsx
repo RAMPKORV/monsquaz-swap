@@ -46,6 +46,24 @@ export function botPageUrl(applicationId: string | undefined): string {
 }
 
 /**
+ * The password store that keeps the token. The keyring crate uses the
+ * Credential Manager on Windows, the Keychain on macOS, and the Secret
+ * Service on Linux.
+ */
+export function tokenStoreName(userAgent: string): string {
+  if (/Windows/i.test(userAgent)) {
+    return "Windows Credential Manager";
+  }
+  if (/Macintosh|Mac OS X/i.test(userAgent)) {
+    return "the macOS Keychain";
+  }
+  return "the Linux Secret Service";
+}
+
+/** Waiting longer than this shows the admin route for the invite. */
+const STILL_WAITING_MS = 60000;
+
+/**
  * A local check before the app sends the token to Discord. It names the
  * value that people often copy by mistake.
  */
@@ -92,7 +110,7 @@ const DEMO_ERRORS: Record<string, BotError> = {
     where: "mapping",
     code: "MSW-BOT-014",
     message:
-      "The bot cannot post in #swap-reveal. In Discord, open the #swap-reveal settings and select Permissions. Add the Monsquaz Bot role and allow View Channel, Send Messages.",
+      "The bot cannot post in #swap-reveal. Open the channel settings → Permissions → Add members or roles → choose Monsquaz Bot → allow View Channel and Send Messages.",
     focusId: "bot-reveal",
   },
   test: {
@@ -115,7 +133,7 @@ function codeGrantError(): BotError {
     where: "token",
     code: "MSW-BOT-013",
     message:
-      "Turn off Requires OAuth2 Code Grant on the Bot page. Discord blocks the invite while it is on. Select Save Changes in Discord, then select Check again.",
+      "Turn off Requires OAuth2 Code Grant on the Bot page. Discord blocks the invite while it is on. Select Save Changes in Discord, then select Check the Bot page again.",
   };
 }
 
@@ -124,11 +142,14 @@ export function BotSetupDialog({
   lockReason,
   onClose,
   onSaved,
+  onSetUpEvent,
 }: {
   settings: HostSettings;
   lockReason: "foreign" | "lost" | "free" | "unknown" | null;
   onClose: () => void;
   onSaved: (settings: HostSettings) => void;
+  /** Closes the dialog and opens the event setup. */
+  onSetUpEvent: () => void;
 }) {
   const startBlocked =
     lockReason === "foreign" ||
@@ -152,9 +173,17 @@ export function BotSetupDialog({
   // Demo states that start before the save.
   const demoUnsaved =
     demoKey !== null &&
-    ["token", "secret", "grant", "wait", "map", "perm", "keychain"].includes(
-      demoKey,
-    );
+    [
+      "token",
+      "secret",
+      "grant",
+      "wait",
+      "waitlong",
+      "map",
+      "private",
+      "perm",
+      "keychain",
+    ].includes(demoKey);
   const demoToken = "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc";
   const demoPreview: BotPreview | null =
     demoKey === "token" || demoKey === "secret"
@@ -168,7 +197,16 @@ export function BotSetupDialog({
             }
           : null;
   const demoMapped =
-    demoPreview !== null && demoKey !== "grant" && demoKey !== "wait";
+    demoPreview !== null &&
+    demoKey !== "grant" &&
+    demoKey !== "wait" &&
+    demoKey !== "waitlong";
+  const demoChannelList =
+    demoKey === "private"
+      ? demoChannels.map((channel, index) =>
+          index === 1 ? { ...channel, private: true } : channel,
+        )
+      : demoChannels;
   const [token, setToken] = useState(
     demoKey === "secret"
       ? "kxbsDRU5aQ1x7cR8mZ2pV4tN9wE3yH6b"
@@ -189,7 +227,7 @@ export function BotSetupDialog({
     demoMapped ? demoGuilds : [],
   );
   const [channels, setChannels] = useState<ChannelOption[]>(
-    demoMapped ? demoChannels : [],
+    demoMapped ? demoChannelList : [],
   );
   const [guildId, setGuildId] = useState(
     settings.guildId || (demoMapped ? demoGuilds[0].id : ""),
@@ -211,12 +249,17 @@ export function BotSetupDialog({
   const [error, setError] = useState<BotError | null>(
     demoKey ? (DEMO_ERRORS[demoKey] ?? null) : null,
   );
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(
+    demoKey === "saved" ? savedNotice("keychain") : null,
+  );
   const [sessionOnly, setSessionOnly] = useState(false);
   const [keychainBlocked, setKeychainBlocked] = useState(
     demoKey === "keychain",
   );
-  const [inviteFailed, setInviteFailed] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [stillWaiting, setStillWaiting] = useState(demoKey === "waitlong");
+  // After a save in this window, the next step is the event setup.
+  const [savedNow, setSavedNow] = useState(demoKey === "saved");
   const [saved, setSaved] = useState(settings.botConfigured && !demoUnsaved);
   // A saved connection can change its server or channels with the stored
   // token. The window never holds that token.
@@ -224,10 +267,17 @@ export function BotSetupDialog({
   // A new token replaces the saved one, for example after Reset Token.
   const [replacing, setReplacing] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
-  const [confirmClear, setConfirmClear] = useState(demoKey === "confirm");
+  const [confirmClear, setConfirmClear] = useState(false);
+  // The demo opens the confirm after the first render, so its portal mounts
+  // above the parent dialog, as after a click.
+  useEffect(() => {
+    if (demoKey === "confirm") {
+      setConfirmClear(true);
+    }
+  }, [demoKey]);
   useEffect(() => {
     if (justSaved) {
-      document.getElementById("bot-test-user")?.focus();
+      document.getElementById("bot-set-up-event")?.focus();
       setJustSaved(false);
     }
   }, [justSaved]);
@@ -444,6 +494,23 @@ export function BotSetupDialog({
     };
   }, [polling, tokenArg, applyGuilds]);
 
+  // After a minute without a server, show the admin route.
+  const waiting = connected && editing && guilds.length === 0;
+  useEffect(() => {
+    if (!waiting) {
+      setStillWaiting(false);
+      return;
+    }
+    if (demo) {
+      return;
+    }
+    const timer = window.setTimeout(
+      () => setStillWaiting(true),
+      STILL_WAITING_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [waiting, demo]);
+
   const canSave =
     !saveBlocked &&
     error?.where !== "token" &&
@@ -558,19 +625,14 @@ export function BotSetupDialog({
         allowSessionOnly: sessionOnly,
       });
       setSaved(true);
+      setSavedNow(true);
       setChanging(false);
       setReplacing(false);
       setJustSaved(true);
       setOwnerName(nextSettings.botOwnerName ?? "");
       setToken("");
       setValidatedToken("");
-      setNotice({
-        tone: "ok",
-        text:
-          nextSettings.tokenStorage === "session"
-            ? "Connection saved for this session only. The bot stops when you quit the app. Send a test direct message to finish."
-            : "Connection saved. The bot can post in both channels. Send a test direct message to finish.",
-      });
+      setNotice(savedNotice(nextSettings.tokenStorage));
       onSaved(nextSettings);
     } catch (nextError) {
       const nextErrorInfo = describeError(nextError, "save");
@@ -707,21 +769,40 @@ export function BotSetupDialog({
     }
     try {
       await openUrl(preview.inviteUrl);
-      setInviteFailed(false);
       setError(null);
     } catch {
-      setInviteFailed(true);
       setError({
         where: "mapping",
         code: "MSW-BOT-010",
         message:
-          "The browser did not open. Copy the invite link into a browser.",
+          "The browser did not open. Select Copy link and paste the link into a browser.",
         focusId: "bot-invite-url",
       });
     }
   }
 
+  async function copyInvite() {
+    if (!preview?.inviteUrl) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(preview.inviteUrl);
+      setLinkCopied(true);
+    } catch {
+      const field = document.getElementById(
+        "bot-invite-url",
+      ) as HTMLInputElement | null;
+      field?.focus();
+      field?.select();
+    }
+  }
+
   const botPage = botPageUrl(preview?.applicationId);
+  const bot = preview ? botName(preview.identity) : "your bot";
+  const privateChannels = [announcementId, revealId, hostId]
+    .filter((id, index, ids) => id && ids.indexOf(id) === index)
+    .map((id) => channels.find((channel) => channel.id === id))
+    .filter((channel) => channel?.private);
   const tokenChecked = preview !== null && pasted === validatedToken;
 
   return (
@@ -729,7 +810,12 @@ export function BotSetupDialog({
       title="Connect the Discord bot"
       labelledBy="bot-setup-title"
       initialFocusId={
-        error?.where === "token" || !saved ? "bot-token" : "bot-test-user"
+        // The private-channel demo opens at the channel that it warns about.
+        demoKey === "private"
+          ? "bot-reveal"
+          : error?.where === "token" || !saved
+            ? "bot-token"
+            : "bot-test-user"
       }
       onClose={onClose}
       footer={
@@ -752,7 +838,8 @@ export function BotSetupDialog({
               Cancel
             </Button>
             <Button
-              variant="primary"
+              // While the bot joins, Add to server is the one primary action.
+              variant={waiting ? "secondary" : "primary"}
               icon="check"
               onClick={handleSave}
               disabled={!canSave}
@@ -765,6 +852,20 @@ export function BotSetupDialog({
                   : "Save connection"}
             </Button>
           </>
+        ) : savedNow ? (
+          <>
+            <Button variant="secondary" onClick={onClose}>
+              Close
+            </Button>
+            <Button
+              id="bot-set-up-event"
+              variant="primary"
+              icon="arrow-right"
+              onClick={onSetUpEvent}
+            >
+              Set up the event
+            </Button>
+          </>
         ) : (
           <Button variant="secondary" onClick={onClose}>
             Done
@@ -773,9 +874,11 @@ export function BotSetupDialog({
       }
     >
       <p className="dialog__copy" id="bot-setup-intro" tabIndex={-1}>
-        {saved
-          ? "Your bot is connected. Send a test message to check that it can reach you."
-          : "Three steps connect your own bot. You need a Discord account and the Manage Server permission on your server."}
+        {savedNow
+          ? "Your bot is connected."
+          : saved
+            ? "Your bot is connected. Send a test message to check that it can reach you."
+            : "Monsquaz Swap uses a bot that you own. You make it once on Discord. It takes about 5 minutes."}
       </p>
       <p className="visually-hidden" role="status">
         {busyLabel}
@@ -803,8 +906,8 @@ export function BotSetupDialog({
               <ol className="bot-guide">
                 <li>
                   Open the Developer Portal and select{" "}
-                  <strong>New Application</strong>. Type a name. Your guests see
-                  this name.
+                  <strong>New Application</strong>. Type a name. Server members
+                  see this name.
                 </li>
                 <li>
                   Tick the box to accept the terms. Select{" "}
@@ -815,18 +918,32 @@ export function BotSetupDialog({
                 </li>
                 <li>
                   Under <strong>Token</strong>, select{" "}
-                  <strong>Reset Token</strong>, then{" "}
-                  <strong>Yes, do it!</strong>. Discord can ask for your
-                  password or 2FA code.
+                  <strong>Reset Token</strong>. Your bot is new, so Reset Token
+                  is safe. It makes the first token.
                 </li>
                 <li>
-                  Select <strong>Copy</strong>. Discord shows the token only one
-                  time.
+                  Select <strong>“Yes, do it!”</strong>. Discord can ask for
+                  your password or 2FA code.
+                </li>
+                <li>
+                  Select <strong>Copy</strong>. Paste the token here straight
+                  away. If you lose it, select Reset Token again.
                 </li>
               </ol>
               <p className="field-help">
                 Copy the token from the Bot page. The Client Secret and the
                 Public Key do not work.
+              </p>
+              <p className="field-help">
+                No switches are needed on the Bot page. Server Members Intent is
+                optional. It only lets you send the test message to someone
+                else.
+              </p>
+              <p className="field-help">
+                Optional: turn off <strong>Public Bot</strong> so only you can
+                add the bot. If Discord shows an error, open{" "}
+                <strong>Installation</strong>, set <strong>Install Link</strong>{" "}
+                to <strong>None</strong>, and save first.
               </p>
               <div className="bot-links">
                 <Button
@@ -851,7 +968,7 @@ export function BotSetupDialog({
             label="Bot token"
             htmlFor="bot-token"
             helpId="bot-token-help"
-            help="The app checks the token when you paste it. The token stays on this computer."
+            help="The app checks the token when you paste it."
           >
             <input
               id="bot-token"
@@ -907,7 +1024,7 @@ export function BotSetupDialog({
                     onClick={() => void handleValidate(pasted)}
                     disabled={busy !== null}
                   >
-                    Check again
+                    Check the Bot page again
                   </Button>
                 </div>
               ) : null}
@@ -918,6 +1035,18 @@ export function BotSetupDialog({
               Token accepted. Your bot is {botName(preview.identity)}.
             </p>
           ) : null}
+          {replacing ? (
+            <p className="field-help">
+              Reset Token stops the old token. The bot is offline until you
+              paste the new one.
+            </p>
+          ) : null}
+          <p className="field-help" id="bot-token-safety">
+            The app keeps the token in {tokenStoreName(navigator.userAgent)} on
+            this computer. The app sends the token only to Discord. If someone
+            sees your token, select Reset Token in Discord and paste the new one
+            here.
+          </p>
         </section>
       ) : null}
 
@@ -977,41 +1106,71 @@ export function BotSetupDialog({
             {changing ? "Server and channels" : "3. Add the bot to your server"}
           </h3>
           <p className="field-help" id="bot-invite-help">
-            Select Add to server. In Discord, choose your server and select
-            Authorize. Only servers where you have Manage Server are in that
-            list.
+            Select Add to server and choose your server. Discord shows the
+            permissions and can ask you to prove you are human. Select
+            Authorize.
+          </p>
+          <p className="field-help">
+            The bot can read and post messages, attach files, and use private
+            threads. It cannot ban, kick, or change the server.
           </p>
           {preview?.inviteUrl ? (
-            <div className="bot-links">
-              <Button
-                variant={guilds.length === 0 ? "primary" : "secondary"}
-                icon="arrow-right"
-                describedBy="bot-invite-help"
-                onClick={handleInvite}
+            <>
+              <div className="bot-links">
+                <Button
+                  variant={guilds.length === 0 ? "primary" : "secondary"}
+                  icon="arrow-right"
+                  describedBy="bot-invite-help"
+                  onClick={handleInvite}
+                >
+                  {guilds.length === 0
+                    ? "Add to server"
+                    : "Add to another server"}
+                </Button>
+              </div>
+              <p className="field-help">
+                Use this button. Discord's own Install Link can leave the bot
+                out.
+              </p>
+              {guilds.length === 0 && busy !== "validate" ? (
+                <p className="bot-notice bot-notice--warn" role="status">
+                  <Icon name="clock" size={16} />
+                  {stillWaiting
+                    ? "Still waiting? Use Add to server above, or send the link to an admin."
+                    : "Waiting for the bot to join a server. This window updates by itself."}
+                </p>
+              ) : null}
+              <Field
+                label="Bot invite link"
+                htmlFor="bot-invite-url"
+                helpId="bot-invite-url-help"
+                help="No Manage Server? Copy this link and send it to the server owner or an admin. This window updates when the bot joins."
               >
-                {guilds.length === 0
-                  ? "Add to server"
-                  : "Add to another server"}
-              </Button>
-            </div>
+                <div className="bot-token-row">
+                  <input
+                    id="bot-invite-url"
+                    className="input bot-invite-url"
+                    readOnly
+                    value={preview.inviteUrl}
+                    aria-describedby="bot-invite-url-help"
+                    onFocus={(event) => event.currentTarget.select()}
+                  />
+                  <Button variant="secondary" onClick={() => void copyInvite()}>
+                    Copy link
+                  </Button>
+                </div>
+              </Field>
+              {linkCopied ? (
+                <p className="field-help" role="status">
+                  Link copied.
+                </p>
+              ) : null}
+            </>
           ) : null}
-          {inviteFailed && preview?.inviteUrl ? (
-            <input
-              id="bot-invite-url"
-              className="input bot-invite-url"
-              readOnly
-              value={preview.inviteUrl}
-              aria-label="Bot invite link"
-              onFocus={(event) => event.currentTarget.select()}
-            />
-          ) : null}
-          {guilds.length === 0 && busy !== "validate" ? (
-            <p className="bot-notice bot-notice--warn" role="status">
-              <Icon name="clock" size={16} />
-              Waiting for the bot to join a server. This window updates by
-              itself.
-            </p>
-          ) : null}
+          <p className="field-help">
+            You need two text channels, for example #swap-news and #swap-reveal.
+            Make them in Discord first if you do not have them.
+          </p>
 
           {guilds.length > 0 ? (
             <div className="bot-mapping">
@@ -1054,7 +1213,7 @@ export function BotSetupDialog({
                 label="Announcement channel"
                 htmlFor="bot-announcement"
                 helpId="bot-announcement-help"
-                help="Round openings, deadlines, and a record that the schedule did not change."
+                help="Round openings, deadlines, and a note when the schedule stays the same."
               >
                 <select
                   id="bot-announcement"
@@ -1088,7 +1247,7 @@ export function BotSetupDialog({
                 label="Reveal channel"
                 htmlFor="bot-reveal"
                 helpId="bot-reveal-help"
-                help="The album, credits, comments, and keepsakes."
+                help="The album, credits, comments, and downloads to keep."
               >
                 <select
                   id="bot-reveal"
@@ -1148,16 +1307,49 @@ export function BotSetupDialog({
               ) : null}
             </div>
           ) : null}
+          {privateChannels.map((channel) => (
+            <p
+              key={channel?.id}
+              className="bot-notice bot-notice--warn"
+              role="status"
+            >
+              <Icon name="alert" size={16} />#{channel?.name} is private. Before
+              you save, open the channel settings → Permissions → Add members or
+              roles → choose {bot} → allow View Channel and Send Messages.
+            </p>
+          ))}
           {guilds.length > 0 ? (
             <p className="field-help">
               When you save, the app checks that the bot can post in both
               channels.
             </p>
           ) : null}
+          {guilds.length > 0 && settings.dmFallback ? (
+            <p className="field-help">
+              If a person blocks direct messages, the bot opens a private thread
+              that only that person and the moderators can see. To turn this
+              off, open Settings → Discord connection.
+            </p>
+          ) : null}
         </section>
       ) : null}
 
-      {error?.where === "mapping" ? <ErrorNote error={error} /> : null}
+      {error?.where === "mapping" ? (
+        <>
+          <ErrorNote error={error} />
+          {error.code === "MSW-BOT-014" ? (
+            <div className="bot-links">
+              <Button
+                variant="secondary"
+                onClick={() => void handleSave()}
+                disabled={!canSave}
+              >
+                Check again
+              </Button>
+            </div>
+          ) : null}
+        </>
+      ) : null}
 
       {keychainBlocked && editing ? (
         <label className="bot-fallback">
@@ -1241,7 +1433,7 @@ export function BotSetupDialog({
               <span className="field-label">Send a test direct message</span>
               <p className="field-help" id="bot-test-user-help">
                 {ownerName
-                  ? `The test goes to ${ownerName}, the bot owner.`
+                  ? `The test goes to you (${ownerName}), because you made the bot.`
                   : "The app does not know the bot owner. Turn on Server Members Intent to choose a person."}
               </p>
               <div className="bot-links">
@@ -1254,7 +1446,9 @@ export function BotSetupDialog({
                     onClick={handleTestDm}
                     disabled={busy !== null}
                   >
-                    {busy === "test" ? "Sending…" : "Send test"}
+                    {busy === "test"
+                      ? "Sending…"
+                      : "Send a test message (optional)"}
                   </Button>
                 ) : null}
                 {membersIntent ? (
@@ -1268,7 +1462,7 @@ export function BotSetupDialog({
                   <p className="field-help" id="bot-intent-help">
                     To send the test to someone else, open the Bot page. Turn on
                     Server Members Intent and select Save Changes. Then select
-                    Check again.
+                    Check the Bot page again.
                   </p>
                   <div className="bot-links">
                     <Button
@@ -1284,7 +1478,7 @@ export function BotSetupDialog({
                       onClick={() => void refreshSaved()}
                       disabled={busy !== null}
                     >
-                      Check again
+                      Check the Bot page again
                     </Button>
                   </div>
                 </>
@@ -1304,7 +1498,8 @@ export function BotSetupDialog({
                 ? "Deletes the stored token for this session and the channel choices. "
                 : "Deletes the stored token and the channel choices. "}
               The bot goes offline and stops sending messages until you connect
-              it again. Discord messages stay on Discord.
+              it again. Discord messages stay on Discord. The bot stays in your
+              server. To remove the bot from your server, kick it in Discord.
             </span>
           </div>
           {confirmClear ? null : (
@@ -1356,6 +1551,10 @@ export function BotSetupDialog({
             Discord messages stay on Discord. The stored token and the channel
             choices are deleted from this computer.
           </p>
+          <p className="field-help">
+            The bot stays in your server. To remove the bot from your server,
+            kick it in Discord.
+          </p>
         </Dialog>
       ) : null}
       {error?.where === "remove" ? <ErrorNote error={error} /> : null}
@@ -1392,6 +1591,16 @@ function ErrorNote({ error }: { error: BotError }) {
       {error.message} <code>{error.code}</code>
     </p>
   );
+}
+
+function savedNotice(storage: HostSettings["tokenStorage"]): Notice {
+  return {
+    tone: "ok",
+    text:
+      storage === "session"
+        ? "Connection saved for this session only. The bot stops when you quit the app. It posts nothing until you open an event. Next, set up your event."
+        : "Connection saved. The bot is online but posts nothing until you open an event. Next, set up your event.",
+  };
 }
 
 function channelWarning(count: number): Notice {

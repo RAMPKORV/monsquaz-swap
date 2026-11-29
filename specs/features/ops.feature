@@ -46,6 +46,31 @@ Feature: Host operations and recovery
     When the host clears the bot connection
     Then the app forgets the owner of the bot application
 
+  Scenario: The host can copy the invite link for a server manager
+    Given a valid bot token
+    And the bot is in no server
+    Then the app shows the invite link and a copy button
+    And the app shows the copy route again after one minute
+
+  Scenario: The app warns about a private channel before the save
+    Given a valid bot token and a guild
+    When the host selects a private channel
+    Then the app shows the Discord permission path for the bot before the save
+
+  Scenario: The host tries the save again after a permission fix
+    Given a channel that the bot cannot post in
+    When the host saves the bot connection
+    Then the app refuses the save and names the missing permission
+    When the host fixes the permission in Discord and selects Check again
+    Then the app saves the connection
+
+  Scenario: The saved connection leads to the event setup
+    Given a new bot connection
+    When the host saves the bot connection
+    Then the app tells the host that the bot posts nothing until an event opens
+    And the app shows the event setup as the next step
+    And the app marks the test message as optional
+
   Scenario: The bot registers the guild command
     Given a valid bot token and a guild
     When the bot connects to Discord

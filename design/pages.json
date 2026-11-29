@@ -195,6 +195,65 @@
       "contrast": true
     },
     {
+      "id": "settings-bot-empty",
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=empty",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-token",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botError=token"
+    },
+    {
+      "id": "settings-bot-secret",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botError=secret"
+    },
+    {
+      "id": "settings-bot-grant",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botError=grant"
+    },
+    {
+      "id": "settings-bot-wait",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botError=wait"
+    },
+    {
+      "id": "settings-bot-waitlong",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botError=waitlong"
+    },
+    {
+      "id": "settings-bot-map",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botError=map"
+    },
+    {
+      "id": "settings-bot-private",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botError=private",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-perm",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botError=perm"
+    },
+    {
+      "id": "settings-bot-keychain",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botError=keychain"
+    },
+    {
+      "id": "settings-bot-test",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botError=test"
+    },
+    {
+      "id": "settings-bot-confirm",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botError=confirm"
+    },
+    {
+      "id": "settings-bot-picker",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botIntent=on"
+    },
+    {
+      "id": "settings-bot-saved",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botError=saved",
+      "contrast": true
+    },
+    {
       "id": "settings-backups",
       "query": "demo=1&static=1&view=settings&scroll=backups&theme=dark",
       "contrast": true,

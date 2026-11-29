@@ -204,6 +204,7 @@ pub struct TestDmDto {
 pub struct ChannelOptionDto {
     pub id: String,
     pub name: String,
+    pub private: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -371,8 +372,8 @@ fn check_channel(
     let missing = missing_permissions(bits, POST_PERMISSIONS);
     if !missing.is_empty() {
         return Err(format!(
-            "The bot cannot post in #{name}. In Discord, open the #{name} settings and select Permissions. Add the {bot} role and allow {}.",
-            missing.join(", ")
+            "The bot cannot post in #{name}. Open the channel settings → Permissions → Add members or roles → choose {bot} → allow {}.",
+            join_and(&missing)
         ));
     }
     if !threads {
@@ -380,17 +381,26 @@ fn check_channel(
     }
     if !found.is_some_and(|entry| entry.private_threads) {
         return Err(format!(
-            "#{name} is an announcement channel. Discord allows private threads only in text channels. Choose a text channel for announcements, or turn off Private-thread fallback in Settings."
+            "#{name} is an announcement channel. Discord allows private threads only in text channels. Choose a text channel for announcements, or turn off Private-thread fallback in Settings → Discord connection."
         ));
     }
     let missing = missing_permissions(bits, THREAD_PERMISSIONS);
     if !missing.is_empty() {
         return Err(format!(
-            "The bot cannot make private threads in #{name}. In the #{name} permissions, allow {} for the {bot} role. Or turn off Private-thread fallback in Settings.",
-            missing.join(" and ")
+            "The bot cannot make private threads in #{name}. Open the channel settings → Permissions → Add members or roles → choose {bot} → allow {}. Or turn off Private-thread fallback in Settings → Discord connection.",
+            join_and(&missing)
         ));
     }
     Ok(())
+}
+
+/// "A", "A and B", "A, B and C".
+fn join_and(names: &[&str]) -> String {
+    match names.split_last() {
+        Some((last, [])) => (*last).to_string(),
+        Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+        None => String::new(),
+    }
 }
 
 async fn guild_options(
@@ -443,6 +453,7 @@ async fn channel_options(
         .map(|channel| ChannelOptionDto {
             id: channel.id,
             name: channel.name,
+            private: channel.private,
         })
         .collect::<Vec<_>>();
     channels.sort_by(|left, right| left.name.cmp(&right.name));
@@ -884,14 +895,17 @@ mod tests {
                     ChannelSummary {
                         id: "11".to_string(),
                         name: "swap-announcements".to_string(),
+                        private: false,
                     },
                     ChannelSummary {
                         id: "12".to_string(),
                         name: "swap-reveal".to_string(),
+                        private: false,
                     },
                     ChannelSummary {
                         id: "13".to_string(),
                         name: "swap-chat".to_string(),
+                        private: false,
                     },
                 ],
                 fail_validation: false,
@@ -1277,15 +1291,12 @@ mod tests {
         directory.access[1].permissions = POST_PERMISSIONS & !(1 << 15);
         assert_eq!(
             save_with(&directory, true).await.unwrap_err(),
-            "The bot cannot post in #swap-reveal. In Discord, open the #swap-reveal settings and select Permissions. Add the Monsquaz Bot role and allow Attach Files."
+            "The bot cannot post in #swap-reveal. Open the channel settings → Permissions → Add members or roles → choose Monsquaz Bot → allow Attach Files."
         );
         directory.access.remove(1);
-        assert!(
-            save_with(&directory, true)
-                .await
-                .unwrap_err()
-                .contains("allow View Channel, Send Messages")
-        );
+        assert!(save_with(&directory, true).await.unwrap_err().contains(
+            "allow View Channel, Send Messages, Embed Links, Attach Files and Read Message History."
+        ));
     }
 
     #[tokio::test]

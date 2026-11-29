@@ -213,6 +213,16 @@ async fn the_setup_directory_reads_the_application_and_channel_access() {
     assert!(find("11").private_threads);
     // The everyone overwrite hides the channel; the bot role does not add it back.
     assert_eq!(find("12").permissions, 0);
+    // The channel list marks the same channel as private before the save.
+    let private = setup
+        .channels(token, "10")
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|channel| (channel.id, channel.private))
+        .collect::<Vec<_>>();
+    assert!(private.contains(&("12".to_string(), true)));
+    assert!(private.contains(&("11".to_string(), false)));
     assert!(!find("14").private_threads);
 }
 

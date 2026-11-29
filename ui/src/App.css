@@ -1583,6 +1583,16 @@ select.input {
   list-style: decimal;
 }
 
+.bot-step .bot-guide li + li {
+  margin-top: var(--space-1);
+}
+
+/* A field or the channel grid after help text starts a new group. */
+.bot-step > .field,
+.bot-step > .bot-mapping {
+  margin-top: var(--space-1);
+}
+
 .bot-invite-url {
   display: block;
   padding: 8px 8px;
@@ -1644,7 +1654,7 @@ select.input {
 .bot-mapping {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 12px;
+  gap: var(--space-3);
 }
 
 .bot-mapping > .field:first-child {

@@ -141,6 +141,9 @@ pub struct GuildSummary {
 pub struct ChannelSummary {
     pub id: String,
     pub name: String,
+    /// The everyone role cannot view the channel, so the bot role needs its
+    /// own permission there.
+    pub private: bool,
 }
 
 /// A Discord user the host can pick, such as the test message recipient.

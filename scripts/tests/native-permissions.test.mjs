@@ -120,3 +120,35 @@ test("an unknown plugin call is reported", () => {
   );
   assert.match(problems[0], /no entry in REQUIRED/);
 });
+
+// The opener scope lists URL patterns. A URL outside the scope fails only in
+// the installed app, like a missing permission.
+export function openerScopeAllows(capability, url) {
+  return capability.permissions.some(
+    (entry) =>
+      typeof entry === "object" &&
+      entry.identifier === "opener:allow-open-url" &&
+      (entry.allow ?? []).some(({ url: pattern }) =>
+        new RegExp(
+          `^${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`,
+        ).test(url),
+      ),
+  );
+}
+
+test("the opener scope allows the Discord deep links the bot setup opens", () => {
+  const capability = JSON.parse(
+    fs.readFileSync(path.join(root, "src-tauri/capabilities/default.json"), "utf8"),
+  );
+  const source = fs.readFileSync(path.join(root, "ui/src/views/BotSetup.tsx"), "utf8");
+  const portal = source.match(/PORTAL_URL = "([^"]+)"/)?.[1];
+  assert.equal(portal, "https://discord.com/developers/applications");
+  for (const url of [
+    portal,
+    `${portal}/500/bot`,
+    "https://discord.com/oauth2/authorize?client_id=500&scope=bot%20applications.commands&permissions=343597501440",
+  ]) {
+    assert.ok(openerScopeAllows(capability, url), `${url} is outside the opener scope`);
+  }
+  assert.ok(!openerScopeAllows(capability, "https://example.com/developers"));
+});

@@ -1002,23 +1002,30 @@ describe("App", () => {
     expect(screen.getAllByText("Host channel").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
     const dialog = screen.getByRole("dialog", { name: "Connect the Discord bot" });
-    fireEvent.change(screen.getByLabelText("Bot token"), {
-      target: {
-        value:
-          "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
-      },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
-    await screen.findByText(/token accepted/i);
-    const host = within(dialog).getByLabelText("Host channel");
+    // CARRY: the stored token loads the channels; no paste.
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Change server or channels" }),
+    );
+    const host = await within(dialog).findByLabelText(
+      "Host channel",
+      {},
+      { timeout: 3_000 },
+    );
     // DEFAULT: empty means the announcement channel.
     expect(host).toHaveValue("");
     expect(host).toHaveAccessibleDescription(
       "Private channel for host alerts. Optional; the bot lock message goes here.",
     );
+    await waitFor(
+      () =>
+        expect(
+          within(dialog).getByRole("button", { name: "Save connection" }),
+        ).toBeEnabled(),
+      { timeout: 3_000 },
+    );
     fireEvent.change(host, { target: { value: "1184276040004" } });
     fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
-    await screen.findByText(/connection saved\. send a test direct message/i);
+    await screen.findByText(/connection saved\. the bot is online/i);
     expect(within(dialog).getByText("#swap-help")).toBeInTheDocument();
   });
 
@@ -1094,7 +1101,7 @@ describe("App", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
     expect(
-      await screen.findByText(/connection saved\..*send a test direct message/i),
+      await screen.findByText(/connection saved\. the bot is online but posts nothing/i),
     ).toBeInTheDocument();
     // The saved state has no token field; the window keeps no token.
     expect(screen.queryByLabelText("Bot token")).toBeNull();
@@ -1127,12 +1134,16 @@ describe("App", () => {
       { timeout: 3_000 },
     );
     fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
-    await screen.findByText(/connection saved\..*send a test direct message/i);
+    await screen.findByText(/connection saved\. the bot is online but posts nothing/i);
     // D-077: the owner is the default recipient; no user ID to type.
     expect(screen.queryByText(/Developer Mode|User ID/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: /test/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/goes to Robin, the bot owner/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Send test" }));
+    expect(
+      screen.getByText(/goes to you \(Robin\), because you made the bot/i),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Send a test message (optional)" }),
+    );
     expect(
       await screen.findByText(/test preview: this build does not send a message/i),
     ).toBeInTheDocument();

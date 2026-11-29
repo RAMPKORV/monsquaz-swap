@@ -825,7 +825,8 @@ export function BackupCard({
                     {item.complete
                       ? formatStamp(item.createdAt, timezone)
                       : "Not written"}
-                    {item.complete && !writeBlocked ? (
+                  </span>
+                  {item.complete && !writeBlocked ? (
                       <Button
                         variant="quiet"
                         ariaLabel={`Restore the ${kindLabel[item.kind] ?? item.kind} backup from ${formatStamp(item.createdAt, timezone)}`}
@@ -837,8 +838,9 @@ export function BackupCard({
                       >
                         Restore…
                       </Button>
-                    ) : null}
-                  </span>
+                    ) : (
+                      <span />
+                    )}
                 </li>
               ))}
             </ul>

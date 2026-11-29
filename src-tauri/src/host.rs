@@ -3344,26 +3344,42 @@ fn mission_control_with_health(
             value: settings.timezone.clone(),
         },
     ];
-    if let Ok(status) = swap_engine::event_status(db, &event.id) {
+    // Every track the next round waits on, not only the fill-ins: each open
+    // assignment with its holder, and late or its due time.
+    if settings_json.mode == Mode::Classic {
         let participants =
             ParticipantRepo::list_for_event(db.conn(), &event.id).unwrap_or_default();
-        for waiting in status.waiting_fill_ins {
-            let name = participants
-                .iter()
-                .find(|participant| participant.user_id == waiting.participant_id)
-                .map(|participant| participant.display_name.clone())
-                .unwrap_or_else(|| "A fill-in".to_string());
-            facts.push(EventFactDto {
-                label: "Next round waits on".to_string(),
-                value: format!(
-                    "Track {} with {name}, due {}",
-                    waiting.track_code,
-                    waiting
+        let mut open = AssignmentRepo::list_active(db.conn(), &event.id).unwrap_or_default();
+        open.sort_by(|left, right| left.track_code.cmp(&right.track_code));
+        let waits: Vec<String> = open
+            .iter()
+            .map(|assignment| {
+                let name = participants
+                    .iter()
+                    .find(|participant| participant.user_id == assignment.participant_id)
+                    .map(|participant| participant.display_name.as_str())
+                    .unwrap_or("a fill-in");
+                let when = if assignment.status == AssignmentStatus::Overdue {
+                    "late".to_string()
+                } else {
+                    assignment
                         .due_at
                         // A narrow card must not break the date in two.
-                        .map(|at| format_local_time(at, &settings.timezone).replace(' ', "\u{a0}"))
-                        .unwrap_or_else(|| "with the round".to_string())
-                ),
+                        .map(|at| {
+                            format!(
+                                "due {}",
+                                format_local_time(at, &settings.timezone).replace(' ', "\u{a0}")
+                            )
+                        })
+                        .unwrap_or_else(|| "due with the round".to_string())
+                };
+                format!("{} ({name}, {when})", assignment.track_code)
+            })
+            .collect();
+        if !waits.is_empty() {
+            facts.push(EventFactDto {
+                label: "Next round waits on".to_string(),
+                value: waits.join("; "),
             });
         }
     }

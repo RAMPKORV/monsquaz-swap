@@ -60,6 +60,12 @@ export function RoundRows({
   return (
     <div>
       <ol className="rounds__list">
+        {/* Column names for sighted hosts; each row already says its status. */}
+        <li className="round-row round-row--head" aria-hidden="true">
+          <span>Round</span>
+          <span>Tracks</span>
+          <span className="round-row__counts">Status</span>
+        </li>
         {visible.map((row) => (
           <li
             key={row.round}
@@ -104,6 +110,14 @@ export function RoundRows({
           </span>
         </li>
       </ol>
+      <ul className="round-legend" aria-label="Cell legend">
+        {(["submitted", "working", "offered", "gap"] as const).map((cell) => (
+          <li key={cell}>
+            <span className={`round-cell round-cell--${cell}`} aria-hidden="true" />
+            {labels[cell][0].charAt(0).toUpperCase() + labels[cell][0].slice(1)}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

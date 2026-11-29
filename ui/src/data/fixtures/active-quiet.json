@@ -294,11 +294,7 @@
         },
         {
           "label": "Next round waits on",
-          "value": "Track SCZ7MH with Remy, due 28 Nov, 13:00"
-        },
-        {
-          "label": "Next round waits on",
-          "value": "Track SV76T6 with Ada, due 28 Nov, 13:00"
+          "value": "SCZ7MH (Remy, due 28 Nov, 13:00); SV76T6 (Ada, due 28 Nov, 13:00)"
         }
       ],
       "firstRun": false,

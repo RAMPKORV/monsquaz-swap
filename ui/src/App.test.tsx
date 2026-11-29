@@ -283,6 +283,12 @@ describe("App", () => {
     ).toBeInTheDocument();
     expect(within(grid).getByText("R04–R12")).toBeInTheDocument();
     expect(within(grid).getAllByText(/\d+\/12/).length).toBeGreaterThan(0);
+    // The cell marks have a legend, and the status column has a header.
+    const legend = within(grid).getByRole("list", { name: "Cell legend" });
+    for (const name of ["Submitted", "Working", "Offered", "Gap"]) {
+      expect(within(legend).getByText(name)).toBeInTheDocument();
+    }
+    expect(within(grid).getByText("Status")).toBeInTheDocument();
   });
 
   it("shows the reveal estimate as an estimate", async () => {

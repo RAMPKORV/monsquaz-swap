@@ -74,7 +74,7 @@
           "canReoffer": false,
           "deadline": null,
           "decisionId": null,
-          "detail": "A participant without a seed becomes a fill-in when signups close. The host can wait or invite another seed.",
+          "detail": "A person without a seed becomes a fill-in when the roster locks. You can wait or invite another seed.",
           "due": "Before roster lock",
           "dueAt": null,
           "extensionsUsed": null,

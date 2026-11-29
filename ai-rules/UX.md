@@ -1,6 +1,6 @@
 # UX and copy rules
 
-The vibe is playful retro Monsquaz, but the job is serious: people need to know
+The vibe is restrained tracker-retro Monsquaz, but the job is serious: people need to know
 what to do, when, and what is private. Clarity wins over cleverness.
 
 ## Voice
@@ -72,7 +72,7 @@ Rules for messages:
   paths, tokens, or raw Discord payloads.
 - **Accessibility:** WCAG AA contrast, keyboard navigation, focus rings, reduced
   motion, semantic headings, screen-reader labels, 200% zoom.
-- **Theme:** dark playful default, light theme; no external fonts required.
+- **Theme:** dark tracker-retro default, light peer theme; bundled fonts only.
 
 ### Simplification
 
@@ -139,16 +139,30 @@ and consistent. It must not look like a generated admin template.
 
 ### Design system
 
-- One spacing scale: 4, 8, 12, 16, 24, 32, 48 px. Do not invent values.
-- One type scale: display, h1, h2, h3, body, small, mono. Limit weights.
-- One radius scale and one shadow scale.
-- One density mode by default. Tables may use a compact mode, but rows must
-  remain readable.
+ADR 0009 is the contract. `ai-rules/DESIGN.md` has the rules and the gate.
+
+- Spacing: 0, 4, 8, 12, 16, 24, 32, 48, 64 px. Do not invent values.
+- Type: 12, 13, 14, 16, 20, 24, 32, 44 px through the `--text-*` tokens.
+  Nothing renders below 12 px. Body text is 14 px with line-height 1.5.
+- Weights: 400, 600, and 800. Weight 900 is for the wordmark only.
+- Radius: 4 px for controls and chips, 8 px for cards, dialogs, and popovers,
+  999 px for pills. Shadows: `--shadow-popover` and `--shadow-dialog`.
+- Fonts: Archivo for text, page titles at 112% width. IBM Plex Mono 500 for
+  track codes, round labels, and times in tables. Use tabular figures where
+  numbers align.
+- Color: green is the action color. Pink is for the mark and the reveal only.
+- One density mode by default. Tables may use 13 px secondary text, but rows
+  must remain readable.
 - Use CSS grid/flex and shared gaps. Do not position with magic margins.
-- Buttons have a clear hierarchy: primary, secondary, quiet, danger.
-- Status uses text + icon + color. Never color alone.
+- Buttons have a clear hierarchy: primary (green fill), secondary (outline),
+  quiet (text with a hover background), danger (danger outline).
+- Every control has a target of at least 24×24 px.
+- Status uses the `StatusChip` triple: icon, text, and color. Never color
+  alone.
+- Use `Eyebrow` for uppercase meta labels and `Code` for track codes.
 - Icons are from one set. Do not mix emoji and line icons in the same control.
-- Use real sample data in screenshots. No lorem ipsum, no "Item 1".
+- Use real sample data in screenshots. No lorem ipsum, no "Item 1", no
+  `user-01` handles.
 
 ### Layout and density
 

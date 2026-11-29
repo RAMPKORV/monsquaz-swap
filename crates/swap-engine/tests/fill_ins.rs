@@ -5,18 +5,18 @@ use std::sync::{Arc, Mutex};
 
 use swap_core::{AssignmentStatus, Membership, Readiness, Role};
 use swap_db::{
-    AssignmentRepo, Db, ExpiredPairRecord, ExpiredPairRepo, FillInChainRepo, HostDecisionRepo,
-    MetaRepo, PackRecord, PackRepo, ParticipantRecord, ParticipantRepo, PlanAssignmentRecord,
-    PlanRepo, SeenRepo, TrackRepo,
+    AssignmentRepo, AuditRepo, Db, ExpiredPairRecord, ExpiredPairRepo, FillInChainRepo,
+    HostDecisionRepo, MetaRepo, PackRecord, PackRepo, ParticipantRecord, ParticipantRepo,
+    PlanAssignmentRecord, PlanRepo, SeenRepo, TrackRepo,
 };
 use swap_discord::FakeDiscord;
 use swap_engine::{
     DeliveryWorker, Effect, EngineError, EventSettings, ExpiryProtection, FillInFlow, FillInTier,
     JoinRequest, LeaveActor, PassthroughPreparer, ReofferAfterExpiry, SubmitRequest,
-    assign_fill_in, claim, create_event_with_secret, event_status, fill_in_candidates,
-    generate_schedule, join_with_seed, leave_event, lock_roster, move_round_deadline, open_round,
-    open_seed_round, set_track_title, skip, start_event, start_fill_in_list, submit,
-    tick_deadlines,
+    assign_fill_in, claim, create_event_with_secret, event_status, fill_in_available,
+    fill_in_candidates, fill_in_review, generate_schedule, join_with_seed, leave_event,
+    lock_roster, move_round_deadline, open_round, open_seed_round, pass_fill_in_unchanged,
+    set_track_title, skip, start_event, start_fill_in_list, submit, tick_deadlines,
 };
 use swap_files::BlobStore;
 
@@ -428,6 +428,67 @@ fn the_default_fill_in_due_time_keeps_a_later_round_deadline() {
     let outcome =
         assign_fill_in(&fixture.db, EVENT, &track, 2, "volunteer", None, T4 + 10).unwrap();
     assert_eq!(outcome.due_at, T4 + DAY);
+}
+
+// scenario: The fill-in review explains each ineligible person
+#[test]
+fn the_fill_in_review_explains_every_ineligible_person() {
+    let fixture = Fixture::started(4, EventSettings::default());
+    add_fill_in(&fixture.db, "volunteer");
+    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
+    let (user_id, _, track) = round_zero[0].clone();
+    skip(&fixture.db, EVENT, &user_id, T4 + 1).unwrap();
+    let review = fill_in_review(&fixture.db, EVENT, &track, 2, T4 + 2).unwrap();
+    assert_eq!(
+        review
+            .candidates
+            .iter()
+            .map(|candidate| candidate.participant_id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["volunteer"]
+    );
+    assert!(!review.ineligible.is_empty());
+    assert!(
+        review
+            .ineligible
+            .iter()
+            .all(|person| !person.reason.is_empty())
+    );
+    assert!(
+        review
+            .ineligible
+            .iter()
+            .any(|person| person.reason == "the person already holds a track")
+    );
+    assert!(
+        review
+            .ineligible
+            .iter()
+            .any(|person| person.reason == "the person did not submit their own turn in this round")
+    );
+}
+
+// scenario: A fill-in is available only from a stranded cell in an open round
+#[test]
+fn a_fill_in_is_available_only_for_a_stranded_cell_in_an_open_round() {
+    let fixture = Fixture::started(4, EventSettings::default());
+    let (holder, _, track) = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects)
+        .first()
+        .cloned()
+        .unwrap();
+    assert!(
+        !fill_in_available(&fixture.db, EVENT, &track, 2).unwrap(),
+        "an active holder blocks a fill-in"
+    );
+    assert!(
+        !fill_in_available(&fixture.db, EVENT, &track, 3).unwrap(),
+        "the next round is not open"
+    );
+    skip(&fixture.db, EVENT, &holder, T4 + 1).unwrap();
+    assert!(
+        fill_in_available(&fixture.db, EVENT, &track, 2).unwrap(),
+        "the stranded cell takes a fill-in"
+    );
 }
 
 fn candidate_ids(fixture: &Fixture, track: &str) -> Vec<String> {
@@ -1549,6 +1610,47 @@ fn an_auto_chain_with_one_volunteer_falls_to_tier_two() {
         "the next offer must be a tier-2 extra turn"
     );
     assert_eq!(fill_in_decisions(&fixture.db), 0);
+}
+
+#[test]
+fn pass_refuses_a_track_with_an_active_holder() {
+    let fixture = Fixture::started(4, EventSettings::default());
+    let (_, _, track) = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects)[0].clone();
+    assert!(
+        pass_fill_in_unchanged(&fixture.db, EVENT, &track, 2, T4 + 1).is_err(),
+        "an active holder is not a pass-unchanged target"
+    );
+}
+
+// scenario: The host passes a stranded track unchanged
+#[test]
+fn the_host_can_pass_a_stranded_track_unchanged() {
+    let fixture = Fixture::started(4, flow(FillInFlow::AutoChain));
+    volunteers(&fixture, 4);
+    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
+    let (holder, _, track) = round_zero[0].clone();
+    for (user_id, assignment_id, _) in &round_zero[1..] {
+        fixture.claim_and_submit(user_id, assignment_id, T4 + 1);
+    }
+    skip(&fixture.db, EVENT, &holder, T4 + 1).unwrap();
+    assert!(
+        FillInChainRepo::active_for_slot(fixture.db.conn(), EVENT, &track, 0)
+            .unwrap()
+            .is_some(),
+        "the automatic chain is active"
+    );
+    pass_fill_in_unchanged(&fixture.db, EVENT, &track, 2, T4 + 2).unwrap();
+    assert!(
+        FillInChainRepo::active_for_slot(fixture.db.conn(), EVENT, &track, 0)
+            .unwrap()
+            .is_none(),
+        "passing unchanged stops the chain"
+    );
+    assert_eq!(fill_in_decisions(&fixture.db), 0);
+    let audit = AuditRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    assert!(audit.iter().any(|entry| {
+        entry.action == "Fill-in passed unchanged" && entry.subject.as_deref() == Some(&track)
+    }));
 }
 
 #[test]

@@ -34,7 +34,9 @@ deterministic seed and sample data. Store curated screenshots under
 Also capture:
 
 - dark and light theme for every populated view;
-- 200% zoom for the mission control, planner, participant table, and reveal;
+- 640 px wide states for mission, participants, setup, and the planner;
+- 200% zoom for the mission control, planner, participant table, and reveal,
+  with the matrix, table, and rail in view, not only the page header;
 - the reveal presenter in stream-safe mode;
 - a destructive confirmation;
 - a blocked/infeasible schedule;

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { EventDraft, SetupData } from "../types";
-import { Button, Field, PageHeader, Skeleton, StatusPill, Toggle } from "../components";
+import { Button, Field, PageHeader, Skeleton, StatusChip, Toggle } from "../components";
 import { Icon } from "../icons";
 import { JoinInstructions } from "./JoinInstructions";
 
@@ -55,10 +55,30 @@ export function SetupView({
       firstStep.current = false;
       return;
     }
-    titleRef.current?.focus();
+    titleRef.current?.focus({ preventScroll: true });
   }, [step]);
 
-  const [draft, setDraft] = useState<EventDraft>(data.draft);
+  const draftKey = `msw.setup.draft.${data.event?.id ?? "new"}`;
+  const [draft, setDraft] = useState<EventDraft>(() => {
+    const stored = window.sessionStorage.getItem(draftKey);
+    if (stored) {
+      try {
+        return { ...data.draft, ...(JSON.parse(stored) as EventDraft) };
+      } catch {
+        // A corrupt draft is ignored. The engine draft is the source.
+      }
+    }
+    return data.draft;
+  });
+
+  useEffect(() => {
+    window.sessionStorage.setItem(draftKey, JSON.stringify(draft));
+  }, [draft, draftKey]);
+
+  function create() {
+    window.sessionStorage.removeItem(draftKey);
+    onCreate(draft);
+  }
 
   useEffect(() => {
     if (
@@ -80,7 +100,7 @@ export function SetupView({
       : steps;
 
   function update<K extends keyof EventDraft>(key: K, value: EventDraft[K]) {
-    setDraft({ ...draft, [key]: value });
+    setDraft((current) => ({ ...current, [key]: value }));
   }
 
   const reminderInvalid = claimReminderInvalid(draft);
@@ -98,9 +118,9 @@ export function SetupView({
             : "Set the shape for a new event. The current event is unchanged. These choices lock when you start the event."
         }
         actions={
-          <StatusPill tone={data.firstRun ? "muted" : "info"}>
+          <StatusChip tone={data.firstRun ? "muted" : "info"}>
             New event draft
-          </StatusPill>
+          </StatusChip>
         }
       />
 
@@ -153,10 +173,24 @@ export function SetupView({
           draft.mode === "Async" ? (
             <div className="wizard-grid">
               <p className="field-help">
-                The queue has no rounds and no groups. The host sets the claim
-                window, edit window, expected songs, claims per participant,
-                release time, and late-seed policy in Basics.
+                The queue has no rounds and no groups. The claim window, edit
+                window, expected songs, claims per participant, release time,
+                and late-seed policy are in Basics.
               </p>
+              <p className="field-help">
+                Claim reminder:{" "}
+                {draft.claimReminderHours === null
+                  ? "none"
+                  : `${draft.claimReminderHours} hours after the offer`}
+                . Release time: {draft.asyncReleaseTime}. Expiry:{" "}
+                {draft.expiryProtection === "host_review"
+                  ? "host review"
+                  : "strike and cooldown"}
+                .
+              </p>
+              <Button variant="secondary" onClick={() => setStep(0)}>
+                Edit async settings
+              </Button>
             </div>
           ) : (
             <GroupsStep draft={draft} update={update} />
@@ -178,7 +212,7 @@ export function SetupView({
             <Button
               variant="primary"
               icon="check"
-              onClick={() => onCreate(draft)}
+              onClick={create}
               disabled={draft.name.trim().length === 0 || reminderInvalid}
             >
               Create event
@@ -247,7 +281,12 @@ function BasicsStep({
               role="radio"
               aria-checked={draft.mode === mode}
               className={`choice-card ${draft.mode === mode ? "choice-card--active" : ""}`}
-              onClick={() => update("mode", mode)}
+              onClick={() => {
+                update("mode", mode);
+                if (mode === "Async" && draft.claimReminderHours === null) {
+                  update("claimReminderHours", 6);
+                }
+              }}
             >
               <Icon name={mode === "Classic" ? "shuffle" : "calendar"} size={20} />
               <span>
@@ -270,7 +309,11 @@ function BasicsStep({
             label="Exchange rounds (R2..RN)"
             htmlFor="rounds"
             helpId="rounds-help"
-            help="Classic events have one seed round plus one exchange round for each other track. Leave empty to use the seeded track count."
+            help={
+              draft.handoffPolicy === "Strict"
+                ? "Classic events have one seed round plus one exchange round for each other track. Leave empty to use the seeded track count. Full coverage allows at most 20 exchange rounds."
+                : "Classic events have one seed round plus one exchange round for each other track. Leave empty to use the seeded track count. Enter 1 to 40."
+            }
           >
             <input
               id="rounds"
@@ -278,7 +321,7 @@ function BasicsStep({
               className="input"
               type="number"
               min={1}
-              max={40}
+              max={draft.handoffPolicy === "Strict" ? 20 : 40}
               value={draft.rounds ?? ""}
               placeholder="Automatic"
               onChange={(event) =>
@@ -444,26 +487,30 @@ function BasicsStep({
           needs a different rhythm.
         </p>
         <div className="form-grid">
-        <Field
-          label="Claim window"
-          htmlFor="claim-window"
-        helpId="claim-help"
-          help="Time to accept an offer, in hours, before the track returns to the pool."
-        >
-          <div className="number-control">
-            <input
-              id="claim-window"
-          aria-describedby="claim-help"
-              className="input"
-              type="number"
-              min={1}
-              max={48}
-              value={draft.claimWindowHours}
-              onChange={(event) => update("claimWindowHours", Number(event.target.value) || 1)}
-            />
-            <span>hours</span>
-          </div>
-        </Field>
+        {draft.mode === "Async" ? (
+          <Field
+            label="Claim window"
+            htmlFor="claim-window"
+            helpId="claim-help"
+            help="Time to accept an offer, in hours, before the track returns to the queue."
+          >
+            <div className="number-control">
+              <input
+                id="claim-window"
+                aria-describedby="claim-help"
+                className="input"
+                type="number"
+                min={1}
+                max={48}
+                value={draft.claimWindowHours}
+                onChange={(event) =>
+                  update("claimWindowHours", Number(event.target.value) || 1)
+                }
+              />
+              <span>hours</span>
+            </div>
+          </Field>
+        ) : null}
         <Field
           label={draft.mode === "Async" ? "Edit window" : "Round window"}
           htmlFor="round-window"
@@ -471,7 +518,7 @@ function BasicsStep({
           help={
             draft.mode === "Async"
               ? "Hours to edit and submit after the person claims a track."
-              : "Hours to edit and submit after the person claims. The round deadline is shared by the whole round."
+              : "Hours from when the round opens. The whole round shares one deadline, and every holder sees it."
           }
         >
           <div className="number-control">
@@ -745,7 +792,7 @@ function FilesStep({
   return (
     <div className="wizard-grid">
       <div className="form-grid">
-        <Field label="Host pack" htmlFor="pack-type" help="The module template and samples people start from." helpId="pack-help">
+        <Field label="Starter pack type" htmlFor="pack-type" help="The module template and samples people start from." helpId="pack-help">
           <select
             id="pack-type"
           aria-describedby="pack-help"
@@ -860,7 +907,7 @@ function GroupsStep({
           >
             <option>Participants</option>
             <option>Track pools</option>
-            <option>Both</option>
+            <option>Merge/re-split</option>
           </select>
         </Field>
         <Field
@@ -952,13 +999,13 @@ function GroupsStep({
       </div>
 
       {draft.groupMode === "Manual" && draft.groupSize < 5 ? (
-        <p className="inline-warning">
+        <p className="banner banner--warn">
           <Icon name="alert" size={16} /> A group of {draft.groupSize} is below
           the soft minimum of 5. The planner warns but does not block the plan.
         </p>
       ) : null}
       {draft.groupMode === "Manual" && draft.groupSize > 12 ? (
-        <p className="inline-warning">
+        <p className="banner banner--warn">
           <Icon name="alert" size={16} /> A group of {draft.groupSize} is above
           the soft maximum of 12. The planner warns but does not block the plan.
         </p>
@@ -995,6 +1042,9 @@ function ReviewStep({
               {draft.rounds
                 ? `R1 seed + ${draft.rounds} exchanges = ${draft.rounds + 1} total`
                 : "Automatic: R1 seed + N-1 exchanges = N total"}
+              {draft.rounds && draft.rounds > 20 && draft.handoffPolicy === "Strict"
+                ? " Full coverage allows at most 20. Use cap-limited participation for a longer event."
+                : ""}
             </dd>
           </div>
         ) : null}
@@ -1003,7 +1053,7 @@ function ReviewStep({
           <dd>
             {draft.mode === "Async"
               ? `${draft.claimWindowHours} hours`
-              : `${draft.roundWindowHours} hours (final 48 hours)`}
+              : `${draft.roundWindowHours} hours from when the round opens`}
           </dd>
         </div>
         {draft.mode === "Async" ? (
@@ -1107,14 +1157,33 @@ function ReviewStep({
           </>
         ) : null}
         {draft.mode !== "Async" ? (
-          <div>
-            <dt>Participation</dt>
-            <dd>
-              {draft.handoffPolicy === "Strict"
-                ? "Full coverage (strict)"
-                : "Cap-limited (flexible)"}
-            </dd>
-          </div>
+          <>
+            <div>
+              <dt>Participation</dt>
+              <dd>
+                {draft.handoffPolicy === "Strict"
+                  ? "Full coverage (strict)"
+                  : "Cap-limited (flexible)"}
+              </dd>
+            </div>
+            <div>
+              <dt>Fill-in flow</dt>
+              <dd>
+                {draft.fillInFlow === "auto_chain"
+                  ? "Auto-chain, 3 offers"
+                  : draft.fillInFlow === "host_list"
+                    ? "Host orders a list"
+                    : "Host appoints"}
+              </dd>
+            </div>
+            <div>
+              <dt>Fill-in windows</dt>
+              <dd>
+                {draft.fillInClaimWindowHours} h to claim ·{" "}
+                {draft.fillInWindowHours} h to edit
+              </dd>
+            </div>
+          </>
         ) : null}
         <div>
           <dt>Schedule</dt>

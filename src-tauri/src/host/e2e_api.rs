@@ -12,10 +12,10 @@ use serde_json::{Value, json};
 use swap_db::{AssignmentRepo, AuditRepo, Db};
 use swap_engine::{
     EngineError, accept_late_seed, add_availability, add_track_comment, assign_fill_in,
-    edit_plan_assignment, extend_seed_deadline, fill_in_candidates, move_round_deadline,
-    open_round, open_seed_round, pending_late_seeds, plan_edit_candidates, redact_track_comment,
-    reject_late_seed, remove_availability, reopen_seed_round, reveal_with_channel, reveal_zip,
-    set_track_title, upload_pack, verify_commitment,
+    edit_plan_assignment, extend_seed_deadline, fill_in_review, move_round_deadline, open_round,
+    open_seed_round, pass_fill_in_unchanged, pending_late_seeds, plan_edit_candidates,
+    redact_track_comment, reject_late_seed, remove_availability, reopen_seed_round,
+    reveal_with_channel, reveal_zip, set_track_title, upload_pack, verify_commitment,
 };
 
 use super::*;
@@ -37,6 +37,7 @@ pub struct E2eHost {
     data_dir: PathBuf,
     settings: SettingsDto,
     defaults: E2eDefaults,
+    gateway: Option<swap_discord::GatewayHealth>,
 }
 
 /// The server and channel names that the browser setup sends.
@@ -63,7 +64,14 @@ impl E2eHost {
             data_dir,
             settings,
             defaults,
+            gateway: None,
         }
+    }
+
+    /// Report this gateway health in mission control. The UI fixture
+    /// generator uses it; the browser bridge leaves it unset.
+    pub fn set_gateway(&mut self, gateway: Option<swap_discord::GatewayHealth>) {
+        self.gateway = gateway;
     }
 
     pub fn defaults(&self) -> &E2eDefaults {
@@ -178,9 +186,11 @@ impl E2eHost {
                 self.settings_value()
             }
             "host_event_setup" => to_value(setup_data(db, &self.settings.timezone)?),
-            "host_mission_control" => {
-                to_value(mission_control_with_health(db, &self.settings, None)?)
-            }
+            "host_mission_control" => to_value(mission_control_with_health(
+                db,
+                &self.settings,
+                self.gateway.clone(),
+            )?),
             "host_create_event" => {
                 let draft: EventDraftDto = serde_json::from_value(
                     args.get("draft")
@@ -188,7 +198,8 @@ impl E2eHost {
                         .ok_or_else(|| "the event draft is missing".to_string())?,
                 )
                 .map_err(|error| error.to_string())?;
-                to_value(create_host_event(db, draft)?)
+                let secret = args.get("secret").and_then(Value::as_str);
+                to_value(create_host_event_with_secret(db, draft, secret)?)
             }
             "host_people" => to_value(people_data(db)?),
             "host_set_participant_paused" => {
@@ -469,19 +480,41 @@ impl E2eHost {
             }
             "host_async_dispatch" => to_value(dispatch_host_async_wave(db)?),
             "host_start_async_event" => to_value(start_host_event_with_channel(db, None)?),
-            "host_fill_in_candidates" => {
+            "host_fill_in_review" => {
                 let track_code = string(args, "trackCode")?;
                 let round_no = u32_arg(args, "roundNo")?;
                 let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
-                let candidates =
-                    fill_in_candidates(db, &event.id, &track_code, round_no, now_secs())
+                let review =
+                    fill_in_review(db, &event.id, &track_code, round_no, super::now_secs())
                         .map_err(|error| error.to_string())?;
-                to_value(
-                    candidates
+                Ok(json!({
+                    "candidates": review
+                        .candidates
                         .into_iter()
                         .map(FillInCandidateDto::from)
+                        .map(|candidate| json!(candidate))
                         .collect::<Vec<_>>(),
-                )
+                    "ineligible": review
+                        .ineligible
+                        .into_iter()
+                        .map(|person| json!({
+                            "participantId": person.participant_id,
+                            "displayName": person.display_name,
+                            "seen": person.seen,
+                            "cap": person.cap,
+                            "edits": person.edits,
+                            "reason": person.reason,
+                        }))
+                        .collect::<Vec<_>>(),
+                }))
+            }
+            "host_pass_fill_in" => {
+                let track_code = string(args, "trackCode")?;
+                let round_no = u32_arg(args, "roundNo")?;
+                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                pass_fill_in_unchanged(db, &event.id, &track_code, round_no, now_secs())
+                    .map_err(|error| error.to_string())?;
+                Ok(Value::Null)
             }
             "host_assign_fill_in" => {
                 let track_code = string(args, "trackCode")?;

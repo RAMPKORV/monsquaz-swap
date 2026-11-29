@@ -4,7 +4,10 @@
 // 1. Refract renders the page matrix at the enforced viewports and returns
 //    structured overflow/clipping findings.
 // 2. A Playwright pass checks contrast and keyboard focus.
-// 3. A CSS pass checks tokens, !important, and the advisory scales.
+// 3. A CSS pass checks tokens, !important, the scales, and the pink scope.
+// 4. A source pass checks that dates go through ui/src/format.ts.
+// 5. A rendered-page pass checks the type floor, one primary action, copy
+//    hygiene, target size, and the status triple.
 //
 // Locked findings fail. Advisory findings print but do not fail. Existing debt
 // lives in design/baseline.json, which must be updated with --update-baseline
@@ -12,6 +15,16 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import {
+  compositeColor,
+  contrastRatio,
+  contrastWithOpacity,
+  copyPatterns,
+  dateFormatterViolations,
+  isRetryableRenderError,
+  pinkScopeViolations,
+  relativeLuminance,
+} from "./design-rules.mjs";
 
 const root = process.cwd();
 const args = process.argv.slice(2);
@@ -30,6 +43,16 @@ const pages = JSON.parse(await read("design/pages.json"));
 const baselinePath = "design/baseline.json";
 const artifacts = "design/artifacts/refract";
 const findings = new Map();
+
+// The contrast probe runs in the page. Install the same pure helpers that the
+// unit tests cover so the browser and the test cannot drift.
+const contrastHelperSource = `
+${compositeColor.toString()}
+${relativeLuminance.toString()}
+${contrastRatio.toString()}
+${contrastWithOpacity.toString()}
+window.__designContrast = { contrastWithOpacity };
+`;
 
 function argument(name) {
   const index = args.indexOf(name);
@@ -145,7 +168,16 @@ for (const file of cssFiles) {
     emit("important", `${relative}`, `${relative}:${lineOf(css, match.index)}`);
   }
 
-  // Advisory scale declarations.
+  // Brand pink belongs to the mark and the reveal only.
+  for (const item of pinkScopeViolations(css)) {
+    emit(
+      "pink-scope",
+      `${relative}|${item.selector}`,
+      `${relative}:${item.line} ${item.selector}`,
+    );
+  }
+
+  // Scale declarations.
   const declarations = [
     ["spacing-scale", /(?:padding|margin|gap|row-gap|column-gap)\s*:\s*([^;]+)/g],
     ["type-scale", /font-size\s*:\s*([^;]+)/g],
@@ -179,6 +211,41 @@ for (const file of cssFiles) {
   }
 }
 
+// ------------------------------------------------------------ static source
+
+const sourceFiles = [];
+async function walkSource(directory) {
+  for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
+    if (entry.name === "node_modules" || entry.name === "dist") {
+      continue;
+    }
+    const full = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      await walkSource(full);
+    } else if (/\.(ts|tsx|js|jsx|mjs)$/.test(entry.name)) {
+      sourceFiles.push(full);
+    }
+  }
+}
+await walkSource(path.join(root, "ui/src"));
+const formatterFiles = new Set(
+  policy.rules["single-date-formatter"]?.allowedFiles ?? ["ui/src/format.ts"],
+);
+for (const file of sourceFiles) {
+  const relative = path.relative(root, file).replaceAll(path.sep, "/");
+  if (formatterFiles.has(relative)) {
+    continue;
+  }
+  const source = await fs.readFile(file, "utf8");
+  for (const item of dateFormatterViolations(source)) {
+    emit(
+      "single-date-formatter",
+      `${relative}|${item.match}`,
+      `${relative}:${item.line} ${item.match}`,
+    );
+  }
+}
+
 if (!hasReducedMotion) {
   emit("reduced-motion", "ui/src", "no prefers-reduced-motion rule");
 }
@@ -193,8 +260,194 @@ const { chromium } = await import(
 );
 const browser = await chromium.launch({ headless: true });
 
+const renderedViewport = pages.renderedViewport ?? "1280x800";
+const typeFloor = policy.rules["type-floor"]?.minPx ?? 12;
+const copySources = copyPatterns.map(({ id, pattern }) => [id, pattern.source, pattern.flags]);
+
 for (const pageDef of pages.pages) {
   const url = `${baseUrl}/?${pageDef.query}`;
+
+  {
+    const [width, height] = renderedViewport.split("x").map(Number);
+    const context = await browser.newContext({
+      viewport: { width, height },
+      deviceScaleFactor: 1,
+    });
+    const page = await context.newPage();
+    await ready(page, url);
+    const audit = await page.evaluate(renderedAuditInPage, {
+      typeFloor,
+      copySources,
+    });
+    for (const item of audit.typeFloor) {
+      emit(
+        "type-floor",
+        `${pageDef.id}|${item.selector}|${item.size}`,
+        `${pageDef.id} ${item.selector} ${item.size}px "${item.text}"`,
+      );
+    }
+    for (const item of audit.primary) {
+      emit(
+        "one-primary",
+        `${pageDef.id}|${item.scope}`,
+        `${pageDef.id} ${item.scope} has ${item.count} primary buttons: ${item.labels}`,
+      );
+    }
+    for (const item of audit.copy) {
+      emit(
+        "copy-hygiene",
+        `${pageDef.id}|${item.rule}|${item.match}`,
+        `${pageDef.id} ${item.selector} [${item.rule}] "${item.text}"`,
+      );
+    }
+    for (const item of audit.target) {
+      emit(
+        "target-size",
+        `${pageDef.id}|${item.selector}`,
+        `${pageDef.id} ${item.selector} ${item.width}x${item.height} "${item.text}"`,
+      );
+    }
+    for (const item of audit.actionColor) {
+      emit(
+        "action-color",
+        `${pageDef.id}|${item.selector}|${item.text}`,
+        `${pageDef.id} ${item.selector} "${item.text}" uses the action text color`,
+      );
+    }
+    for (const item of audit.status) {
+      emit(
+        "status-triple",
+        `${pageDef.id}|${item.selector}`,
+        `${pageDef.id} ${item.selector} "${item.text}" missing ${item.missing}`,
+      );
+    }
+    if (pageDef.id === "mission-fill-in") {
+      const ratio = await page.evaluate(() => {
+        const selected = document.querySelector(".eligible-person--selected");
+        if (!selected) {
+          return null;
+        }
+        const parse = (value) => {
+          const match = value.match(/rgba?\(([^)]+)\)/);
+          if (!match) {
+            return null;
+          }
+          const [r, g, b, a = 1] = match[1].split(",").map(Number);
+          return { r, g, b, a };
+        };
+        const luminance = ({ r, g, b }) => {
+          const channel = (value) => {
+            const unit = value / 255;
+            return unit <= 0.03928 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+          };
+          return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+        };
+        const border = parse(getComputedStyle(selected).borderTopColor);
+        let background = null;
+        let node = selected;
+        while (node && !background) {
+          const color = parse(getComputedStyle(node).backgroundColor);
+          if (color && color.a >= 1) {
+            background = color;
+          }
+          node = node.parentElement;
+        }
+        if (!border || !background) {
+          return null;
+        }
+        const a = luminance(border);
+        const b = luminance(background);
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      });
+      if (ratio !== null && ratio < 3) {
+        emit(
+          "selection-contrast",
+          `${pageDef.id}|selected-border`,
+          `${pageDef.id} selected candidate border is ${ratio.toFixed(2)}:1`,
+        );
+      }
+    }
+    if (pageDef.id === "people-menu") {
+      const menu = await page.evaluate(() => {
+        const panel = document.querySelector(".row-menu__panel");
+        if (!panel) {
+          return "missing";
+        }
+        const rect = panel.getBoundingClientRect();
+        if (
+          rect.left < 0 ||
+          rect.top < 0 ||
+          rect.right > window.innerWidth ||
+          rect.bottom > window.innerHeight
+        ) {
+          return `${Math.round(rect.left)},${Math.round(rect.top)}..${Math.round(rect.right)},${Math.round(rect.bottom)}`;
+        }
+        return null;
+      });
+      if (menu) {
+        emit(
+          "menu-clipped",
+          `${pageDef.id}|row-menu`,
+          `${pageDef.id} participant menu is outside the viewport: ${menu}`,
+        );
+      }
+    }
+    if (pageDef.id.startsWith("plan")) {
+      const overlap = await page.evaluate(() => {
+        const card = document.querySelector(".matrix-card");
+        const table = card?.querySelector("table");
+        const aside = document.querySelector(".planner-aside");
+        if (!card || !table || !aside) {
+          return null;
+        }
+        const left = table.getBoundingClientRect();
+        const right = aside.getBoundingClientRect();
+        const intersects =
+          left.right > right.left + 1 &&
+          left.left < right.right - 1 &&
+          left.bottom > right.top + 1 &&
+          left.top < right.bottom - 1;
+        return intersects
+          ? {
+              table: `${Math.round(left.left)}..${Math.round(left.right)}`,
+              aside: `${Math.round(right.left)}..${Math.round(right.right)}`,
+            }
+          : null;
+      });
+      if (overlap) {
+        emit(
+          "planner-overlap",
+          `${pageDef.id}|matrix-aside`,
+          `${pageDef.id} matrix ${overlap.table} overlaps the Groups rail ${overlap.aside}`,
+        );
+      }
+    }
+    await context.close();
+    if (pageDef.id === "mission-fill-in") {
+      const forced = await browser.newContext({
+        viewport: { width: 1280, height: 800 },
+        forcedColors: "active",
+      });
+      const forcedPage = await forced.newPage();
+      await ready(forcedPage, url);
+      const ok = await forcedPage.evaluate(() => {
+        const selected = document.querySelector(".eligible-person--selected");
+        if (!selected) {
+          return true;
+        }
+        const style = getComputedStyle(selected);
+        return Number.parseFloat(style.borderTopWidth) >= 2;
+      });
+      if (!ok) {
+        emit(
+          "selection-forced-colors",
+          `${pageDef.id}|selected-border`,
+          `${pageDef.id} selected candidate loses its border in forced colors`,
+        );
+      }
+      await forced.close();
+    }
+  }
 
   if (pageDef.contrast) {
     for (const viewport of pages.contrastViewports) {
@@ -204,6 +457,7 @@ for (const pageDef of pages.pages) {
         deviceScaleFactor: 1,
       });
       const page = await context.newPage();
+      await page.addInitScript({ content: contrastHelperSource });
       await ready(page, url);
       const contrast = await page.evaluate(contrastInPage);
       const results = contrast.results;
@@ -291,6 +545,183 @@ async function focusInPage(page) {
   return results;
 }
 
+function renderedAuditInPage({ typeFloor, copySources }) {
+  const copyPatterns = copySources.map(([id, source, flags]) => [
+    id,
+    new RegExp(source, flags),
+  ]);
+  const describe = (element) => {
+    const tag = element.tagName.toLowerCase();
+    const classes = [...element.classList].slice(0, 2);
+    return `${tag}${element.id ? `#${element.id}` : ""}${
+      classes.length ? `.${classes.join(".")}` : ""
+    }`;
+  };
+  const visible = (element) => {
+    if (element.closest("[aria-hidden='true'], .visually-hidden")) {
+      return false;
+    }
+    const style = getComputedStyle(element);
+    if (
+      style.display === "none" ||
+      style.visibility === "hidden" ||
+      Number(style.opacity) === 0
+    ) {
+      return false;
+    }
+    const rect = element.getBoundingClientRect();
+    return rect.width > 1 && rect.height > 1;
+  };
+  const result = {
+    typeFloor: [],
+    primary: [],
+    copy: [],
+    target: [],
+    status: [],
+    actionColor: [],
+  };
+
+  // Type floor and copy hygiene over visible text nodes.
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const seen = new Set();
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node.textContent.replace(/\s+/g, " ").trim();
+    const parent = node.parentElement;
+    if (!text || !parent || seen.has(parent) || !visible(parent)) {
+      continue;
+    }
+    if (parent.closest("script, style, noscript")) {
+      continue;
+    }
+    seen.add(parent);
+    const size = Number.parseFloat(getComputedStyle(parent).fontSize);
+    if (size + 0.01 < typeFloor) {
+      result.typeFloor.push({
+        selector: describe(parent),
+        size,
+        text: text.slice(0, 60),
+      });
+    }
+    if (parent.closest("code, kbd")) {
+      continue;
+    }
+    for (const [id, pattern] of copyPatterns) {
+      const match = text.match(pattern);
+      if (match) {
+        result.copy.push({
+          rule: id,
+          match: match[0],
+          selector: describe(parent),
+          text: text.slice(0, 80),
+        });
+      }
+    }
+  }
+
+  // One primary button per page, and one per open dialog.
+  const dialogs = [...document.querySelectorAll("[role='dialog'], [role='alertdialog']")]
+    .filter((dialog) => visible(dialog) && !dialog.parentElement.closest("[role='dialog']"));
+  const primaries = [...document.querySelectorAll(".button--primary")].filter(visible);
+  const scopes = new Map([["page", []]]);
+  for (const button of primaries) {
+    const dialog = dialogs.find((candidate) => candidate.contains(button));
+    const key = dialog
+      ? `dialog ${dialog.getAttribute("aria-label") ?? document.getElementById(dialog.getAttribute("aria-labelledby") ?? "")?.textContent ?? describe(dialog)}`
+      : "page";
+    scopes.set(key, [...(scopes.get(key) ?? []), button]);
+  }
+  for (const [scope, buttons] of scopes) {
+    if (buttons.length > 1) {
+      result.primary.push({
+        scope,
+        count: buttons.length,
+        labels: buttons.map((button) => button.textContent.trim()).join(" | "),
+      });
+    }
+  }
+
+  // Target size: 24 by 24 CSS pixels. Inline links in a sentence are exempt.
+  const interactive = document.querySelectorAll(
+    "button, a[href], input:not([type='hidden']), select, textarea, [role='button'], summary",
+  );
+  for (const element of interactive) {
+    if (!visible(element)) {
+      continue;
+    }
+    const rect = element.getBoundingClientRect();
+    if (rect.width + 0.5 >= 24 && rect.height + 0.5 >= 24) {
+      continue;
+    }
+    const style = getComputedStyle(element);
+    const parent = element.parentElement;
+    const inSentence =
+      style.display === "inline" ||
+      (parent &&
+        [...parent.childNodes].some(
+          (node) =>
+            node.nodeType === Node.TEXT_NODE && node.textContent.trim().length > 0,
+        ) &&
+        style.display.startsWith("inline"));
+    if (inSentence) {
+      continue;
+    }
+    if (
+      element.matches("input[type='checkbox'], input[type='radio']") &&
+      element.closest("label")
+    ) {
+      continue;
+    }
+    result.target.push({
+      selector: describe(element),
+      width: Math.round(rect.width),
+      height: Math.round(rect.height),
+      text: (element.textContent || element.getAttribute("aria-label") || "").trim().slice(0, 40),
+    });
+  }
+
+  // Green text means the action. Quiet and secondary buttons stay neutral.
+  const probe = document.createElement("span");
+  probe.style.color = "var(--action-text)";
+  document.body.append(probe);
+  const actionText = getComputedStyle(probe).color;
+  probe.remove();
+  for (const button of document.querySelectorAll(
+    ".button--quiet, .button--secondary",
+  )) {
+    if (!visible(button)) {
+      continue;
+    }
+    if (getComputedStyle(button).color === actionText) {
+      result.actionColor.push({
+        selector: describe(button),
+        text: button.textContent.trim().slice(0, 40),
+      });
+    }
+  }
+
+  // Status triple: icon and text on every status chip.
+  for (const chip of document.querySelectorAll(".status-chip")) {
+    if (!visible(chip)) {
+      continue;
+    }
+    const missing = [];
+    if (!chip.querySelector("svg")) {
+      missing.push("icon");
+    }
+    if (chip.textContent.trim().length === 0) {
+      missing.push("text");
+    }
+    if (missing.length > 0) {
+      result.status.push({
+        selector: describe(chip),
+        text: chip.textContent.trim().slice(0, 40),
+        missing: missing.join(" and "),
+      });
+    }
+  }
+  return result;
+}
+
 function contrastInPage() {
   const parse = (value) => {
     const match = value.match(/rgba?\(([^)]+)\)/);
@@ -361,11 +792,25 @@ function contrastInPage() {
       }
       node = node.parentElement;
     }
-    let result = { r: 255, g: 255, b: 255, a: 1 };
+    const page = parse(getComputedStyle(document.body).backgroundColor) ??
+      parse(getComputedStyle(document.documentElement).backgroundColor);
+    let result = page && page.a > 0 ? page : { r: 24, g: 26, b: 23, a: 1 };
     for (let index = layers.length - 1; index >= 0; index -= 1) {
       result = over(layers[index], result);
     }
     return result;
+  };
+  const opacityChain = (element) => {
+    let value = 1;
+    let node = element;
+    while (node) {
+      const opacity = Number(getComputedStyle(node).opacity);
+      if (Number.isFinite(opacity)) {
+        value *= Math.max(0, Math.min(1, opacity));
+      }
+      node = node.parentElement;
+    }
+    return value;
   };
 
   const results = [];
@@ -406,14 +851,18 @@ function contrastInPage() {
       skippedBackground += 1;
       continue;
     }
-    const visible = foreground.a < 1 ? over(foreground, behind) : foreground;
     const size = Number.parseFloat(style.fontSize);
     const weight = Number.parseInt(style.fontWeight, 10) || 400;
     const required =
       size >= 24 || (size >= 18.66 && weight >= 700)
         ? 3.0
         : 4.5;
-    const measured = ratio(visible, behind);
+    const measured = window.__designContrast.contrastWithOpacity(
+      foreground,
+      behind,
+      { r: 255, g: 255, b: 255, a: 1 },
+      opacityChain(element),
+    );
     if (measured + 0.01 < required) {
       results.push({
         selector: selector(element),
@@ -434,16 +883,45 @@ const { render } = await import(
 
 for (const pageDef of pages.pages) {
   const url = `${baseUrl}/?${pageDef.query}`;
-  const shots = await render({
-    url,
-    viewports: pages.viewports,
-    out: path.join(root, artifacts, pageDef.id),
-    freeze: true,
-    concurrency: 3,
-    waitForFunction:
-      "document.querySelector('[data-app-status=\"ready\"]') !== null",
-    networkIdleMs: 5_000,
-  });
+  const out = path.join(root, artifacts, pageDef.id);
+  let shots = null;
+  let lastError = null;
+  // Refract pins a 10 second waitForFunction. Vite cold start and a loaded
+  // CI or local machine can exceed that without a design regression. Retry
+  // only the timeout class, and only twice.
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      shots = await render({
+        url,
+        viewports: pages.viewports,
+        out,
+        freeze: true,
+        concurrency: 3,
+        waitForFunction:
+          "document.querySelector('[data-app-status=\"ready\"]') !== null",
+        networkIdleMs: 5_000,
+      });
+      lastError = null;
+      break;
+    } catch (error) {
+      lastError = error;
+      if (attempt === 3 || !isRetryableRenderError(error)) {
+        break;
+      }
+      console.warn(
+        `design: retry ${pageDef.id} (${attempt} of 2) after a render timeout`,
+      );
+      await fs.rm(out, { recursive: true, force: true });
+    }
+  }
+  if (lastError) {
+    console.error(
+      `design: render failed for ${pageDef.id} ${url}\n${
+        lastError.stack ?? lastError
+      }`,
+    );
+    throw lastError;
+  }
   for (const shot of shots) {
     for (const finding of shot.findings) {
       const rule = {

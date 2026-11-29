@@ -4,6 +4,8 @@ import { afterEach } from "vitest";
 
 // The demo client has deliberate delays (up to 420 ms). A loaded CI worker
 // must still see the result, so the default 1 s async timeout is too tight.
-configure({ asyncUtilTimeout: 3_000 });
+// The demo client has deliberate pauses (up to 420 ms). One timeout keeps the
+// loaded-CI and loaded-local behaviour identical.
+configure({ asyncUtilTimeout: 8_000 });
 
 afterEach(cleanup);

@@ -37,6 +37,7 @@ time windows today.
 | Async release | 18:00 in the host IANA zone, two waves two hours apart | Any HH:MM in the host IANA zone; the second wave is two hours after the first | Yes |
 | Async late seeds | Off | Off; host review with a feasibility check. Decided, building in MSW-091 | Yes |
 | Classic round deadline | 24 hours; final exchange 48 hours | 12–336 hours; final can differ | Yes |
+| Classic reveal projection | Recomputed at every round open or deadline move | Host sees `Reveal about <weekday date>` as an estimate | No |
 | Participation | Strict full exposure | Strict; Flexible earliest rounds with gaps | Yes |
 | Schedule visibility | Own assignments only | Own assignments only; Open schedule (assignments only, D-045; decided, building in MSW-120) | Yes |
 | Away ranges | None | Host-recorded UTC ranges; planner skips overlapping rounds | No |
@@ -87,6 +88,28 @@ social-diversity objective. Optional genre/mood content tags can come later.
 | Merge/re-split | Repair only | Repair, scheduled, host-only, never | No |
 | Unequal groups | Warn and suggest | Warn, hard equal, allow any, auto-rebalance | No |
 | Infeasible phase | Global pool fallback | Fallback, shorten phase, stall, retire | No |
+
+## 3a. Fill-in cover
+
+These settings describe how the bot finds a person for a stranded classic
+slot. The bot applies the flow and both windows. A host appointment uses the
+later of the round deadline and the fill-in edit window.
+
+| Setting | Default | Options | Lock at commit |
+|---|---|---|---|
+| Fill-in flow | Host appoints | Host appoints; auto-chain with 3 offers; host orders a list | Yes |
+| Fill-in claim window | 6 hours | 1–48 hours | Yes |
+| Fill-in edit window | 24 hours from the claim | 1–336 hours | Yes |
+
+Rules:
+
+- The bot offers the slot to one person at a time.
+- The host orders the people for one stranded slot. The list has no size
+  limit (D-070). It is not an event setting.
+- The claim window starts when the bot sends the offer. The edit window starts
+  when the person claims (D-069).
+- A seeded participant takes at most one extra fill-in turn in one round
+  (D-063).
 
 The scheduler setting is available through the event settings API. The event
 wizard selector is a follow-up. `ScheduleOutcome.fallback` reports when a

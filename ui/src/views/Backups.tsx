@@ -25,7 +25,7 @@ import {
   revealBackupFolder,
   takeOverWriter,
 } from "../data/client";
-import { formatDateTime } from "../i18n";
+import { formatDateTime } from "../format";
 
 const kindLabel: Record<string, string> = {
   transition: "Before a stage change",
@@ -662,7 +662,7 @@ export function BackupCard({
                   >
                     Take over
                   </button>
-                ) : writer ? (
+                ) : writer && tokenConfigured ? (
                   <button
                     id="reconnect-bot"
                     type="button"
@@ -670,7 +670,7 @@ export function BackupCard({
                     disabled={busy}
                     onClick={onEnterToken}
                   >
-                    {tokenConfigured ? "Reconnect bot" : "Add bot token"}
+                    Reconnect bot
                   </button>
                 ) : null}
               </div>

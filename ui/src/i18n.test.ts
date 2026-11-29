@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   format,
-  formatDateTime,
   joinInstructions,
   plural,
 } from "./i18n";
@@ -20,20 +19,20 @@ describe("i18n", () => {
     expect(plural(2, "comment", "comments")).toBe("comments");
   });
 
-  it("formats dates in an explicit timezone", () => {
-    const value = formatDateTime(1_735_689_600, "Europe/Stockholm", {
-      dateStyle: "medium",
-      timeStyle: "short",
-    });
-    expect(value).toContain("2025");
-  });
-
   it("builds the copyable join instructions", () => {
     const text = joinInstructions("Europe/Stockholm", ["it", "xm"], 20);
     expect(text).toContain("1. In the server, run /swap join.");
     expect(text).toContain("2. Choose your timezone");
-    expect(text).toContain("3. Make one track from the host pack");
+    expect(text).toContain("3. Make one track from the starter pack");
     expect(text).toContain(".it, .xm");
     expect(text).toContain("20 MiB");
+  });
+
+  it("uses mode-specific copy in async", () => {
+    const text = joinInstructions("Europe/Stockholm", ["it"], 20, "Async");
+    expect(text).toContain("The host sets the number of tracks you claim.");
+    expect(text).toContain("opens the queue.");
+    expect(text).not.toContain("Choose how many exchange tracks");
+    expect(text).not.toContain("locks the roster, and opens the exchange rounds");
   });
 });

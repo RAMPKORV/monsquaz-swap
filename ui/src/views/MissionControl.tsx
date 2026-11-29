@@ -1,30 +1,41 @@
 import { useEffect, useState } from "react";
-import type { CSSProperties } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import type { Decision, FillInCandidate, MissionControl, PackInfo } from "../types";
+import type {
+  Decision,
+  EventSummary,
+  FillInReview,
+  MissionControl,
+  PackInfo,
+} from "../types";
 import {
   Button,
   Dialog,
-  EmptyState,
+  Eyebrow,
   Field,
-  Meter,
   PageHeader,
   Skeleton,
-  StatusPill,
+  StatusChip,
 } from "../components";
+import { FillInLauncher, type FillInTarget } from "../FillInLauncher";
 import { Icon } from "../icons";
+import {
+  formatInstant,
+  formatWeekdayDay,
+  nowSecs,
+  parseZonedInput,
+  toZonedInput,
+} from "../format";
 import { JoinInstructions } from "./JoinInstructions";
-
-function stageTone(stage: string) {
-  if (stage === "Active") return "ok" as const;
-  if (stage === "Paused") return "warn" as const;
-  if (stage === "Reveal") return "info" as const;
-  return "muted" as const;
-}
+import { Queue, type QueueHandlers } from "./mission/Queue";
+import { RoundRows } from "./mission/RoundRows";
+import { buildQueue, type QueueItem } from "./mission/Queue";
+import { missionPhaseLine, quietLine, roundName } from "./mission/phase";
+import { lengthSummary } from "./mission/length";
 
 export function MissionControlView({
   data,
   timezone,
+  botConfigured,
   onAction,
   onDecision,
   onNavigate,
@@ -34,15 +45,17 @@ export function MissionControlView({
   onExtendSeedDeadline,
   onDecideLateSeed,
   onMoveRoundDeadline,
-  onLoadFillInCandidates,
+  onLoadFillInReview,
   onAssignFillIn,
+  onPassFillIn,
   onStartFillInList,
 }: {
   data: MissionControl;
   timezone?: string;
+  botConfigured: boolean;
   onAction: (label: string) => void;
   onDecision: (decision: Decision, action: string) => void;
-  onNavigate: (view: "audit" | "settings") => void;
+  onNavigate: (view: "audit" | "settings" | "setup") => void;
   onUploadPack: (path: string) => Promise<PackInfo>;
   onOpenSeedRound: (deadlineAt: number, channelId: string | null) => Promise<void>;
   onCloseSeedRound: () => Promise<void>;
@@ -53,114 +66,115 @@ export function MissionControlView({
     deadlineAt: number,
     reason: string,
   ) => Promise<void>;
-  onLoadFillInCandidates: (
+  onLoadFillInReview: (
     trackCode: string,
     roundNo: number,
-  ) => Promise<FillInCandidate[]>;
+  ) => Promise<FillInReview>;
   onAssignFillIn: (
     trackCode: string,
     roundNo: number,
     participantId: string,
     dueAt?: number,
   ) => Promise<void>;
+  onPassFillIn: (trackCode: string, roundNo: number) => Promise<void>;
   onStartFillInList?: (
     trackCode: string,
     roundNo: number,
     participantIds: string[],
   ) => Promise<void>;
 }) {
-  const initialDialog = new URLSearchParams(window.location.search).get("dialog");
-  const [confirmReveal, setConfirmReveal] = useState(initialDialog === "reveal");
-  const [confirmLock, setConfirmLock] = useState(initialDialog === "lock");
+  const query = new URLSearchParams(window.location.search);
+  const [confirmReveal, setConfirmReveal] = useState(
+    query.get("dialog") === "reveal",
+  );
+  const [confirmLock, setConfirmLock] = useState(query.get("dialog") === "lock");
+  const [confirmMiss, setConfirmMiss] = useState<QueueItem | null>(null);
   const [moveDeadline, setMoveDeadline] = useState<string | null>(null);
-  const [moveReason, setMoveReason] = useState("");
-  const [fillInOpen, setFillInOpen] = useState(
-    () => new URLSearchParams(window.location.search).get("dialog") === "fillin",
+  const [expiryDecision, setExpiryDecision] = useState<QueueItem | null>(() =>
+    query.get("dialog") === "expiry"
+      ? (buildQueue(data).find((entry) => entry.kind === "Expiry") ?? null)
+      : null,
   );
-  const [fillInTrack, setFillInTrack] = useState("");
-  const [fillInRound, setFillInRound] = useState("2");
-  const [fillInCandidates, setFillInCandidates] = useState<FillInCandidate[]>(
-    [],
-  );
-  const [fillInChoice, setFillInChoice] = useState("");
-  const [fillInDue, setFillInDue] = useState("");
-  const [fillInList, setFillInList] = useState<string[]>(() =>
-    new URLSearchParams(window.location.search).get("fillinlist") === "1"
-      ? ["user-08", "user-04"]
-      : [],
-  );
-  const [selectedDecision, setSelectedDecision] = useState<Decision | null>(
-    initialDialog === "decision" ? (data.decisions[0] ?? null) : null,
-  );
-  const [confirmMiss, setConfirmMiss] = useState(
-    initialDialog === "decision" &&
-      new URLSearchParams(window.location.search).get("confirm") === "missed",
-  );
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("fillinlist") !== "1") {
-      return;
+  const [fillInTarget, setFillInTarget] = useState<FillInTarget | null>(() => {
+    if (query.get("dialog") !== "fillin") {
+      return null;
     }
-    onLoadFillInCandidates("S7F3A", 2)
-      .then(setFillInCandidates)
-      .catch(() => undefined);
-    // The URL parameter is fixed for the life of this screen.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    const item = buildQueue(data).find((entry) => entry.kind === "Fill-in");
+    if (!item?.trackCode) {
+      return null;
+    }
+    const event = data.event;
+    return {
+      trackCode: item.trackCode,
+      roundNo: item.roundNo ?? 2,
+      holderName: item.decision?.holderName ?? null,
+      holderState: item.decision?.holderState ?? "Gap · no holder",
+      deadlineAt:
+        event && event.round === item.roundNo
+          ? (event.roundDeadlineAt ?? null)
+          : null,
+    };
+  });
+
   if (data.firstRun || !data.event) {
-    return <FirstRun onAction={onAction} />;
+    return <FirstRun botConfigured={botConfigured} onAction={onAction} />;
   }
 
   const event = data.event;
-  const botTone =
-    data.bot.status === "Online"
-      ? "ok"
-      : data.bot.status === "Connecting" || data.bot.status === "Reconnecting"
-        ? "warn"
-        : data.bot.status === "Offline"
-          ? "danger"
-          : "muted";
+  const queue = buildQueue(data);
+  const zone = timezone;
+  const moveDeadlineAt = moveDeadline
+    ? parseZonedInput(moveDeadline, zone)
+    : Number.NaN;
+  const moveDeadlineValid =
+    Number.isFinite(moveDeadlineAt) &&
+    moveDeadlineAt > (event?.roundDeadlineAt ?? nowSecs()) + 60 &&
+    moveDeadlineAt <= nowSecs() + 365 * 86_400;
+  const joinCopyPrimary =
+    event.phase === "seed-round" &&
+    !(
+      event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs()
+    ) &&
+    !allSeedsIn(event);
+  const joinPage = event.stage === "Setup" || event.stage === "Join phase";
+  const queuePrimary =
+    !joinCopyPrimary && (!joinPage || data.lateSeeds.length > 0);
+
+  const handlers: QueueHandlers = {
+    onDecision: (item, action) => {
+      if (item.decision) {
+        onDecision(item.decision, action);
+      }
+    },
+    onMarkMissed: (item) => setConfirmMiss(item),
+    onReviewExpiry: (item) => setExpiryDecision(item),
+    onAppointFillIn: (item) => {
+      const roundNo = item.roundNo ?? 2;
+      setFillInTarget({
+        trackCode: item.trackCode ?? "",
+        roundNo,
+        holderName: item.decision?.holderName ?? null,
+        holderState: item.decision?.holderState ?? "Gap · no holder",
+        deadlineAt:
+          roundNo === event.round ? (event.roundDeadlineAt ?? null) : null,
+      });
+    },
+    onLateSeed: (item, accept) => {
+      if (item.lateSeedId) {
+        void onDecideLateSeed(item.lateSeedId, accept);
+      }
+    },
+    onOpenSettings: () => onNavigate("settings"),
+    onOpenPlanner: () => onAction("Open schedule planner"),
+    onReviewSeeds: () => onAction("Review participants"),
+  };
 
   return (
-    <div className="view">
+    <div className="view mission">
       <PageHeader
         title={event.name}
-        description={`${
-          event.mode === "Classic" ? "Classic relay" : "Async queue"
-        }, host view.`}
-        actions={
-          <div className="header-actions">
-            <StatusPill tone={stageTone(event.stage)}>
-              {event.stage}
-            </StatusPill>
-            <StatusPill tone={botTone}>{data.bot.status}</StatusPill>
-          </div>
-        }
+        description={missionPhaseLine(event, zone, data.asyncOverview)}
       />
-
-      {data.bot.status === "Offline" ? (
-        <div className="banner banner--danger" role="status">
-          <Icon name="alert" size={20} />
-          <div>
-            <strong>Bot offline.</strong> Offers, reminders, and receipts wait in
-            the local queue. A file sent while the bot is offline is not
-            guaranteed to arrive. Ask people to send it again after the bot
-            reconnects.
-          </div>
-        </div>
-      ) : data.bot.status === "Connecting" || data.bot.status === "Reconnecting" ? (
-        <div className="banner banner--warn" role="status">
-          <Icon name="clock" size={20} />
-          <div>
-            <strong>
-              {data.bot.status === "Connecting"
-                ? "Bot connecting."
-                : "Bot reconnecting."}
-            </strong>{" "}
-            {data.bot.detail} Offers, reminders, and receipts wait in the local
-            queue. A file sent now may need a resend.
-          </div>
-        </div>
-      ) : null}
 
       <p
         className={`privacy-line${
@@ -173,11 +187,26 @@ export function MissionControlView({
           : "Participants are anonymous to each other until the reveal. You can see the mapping."}
       </p>
 
+      {event.stage === "Join phase" ? (
+        <JoinInstructions
+          formats={data.join.formats}
+          maxMib={data.join.maxFileMib}
+          exampleTimezone={zone}
+          openSchedule={event.openSchedule}
+          showOpenBanner={false}
+          exchangeRounds={event.exchangeRounds}
+          handoffPolicy={event.handoffPolicy}
+          mode={event.mode}
+          primary={joinCopyPrimary}
+        />
+      ) : null}
+
       {event.stage === "Setup" || event.stage === "Join phase" ? (
         <SeedRoundCard
           event={event}
           lateSeeds={data.lateSeeds}
-          timezone={timezone}
+          zone={zone}
+          joinCopyPrimary={joinCopyPrimary}
           onUploadPack={onUploadPack}
           onOpenSeedRound={onOpenSeedRound}
           onCloseSeedRound={onCloseSeedRound}
@@ -186,460 +215,106 @@ export function MissionControlView({
         />
       ) : null}
 
-      {event.stage === "Join phase" ? (
-        <JoinInstructions
-          formats={data.join.formats}
-          maxMib={data.join.maxFileMib}
-          exampleTimezone={timezone}
-          openSchedule={event.openSchedule}
-          showOpenBanner={false}
-          exchangeRounds={event.exchangeRounds}
-          handoffPolicy={event.handoffPolicy}
-          mode={event.mode}
-        />
-      ) : null}
-
-      {data.nextAction &&
-      event.stage !== "Setup" &&
-      (!data.asyncOverview || event.stage === "Join phase") ? (
-        <section
-          className={`next-action next-action--${data.nextAction.tone}`}
-          aria-labelledby="next-action-title"
-        >
-          <div className="next-action__copy">
-            <h2 id="next-action-title">{data.nextAction.title}</h2>
-            <p>{data.nextAction.detail}</p>
-          </div>
-          <div className="next-action__actions">
-            <Button
-              variant="primary"
-              icon="arrow-right"
-              onClick={() => {
-                if (data.nextAction?.actionLabel === "Reveal event") {
-                  setConfirmReveal(true);
-                  return;
-                }
-                if (data.nextAction?.actionLabel === "Lock roster") {
-                  setConfirmLock(true);
-                  return;
-                }
-                onAction(data.nextAction?.actionLabel ?? "");
-              }}
-            >
-              {data.nextAction.actionLabel}
-            </Button>
-            {data.nextAction.secondaryLabel &&
-            !/^pause/i.test(data.nextAction.secondaryLabel) ? (
-              <Button
-                variant="quiet"
-                icon={
-                  /^pause/i.test(data.nextAction.secondaryLabel)
-                    ? "pause"
-                    : "arrow-right"
-                }
-                onClick={() => onAction(data.nextAction?.secondaryLabel ?? "")}
-              >
-                {data.nextAction.secondaryLabel}
-              </Button>
-            ) : null}
-          </div>
-        </section>
-      ) : null}
-
       <div className="mission-grid">
         <div className="mission-main">
+          <Queue
+            items={queue}
+            handlers={handlers}
+            primary={queuePrimary}
+            empty={
+              <QuietState
+                event={event}
+                zone={zone}
+                overview={data.asyncOverview}
+                nextAction={data.nextAction}
+                onAction={onAction}
+                onConfirmReveal={() => setConfirmReveal(true)}
+                onConfirmLock={() => setConfirmLock(true)}
+              />
+            }
+          />
+
           {data.asyncOverview ? (
-            <section className="card" aria-labelledby="async-overview-title">
+            <AsyncCard
+              data={data}
+              zone={zone}
+              onAction={onAction}
+            />
+          ) : null}
+
+          {data.rounds.length > 0 ? (
+            <section className="card rounds-card" aria-labelledby="rounds-title">
               <div className="card__header">
                 <div>
-                  <h2 id="async-overview-title">Async queue</h2>
+                  <h2 id="rounds-title">Rounds</h2>
                   <p className="card__subtitle">
-                    One global queue. People claim when they are ready. No
-                    rounds and no group labels.
+                    {roundName(1)} is the seed round. Each cell is one track.
                   </p>
                 </div>
-                <StatusPill tone="info">Claim-first</StatusPill>
-              </div>
-              {event.stage === "Schedule review" ? (
-                <div className="seed-round-actions">
-                  <p className="field-help">
-                    The roster is locked. Starting freezes the claim and edit
-                    windows and opens the first release wave.
-                  </p>
-                  <Button
-                    variant="primary"
-                    icon="play"
-                    onClick={() => onAction("Start async queue")}
-                  >
-                    Start async queue
-                  </Button>
-                </div>
-              ) : null}
-              <dl className="review-grid review-grid--three">
-                <div>
-                  <dt>Seed tracks</dt>
-                  <dd>
-                    {data.asyncOverview.tracks} of{" "}
-                    {data.asyncOverview.expectedSongs ??
-                      data.asyncOverview.tracks}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Claims</dt>
-                  <dd>
-                    {data.asyncOverview.claimedHandoffs} of{" "}
-                    {data.asyncOverview.targetHandoffs} (
-                    {Math.round(
-                      (data.asyncOverview.claimedHandoffs /
-                        Math.max(1, data.asyncOverview.targetHandoffs)) *
-                        100,
-                    )}
-                    %).{" "}
-                    {Math.max(
-                      0,
-                      data.asyncOverview.targetHandoffs -
-                        data.asyncOverview.claimedHandoffs,
-                    )}{" "}
-                    remain.{" "}
-                    {Number.isInteger(
-                      data.asyncOverview.targetHandoffs /
-                        Math.max(1, data.asyncOverview.tracks),
-                    )
-                      ? data.asyncOverview.targetHandoffs /
-                        Math.max(1, data.asyncOverview.tracks)
-                      : (
-                          data.asyncOverview.targetHandoffs /
-                          Math.max(1, data.asyncOverview.tracks)
-                        ).toFixed(1)}{" "}
-                    editors per track.
-                  </dd>
-                </div>
-                <div>
-                  <dt>Pairs</dt>
-                  <dd>
-                    {data.asyncOverview.exposedPairs} of{" "}
-                    {data.asyncOverview.possiblePairs} possible
-                  </dd>
-                </div>
-              </dl>
-              <p className="visually-hidden" aria-live="polite">
-                Wave {data.asyncOverview.nextWave}.{" "}
-                {data.asyncOverview.claimedHandoffs} of{" "}
-                {data.asyncOverview.targetHandoffs} claims.{" "}
-                {data.asyncOverview.gapCount} pairs not exposed.
-              </p>
-              <div className="seed-round-row">
-                <p className="field-help" id="async-next-wave">
-                  Next wave {data.asyncOverview.nextWave} ·{" "}
-                  {formatDeadline(data.asyncOverview.nextReleaseAt, timezone)}
-                  {timezone ? ` (${timezone})` : ""}
-                </p>
-                {event.stage === "Active" ? (
-                  <Button
-                    variant="primary"
-                    icon="refresh"
-                    describedBy="async-next-wave"
-                    onClick={() => onAction("Dispatch async wave")}
-                  >
-                    Send offers now
-                  </Button>
-                ) : null}
-              </div>
-              <div className="async-gap-summary">
-                <h3 id="async-gaps-title">
-                  {data.asyncOverview.gapCount} pairs not exposed
-                </h3>
-                {data.asyncOverview.paused > 0 ? (
-                  <p className="field-help">
-                    {data.asyncOverview.paused} paused. They get no offers until
-                    they use /swap resume, or you resume them on Participants.
-                  </p>
-                ) : null}
-                <ul
-                  className="seed-band__list"
-                  role="list"
-                  aria-labelledby="async-gaps-title"
-                >
-                  {data.asyncOverview.gapReasons.map((gap) => (
-                    <li key={gap.reason}>
-                      <span>
-                        {gap.reason.charAt(0).toUpperCase() + gap.reason.slice(1)}:
-                      </span>
-                      <code>{gap.count}</code>
-                    </li>
-                  ))}
-                </ul>
-                {data.asyncOverview.gaps.length > 0 ? (
-                  <details>
-                    <summary>
-                      Show {Math.min(20, data.asyncOverview.gaps.length)} of{" "}
-                      {data.asyncOverview.gapCount} pairs
-                    </summary>
-                    <ul
-                      className="seed-band__list"
-                      role="list"
-                      aria-label="Gap pairs"
-                    >
-                      {data.asyncOverview.gaps.slice(0, 20).map((gap) => (
-                        <li key={`${gap.trackCode}-${gap.participantId}`}>
-                          <code>{gap.trackCode}</code>
-                          <span>{gap.participantId}</span>
-                          <small>{gap.reason}</small>
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                ) : null}
-              </div>
-            </section>
-          ) : null}
-          {!data.asyncOverview ? (
-          <section className="card" aria-labelledby="round-progress-title">
-            <div className="card__header">
-              <div>
-                <h2 id="round-progress-title">Round progress</h2>
-                <p className="card__subtitle">
-                  {event.round === 0
-                    ? "The seed round is not open."
-                    : event.seedRoundOpen
-                      ? "Round 1 is the seed round. Each person makes one track from the host pack."
-                      : `${event.rounds - event.round} rounds remain after this one.`}
-                </p>
-              </div>
-              <div className="header-actions">
-                <span className="card__meta">
-                  {event.round === 0
-                    ? "Not started"
-                    : event.seedRoundOpen
-                      ? `Seed round · R1 of ${event.rounds}`
-                      : `Round ${event.round} of ${event.rounds}`}
-                </span>
-                {event.stage === "Active" && event.round >= 2 ? (
-                  <>
+                {event.phase === "exchange-round" ? (
+                  <div className="header-actions">
                     <Button
                       variant="quiet"
                       icon="clock"
                       onClick={() => {
-                        const next = new Date(Date.now() + 24 * 60 * 60 * 1000);
-                        const offset = next.getTimezoneOffset() * 60_000;
                         setMoveDeadline(
-                          new Date(next.getTime() - offset)
-                            .toISOString()
-                            .slice(0, 16),
+                          toZonedInput(
+                            (event.roundDeadlineAt ?? nowSecs() + 24 * 3600) +
+                              3600,
+                            zone,
+                          ),
                         );
+
                       }}
                     >
                       Move deadline
                     </Button>
-                    <Button
-                      variant="quiet"
-                      icon="shuffle"
-                      onClick={() => setFillInOpen(true)}
-                    >
-                      Fill-in
-                    </Button>
-                  </>
+                  </div>
                 ) : null}
               </div>
-            </div>
-            <Meter
-              value={event.round}
-              max={event.rounds}
-              label="Classic round progress"
-            />
-            <ol
-              className="timeline"
-              style={
-                {
-                  "--timeline-steps": Math.max(1, data.timeline.length),
-                } as CSSProperties
-              }
-            >
-              {data.timeline.map((step) => (
-                <li
-                  key={step.id}
-                  className={`timeline__step timeline__step--${step.state}`}
-                  aria-current={step.state === "current" ? "step" : undefined}
-                >
-                  <span className="timeline__dot" aria-hidden="true" />
-                  <span className="timeline__label">
-                    <span className="visually-hidden">
-                      {step.state === "done"
-                        ? "Done: "
-                        : step.state === "current"
-                          ? "Current: "
-                          : "Next: "}
-                    </span>
-                    {step.label}
-                  </span>
-                  <span className="timeline__caption">{step.caption}</span>
-                </li>
-              ))}
-            </ol>
-          </section>
-          ) : null}
-
-          <section className="card" aria-labelledby="decisions-title">
-            <div className="card__header">
-              <div>
-                <h2 id="decisions-title" tabIndex={-1}>
-                  Decisions waiting
-                </h2>
-                <p className="card__subtitle">
-                  Nothing moves until you choose. No silent auto-advance.
-                </p>
-              </div>
-              <StatusPill tone={data.decisions.length > 0 ? "warn" : "ok"}>
-                {data.decisions.length} open
-              </StatusPill>
-            </div>
-            {data.decisions.length === 0 ? (
-              <EmptyState
-                icon="check"
-                title="No decisions waiting"
-                detail={
-                  data.asyncOverview
-                    ? "No host decisions. Waves and reminders run on their own."
-                    : event.stage === "Active" &&
-                        event.round > 0 &&
-                        event.round >= event.rounds
-                      ? "Every round is complete. Reveal when the stream ends."
-                      : "The round is healthy. Reminders and deadlines run on their own."
+              <RoundRows
+                rows={data.rounds}
+                revealState={
+                  event.phase === "revealed"
+                    ? "done"
+                    : event.phase === "rounds-complete"
+                      ? "current"
+                      : "planned"
                 }
               />
-            ) : (
-              <ul className="decision-list">
-                {data.decisions.map((decision) => (
-                  <li className="decision" key={decision.id}>
-                    <div
-                      className={`decision__kind ${
-                        decision.kind === "Schedule"
-                          ? "decision__kind--info"
-                          : ""
-                      }`}
-                    >
-                      <Icon
-                        name={decision.kind === "Schedule" ? "calendar" : "alert"}
-                        size={16}
-                      />
-                      <span>{decision.kind}</span>
-                    </div>
-                    <div className="decision__copy">
-                      <h3>{decision.title}</h3>
-                      <p>{decision.detail}</p>
-                    </div>
-                    <div className="decision__side">
-                      <span className="decision__due">{decision.due}</span>
-                      {decision.kind === "Schedule" ? (
-                        <Button
-                          variant="secondary"
-                          ariaLabel={`${decision.actionLabel}: ${decision.title}`}
-                          onClick={() => onAction("Open schedule planner")}
-                        >
-                          {decision.actionLabel}
-                        </Button>
-                      ) : decision.kind === "Fill-in" ? (
-                        <Button
-                          variant="secondary"
-                          ariaLabel={`${decision.actionLabel}: ${decision.title}`}
-                          onClick={() => {
-                            setFillInTrack(decision.trackCode ?? "");
-                            setFillInRound(String(decision.roundNo ?? 2));
-                            setFillInOpen(true);
-                          }}
-                        >
-                          {decision.actionLabel}
-                        </Button>
-                      ) : decision.kind === "Deadline" ||
-                        decision.kind === "Extension" ||
-                        decision.kind === "Expiry" ? (
-                        <Button
-                          variant="secondary"
-                          ariaLabel={`${decision.actionLabel}: ${decision.title}`}
-                          onClick={() => {
-                            setSelectedDecision(decision);
-                            setConfirmMiss(false);
-                          }}
-                        >
-                          {decision.actionLabel}
-                        </Button>
-                      ) : (
-                        <StatusPill tone="muted">Soon</StatusPill>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+            </section>
+          ) : null}
 
-          <section className="card" aria-labelledby="activity-title">
-            <div className="card__header">
-              <div>
-                <h2 id="activity-title">Recent activity</h2>
-                <p className="card__subtitle">
-                  Host-only view. Participants never see these events.
-                </p>
-              </div>
-              <Button variant="quiet" onClick={() => onNavigate("audit")}>
-                Open audit log
-              </Button>
-            </div>
-            <ul className="activity-list">
-              {data.activity.map((entry) => (
-                <li className="activity" key={entry.id}>
-                  <span className="activity__time">{entry.at}</span>
-                  <span className="activity__text">
-                    <strong>{entry.actor}</strong> {entry.action}{" "}
-                    <span className="activity__subject">{entry.subject}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
+          <ActivityCard data={data} onNavigate={onNavigate} />
         </div>
 
-        <aside className="mission-aside" aria-label="Event health">
-          <section className="card" aria-labelledby="bot-health-title">
-            <div className="card__header">
-              <h2 id="bot-health-title">Bot health</h2>
-              <StatusPill tone={botTone}>{data.bot.status}</StatusPill>
-            </div>
-            <div className="bot-card">
-              <Icon name="bot" size={18} className="bot-card__mark" />
-              <div>
-                <p className="bot-card__name">{data.bot.label}</p>
-                <p className="bot-card__detail">{data.bot.detail}</p>
-                {data.bot.lastSeen ? (
-                  <p className="bot-card__seen">
-                    Last check-in {data.bot.lastSeen}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-            {data.bot.status === "Online" ? (
-              <Button
-                variant="secondary"
-                icon="settings"
-                onClick={() => onAction("Connection settings")}
-              >
-                Connection settings
-              </Button>
-            ) : null}
-          </section>
-
-          <section className="card" aria-labelledby="event-facts-title">
+        <aside className="mission-aside" aria-label="Event facts">
+          <section className="card facts-card" aria-labelledby="event-facts-title">
             <div className="card__header">
               <h2 id="event-facts-title">Event facts</h2>
             </div>
             <dl className="facts">
-              {data.facts.map((fact) => (
-                <div className="facts__row" key={fact.label}>
-                  <dt>{fact.label}</dt>
-                  <dd>{fact.value}</dd>
+              {data.facts
+                .filter((fact) => fact.label !== "Timezone")
+                .map((fact) => (
+                  <div className="facts__row" key={fact.label}>
+                    <dt>{fact.label}</dt>
+                    <dd>{fact.value}</dd>
+                  </div>
+                ))}
+              {event.revealEstimateAt ? (
+                <div className="facts__row">
+                  <dt>Reveal estimate</dt>
+                  <dd>
+                    About {formatWeekdayDay(event.revealEstimateAt, zone)}
+                  </dd>
                 </div>
-              ))}
+              ) : null}
             </dl>
+            <p className="facts__zone">
+              <Icon name="clock" size={14} />
+              Times in {zone ?? "UTC"}
+            </p>
             <Button
               variant="quiet"
               icon="settings"
@@ -648,186 +323,44 @@ export function MissionControlView({
               App settings
             </Button>
           </section>
-
         </aside>
       </div>
 
-      {selectedDecision ? (
+      {confirmMiss ? (
         <Dialog
-          key={confirmMiss ? "missed-confirm" : "decision-review"}
-          title={
-            confirmMiss ? "Mark the turn missed?" : selectedDecision.title
-          }
-          initialFocusId="decision-cancel"
-          onClose={() => {
-            setSelectedDecision(null);
-            setConfirmMiss(false);
-          }}
+          title="Mark the turn missed?"
+          initialFocusId="keep-waiting"
+          onClose={() => setConfirmMiss(null)}
           footer={
             <>
               <Button
-                id="decision-cancel"
-                variant="secondary"
+                id="keep-waiting"
+                variant="quiet"
+                onClick={() => setConfirmMiss(null)}
+              >
+                Keep waiting
+              </Button>
+              <Button
+                variant="danger"
                 onClick={() => {
-                  if (confirmMiss) {
-                    setConfirmMiss(false);
-                  } else {
-                    setSelectedDecision(null);
+                  if (confirmMiss.decision) {
+                    onDecision(confirmMiss.decision, "missed");
                   }
+                  setConfirmMiss(null);
                 }}
               >
-                Cancel
+                Mark turn missed
               </Button>
-              {confirmMiss ? (
-                <Button
-                  variant="danger"
-                  onClick={() => {
-                    onDecision(selectedDecision, "missed");
-                    setSelectedDecision(null);
-                    setConfirmMiss(false);
-                  }}
-                >
-                  Mark turn missed
-                </Button>
-              ) : selectedDecision.kind === "Extension" ? (
-                <>
-                  <Button
-                    variant="danger"
-                    className="dialog__danger-action"
-                    onClick={() => {
-                      onDecision(selectedDecision, "refuse");
-                      setSelectedDecision(null);
-                    }}
-                  >
-                    Refuse
-                  </Button>
-                  <Button
-                    variant="primary"
-                    onClick={() => {
-                      onDecision(selectedDecision, "approve");
-                      setSelectedDecision(null);
-                    }}
-                  >
-                    Approve
-                  </Button>
-                </>
-              ) : selectedDecision.kind === "Expiry" ? (
-                <>
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      onDecision(selectedDecision, "ignore");
-                      setSelectedDecision(null);
-                    }}
-                  >
-                    Ignore
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      onDecision(selectedDecision, "cooldown");
-                      setSelectedDecision(null);
-                    }}
-                  >
-                    Cooldown 24h
-                  </Button>
-                  <Button
-                    variant="danger"
-                    className="dialog__danger-action"
-                    onClick={() => {
-                      onDecision(selectedDecision, "pause");
-                      setSelectedDecision(null);
-                    }}
-                  >
-                    Pause
-                  </Button>
-                  {selectedDecision.canReoffer ? (
-                    <Button
-                      variant="primary"
-                      onClick={() => {
-                        onDecision(selectedDecision, "reoffer");
-                        setSelectedDecision(null);
-                      }}
-                    >
-                      Re-offer the track
-                    </Button>
-                  ) : null}
-                </>
-              ) : (
-                <>
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      onDecision(selectedDecision, "wait");
-                      setSelectedDecision(null);
-                    }}
-                  >
-                    Keep waiting
-                  </Button>
-                  <Button
-                    variant="danger"
-                    className="dialog__danger-action"
-                    onClick={() => setConfirmMiss(true)}
-                  >
-                    Mark turn missed
-                  </Button>
-                  <Button
-                    variant="primary"
-                    disabled={(selectedDecision.extensionsUsed ?? 0) >= 2}
-                    onClick={() => {
-                      onDecision(selectedDecision, "extend");
-                      setSelectedDecision(null);
-                    }}
-                  >
-                    {(selectedDecision.extensionsUsed ?? 0) >= 2
-                      ? "Extension limit reached"
-                      : "Extend 6 hours"}
-                  </Button>
-                </>
-              )}
             </>
           }
         >
-          {confirmMiss ? (
-            <>
-              <p>
-                The pair counts as seen. The track returns to the pool and the
-                participant is notified. This cannot be undone.
-              </p>
-              <p className="dialog__meta">
-                Cancel returns to the decision without a change.
-              </p>
-            </>
-          ) : (
-            <>
-              <p>{selectedDecision.detail}</p>
-              {selectedDecision.kind === "Extension" ? (
-                <p className="dialog__meta">
-                  Deadline {selectedDecision.deadline ?? "not set"}. Approving
-                  moves it to {selectedDecision.newDeadline ?? "a later time"} and
-                  uses extension {(selectedDecision.extensionsUsed ?? 0) + 1} of
-                  2. Refusing keeps the deadline. The participant is notified
-                  either way.
-                </p>
-              ) : selectedDecision.kind === "Expiry" ? (
-                <p className="dialog__meta">
-                  The offer expired and the pair does not count as seen. Pause
-                  stops new offers until a resume. Cooldown waits 24 hours.
-                  Re-offer sends the same track again and keeps the expiry rule.
-                  Every action writes an audit entry.
-                </p>
-              ) : (
-                <p className="dialog__meta">
-                  Nothing has moved. Deadline {selectedDecision.deadline ?? "passed"}. Extend adds
-                  6 hours to {selectedDecision.newDeadline ?? "a later time"} and
-                  uses extension {(selectedDecision.extensionsUsed ?? 0) + 1} of
-                  2. Mark turn
-                  missed counts the pair as seen, returns the track to the pool,
-                  and cannot be undone. Keep waiting leaves this card open.
-                </p>
-              )}
-            </>
-          )}
+          <p>
+            The pair counts as seen. The track passes on unchanged or goes to a
+            fill-in when the round closes. This cannot be undone.
+          </p>
+          <p className="dialog__meta">
+            Keep waiting leaves the decision open and changes nothing.
+          </p>
         </Dialog>
       ) : null}
 
@@ -900,251 +433,127 @@ export function MissionControlView({
         </Dialog>
       ) : null}
 
-      {fillInOpen ? (
+      {expiryDecision?.decision ? (
         <Dialog
-          title="Assign a fill-in"
-          onClose={() => setFillInOpen(false)}
+          title="Expiry decision"
+          initialFocusId="expiry-pause"
+          onClose={() => setExpiryDecision(null)}
           footer={
             <>
-              <Button variant="secondary" onClick={() => setFillInOpen(false)}>
+              <Button variant="quiet" onClick={() => setExpiryDecision(null)}>
                 Cancel
               </Button>
               <Button
+                id="expiry-pause"
                 variant="primary"
-                disabled={!fillInChoice}
-                onClick={async () => {
-                  const dueAt = fillInDue ? fromDateTimeInput(fillInDue) : NaN;
-                  await onAssignFillIn(
-                    fillInTrack.trim().toUpperCase(),
-                    Number(fillInRound),
-                    fillInChoice,
-                    Number.isFinite(dueAt) ? dueAt : undefined,
-                  );
-                  setFillInOpen(false);
-                  setFillInChoice("");
-                  setFillInDue("");
-                  setFillInList([]);
-                  setFillInCandidates([]);
+                icon="pause"
+                onClick={() => {
+                  onDecision(expiryDecision.decision!, "pause");
+                  setExpiryDecision(null);
                 }}
               >
-                Assign fill-in
+                Pause participant
               </Button>
-              {onStartFillInList ? (
-                <Button
-                  variant="secondary"
-                  disabled={fillInList.length === 0}
-                  onClick={async () => {
-                    await onStartFillInList(
-                      fillInTrack.trim().toUpperCase(),
-                      Number(fillInRound),
-                      fillInList,
-                    );
-                    setFillInOpen(false);
-                    setFillInList([]);
-                    setFillInCandidates([]);
-                  }}
-                >
-                  Offer in list order
-                </Button>
-              ) : null}
             </>
           }
         >
-          <p>
-            A fill-in covers a stranded track. Dedicated fill-ins come first. A
-            participant can take one extra turn in the round, only when no
-            dedicated fill-in can. Each chain or list offer has a{" "}
-            {event.fillInClaimWindowHours}-hour claim window. A claim starts a{" "}
-            {event.fillInWindowHours}-hour edit window. The current flow is{" "}
-            {event.fillInFlow === "host_appoints"
-              ? "host appointment"
-              : event.fillInFlow === "auto_chain"
-                ? "automatic chain"
-                : "an ordered host list"}
-            . The bot checks eligibility again before each offer.
+          <p>{expiryDecision.decision.detail}</p>
+          <p className="dialog__meta">
+            The pair is not seen. Pause the participant, set a 24-hour cooldown,
+            ignore the expiry, or re-offer the same track when the rule allows.
           </p>
-          <Field
-            label="Track code"
-            htmlFor="fill-in-track"
-            helpId="fill-in-track-help"
-            help="Use the code the bot sent. Example: S7F3A."
-          >
-            <input
-              id="fill-in-track"
-              className="input"
-              aria-describedby="fill-in-track-help"
-              value={fillInTrack}
-              onChange={(event) => setFillInTrack(event.target.value)}
-            />
-          </Field>
-          <Field label="Round" htmlFor="fill-in-round">
-            <input
-              id="fill-in-round"
-              className="input"
-              type="number"
-              min={2}
-              max={event.rounds}
-              value={fillInRound}
-              onChange={(event) => setFillInRound(event.target.value)}
-            />
-          </Field>
-          <Button
-            variant="secondary"
-            onClick={async () => {
-              setFillInCandidates(
-                await onLoadFillInCandidates(
-                  fillInTrack.trim().toUpperCase(),
-                  Number(fillInRound),
-                ),
-              );
-            }}
-          >
-            Find people
-          </Button>
-          <Field
-            label="Person"
-            htmlFor="fill-in-person"
-            helpId="fill-in-person-help"
-            help="Only eligible people appear. The list shows seen tracks and the handoff cap."
-          >
-            <select
-              id="fill-in-person"
-              className="input"
-              aria-describedby="fill-in-person-help"
-              value={fillInChoice}
-              onChange={(event) => setFillInChoice(event.target.value)}
+          <div className="header-actions">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                onDecision(expiryDecision.decision!, "cooldown");
+                setExpiryDecision(null);
+              }}
             >
-              <option value="">Choose a person</option>
-              {fillInCandidates.map((candidate) => (
-                <option
-                  key={candidate.participantId}
-                  value={candidate.participantId}
-                >
-                  {candidate.displayName}
-                  {candidate.tier === "extra_turn"
-                    ? " · Participant (extra turn)"
-                    : ""}{" "}
-                  · edits {candidate.edits} · seen {candidate.seen}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field
-            label="Due time (optional)"
-            htmlFor="fill-in-due"
-            helpId="fill-in-due-help"
-            help="Your local time. Empty means the later of the round deadline and the fill-in edit window. A host due time is the edit deadline and the claim deadline for this appointment."
-          >
-            <input
-              id="fill-in-due"
-              className="input"
-              type="datetime-local"
-              aria-describedby="fill-in-due-help"
-              value={fillInDue}
-              onChange={(event) => setFillInDue(event.target.value)}
-            />
-          </Field>
-          {onStartFillInList ? (
-            <>
+              24-hour cooldown
+            </Button>
+            {expiryDecision.decision.canReoffer ? (
               <Button
                 variant="secondary"
-                disabled={!fillInChoice || fillInList.includes(fillInChoice)}
-                onClick={() => setFillInList([...fillInList, fillInChoice])}
+                icon="shuffle"
+                onClick={() => {
+                  onDecision(expiryDecision.decision!, "reoffer");
+                  setExpiryDecision(null);
+                }}
               >
-                Add to offer list
+                Re-offer the track
               </Button>
-              {fillInList.length === 0 ? (
-                <p id="fill-in-list">Offer list: empty.</p>
-              ) : (
-                <ul
-                  className="away-list"
-                  id="fill-in-list"
-                  role="list"
-                  aria-live="polite"
-                >
-                  {fillInList.map((id, index) => {
-                    const name =
-                      fillInCandidates.find(
-                        (candidate) => candidate.participantId === id,
-                      )?.displayName ?? id;
-                    return (
-                      <li key={id}>
-                        <span>
-                          {index + 1}. {name}
-                        </span>
-                        <div className="header-actions">
-                          <Button
-                            variant="quiet"
-                            ariaLabel={`Move ${name} up`}
-                            disabled={index === 0}
-                            onClick={() => {
-                              const next = [...fillInList];
-                              [next[index - 1], next[index]] = [
-                                next[index]!,
-                                next[index - 1]!,
-                              ];
-                              setFillInList(next);
-                            }}
-                          >
-                            Up
-                          </Button>
-                          <Button
-                            variant="quiet"
-                            ariaLabel={`Move ${name} down`}
-                            disabled={index === fillInList.length - 1}
-                            onClick={() => {
-                              const next = [...fillInList];
-                              [next[index], next[index + 1]] = [
-                                next[index + 1]!,
-                                next[index]!,
-                              ];
-                              setFillInList(next);
-                            }}
-                          >
-                            Down
-                          </Button>
-                          <Button
-                            variant="quiet"
-                            ariaLabel={`Remove ${name} from the offer list`}
-                            onClick={() =>
-                              setFillInList(
-                                fillInList.filter((entry) => entry !== id),
-                              )
-                            }
-                          >
-                            Remove
-                          </Button>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </>
-          ) : null}
+            ) : null}
+            <Button
+              variant="quiet"
+              onClick={() => {
+                onDecision(expiryDecision.decision!, "ignore");
+                setExpiryDecision(null);
+              }}
+            >
+              Ignore the expiry
+            </Button>
+          </div>
         </Dialog>
+      ) : null}
+
+      {fillInTarget ? (
+        <FillInLauncher
+          key={`${fillInTarget.trackCode}-${fillInTarget.roundNo}`}
+          target={fillInTarget}
+          flow={event.fillInFlow}
+          timezone={zone}
+          editWindowHours={event.fillInWindowHours}
+          claimWindowHours={event.fillInClaimWindowHours}
+          onLoadReview={onLoadFillInReview}
+          onOffer={async (participantId, dueAt) => {
+            await onAssignFillIn(
+              fillInTarget.trackCode,
+              fillInTarget.roundNo,
+              participantId,
+              dueAt,
+            );
+          }}
+          onStartList={async (participantIds) => {
+            if (!onStartFillInList) {
+              throw new Error("The ordered list is not available.");
+            }
+            await onStartFillInList(
+              fillInTarget.trackCode,
+              fillInTarget.roundNo,
+              participantIds,
+            );
+          }}
+          onClose={() => setFillInTarget(null)}
+          onPassUnchanged={async () => {
+            await onPassFillIn(
+              fillInTarget.trackCode,
+              fillInTarget.roundNo,
+            );
+          }}
+        />
       ) : null}
 
       {moveDeadline ? (
         <Dialog
-          title={`Move the Round ${event.round} deadline`}
+          title={`Move the ${roundName(event.round)} deadline`}
           onClose={() => setMoveDeadline(null)}
           footer={
             <>
-              <Button variant="secondary" onClick={() => setMoveDeadline(null)}>
-                Cancel
+              <Button variant="quiet" onClick={() => setMoveDeadline(null)}>
+                Keep the deadline
               </Button>
               <Button
                 variant="primary"
+                disabled={!moveDeadlineValid}
                 onClick={async () => {
-                  const deadlineAt = fromDateTimeInput(moveDeadline);
-                  if (!Number.isFinite(deadlineAt)) {
+                  if (!moveDeadlineValid) {
                     return;
                   }
                   await onMoveRoundDeadline(
                     event.round,
-                    deadlineAt,
-                    moveReason || "host moved the round deadline",
+                    moveDeadlineAt,
+                    "host moved the round deadline",
                   );
                   setMoveDeadline(null);
                 }}
@@ -1155,47 +564,255 @@ export function MissionControlView({
           }
         >
           <p>
-            The new deadline applies to offered, claimed, and overdue work in
-            Round {event.round}. Overdue work returns to claimed. Later
+            The new deadline applies to offered, claimed, and overdue work in{" "}
+            {roundName(event.round)}. Overdue work returns to claimed. Later
             individual extensions are preserved. Submitted work stays final.
           </p>
           <Field
             label="New deadline"
             htmlFor="move-round-deadline"
             helpId="move-round-deadline-help"
-            help="Use the host timezone. The bot sends the new time to every holder."
+            help="The time uses the event timezone. The bot sends the new time to every holder."
           >
             <input
               id="move-round-deadline"
               className="input"
               type="datetime-local"
               aria-describedby="move-round-deadline-help"
+              aria-invalid={!moveDeadlineValid}
+              min={toZonedInput((event.roundDeadlineAt ?? nowSecs()) + 60, zone)}
+              max={toZonedInput(nowSecs() + 365 * 86_400, zone)}
               value={moveDeadline}
               onChange={(event) => setMoveDeadline(event.target.value)}
             />
           </Field>
-          <Field
-            label="Reason"
-            htmlFor="move-round-reason"
-            helpId="move-round-reason-help"
-            help="The reason appears in the audit log. It is not sent to participants."
-          >
-            <input
-              id="move-round-reason"
-              className="input"
-              aria-describedby="move-round-reason-help"
-              value={moveReason}
-              onChange={(event) => setMoveReason(event.target.value)}
-              placeholder="A server outage delayed three edits"
-            />
-          </Field>
+          {!moveDeadlineValid ? (
+            <p className="field-help field-help--danger" role="alert">
+              Choose a deadline after the current one and within the next year.
+            </p>
+          ) : null}
         </Dialog>
       ) : null}
     </div>
   );
 }
 
-function FirstRun({ onAction }: { onAction: (label: string) => void }) {
+/** Every expected seed is in: the seeders without a track count is zero. */
+function allSeedsIn(event: EventSummary): boolean {
+  const expectedSeeders = Math.max(0, event.participants - event.fillIns);
+  return expectedSeeders > 0 && event.seeded >= expectedSeeders;
+}
+
+function QuietState({
+  event,
+  zone,
+  overview,
+  nextAction,
+  onAction,
+  onConfirmReveal,
+  onConfirmLock,
+}: {
+  event: EventSummary;
+  zone?: string;
+  overview?: MissionControl["asyncOverview"];
+  nextAction: MissionControl["nextAction"];
+  onAction: (label: string) => void;
+  onConfirmReveal: () => void;
+  onConfirmLock: () => void;
+}) {
+  const action = nextAction
+    ? { label: nextAction.actionLabel, detail: nextAction.detail }
+    : quietAction(event);
+  function run(label: string) {
+    if (label === "Upload the starter pack") {
+      document.getElementById("upload-host-pack")?.focus();
+      document.getElementById("upload-host-pack")?.click();
+      return;
+    }
+    if (label === "Open Round 1") {
+      document.getElementById("open-seed-round")?.focus();
+      return;
+    }
+    if (label === "Reveal event") {
+      onConfirmReveal();
+      return;
+    }
+    if (label === "Lock roster") {
+      onConfirmLock();
+      return;
+    }
+    onAction(label);
+  }
+  return (
+    <section className="queue queue--quiet" aria-labelledby="quiet-title">
+      <div className="queue__empty-mark" aria-hidden="true">
+        <Icon name="check" size={18} />
+      </div>
+      <div>
+        <Eyebrow>Next call</Eyebrow>
+        <h2 id="quiet-title">{quietLine(event, zone, overview)}</h2>
+        {action?.detail ? <p className="queue__consequence">{action.detail}</p> : null}
+        {action && event.phase !== "setup" ? (
+          <div className="queue__actions">
+            <Button
+              variant="primary"
+              icon="arrow-right"
+              onClick={() => run(action.label)}
+            >
+              {action.label}
+            </Button>
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+function quietAction(
+  event: EventSummary,
+): { label: string; detail: string | null } | null {
+  switch (event.phase) {
+    case "setup":
+      return event.packId
+        ? {
+            label: "Open Round 1",
+            detail: "The starter pack is ready. Choose the seed deadline, then open Round 1.",
+          }
+        : {
+            label: "Upload the starter pack",
+            detail: "Choose the starter pack before you open Round 1.",
+          };
+    case "seed-complete":
+    case "between-rounds":
+      return {
+        label: `Open Round ${event.nextRound ?? event.round + 1}`,
+        detail: null,
+      };
+    case "rounds-complete":
+      return { label: "Reveal event", detail: null };
+    default:
+      return null;
+  }
+}
+
+function AsyncCard({
+  data,
+  zone,
+  onAction,
+}: {
+  data: MissionControl;
+  zone?: string;
+  onAction: (label: string) => void;
+}) {
+  const overview = data.asyncOverview;
+  const event = data.event;
+  if (!overview || !event) {
+    return null;
+  }
+  return (
+    <section className="card" aria-labelledby="async-overview-title">
+      <div className="card__header">
+        <div>
+          <h2 id="async-overview-title">Async queue</h2>
+          <p className="card__subtitle">
+            One global queue. People claim when they are ready. No rounds and no
+            group labels.
+          </p>
+        </div>
+        <StatusChip tone="info">Claim-first</StatusChip>
+      </div>
+      <dl className="review-grid review-grid--three">
+        <div>
+          <dt>Seed tracks</dt>
+          <dd>
+            {overview.tracks} of {overview.expectedSongs ?? overview.tracks}
+          </dd>
+        </div>
+        <div>
+          <dt>Claims</dt>
+          <dd>
+            {overview.claimedHandoffs} of {overview.targetHandoffs}
+          </dd>
+        </div>
+        <div>
+          <dt>Pairs</dt>
+          <dd>
+            {overview.exposedPairs} of {overview.possiblePairs} possible
+          </dd>
+        </div>
+      </dl>
+      <div className="seed-round-row">
+        <p className="field-help">
+          Next wave {overview.nextWave} · {formatInstant(overview.nextReleaseAt, zone)}
+        </p>
+        {event.stage === "Active" ? (
+          <Button
+            variant="secondary"
+            icon="refresh"
+            onClick={() => onAction("Dispatch async wave")}
+          >
+            Send offers now
+          </Button>
+        ) : null}
+      </div>
+      {overview.paused > 0 ? (
+        <p className="field-help">
+          {overview.paused} paused. They get no offers until they use /swap
+          resume, or you resume them on Participants.
+        </p>
+      ) : null}
+      <p className="field-help">
+        {overview.gapCount} pairs are not exposed.{" "}
+        {overview.gapReasons
+          .map((gap) => `${gap.reason}: ${gap.count}`)
+          .join(" · ")}
+      </p>
+    </section>
+  );
+}
+
+function ActivityCard({
+  data,
+  onNavigate,
+}: {
+  data: MissionControl;
+  onNavigate: (view: "audit" | "settings" | "setup") => void;
+}) {
+  return (
+    <section className="card" aria-labelledby="activity-title">
+      <div className="card__header">
+        <div>
+          <h2 id="activity-title">Recent activity</h2>
+          <p className="card__subtitle">
+            Host-only view. Participants never see these events.
+          </p>
+        </div>
+        <Button variant="quiet" onClick={() => onNavigate("audit")}>
+          Open audit log
+        </Button>
+      </div>
+      <ul className="activity-list">
+        {data.activity.slice(0, 6).map((entry) => (
+          <li className="activity" key={entry.id}>
+            <span className="activity__time">{entry.at}</span>
+            <span className="activity__text">
+              <strong>{entry.actor}</strong> {entry.action}{" "}
+              <span className="activity__subject">{entry.subject}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function FirstRun({
+  botConfigured,
+  onAction,
+}: {
+  botConfigured: boolean;
+  onAction: (label: string) => void;
+}) {
   return (
     <div className="view">
       <PageHeader
@@ -1207,10 +824,11 @@ function FirstRun({ onAction }: { onAction: (label: string) => void }) {
           <li>
             <span className="setup-steps__index">01</span>
             <div>
-              <h2>Connect the bot</h2>
+              <h2>{botConfigured ? "Bot connected" : "Connect the bot"}</h2>
               <p>
-                Add your own Discord bot token. It stays in secure system storage
-                and never appears in this window.
+                {botConfigured
+                  ? "The bot token is in secure system storage. Map the server and channels next."
+                  : "Add your own Discord bot token. It stays in secure system storage and never appears in this window."}
               </p>
             </div>
           </li>
@@ -1239,13 +857,16 @@ function FirstRun({ onAction }: { onAction: (label: string) => void }) {
           <Button
             variant="primary"
             icon="arrow-right"
-            onClick={() => onAction("Start setup")}
+            onClick={() =>
+              onAction(botConfigured ? "Start setup" : "Connect the bot")
+            }
           >
-            Start setup
+            {botConfigured ? "Start setup" : "Connect the bot"}
           </Button>
           <p>
-            You can run a dry run with fake participants before anything touches
-            Discord.
+            {botConfigured
+              ? "Choose the event shape next. Nothing is sent until you open a round."
+              : "The bot is the only step that needs Discord. Event setup stays local."}
           </p>
         </div>
       </div>
@@ -1267,105 +888,59 @@ export function MissionControlSkeleton() {
           <Skeleton width="120px" height={12} />
           <Skeleton width="380px" height={44} className="skeleton--title" />
           <Skeleton width="260px" height={16} />
-          <Skeleton width="420px" height={14} />
         </div>
       </div>
-      <div className="next-action next-action--skeleton">
-        <div className="next-action__copy">
-          <Skeleton width="90px" height={12} />
-          <Skeleton width="340px" height={28} />
-          <Skeleton width="100%" height={16} />
-          <Skeleton width="70%" height={16} />
-        </div>
-        <div className="next-action__actions">
-          <Skeleton width="150px" height={40} />
-          <Skeleton width="120px" height={20} />
-        </div>
-      </div>
+      <Skeleton width="100%" height={18} />
       <div className="mission-grid">
         <div className="mission-main">
-          <section className="card">
-            <div className="card__header">
-              <Skeleton width="160px" height={22} />
-              <Skeleton width="80px" height={14} />
-            </div>
+          <section className="queue--quiet">
+            <Skeleton width="32px" height={32} />
             <div className="skeleton-stack">
-              <Skeleton width="100%" height={7} />
+              <Skeleton width="90px" height={12} />
+              <Skeleton width="320px" height={22} />
+              <Skeleton width="150px" height={36} />
             </div>
-            <div className="skeleton-timeline">
-              {Array.from({ length: 6 }, (_, index) => (
-                <div key={index}>
-                  <Skeleton width="20px" height={20} />
-                  <Skeleton width="80%" height={12} />
-                  <Skeleton width="60%" height={10} />
-                </div>
+          </section>
+          <section className="card">
+            <Skeleton width="140px" height={22} />
+            <div className="skeleton-stack">
+              {Array.from({ length: 5 }, (_, index) => (
+                <Skeleton key={index} width="100%" height={26} />
               ))}
             </div>
           </section>
-          <SkeletonCard lines={4} />
-          <SkeletonCard lines={5} />
+          <section className="card">
+            <Skeleton width="180px" height={22} />
+            <div className="skeleton-stack">
+              <Skeleton width="100%" height={16} />
+              <Skeleton width="88%" height={16} />
+              <Skeleton width="72%" height={16} />
+            </div>
+          </section>
         </div>
         <aside className="mission-aside">
-          <SkeletonCard lines={3} />
-          <SkeletonCard lines={6} />
+          <Skeleton width="100%" height={260} />
         </aside>
       </div>
     </div>
   );
 }
 
-function SkeletonCard({ lines }: { lines: number }) {
-  return (
-    <section className="card">
-      <Skeleton width="45%" height={22} />
-      <div className="skeleton-stack">
-        {Array.from({ length: lines }, (_, index) => (
-          <Skeleton
-            key={index}
-            width={index % 3 === 0 ? "92%" : index % 3 === 1 ? "78%" : "64%"}
-            height={14}
-          />
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function defaultSeedDeadline() {
-  return Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60;
-}
-
-function toDateTimeInput(epochSeconds: number) {
-  const date = new Date(epochSeconds * 1000);
-  const offset = date.getTimezoneOffset() * 60_000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
-}
-
-function fromDateTimeInput(value: string) {
-  return Math.floor(new Date(value).getTime() / 1000);
-}
-
-function formatDeadline(epochSeconds: number, timezone?: string) {
-  return new Intl.DateTimeFormat("en-GB", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: timezone,
-  }).format(new Date(epochSeconds * 1000));
-}
-
 function SeedRoundCard({
   event,
   lateSeeds,
-  timezone,
+  zone,
+  joinCopyPrimary,
   onUploadPack,
   onOpenSeedRound,
   onCloseSeedRound,
   onExtendSeedDeadline,
   onDecideLateSeed,
 }: {
-  event: NonNullable<MissionControl["event"]>;
+  event: MissionControl["event"] & EventSummary;
   lateSeeds: MissionControl["lateSeeds"];
-  timezone?: string;
+  zone?: string;
+  joinCopyPrimary: boolean;
   onUploadPack: (path: string) => Promise<PackInfo>;
   onOpenSeedRound: (deadlineAt: number, channelId: string | null) => Promise<void>;
   onCloseSeedRound: () => Promise<void>;
@@ -1374,7 +949,7 @@ function SeedRoundCard({
 }) {
   const [pack, setPack] = useState<PackInfo | null>(null);
   const [deadline, setDeadline] = useState(() =>
-    toDateTimeInput(event.seedDeadlineAt ?? defaultSeedDeadline()),
+    toZonedInput(event.seedDeadlineAt ?? defaultSeedDeadline(), zone),
   );
   const [busy, setBusy] = useState(false);
   const [extending, setExtending] = useState(false);
@@ -1385,6 +960,11 @@ function SeedRoundCard({
       : null,
   );
   const [deadlineError, setDeadlineError] = useState<string | null>(null);
+  const seedDeadlineAt = parseZonedInput(deadline, zone);
+  const seedDeadlineValid =
+    Number.isFinite(seedDeadlineAt) &&
+    seedDeadlineAt > nowSecs() + 60 &&
+    seedDeadlineAt <= nowSecs() + 365 * 86_400;
 
   useEffect(() => {
     if (extending) {
@@ -1405,7 +985,7 @@ function SeedRoundCard({
         directory: false,
         filters: [
           {
-            name: "Host pack",
+            name: "Starter pack",
             extensions: ["zip", "7z", "rar", "it", "xm", "mod", "s3m"],
           },
         ],
@@ -1423,7 +1003,7 @@ function SeedRoundCard({
       setError(
         uploadError instanceof Error
           ? uploadError.message
-          : "The host pack could not be uploaded.",
+          : "The starter pack could not be uploaded.",
       );
     } finally {
       setBusy(false);
@@ -1431,9 +1011,11 @@ function SeedRoundCard({
   }
 
   async function openRound() {
-    const deadlineAt = fromDateTimeInput(deadline);
-    if (!Number.isFinite(deadlineAt)) {
-      setDeadlineError("Choose a date and a time for the seed deadline.");
+    const deadlineAt = parseZonedInput(deadline, zone);
+    if (!seedDeadlineValid) {
+      setDeadlineError(
+        "Choose a future seed deadline within the next year.",
+      );
       return;
     }
     setDeadlineError(null);
@@ -1458,7 +1040,7 @@ function SeedRoundCard({
   }
 
   async function extend() {
-    const deadlineAt = fromDateTimeInput(deadline);
+    const deadlineAt = parseZonedInput(deadline, zone);
     if (!Number.isFinite(deadlineAt)) {
       setDeadlineError("Choose a date and a time for the seed deadline.");
       return;
@@ -1476,6 +1058,7 @@ function SeedRoundCard({
 
   const ready = pack !== null || event.packId !== null;
   const asyncMode = event.mode === "Async";
+  const length = lengthSummary(event.seeded, event.exchangeCap, event.mode);
 
   return (
     <section className="card seed-round-card" aria-labelledby="seed-round-title">
@@ -1486,24 +1069,22 @@ function SeedRoundCard({
           </h2>
           <p className="card__subtitle">
             {asyncMode
-              ? "Each participant makes one track from the host pack. When intake closes, the roster locks and the queue opens."
-              : `Each seeded participant makes one track from the host pack. Round 1 is the seed round and counts in the event length: ${
-                  event.seeded || "N"
-                } seeds make ${event.rounds || "N"} rounds. Rounds 2 to ${
-                  event.rounds || "N"
+              ? "Each participant makes one track from the starter pack. When intake closes, the roster locks and the queue opens."
+              : `Each seeded participant makes one track from the starter pack. Round 1 is the seed round and counts in the event length. Rounds 2 to ${
+                  event.totalRounds || "N"
                 } are exchanges. Unseeded signups become fill-ins.`}
           </p>
         </div>
-        <StatusPill tone={event.seedRoundOpen ? "ok" : "info"}>
+        <StatusChip tone={event.seedRoundOpen ? "ok" : "info"}>
           {event.seedRoundOpen ? "Open" : "Not open"}
-        </StatusPill>
+        </StatusChip>
       </div>
 
       {error ? (
         <div className="banner banner--danger" role="alert">
           <Icon name="alert" size={20} />
           <div>
-            <strong>The host pack could not be uploaded.</strong> {error} Try
+            <strong>The starter pack could not be uploaded.</strong> {error} Try
             again, or choose a different file.
           </div>
         </div>
@@ -1513,7 +1094,7 @@ function SeedRoundCard({
         <>
           <div className="seed-round-row">
             <div>
-              <strong>Host pack</strong>
+              <strong>Starter pack</strong>
               <p className="field-help">
                 Samples and an empty module. Allowed files: zip, 7z, rar, it,
                 xm, mod, s3m. Bring-your-own is a separate option in setup.
@@ -1522,28 +1103,29 @@ function SeedRoundCard({
                 {pack
                   ? `${pack.filename} · ${(pack.size / (1024 * 1024)).toFixed(1)} MiB`
                   : event.packId
-                    ? `Pack ${event.packId} is ready`
+                    ? "Starter pack uploaded"
                     : "No pack uploaded yet"}
               </p>
             </div>
             <Button
+              id="upload-host-pack"
               variant="secondary"
               icon="file"
               onClick={choosePack}
               disabled={busy}
             >
-              {pack || event.packId ? "Replace host pack…" : "Upload host pack…"}
+              {pack || event.packId ? "Replace starter pack…" : "Upload the starter pack…"}
             </Button>
           </div>
 
           <div className="seed-round-row seed-round-row--field">
             <Field
-              label={`Seed deadline${timezone ? ` (${timezone})` : ""}`}
+              label="Seed deadline"
               htmlFor="seed-deadline"
               helpId="seed-deadline-help"
-              help={`Round 1 closes at ${formatDeadline(
-                fromDateTimeInput(deadline),
-                timezone,
+              help={`The seed round closes at ${formatInstant(
+                parseZonedInput(deadline, zone),
+                zone,
               )}. The default is 7 days after you open Round 1. A late seed does not count until you accept it.`}
             >
               <input
@@ -1552,15 +1134,18 @@ function SeedRoundCard({
                 type="datetime-local"
                 aria-describedby="seed-deadline-help"
                 aria-invalid={deadlineError ? true : undefined}
+                min={toZonedInput(nowSecs() + 60, zone)}
+                max={toZonedInput(nowSecs() + 365 * 86_400, zone)}
                 value={deadline}
                 onChange={(event) => setDeadline(event.target.value)}
               />
             </Field>
             <Button
+              id="open-seed-round"
               variant="primary"
               icon="play"
               onClick={openRound}
-              disabled={busy || !ready}
+              disabled={busy || !ready || !seedDeadlineValid}
               describedBy={!ready ? "seed-open-help" : undefined}
             >
               {asyncMode ? "Open seed intake" : "Open Round 1"}
@@ -1573,7 +1158,7 @@ function SeedRoundCard({
           ) : null}
           {!ready ? (
             <p className="field-help" id="seed-open-help">
-              Upload the host pack to open Round 1. The pack is stored locally
+              Upload the starter pack to open Round 1. The pack is stored locally
               and sent by DM. It never travels through the app window.
             </p>
           ) : null}
@@ -1605,8 +1190,8 @@ function SeedRoundCard({
                 />
               </Field>
               <div className="header-actions">
-                <Button variant="secondary" onClick={() => setExtending(false)}>
-                  Cancel
+                <Button variant="quiet" onClick={() => setExtending(false)}>
+                  Keep the deadline
                 </Button>
                 <Button variant="primary" onClick={extend} disabled={busy}>
                   Save deadline
@@ -1616,12 +1201,12 @@ function SeedRoundCard({
           ) : (
             <div className="header-actions seed-round-actions">
               <Button
-                variant="primary"
+                variant={
+                  joinCopyPrimary || lateSeeds.length > 0 ? "secondary" : "primary"
+                }
                 icon="lock"
                 onClick={() => setConfirmClose(true)}
-                disabled={
-                  busy || event.seeded < 2 || lateSeeds.length > 0
-                }
+                disabled={busy || event.seeded < 2 || lateSeeds.length > 0}
                 describedBy={
                   lateSeeds.length > 0
                     ? "late-seed-help"
@@ -1636,7 +1221,7 @@ function SeedRoundCard({
               </Button>
               <Button
                 id="extend-seed-deadline"
-                variant="secondary"
+                variant="quiet"
                 icon="clock"
                 onClick={() => setExtending(true)}
                 disabled={busy}
@@ -1649,20 +1234,28 @@ function SeedRoundCard({
             Closing stops seed intake and locks the roster.{" "}
             {asyncMode
               ? "The queue can start after the roster is locked."
-              : `New participants cannot join. Rounds 2 to ${event.rounds} start when you continue.`}
+              : `New participants cannot join. Rounds 2 to ${event.totalRounds} start when you continue.`}
           </p>
           {event.seeded < 2 ? (
             <p className="field-help" id="seed-minimum-help">
               At least two seeds are needed before the roster can lock.
             </p>
           ) : null}
+          {length ? (
+            <p className="field-help" id="live-length">
+              {length.headline}. {length.rounds}. {length.detail}
+              {length.warning ? (
+                <span className="field-help--danger"> {length.warning}</span>
+              ) : null}
+            </p>
+          ) : null}
           <dl className="review-grid review-grid--three">
             <div>
-              <dt>Seed deadline{timezone ? ` (${timezone})` : ""}</dt>
+              <dt>Seed deadline</dt>
               <dd>
                 {event.seedDeadlineAt
-                  ? formatDeadline(event.seedDeadlineAt, timezone)
-                  : formatDeadline(fromDateTimeInput(deadline), timezone)}
+                  ? formatInstant(event.seedDeadlineAt, zone)
+                  : formatInstant(parseZonedInput(deadline, zone), zone)}
               </dd>
             </div>
             <div>
@@ -1674,9 +1267,7 @@ function SeedRoundCard({
             </div>
             <div>
               <dt>Pack</dt>
-              <dd>
-                {event.packId ? `Uploaded · ${event.packId}` : "Bring your own"}
-              </dd>
+              <dd>{event.packId ? "Starter pack uploaded" : "Bring your own"}</dd>
             </div>
           </dl>
 
@@ -1720,8 +1311,8 @@ function SeedRoundCard({
           onClose={() => setConfirmClose(false)}
           footer={
             <>
-              <Button variant="secondary" onClick={() => setConfirmClose(false)}>
-                Cancel
+              <Button variant="quiet" onClick={() => setConfirmClose(false)}>
+                Keep it open
               </Button>
               <Button
                 variant="primary"
@@ -1743,4 +1334,8 @@ function SeedRoundCard({
       ) : null}
     </section>
   );
+}
+
+function defaultSeedDeadline() {
+  return Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60;
 }

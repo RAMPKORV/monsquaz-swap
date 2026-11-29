@@ -95,6 +95,7 @@ pub(crate) fn on_claimed(
             conn,
             &assignment.event_id,
             Some(&assignment.track_code),
+            None,
             "a fill-in claimed the track",
             now,
         )?;
@@ -120,6 +121,7 @@ pub(crate) fn host_took_over(
         conn,
         event_id,
         Some(track_code),
+        None,
         "the host chose a fill-in",
         now,
     )
@@ -148,7 +150,7 @@ pub(crate) fn on_round_open(
                 .to_string(),
         )?;
     }
-    close_decisions(conn, event_id, None, "the next round opened", now)
+    close_decisions(conn, event_id, None, None, "the next round opened", now)
 }
 
 /// Retry every chain that waits without an offer. A chain waits when the next
@@ -455,10 +457,57 @@ fn open_decision(
     Ok(())
 }
 
+/// The host accepts that the track has no fill-in in this round. Any active
+/// chain stops and the open fill-in decisions for the track close. The track
+/// keeps no holder; the next round opens normally.
+pub fn pass_fill_in_unchanged(
+    db: &Db,
+    event_id: &str,
+    track_code: &str,
+    round_no: u32,
+    now: i64,
+) -> Result<(), EngineError> {
+    let event = load_event(db, event_id)?;
+    require_open_event(&event, "fill-in pass")?;
+    if round_no < 2 {
+        return Err(EngineError::RoundNotOpen { round: round_no });
+    }
+    let transaction = begin(db)?;
+    open_round_deadline(&transaction, event_id, round_no)?;
+    crate::fill_in::ensure_stranded(&transaction, event_id, track_code, round_no - 2)?;
+    if let Some(mut chain) =
+        FillInChainRepo::active_for_slot(&transaction, event_id, track_code, round_no - 2)?
+    {
+        chain.status = "cancelled".to_string();
+        chain.updated_at = now;
+        FillInChainRepo::save(&transaction, &chain)?;
+    }
+    close_decisions(
+        &transaction,
+        event_id,
+        Some(track_code),
+        Some(round_no),
+        "the host passed the track unchanged",
+        now,
+    )?;
+    AuditRepo::insert(
+        &transaction,
+        event_id,
+        now,
+        "Host",
+        "Fill-in passed unchanged",
+        Some(track_code),
+        &serde_json::json!({ "round": round_no }).to_string(),
+    )?;
+    commit(transaction)?;
+    Ok(())
+}
+
 fn close_decisions(
     conn: &Connection,
     event_id: &str,
     track_code: Option<&str>,
+    round_no: Option<u32>,
     reason: &str,
     now: i64,
 ) -> Result<(), EngineError> {
@@ -472,9 +521,20 @@ fn close_decisions(
                 .is_some_and(|assignment| assignment.track_code == track),
             (Some(_), None) => false,
         };
-        if matches {
-            HostDecisionRepo::close(conn, &decision.id, "addressed", now, reason)?;
+        if !matches {
+            continue;
         }
+        if let Some(round_no) = round_no {
+            let decision_round = decision
+                .assignment_id
+                .as_deref()
+                .and_then(|id| AssignmentRepo::get(conn, id).ok().flatten())
+                .map(|assignment| assignment.round + 2);
+            if decision_round != Some(round_no) {
+                continue;
+            }
+        }
+        HostDecisionRepo::close(conn, &decision.id, "addressed", now, reason)?;
     }
     Ok(())
 }

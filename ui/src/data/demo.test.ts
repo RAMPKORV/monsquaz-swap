@@ -1,53 +1,122 @@
+/// <reference types="node" />
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { demoOwnerId, demoPlan } from "./demo";
+import type { Fixture } from "./demo";
 
-describe("demo planner data", () => {
-  it("keeps the demo matrix a partial Latin rectangle", () => {
-    for (const scenario of ["default", "infeasible", "dense", "long"] as const) {
-      const plan = demoPlan(scenario);
-      const seen = new Set<string>();
-      const roundPeople = new Map<number, Set<string>>();
-      const roundTracks = new Map<number, Set<string>>();
-      for (const track of plan.matrix) {
-        const owner = demoOwnerId(track.trackCode);
-        expect(owner, `${scenario} ${track.trackCode} owner`).not.toBeNull();
-        for (const cell of track.cells) {
-          expect(
-            cell.participantId,
-            `${scenario} ${track.trackCode} own track in round ${cell.round}`,
-          ).not.toBe(owner);
-          const pair = `${cell.trackCode}\u0000${cell.participantId}`;
-          expect(seen.has(pair), `${scenario} repeated ${pair}`).toBe(false);
-          seen.add(pair);
-          const people = roundPeople.get(cell.round) ?? new Set<string>();
-          people.add(cell.participantId);
-          roundPeople.set(cell.round, people);
-          const tracks = roundTracks.get(cell.round) ?? new Set<string>();
-          tracks.add(cell.trackCode);
-          roundTracks.set(cell.round, tracks);
-        }
+const directory = join(__dirname, "fixtures");
+const fixtures: Fixture[] = readdirSync(directory)
+  .filter((name) => name.endsWith(".json"))
+  .map((name) => JSON.parse(readFileSync(join(directory, name), "utf8")));
+
+describe("engine fixtures", () => {
+  // scenario: The demo fixtures come from the engine
+  it("covers the event phases", () => {
+    const states = fixtures.map((fixture) => fixture.state).sort();
+    for (const state of [
+      "first-run",
+      "draft",
+      "join-phase",
+      "schedule-review",
+      "active",
+      "dense",
+      "async",
+      "reveal-ready",
+      "published",
+    ]) {
+      expect(states).toContain(state);
+    }
+  });
+
+  it("never plans more exchange rounds than seeds minus one", () => {
+    for (const fixture of fixtures) {
+      const event = fixture.views.mission.event;
+      if (!event) {
+        continue;
       }
-      for (const [round, people] of roundPeople) {
-        expect(people.size, `${scenario} round ${round} people`).toBe(
-          plan.participants,
-        );
-        expect(roundTracks.get(round)?.size, `${scenario} round ${round} tracks`).toBe(
-          plan.tracks,
-        );
+      expect(event.exchangeRounds, fixture.state).toBeLessThanOrEqual(
+        Math.max(0, event.tracks - 1),
+      );
+      if (event.exchangeRounds > 0) {
+        expect(event.totalRounds, fixture.state).toBe(event.exchangeRounds + 1);
       }
     }
   });
 
-  it("draws the graph from the same round as the matrix", () => {
-    for (const scenario of ["default", "infeasible", "dense", "long"] as const) {
-      const plan = demoPlan(scenario);
-      const tracks = new Map(plan.matrix.map((track) => [track.trackCode, track]));
-      for (const edge of plan.graph.edges) {
-        const cell = tracks.get(edge.trackCode)?.cells[plan.graph.round];
-        expect(cell?.participantName, `${scenario} ${edge.trackCode}`).toBe(
-          edge.participantName,
-        );
+  it("keeps every planned matrix free of repeats and own tracks", () => {
+    for (const fixture of fixtures) {
+      const plan = fixture.views.plan;
+      if (!plan?.matrix?.length) {
+        continue;
       }
+      const seen = new Set<string>();
+      for (const track of plan.matrix) {
+        for (const cell of track.cells) {
+          if (!cell.participantId) {
+            continue;
+          }
+          expect(cell.participantId, `${fixture.state} own track`).not.toBe(
+            track.ownerId,
+          );
+          const pair = `${track.trackCode}:${cell.participantId}`;
+          expect(seen.has(pair), `${fixture.state} repeat ${pair}`).toBe(false);
+          seen.add(pair);
+        }
+      }
+    }
+  });
+
+  it("keeps participant roles and join dates from the host DTO", () => {
+    for (const fixture of fixtures) {
+      for (const row of fixture.views.people.rows) {
+        expect(["Participant", "Fill-in"], fixture.state).toContain(row.role);
+        expect(
+          ["Ready", "Paused", "Left", "Removed"],
+          fixture.state,
+        ).toContain(row.status);
+        expect(row.joinedAt, `${fixture.state}: ${row.displayName}`).toBeGreaterThan(0);
+        expect(row.handoffsUsed).toBeGreaterThanOrEqual(0);
+        expect(row.handoffsUsed).toBeLessThanOrEqual(row.maxHandoffs);
+      }
+    }
+  });
+
+  it("shows six of twelve seeds in the join phase", () => {
+    const join = fixtures.find((fixture) => fixture.state === "join-phase");
+    expect(join?.views.mission.event).toMatchObject({
+      seeded: 6,
+      participants: 12,
+      phase: "seed-round",
+    });
+  });
+
+  it("records the current phase for every fixture with an event", () => {
+    for (const fixture of fixtures) {
+      const event = fixture.views.mission.event;
+      if (!event) {
+        continue;
+      }
+      expect(
+        [
+          "setup",
+          "seed-round",
+          "seed-complete",
+          "exchange-round",
+          "between-rounds",
+          "rounds-complete",
+          "paused",
+          "revealed",
+        ],
+        fixture.state,
+      ).toContain(event.phase);
+    }
+  });
+
+  it("uses realistic names", () => {
+    for (const fixture of fixtures) {
+      const text = JSON.stringify(fixture.views);
+      expect(text, fixture.state).not.toMatch(/\buser-\d+\b/);
+      expect(text, fixture.state).not.toMatch(/\blorem\b/i);
     }
   });
 });

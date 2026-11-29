@@ -5,7 +5,7 @@ import {
   EmptyState,
   PageHeader,
   Skeleton,
-  StatusPill,
+  StatusChip,
 } from "../components";
 import { Icon } from "../icons";
 import { isDemoMode, previewUrl } from "../data/client";
@@ -58,6 +58,7 @@ export function RevealView({
   onPublish,
   onAction,
   onExport,
+  onGoToMission,
 }: {
   data: RevealPackage;
   streamSafe: boolean;
@@ -73,6 +74,7 @@ export function RevealView({
   onPublish: () => Promise<{ published: boolean; blocked: string[] }>;
   onAction: (message: string) => void;
   onExport: () => Promise<void>;
+  onGoToMission: (blocked: string[]) => void;
 }) {
   const [selectedCode, setSelectedCode] = useState(
     () =>
@@ -86,7 +88,7 @@ export function RevealView({
       isDemoMode() &&
       new URLSearchParams(window.location.search).get("blocked") === "1"
     ) {
-      return ["Track S7F3A · round 3"];
+      return ["Track SUENNZ · R12"];
     }
     return [];
   });
@@ -97,11 +99,18 @@ export function RevealView({
   const [confirmPublish, setConfirmPublish] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "publish",
   );
-  const [redactTarget, setRedactTarget] = useState<RevealComment | null>(() =>
-    new URLSearchParams(window.location.search).get("dialog") === "redact"
-      ? (data.album[0]?.comments[0] ?? null)
-      : null,
-  );
+  const [redactTarget, setRedactTarget] = useState<RevealComment | null>(() => {
+    if (new URLSearchParams(window.location.search).get("dialog") !== "redact") {
+      return null;
+    }
+    const track =
+      data.album.find(
+        (item) =>
+          item.trackCode ===
+          new URLSearchParams(window.location.search).get("track"),
+      ) ?? data.album[0];
+    return track?.comments[0] ?? null;
+  });
   const [busy, setBusy] = useState(false);
 
   const selected =
@@ -144,12 +153,6 @@ export function RevealView({
     }
   }, [data]);
 
-  useEffect(() => {
-    if (!commentChoices.some((person) => person.id === commentAuthor)) {
-      setCommentAuthor(commentChoices[0]?.id ?? "");
-    }
-  }, [commentAuthor, commentChoices]);
-
   const seedVersion = selected?.versions[0];
   const finalVersion = selected?.versions[selected.versions.length - 1];
 
@@ -165,7 +168,7 @@ export function RevealView({
         entry.participantId === participantId && entry.status === "Submitted",
     );
     if (credit) {
-      return `R${credit.round + 2} editor`;
+      return `R${String(credit.round + 2).padStart(2, "0")} editor`;
     }
     const unknown = Array.from(
       new Set(
@@ -300,9 +303,9 @@ export function RevealView({
           </p>
         </div>
         <div className="reveal-header__actions">
-          <StatusPill tone={data.published ? "ok" : "warn"} icon="eye-off">
+          <StatusChip tone={data.published ? "ok" : "warn"} icon="eye-off">
             {data.published ? "Published" : "Not published"}
-          </StatusPill>
+          </StatusChip>
           <span id="stream-safe-help" className="visually-hidden">
             Hides participant names and the host editing tools for screen
             sharing.
@@ -310,8 +313,6 @@ export function RevealView({
           <Button
             variant="secondary"
             icon={streamSafe ? "eye-off" : "monitor"}
-            pressed={streamSafe}
-            ariaLabel="Stream-safe mode"
             describedBy="stream-safe-help"
             onClick={() => {
               if (streamSafe) {
@@ -321,7 +322,7 @@ export function RevealView({
               }
             }}
           >
-            {streamSafe ? "Stream-safe is on" : "Stream-safe off"}
+            {streamSafe ? "Show names" : "Hide names"}
           </Button>
           <Button
             variant="secondary"
@@ -335,8 +336,9 @@ export function RevealView({
               variant="primary"
               icon="sparkles"
               onClick={() => setConfirmPublish(true)}
+              disabled={publishBlocked.length > 0}
             >
-              Publish reveal
+              {publishBlocked.length > 0 ? "Publish blocked" : "Publish reveal"}
             </Button>
           ) : null}
         </div>
@@ -349,14 +351,13 @@ export function RevealView({
             ? " Stream-safe hides the public credits. Turn it off to show the reveal."
             : " Name labels and the host editing tools are hidden. Comment text is shown as written. Publishing stays available."}
         </p>
-      ) : data.published ? (
-        <p className="reveal-public-note" role="status">
-          <Icon name="check" size={16} /> The reveal is public. Share the names.
-        </p>
       ) : (
-        <p className="reveal-unsafe-note" role="status">
-          <Icon name="alert" size={16} /> Names are visible. Turn on stream-safe
-          mode before you share your screen.
+        <p className="reveal-names-note" role="status">
+          <span>
+            {data.published
+              ? "The reveal is public. This window shows the credits for the stream."
+              : "Participant names and the host tools are visible. Turn stream-safe back on before you share your screen."}
+          </span>
         </p>
       )}
 
@@ -392,7 +393,8 @@ export function RevealView({
                   <span className="reveal-album__title">
                     <strong>{track.title ?? "Untitled"}</strong>
                     <span>
-                      {track.trackCode} · {track.stats.edits} edits
+                      {track.trackCode} · {track.stats.edits}{" "}
+                      {track.stats.edits === 1 ? "edit" : "edits"}
                     </span>
                   </span>
                   <Icon name="arrow-right" size={15} />
@@ -478,7 +480,7 @@ export function RevealView({
                       </strong>
                       <span>
                         {roleFor(version.holderId, version.holderName)}
-                        {version.round !== null ? ` · R${version.round + 2}` : ""}
+                        {version.round !== null ? ` · R${String(version.round + 2).padStart(2, "0")}` : ""}
                         {version.finalVersion ? " · Final" : ""}
                       </span>
                     </div>
@@ -645,6 +647,9 @@ export function RevealView({
                             setCommentAuthor(event.target.value)
                           }
                         >
+                          <option value="" disabled>
+                            Choose a person
+                          </option>
                           {commentChoices.map((person) => (
                             <option key={person.id} value={person.id}>
                               {person.name}
@@ -749,6 +754,7 @@ export function RevealView({
                 variant="danger"
                 className="dialog__danger-action"
                 onClick={() => void publish()}
+                disabled={publishBlocked.length > 0}
               >
                 Publish reveal
               </Button>
@@ -771,7 +777,18 @@ export function RevealView({
                   <li key={blocked}>{blocked}</li>
                 ))}
               </ul>
-              <span>Resolve these assignments in mission control.</span>
+              <span>
+                Resolve these assignments in mission control before you publish.
+              </span>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setConfirmPublish(false);
+                  onGoToMission(publishBlocked);
+                }}
+              >
+                Go to mission control
+              </Button>
             </div>
           ) : null}
         </Dialog>
@@ -853,7 +870,9 @@ function AudioPlayer({
           ) : null}
         </>
       ) : (
-        <p className="muted">Audio preview opens in the desktop app.</p>
+        <p className="muted">
+          The preview is not ready. Export the album to listen to this version.
+        </p>
       )}
       <span className="reveal-audio__kind">.{version.extension}</span>
     </div>

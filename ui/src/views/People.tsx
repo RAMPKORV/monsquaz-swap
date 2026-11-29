@@ -1,15 +1,24 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { PeopleData, PersonRow } from "../types";
-import { Button, Dialog, EmptyState, Field, PageHeader, Skeleton, StatusPill } from "../components";
+import {
+  Button,
+  Dialog,
+  EmptyState,
+  Field,
+  PageHeader,
+  Skeleton,
+  StatusChip,
+} from "../components";
 import { Icon } from "../icons";
-
-function formatCooldown(at: number, timezone?: string): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: timezone || undefined,
-  }).format(at * 1000);
-}
+import {
+  formatDate,
+  formatDay,
+  formatInstant,
+  nowSecs,
+  parseZonedInput,
+  toZonedInput,
+} from "../format";
 
 export function PeopleView({
   data,
@@ -38,22 +47,12 @@ export function PeopleView({
   const [query, setQuery] = useState("");
   const [role, setRole] = useState("all");
   const [status, setStatus] = useState("all");
-  const [awayFor, setAwayFor] = useState<PersonRow | null>(() =>
-    new URLSearchParams(window.location.search).get("dialog") === "away"
-      ? (data.rows[0] ?? null)
-      : null,
-  );
-  const [awayStart, setAwayStart] = useState(() => {
-    const date = new Date(Date.now() + 86_400_000);
-    const offset = date.getTimezoneOffset() * 60_000;
-    return new Date(date.getTime() - offset).toISOString().slice(0, 16);
+  const [menuFor, setMenuFor] = useState<string | null>(() => {
+    if (new URLSearchParams(window.location.search).get("menu") !== "first") {
+      return null;
+    }
+    return data.rows[0]?.id ?? null;
   });
-  const [awayEnd, setAwayEnd] = useState(() => {
-    const date = new Date(Date.now() + 2 * 86_400_000);
-    const offset = date.getTimezoneOffset() * 60_000;
-    return new Date(date.getTime() - offset).toISOString().slice(0, 16);
-  });
-  const [awayNote, setAwayNote] = useState("");
   const [leaveFor, setLeaveFor] = useState<{
     row: PersonRow;
     leave: boolean;
@@ -77,11 +76,37 @@ export function PeopleView({
     }
     return row ? { row, leave: dialog === "leave", step: 1 } : null;
   });
+  const [awayFor, setAwayFor] = useState<PersonRow | null>(() =>
+    new URLSearchParams(window.location.search).get("dialog") === "away"
+      ? (data.rows[0] ?? null)
+      : null,
+  );
+  const [awayStart, setAwayStart] = useState(() =>
+    toZonedInput(nowSecs() + 86_400, timezone),
+  );
+  const [awayEnd, setAwayEnd] = useState(() =>
+    toZonedInput(nowSecs() + 2 * 86_400, timezone),
+  );
+  const [awayNote, setAwayNote] = useState("");
   const [awayError, setAwayError] = useState<string | null>(null);
 
   useEffect(() => {
     setRows(data.rows);
   }, [data]);
+
+  useEffect(() => {
+    if (!menuFor) {
+      return;
+    }
+    function close(event: PointerEvent) {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest(".row-menu")) {
+        setMenuFor(null);
+      }
+    }
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [menuFor]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -104,24 +129,59 @@ export function PeopleView({
     });
   }, [query, role, rows, status]);
 
+  // Every tile comes from the same rows. Ready + Paused = Active. Fill-ins are
+  // a role, not a status, and the label says so.
+  const active = rows.filter(
+    (row) => row.status === "Ready" || row.status === "Paused",
+  ).length;
   const ready = rows.filter((row) => row.status === "Ready").length;
-  const fillIns = rows.filter((row) => row.role === "Fill-in").length;
   const paused = rows.filter((row) => row.status === "Paused").length;
+  const fillIns = rows.filter((row) => row.role === "Fill-in").length;
+  const gone = rows.filter(
+    (row) => row.status === "Left" || row.status === "Removed",
+  ).length;
   const risk = rows.filter((row) => row.deliveryRisk).length;
   const riskRow = rows.find((row) => row.deliveryRisk);
-  const awayStartAt = Math.floor(new Date(awayStart).getTime() / 1000);
-  const awayEndAt = Math.floor(new Date(awayEnd).getTime() / 1000);
+  const awayStartAt = parseZonedInput(awayStart, timezone);
+  const awayEndAt = parseZonedInput(awayEnd, timezone);
   const awayValid =
     Number.isFinite(awayStartAt) &&
     Number.isFinite(awayEndAt) &&
     awayStartAt < awayEndAt;
+
+  function openAway(row: PersonRow) {
+    setMenuFor(null);
+    setAwayFor(row);
+    setAwayStart(toZonedInput(nowSecs() + 86_400, timezone));
+    setAwayEnd(toZonedInput(nowSecs() + 2 * 86_400, timezone));
+    setAwayNote("");
+  }
+
+  function togglePause(row: PersonRow) {
+    setMenuFor(null);
+    setRows((current) =>
+      current.map((person) =>
+        person.id === row.id
+          ? {
+              ...person,
+              status: person.status === "Paused" ? "Ready" : "Paused",
+              expiryStrikes:
+                person.status === "Paused" ? 0 : person.expiryStrikes,
+              cooldownUntil:
+                person.status === "Paused" ? null : person.cooldownUntil,
+            }
+          : person,
+      ),
+    );
+    onSetPaused(row.id, row.status !== "Paused");
+  }
 
   if (!data.event) {
     return (
       <div className="view">
         <PageHeader
           title="Participants"
-          description="Each seeded participant owns one anonymous track. Fill-ins join without a personal track."
+          description="Each participant owns one anonymous track. Fill-ins join without a personal track."
         />
         <EmptyState
           icon="users"
@@ -147,9 +207,9 @@ export function PeopleView({
             : "The host sees the mapping; participants do not."
         }`}
         actions={
-          <StatusPill tone={paused > 0 ? "warn" : "ok"}>
+          <StatusChip tone={paused > 0 ? "warn" : "ok"}>
             {paused > 0 ? `${paused} paused` : "All ready"}
-          </StatusPill>
+          </StatusChip>
         }
       />
 
@@ -163,28 +223,26 @@ export function PeopleView({
         </div>
       ) : null}
 
-      <div className="people-summary">
-        <Fact label="Ready" value={ready} icon="users" />
-        <Fact
-          label="Seeds ready"
-          value={
-            rows.filter(
-              (row) => row.role === "Seed" && row.status === "Ready",
-            ).length
-          }
-          icon="disc"
-        />
-        <Fact label="Fill-ins" value={fillIns} icon="shuffle" />
+      <div className="people-summary" aria-label="Participant totals">
+        <Fact label="Active" value={active} icon="users" />
+        <Fact label="Ready" value={ready} icon="check" />
         <Fact
           label="Paused"
           value={paused}
-          icon="alert"
+          icon="pause"
           tone={paused > 0 ? "warn" : "ok"}
         />
+        <Fact label="Fill-ins" value={fillIns} icon="shuffle" />
       </div>
+      {gone > 0 ? (
+        <p className="field-help">
+          {gone} {gone === 1 ? "person is" : "people are"} left or removed. They
+          stay in the table with no actions.
+        </p>
+      ) : null}
 
       {risk > 0 ? (
-        <p className="delivery-note">
+        <p className="banner banner--warn">
           <Icon name="alert" size={16} />
           {riskRow?.displayName ?? "One participant"} did not get the join DM.
           Review the fallback in settings.
@@ -223,7 +281,7 @@ export function PeopleView({
             onChange={(event) => setRole(event.target.value)}
           >
             <option value="all">All roles</option>
-            <option value="Seed">Seeds</option>
+            <option value="Participant">Participants</option>
             <option value="Fill-in">Fill-ins</option>
           </select>
         </div>
@@ -241,18 +299,22 @@ export function PeopleView({
             <option value="Ready">Ready</option>
             <option value="Paused">Paused</option>
             <option value="Left">Left</option>
+            <option value="Removed">Removed</option>
           </select>
         </div>
         <p className="filter-count" role="status">
           {filtered.length} of {rows.length}
-          {filtered.length > 16 ? ", scroll for more" : ""}
         </p>
       </section>
 
       {filtered.length === 0 ? (
         <EmptyState
           icon="users"
-          title={rows.length === 0 ? "Nobody has seeded a track yet" : "No people match this filter"}
+          title={
+            rows.length === 0
+              ? "Nobody has seeded a track yet"
+              : "No people match this filter"
+          }
           detail={
             rows.length === 0
               ? "The doors are open. Share the join instructions. A signup without a seed becomes a fill-in when signups close."
@@ -274,7 +336,6 @@ export function PeopleView({
           }
         />
       ) : (
-        <>
         <div
           className={`table-card people-table-card ${
             filtered.length > 16 ? "table-card--bounded" : ""
@@ -288,7 +349,8 @@ export function PeopleView({
         >
           <table className="people-table">
             <caption className="visually-hidden">
-              Participants, roles, status, seed track, timezone, and edit limit
+              Participants, role, status, seed track, timezone, handoffs, join
+              date, and actions
             </caption>
             <thead>
               <tr>
@@ -296,19 +358,18 @@ export function PeopleView({
                 <th scope="col">Role</th>
                 <th scope="col">Status</th>
                 <th scope="col">Seed track</th>
-                <th scope="col" className="col-timezone">Timezone</th>
-                <th
-                  scope="col"
-                  className="col-handoffs"
-                  title="This person's handoff cap, compared with the number of exchange rounds. A lower cap blocks full coverage."
-                >
-                  Cap / rounds
-                  <span className="visually-hidden">
-                    : handoff cap compared with exchange rounds.
-                  </span>
+                <th scope="col" className="col-timezone">
+                  Timezone
                 </th>
-                <th scope="col" className="col-joined">Joined</th>
-                <th scope="col" className="col-action">Action</th>
+                <th scope="col" className="col-handoffs">
+                  Handoffs
+                </th>
+                <th scope="col" className="col-joined">
+                  Joined
+                </th>
+                <th scope="col" className="col-action">
+                  <span className="visually-hidden">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -332,13 +393,6 @@ export function PeopleView({
                             </span>
                           ) : null}
                         </span>
-                        <small>{row.id}</small>
-                        <small className="person-meta">
-                          {row.timezone}, {row.joined}
-                        </small>
-                        <small className="person-meta">
-                          Handoff cap {row.maxHandoffs}
-                        </small>
                         {row.away.length > 0 ? (
                           <small className="person-meta person-away">
                             <Icon name="calendar" size={13} /> Away{" "}
@@ -357,13 +411,18 @@ export function PeopleView({
                   </td>
                   <td>
                     <span className="cell-label">Role</span>
-                    <span className={`role role--${row.role === "Seed" ? "seed" : "fill"}`}>
+                    <span
+                      className={`role role--${
+                        row.role === "Fill-in" ? "fill" : "seed"
+                      }`}
+                    >
                       {row.role}
                     </span>
                   </td>
                   <td>
                     <span className="cell-label">Status</span>
-                    <StatusPill
+                    <StatusChip
+                      plain
                       tone={
                         row.status === "Ready"
                           ? "ok"
@@ -373,7 +432,7 @@ export function PeopleView({
                       }
                     >
                       {row.status}
-                    </StatusPill>
+                    </StatusChip>
                     {row.expiryStrikes > 0 ? (
                       <small className="muted person-expiry">
                         {row.expiryStrikes}{" "}
@@ -381,7 +440,7 @@ export function PeopleView({
                           ? "expired offer"
                           : "expired offers"}
                         {row.cooldownUntil
-                          ? ` · cooldown until ${formatCooldown(
+                          ? ` · cooldown until ${formatInstant(
                               row.cooldownUntil,
                               timezone,
                             )}`
@@ -402,102 +461,33 @@ export function PeopleView({
                     {row.timezone}
                   </td>
                   <td className="col-handoffs">
-                    <span className="cell-label">Cap / rounds</span>
-                    {row.maxHandoffs} / {data.event?.exchangeRounds ?? 0}
+                    <span className="cell-label">Handoffs</span>
+                    <span className="handoff-count">
+                      <strong>{row.handoffsUsed}</strong> / {row.maxHandoffs}
+                    </span>
                   </td>
                   <td className="col-joined">
                     <span className="cell-label">Joined</span>
-                    <time>{row.joined}</time>
+                    <time>{formatDate(row.joinedAt, timezone)}</time>
                   </td>
-                  <td>
-                    <span className="cell-label">Action</span>
-                    {row.status === "Left" ? (
-                      row.restorePending ? (
-                        <span className="muted">Restore asked</span>
-                      ) : (
-                        <Button
-                          variant="quiet"
-                          ariaLabel={`Restore ${row.displayName}`}
-                          onClick={() => setLeaveFor({ row, leave: false, step: 1 })}
-                        >
-                          Restore
-                        </Button>
-                      )
-                    ) : (
-                      <div className="header-actions">
-                        <Button
-                          variant="quiet"
-                          ariaLabel={`Set away dates for ${row.displayName}`}
-                          onClick={() => {
-                            const now = new Date(Date.now() + 86_400_000);
-                            const offset = now.getTimezoneOffset() * 60_000;
-                            setAwayFor(row);
-                            setAwayStart(
-                              new Date(now.getTime() - offset)
-                                .toISOString()
-                                .slice(0, 16),
-                            );
-                            setAwayEnd(
-                              new Date(now.getTime() + 86_400_000 - offset)
-                                .toISOString()
-                                .slice(0, 16),
-                            );
-                            setAwayNote("");
-                          }}
-                        >
-                          Away dates
-                        </Button>
-                        <Button
-                          variant="quiet"
-                          ariaLabel={`${
-                            row.status === "Paused" ? "Resume" : "Pause"
-                          } ${row.displayName}`}
-                          onClick={() => {
-                            const resuming = row.status === "Paused";
-                            setRows((current) =>
-                              current.map((person) =>
-                                person.id === row.id
-                                  ? {
-                                      ...person,
-                                      status: resuming ? "Ready" : "Paused",
-                                      expiryStrikes: resuming
-                                        ? 0
-                                        : person.expiryStrikes,
-                                      cooldownUntil: resuming
-                                        ? null
-                                        : person.cooldownUntil,
-                                    }
-                                  : person,
-                              ),
-                            );
-                            onSetPaused(row.id, !resuming);
-                            if (status !== "all") {
-                              window.requestAnimationFrame(() =>
-                                document
-                                  .getElementById("people-status")
-                                  ?.focus(),
-                              );
-                            }
-                          }}
-                        >
-                          {row.status === "Paused" ? "Resume" : "Pause"}
-                        </Button>
-                        <Button
-                          variant="quiet"
-                          ariaLabel={`Mark ${row.displayName} as left`}
-                          onClick={() => setLeaveFor({ row, leave: true, step: 1 })}
-                        >
-                          Mark as left
-                        </Button>
-                      </div>
-                    )}
+                  <td className="col-action">
+                    <RowActions
+                      row={row}
+                      open={menuFor === row.id}
+                      onToggle={() =>
+                        setMenuFor(menuFor === row.id ? null : row.id)
+                      }
+                      onAway={() => openAway(row)}
+                      onPause={() => togglePause(row)}
+                      onLeave={() => setLeaveFor({ row, leave: true, step: 1 })}
+                      onRestore={() => setLeaveFor({ row, leave: false, step: 1 })}
+                    />
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-        </>
       )}
 
       {leaveFor ? (
@@ -507,7 +497,6 @@ export function PeopleView({
               ? `Mark ${leaveFor.row.displayName} as left`
               : `Restore ${leaveFor.row.displayName}`
           }
-          labelledBy="leave-dialog-title"
           onClose={() => setLeaveFor(null)}
           footer={
             <>
@@ -539,7 +528,7 @@ export function PeopleView({
             leaveFor.leave ? (
               <ul className="dialog-list">
                 <li>A held track is skipped now and returns unchanged.</li>
-                {leaveFor.row.role === "Seed" ? (
+                {leaveFor.row.role === "Participant" ? (
                   <li>
                     This person&apos;s seed track stays in the event and keeps
                     circulating.
@@ -578,8 +567,8 @@ export function PeopleView({
           onClose={() => setAwayFor(null)}
           footer={
             <>
-              <Button variant="secondary" onClick={() => setAwayFor(null)}>
-                Cancel
+              <Button variant="quiet" onClick={() => setAwayFor(null)}>
+                Keep the schedule
               </Button>
               <Button
                 variant="primary"
@@ -636,10 +625,10 @@ export function PeopleView({
             </p>
           ) : null}
           <Field
-            label={`Away from${timezone ? ` (${timezone})` : ""}`}
+            label="Away from"
             htmlFor="away-start"
             helpId="away-start-help"
-            help="Times use the event timezone. The database stores UTC. The range ends at the first available time."
+            help="The time uses the event timezone. The range ends at the first available time."
           >
             <input
               id="away-start"
@@ -652,7 +641,7 @@ export function PeopleView({
             />
           </Field>
           <Field
-            label={`Away until${timezone ? ` (${timezone})` : ""}`}
+            label="Away until"
             htmlFor="away-end"
             helpId="away-end-help"
             help="Away until must be after Away from."
@@ -682,19 +671,143 @@ export function PeopleView({
   );
 }
 
+function RowActions({
+  row,
+  open,
+  onToggle,
+  onAway,
+  onPause,
+  onLeave,
+  onRestore,
+}: {
+  row: PersonRow;
+  open: boolean;
+  onToggle: () => void;
+  onAway: () => void;
+  onPause: () => void;
+  onLeave: () => void;
+  onRestore: () => void;
+}) {
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const [position, setPosition] = useState({ top: 0, left: 0 });
+
+  useLayoutEffect(() => {
+    if (!open) {
+      return;
+    }
+    const trigger = triggerRef.current;
+    const panel = panelRef.current;
+    if (!trigger || !panel) {
+      return;
+    }
+    const rect = trigger.getBoundingClientRect();
+    const width = panel.offsetWidth || 176;
+    const height = panel.offsetHeight || 160;
+    const left = Math.min(
+      Math.max(8, rect.right - width),
+      Math.max(8, window.innerWidth - width - 8),
+    );
+    const below = rect.bottom + 4;
+    const top =
+      below + height > window.innerHeight - 8
+        ? Math.max(8, rect.top - height - 4)
+        : below;
+    setPosition({ top, left });
+    panel.querySelector<HTMLButtonElement>("button")?.focus();
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onToggle();
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      if (trigger.isConnected) {
+        trigger.focus();
+      }
+    };
+  }, [open, onToggle]);
+
+  if (row.status === "Removed") {
+    return <span className="muted">No action</span>;
+  }
+
+  const items =
+    row.status === "Left"
+      ? row.restorePending
+        ? null
+        : [{ label: "Restore", icon: "users" as const, run: onRestore }]
+      : [
+          { label: "Away dates", icon: "calendar" as const, run: onAway },
+          {
+            label: row.status === "Paused" ? "Resume" : "Pause",
+            icon: row.status === "Paused" ? ("play" as const) : ("pause" as const),
+            run: onPause,
+          },
+          { label: "Mark as left", icon: "minus" as const, run: onLeave },
+          {
+            label: "Copy user ID",
+            icon: "copy" as const,
+            run: () => {
+              void navigator.clipboard?.writeText(row.id);
+            },
+          },
+        ];
+
+  if (!items) {
+    return <span className="muted">Restore asked</span>;
+  }
+
+  return (
+    <div className="row-menu">
+      <button
+        ref={triggerRef}
+        type="button"
+        className="row-menu__trigger"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`Actions for ${row.displayName}`}
+        onClick={onToggle}
+      >
+        <span aria-hidden="true">⋯</span>
+      </button>
+      {open
+        ? createPortal(
+            <div
+              ref={panelRef}
+              className="row-menu__panel"
+              role="menu"
+              style={{ position: "fixed", top: position.top, left: position.left }}
+            >
+              {items.map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    onToggle();
+                    item.run();
+                  }}
+                >
+                  <Icon name={item.icon} size={15} /> {item.label}
+                </button>
+              ))}
+            </div>,
+            document.body,
+          )
+        : null}
+    </div>
+  );
+}
+
 function formatAwayShort(
   startsAt: number,
   endsAt: number,
   timezone?: string,
 ) {
-  const day = new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "short",
-    timeZone: timezone,
-  });
-  return `${day.format(new Date(startsAt * 1000))}–${day.format(
-    new Date(endsAt * 1000),
-  )}`;
+  return `${formatDay(startsAt, timezone)}–${formatDay(endsAt, timezone)}`;
 }
 
 function formatAwayRange(
@@ -702,14 +815,10 @@ function formatAwayRange(
   endsAt: number,
   timezone?: string,
 ) {
-  const format = new Intl.DateTimeFormat("en-GB", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: timezone,
-  });
-  return `${format.format(new Date(startsAt * 1000))} to ${format.format(
-    new Date(endsAt * 1000),
-  )}${timezone ? ` (${timezone})` : ""}`;
+  return `${formatInstant(startsAt, timezone)} to ${formatInstant(
+    endsAt,
+    timezone,
+  )}`;
 }
 
 function Fact({
@@ -717,16 +826,14 @@ function Fact({
   value,
   icon,
   tone = "ok",
-  title,
 }: {
   label: string;
   value: number;
-  icon: "users" | "disc" | "shuffle" | "alert";
+  icon: "users" | "shuffle" | "alert" | "check" | "pause";
   tone?: "ok" | "warn";
-  title?: string;
 }) {
   return (
-    <div className={`fact ${tone === "warn" ? "fact--warn" : ""}`} title={title}>
+    <div className={`fact ${tone === "warn" ? "fact--warn" : ""}`}>
       <Icon name={icon} size={18} />
       <span>
         <strong>{value}</strong>

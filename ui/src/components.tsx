@@ -1,17 +1,7 @@
+import { createPortal } from "react-dom";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./icons";
-
-/** A disabled or detached element cannot take focus. */
-function usable(element: HTMLElement | null): element is HTMLElement {
-  return Boolean(
-    element &&
-      element.isConnected &&
-      !element.hasAttribute("disabled") &&
-      element.getAttribute("aria-disabled") !== "true",
-  );
-}
 
 type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
 
@@ -27,6 +17,7 @@ type ButtonProps = {
   ariaLabel?: string;
   describedBy?: string;
   pressed?: boolean;
+  ariaDisabled?: boolean;
 };
 
 export function Button({
@@ -41,6 +32,7 @@ export function Button({
   ariaLabel,
   describedBy,
   pressed,
+  ariaDisabled,
 }: ButtonProps) {
   return (
     <button
@@ -52,15 +44,53 @@ export function Button({
       aria-label={ariaLabel}
       aria-describedby={describedBy}
       aria-pressed={pressed}
+      aria-disabled={ariaDisabled || undefined}
     >
-      {icon ? <Icon name={icon} size={18} /> : null}
+      {icon ? <Icon name={icon} size={16} /> : null}
       <span>{children}</span>
     </button>
   );
 }
 
-type StatusTone = "ok" | "warn" | "danger" | "muted" | "info";
+export type StatusTone = "ok" | "warn" | "danger" | "muted" | "info";
 
+export function statusIcon(tone: StatusTone): IconName {
+  return tone === "ok"
+    ? "check"
+    : tone === "warn" || tone === "danger"
+      ? "alert"
+      : tone === "info"
+        ? "clock"
+        : "minus";
+}
+
+/** Status uses the triple: icon, text, and color. Never color alone. */
+export function StatusChip({
+  tone,
+  children,
+  icon,
+  plain = false,
+}: {
+  tone: StatusTone;
+  children: ReactNode;
+  icon?: IconName;
+  /** Dense tables: icon and text in the status color, without the pill. */
+  plain?: boolean;
+}) {
+  return (
+    <span
+      className={`status-chip status-chip--${tone}${
+        plain ? " status-chip--plain" : ""
+      }`}
+    >
+      <Icon name={icon ?? statusIcon(tone)} size={14} />
+      <span>{children}</span>
+    </span>
+  );
+}
+
+// Compatibility name for screens that predate the status chip refactor.
+// Prefer StatusChip in new code.
 export function StatusPill({
   tone,
   children,
@@ -72,20 +102,51 @@ export function StatusPill({
   icon?: IconName;
   title?: string;
 }) {
-  const fallback: IconName | undefined =
-    tone === "ok"
-      ? "check"
-      : tone === "warn" || tone === "danger"
-        ? "alert"
-        : tone === "info"
-          ? "clock"
-          : undefined;
-  const mark = icon ?? fallback;
+  const chip = (
+    <StatusChip tone={tone} icon={icon}>
+      {children}
+    </StatusChip>
+  );
+  return title ? <span title={title}>{chip}</span> : chip;
+}
+
+export function Eyebrow({
+  children,
+  as: Tag = "p",
+  className = "",
+  id,
+}: {
+  children: ReactNode;
+  as?: "p" | "span" | "h2" | "h3";
+  className?: string;
+  id?: string;
+}) {
   return (
-    <span className={`status status--${tone}`} title={title}>
-      {mark ? <Icon name={mark} size={13} /> : null}
-      <span>{children}</span>
-    </span>
+    <Tag id={id} className={`eyebrow ${className}`.trim()}>
+      {children}
+    </Tag>
+  );
+}
+
+/**
+ * The Monsquaz Swap mark: a pink down-arrow beside a green up-arrow. Each
+ * arrow has one darker bevel facet. The offset pair reads as "swap".
+ */
+export function BrandMark({ size = 24 }: { size?: number }) {
+  return (
+    <svg
+      className="brand__mark"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path className="brand__mark-down" d="M1 3h12L7 15z" />
+      <path className="brand__mark-down-facet" d="M7 3h6L7 15z" />
+      <path className="brand__mark-up" d="M11 21h12L17 9z" />
+      <path className="brand__mark-up-facet" d="M17 9l6 12h-6z" />
+    </svg>
   );
 }
 
@@ -114,30 +175,6 @@ export function PageHeader({
   );
 }
 
-export function Meter({
-  value,
-  max,
-  label,
-}: {
-  value: number;
-  max: number;
-  label: string;
-}) {
-  const percent = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0;
-  return (
-    <div
-      className="meter"
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={max}
-      aria-valuenow={value}
-      aria-valuetext={`${value} of ${max}`}
-    >
-      <span className="meter__fill" style={{ width: `${percent}%` }} />
-    </div>
-  );
-}
 
 export function Toggle({
   checked,
@@ -217,7 +254,7 @@ export function EmptyState({
 
 export function ErrorState({
   title = "The local service did not answer",
-  detail = "The app did not change your event data. Retry the request. If it fails again, restart the app. Then copy the error code.",
+  detail = "Your event data is safe. Retry the request. If it fails again, restart the app. Then copy the error code.",
   code = "MSW-UI-001",
   onRetry,
 }: {
@@ -260,6 +297,15 @@ export function ErrorState({
         </Button>
       </div>
     </div>
+  );
+}
+
+function usable(element: HTMLElement | null): element is HTMLElement {
+  return Boolean(
+    element &&
+      element.isConnected &&
+      !element.hasAttribute("disabled") &&
+      element.getAttribute("aria-disabled") !== "true",
   );
 }
 

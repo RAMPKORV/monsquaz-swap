@@ -2,6 +2,15 @@ import { readFileSync, statSync } from "node:fs";
 import { expect, test, bridgeToken, control, waitAssignment, waitEvent, type Bridge } from "./support";
 
 const ACTIVE = ["mira", "jonas", "selma", "theo", "ines"];
+const PEOPLE: Record<string, string> = {
+  mira: "910000000000000001",
+  jonas: "910000000000000002",
+  selma: "910000000000000003",
+  theo: "910000000000000004",
+  ines: "910000000000000005",
+  ada: "910000000000000006",
+  rune: "910000000000000007",
+};
 
 test("the host runs a classic event from setup to the reveal ZIP", async ({
   page,
@@ -45,7 +54,7 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   await page.getByRole("button", { name: "Done" }).click();
 
   // Create the event in the setup wizard.
-  await page.getByRole("button", { name: "Event setup" }).click();
+  await page.getByRole("button", { name: "Setup", exact: true }).click();
   await page.locator("#event-name").fill("Browser Classic");
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Continue" }).click();
@@ -56,7 +65,7 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   ).toBeVisible();
 
   // Upload the pack and open the seed round.
-  await page.getByRole("button", { name: /Upload host pack/ }).click();
+  await page.getByRole("button", { name: /Upload (the )?starter pack/ }).click();
   await expect(page.getByText(/pack\.zip/)).toBeVisible();
   await page.getByRole("button", { name: "Open Round 1" }).click();
   await expect(page.getByText(/Round 1 · Seed round/)).toBeVisible();
@@ -78,12 +87,12 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   });
 
   // Lock the roster.
-  await page.getByRole("button", { name: "Lock roster", exact: true }).click();
+  await page.getByRole("button", { name: "Close seed round and lock roster", exact: true }).click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Lock roster", exact: true })
+    .getByRole("button", { name: "Close and lock roster", exact: true })
     .click();
-  await expect(page.locator(".toast")).toContainText("Roster locked");
+  await expect(page.locator(".toast")).toContainText("Seed round closed");
 
   // Generate the schedule and lock it.
   await page.getByRole("button", { name: "Open schedule planner" }).click();
@@ -110,6 +119,14 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   // Round 2: five people work, one skips, and one fill-in rescues the track.
   await page.getByRole("button", { name: "Open Round 2" }).click();
   await expect(page.locator(".toast")).toContainText("Round 2 opened");
+
+  // Move the open deadline through the dialog.
+  await page.getByRole("button", { name: "Move deadline" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Move deadline" })
+    .click();
+  await expect(page.locator(".toast")).toContainText("deadline moved");
   let skippedTrack = "";
   for (const user of ACTIVE) {
     await control(bridge, "claim", user);
@@ -125,7 +142,8 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
     }
   }
 
-  // The host assigns the fill-in through the mission control dialog.
+  // The stranded cell in the planner carries the track and round into the
+  // fill-in launcher. The host never types the track code or the round.
   await page.reload();
   await expect(
     page.getByRole("heading", { name: "Browser Classic", exact: true }),
@@ -134,29 +152,40 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
     path: "../target/e2e/screens/classic-round-progress-1280.png",
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Fill-in" }).click();
-  await page.locator("#fill-in-track").fill(skippedTrack);
-  await page.locator("#fill-in-round").fill("2");
-  await page.getByRole("button", { name: "Find people" }).click();
-  await page.locator("#fill-in-person").selectOption("910000000000000007");
-  await page.getByRole("button", { name: "Assign fill-in" }).click();
+  await page.getByRole("button", { name: "Schedule", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Schedule planner" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", {
+      name: new RegExp(`^Assign a fill-in for R02 track ${skippedTrack}`),
+    })
+    .click();
+  const fillInDialog = page.getByRole("dialog", { name: "Assign a fill-in" });
+  await expect(
+    fillInDialog.getByText(skippedTrack, { exact: true }),
+  ).toBeVisible();
+  const offer = fillInDialog.getByRole("button", { name: /^Offer to / });
+  await expect(offer).toBeEnabled();
+  const offeredName =
+    (await offer.textContent())?.replace(/^Offer to\s+/, "").trim() ?? "";
+  const fillIn = Object.entries(PEOPLE).find(
+    ([name, id]) =>
+      name === offeredName.toLowerCase() || id === offeredName,
+  )?.[0];
+  if (!fillIn) {
+    throw new Error(
+      `the offered person ${offeredName} is not a known participant`,
+    );
+  }
+  await offer.click();
   await expect(
     page.getByText("Fill-in assigned. The offer is queued."),
   ).toBeVisible();
-  await control(bridge, "claim", "rune");
-  await waitAssignment(bridge, "rune", "Claimed");
-  await control(bridge, "submit", "rune");
-  await waitAssignment(bridge, "rune", "Submitted");
-
-  // Move the open deadline through the dialog.
-  await page.reload();
-  await page.getByRole("button", { name: "Move deadline" }).click();
-  await page.locator("#move-round-reason").fill("A server outage delayed edits");
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Move deadline" })
-    .click();
-  await expect(page.locator(".toast")).toContainText("deadline moved");
+  await control(bridge, "claim", fillIn);
+  await waitAssignment(bridge, fillIn, "Claimed");
+  await control(bridge, "submit", fillIn);
+  await waitAssignment(bridge, fillIn, "Submitted");
 
   // Rounds 3, 4, and 5: everyone works.
   for (const round of [3, 4, 5]) {
@@ -195,7 +224,7 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   // The minimum width still fits the reveal screen.
   await page.setViewportSize({ width: 1024, height: 700 });
   await page.reload();
-  await page.getByRole("button", { name: "Reveal show" }).click();
+  await page.getByRole("button", { name: "Reveal", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Reveal show" })).toBeVisible();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,

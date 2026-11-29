@@ -1,0 +1,5480 @@
+{
+  "fillInCandidates": {},
+  "note": "Every round is complete. The host can reveal.",
+  "now": 1797703200,
+  "state": "reveal-ready",
+  "views": {
+    "audit": [
+      {
+        "action": "Track comment added",
+        "actor": "Host",
+        "at": "19 Dec, 18:00",
+        "atSeconds": 1797699600,
+        "code": "A-0030",
+        "id": "audit-30",
+        "reason": "",
+        "subject": "S37GD2"
+      },
+      {
+        "action": "Round opened",
+        "actor": "Host",
+        "at": "13 Dec, 18:00",
+        "atSeconds": 1797181200,
+        "code": "A-0029",
+        "id": "audit-29",
+        "reason": "",
+        "subject": "R12"
+      },
+      {
+        "action": "Round opened",
+        "actor": "Host",
+        "at": "11 Dec, 18:00",
+        "atSeconds": 1797008400,
+        "code": "A-0028",
+        "id": "audit-28",
+        "reason": "",
+        "subject": "R11"
+      },
+      {
+        "action": "Round opened",
+        "actor": "Host",
+        "at": "9 Dec, 18:00",
+        "atSeconds": 1796835600,
+        "code": "A-0027",
+        "id": "audit-27",
+        "reason": "",
+        "subject": "R10"
+      },
+      {
+        "action": "Round opened",
+        "actor": "Host",
+        "at": "7 Dec, 18:00",
+        "atSeconds": 1796662800,
+        "code": "A-0026",
+        "id": "audit-26",
+        "reason": "",
+        "subject": "R9"
+      },
+      {
+        "action": "Round opened",
+        "actor": "Host",
+        "at": "5 Dec, 18:00",
+        "atSeconds": 1796490000,
+        "code": "A-0025",
+        "id": "audit-25",
+        "reason": "",
+        "subject": "R8"
+      },
+      {
+        "action": "Round opened",
+        "actor": "Host",
+        "at": "3 Dec, 18:00",
+        "atSeconds": 1796317200,
+        "code": "A-0024",
+        "id": "audit-24",
+        "reason": "",
+        "subject": "R7"
+      },
+      {
+        "action": "Round opened",
+        "actor": "Host",
+        "at": "1 Dec, 18:00",
+        "atSeconds": 1796144400,
+        "code": "A-0023",
+        "id": "audit-23",
+        "reason": "",
+        "subject": "R6"
+      },
+      {
+        "action": "Round opened",
+        "actor": "Host",
+        "at": "29 Nov, 18:00",
+        "atSeconds": 1795971600,
+        "code": "A-0022",
+        "id": "audit-22",
+        "reason": "",
+        "subject": "R5"
+      },
+      {
+        "action": "Round opened",
+        "actor": "Host",
+        "at": "27 Nov, 18:00",
+        "atSeconds": 1795798800,
+        "code": "A-0021",
+        "id": "audit-21",
+        "reason": "",
+        "subject": "R4"
+      },
+      {
+        "action": "Round opened",
+        "actor": "Host",
+        "at": "25 Nov, 18:00",
+        "atSeconds": 1795626000,
+        "code": "A-0020",
+        "id": "audit-20",
+        "reason": "",
+        "subject": "R3"
+      },
+      {
+        "action": "Track title set",
+        "actor": "Host",
+        "at": "24 Nov, 20:50",
+        "atSeconds": 1795549800,
+        "code": "A-0019",
+        "id": "audit-19",
+        "reason": "",
+        "subject": "SZCHAD"
+      },
+      {
+        "action": "Track title set",
+        "actor": "Host",
+        "at": "24 Nov, 20:40",
+        "atSeconds": 1795549200,
+        "code": "A-0018",
+        "id": "audit-18",
+        "reason": "",
+        "subject": "SXPNS2"
+      },
+      {
+        "action": "Track title set",
+        "actor": "Host",
+        "at": "24 Nov, 20:30",
+        "atSeconds": 1795548600,
+        "code": "A-0017",
+        "id": "audit-17",
+        "reason": "",
+        "subject": "SV76T6"
+      },
+      {
+        "action": "Track title set",
+        "actor": "Host",
+        "at": "24 Nov, 20:20",
+        "atSeconds": 1795548000,
+        "code": "A-0016",
+        "id": "audit-16",
+        "reason": "",
+        "subject": "SUENNZ"
+      },
+      {
+        "action": "Track title set",
+        "actor": "Host",
+        "at": "24 Nov, 20:10",
+        "atSeconds": 1795547400,
+        "code": "A-0015",
+        "id": "audit-15",
+        "reason": "",
+        "subject": "SUDJCA"
+      },
+      {
+        "action": "Track title set",
+        "actor": "Host",
+        "at": "24 Nov, 20:00",
+        "atSeconds": 1795546800,
+        "code": "A-0014",
+        "id": "audit-14",
+        "reason": "",
+        "subject": "SP6SB8"
+      },
+      {
+        "action": "Track title set",
+        "actor": "Host",
+        "at": "24 Nov, 19:50",
+        "atSeconds": 1795546200,
+        "code": "A-0013",
+        "id": "audit-13",
+        "reason": "",
+        "subject": "SHCB7Z"
+      },
+      {
+        "action": "Track title set",
+        "actor": "Host",
+        "at": "24 Nov, 19:40",
+        "atSeconds": 1795545600,
+        "code": "A-0012",
+        "id": "audit-12",
+        "reason": "",
+        "subject": "SG9DBL"
+      },
+      {
+        "action": "Track title set",
+        "actor": "Host",
+        "at": "24 Nov, 19:30",
+        "atSeconds": 1795545000,
+        "code": "A-0011",
+        "id": "audit-11",
+        "reason": "",
+        "subject": "SCZ7MH"
+      },
+      {
+        "action": "Track title set",
+        "actor": "Host",
+        "at": "24 Nov, 19:20",
+        "atSeconds": 1795544400,
+        "code": "A-0010",
+        "id": "audit-10",
+        "reason": "",
+        "subject": "SA5BPJ"
+      },
+      {
+        "action": "Track title set",
+        "actor": "Host",
+        "at": "24 Nov, 19:10",
+        "atSeconds": 1795543800,
+        "code": "A-0009",
+        "id": "audit-9",
+        "reason": "",
+        "subject": "S3HP9J"
+      },
+      {
+        "action": "Track title set",
+        "actor": "Host",
+        "at": "24 Nov, 19:00",
+        "atSeconds": 1795543200,
+        "code": "A-0008",
+        "id": "audit-8",
+        "reason": "",
+        "subject": "S37GD2"
+      },
+      {
+        "action": "Round opened",
+        "actor": "Host",
+        "at": "23 Nov, 18:00",
+        "atSeconds": 1795453200,
+        "code": "A-0007",
+        "id": "audit-7",
+        "reason": "",
+        "subject": "R2"
+      },
+      {
+        "action": "Event started",
+        "actor": "Host",
+        "at": "23 Nov, 21:00",
+        "atSeconds": 1795464000,
+        "code": "A-0006",
+        "id": "audit-6",
+        "reason": "",
+        "subject": "Plan v1"
+      },
+      {
+        "action": "Schedule generated",
+        "actor": "Host",
+        "at": "23 Nov, 19:10",
+        "atSeconds": 1795457400,
+        "code": "A-0005",
+        "id": "audit-5",
+        "reason": "",
+        "subject": "Plan v1"
+      },
+      {
+        "action": "Seed round closed and roster locked",
+        "actor": "Host",
+        "at": "23 Nov, 19:00",
+        "atSeconds": 1795456800,
+        "code": "A-0004",
+        "id": "audit-4",
+        "reason": "",
+        "subject": ""
+      },
+      {
+        "action": "Seed round opened",
+        "actor": "Host",
+        "at": "16 Nov, 20:01",
+        "atSeconds": 1794855660,
+        "code": "A-0003",
+        "id": "audit-3",
+        "reason": "",
+        "subject": ""
+      },
+      {
+        "action": "Pack uploaded",
+        "actor": "Host",
+        "at": "16 Nov, 20:00",
+        "atSeconds": 1794855600,
+        "code": "A-0002",
+        "id": "audit-2",
+        "reason": "",
+        "subject": "p2ca5cdf90a43e080"
+      },
+      {
+        "action": "Event created",
+        "actor": "Host",
+        "at": "16 Nov, 19:00",
+        "atSeconds": 1794852000,
+        "code": "A-0001",
+        "id": "audit-1",
+        "reason": "",
+        "subject": "Night Shift Vol. 2"
+      }
+    ],
+    "mission": {
+      "activity": [
+        {
+          "action": "Track comment added",
+          "actor": "Host",
+          "at": "19 Dec, 18:00",
+          "id": "activity-30",
+          "subject": ""
+        },
+        {
+          "action": "Round opened",
+          "actor": "Host",
+          "at": "13 Dec, 18:00",
+          "id": "activity-29",
+          "subject": "R12"
+        },
+        {
+          "action": "Round opened",
+          "actor": "Host",
+          "at": "11 Dec, 18:00",
+          "id": "activity-28",
+          "subject": "R11"
+        },
+        {
+          "action": "Round opened",
+          "actor": "Host",
+          "at": "9 Dec, 18:00",
+          "id": "activity-27",
+          "subject": "R10"
+        },
+        {
+          "action": "Round opened",
+          "actor": "Host",
+          "at": "7 Dec, 18:00",
+          "id": "activity-26",
+          "subject": "R9"
+        },
+        {
+          "action": "Round opened",
+          "actor": "Host",
+          "at": "5 Dec, 18:00",
+          "id": "activity-25",
+          "subject": "R8"
+        }
+      ],
+      "asyncOverview": null,
+      "bot": {
+        "detail": "Connected to Discord. Offers and receipts can leave the outbox.",
+        "label": "Monsquaz Bot",
+        "lastSeen": "19 Dec, 18:59",
+        "status": "Online"
+      },
+      "decisions": [],
+      "event": {
+        "exchangeCap": null,
+        "exchangeRounds": 11,
+        "fillInClaimWindowHours": 6,
+        "fillInFlow": "host_appoints",
+        "fillInWindowHours": 24,
+        "fillIns": 2,
+        "handoffPolicy": "Strict",
+        "id": "evt-1794852000000000014",
+        "lateSeedCount": 0,
+        "mode": "Classic",
+        "name": "Night Shift Vol. 2",
+        "nextRound": null,
+        "openSchedule": false,
+        "packId": "p2ca5cdf90a43e080",
+        "participants": 14,
+        "phase": "rounds-complete",
+        "revealEstimateAt": 1797703200,
+        "round": 12,
+        "roundDeadlineAt": 1797354000,
+        "rounds": 12,
+        "seedDeadlineAt": 1795456800,
+        "seedRoundOpen": false,
+        "seeded": 12,
+        "stage": "Active",
+        "totalRounds": 12,
+        "tracks": 12
+      },
+      "facts": [
+        {
+          "label": "Mode",
+          "value": "Classic, 12 rounds"
+        },
+        {
+          "label": "People",
+          "value": "14 active, including 2 fill-ins"
+        },
+        {
+          "label": "Tracks",
+          "value": "12 anonymous tracks"
+        },
+        {
+          "label": "Seed round",
+          "value": "7 days (Round 1)"
+        },
+        {
+          "label": "Exchange round",
+          "value": "48 hours"
+        },
+        {
+          "label": "Timezone",
+          "value": "Europe/Stockholm"
+        }
+      ],
+      "firstRun": false,
+      "join": {
+        "formats": [
+          "it",
+          "xm",
+          "mod",
+          "s3m",
+          "mptm",
+          "zip"
+        ],
+        "maxFileMib": 20
+      },
+      "lateSeeds": [],
+      "nextAction": {
+        "actionLabel": "Reveal event",
+        "detail": "Every planned round is complete. Reveal publishes the credits to the reveal channel.",
+        "eyebrow": "Next action",
+        "secondaryLabel": null,
+        "title": "Reveal the event",
+        "tone": "attention"
+      },
+      "rounds": [
+        {
+          "cells": [
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted"
+          ],
+          "deadlineAt": 1795456800,
+          "kind": "seed",
+          "round": 1,
+          "state": "done",
+          "trackCodes": [
+            "S37GD2",
+            "S3HP9J",
+            "SA5BPJ",
+            "SCZ7MH",
+            "SG9DBL",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SUENNZ",
+            "SV76T6",
+            "SXPNS2",
+            "SZCHAD"
+          ]
+        },
+        {
+          "cells": [
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "gap",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted"
+          ],
+          "deadlineAt": 1795626000,
+          "kind": "exchange",
+          "round": 2,
+          "state": "done",
+          "trackCodes": [
+            "S37GD2",
+            "S3HP9J",
+            "SA5BPJ",
+            "SCZ7MH",
+            "SG9DBL",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SUENNZ",
+            "SV76T6",
+            "SXPNS2",
+            "SZCHAD"
+          ]
+        },
+        {
+          "cells": [
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted"
+          ],
+          "deadlineAt": 1795798800,
+          "kind": "exchange",
+          "round": 3,
+          "state": "done",
+          "trackCodes": [
+            "S37GD2",
+            "S3HP9J",
+            "SA5BPJ",
+            "SCZ7MH",
+            "SG9DBL",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SUENNZ",
+            "SV76T6",
+            "SXPNS2",
+            "SZCHAD"
+          ]
+        },
+        {
+          "cells": [
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted"
+          ],
+          "deadlineAt": 1795971600,
+          "kind": "exchange",
+          "round": 4,
+          "state": "done",
+          "trackCodes": [
+            "S37GD2",
+            "S3HP9J",
+            "SA5BPJ",
+            "SCZ7MH",
+            "SG9DBL",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SUENNZ",
+            "SV76T6",
+            "SXPNS2",
+            "SZCHAD"
+          ]
+        },
+        {
+          "cells": [
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted"
+          ],
+          "deadlineAt": 1796144400,
+          "kind": "exchange",
+          "round": 5,
+          "state": "done",
+          "trackCodes": [
+            "S37GD2",
+            "S3HP9J",
+            "SA5BPJ",
+            "SCZ7MH",
+            "SG9DBL",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SUENNZ",
+            "SV76T6",
+            "SXPNS2",
+            "SZCHAD"
+          ]
+        },
+        {
+          "cells": [
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "gap",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted"
+          ],
+          "deadlineAt": 1796317200,
+          "kind": "exchange",
+          "round": 6,
+          "state": "done",
+          "trackCodes": [
+            "S37GD2",
+            "S3HP9J",
+            "SA5BPJ",
+            "SCZ7MH",
+            "SG9DBL",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SUENNZ",
+            "SV76T6",
+            "SXPNS2",
+            "SZCHAD"
+          ]
+        },
+        {
+          "cells": [
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted"
+          ],
+          "deadlineAt": 1796490000,
+          "kind": "exchange",
+          "round": 7,
+          "state": "done",
+          "trackCodes": [
+            "S37GD2",
+            "S3HP9J",
+            "SA5BPJ",
+            "SCZ7MH",
+            "SG9DBL",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SUENNZ",
+            "SV76T6",
+            "SXPNS2",
+            "SZCHAD"
+          ]
+        },
+        {
+          "cells": [
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted"
+          ],
+          "deadlineAt": 1796662800,
+          "kind": "exchange",
+          "round": 8,
+          "state": "done",
+          "trackCodes": [
+            "S37GD2",
+            "S3HP9J",
+            "SA5BPJ",
+            "SCZ7MH",
+            "SG9DBL",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SUENNZ",
+            "SV76T6",
+            "SXPNS2",
+            "SZCHAD"
+          ]
+        },
+        {
+          "cells": [
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted"
+          ],
+          "deadlineAt": 1796835600,
+          "kind": "exchange",
+          "round": 9,
+          "state": "done",
+          "trackCodes": [
+            "S37GD2",
+            "S3HP9J",
+            "SA5BPJ",
+            "SCZ7MH",
+            "SG9DBL",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SUENNZ",
+            "SV76T6",
+            "SXPNS2",
+            "SZCHAD"
+          ]
+        },
+        {
+          "cells": [
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted"
+          ],
+          "deadlineAt": 1797008400,
+          "kind": "exchange",
+          "round": 10,
+          "state": "done",
+          "trackCodes": [
+            "S37GD2",
+            "S3HP9J",
+            "SA5BPJ",
+            "SCZ7MH",
+            "SG9DBL",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SUENNZ",
+            "SV76T6",
+            "SXPNS2",
+            "SZCHAD"
+          ]
+        },
+        {
+          "cells": [
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted"
+          ],
+          "deadlineAt": 1797181200,
+          "kind": "exchange",
+          "round": 11,
+          "state": "done",
+          "trackCodes": [
+            "S37GD2",
+            "S3HP9J",
+            "SA5BPJ",
+            "SCZ7MH",
+            "SG9DBL",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SUENNZ",
+            "SV76T6",
+            "SXPNS2",
+            "SZCHAD"
+          ]
+        },
+        {
+          "cells": [
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted",
+            "submitted"
+          ],
+          "deadlineAt": 1797354000,
+          "kind": "exchange",
+          "round": 12,
+          "state": "current",
+          "trackCodes": [
+            "S37GD2",
+            "S3HP9J",
+            "SA5BPJ",
+            "SCZ7MH",
+            "SG9DBL",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SUENNZ",
+            "SV76T6",
+            "SXPNS2",
+            "SZCHAD"
+          ]
+        }
+      ],
+      "timeline": [
+        {
+          "caption": "12 tracks",
+          "id": "seeds",
+          "label": "Seeds",
+          "state": "done"
+        },
+        {
+          "caption": "14 active",
+          "id": "roster",
+          "label": "Roster",
+          "state": "done"
+        },
+        {
+          "caption": "Version 1",
+          "id": "schedule",
+          "label": "Schedule",
+          "state": "done"
+        },
+        {
+          "caption": "12 planned",
+          "id": "rounds",
+          "label": "Rounds",
+          "state": "current"
+        },
+        {
+          "caption": "After the final round",
+          "id": "reveal",
+          "label": "Reveal",
+          "state": "next"
+        }
+      ]
+    },
+    "people": {
+      "event": {
+        "exchangeCap": null,
+        "exchangeRounds": 11,
+        "fillInClaimWindowHours": 6,
+        "fillInFlow": "host_appoints",
+        "fillInWindowHours": 24,
+        "fillIns": 2,
+        "handoffPolicy": "Strict",
+        "id": "evt-1794852000000000014",
+        "lateSeedCount": 0,
+        "mode": "Classic",
+        "name": "Night Shift Vol. 2",
+        "nextRound": null,
+        "openSchedule": false,
+        "packId": "p2ca5cdf90a43e080",
+        "participants": 14,
+        "phase": "rounds-complete",
+        "revealEstimateAt": 1797703200,
+        "round": 12,
+        "roundDeadlineAt": 1797354000,
+        "rounds": 12,
+        "seedDeadlineAt": 1795456800,
+        "seedRoundOpen": false,
+        "seeded": 12,
+        "stage": "Active",
+        "totalRounds": 12,
+        "tracks": 12
+      },
+      "rows": [
+        {
+          "away": [],
+          "cooldownUntil": null,
+          "deliveryRisk": false,
+          "displayName": "Noor",
+          "expiryStrikes": 0,
+          "handoffsUsed": 11,
+          "id": "284019376512385024",
+          "joinedAt": 1794859200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Participant",
+          "seedTrack": "SCZ7MH",
+          "status": "Ready",
+          "timezone": "Europe/Stockholm"
+        },
+        {
+          "away": [],
+          "cooldownUntil": null,
+          "deliveryRisk": false,
+          "displayName": "Mateus",
+          "expiryStrikes": 0,
+          "handoffsUsed": 11,
+          "id": "284019376520304155",
+          "joinedAt": 1794877200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Participant",
+          "seedTrack": "SXPNS2",
+          "status": "Ready",
+          "timezone": "America/Sao_Paulo"
+        },
+        {
+          "away": [],
+          "cooldownUntil": null,
+          "deliveryRisk": false,
+          "displayName": "Aiko",
+          "expiryStrikes": 0,
+          "handoffsUsed": 11,
+          "id": "284019376528223286",
+          "joinedAt": 1794895200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Participant",
+          "seedTrack": "S3HP9J",
+          "status": "Ready",
+          "timezone": "Asia/Tokyo"
+        },
+        {
+          "away": [],
+          "cooldownUntil": null,
+          "deliveryRisk": false,
+          "displayName": "Lena K",
+          "expiryStrikes": 0,
+          "handoffsUsed": 11,
+          "id": "284019376536142417",
+          "joinedAt": 1794913200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Participant",
+          "seedTrack": "SUDJCA",
+          "status": "Ready",
+          "timezone": "Europe/Warsaw"
+        },
+        {
+          "away": [],
+          "cooldownUntil": null,
+          "deliveryRisk": false,
+          "displayName": "Kwame",
+          "expiryStrikes": 0,
+          "handoffsUsed": 11,
+          "id": "284019376544061548",
+          "joinedAt": 1794931200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Participant",
+          "seedTrack": "SP6SB8",
+          "status": "Ready",
+          "timezone": "Africa/Accra"
+        },
+        {
+          "away": [],
+          "cooldownUntil": null,
+          "deliveryRisk": false,
+          "displayName": "Sofía",
+          "expiryStrikes": 0,
+          "handoffsUsed": 10,
+          "id": "284019376551980679",
+          "joinedAt": 1794949200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Participant",
+          "seedTrack": "SV76T6",
+          "status": "Ready",
+          "timezone": "Europe/Madrid"
+        },
+        {
+          "away": [],
+          "cooldownUntil": null,
+          "deliveryRisk": false,
+          "displayName": "Ilya",
+          "expiryStrikes": 0,
+          "handoffsUsed": 10,
+          "id": "284019376559899810",
+          "joinedAt": 1794967200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Participant",
+          "seedTrack": "SA5BPJ",
+          "status": "Ready",
+          "timezone": "Europe/Berlin"
+        },
+        {
+          "away": [],
+          "cooldownUntil": null,
+          "deliveryRisk": false,
+          "displayName": "Priya",
+          "expiryStrikes": 0,
+          "handoffsUsed": 11,
+          "id": "284019376567818941",
+          "joinedAt": 1794985200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Participant",
+          "seedTrack": "SG9DBL",
+          "status": "Ready",
+          "timezone": "Asia/Kolkata"
+        },
+        {
+          "away": [],
+          "cooldownUntil": null,
+          "deliveryRisk": false,
+          "displayName": "Jonas",
+          "expiryStrikes": 0,
+          "handoffsUsed": 11,
+          "id": "284019376575738072",
+          "joinedAt": 1795003200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Participant",
+          "seedTrack": "SHCB7Z",
+          "status": "Ready",
+          "timezone": "Europe/Stockholm"
+        },
+        {
+          "away": [],
+          "cooldownUntil": null,
+          "deliveryRisk": false,
+          "displayName": "Zeynep",
+          "expiryStrikes": 0,
+          "handoffsUsed": 11,
+          "id": "284019376583657203",
+          "joinedAt": 1795021200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Participant",
+          "seedTrack": "SUENNZ",
+          "status": "Ready",
+          "timezone": "Europe/Istanbul"
+        },
+        {
+          "away": [],
+          "cooldownUntil": null,
+          "deliveryRisk": false,
+          "displayName": "Tomáš",
+          "expiryStrikes": 0,
+          "handoffsUsed": 11,
+          "id": "284019376591576334",
+          "joinedAt": 1795039200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Participant",
+          "seedTrack": "S37GD2",
+          "status": "Ready",
+          "timezone": "Europe/Prague"
+        },
+        {
+          "away": [],
+          "cooldownUntil": null,
+          "deliveryRisk": false,
+          "displayName": "Hana",
+          "expiryStrikes": 0,
+          "handoffsUsed": 11,
+          "id": "284019376599495465",
+          "joinedAt": 1795057200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Participant",
+          "seedTrack": "SZCHAD",
+          "status": "Ready",
+          "timezone": "Asia/Seoul"
+        },
+        {
+          "away": [],
+          "cooldownUntil": null,
+          "deliveryRisk": false,
+          "displayName": "Remy",
+          "expiryStrikes": 0,
+          "handoffsUsed": 0,
+          "id": "284019376607414596",
+          "joinedAt": 1795111200,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Fill-in",
+          "seedTrack": null,
+          "status": "Ready",
+          "timezone": "Europe/Paris"
+        },
+        {
+          "away": [],
+          "cooldownUntil": null,
+          "deliveryRisk": false,
+          "displayName": "Ada",
+          "expiryStrikes": 0,
+          "handoffsUsed": 0,
+          "id": "284019376615333727",
+          "joinedAt": 1795111800,
+          "maxHandoffs": 20,
+          "restorePending": false,
+          "role": "Fill-in",
+          "seedTrack": null,
+          "status": "Ready",
+          "timezone": "Europe/London"
+        }
+      ]
+    },
+    "plan": {
+      "commitment": "7282e8d963fb95cb1bed6baf3ac7895c",
+      "committed": true,
+      "event": {
+        "exchangeCap": null,
+        "exchangeRounds": 11,
+        "fillInClaimWindowHours": 6,
+        "fillInFlow": "host_appoints",
+        "fillInWindowHours": 24,
+        "fillIns": 2,
+        "handoffPolicy": "Strict",
+        "id": "evt-1794852000000000014",
+        "lateSeedCount": 0,
+        "mode": "Classic",
+        "name": "Night Shift Vol. 2",
+        "nextRound": null,
+        "openSchedule": false,
+        "packId": "p2ca5cdf90a43e080",
+        "participants": 14,
+        "phase": "rounds-complete",
+        "revealEstimateAt": 1797703200,
+        "round": 12,
+        "roundDeadlineAt": 1797354000,
+        "rounds": 12,
+        "seedDeadlineAt": 1795456800,
+        "seedRoundOpen": false,
+        "seeded": 12,
+        "stage": "Active",
+        "totalRounds": 12,
+        "tracks": 12
+      },
+      "exchangeRounds": 11,
+      "gaps": 0,
+      "graph": {
+        "edges": [
+          {
+            "participantName": "Zeynep",
+            "trackCode": "S37GD2"
+          },
+          {
+            "participantName": "Lena K",
+            "trackCode": "S3HP9J"
+          },
+          {
+            "participantName": "Mateus",
+            "trackCode": "SA5BPJ"
+          },
+          {
+            "participantName": "Sofía",
+            "trackCode": "SCZ7MH"
+          },
+          {
+            "participantName": "Tomáš",
+            "trackCode": "SG9DBL"
+          },
+          {
+            "participantName": "Ilya",
+            "trackCode": "SHCB7Z"
+          },
+          {
+            "participantName": "Jonas",
+            "trackCode": "SP6SB8"
+          },
+          {
+            "participantName": "Hana",
+            "trackCode": "SUDJCA"
+          },
+          {
+            "participantName": "Noor",
+            "trackCode": "SUENNZ"
+          },
+          {
+            "participantName": "Priya",
+            "trackCode": "SV76T6"
+          },
+          {
+            "participantName": "Aiko",
+            "trackCode": "SXPNS2"
+          },
+          {
+            "participantName": "Kwame",
+            "trackCode": "SZCHAD"
+          }
+        ],
+        "round": 0
+      },
+      "groups": [
+        {
+          "name": "A",
+          "participants": [
+            "Aiko",
+            "Hana",
+            "Ilya",
+            "Jonas",
+            "Kwame",
+            "Lena K",
+            "Mateus"
+          ],
+          "size": 7,
+          "trackCodes": [
+            "S3HP9J",
+            "SA5BPJ",
+            "SHCB7Z",
+            "SP6SB8",
+            "SUDJCA",
+            "SXPNS2",
+            "SZCHAD"
+          ],
+          "tracks": 7
+        },
+        {
+          "name": "B",
+          "participants": [
+            "Noor",
+            "Priya",
+            "Sofía",
+            "Tomáš",
+            "Zeynep"
+          ],
+          "size": 5,
+          "trackCodes": [
+            "S37GD2",
+            "SCZ7MH",
+            "SG9DBL",
+            "SUENNZ",
+            "SV76T6"
+          ],
+          "tracks": 5
+        }
+      ],
+      "handoffPolicy": "Strict",
+      "matrix": [
+        {
+          "cells": [
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376583657203",
+              "participantName": "Zeynep",
+              "round": 0,
+              "trackCode": "S37GD2"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376512385024",
+              "participantName": "Noor",
+              "round": 1,
+              "trackCode": "S37GD2"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376551980679",
+              "participantName": "Sofía",
+              "round": 2,
+              "trackCode": "S37GD2"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376559899810",
+              "participantName": "Ilya",
+              "round": 3,
+              "trackCode": "S37GD2"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376528223286",
+              "participantName": "Aiko",
+              "round": 4,
+              "trackCode": "S37GD2"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376544061548",
+              "participantName": "Kwame",
+              "round": 5,
+              "trackCode": "S37GD2"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376520304155",
+              "participantName": "Mateus",
+              "round": 6,
+              "trackCode": "S37GD2"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376567818941",
+              "participantName": "Priya",
+              "round": 7,
+              "trackCode": "S37GD2"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376536142417",
+              "participantName": "Lena K",
+              "round": 8,
+              "trackCode": "S37GD2"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376575738072",
+              "participantName": "Jonas",
+              "round": 9,
+              "trackCode": "S37GD2"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376599495465",
+              "participantName": "Hana",
+              "round": 10,
+              "trackCode": "S37GD2"
+            }
+          ],
+          "ownerGroup": "B",
+          "ownerId": "284019376591576334",
+          "trackCode": "S37GD2"
+        },
+        {
+          "cells": [
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376536142417",
+              "participantName": "Lena K",
+              "round": 0,
+              "trackCode": "S3HP9J"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376544061548",
+              "participantName": "Kwame",
+              "round": 1,
+              "trackCode": "S3HP9J"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376599495465",
+              "participantName": "Hana",
+              "round": 2,
+              "trackCode": "S3HP9J"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376575738072",
+              "participantName": "Jonas",
+              "round": 3,
+              "trackCode": "S3HP9J"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376567818941",
+              "participantName": "Priya",
+              "round": 4,
+              "trackCode": "S3HP9J"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376583657203",
+              "participantName": "Zeynep",
+              "round": 5,
+              "trackCode": "S3HP9J"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376559899810",
+              "participantName": "Ilya",
+              "round": 6,
+              "trackCode": "S3HP9J"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376551980679",
+              "participantName": "Sofía",
+              "round": 7,
+              "trackCode": "S3HP9J"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376591576334",
+              "participantName": "Tomáš",
+              "round": 8,
+              "trackCode": "S3HP9J"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376520304155",
+              "participantName": "Mateus",
+              "round": 9,
+              "trackCode": "S3HP9J"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376512385024",
+              "participantName": "Noor",
+              "round": 10,
+              "trackCode": "S3HP9J"
+            }
+          ],
+          "ownerGroup": "A",
+          "ownerId": "284019376528223286",
+          "trackCode": "S3HP9J"
+        },
+        {
+          "cells": [
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376520304155",
+              "participantName": "Mateus",
+              "round": 0,
+              "trackCode": "SA5BPJ"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376528223286",
+              "participantName": "Aiko",
+              "round": 1,
+              "trackCode": "SA5BPJ"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376536142417",
+              "participantName": "Lena K",
+              "round": 2,
+              "trackCode": "SA5BPJ"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376512385024",
+              "participantName": "Noor",
+              "round": 3,
+              "trackCode": "SA5BPJ"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376575738072",
+              "participantName": "Jonas",
+              "round": 4,
+              "trackCode": "SA5BPJ"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376599495465",
+              "participantName": "Hana",
+              "round": 5,
+              "trackCode": "SA5BPJ"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376551980679",
+              "participantName": "Sofía",
+              "round": 6,
+              "trackCode": "SA5BPJ"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376544061548",
+              "participantName": "Kwame",
+              "round": 7,
+              "trackCode": "SA5BPJ"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376583657203",
+              "participantName": "Zeynep",
+              "round": 8,
+              "trackCode": "SA5BPJ"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376567818941",
+              "participantName": "Priya",
+              "round": 9,
+              "trackCode": "SA5BPJ"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376591576334",
+              "participantName": "Tomáš",
+              "round": 10,
+              "trackCode": "SA5BPJ"
+            }
+          ],
+          "ownerGroup": "A",
+          "ownerId": "284019376559899810",
+          "trackCode": "SA5BPJ"
+        },
+        {
+          "cells": [
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376551980679",
+              "participantName": "Sofía",
+              "round": 0,
+              "trackCode": "SCZ7MH"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376591576334",
+              "participantName": "Tomáš",
+              "round": 1,
+              "trackCode": "SCZ7MH"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376567818941",
+              "participantName": "Priya",
+              "round": 2,
+              "trackCode": "SCZ7MH"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376583657203",
+              "participantName": "Zeynep",
+              "round": 3,
+              "trackCode": "SCZ7MH"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376520304155",
+              "participantName": "Mateus",
+              "round": 4,
+              "trackCode": "SCZ7MH"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376536142417",
+              "participantName": "Lena K",
+              "round": 5,
+              "trackCode": "SCZ7MH"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376544061548",
+              "participantName": "Kwame",
+              "round": 6,
+              "trackCode": "SCZ7MH"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376575738072",
+              "participantName": "Jonas",
+              "round": 7,
+              "trackCode": "SCZ7MH"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376599495465",
+              "participantName": "Hana",
+              "round": 8,
+              "trackCode": "SCZ7MH"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376528223286",
+              "participantName": "Aiko",
+              "round": 9,
+              "trackCode": "SCZ7MH"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376559899810",
+              "participantName": "Ilya",
+              "round": 10,
+              "trackCode": "SCZ7MH"
+            }
+          ],
+          "ownerGroup": "B",
+          "ownerId": "284019376512385024",
+          "trackCode": "SCZ7MH"
+        },
+        {
+          "cells": [
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376591576334",
+              "participantName": "Tomáš",
+              "round": 0,
+              "trackCode": "SG9DBL"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376551980679",
+              "participantName": "Sofía",
+              "round": 1,
+              "trackCode": "SG9DBL"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376583657203",
+              "participantName": "Zeynep",
+              "round": 2,
+              "trackCode": "SG9DBL"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376599495465",
+              "participantName": "Hana",
+              "round": 3,
+              "trackCode": "SG9DBL"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376512385024",
+              "participantName": "Noor",
+              "round": 4,
+              "trackCode": "SG9DBL"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376559899810",
+              "participantName": "Ilya",
+              "round": 5,
+              "trackCode": "SG9DBL"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376528223286",
+              "participantName": "Aiko",
+              "round": 6,
+              "trackCode": "SG9DBL"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376536142417",
+              "participantName": "Lena K",
+              "round": 7,
+              "trackCode": "SG9DBL"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376575738072",
+              "participantName": "Jonas",
+              "round": 8,
+              "trackCode": "SG9DBL"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376544061548",
+              "participantName": "Kwame",
+              "round": 9,
+              "trackCode": "SG9DBL"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376520304155",
+              "participantName": "Mateus",
+              "round": 10,
+              "trackCode": "SG9DBL"
+            }
+          ],
+          "ownerGroup": "B",
+          "ownerId": "284019376567818941",
+          "trackCode": "SG9DBL"
+        },
+        {
+          "cells": [
+            {
+              "assignmentState": "skipped before claim",
+              "fillInAvailable": false,
+              "participantId": "284019376559899810",
+              "participantName": "Ilya",
+              "round": 0,
+              "trackCode": "SHCB7Z"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376520304155",
+              "participantName": "Mateus",
+              "round": 1,
+              "trackCode": "SHCB7Z"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376528223286",
+              "participantName": "Aiko",
+              "round": 2,
+              "trackCode": "SHCB7Z"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376591576334",
+              "participantName": "Tomáš",
+              "round": 3,
+              "trackCode": "SHCB7Z"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376544061548",
+              "participantName": "Kwame",
+              "round": 4,
+              "trackCode": "SHCB7Z"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376567818941",
+              "participantName": "Priya",
+              "round": 5,
+              "trackCode": "SHCB7Z"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376536142417",
+              "participantName": "Lena K",
+              "round": 6,
+              "trackCode": "SHCB7Z"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376583657203",
+              "participantName": "Zeynep",
+              "round": 7,
+              "trackCode": "SHCB7Z"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376512385024",
+              "participantName": "Noor",
+              "round": 8,
+              "trackCode": "SHCB7Z"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376599495465",
+              "participantName": "Hana",
+              "round": 9,
+              "trackCode": "SHCB7Z"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376551980679",
+              "participantName": "Sofía",
+              "round": 10,
+              "trackCode": "SHCB7Z"
+            }
+          ],
+          "ownerGroup": "A",
+          "ownerId": "284019376575738072",
+          "trackCode": "SHCB7Z"
+        },
+        {
+          "cells": [
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376575738072",
+              "participantName": "Jonas",
+              "round": 0,
+              "trackCode": "SP6SB8"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376599495465",
+              "participantName": "Hana",
+              "round": 1,
+              "trackCode": "SP6SB8"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376520304155",
+              "participantName": "Mateus",
+              "round": 2,
+              "trackCode": "SP6SB8"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376528223286",
+              "participantName": "Aiko",
+              "round": 3,
+              "trackCode": "SP6SB8"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376536142417",
+              "participantName": "Lena K",
+              "round": 4,
+              "trackCode": "SP6SB8"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376512385024",
+              "participantName": "Noor",
+              "round": 5,
+              "trackCode": "SP6SB8"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376583657203",
+              "participantName": "Zeynep",
+              "round": 6,
+              "trackCode": "SP6SB8"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376591576334",
+              "participantName": "Tomáš",
+              "round": 7,
+              "trackCode": "SP6SB8"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376559899810",
+              "participantName": "Ilya",
+              "round": 8,
+              "trackCode": "SP6SB8"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376551980679",
+              "participantName": "Sofía",
+              "round": 9,
+              "trackCode": "SP6SB8"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376567818941",
+              "participantName": "Priya",
+              "round": 10,
+              "trackCode": "SP6SB8"
+            }
+          ],
+          "ownerGroup": "A",
+          "ownerId": "284019376544061548",
+          "trackCode": "SP6SB8"
+        },
+        {
+          "cells": [
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376599495465",
+              "participantName": "Hana",
+              "round": 0,
+              "trackCode": "SUDJCA"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376575738072",
+              "participantName": "Jonas",
+              "round": 1,
+              "trackCode": "SUDJCA"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376559899810",
+              "participantName": "Ilya",
+              "round": 2,
+              "trackCode": "SUDJCA"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376520304155",
+              "participantName": "Mateus",
+              "round": 3,
+              "trackCode": "SUDJCA"
+            },
+            {
+              "assignmentState": "skipped before claim",
+              "fillInAvailable": false,
+              "participantId": "284019376551980679",
+              "participantName": "Sofía",
+              "round": 4,
+              "trackCode": "SUDJCA"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376591576334",
+              "participantName": "Tomáš",
+              "round": 5,
+              "trackCode": "SUDJCA"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376567818941",
+              "participantName": "Priya",
+              "round": 6,
+              "trackCode": "SUDJCA"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376512385024",
+              "participantName": "Noor",
+              "round": 7,
+              "trackCode": "SUDJCA"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376544061548",
+              "participantName": "Kwame",
+              "round": 8,
+              "trackCode": "SUDJCA"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376583657203",
+              "participantName": "Zeynep",
+              "round": 9,
+              "trackCode": "SUDJCA"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376528223286",
+              "participantName": "Aiko",
+              "round": 10,
+              "trackCode": "SUDJCA"
+            }
+          ],
+          "ownerGroup": "A",
+          "ownerId": "284019376536142417",
+          "trackCode": "SUDJCA"
+        },
+        {
+          "cells": [
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376512385024",
+              "participantName": "Noor",
+              "round": 0,
+              "trackCode": "SUENNZ"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376567818941",
+              "participantName": "Priya",
+              "round": 1,
+              "trackCode": "SUENNZ"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376591576334",
+              "participantName": "Tomáš",
+              "round": 2,
+              "trackCode": "SUENNZ"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376536142417",
+              "participantName": "Lena K",
+              "round": 3,
+              "trackCode": "SUENNZ"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376599495465",
+              "participantName": "Hana",
+              "round": 4,
+              "trackCode": "SUENNZ"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376528223286",
+              "participantName": "Aiko",
+              "round": 5,
+              "trackCode": "SUENNZ"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376575738072",
+              "participantName": "Jonas",
+              "round": 6,
+              "trackCode": "SUENNZ"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376520304155",
+              "participantName": "Mateus",
+              "round": 7,
+              "trackCode": "SUENNZ"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376551980679",
+              "participantName": "Sofía",
+              "round": 8,
+              "trackCode": "SUENNZ"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376559899810",
+              "participantName": "Ilya",
+              "round": 9,
+              "trackCode": "SUENNZ"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376544061548",
+              "participantName": "Kwame",
+              "round": 10,
+              "trackCode": "SUENNZ"
+            }
+          ],
+          "ownerGroup": "B",
+          "ownerId": "284019376583657203",
+          "trackCode": "SUENNZ"
+        },
+        {
+          "cells": [
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376567818941",
+              "participantName": "Priya",
+              "round": 0,
+              "trackCode": "SV76T6"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376583657203",
+              "participantName": "Zeynep",
+              "round": 1,
+              "trackCode": "SV76T6"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376512385024",
+              "participantName": "Noor",
+              "round": 2,
+              "trackCode": "SV76T6"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376544061548",
+              "participantName": "Kwame",
+              "round": 3,
+              "trackCode": "SV76T6"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376591576334",
+              "participantName": "Tomáš",
+              "round": 4,
+              "trackCode": "SV76T6"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376520304155",
+              "participantName": "Mateus",
+              "round": 5,
+              "trackCode": "SV76T6"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376599495465",
+              "participantName": "Hana",
+              "round": 6,
+              "trackCode": "SV76T6"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376559899810",
+              "participantName": "Ilya",
+              "round": 7,
+              "trackCode": "SV76T6"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376528223286",
+              "participantName": "Aiko",
+              "round": 8,
+              "trackCode": "SV76T6"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376536142417",
+              "participantName": "Lena K",
+              "round": 9,
+              "trackCode": "SV76T6"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376575738072",
+              "participantName": "Jonas",
+              "round": 10,
+              "trackCode": "SV76T6"
+            }
+          ],
+          "ownerGroup": "B",
+          "ownerId": "284019376551980679",
+          "trackCode": "SV76T6"
+        },
+        {
+          "cells": [
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376528223286",
+              "participantName": "Aiko",
+              "round": 0,
+              "trackCode": "SXPNS2"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376536142417",
+              "participantName": "Lena K",
+              "round": 1,
+              "trackCode": "SXPNS2"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376544061548",
+              "participantName": "Kwame",
+              "round": 2,
+              "trackCode": "SXPNS2"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376551980679",
+              "participantName": "Sofía",
+              "round": 3,
+              "trackCode": "SXPNS2"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376559899810",
+              "participantName": "Ilya",
+              "round": 4,
+              "trackCode": "SXPNS2"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376575738072",
+              "participantName": "Jonas",
+              "round": 5,
+              "trackCode": "SXPNS2"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376591576334",
+              "participantName": "Tomáš",
+              "round": 6,
+              "trackCode": "SXPNS2"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376599495465",
+              "participantName": "Hana",
+              "round": 7,
+              "trackCode": "SXPNS2"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376567818941",
+              "participantName": "Priya",
+              "round": 8,
+              "trackCode": "SXPNS2"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376512385024",
+              "participantName": "Noor",
+              "round": 9,
+              "trackCode": "SXPNS2"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376583657203",
+              "participantName": "Zeynep",
+              "round": 10,
+              "trackCode": "SXPNS2"
+            }
+          ],
+          "ownerGroup": "A",
+          "ownerId": "284019376520304155",
+          "trackCode": "SXPNS2"
+        },
+        {
+          "cells": [
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376544061548",
+              "participantName": "Kwame",
+              "round": 0,
+              "trackCode": "SZCHAD"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376559899810",
+              "participantName": "Ilya",
+              "round": 1,
+              "trackCode": "SZCHAD"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376575738072",
+              "participantName": "Jonas",
+              "round": 2,
+              "trackCode": "SZCHAD"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376567818941",
+              "participantName": "Priya",
+              "round": 3,
+              "trackCode": "SZCHAD"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376583657203",
+              "participantName": "Zeynep",
+              "round": 4,
+              "trackCode": "SZCHAD"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376551980679",
+              "participantName": "Sofía",
+              "round": 5,
+              "trackCode": "SZCHAD"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376512385024",
+              "participantName": "Noor",
+              "round": 6,
+              "trackCode": "SZCHAD"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376528223286",
+              "participantName": "Aiko",
+              "round": 7,
+              "trackCode": "SZCHAD"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376520304155",
+              "participantName": "Mateus",
+              "round": 8,
+              "trackCode": "SZCHAD"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376591576334",
+              "participantName": "Tomáš",
+              "round": 9,
+              "trackCode": "SZCHAD"
+            },
+            {
+              "assignmentState": "submitted",
+              "fillInAvailable": false,
+              "participantId": "284019376536142417",
+              "participantName": "Lena K",
+              "round": 10,
+              "trackCode": "SZCHAD"
+            }
+          ],
+          "ownerGroup": "A",
+          "ownerId": "284019376599495465",
+          "trackCode": "SZCHAD"
+        }
+      ],
+      "openSchedule": false,
+      "participants": 12,
+      "phases": [
+        {
+          "globalPool": false,
+          "index": 0,
+          "rounds": 3,
+          "startRound": 0
+        },
+        {
+          "globalPool": true,
+          "index": 1,
+          "rounds": 3,
+          "startRound": 3
+        },
+        {
+          "globalPool": true,
+          "index": 2,
+          "rounds": 3,
+          "startRound": 6
+        },
+        {
+          "globalPool": true,
+          "index": 3,
+          "rounds": 2,
+          "startRound": 9
+        }
+      ],
+      "seedOwners": [
+        {
+          "ownerId": "284019376591576334",
+          "ownerName": "Tomáš",
+          "trackCode": "S37GD2"
+        },
+        {
+          "ownerId": "284019376528223286",
+          "ownerName": "Aiko",
+          "trackCode": "S3HP9J"
+        },
+        {
+          "ownerId": "284019376559899810",
+          "ownerName": "Ilya",
+          "trackCode": "SA5BPJ"
+        },
+        {
+          "ownerId": "284019376512385024",
+          "ownerName": "Noor",
+          "trackCode": "SCZ7MH"
+        },
+        {
+          "ownerId": "284019376567818941",
+          "ownerName": "Priya",
+          "trackCode": "SG9DBL"
+        },
+        {
+          "ownerId": "284019376575738072",
+          "ownerName": "Jonas",
+          "trackCode": "SHCB7Z"
+        },
+        {
+          "ownerId": "284019376544061548",
+          "ownerName": "Kwame",
+          "trackCode": "SP6SB8"
+        },
+        {
+          "ownerId": "284019376536142417",
+          "ownerName": "Lena K",
+          "trackCode": "SUDJCA"
+        },
+        {
+          "ownerId": "284019376583657203",
+          "ownerName": "Zeynep",
+          "trackCode": "SUENNZ"
+        },
+        {
+          "ownerId": "284019376551980679",
+          "ownerName": "Sofía",
+          "trackCode": "SV76T6"
+        },
+        {
+          "ownerId": "284019376520304155",
+          "ownerName": "Mateus",
+          "trackCode": "SXPNS2"
+        },
+        {
+          "ownerId": "284019376599495465",
+          "ownerName": "Hana",
+          "trackCode": "SZCHAD"
+        }
+      ],
+      "status": "Committed",
+      "totalRounds": 12,
+      "tracks": 12,
+      "version": 1,
+      "warnings": [
+        {
+          "detail": "The groups have 5 and 7 people. Rebalance them if the event allows it.",
+          "id": "group-size-unequal",
+          "severity": "info",
+          "title": "Groups are unequal"
+        },
+        {
+          "detail": "Phase 2 could not fill inside its groups. It uses all tracks and preserves the seen ledger. Later phases try groups again.",
+          "id": "group-fallback-1",
+          "severity": "warn",
+          "title": "The planner used the global pool in a phase"
+        },
+        {
+          "detail": "Phase 3 could not fill inside its groups. It uses all tracks and preserves the seen ledger. Later phases try groups again.",
+          "id": "group-fallback-2",
+          "severity": "warn",
+          "title": "The planner used the global pool in a phase"
+        },
+        {
+          "detail": "Phase 4 could not fill inside its groups. It uses all tracks and preserves the seen ledger. Later phases try groups again.",
+          "id": "group-fallback-3",
+          "severity": "warn",
+          "title": "The planner used the global pool in a phase"
+        }
+      ]
+    },
+    "reveal": {
+      "album": [
+        {
+          "comments": [],
+          "credits": [
+            {
+              "displayName": "Noor",
+              "fillIn": false,
+              "participantId": "284019376512385024",
+              "round": 0,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Priya",
+              "fillIn": false,
+              "participantId": "284019376567818941",
+              "round": 1,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Tomáš",
+              "fillIn": false,
+              "participantId": "284019376591576334",
+              "round": 2,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Lena K",
+              "fillIn": false,
+              "participantId": "284019376536142417",
+              "round": 3,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Hana",
+              "fillIn": false,
+              "participantId": "284019376599495465",
+              "round": 4,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Aiko",
+              "fillIn": false,
+              "participantId": "284019376528223286",
+              "round": 5,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Jonas",
+              "fillIn": false,
+              "participantId": "284019376575738072",
+              "round": 6,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Mateus",
+              "fillIn": false,
+              "participantId": "284019376520304155",
+              "round": 7,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Sofía",
+              "fillIn": false,
+              "participantId": "284019376551980679",
+              "round": 8,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Ilya",
+              "fillIn": false,
+              "participantId": "284019376559899810",
+              "round": 9,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Kwame",
+              "fillIn": false,
+              "participantId": "284019376544061548",
+              "round": 10,
+              "status": "Submitted"
+            }
+          ],
+          "position": 1,
+          "seedOwnerId": "284019376583657203",
+          "seedOwnerName": "Zeynep",
+          "stats": {
+            "contributors": 12,
+            "edits": 11,
+            "fillIns": 0,
+            "skips": 0
+          },
+          "title": "Ninth Order",
+          "trackCode": "SUENNZ",
+          "versions": [
+            {
+              "createdAt": 1795021200,
+              "extension": "it",
+              "fileId": "3bef99efb870588a92c618d9efcfd21e",
+              "finalVersion": false,
+              "holderId": "284019376583657203",
+              "holderName": "Zeynep",
+              "playable": true,
+              "role": "seed",
+              "round": null,
+              "version": 1
+            },
+            {
+              "createdAt": 1795550400,
+              "extension": "it",
+              "fileId": "a885449223d56277fa8ff4f734477a28",
+              "finalVersion": false,
+              "holderId": "284019376512385024",
+              "holderName": "Noor",
+              "playable": true,
+              "role": "edit",
+              "round": 0,
+              "version": 2
+            },
+            {
+              "createdAt": 1795723200,
+              "extension": "it",
+              "fileId": "151aef348f3a6c640a404afaaa4a3f4e",
+              "finalVersion": false,
+              "holderId": "284019376567818941",
+              "holderName": "Priya",
+              "playable": true,
+              "role": "edit",
+              "round": 1,
+              "version": 3
+            },
+            {
+              "createdAt": 1795896000,
+              "extension": "it",
+              "fileId": "81b099d6fa9f7651c4c88b6d80d80274",
+              "finalVersion": false,
+              "holderId": "284019376591576334",
+              "holderName": "Tomáš",
+              "playable": true,
+              "role": "edit",
+              "round": 2,
+              "version": 4
+            },
+            {
+              "createdAt": 1796068800,
+              "extension": "it",
+              "fileId": "ee4644796604803e7d7f32d3884dda4e",
+              "finalVersion": false,
+              "holderId": "284019376536142417",
+              "holderName": "Lena K",
+              "playable": true,
+              "role": "edit",
+              "round": 3,
+              "version": 5
+            },
+            {
+              "createdAt": 1796241600,
+              "extension": "it",
+              "fileId": "5adbef1bd1698a2bb6474008dbba5ed0",
+              "finalVersion": false,
+              "holderId": "284019376599495465",
+              "holderName": "Hana",
+              "playable": true,
+              "role": "edit",
+              "round": 4,
+              "version": 6
+            },
+            {
+              "createdAt": 1796414400,
+              "extension": "it",
+              "fileId": "c77199be3cce9418e784d6a0bab8957e",
+              "finalVersion": false,
+              "holderId": "284019376528223286",
+              "holderName": "Aiko",
+              "playable": true,
+              "role": "edit",
+              "round": 5,
+              "version": 7
+            },
+            {
+              "createdAt": 1796587200,
+              "extension": "it",
+              "fileId": "34074460a8339e05ff2b8a5ce69f3484",
+              "finalVersion": false,
+              "holderId": "284019376575738072",
+              "holderName": "Jonas",
+              "playable": true,
+              "role": "edit",
+              "round": 6,
+              "version": 8
+            },
+            {
+              "createdAt": 1796760000,
+              "extension": "it",
+              "fileId": "a09cef031398a7f2cde18c462332885e",
+              "finalVersion": false,
+              "holderId": "284019376520304155",
+              "holderName": "Mateus",
+              "playable": true,
+              "role": "edit",
+              "round": 7,
+              "version": 9
+            },
+            {
+              "createdAt": 1796932800,
+              "extension": "it",
+              "fileId": "ec6b1de243f4960e0e1e255a94223c38",
+              "finalVersion": false,
+              "holderId": "284019376551980679",
+              "holderName": "Sofía",
+              "playable": true,
+              "role": "edit",
+              "round": 8,
+              "version": 10
+            },
+            {
+              "createdAt": 1797105600,
+              "extension": "it",
+              "fileId": "7fd5733fd88f8c2149cd93ec368073b4",
+              "finalVersion": false,
+              "holderId": "284019376559899810",
+              "holderName": "Ilya",
+              "playable": true,
+              "role": "edit",
+              "round": 9,
+              "version": 11
+            },
+            {
+              "createdAt": 1797278400,
+              "extension": "it",
+              "fileId": "c59673271abea9e892c23e925ad9fca0",
+              "finalVersion": true,
+              "holderId": "284019376544061548",
+              "holderName": "Kwame",
+              "playable": true,
+              "role": "edit",
+              "round": 10,
+              "version": 12
+            }
+          ]
+        },
+        {
+          "comments": [],
+          "credits": [
+            {
+              "displayName": "Priya",
+              "fillIn": false,
+              "participantId": "284019376567818941",
+              "round": 0,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Zeynep",
+              "fillIn": false,
+              "participantId": "284019376583657203",
+              "round": 1,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Noor",
+              "fillIn": false,
+              "participantId": "284019376512385024",
+              "round": 2,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Kwame",
+              "fillIn": false,
+              "participantId": "284019376544061548",
+              "round": 3,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Tomáš",
+              "fillIn": false,
+              "participantId": "284019376591576334",
+              "round": 4,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Mateus",
+              "fillIn": false,
+              "participantId": "284019376520304155",
+              "round": 5,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Hana",
+              "fillIn": false,
+              "participantId": "284019376599495465",
+              "round": 6,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Ilya",
+              "fillIn": false,
+              "participantId": "284019376559899810",
+              "round": 7,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Aiko",
+              "fillIn": false,
+              "participantId": "284019376528223286",
+              "round": 8,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Lena K",
+              "fillIn": false,
+              "participantId": "284019376536142417",
+              "round": 9,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Jonas",
+              "fillIn": false,
+              "participantId": "284019376575738072",
+              "round": 10,
+              "status": "Submitted"
+            }
+          ],
+          "position": 2,
+          "seedOwnerId": "284019376551980679",
+          "seedOwnerName": "Sofía",
+          "stats": {
+            "contributors": 12,
+            "edits": 11,
+            "fillIns": 0,
+            "skips": 0
+          },
+          "title": "Sawtooth Sunrise",
+          "trackCode": "SV76T6",
+          "versions": [
+            {
+              "createdAt": 1794949200,
+              "extension": "it",
+              "fileId": "5900c884af599ffbea562bc326a51c84",
+              "finalVersion": false,
+              "holderId": "284019376551980679",
+              "holderName": "Sofía",
+              "playable": true,
+              "role": "seed",
+              "round": null,
+              "version": 1
+            },
+            {
+              "createdAt": 1795553100,
+              "extension": "it",
+              "fileId": "3a14735896606e5a90f052489c332da0",
+              "finalVersion": false,
+              "holderId": "284019376567818941",
+              "holderName": "Priya",
+              "playable": true,
+              "role": "edit",
+              "round": 0,
+              "version": 2
+            },
+            {
+              "createdAt": 1795725900,
+              "extension": "it",
+              "fileId": "cd7ec8b62afb646d010a53c3fdcb7e34",
+              "finalVersion": false,
+              "holderId": "284019376583657203",
+              "holderName": "Zeynep",
+              "playable": true,
+              "role": "edit",
+              "round": 1,
+              "version": 3
+            },
+            {
+              "createdAt": 1795898700,
+              "extension": "it",
+              "fileId": "133fc89d6d2a8234fc8907299b0018a8",
+              "finalVersion": false,
+              "holderId": "284019376512385024",
+              "holderName": "Noor",
+              "playable": true,
+              "role": "edit",
+              "round": 2,
+              "version": 4
+            },
+            {
+              "createdAt": 1796071500,
+              "extension": "it",
+              "fileId": "a6aa1dfb01c578475f5ef5d561c96454",
+              "finalVersion": false,
+              "holderId": "284019376544061548",
+              "holderName": "Kwame",
+              "playable": true,
+              "role": "edit",
+              "round": 3,
+              "version": 5
+            },
+            {
+              "createdAt": 1796244300,
+              "extension": "it",
+              "fileId": "511872f59f1ce576050cf9db27324b48",
+              "finalVersion": false,
+              "holderId": "284019376591576334",
+              "holderName": "Tomáš",
+              "playable": true,
+              "role": "edit",
+              "round": 4,
+              "version": 6
+            },
+            {
+              "createdAt": 1796417100,
+              "extension": "it",
+              "fileId": "e482c85333b7db893c0bb11807020164",
+              "finalVersion": false,
+              "holderId": "284019376520304155",
+              "holderName": "Mateus",
+              "playable": true,
+              "role": "edit",
+              "round": 5,
+              "version": 7
+            },
+            {
+              "createdAt": 1796589900,
+              "extension": "it",
+              "fileId": "667b512c2d45b16565adc0b881338404",
+              "finalVersion": false,
+              "holderId": "284019376599495465",
+              "holderName": "Hana",
+              "playable": true,
+              "role": "edit",
+              "round": 6,
+              "version": 8
+            },
+            {
+              "createdAt": 1796762700,
+              "extension": "it",
+              "fileId": "d310fbce98aabb52c3eae81269b2fa40",
+              "finalVersion": false,
+              "holderId": "284019376559899810",
+              "holderName": "Ilya",
+              "playable": true,
+              "role": "edit",
+              "round": 7,
+              "version": 9
+            },
+            {
+              "createdAt": 1796935500,
+              "extension": "it",
+              "fileId": "3fa6a671040fc53f3bd2e2bb3b27dfc8",
+              "finalVersion": false,
+              "holderId": "284019376528223286",
+              "holderName": "Aiko",
+              "playable": true,
+              "role": "edit",
+              "round": 8,
+              "version": 10
+            },
+            {
+              "createdAt": 1797108300,
+              "extension": "it",
+              "fileId": "ac3c51136f74cf2c0655b5bc4b4ebd44",
+              "finalVersion": false,
+              "holderId": "284019376536142417",
+              "holderName": "Lena K",
+              "playable": true,
+              "role": "edit",
+              "round": 9,
+              "version": 11
+            },
+            {
+              "createdAt": 1797281100,
+              "extension": "it",
+              "fileId": "18d1fbb5dad9d919247388ce5cd68fdc",
+              "finalVersion": true,
+              "holderId": "284019376575738072",
+              "holderName": "Jonas",
+              "playable": true,
+              "role": "edit",
+              "round": 10,
+              "version": 12
+            }
+          ]
+        },
+        {
+          "comments": [],
+          "credits": [
+            {
+              "displayName": "Hana",
+              "fillIn": false,
+              "participantId": "284019376599495465",
+              "round": 0,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Jonas",
+              "fillIn": false,
+              "participantId": "284019376575738072",
+              "round": 1,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Ilya",
+              "fillIn": false,
+              "participantId": "284019376559899810",
+              "round": 2,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Mateus",
+              "fillIn": false,
+              "participantId": "284019376520304155",
+              "round": 3,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "No edit",
+              "fillIn": false,
+              "participantId": "",
+              "round": 4,
+              "status": "SkippedBeforeClaim"
+            },
+            {
+              "displayName": "Tomáš",
+              "fillIn": false,
+              "participantId": "284019376591576334",
+              "round": 5,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Priya",
+              "fillIn": false,
+              "participantId": "284019376567818941",
+              "round": 6,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Noor",
+              "fillIn": false,
+              "participantId": "284019376512385024",
+              "round": 7,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Kwame",
+              "fillIn": false,
+              "participantId": "284019376544061548",
+              "round": 8,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Zeynep",
+              "fillIn": false,
+              "participantId": "284019376583657203",
+              "round": 9,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Aiko",
+              "fillIn": false,
+              "participantId": "284019376528223286",
+              "round": 10,
+              "status": "Submitted"
+            }
+          ],
+          "position": 3,
+          "seedOwnerId": "284019376536142417",
+          "seedOwnerName": "Lena K",
+          "stats": {
+            "contributors": 11,
+            "edits": 10,
+            "fillIns": 0,
+            "skips": 1
+          },
+          "title": "Chip Lullaby",
+          "trackCode": "SUDJCA",
+          "versions": [
+            {
+              "createdAt": 1794913200,
+              "extension": "it",
+              "fileId": "8567a658463ee3061e35edbad4801ae0",
+              "finalVersion": false,
+              "holderId": "284019376536142417",
+              "holderName": "Lena K",
+              "playable": true,
+              "role": "seed",
+              "round": null,
+              "version": 1
+            },
+            {
+              "createdAt": 1795547700,
+              "extension": "it",
+              "fileId": "f1fd50fab1a3ecf345aa9f2d1ad91478",
+              "finalVersion": false,
+              "holderId": "284019376599495465",
+              "holderName": "Hana",
+              "playable": true,
+              "role": "edit",
+              "round": 0,
+              "version": 2
+            },
+            {
+              "createdAt": 1795720500,
+              "extension": "it",
+              "fileId": "5e92fb9d1d08f6e0b4b3480cd82c6d5c",
+              "finalVersion": false,
+              "holderId": "284019376575738072",
+              "holderName": "Jonas",
+              "playable": true,
+              "role": "edit",
+              "round": 1,
+              "version": 3
+            },
+            {
+              "createdAt": 1795893300,
+              "extension": "it",
+              "fileId": "01cdfc18d21d61fd7bcd9da16897dc04",
+              "finalVersion": false,
+              "holderId": "284019376559899810",
+              "holderName": "Ilya",
+              "playable": true,
+              "role": "edit",
+              "round": 2,
+              "version": 4
+            },
+            {
+              "createdAt": 1796066100,
+              "extension": "it",
+              "fileId": "6e63a6bb3d826beaf0843532529415b0",
+              "finalVersion": false,
+              "holderId": "284019376520304155",
+              "holderName": "Mateus",
+              "playable": true,
+              "role": "edit",
+              "round": 3,
+              "version": 5
+            },
+            {
+              "createdAt": 1796411700,
+              "extension": "it",
+              "fileId": "e08b84761696ccbcc39fd3cf0b282684",
+              "finalVersion": false,
+              "holderId": "284019376591576334",
+              "holderName": "Tomáš",
+              "playable": true,
+              "role": "edit",
+              "round": 5,
+              "version": 6
+            },
+            {
+              "createdAt": 1796584500,
+              "extension": "it",
+              "fileId": "73f5d9d3ab31c2cf59b6cecba50b40bc",
+              "finalVersion": false,
+              "holderId": "284019376567818941",
+              "holderName": "Priya",
+              "playable": true,
+              "role": "edit",
+              "round": 6,
+              "version": 7
+            },
+            {
+              "createdAt": 1796757300,
+              "extension": "it",
+              "fileId": "07602f313fccb8e27dc8a29fb69f1c0c",
+              "finalVersion": false,
+              "holderId": "284019376512385024",
+              "holderName": "Noor",
+              "playable": true,
+              "role": "edit",
+              "round": 7,
+              "version": 8
+            },
+            {
+              "createdAt": 1796930100,
+              "extension": "it",
+              "fileId": "9aca848ed467aef5c2bdbcddaa571aa4",
+              "finalVersion": false,
+              "holderId": "284019376544061548",
+              "holderName": "Kwame",
+              "playable": true,
+              "role": "edit",
+              "round": 8,
+              "version": 9
+            },
+            {
+              "createdAt": 1797102900,
+              "extension": "it",
+              "fileId": "92e22effc42af47078a00144858916dc",
+              "finalVersion": false,
+              "holderId": "284019376583657203",
+              "holderName": "Zeynep",
+              "playable": true,
+              "role": "edit",
+              "round": 9,
+              "version": 10
+            },
+            {
+              "createdAt": 1797275700,
+              "extension": "it",
+              "fileId": "264c845d58c5ea8378292bf2614606e4",
+              "finalVersion": true,
+              "holderId": "284019376528223286",
+              "holderName": "Aiko",
+              "playable": true,
+              "role": "edit",
+              "round": 10,
+              "version": 11
+            }
+          ]
+        },
+        {
+          "comments": [],
+          "credits": [
+            {
+              "displayName": "Kwame",
+              "fillIn": false,
+              "participantId": "284019376544061548",
+              "round": 0,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Ilya",
+              "fillIn": false,
+              "participantId": "284019376559899810",
+              "round": 1,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Jonas",
+              "fillIn": false,
+              "participantId": "284019376575738072",
+              "round": 2,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Priya",
+              "fillIn": false,
+              "participantId": "284019376567818941",
+              "round": 3,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Zeynep",
+              "fillIn": false,
+              "participantId": "284019376583657203",
+              "round": 4,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Sofía",
+              "fillIn": false,
+              "participantId": "284019376551980679",
+              "round": 5,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Noor",
+              "fillIn": false,
+              "participantId": "284019376512385024",
+              "round": 6,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Aiko",
+              "fillIn": false,
+              "participantId": "284019376528223286",
+              "round": 7,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Mateus",
+              "fillIn": false,
+              "participantId": "284019376520304155",
+              "round": 8,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Tomáš",
+              "fillIn": false,
+              "participantId": "284019376591576334",
+              "round": 9,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Lena K",
+              "fillIn": false,
+              "participantId": "284019376536142417",
+              "round": 10,
+              "status": "Submitted"
+            }
+          ],
+          "position": 4,
+          "seedOwnerId": "284019376599495465",
+          "seedOwnerName": "Hana",
+          "stats": {
+            "contributors": 12,
+            "edits": 11,
+            "fillIns": 0,
+            "skips": 0
+          },
+          "title": "Pattern Zero",
+          "trackCode": "SZCHAD",
+          "versions": [
+            {
+              "createdAt": 1795057200,
+              "extension": "it",
+              "fileId": "b9b6d9baed60e09676362e486cfcc024",
+              "finalVersion": false,
+              "holderId": "284019376599495465",
+              "holderName": "Hana",
+              "playable": true,
+              "role": "seed",
+              "round": null,
+              "version": 1
+            },
+            {
+              "createdAt": 1795558500,
+              "extension": "it",
+              "fileId": "4d212f1881fbd6a9580bbc25203afa7c",
+              "finalVersion": false,
+              "holderId": "284019376544061548",
+              "holderName": "Kwame",
+              "playable": true,
+              "role": "edit",
+              "round": 0,
+              "version": 2
+            },
+            {
+              "createdAt": 1795731300,
+              "extension": "it",
+              "fileId": "7bde2f62bb6e7d54b02fcb43561c3a24",
+              "finalVersion": false,
+              "holderId": "284019376559899810",
+              "holderName": "Ilya",
+              "playable": true,
+              "role": "edit",
+              "round": 1,
+              "version": 3
+            },
+            {
+              "createdAt": 1795904100,
+              "extension": "it",
+              "fileId": "0f4884c0500973677ebeca5fa1d9f52c",
+              "finalVersion": false,
+              "holderId": "284019376575738072",
+              "holderName": "Jonas",
+              "playable": true,
+              "role": "edit",
+              "round": 2,
+              "version": 4
+            },
+            {
+              "createdAt": 1796076900,
+              "extension": "it",
+              "fileId": "5a9bb7bfffe7e813395bbba566fc2568",
+              "finalVersion": false,
+              "holderId": "284019376567818941",
+              "holderName": "Priya",
+              "playable": true,
+              "role": "edit",
+              "round": 3,
+              "version": 5
+            },
+            {
+              "createdAt": 1796249700,
+              "extension": "it",
+              "fileId": "c73162626b4cf2008c9b1230abb2ef60",
+              "finalVersion": false,
+              "holderId": "284019376583657203",
+              "holderName": "Zeynep",
+              "playable": true,
+              "role": "edit",
+              "round": 4,
+              "version": 6
+            },
+            {
+              "createdAt": 1796422500,
+              "extension": "it",
+              "fileId": "8170627b291dd439a7a10417fbeb172c",
+              "finalVersion": false,
+              "holderId": "284019376551980679",
+              "holderName": "Sofía",
+              "playable": true,
+              "role": "edit",
+              "round": 5,
+              "version": 7
+            },
+            {
+              "createdAt": 1796595300,
+              "extension": "it",
+              "fileId": "ee060d1d9482de2618ccee359d366c24",
+              "finalVersion": false,
+              "holderId": "284019376512385024",
+              "holderName": "Noor",
+              "playable": true,
+              "role": "edit",
+              "round": 6,
+              "version": 8
+            },
+            {
+              "createdAt": 1796768100,
+              "extension": "it",
+              "fileId": "a8450d365253c05f79d254d03a184388",
+              "finalVersion": false,
+              "holderId": "284019376528223286",
+              "holderName": "Aiko",
+              "playable": true,
+              "role": "edit",
+              "round": 7,
+              "version": 9
+            },
+            {
+              "createdAt": 1796940900,
+              "extension": "it",
+              "fileId": "14dab7d8bdb8ca4c92a1945dffee6140",
+              "finalVersion": false,
+              "holderId": "284019376520304155",
+              "holderName": "Mateus",
+              "playable": true,
+              "role": "edit",
+              "round": 8,
+              "version": 10
+            },
+            {
+              "createdAt": 1797113700,
+              "extension": "it",
+              "fileId": "cf19b7f17b89ac854fb1f789e8b2c184",
+              "finalVersion": false,
+              "holderId": "284019376591576334",
+              "holderName": "Tomáš",
+              "playable": true,
+              "role": "edit",
+              "round": 9,
+              "version": 11
+            },
+            {
+              "createdAt": 1797286500,
+              "extension": "it",
+              "fileId": "3baf6293e6eeb672c27aedd0c1978bfc",
+              "finalVersion": true,
+              "holderId": "284019376536142417",
+              "holderName": "Lena K",
+              "playable": true,
+              "role": "edit",
+              "round": 10,
+              "version": 12
+            }
+          ]
+        },
+        {
+          "comments": [
+            {
+              "authorName": "Zeynep",
+              "body": "The bassline answer in the second half is the best thing I heard all week.",
+              "createdAt": 1797699600,
+              "id": "c6bf6447368f01fad",
+              "kind": "comment",
+              "participantId": "284019376583657203"
+            }
+          ],
+          "credits": [
+            {
+              "displayName": "Zeynep",
+              "fillIn": false,
+              "participantId": "284019376583657203",
+              "round": 0,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Noor",
+              "fillIn": false,
+              "participantId": "284019376512385024",
+              "round": 1,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Sofía",
+              "fillIn": false,
+              "participantId": "284019376551980679",
+              "round": 2,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Ilya",
+              "fillIn": false,
+              "participantId": "284019376559899810",
+              "round": 3,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Aiko",
+              "fillIn": false,
+              "participantId": "284019376528223286",
+              "round": 4,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Kwame",
+              "fillIn": false,
+              "participantId": "284019376544061548",
+              "round": 5,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Mateus",
+              "fillIn": false,
+              "participantId": "284019376520304155",
+              "round": 6,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Priya",
+              "fillIn": false,
+              "participantId": "284019376567818941",
+              "round": 7,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Lena K",
+              "fillIn": false,
+              "participantId": "284019376536142417",
+              "round": 8,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Jonas",
+              "fillIn": false,
+              "participantId": "284019376575738072",
+              "round": 9,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Hana",
+              "fillIn": false,
+              "participantId": "284019376599495465",
+              "round": 10,
+              "status": "Submitted"
+            }
+          ],
+          "position": 5,
+          "seedOwnerId": "284019376591576334",
+          "seedOwnerName": "Tomáš",
+          "stats": {
+            "contributors": 12,
+            "edits": 11,
+            "fillIns": 0,
+            "skips": 0
+          },
+          "title": "Midnight Draft",
+          "trackCode": "S37GD2",
+          "versions": [
+            {
+              "createdAt": 1795039200,
+              "extension": "it",
+              "fileId": "f5ee62aca4bf98ab7df7d9d59e229b88",
+              "finalVersion": false,
+              "holderId": "284019376591576334",
+              "holderName": "Tomáš",
+              "playable": true,
+              "role": "seed",
+              "round": null,
+              "version": 1
+            },
+            {
+              "createdAt": 1795528800,
+              "extension": "it",
+              "fileId": "62840d4f1024a298ce89ce745cf580f0",
+              "finalVersion": false,
+              "holderId": "284019376583657203",
+              "holderName": "Zeynep",
+              "playable": true,
+              "role": "edit",
+              "round": 0,
+              "version": 2
+            },
+            {
+              "createdAt": 1795701600,
+              "extension": "it",
+              "fileId": "41f696bc7c97c5ca9bd3ce6d0c1ac3b8",
+              "finalVersion": false,
+              "holderId": "284019376512385024",
+              "holderName": "Noor",
+              "playable": true,
+              "role": "edit",
+              "round": 1,
+              "version": 3
+            },
+            {
+              "createdAt": 1795874400,
+              "extension": "it",
+              "fileId": "d560ec1a1132bbdd2fbaa25ed1072fd4",
+              "finalVersion": false,
+              "holderId": "284019376551980679",
+              "holderName": "Sofía",
+              "playable": true,
+              "role": "edit",
+              "round": 2,
+              "version": 4
+            },
+            {
+              "createdAt": 1796047200,
+              "extension": "it",
+              "fileId": "1b21ec015361d9a43bb782975759a9a0",
+              "finalVersion": false,
+              "holderId": "284019376559899810",
+              "holderName": "Ilya",
+              "playable": true,
+              "role": "edit",
+              "round": 3,
+              "version": 5
+            },
+            {
+              "createdAt": 1796220000,
+              "extension": "it",
+              "fileId": "ae8c415ee7fccfb714139fdc9e64d55c",
+              "finalVersion": false,
+              "holderId": "284019376528223286",
+              "holderName": "Aiko",
+              "playable": true,
+              "role": "edit",
+              "round": 4,
+              "version": 6
+            },
+            {
+              "createdAt": 1796392800,
+              "extension": "it",
+              "fileId": "f44d41462a2bed7ef9b65af195641b80",
+              "finalVersion": false,
+              "holderId": "284019376544061548",
+              "holderName": "Kwame",
+              "playable": true,
+              "role": "edit",
+              "round": 5,
+              "version": 7
+            },
+            {
+              "createdAt": 1796565600,
+              "extension": "it",
+              "fileId": "87b796a3bec6e3914239c72c21b58e74",
+              "finalVersion": false,
+              "holderId": "284019376520304155",
+              "holderName": "Mateus",
+              "playable": true,
+              "role": "edit",
+              "round": 6,
+              "version": 8
+            },
+            {
+              "createdAt": 1796738400,
+              "extension": "it",
+              "fileId": "cd78968b00f601581bd7a7686c8de608",
+              "finalVersion": false,
+              "holderId": "284019376567818941",
+              "holderName": "Priya",
+              "playable": true,
+              "role": "edit",
+              "round": 7,
+              "version": 9
+            },
+            {
+              "createdAt": 1796911200,
+              "extension": "it",
+              "fileId": "60e2ebe89590f76b32ddadb52056e33c",
+              "finalVersion": false,
+              "holderId": "284019376536142417",
+              "holderName": "Lena K",
+              "playable": true,
+              "role": "edit",
+              "round": 8,
+              "version": 10
+            },
+            {
+              "createdAt": 1797084000,
+              "extension": "it",
+              "fileId": "a6a3ebcfd7c01532a5c41cc0023b3fc8",
+              "finalVersion": false,
+              "holderId": "284019376575738072",
+              "holderName": "Jonas",
+              "playable": true,
+              "role": "edit",
+              "round": 9,
+              "version": 11
+            },
+            {
+              "createdAt": 1797256800,
+              "extension": "it",
+              "fileId": "3a0e412d6c5b0b45e335835966020084",
+              "finalVersion": true,
+              "holderId": "284019376599495465",
+              "holderName": "Hana",
+              "playable": true,
+              "role": "edit",
+              "round": 10,
+              "version": 12
+            }
+          ]
+        },
+        {
+          "comments": [],
+          "credits": [
+            {
+              "displayName": "Mateus",
+              "fillIn": false,
+              "participantId": "284019376520304155",
+              "round": 0,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Aiko",
+              "fillIn": false,
+              "participantId": "284019376528223286",
+              "round": 1,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Lena K",
+              "fillIn": false,
+              "participantId": "284019376536142417",
+              "round": 2,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Noor",
+              "fillIn": false,
+              "participantId": "284019376512385024",
+              "round": 3,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Jonas",
+              "fillIn": false,
+              "participantId": "284019376575738072",
+              "round": 4,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Hana",
+              "fillIn": false,
+              "participantId": "284019376599495465",
+              "round": 5,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Sofía",
+              "fillIn": false,
+              "participantId": "284019376551980679",
+              "round": 6,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Kwame",
+              "fillIn": false,
+              "participantId": "284019376544061548",
+              "round": 7,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Zeynep",
+              "fillIn": false,
+              "participantId": "284019376583657203",
+              "round": 8,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Priya",
+              "fillIn": false,
+              "participantId": "284019376567818941",
+              "round": 9,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Tomáš",
+              "fillIn": false,
+              "participantId": "284019376591576334",
+              "round": 10,
+              "status": "Submitted"
+            }
+          ],
+          "position": 6,
+          "seedOwnerId": "284019376559899810",
+          "seedOwnerName": "Ilya",
+          "stats": {
+            "contributors": 12,
+            "edits": 11,
+            "fillIns": 0,
+            "skips": 0
+          },
+          "title": "Paper Lanterns",
+          "trackCode": "SA5BPJ",
+          "versions": [
+            {
+              "createdAt": 1794967200,
+              "extension": "it",
+              "fileId": "713178d0b363eaa19ea2910cf5741c9c",
+              "finalVersion": false,
+              "holderId": "284019376559899810",
+              "holderName": "Ilya",
+              "playable": true,
+              "role": "seed",
+              "round": null,
+              "version": 1
+            },
+            {
+              "createdAt": 1795534200,
+              "extension": "it",
+              "fileId": "ddc723731ec8f48e285cbaf0164ad838",
+              "finalVersion": false,
+              "holderId": "284019376520304155",
+              "holderName": "Mateus",
+              "playable": true,
+              "role": "edit",
+              "round": 0,
+              "version": 2
+            },
+            {
+              "createdAt": 1795707000,
+              "extension": "it",
+              "fileId": "4a5cce158a2dfe7bdc96a4d5d8583c48",
+              "finalVersion": false,
+              "holderId": "284019376528223286",
+              "holderName": "Aiko",
+              "playable": true,
+              "role": "edit",
+              "round": 1,
+              "version": 3
+            },
+            {
+              "createdAt": 1795879800,
+              "extension": "it",
+              "fileId": "b6f278b7f5930868b7b6fbcc6320d1dc",
+              "finalVersion": false,
+              "holderId": "284019376536142417",
+              "holderName": "Lena K",
+              "playable": true,
+              "role": "edit",
+              "round": 2,
+              "version": 4
+            },
+            {
+              "createdAt": 1796052600,
+              "extension": "it",
+              "fileId": "bedace4705cfc2edfe00f47b359cd734",
+              "finalVersion": false,
+              "holderId": "284019376512385024",
+              "holderName": "Noor",
+              "playable": true,
+              "role": "edit",
+              "round": 3,
+              "version": 5
+            },
+            {
+              "createdAt": 1796225400,
+              "extension": "it",
+              "fileId": "2b7078e97134ccda53508b74973979b8",
+              "finalVersion": false,
+              "holderId": "284019376575738072",
+              "holderName": "Jonas",
+              "playable": true,
+              "role": "edit",
+              "round": 4,
+              "version": 6
+            },
+            {
+              "createdAt": 1796398200,
+              "extension": "it",
+              "fileId": "9806238bdc99d6c7c355cf2f43422ce8",
+              "finalVersion": false,
+              "holderId": "284019376599495465",
+              "holderName": "Hana",
+              "playable": true,
+              "role": "edit",
+              "round": 5,
+              "version": 7
+            },
+            {
+              "createdAt": 1796571000,
+              "extension": "it",
+              "fileId": "049bce2e47fee0b4afc7641c73814514",
+              "finalVersion": false,
+              "holderId": "284019376551980679",
+              "holderName": "Sofía",
+              "playable": true,
+              "role": "edit",
+              "round": 6,
+              "version": 8
+            },
+            {
+              "createdAt": 1796743800,
+              "extension": "it",
+              "fileId": "d5decde40e8c3a090f660729c9c1529c",
+              "finalVersion": false,
+              "holderId": "284019376544061548",
+              "holderName": "Kwame",
+              "playable": true,
+              "role": "edit",
+              "round": 7,
+              "version": 9
+            },
+            {
+              "createdAt": 1796916600,
+              "extension": "it",
+              "fileId": "4274788679f143f61f4b8f70a95ae748",
+              "finalVersion": false,
+              "holderId": "284019376583657203",
+              "holderName": "Zeynep",
+              "playable": true,
+              "role": "edit",
+              "round": 8,
+              "version": 10
+            },
+            {
+              "createdAt": 1797089400,
+              "extension": "it",
+              "fileId": "eb41ac1a9cb505f89aea13bb73fe431c",
+              "finalVersion": false,
+              "holderId": "284019376567818941",
+              "holderName": "Priya",
+              "playable": true,
+              "role": "edit",
+              "round": 9,
+              "version": 11
+            },
+            {
+              "createdAt": 1797262200,
+              "extension": "it",
+              "fileId": "7eac0178314ffc0b01c4b781433f37fc",
+              "finalVersion": true,
+              "holderId": "284019376591576334",
+              "holderName": "Tomáš",
+              "playable": true,
+              "role": "edit",
+              "round": 10,
+              "version": 12
+            }
+          ]
+        },
+        {
+          "comments": [],
+          "credits": [
+            {
+              "displayName": "Jonas",
+              "fillIn": false,
+              "participantId": "284019376575738072",
+              "round": 0,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Hana",
+              "fillIn": false,
+              "participantId": "284019376599495465",
+              "round": 1,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Mateus",
+              "fillIn": false,
+              "participantId": "284019376520304155",
+              "round": 2,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Aiko",
+              "fillIn": false,
+              "participantId": "284019376528223286",
+              "round": 3,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Lena K",
+              "fillIn": false,
+              "participantId": "284019376536142417",
+              "round": 4,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Noor",
+              "fillIn": false,
+              "participantId": "284019376512385024",
+              "round": 5,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Zeynep",
+              "fillIn": false,
+              "participantId": "284019376583657203",
+              "round": 6,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Tomáš",
+              "fillIn": false,
+              "participantId": "284019376591576334",
+              "round": 7,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Ilya",
+              "fillIn": false,
+              "participantId": "284019376559899810",
+              "round": 8,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Sofía",
+              "fillIn": false,
+              "participantId": "284019376551980679",
+              "round": 9,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Priya",
+              "fillIn": false,
+              "participantId": "284019376567818941",
+              "round": 10,
+              "status": "Submitted"
+            }
+          ],
+          "position": 7,
+          "seedOwnerId": "284019376544061548",
+          "seedOwnerName": "Kwame",
+          "stats": {
+            "contributors": 12,
+            "edits": 11,
+            "fillIns": 0,
+            "skips": 0
+          },
+          "title": "Vector Rain",
+          "trackCode": "SP6SB8",
+          "versions": [
+            {
+              "createdAt": 1794931200,
+              "extension": "it",
+              "fileId": "121656d5c5eaf21e44671dca8f4c15c4",
+              "finalVersion": false,
+              "holderId": "284019376544061548",
+              "holderName": "Kwame",
+              "playable": true,
+              "role": "seed",
+              "round": null,
+              "version": 1
+            },
+            {
+              "createdAt": 1795545000,
+              "extension": "it",
+              "fileId": "a580ac335a85e831e270d9c759a0183c",
+              "finalVersion": false,
+              "holderId": "284019376575738072",
+              "holderName": "Jonas",
+              "playable": true,
+              "role": "edit",
+              "round": 0,
+              "version": 2
+            },
+            {
+              "createdAt": 1795717800,
+              "extension": "it",
+              "fileId": "38eb0190ef20de44254bb1112ed7d354",
+              "finalVersion": false,
+              "holderId": "284019376599495465",
+              "holderName": "Hana",
+              "playable": true,
+              "role": "edit",
+              "round": 1,
+              "version": 3
+            },
+            {
+              "createdAt": 1795890600,
+              "extension": "it",
+              "fileId": "cc5556ee83bbd4574e1a0e25af2a69d4",
+              "finalVersion": false,
+              "holderId": "284019376520304155",
+              "holderName": "Mateus",
+              "playable": true,
+              "role": "edit",
+              "round": 2,
+              "version": 4
+            },
+            {
+              "createdAt": 1796063400,
+              "extension": "it",
+              "fileId": "5fbfac4c1856ca6ad285c49a8e8d4bdc",
+              "finalVersion": false,
+              "holderId": "284019376528223286",
+              "holderName": "Aiko",
+              "playable": true,
+              "role": "edit",
+              "round": 3,
+              "version": 5
+            },
+            {
+              "createdAt": 1796236200,
+              "extension": "it",
+              "fileId": "f32a01a9acf1c07d421ee87f56b9d3d4",
+              "finalVersion": false,
+              "holderId": "284019376536142417",
+              "holderName": "Lena K",
+              "playable": true,
+              "role": "edit",
+              "round": 4,
+              "version": 6
+            },
+            {
+              "createdAt": 1796409000,
+              "extension": "it",
+              "fileId": "4fef012df7dd5560cef1dda25a55095c",
+              "finalVersion": false,
+              "holderId": "284019376512385024",
+              "holderName": "Noor",
+              "playable": true,
+              "role": "edit",
+              "round": 5,
+              "version": 7
+            },
+            {
+              "createdAt": 1796581800,
+              "extension": "it",
+              "fileId": "e359568b8c784b732b9d404749edf65c",
+              "finalVersion": false,
+              "holderId": "284019376583657203",
+              "holderName": "Zeynep",
+              "playable": true,
+              "role": "edit",
+              "round": 6,
+              "version": 8
+            },
+            {
+              "createdAt": 1796754600,
+              "extension": "it",
+              "fileId": "6551df648606214ff418eb74cf9c1098",
+              "finalVersion": false,
+              "holderId": "284019376591576334",
+              "holderName": "Tomáš",
+              "playable": true,
+              "role": "edit",
+              "round": 7,
+              "version": 9
+            },
+            {
+              "createdAt": 1796927400,
+              "extension": "it",
+              "fileId": "d1e78a06f16b2b3cdb8b85d53ed1a258",
+              "finalVersion": false,
+              "holderId": "284019376559899810",
+              "holderName": "Ilya",
+              "playable": true,
+              "role": "edit",
+              "round": 8,
+              "version": 10
+            },
+            {
+              "createdAt": 1797100200,
+              "extension": "it",
+              "fileId": "8c268a1faf3c0d75bfb45d94e22873a4",
+              "finalVersion": false,
+              "holderId": "284019376551980679",
+              "holderName": "Sofía",
+              "playable": true,
+              "role": "edit",
+              "round": 9,
+              "version": 11
+            },
+            {
+              "createdAt": 1797273000,
+              "extension": "it",
+              "fileId": "f8bc34c21aa11762a06a7c4a7066d11c",
+              "finalVersion": true,
+              "holderId": "284019376567818941",
+              "holderName": "Priya",
+              "playable": true,
+              "role": "edit",
+              "round": 10,
+              "version": 12
+            }
+          ]
+        },
+        {
+          "comments": [],
+          "credits": [
+            {
+              "displayName": "Sofía",
+              "fillIn": false,
+              "participantId": "284019376551980679",
+              "round": 0,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Tomáš",
+              "fillIn": false,
+              "participantId": "284019376591576334",
+              "round": 1,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Priya",
+              "fillIn": false,
+              "participantId": "284019376567818941",
+              "round": 2,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Zeynep",
+              "fillIn": false,
+              "participantId": "284019376583657203",
+              "round": 3,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Mateus",
+              "fillIn": false,
+              "participantId": "284019376520304155",
+              "round": 4,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Lena K",
+              "fillIn": false,
+              "participantId": "284019376536142417",
+              "round": 5,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Kwame",
+              "fillIn": false,
+              "participantId": "284019376544061548",
+              "round": 6,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Jonas",
+              "fillIn": false,
+              "participantId": "284019376575738072",
+              "round": 7,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Hana",
+              "fillIn": false,
+              "participantId": "284019376599495465",
+              "round": 8,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Aiko",
+              "fillIn": false,
+              "participantId": "284019376528223286",
+              "round": 9,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Ilya",
+              "fillIn": false,
+              "participantId": "284019376559899810",
+              "round": 10,
+              "status": "Submitted"
+            }
+          ],
+          "position": 8,
+          "seedOwnerId": "284019376512385024",
+          "seedOwnerName": "Noor",
+          "stats": {
+            "contributors": 12,
+            "edits": 11,
+            "fillIns": 0,
+            "skips": 0
+          },
+          "title": "Low Tide Loader",
+          "trackCode": "SCZ7MH",
+          "versions": [
+            {
+              "createdAt": 1794859200,
+              "extension": "it",
+              "fileId": "17a889ee339a4903dc20054c42becf78",
+              "finalVersion": false,
+              "holderId": "284019376512385024",
+              "holderName": "Noor",
+              "playable": true,
+              "role": "seed",
+              "round": null,
+              "version": 1
+            },
+            {
+              "createdAt": 1795536900,
+              "extension": "it",
+              "fileId": "843e34909eff52f0f539085e145ae218",
+              "finalVersion": false,
+              "holderId": "284019376551980679",
+              "holderName": "Sofía",
+              "playable": true,
+              "role": "edit",
+              "round": 0,
+              "version": 2
+            },
+            {
+              "createdAt": 1795709700,
+              "extension": "it",
+              "fileId": "3e7d34a95cd0352955025cdc580c537c",
+              "finalVersion": false,
+              "holderId": "284019376591576334",
+              "holderName": "Tomáš",
+              "playable": true,
+              "role": "edit",
+              "round": 1,
+              "version": 3
+            },
+            {
+              "createdAt": 1795882500,
+              "extension": "it",
+              "fileId": "ab12df4bc8353f164e02b6bd743f7eb4",
+              "finalVersion": false,
+              "holderId": "284019376567818941",
+              "holderName": "Priya",
+              "playable": true,
+              "role": "edit",
+              "round": 2,
+              "version": 4
+            },
+            {
+              "createdAt": 1796055300,
+              "extension": "it",
+              "fileId": "00a48a512addd1e74762f8ccde7b0d28",
+              "finalVersion": false,
+              "holderId": "284019376583657203",
+              "holderName": "Zeynep",
+              "playable": true,
+              "role": "edit",
+              "round": 3,
+              "version": 5
+            },
+            {
+              "createdAt": 1796228100,
+              "extension": "it",
+              "fileId": "6d3a34f39642dbd474e2e7fe9fa1a668",
+              "finalVersion": false,
+              "holderId": "284019376520304155",
+              "holderName": "Mateus",
+              "playable": true,
+              "role": "edit",
+              "round": 4,
+              "version": 6
+            },
+            {
+              "createdAt": 1796400900,
+              "extension": "it",
+              "fileId": "df6212ae6f573ca6a2f02134520d5268",
+              "finalVersion": false,
+              "holderId": "284019376536142417",
+              "holderName": "Lena K",
+              "playable": true,
+              "role": "edit",
+              "round": 5,
+              "version": 7
+            },
+            {
+              "createdAt": 1796573700,
+              "extension": "it",
+              "fileId": "72cc680c03f232b94cb94865ac9a2044",
+              "finalVersion": false,
+              "holderId": "284019376544061548",
+              "holderName": "Kwame",
+              "playable": true,
+              "role": "edit",
+              "round": 6,
+              "version": 8
+            },
+            {
+              "createdAt": 1796746500,
+              "extension": "it",
+              "fileId": "b88d67f346215080af3cebdb657aa470",
+              "finalVersion": false,
+              "holderId": "284019376575738072",
+              "holderName": "Jonas",
+              "playable": true,
+              "role": "edit",
+              "round": 7,
+              "version": 9
+            },
+            {
+              "createdAt": 1796919300,
+              "extension": "it",
+              "fileId": "4bf7bd50dabc4693c66dbef36c1f3424",
+              "finalVersion": false,
+              "holderId": "284019376599495465",
+              "holderName": "Hana",
+              "playable": true,
+              "role": "edit",
+              "round": 8,
+              "version": 10
+            },
+            {
+              "createdAt": 1797092100,
+              "extension": "it",
+              "fileId": "2d0b6824c1c314f20929d24c58b91190",
+              "finalVersion": false,
+              "holderId": "284019376528223286",
+              "holderName": "Aiko",
+              "playable": true,
+              "role": "edit",
+              "round": 9,
+              "version": 11
+            },
+            {
+              "createdAt": 1797264900,
+              "extension": "it",
+              "fileId": "c075bd82565e0b054ca8984120841a84",
+              "finalVersion": true,
+              "holderId": "284019376559899810",
+              "holderName": "Ilya",
+              "playable": true,
+              "role": "edit",
+              "round": 10,
+              "version": 12
+            }
+          ]
+        },
+        {
+          "comments": [],
+          "credits": [
+            {
+              "displayName": "Tomáš",
+              "fillIn": false,
+              "participantId": "284019376591576334",
+              "round": 0,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Sofía",
+              "fillIn": false,
+              "participantId": "284019376551980679",
+              "round": 1,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Zeynep",
+              "fillIn": false,
+              "participantId": "284019376583657203",
+              "round": 2,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Hana",
+              "fillIn": false,
+              "participantId": "284019376599495465",
+              "round": 3,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Noor",
+              "fillIn": false,
+              "participantId": "284019376512385024",
+              "round": 4,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Ilya",
+              "fillIn": false,
+              "participantId": "284019376559899810",
+              "round": 5,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Aiko",
+              "fillIn": false,
+              "participantId": "284019376528223286",
+              "round": 6,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Lena K",
+              "fillIn": false,
+              "participantId": "284019376536142417",
+              "round": 7,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Jonas",
+              "fillIn": false,
+              "participantId": "284019376575738072",
+              "round": 8,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Kwame",
+              "fillIn": false,
+              "participantId": "284019376544061548",
+              "round": 9,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Mateus",
+              "fillIn": false,
+              "participantId": "284019376520304155",
+              "round": 10,
+              "status": "Submitted"
+            }
+          ],
+          "position": 9,
+          "seedOwnerId": "284019376567818941",
+          "seedOwnerName": "Priya",
+          "stats": {
+            "contributors": 12,
+            "edits": 11,
+            "fillIns": 0,
+            "skips": 0
+          },
+          "title": "Static Bloom",
+          "trackCode": "SG9DBL",
+          "versions": [
+            {
+              "createdAt": 1794985200,
+              "extension": "it",
+              "fileId": "0636bd69988d28cc9fd71ebfad79a3d8",
+              "finalVersion": false,
+              "holderId": "284019376567818941",
+              "holderName": "Priya",
+              "playable": true,
+              "role": "seed",
+              "round": null,
+              "version": 1
+            },
+            {
+              "createdAt": 1795539600,
+              "extension": "it",
+              "fileId": "99a112c72d281edf07e69980e20ad584",
+              "finalVersion": false,
+              "holderId": "284019376591576334",
+              "holderName": "Tomáš",
+              "playable": true,
+              "role": "edit",
+              "round": 0,
+              "version": 2
+            },
+            {
+              "createdAt": 1795712400,
+              "extension": "it",
+              "fileId": "7ab4bd9b142eed3ea248f326e0f9fd38",
+              "finalVersion": false,
+              "holderId": "284019376551980679",
+              "holderName": "Sofía",
+              "playable": true,
+              "role": "edit",
+              "round": 1,
+              "version": 3
+            },
+            {
+              "createdAt": 1795885200,
+              "extension": "it",
+              "fileId": "0e1f12f8a8c9e351362286d4d865cbf4",
+              "finalVersion": false,
+              "holderId": "284019376583657203",
+              "holderName": "Zeynep",
+              "playable": true,
+              "role": "edit",
+              "round": 2,
+              "version": 4
+            },
+            {
+              "createdAt": 1796058000,
+              "extension": "it",
+              "fileId": "5289d70555a91d5abd02f772eec4efc6",
+              "finalVersion": false,
+              "holderId": "284019376599495465",
+              "holderName": "Hana",
+              "playable": true,
+              "role": "edit",
+              "round": 3,
+              "version": 5
+            },
+            {
+              "createdAt": 1796230800,
+              "extension": "it",
+              "fileId": "e5f42c62ea44136d19d590a52800da64",
+              "finalVersion": false,
+              "holderId": "284019376512385024",
+              "holderName": "Noor",
+              "playable": true,
+              "role": "edit",
+              "round": 4,
+              "version": 6
+            },
+            {
+              "createdAt": 1796403600,
+              "extension": "it",
+              "fileId": "2bb52c4a2c733134e0dfc466dbdfa266",
+              "finalVersion": false,
+              "holderId": "284019376559899810",
+              "holderName": "Ilya",
+              "playable": true,
+              "role": "edit",
+              "round": 5,
+              "version": 7
+            },
+            {
+              "createdAt": 1796576400,
+              "extension": "it",
+              "fileId": "bf1f81a7c10e274757157ce633048a58",
+              "finalVersion": false,
+              "holderId": "284019376528223286",
+              "holderName": "Aiko",
+              "playable": true,
+              "role": "edit",
+              "round": 6,
+              "version": 8
+            },
+            {
+              "createdAt": 1796749200,
+              "extension": "it",
+              "fileId": "04e0818f033d450edeb95cb0ebc748d6",
+              "finalVersion": false,
+              "holderId": "284019376536142417",
+              "holderName": "Lena K",
+              "playable": true,
+              "role": "edit",
+              "round": 7,
+              "version": 9
+            },
+            {
+              "createdAt": 1796922000,
+              "extension": "it",
+              "fileId": "984ad6ec97d83b216aaef1999d46ab74",
+              "finalVersion": false,
+              "holderId": "284019376575738072",
+              "holderName": "Jonas",
+              "playable": true,
+              "role": "edit",
+              "round": 8,
+              "version": 10
+            },
+            {
+              "createdAt": 1797094800,
+              "extension": "it",
+              "fileId": "de0bd6d3da0758e8a131b1b5662d08d6",
+              "finalVersion": false,
+              "holderId": "284019376544061548",
+              "holderName": "Kwame",
+              "playable": true,
+              "role": "edit",
+              "round": 9,
+              "version": 11
+            },
+            {
+              "createdAt": 1797267600,
+              "extension": "it",
+              "fileId": "71762c316ea24efbd7142a360291f720",
+              "finalVersion": true,
+              "holderId": "284019376520304155",
+              "holderName": "Mateus",
+              "playable": true,
+              "role": "edit",
+              "round": 10,
+              "version": 12
+            }
+          ]
+        },
+        {
+          "comments": [],
+          "credits": [
+            {
+              "displayName": "Aiko",
+              "fillIn": false,
+              "participantId": "284019376528223286",
+              "round": 0,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Lena K",
+              "fillIn": false,
+              "participantId": "284019376536142417",
+              "round": 1,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Kwame",
+              "fillIn": false,
+              "participantId": "284019376544061548",
+              "round": 2,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Sofía",
+              "fillIn": false,
+              "participantId": "284019376551980679",
+              "round": 3,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Ilya",
+              "fillIn": false,
+              "participantId": "284019376559899810",
+              "round": 4,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Jonas",
+              "fillIn": false,
+              "participantId": "284019376575738072",
+              "round": 5,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Tomáš",
+              "fillIn": false,
+              "participantId": "284019376591576334",
+              "round": 6,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Hana",
+              "fillIn": false,
+              "participantId": "284019376599495465",
+              "round": 7,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Priya",
+              "fillIn": false,
+              "participantId": "284019376567818941",
+              "round": 8,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Noor",
+              "fillIn": false,
+              "participantId": "284019376512385024",
+              "round": 9,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Zeynep",
+              "fillIn": false,
+              "participantId": "284019376583657203",
+              "round": 10,
+              "status": "Submitted"
+            }
+          ],
+          "position": 10,
+          "seedOwnerId": "284019376520304155",
+          "seedOwnerName": "Mateus",
+          "stats": {
+            "contributors": 12,
+            "edits": 11,
+            "fillIns": 0,
+            "skips": 0
+          },
+          "title": "Tracker Ghosts",
+          "trackCode": "SXPNS2",
+          "versions": [
+            {
+              "createdAt": 1794877200,
+              "extension": "it",
+              "fileId": "b7372c18b0d16cc276087cbe9dd450d6",
+              "finalVersion": false,
+              "holderId": "284019376520304155",
+              "holderName": "Mateus",
+              "playable": true,
+              "role": "seed",
+              "round": null,
+              "version": 1
+            },
+            {
+              "createdAt": 1795555800,
+              "extension": "it",
+              "fileId": "4aa18176456c62d50c90030aa11eb1e4",
+              "finalVersion": false,
+              "holderId": "284019376528223286",
+              "holderName": "Aiko",
+              "playable": true,
+              "role": "edit",
+              "round": 0,
+              "version": 2
+            },
+            {
+              "createdAt": 1795728600,
+              "extension": "it",
+              "fileId": "6b2ef808d8f93fa347bcc1cb4a8ff334",
+              "finalVersion": false,
+              "holderId": "284019376536142417",
+              "holderName": "Lena K",
+              "playable": true,
+              "role": "edit",
+              "round": 1,
+              "version": 3
+            },
+            {
+              "createdAt": 1795901400,
+              "extension": "it",
+              "fileId": "d7c4a2ab445e4990ac699d35b2e4da32",
+              "finalVersion": false,
+              "holderId": "284019376544061548",
+              "holderName": "Kwame",
+              "playable": true,
+              "role": "edit",
+              "round": 2,
+              "version": 4
+            },
+            {
+              "createdAt": 1796074200,
+              "extension": "it",
+              "fileId": "9203a2c4022f2bc9f7fa5b289ebfc5fc",
+              "finalVersion": false,
+              "holderId": "284019376551980679",
+              "holderName": "Sofía",
+              "playable": true,
+              "role": "edit",
+              "round": 3,
+              "version": 5
+            },
+            {
+              "createdAt": 1796247000,
+              "extension": "it",
+              "fileId": "fe994d666d9435b6a920215b3ca78146",
+              "finalVersion": false,
+              "holderId": "284019376559899810",
+              "holderName": "Ilya",
+              "playable": true,
+              "role": "edit",
+              "round": 4,
+              "version": 6
+            },
+            {
+              "createdAt": 1796419800,
+              "extension": "it",
+              "fileId": "b8d84d7f2b6517ef1eb1c78d89df0a0c",
+              "finalVersion": false,
+              "holderId": "284019376575738072",
+              "holderName": "Jonas",
+              "playable": true,
+              "role": "edit",
+              "round": 5,
+              "version": 7
+            },
+            {
+              "createdAt": 1796592600,
+              "extension": "it",
+              "fileId": "256df82196ca21dcbcbb9abd544916c2",
+              "finalVersion": false,
+              "holderId": "284019376591576334",
+              "holderName": "Tomáš",
+              "playable": true,
+              "role": "edit",
+              "round": 6,
+              "version": 8
+            },
+            {
+              "createdAt": 1796765400,
+              "extension": "it",
+              "fileId": "dfacf83a549b0415696cae751c741564",
+              "finalVersion": false,
+              "holderId": "284019376599495465",
+              "holderName": "Hana",
+              "playable": true,
+              "role": "edit",
+              "round": 7,
+              "version": 9
+            },
+            {
+              "createdAt": 1796938200,
+              "extension": "it",
+              "fileId": "4c42a2dcc0000e0225bbfb71728e218e",
+              "finalVersion": false,
+              "holderId": "284019376567818941",
+              "holderName": "Priya",
+              "playable": true,
+              "role": "edit",
+              "round": 8,
+              "version": 10
+            },
+            {
+              "createdAt": 1797111000,
+              "extension": "it",
+              "fileId": "0681a2f57dd0f03b5da2902151d52684",
+              "finalVersion": false,
+              "holderId": "284019376512385024",
+              "holderName": "Noor",
+              "playable": true,
+              "role": "edit",
+              "round": 9,
+              "version": 11
+            },
+            {
+              "createdAt": 1797283800,
+              "extension": "it",
+              "fileId": "73174d97e935fa282aae763dc3cf9142",
+              "finalVersion": true,
+              "holderId": "284019376583657203",
+              "holderName": "Zeynep",
+              "playable": true,
+              "role": "edit",
+              "round": 10,
+              "version": 12
+            }
+          ]
+        },
+        {
+          "comments": [],
+          "credits": [
+            {
+              "displayName": "No edit",
+              "fillIn": false,
+              "participantId": "",
+              "round": 0,
+              "status": "SkippedBeforeClaim"
+            },
+            {
+              "displayName": "Mateus",
+              "fillIn": false,
+              "participantId": "284019376520304155",
+              "round": 1,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Aiko",
+              "fillIn": false,
+              "participantId": "284019376528223286",
+              "round": 2,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Tomáš",
+              "fillIn": false,
+              "participantId": "284019376591576334",
+              "round": 3,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Kwame",
+              "fillIn": false,
+              "participantId": "284019376544061548",
+              "round": 4,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Priya",
+              "fillIn": false,
+              "participantId": "284019376567818941",
+              "round": 5,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Lena K",
+              "fillIn": false,
+              "participantId": "284019376536142417",
+              "round": 6,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Zeynep",
+              "fillIn": false,
+              "participantId": "284019376583657203",
+              "round": 7,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Noor",
+              "fillIn": false,
+              "participantId": "284019376512385024",
+              "round": 8,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Hana",
+              "fillIn": false,
+              "participantId": "284019376599495465",
+              "round": 9,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Sofía",
+              "fillIn": false,
+              "participantId": "284019376551980679",
+              "round": 10,
+              "status": "Submitted"
+            }
+          ],
+          "position": 11,
+          "seedOwnerId": "284019376575738072",
+          "seedOwnerName": "Jonas",
+          "stats": {
+            "contributors": 11,
+            "edits": 10,
+            "fillIns": 0,
+            "skips": 1
+          },
+          "title": "Neon Orchard",
+          "trackCode": "SHCB7Z",
+          "versions": [
+            {
+              "createdAt": 1795003200,
+              "extension": "it",
+              "fileId": "46aa3d99284b540842181a31086b7a82",
+              "finalVersion": false,
+              "holderId": "284019376575738072",
+              "holderName": "Jonas",
+              "playable": true,
+              "role": "seed",
+              "round": null,
+              "version": 1
+            },
+            {
+              "createdAt": 1795715100,
+              "extension": "it",
+              "fileId": "da1492f6bce64a1b1cae61d367ef2f98",
+              "finalVersion": false,
+              "holderId": "284019376520304155",
+              "holderName": "Mateus",
+              "playable": true,
+              "role": "edit",
+              "round": 1,
+              "version": 2
+            },
+            {
+              "createdAt": 1795887900,
+              "extension": "it",
+              "fileId": "6d7ee8545181402e1c148c3baa3f7372",
+              "finalVersion": false,
+              "holderId": "284019376528223286",
+              "holderName": "Aiko",
+              "playable": true,
+              "role": "edit",
+              "round": 2,
+              "version": 3
+            },
+            {
+              "createdAt": 1796060700,
+              "extension": "it",
+              "fileId": "00e93db1e61c364136dcbe1011cf3abc",
+              "finalVersion": false,
+              "holderId": "284019376591576334",
+              "holderName": "Tomáš",
+              "playable": true,
+              "role": "edit",
+              "round": 3,
+              "version": 4
+            },
+            {
+              "createdAt": 1796233500,
+              "extension": "it",
+              "fileId": "9453930f7ab72c54e8810e2ed6f1b912",
+              "finalVersion": false,
+              "holderId": "284019376544061548",
+              "holderName": "Kwame",
+              "playable": true,
+              "role": "edit",
+              "round": 4,
+              "version": 5
+            },
+            {
+              "createdAt": 1796406300,
+              "extension": "it",
+              "fileId": "27bde86d0f5222670ad3f890253cf318",
+              "finalVersion": false,
+              "holderId": "284019376567818941",
+              "holderName": "Priya",
+              "playable": true,
+              "role": "edit",
+              "round": 5,
+              "version": 6
+            },
+            {
+              "createdAt": 1796579100,
+              "extension": "it",
+              "fileId": "bb283dcaa3ed187a0a974bf3796ef862",
+              "finalVersion": false,
+              "holderId": "284019376536142417",
+              "holderName": "Lena K",
+              "playable": true,
+              "role": "edit",
+              "round": 6,
+              "version": 7
+            },
+            {
+              "createdAt": 1796751900,
+              "extension": "it",
+              "fileId": "4e92932838880e8d37d7c204be1b0164",
+              "finalVersion": false,
+              "holderId": "284019376583657203",
+              "holderName": "Zeynep",
+              "playable": true,
+              "role": "edit",
+              "round": 7,
+              "version": 8
+            },
+            {
+              "createdAt": 1796924700,
+              "extension": "it",
+              "fileId": "ab5792ac8373a3700957fcdf5f608fa2",
+              "finalVersion": false,
+              "holderId": "284019376512385024",
+              "holderName": "Noor",
+              "playable": true,
+              "role": "edit",
+              "round": 8,
+              "version": 9
+            },
+            {
+              "createdAt": 1797097500,
+              "extension": "it",
+              "fileId": "3ec1e80a180e99834ace2358b5758d78",
+              "finalVersion": false,
+              "holderId": "284019376599495465",
+              "holderName": "Hana",
+              "playable": true,
+              "role": "edit",
+              "round": 9,
+              "version": 10
+            },
+            {
+              "createdAt": 1797270300,
+              "extension": "it",
+              "fileId": "cc9a0a4f3efa38b1629ace25d78bad9c",
+              "finalVersion": true,
+              "holderId": "284019376551980679",
+              "holderName": "Sofía",
+              "playable": true,
+              "role": "edit",
+              "round": 10,
+              "version": 11
+            }
+          ]
+        },
+        {
+          "comments": [],
+          "credits": [
+            {
+              "displayName": "Lena K",
+              "fillIn": false,
+              "participantId": "284019376536142417",
+              "round": 0,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Kwame",
+              "fillIn": false,
+              "participantId": "284019376544061548",
+              "round": 1,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Hana",
+              "fillIn": false,
+              "participantId": "284019376599495465",
+              "round": 2,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Jonas",
+              "fillIn": false,
+              "participantId": "284019376575738072",
+              "round": 3,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Priya",
+              "fillIn": false,
+              "participantId": "284019376567818941",
+              "round": 4,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Zeynep",
+              "fillIn": false,
+              "participantId": "284019376583657203",
+              "round": 5,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Ilya",
+              "fillIn": false,
+              "participantId": "284019376559899810",
+              "round": 6,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Sofía",
+              "fillIn": false,
+              "participantId": "284019376551980679",
+              "round": 7,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Tomáš",
+              "fillIn": false,
+              "participantId": "284019376591576334",
+              "round": 8,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Mateus",
+              "fillIn": false,
+              "participantId": "284019376520304155",
+              "round": 9,
+              "status": "Submitted"
+            },
+            {
+              "displayName": "Noor",
+              "fillIn": false,
+              "participantId": "284019376512385024",
+              "round": 10,
+              "status": "Submitted"
+            }
+          ],
+          "position": 12,
+          "seedOwnerId": "284019376528223286",
+          "seedOwnerName": "Aiko",
+          "stats": {
+            "contributors": 12,
+            "edits": 11,
+            "fillIns": 0,
+            "skips": 0
+          },
+          "title": "Glass Elevator",
+          "trackCode": "S3HP9J",
+          "versions": [
+            {
+              "createdAt": 1794895200,
+              "extension": "it",
+              "fileId": "392fb4f1aa5f429e236bdb5d32a2e732",
+              "finalVersion": false,
+              "holderId": "284019376528223286",
+              "holderName": "Aiko",
+              "playable": true,
+              "role": "seed",
+              "round": null,
+              "version": 1
+            },
+            {
+              "createdAt": 1795531500,
+              "extension": "it",
+              "fileId": "a5c55f9415c44c8ba631294e28aa19c4",
+              "finalVersion": false,
+              "holderId": "284019376536142417",
+              "holderName": "Lena K",
+              "playable": true,
+              "role": "edit",
+              "round": 0,
+              "version": 2
+            },
+            {
+              "createdAt": 1795704300,
+              "extension": "it",
+              "fileId": "125b0a3681295678f16c9e7bd2b59456",
+              "finalVersion": false,
+              "holderId": "284019376544061548",
+              "holderName": "Kwame",
+              "playable": true,
+              "role": "edit",
+              "round": 1,
+              "version": 3
+            },
+            {
+              "createdAt": 1795877100,
+              "extension": "it",
+              "fileId": "1a435fc5916610fd6d552981cebe8744",
+              "finalVersion": false,
+              "holderId": "284019376599495465",
+              "holderName": "Hana",
+              "playable": true,
+              "role": "edit",
+              "round": 2,
+              "version": 4
+            },
+            {
+              "createdAt": 1796049900,
+              "extension": "it",
+              "fileId": "86d90a67fccb1aea10eb284ac171fa22",
+              "finalVersion": false,
+              "holderId": "284019376575738072",
+              "holderName": "Jonas",
+              "playable": true,
+              "role": "edit",
+              "round": 3,
+              "version": 5
+            },
+            {
+              "createdAt": 1796222700,
+              "extension": "it",
+              "fileId": "f36eb50a683024d78266bb77f120785c",
+              "finalVersion": false,
+              "holderId": "284019376567818941",
+              "holderName": "Priya",
+              "playable": true,
+              "role": "edit",
+              "round": 4,
+              "version": 6
+            },
+            {
+              "createdAt": 1796395500,
+              "extension": "it",
+              "fileId": "60045facd3952ec4783cc90805ad631e",
+              "finalVersion": false,
+              "holderId": "284019376583657203",
+              "holderName": "Zeynep",
+              "playable": true,
+              "role": "edit",
+              "round": 5,
+              "version": 7
+            },
+            {
+              "createdAt": 1796568300,
+              "extension": "it",
+              "fileId": "31475f629a2288190b3cdceed699e2ec",
+              "finalVersion": false,
+              "holderId": "284019376559899810",
+              "holderName": "Ilya",
+              "playable": true,
+              "role": "edit",
+              "round": 6,
+              "version": 8
+            },
+            {
+              "createdAt": 1796741100,
+              "extension": "it",
+              "fileId": "9ddd0a0505879206d4a7aa35842f0712",
+              "finalVersion": false,
+              "holderId": "284019376551980679",
+              "holderName": "Sofía",
+              "playable": true,
+              "role": "edit",
+              "round": 7,
+              "version": 9
+            },
+            {
+              "createdAt": 1796913900,
+              "extension": "it",
+              "fileId": "47d3af60cf8ae41e626aa24d5a18be5e",
+              "finalVersion": false,
+              "holderId": "284019376591576334",
+              "holderName": "Tomáš",
+              "playable": true,
+              "role": "edit",
+              "round": 8,
+              "version": 10
+            },
+            {
+              "createdAt": 1797086700,
+              "extension": "it",
+              "fileId": "db3e04be6425da3164b049fb73b757b4",
+              "finalVersion": false,
+              "holderId": "284019376520304155",
+              "holderName": "Mateus",
+              "playable": true,
+              "role": "edit",
+              "round": 9,
+              "version": 11
+            },
+            {
+              "createdAt": 1797259500,
+              "extension": "it",
+              "fileId": "20ff04a5a654f7f8cdd6e15deceae25e",
+              "finalVersion": true,
+              "holderId": "284019376512385024",
+              "holderName": "Noor",
+              "playable": true,
+              "role": "edit",
+              "round": 10,
+              "version": 12
+            }
+          ]
+        }
+      ],
+      "eventName": "Night Shift Vol. 2",
+      "eventState": "Active",
+      "published": false
+    },
+    "settings": {
+      "announcementChannelId": "1184276040001",
+      "announcementChannelName": "swap-announcements",
+      "botConfigured": true,
+      "botIdentity": "Monsquaz Bot",
+      "dmFallback": true,
+      "guildId": "1184276038192",
+      "guildName": "The Night Shift",
+      "notifications": {
+        "botOffline": true,
+        "deadlines": true,
+        "releases": true
+      },
+      "retentionDays": 90,
+      "revealChannelId": "1184276040002",
+      "revealChannelName": "swap-reveal",
+      "theme": "system",
+      "timezone": "Europe/Stockholm",
+      "tokenStorage": "keychain"
+    },
+    "setup": {
+      "draft": {
+        "allowlist": [
+          "it",
+          "xm",
+          "mod",
+          "s3m",
+          "mptm",
+          "zip"
+        ],
+        "asyncClaimsPerParticipant": null,
+        "asyncExpectedSongs": null,
+        "asyncLateSeeds": false,
+        "asyncReleaseTime": "18:00",
+        "claimReminderHours": null,
+        "claimWindowHours": 24,
+        "expiryProtection": "strike_cooldown",
+        "fillInClaimWindowHours": 6,
+        "fillInFlow": "host_appoints",
+        "fillInWindowHours": 24,
+        "groupCount": 2,
+        "groupMode": "Manual",
+        "groupSize": 7,
+        "handoffPolicy": "Strict",
+        "hostTimezone": "Europe/Stockholm",
+        "mode": "Classic",
+        "name": "Night Shift Vol. 2",
+        "packRequired": true,
+        "packType": "Module template + samples",
+        "quietHoursEnd": 8,
+        "quietHoursStart": 22,
+        "reofferAfterExpiry": "never",
+        "rotation": "Participants",
+        "roundWindowHours": 48,
+        "rounds": null,
+        "scheduleVisibility": "Hidden",
+        "swapCadence": "K rounds"
+      },
+      "event": {
+        "exchangeCap": null,
+        "exchangeRounds": 11,
+        "fillInClaimWindowHours": 6,
+        "fillInFlow": "host_appoints",
+        "fillInWindowHours": 24,
+        "fillIns": 2,
+        "handoffPolicy": "Strict",
+        "id": "evt-1794852000000000014",
+        "lateSeedCount": 0,
+        "mode": "Classic",
+        "name": "Night Shift Vol. 2",
+        "nextRound": null,
+        "openSchedule": false,
+        "packId": "p2ca5cdf90a43e080",
+        "participants": 14,
+        "phase": "rounds-complete",
+        "revealEstimateAt": 1797703200,
+        "round": 12,
+        "roundDeadlineAt": 1797354000,
+        "rounds": 12,
+        "seedDeadlineAt": 1795456800,
+        "seedRoundOpen": false,
+        "seeded": 12,
+        "stage": "Active",
+        "totalRounds": 12,
+        "tracks": 12
+      },
+      "firstRun": false,
+      "warnings": []
+    }
+  }
+}

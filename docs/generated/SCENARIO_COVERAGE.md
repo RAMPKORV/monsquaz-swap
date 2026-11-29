@@ -2,7 +2,7 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 259 scenarios. Mapped: 149. Pending: 110. Exempt: 0.
+Total: 268 scenarios. Mapped: 158. Pending: 110. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
@@ -12,8 +12,9 @@ Total: 259 scenarios. Mapped: 149. Pending: 110. Exempt: 0.
 | `deadlines_and_extensions.feature` | 14 | 4 | 10 | 0 |
 | `delivery.feature` | 10 | 3 | 7 | 0 |
 | `files.feature` | 10 | 1 | 9 | 0 |
-| `fill_ins.feature` | 25 | 24 | 1 | 0 |
+| `fill_ins.feature` | 28 | 27 | 1 | 0 |
 | `groups.feature` | 12 | 5 | 7 | 0 |
+| `host_ui.feature` | 6 | 6 | 0 | 0 |
 | `join_and_seed.feature` | 33 | 21 | 12 | 0 |
 | `ops.feature` | 40 | 29 | 11 | 0 |
 | `participation.feature` | 7 | 3 | 4 | 0 |

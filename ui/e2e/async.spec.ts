@@ -26,7 +26,7 @@ test("the host runs an async queue from intake to the reveal", async ({
   await page.getByRole("button", { name: "Done" }).click();
 
   // Create the async event.
-  await page.getByRole("button", { name: "Event setup" }).click();
+  await page.getByRole("button", { name: "Setup", exact: true }).click();
   await page.locator("#event-name").fill("Browser Async");
   await page.getByRole("radio", { name: /Async/ }).click();
   await page.locator("#async-songs").fill("4");
@@ -40,7 +40,7 @@ test("the host runs an async queue from intake to the reveal", async ({
   ).toBeVisible();
 
   // Open seed intake and collect four seeds.
-  await page.getByRole("button", { name: /Upload host pack/ }).click();
+  await page.getByRole("button", { name: /Upload (the )?starter pack/ }).click();
   await expect(page.getByText(/pack\.zip/)).toBeVisible();
   await page.getByRole("button", { name: "Open seed intake" }).click();
   for (const user of PEOPLE) {
@@ -54,12 +54,12 @@ test("the host runs an async queue from intake to the reveal", async ({
   ).toBeVisible();
 
   // Lock the roster and start the queue.
-  await page.getByRole("button", { name: "Lock roster", exact: true }).click();
+  await page.getByRole("button", { name: "Close seed intake and lock roster", exact: true }).click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Lock roster", exact: true })
+    .getByRole("button", { name: "Close and lock roster", exact: true })
     .click();
-  await expect(page.locator(".toast")).toContainText("Roster locked");
+  await expect(page.locator(".toast")).toContainText("Seed round closed");
   await page.getByRole("button", { name: "Start async queue" }).click();
   await waitEvent(bridge, "Active");
   await expect(
@@ -80,14 +80,14 @@ test("the host runs an async queue from intake to the reveal", async ({
   await page.reload();
   await expect(page.getByRole("heading", { name: "Async queue" })).toBeVisible();
   await expect(page.getByText(/4 of 8/).first()).toBeVisible();
-  await expect(page.getByText(/pairs not exposed/).first()).toBeVisible();
+  await expect(page.getByText(/pairs are not exposed/).first()).toBeVisible();
   await page.screenshot({
     path: "../target/e2e/screens/async-queue-1280.png",
     fullPage: true,
   });
 
   // Publish the reveal.
-  await page.getByRole("button", { name: "Reveal show" }).click();
+  await page.getByRole("button", { name: "Reveal", exact: true }).click();
   await page.getByRole("button", { name: "Publish reveal" }).click();
   await page
     .getByRole("dialog")
@@ -106,7 +106,7 @@ test("the host runs an async queue from intake to the reveal", async ({
     path: "../target/e2e/screens/async-queue-1024.png",
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Reveal show" }).click();
+  await page.getByRole("button", { name: "Reveal", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Reveal show" }),
   ).toBeVisible();

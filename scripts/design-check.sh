@@ -13,6 +13,11 @@ if ! command -v pnpm >/dev/null 2>&1; then
   exit 1
 fi
 
+node --test scripts/design-rules.test.mjs >/dev/null || {
+  echo "design: the rule unit tests failed. Run node --test scripts/design-rules.test.mjs" >&2
+  exit 1
+}
+
 CACHE="$(scripts/install-refract.sh)"
 BASE_PORT="${DESIGN_PORT:-4199}"
 PORT=""

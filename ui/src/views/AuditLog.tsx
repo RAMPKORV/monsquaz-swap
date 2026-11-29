@@ -24,14 +24,22 @@ export function AuditLogView({
   const [query, setQuery] = useState("");
   const [action, setAction] = useState("all");
 
-  const actions = useMemo(
-    () => Array.from(new Set(entries.map((entry) => entry.action))).sort(),
+  const ordered = useMemo(
+    () =>
+      [...entries].sort(
+        (left, right) => (right.atSeconds ?? 0) - (left.atSeconds ?? 0),
+      ),
     [entries],
+  );
+
+  const actions = useMemo(
+    () => Array.from(new Set(ordered.map((entry) => entry.action))).sort(),
+    [ordered],
   );
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return entries.filter((entry) => {
+    return ordered.filter((entry) => {
       const matchesAction = action === "all" || entry.action === action;
       const matchesQuery =
         needle.length === 0 ||
@@ -41,7 +49,7 @@ export function AuditLogView({
           .includes(needle);
       return matchesAction && matchesQuery;
     });
-  }, [action, entries, query]);
+  }, [action, ordered, query]);
 
   return (
     <div className="view">
@@ -110,8 +118,7 @@ export function AuditLogView({
               </select>
             </div>
             <p className="filter-count" role="status">
-              {filtered.length} of {entries.length} entries
-              {filtered.length > 16 ? ", scroll for more" : ""}
+              {filtered.length} of {ordered.length} entries
             </p>
           </section>
 

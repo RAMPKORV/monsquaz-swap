@@ -27,6 +27,36 @@
       "query": "demo=1&static=1&view=mission&dialog=decision"
     },
     {
+      "id": "mission-fill-in",
+      "query": "demo=1&static=1&view=mission&dialog=fillin",
+      "contrast": true
+    },
+    {
+      "id": "mission-fill-in-empty",
+      "query": "demo=1&static=1&view=mission&dialog=fillin&fillinEmpty=1",
+      "contrast": true
+    },
+    {
+      "id": "mission-fill-in-list",
+      "query": "demo=1&static=1&view=mission&dialog=fillin&fillinFlow=host_list",
+      "contrast": true
+    },
+    {
+      "id": "mission-expiry",
+      "query": "demo=1&static=1&view=mission&state=expiry",
+      "contrast": true
+    },
+    {
+      "id": "mission-expiry-decision",
+      "query": "demo=1&static=1&view=mission&state=expiry&dialog=expiry",
+      "contrast": true
+    },
+    {
+      "id": "people-menu",
+      "query": "demo=1&static=1&view=people&menu=first",
+      "contrast": true
+    },
+    {
       "id": "mission-join",
       "query": "demo=1&static=1&view=mission&state=join-phase",
       "contrast": true
@@ -65,11 +95,6 @@
       "focus": true
     },
     {
-      "id": "plan-groups",
-      "query": "demo=1&static=1&view=plan",
-      "contrast": true
-    },
-    {
       "id": "plan-group-filter",
       "query": "demo=1&static=1&view=plan&group=A",
       "contrast": true
@@ -82,6 +107,16 @@
     {
       "id": "plan-edit",
       "query": "demo=1&static=1&view=plan&state=dense&dialog=edit"
+    },
+    {
+      "id": "plan-fill-in",
+      "query": "demo=1&static=1&view=plan&state=stranded&dialog=fillin",
+      "contrast": true
+    },
+    {
+      "id": "plan-stranded",
+      "query": "demo=1&static=1&view=plan&state=stranded",
+      "contrast": true
     },
     {
       "id": "plan-edit-no-swap",
@@ -112,7 +147,7 @@
     },
     {
       "id": "reveal-gap",
-      "query": "demo=1&static=1&view=reveal&track=S1P7J&section=lineage&stream=0"
+      "query": "demo=1&static=1&view=reveal&state=reveal-ready&track=S37GD2&section=lineage&stream=0"
     },
     {
       "id": "reveal-publish",
@@ -124,7 +159,7 @@
     },
     {
       "id": "reveal-redact",
-      "query": "demo=1&static=1&view=reveal&dialog=redact&stream=0"
+      "query": "demo=1&static=1&view=reveal&state=reveal-ready&track=S37GD2&dialog=redact&stream=0"
     },
     {
       "id": "reveal-published",

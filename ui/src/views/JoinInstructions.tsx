@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../components";
 import { format, joinInstructions, messages } from "../i18n";
+import { localZone } from "../format";
 
 export function JoinInstructions({
   formats,
@@ -14,6 +15,7 @@ export function JoinInstructions({
   exchangeRounds = 0,
   handoffPolicy = "Strict",
   mode = "Classic",
+  primary = false,
 }: {
   formats: string[];
   maxMib: number;
@@ -26,6 +28,8 @@ export function JoinInstructions({
   exchangeRounds?: number;
   handoffPolicy?: "Strict" | "Flexible";
   mode?: "Classic" | "Async";
+  /** True when the join card owns the page's single primary action. */
+  primary?: boolean;
 }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
   const timer = useRef<number | null>(null);
@@ -35,15 +39,10 @@ export function JoinInstructions({
   const zone =
     exampleOverride?.trim() ||
     exampleTimezone?.trim() ||
-    Intl.DateTimeFormat().resolvedOptions().timeZone ||
+    localZone() ||
     "Europe/Stockholm";
   const text = [
-    joinInstructions(zone, formats, maxMib, mode),
-    mode === "Classic" && exchangeRounds > 0
-      ? handoffPolicy === "Strict"
-        ? `For this event, set max_handoffs to at least ${exchangeRounds}. A lower cap blocks the schedule. The command accepts 1 to 20.`
-        : `For this event, choose max_handoffs from 1 to 20. The planner gives you your earliest exchange rounds up to your cap.`
-      : "",
+    joinInstructions(zone, formats, maxMib, mode, exchangeRounds, handoffPolicy),
     openSchedule
       ? "Open schedule: everyone can see the full matrix, seed owners, editor names, titles, and comments. This event has no anonymity."
       : "",
@@ -134,7 +133,7 @@ export function JoinInstructions({
       <p className="join-next">{messages.join.next}</p>
       <div className="join-actions">
         <Button
-          variant="secondary"
+          variant={primary ? "primary" : "secondary"}
           icon="copy"
           disabled={preview}
           onClick={() => void copy()}

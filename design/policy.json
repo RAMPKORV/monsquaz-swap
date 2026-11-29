@@ -1,17 +1,25 @@
 {
   "version": 1,
-  "updated": "2026-11-26",
+  "updated": "2026-11-28",
   "intent": "Machine-readable design policy. The design gate reads this file. Changing a locked rule requires a tracker decision or ADR because it changes the contract.",
   "rules": {
     "raw-color": {
       "status": "locked",
       "description": "Use a design token. Raw hex, rgb, or hsl values are allowed only inside a :root or [data-theme] token block.",
-      "allowedTokenSelectors": [":root", "[data-theme=\"light\"]", "[data-theme=\"dark\"]"]
+      "allowedTokenSelectors": [
+        ":root",
+        "[data-theme=\"light\"]",
+        "[data-theme=\"dark\"]"
+      ]
     },
     "important": {
       "status": "locked",
       "description": "Do not use !important for layout or color. Motion overrides for reduced motion and static capture may use it.",
-      "allowedProperties": ["animation", "transition", "scroll-behavior"]
+      "allowedProperties": [
+        "animation",
+        "transition",
+        "scroll-behavior"
+      ]
     },
     "color-contrast": {
       "status": "locked",
@@ -43,18 +51,74 @@
     },
     "spacing-scale": {
       "status": "locked",
-      "description": "Padding, margin, and gap values must use the spacing scale.",
-      "scale": [0, 2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64]
+      "description": "Padding, margin, and gap values must use the spacing scale (ADR 0009).",
+      "scale": [
+        0,
+        4,
+        8,
+        12,
+        16,
+        24,
+        32,
+        48,
+        64
+      ]
     },
     "type-scale": {
       "status": "locked",
-      "description": "Font sizes must use the type scale.",
-      "scale": [10, 10.5, 11, 11.5, 12, 13, 14, 16, 18, 20, 24, 30, 44]
+      "description": "Font sizes must use the type scale (ADR 0009). Nothing is smaller than 12px.",
+      "scale": [
+        12,
+        13,
+        14,
+        16,
+        20,
+        24,
+        32,
+        44
+      ]
     },
     "radius-scale": {
       "status": "locked",
-      "description": "Border radii must use the radius scale.",
-      "scale": [0, 4, 6, 8, 12, 16, 999]
+      "description": "Border radii must use the radius scale: 4 for controls and chips, 8 for cards, dialogs, and popovers, 999 for pills (ADR 0009).",
+      "scale": [
+        0,
+        4,
+        8,
+        999
+      ]
+    },
+    "type-floor": {
+      "status": "locked",
+      "description": "No rendered text is smaller than 12px. The gate measures the computed font size of every visible text node on every page in design/pages.json.",
+      "minPx": 12
+    },
+    "one-primary": {
+      "status": "locked",
+      "description": "A page shows at most one visible primary button outside dialogs. Each open dialog shows at most one primary button."
+    },
+    "copy-hygiene": {
+      "status": "locked",
+      "description": "Visible text must not contain snake_case identifiers (outside code and kbd), placeholder handles such as user-01, lorem ipsum, 'Item 1', or the words should, etc., e.g., i.e., and and/or."
+    },
+    "single-date-formatter": {
+      "status": "locked",
+      "description": "Format dates and times only in ui/src/format.ts. Do not call toLocaleString, toLocaleDateString, toLocaleTimeString, or Intl.DateTimeFormat anywhere else under ui/src.",
+      "allowedFiles": [
+        "ui/src/format.ts"
+      ]
+    },
+    "target-size": {
+      "status": "locked",
+      "description": "Every visible button, link, input, select, textarea, role=button element, and summary has a box of at least 24 by 24 CSS px. Inline text links inside a sentence are exempt. A checkbox or radio inside its label is exempt."
+    },
+    "status-triple": {
+      "status": "locked",
+      "description": "Every element with the status-chip class contains an icon (svg) and non-empty text. Status never uses color alone."
+    },
+    "pink-scope": {
+      "status": "locked",
+      "description": "The --brand-pink tokens may appear only in rules whose selectors contain .brand or .reveal. Token definitions are allowed."
     },
     "shadow-token": {
       "status": "advisory",
@@ -63,6 +127,10 @@
     "reduced-motion": {
       "status": "advisory",
       "description": "Animations and transitions must respect prefers-reduced-motion."
+    },
+    "action-color": {
+      "status": "locked",
+      "description": "Green text means the action. A quiet or secondary button must not compute to the --action-text color. Green text is for the current nav marker, selected and current states, and text links inside prose."
     }
   }
 }

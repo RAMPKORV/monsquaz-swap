@@ -6,6 +6,7 @@ import {
 } from "@tauri-apps/plugin-notification";
 import type {
   AuditEntry,
+  BackupItem,
   BackupStatus,
   RestoreDone,
   RestorePreview,
@@ -16,7 +17,7 @@ import type {
   ChannelOption,
   EventDraft,
   EventSummary,
-  FillInCandidate,
+  FillInReview,
   GuildOption,
   HostProblem,
   HostSettings,
@@ -135,9 +136,13 @@ export function initialScenario(): Scenario {
     "seed-setup",
     "infeasible",
     "flexible",
+    "stranded",
     "async",
     "async-invalid",
     "expiry",
+    "quiet",
+    "published",
+    "leave",
   ];
   return allowed.includes(value as Scenario) ? (value as Scenario) : "default";
 }
@@ -286,7 +291,7 @@ export async function saveBotSetup(
     );
     const reveal = demoChannels.find((entry) => entry.id === input.revealChannelId);
     return {
-      ...demoSettings("default"),
+      ...(await demoSettings("default")),
       botConfigured: true,
       botIdentity: demoBotPreview.identity,
       tokenStorage: input.allowSessionOnly ? "session" : "keychain",
@@ -313,8 +318,8 @@ export async function clearBotSetup(): Promise<HostSettings> {
   if (isDemoMode()) {
     await pause(240);
     return {
-      ...demoSettings("empty"),
-      theme: demoSettings("default").theme,
+      ...(await demoSettings("empty")),
+      theme: (await demoSettings("default")).theme,
     };
   }
   return invoke<HostSettings>("host_bot_clear");
@@ -500,7 +505,7 @@ export async function loadPlan(scenario: Scenario): Promise<PlanData> {
   }
   if (isDemoMode()) {
     await pause(180);
-    const data = demoPlan(scenario);
+    const data = await demoPlan(scenario);
     demoPlanState = data;
     return structuredClone(data);
   }
@@ -510,7 +515,7 @@ export async function loadPlan(scenario: Scenario): Promise<PlanData> {
 export async function generatePlan(): Promise<PlanData> {
   if (isDemoMode()) {
     await pause(420);
-    demoPlanState = demoPlan("default");
+    demoPlanState = await demoPlan("default");
     return structuredClone(demoPlanState);
   }
   return invoke<PlanData>("host_generate_plan");
@@ -519,7 +524,7 @@ export async function generatePlan(): Promise<PlanData> {
 export async function repairGroups(): Promise<PlanData> {
   if (isDemoMode()) {
     await pause(320);
-    demoPlanState = demoPlanState ?? demoPlan("default");
+    demoPlanState = demoPlanState ?? (await demoPlan("default"));
     return structuredClone(demoPlanState);
   }
   return invoke<PlanData>("host_repair_groups");
@@ -585,7 +590,7 @@ export async function loadPlanEditCandidates(
   if (isDemoMode()) {
     await pause(160);
     if (!demoPlanState) {
-      demoPlanState = demoPlan("default");
+      demoPlanState = await demoPlan("default");
     }
     if (
       new URLSearchParams(window.location.search).get("nocandidates") === "1"
@@ -644,7 +649,7 @@ export async function editPlanAssignment(
   if (isDemoMode()) {
     await pause(260);
     if (!demoPlanState) {
-      demoPlanState = demoPlan("default");
+      demoPlanState = await demoPlan("default");
     }
     if (demoPlanState.version !== expectedVersion) {
       throw new Error("The plan changed. Close this dialog and try again.");
@@ -788,7 +793,7 @@ export async function loadRevealPackage(
   if (isDemoMode()) {
     await pause(220);
     if (scenario !== "default" || !demoRevealState) {
-      demoRevealState = demoRevealPackage(scenario);
+      demoRevealState = await demoRevealPackage(scenario);
     }
     if (
       new URLSearchParams(window.location.search).get("published") === "1" &&
@@ -797,16 +802,22 @@ export async function loadRevealPackage(
       demoRevealState.published = true;
       demoRevealState.eventState = "Reveal";
     }
+    if (!demoRevealState) {
+      throw new Error("The demo reveal fixture is missing.");
+    }
     return structuredClone(demoRevealState);
   }
   return invoke<RevealPackage>("host_reveal_package");
 }
 
-function demoRevealUpdate(
+async function demoRevealUpdate(
   update: (packageData: RevealPackage) => void,
-): RevealPackage {
+): Promise<RevealPackage> {
   if (!demoRevealState) {
-    demoRevealState = demoRevealPackage("default");
+    demoRevealState = await demoRevealPackage("default");
+  }
+  if (!demoRevealState) {
+    throw new Error("The demo reveal fixture is missing.");
   }
   update(demoRevealState);
   return structuredClone(demoRevealState);
@@ -893,32 +904,86 @@ export async function exportRevealZip(path: string): Promise<string> {
   return invoke<string>("host_export_reveal_zip", { path });
 }
 
-export async function loadFillInCandidates(
+export async function loadFillInReview(
   trackCode: string,
   roundNo: number,
-): Promise<FillInCandidate[]> {
+): Promise<FillInReview> {
   if (isDemoMode()) {
     await pause(200);
-    return [
-      {
-        participantId: "user-08",
-        displayName: "Tove",
-        seen: 2,
-        cap: 8,
-        tier: "volunteer",
-        edits: 1,
-      },
-      {
-        participantId: "user-04",
-        displayName: "Jules",
-        seen: 3,
-        cap: 8,
-        tier: "volunteer",
-        edits: 3,
-      },
-    ];
+    if (new URLSearchParams(window.location.search).get("fillinError") === "1") {
+      throw new Error("The local service did not answer. Retry the request.");
+    }
+    if (new URLSearchParams(window.location.search).get("fillinEmpty") === "1") {
+      return {
+        candidates: [],
+        ineligible: [
+          {
+            participantId: "user-02",
+            displayName: "Mira",
+            seen: 8,
+            cap: 8,
+            edits: 6,
+            reason: "the person already holds a track",
+          },
+          {
+            participantId: "user-06",
+            displayName: "Ash",
+            seen: 2,
+            cap: 8,
+            edits: 1,
+            reason: "the person did not submit their own turn in this round",
+          },
+          {
+            participantId: "user-09",
+            displayName: "Remy",
+            seen: 4,
+            cap: 8,
+            edits: 2,
+            reason: "the person has seen the track",
+          },
+        ],
+      };
+    }
+    return {
+      candidates: [
+        {
+          participantId: "user-08",
+          displayName: "Tove",
+          seen: 2,
+          cap: 8,
+          tier: "volunteer",
+          edits: 1,
+        },
+        {
+          participantId: "user-04",
+          displayName: "Jules",
+          seen: 3,
+          cap: 8,
+          tier: "volunteer",
+          edits: 3,
+        },
+      ],
+      ineligible: [
+        {
+          participantId: "user-02",
+          displayName: "Mira",
+          seen: 8,
+          cap: 8,
+          edits: 6,
+          reason: "the person already holds a track",
+        },
+        {
+          participantId: "user-06",
+          displayName: "Ash",
+          seen: 2,
+          cap: 8,
+          edits: 1,
+          reason: "the person did not submit their own turn in this round",
+        },
+      ],
+    };
   }
-  return invoke<FillInCandidate[]>("host_fill_in_candidates", {
+  return invoke<FillInReview>("host_fill_in_review", {
     trackCode,
     roundNo,
   });
@@ -933,6 +998,9 @@ export async function assignFillIn(
 ): Promise<void> {
   if (isDemoMode()) {
     await pause(220);
+    if (new URLSearchParams(window.location.search).get("fillinFail") === "1") {
+      throw new Error("The offer could not be sent. The bot is offline.");
+    }
     return;
   }
   return invoke<void>("host_assign_fill_in", {
@@ -941,6 +1009,21 @@ export async function assignFillIn(
     participantId,
     dueAt: dueAt ?? null,
   });
+}
+
+/** Accept that the stranded track has no fill-in in this round. */
+export async function passFillIn(
+  trackCode: string,
+  roundNo: number,
+): Promise<void> {
+  if (isDemoMode()) {
+    await pause(180);
+    if (new URLSearchParams(window.location.search).get("fillinFail") === "1") {
+      throw new Error("The local service did not answer. Retry the request.");
+    }
+    return;
+  }
+  return invoke<void>("host_pass_fill_in", { trackCode, roundNo });
 }
 
 export type FillInListResult = {
@@ -1015,8 +1098,13 @@ export async function createEvent(draft: EventDraft): Promise<EventSummary> {
       round: 0,
       rounds: draft.rounds ?? 0,
       exchangeRounds: draft.rounds ?? 0,
+      totalRounds: (draft.rounds ?? 0) + 1,
+      exchangeCap: draft.rounds ?? null,
+      phase: "setup",
+      nextRound: null,
       seedRoundOpen: false,
       seedDeadlineAt: null,
+      roundDeadlineAt: null,
       lateSeedCount: 0,
       packId: null,
       openSchedule: false,
@@ -1024,6 +1112,7 @@ export async function createEvent(draft: EventDraft): Promise<EventSummary> {
       fillInFlow: draft.fillInFlow,
       fillInWindowHours: draft.fillInWindowHours,
       fillInClaimWindowHours: draft.fillInClaimWindowHours,
+      revealEstimateAt: null,
     };
   }
   return invoke<EventSummary>("host_create_event", { draft });
@@ -1136,8 +1225,13 @@ function demoEventSummary(
     round: 1,
     rounds: 12,
     exchangeRounds: 11,
+    totalRounds: 12,
+    exchangeCap: null,
+    phase: "seed-round",
+    nextRound: null,
     seedRoundOpen: true,
     seedDeadlineAt: null,
+    roundDeadlineAt: null,
     lateSeedCount: 0,
     packId: "pack-demo",
     openSchedule: false,
@@ -1145,6 +1239,7 @@ function demoEventSummary(
     fillInFlow: "host_appoints",
     fillInWindowHours: 24,
     fillInClaimWindowHours: 6,
+    revealEstimateAt: null,
     ...overrides,
   };
 }
@@ -1314,7 +1409,9 @@ export async function previewRestore(id: string): Promise<RestorePreview> {
         "The backup has a file or record that the app cannot read.",
       );
     }
-    const backup = demoBackupStatus().backups.find((item) => item.id === id);
+    const backup = demoBackupStatus().backups.find(
+      (item: BackupItem) => item.id === id,
+    );
     const staleness = new URLSearchParams(window.location.search).get(
       "staleness",
     );

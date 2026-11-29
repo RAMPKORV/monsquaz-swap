@@ -1,10 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
+import packageInfo from "../package.json";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
 import "./App.css";
 import {
+  Button,
   ErrorState,
-  StatusPill,
+  BrandMark,
+  Eyebrow,
+  StatusChip,
+  statusIcon,
+  type StatusTone,
 } from "./components";
 import { Icon, type IconName } from "./icons";
 import { CommandPalette } from "./CommandPalette";
@@ -25,7 +31,6 @@ import type {
 } from "./types";
 import {
   exportAuditCsv,
-  describeHostError,
   HostError,
   initialScenario,
   initialView,
@@ -51,7 +56,7 @@ import {
   startAsyncEvent,
   startEvent,
   loadAuditLog,
-  loadFillInCandidates,
+  loadFillInReview,
   loadMissionControl,
   loadPeople,
   loadPlan,
@@ -65,6 +70,7 @@ import {
   setTrackTitle,
   addAvailability,
   assignFillIn,
+  passFillIn,
   startFillInList,
   removeAvailability,
   addTrackComment,
@@ -85,23 +91,16 @@ import { RevealSkeleton, RevealView } from "./views/Reveal";
 
 type LoadStatus = "loading" | "ready" | "error";
 
-const navItems: Array<{ view: ViewKey; label: string; icon: IconName }> = [
-  { view: "mission", label: "Mission control", icon: "compass" },
-  { view: "audit", label: "Audit log", icon: "audit" },
-  { view: "settings", label: "Settings", icon: "settings" },
+const lifecycleItems: Array<{ view: ViewKey; label: string; step: number }> = [
+  { view: "setup", label: "Setup", step: 1 },
+  { view: "people", label: "Participants", step: 2 },
+  { view: "plan", label: "Schedule", step: 3 },
+  { view: "reveal", label: "Reveal", step: 4 },
 ];
 
-const toolItems: Array<{
-  label: string;
-  icon: IconName;
-  view?: ViewKey;
-}> = [
-  { label: "Event setup", icon: "plus", view: "setup" },
-  { label: "Participants", icon: "users", view: "people" },
-  { label: "Schedule", icon: "shuffle", view: "plan" },
-  { label: "Reveal show", icon: "sparkles", view: "reveal" },
-  { label: "Round board", icon: "disc" },
-  { label: "Files", icon: "folder" },
+const utilityItems: Array<{ view: ViewKey; label: string; icon: IconName }> = [
+  { view: "audit", label: "Audit log", icon: "audit" },
+  { view: "settings", label: "Settings", icon: "settings" },
 ];
 
 export default function App() {
@@ -114,30 +113,6 @@ export default function App() {
   const [view, setView] = useState<ViewKey>(() => initialView());
   const [status, setStatus] = useState<LoadStatus>("loading");
   const [mission, setMission] = useState<MissionControl | null>(null);
-  const [botStopped, setBotStopped] = useState(false);
-  const [backupRefresh, setBackupRefresh] = useState(0);
-  const [botLock, setBotLock] = useState<WriterStatus | "unknown" | null>(() => {
-    if (!isDemoMode()) {
-      return null;
-    }
-    // Demo capture state for the chrome before the Settings card loads.
-    const backup = new URLSearchParams(window.location.search).get("backup");
-    const now = Math.floor(Date.now() / 1000);
-    if (backup === "foreign") {
-      return { state: "foreign", heartbeatAt: now - 42, lostLockAt: null };
-    }
-    if (backup === "locked") {
-      return { state: "foreign", heartbeatAt: now - 120, lostLockAt: now - 60 };
-    }
-    if (backup === "lost") {
-      return { state: "free", heartbeatAt: null, lostLockAt: now - 60 };
-    }
-    if (backup === "no-lock") {
-      return { state: "free", heartbeatAt: null, lostLockAt: null };
-    }
-    return null;
-  });
-  const lastBotLock = useRef<string | null>(null);
   const [setup, setSetup] = useState<SetupData | null>(null);
   const [people, setPeople] = useState<PeopleData | null>(null);
   const [plan, setPlan] = useState<PlanData | null>(null);
@@ -165,6 +140,40 @@ export default function App() {
   );
   const [saving, setSaving] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
+  const [botLock, setBotLock] = useState<WriterStatus | "unknown" | null>(null);
+  const [backupRefresh, setBackupRefresh] = useState(0);
+  const unknownLock = botLock === "unknown";
+  const foreignLock = botLock !== "unknown" && botLock?.state === "foreign";
+  const lostLock =
+    botLock !== "unknown" && !foreignLock && Boolean(botLock?.lostLockAt);
+  const freeLock =
+    botLock !== "unknown" &&
+    !foreignLock &&
+    !lostLock &&
+    botLock?.state === "free";
+  const botOffReason:
+    | "stopped"
+    | "foreign"
+    | "lost"
+    | "free"
+    | "unknown"
+    | null = foreignLock
+    ? "foreign"
+    : lostLock
+      ? "lost"
+      : freeLock
+        ? "free"
+        : unknownLock
+          ? "unknown"
+          : botLock
+            ? "stopped"
+            : null;
+  function handleBotStopped() {
+    setBackupRefresh((count) => count + 1);
+  }
+  function handleBotLock(writer: WriterStatus | "unknown") {
+    setBotLock(writer);
+  }
   const reloadFocus = useRef(false);
   const focusMainHeading = () => {
     window.requestAnimationFrame(() => {
@@ -182,6 +191,9 @@ export default function App() {
     () => new URLSearchParams(window.location.search).get("dialog") === "bot",
   );
   const [redactionPreview, setRedactionPreview] = useState(false);
+  const initialStatusMenuOpen =
+    isDemoMode() &&
+    new URLSearchParams(window.location.search).get("menu") === "status";
   const [paletteOpen, setPaletteOpen] = useState(
     () =>
       isDemoMode() &&
@@ -202,6 +214,17 @@ export default function App() {
       streamSafe ? "1" : "0",
     );
   }, [streamSafe]);
+
+  // The reveal always opens stream-safe. An explicit `stream=0` is a review
+  // override for the design gate; it is not a participant or host control.
+  useEffect(() => {
+    if (
+      view === "reveal" &&
+      new URLSearchParams(window.location.search).get("stream") !== "0"
+    ) {
+      setStreamSafe(true);
+    }
+  }, [view]);
 
   useEffect(() => {
     const media = window.matchMedia?.("(prefers-color-scheme: light)");
@@ -249,9 +272,6 @@ export default function App() {
           setThemeChoice(nextSettings.theme);
         }
         setMission(nextMission);
-        if (nextMission.bot.status === "Online") {
-          setBotStopped(false);
-        }
         setSettings(nextSettings);
         setOriginalSettings(nextSettings);
         setAudit(nextAudit);
@@ -314,17 +334,6 @@ export default function App() {
   }, [view]);
 
   useEffect(() => {
-    if (status !== "ready" || view !== "settings") {
-      return;
-    }
-    if (new URLSearchParams(window.location.search).get("focus") !== "backups") {
-      return;
-    }
-    const timer = window.setTimeout(focusBackups, 0);
-    return () => window.clearTimeout(timer);
-  }, [status, view]);
-
-  useEffect(() => {
     document.body.classList.toggle(
       "no-scroll",
       botDialogOpen || paletteOpen,
@@ -377,26 +386,6 @@ export default function App() {
     setReloadToken((value) => value + 1);
   }
 
-  function focusBackups() {
-    const target = document.getElementById("backups-title");
-    const content = document.getElementById("main");
-    if (!target || !content) {
-      return false;
-    }
-    const top =
-      target.getBoundingClientRect().top -
-      content.getBoundingClientRect().top +
-      content.scrollTop -
-      16;
-    if (typeof content.scrollTo === "function") {
-      content.scrollTo({ top, behavior: "instant" });
-    } else {
-      content.scrollTop = top;
-    }
-    target.focus();
-    return true;
-  }
-
   async function notify(label: string) {
     if (label === "Set up Round 1") {
       const heading = document.getElementById("seed-round-title");
@@ -404,17 +393,13 @@ export default function App() {
       setToast("Choose the pack and the seed deadline, then open Round 1.");
       return;
     }
-    if (label === "Open backups") {
-      setView("settings");
-      window.setTimeout(() => {
-        if (!focusBackups()) {
-          window.setTimeout(focusBackups, 80);
-        }
-      }, 0);
-      return;
-    }
     if (label === "Open event setup" || label === "Start setup") {
       setView("setup");
+      return;
+    }
+    if (label === "Connect the bot") {
+      setView("settings");
+      setBotDialogOpen(true);
       return;
     }
     if (label === "Open schedule planner") {
@@ -517,10 +502,11 @@ export default function App() {
   }
 
   function errorDetail(error: unknown) {
-    const problem = describeHostError(error, "");
-    return problem.code
-      ? `${problem.message} (${problem.code})`
-      : problem.message;
+    return typeof error === "string"
+      ? error
+      : error instanceof Error
+        ? error.message
+        : "The command failed.";
   }
 
   async function handleGeneratePlan() {
@@ -649,11 +635,8 @@ export default function App() {
     }
   }
 
-  async function handleLoadFillInCandidates(
-    trackCode: string,
-    roundNo: number,
-  ) {
-    return loadFillInCandidates(trackCode, roundNo);
+  async function handleLoadFillInReview(trackCode: string, roundNo: number) {
+    return loadFillInReview(trackCode, roundNo);
   }
 
   async function handleAssignFillIn(
@@ -668,6 +651,18 @@ export default function App() {
       reloadView();
     } catch (error) {
       setToast(`Could not assign the fill-in. ${errorDetail(error)}`);
+      throw error;
+    }
+  }
+
+  async function handlePassFillIn(trackCode: string, roundNo: number) {
+    try {
+      await passFillIn(trackCode, roundNo);
+      setToast("Track passed unchanged. The next round opens normally.");
+      reloadView();
+    } catch (error) {
+      setToast(`Could not pass the track. ${errorDetail(error)}`);
+      throw error;
     }
   }
 
@@ -690,6 +685,7 @@ export default function App() {
       reloadView();
     } catch (error) {
       setToast(`Could not save the fill-in list. ${errorDetail(error)}`);
+      throw error;
     }
   }
 
@@ -889,60 +885,6 @@ export default function App() {
     }
   }
 
-  async function refreshBotStatus() {
-    try {
-      const next = await loadSettings(scenario);
-      setSettings((current) =>
-        current
-          ? {
-              ...current,
-              botConfigured: next.botConfigured,
-              botIdentity: next.botIdentity,
-              tokenStorage: next.tokenStorage,
-              keychainError: next.keychainError,
-              gateway: next.gateway,
-              guildId: next.guildId,
-              guildName: next.guildName,
-              announcementChannelId: next.announcementChannelId,
-              announcementChannelName: next.announcementChannelName,
-              revealChannelId: next.revealChannelId,
-              revealChannelName: next.revealChannelName,
-            }
-          : next,
-      );
-    } catch {
-      // The restore already refreshed the backup status. Keep the last settings.
-    }
-  }
-
-  async function refreshMissionStatus() {
-    try {
-      setMission(await loadMissionControl(scenario));
-    } catch {
-      // Keep the stopped state until the supervisor answers again.
-    }
-  }
-
-  function handleBotStopped() {
-    setBotStopped(true);
-    void refreshBotStatus();
-    void refreshMissionStatus();
-  }
-
-  function handleBotLock(writer: WriterStatus | "unknown") {
-    if (writer === "unknown") {
-      setBotLock("unknown");
-      return;
-    }
-    const key = `${writer.state}:${writer.lostLockAt ?? ""}:${writer.heartbeatAt ?? ""}`;
-    setBotLock(writer);
-    if (lastBotLock.current === key) {
-      return;
-    }
-    lastBotLock.current = key;
-    void refreshMissionStatus();
-  }
-
   function resetSettings() {
     if (!originalSettings) {
       return;
@@ -968,76 +910,13 @@ export default function App() {
       : status === "error"
         ? "Connection problem"
         : mission?.event
-          ? "Current event"
+          ? "Event"
           : "No event yet";
   const topbarTitle =
     status === "error"
       ? "Local service unavailable"
       : mission?.event?.name ??
         (status === "loading" ? "Loading event…" : "Choose an event");
-  const unknownLock = botLock === "unknown";
-  const foreignLock = botLock !== "unknown" && botLock?.state === "foreign";
-  const lostLock =
-    botLock !== "unknown" && !foreignLock && Boolean(botLock?.lostLockAt);
-  const freeLock =
-    botLock !== "unknown" &&
-    !foreignLock &&
-    !lostLock &&
-    botLock?.state === "free";
-  const botOff = botStopped || foreignLock || lostLock || freeLock || unknownLock;
-  const botOffReason:
-    | "stopped"
-    | "foreign"
-    | "lost"
-    | "free"
-    | "unknown"
-    | null = foreignLock
-    ? "foreign"
-    : lostLock
-      ? "lost"
-      : freeLock
-        ? "free"
-        : unknownLock
-          ? "unknown"
-          : botStopped
-            ? "stopped"
-            : null;
-  const botOffLabel = foreignLock
-    ? "Bot lock held by another computer"
-    : unknownLock
-      ? "Bot status unknown"
-      : freeLock
-        ? "Bot not started"
-        : "Bot off";
-  const botSidebarLabel = foreignLock
-    ? "Bot lock held"
-    : unknownLock
-      ? "Bot unknown"
-      : botOffLabel;
-  const botStartAction = settings?.botConfigured
-    ? "Reconnect bot"
-    : "add the bot token";
-  const botOffDetail = foreignLock
-    ? "Another computer holds the bot lock. The bot stays off on this computer. Choose Check bot lock in Settings."
-    : lostLock
-      ? `Another computer took over. The bot stopped on this computer. Choose Check bot lock, then ${botStartAction} in Settings.`
-      : freeLock
-        ? `No computer holds the bot lock. The bot is not started. Choose ${botStartAction} in Settings.`
-        : unknownLock
-          ? "The app could not read the bot lock status. Choose Check bot lock in Settings."
-          : `The bot is off. Choose ${botStartAction} in Settings.`;
-  const displayMission: MissionControl | null =
-    mission && botOff
-      ? {
-          ...mission,
-          bot: {
-            status: "Offline",
-            label: botOffLabel,
-            detail: botOffDetail,
-            lastSeen: mission.bot.lastSeen,
-          },
-        }
-      : mission;
 
   const content: ReactNode =
     status === "loading" ? (
@@ -1060,10 +939,11 @@ export default function App() {
       <div className="view">
         <ErrorState code={errorCode} onRetry={retry} />
       </div>
-    ) : view === "mission" && displayMission ? (
+    ) : view === "mission" && mission ? (
       <MissionControlView
-        data={displayMission}
+        data={mission}
         timezone={settings?.timezone}
+        botConfigured={settings ? settings.botConfigured : true}
         onAction={notify}
         onDecision={handleDecision}
         onNavigate={(next) => setView(next)}
@@ -1073,8 +953,9 @@ export default function App() {
         onExtendSeedDeadline={handleExtendSeedDeadline}
         onDecideLateSeed={handleDecideLateSeed}
         onMoveRoundDeadline={handleMoveRoundDeadline}
-        onLoadFillInCandidates={handleLoadFillInCandidates}
+        onLoadFillInReview={handleLoadFillInReview}
         onAssignFillIn={handleAssignFillIn}
+        onPassFillIn={handlePassFillIn}
         onStartFillInList={handleStartFillInList}
       />
     ) : view === "setup" && setup ? (
@@ -1096,10 +977,15 @@ export default function App() {
     ) : view === "plan" && plan ? (
       <PlannerView
         data={plan}
+        timezone={settings?.timezone}
         onAction={notify}
         onGeneratePlan={handleGeneratePlan}
         onEditAssignment={handleEditAssignment}
         onLoadCandidates={loadPlanEditCandidates}
+        onLoadFillInReview={handleLoadFillInReview}
+        onAssignFillIn={handleAssignFillIn}
+        onPassFillIn={handlePassFillIn}
+        onStartFillInList={handleStartFillInList}
         onRepairGroups={handleRepairGroups}
         onStartEvent={handleStartEvent}
         onRedactionChange={setRedactionPreview}
@@ -1109,8 +995,23 @@ export default function App() {
         data={revealPackage}
         streamSafe={streamSafe}
         onStreamSafeChange={setStreamSafe}
-        onAction={setToast}
+        onAction={(message) => {
+          if (message === "Open event setup") {
+            void notify(message);
+          } else {
+            setToast(message);
+          }
+        }}
         onExport={handleExportReveal}
+        onGoToMission={(blocked) => {
+          setView("mission");
+          setToast(`Resolve ${blocked.join(", ")} in mission control.`);
+          requestAnimationFrame(() => {
+            document
+              .querySelector<HTMLElement>(".queue-row button, .next-call button")
+              ?.focus();
+          });
+        }}
         onSetTitle={async (trackCode, title) => {
           try {
             setRevealPackage(await setTrackTitle(trackCode, title));
@@ -1143,10 +1044,10 @@ export default function App() {
             if (!revealed.published) {
               return { published: false, blocked: revealed.blocked };
             }
-            setRevealPackage({
-              ...(await loadRevealPackage(scenario)),
-              published: true,
-            });
+            const packageData = await loadRevealPackage(scenario);
+            if (packageData) {
+              setRevealPackage({ ...packageData, published: true });
+            }
             setView("reveal");
             return { published: true, blocked: [] };
           } catch (error) {
@@ -1166,6 +1067,14 @@ export default function App() {
         onSave={persistSettings}
         onTheme={changeTheme}
         onConfigureBot={() => setBotDialogOpen(true)}
+        onDiscard={resetSettings}
+        onTestNotification={async () => {
+          try {
+            setToast(await sendTestNotification());
+          } catch {
+            setToast("Could not send the test notification.");
+          }
+        }}
         onRestored={() => {
           if (!demo) {
             reloadView();
@@ -1175,14 +1084,6 @@ export default function App() {
         onBotLock={handleBotLock}
         botOffReason={botOffReason}
         backupRefresh={backupRefresh}
-        onDiscard={resetSettings}
-        onTestNotification={async () => {
-          try {
-            setToast(await sendTestNotification());
-          } catch {
-            setToast("Could not send the test notification.");
-          }
-        }}
       />
     ) : view === "audit" && audit ? (
       <AuditLogView
@@ -1213,110 +1114,61 @@ export default function App() {
         data-app-status={status}
         data-theme={resolvedTheme}
       >
-        <Sidebar
-          view={view}
-          onNavigate={setView}
-          mission={displayMission}
-          status={status}
-          botOff={botOff}
-          botOffLabel={botSidebarLabel}
-          botName={settings?.botIdentity ?? null}
-        />
-        <div className="workspace">
-          <header className="topbar">
-            <div className="event-switcher event-switcher--static">
-              <span className="event-switcher__copy">
-                <span className="event-switcher__label">{topbarLabel}</span>
-                <strong title={topbarTitle}>{topbarTitle}</strong>
-              </span>
-            </div>
-            <div className="topbar__actions">
-              <button
-                type="button"
-                className="command-trigger"
-                aria-label="Jump to"
-                aria-keyshortcuts="Control+K"
-                title="Jump to (Ctrl K)"
-                onClick={() => setPaletteOpen(true)}
-              >
-                <Icon name="search" size={16} />
-                <span>Jump to</span>
-                <kbd>Ctrl K</kbd>
-              </button>
-              {demo ? (
-                <span
-                  className="preview-pill"
-                  title="This window uses sample data."
-                >
-                  Demo data
-                </span>
-              ) : null}
-              <button
-                type="button"
-                className="icon-button"
-                aria-label={
-                  resolvedTheme === "dark"
-                    ? "Switch to light theme"
-                    : "Switch to dark theme"
-                }
-                title={
-                  resolvedTheme === "dark"
-                    ? "Switch to light theme"
-                    : "Switch to dark theme"
-                }
-                onClick={toggleTheme}
-              >
-                <Icon name={resolvedTheme === "dark" ? "sun" : "moon"} size={18} />
-              </button>
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="Open help"
-                title="Open help"
-                onClick={() => notify("Help")}
-              >
-                <Icon name="help" size={18} />
-              </button>
-            </div>
-          </header>
-          <main id="main" className="content" tabIndex={-1}>
-            {content}
-          </main>
-          <footer className="statusbar">
-            <span className="statusbar__item">SQLite, local</span>
-            <span
-              className="statusbar__item statusbar__bot"
-              title={
-                botOff
-                  ? botOffLabel
-                  : mission?.bot?.status
-                    ? `Bot ${mission.bot.status.toLowerCase()}`
-                    : "No bot"
-              }
+        <header className="topbar">
+          <div className="brand">
+            <BrandMark />
+            <span className="brand__wordmark">Monsquaz Swap</span>
+          </div>
+          <div className="topbar__event">
+            <Eyebrow as="span">{topbarLabel}</Eyebrow>
+            <strong title={topbarTitle}>{topbarTitle}</strong>
+          </div>
+          <div className="topbar__actions">
+            <button
+              type="button"
+              className="command-trigger"
+              aria-label="Jump to"
+              aria-keyshortcuts="Control+K"
+              title="Jump to (Ctrl K)"
+              onClick={() => setPaletteOpen(true)}
             >
-              {botOff
-                ? botOffLabel
-                : mission?.bot?.status === "Online"
-                  ? "Bot online"
-                  : mission?.bot?.status === "Connecting"
-                    ? "Bot connecting"
-                    : mission?.bot?.status === "Reconnecting"
-                      ? "Bot reconnecting"
-                      : mission?.bot?.status === "Offline"
-                        ? "Bot offline"
-                        : "No bot"}
-            </span>
-            <span className="statusbar__spacer" />
-            <span className="statusbar__item">
-              {view === "plan" && plan
-                ? `Plan: ${plan.status}`
-                : mission?.event?.stage
-                  ? `Event: ${mission.event.stage}`
-                  : "No event"}
-            </span>
-            <span className="statusbar__item">v0.1.0</span>
-          </footer>
-        </div>
+              <Icon name="search" size={16} />
+              <span>Jump to</span>
+              <kbd>Ctrl K</kbd>
+            </button>
+            <StatusMenu
+              mission={mission}
+              status={status}
+              timezone={settings?.timezone}
+              botConfigured={settings ? settings.botConfigured : true}
+              initiallyOpen={initialStatusMenuOpen}
+              onOpenSettings={() => setView("settings")}
+            />
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={
+                resolvedTheme === "dark"
+                  ? "Switch to light theme"
+                  : "Switch to dark theme"
+              }
+              title={
+                resolvedTheme === "dark"
+                  ? "Switch to light theme"
+                  : "Switch to dark theme"
+              }
+              onClick={toggleTheme}
+            >
+              <Icon name={resolvedTheme === "dark" ? "sun" : "moon"} size={18} />
+            </button>
+            <HelpMenu demo={demo} onOpenPalette={() => setPaletteOpen(true)} />
+          </div>
+        </header>
+        <div className="band" aria-hidden="true" />
+        <Sidebar view={view} onNavigate={setView} mission={mission} />
+        <main id="main" className="content" tabIndex={-1}>
+          {content}
+        </main>
       </div>
 
       <CommandPalette
@@ -1365,20 +1217,15 @@ export default function App() {
               current ? mergeBotSettings(current, next) : next,
             );
             setToast("Discord connection saved.");
-            if (!demo) {
-              setBackupRefresh((value) => value + 1);
-            }
           }}
           onClose={() => {
             setBotDialogOpen(false);
             if (!demo) {
-              setBackupRefresh((value) => value + 1);
               reloadView();
             }
           }}
         />
       ) : null}
-
     </>
   );
 }
@@ -1402,135 +1249,357 @@ function mergeBotSettings(
   };
 }
 
+type StepState = "done" | "current" | "next";
+
+/**
+ * Derive the lifecycle step states. The current step (▸) is the step that
+ * needs the host now. While rounds run, no lifecycle step needs the host:
+ * Setup, Participants, and Schedule are done and mission control carries the
+ * phase. Reveal becomes current when the event is ready to reveal.
+ */
+export function lifecycleState(mission: MissionControl | null): StepState[] {
+  const event = mission?.event;
+  const stage = event?.stage;
+  const revealReady =
+    stage === "Reveal" ||
+    mission?.nextAction?.actionLabel === "Reveal event" ||
+    (stage === "Active" &&
+      event !== undefined &&
+      event !== null &&
+      event.mode === "Classic" &&
+      event.totalRounds > 0 &&
+      event.round >= event.totalRounds &&
+      mission?.decisions.length === 0);
+  const current: number | null =
+    !stage || stage === "Setup"
+      ? 1
+      : stage === "Join phase"
+        ? 2
+        : stage === "Schedule review"
+          ? 3
+          : revealReady
+            ? 4
+            : null;
+  const doneThrough = current === null ? 3 : current - 1;
+  return lifecycleItems.map((item) =>
+    item.step === current
+      ? "current"
+      : item.step <= doneThrough
+        ? "done"
+        : "next",
+  );
+}
+
+/** The short phase label: "Setup", "Join", "Plan", "R03", or "Reveal". */
+export function phaseLabel(mission: MissionControl | null): string | null {
+  const event = mission?.event;
+  if (!event) {
+    return null;
+  }
+  switch (event.stage) {
+    case "Setup":
+      return "Setup";
+    case "Join phase":
+      return "Join";
+    case "Schedule review":
+      return "Plan";
+    case "Reveal":
+      return "Reveal";
+    default:
+      if (event.mode === "Async") {
+        return event.stage === "Paused" ? "Paused" : "Queue";
+      }
+      return `R${String(event.round).padStart(2, "0")}`;
+  }
+}
+
 function Sidebar({
   view,
   onNavigate,
   mission,
-  status,
-  botOff,
-  botOffLabel,
-  botName,
 }: {
   view: ViewKey;
   onNavigate: (view: ViewKey) => void;
   mission: MissionControl | null;
-  status: LoadStatus;
-  botOff: boolean;
-  botOffLabel: string;
-  botName: string | null;
 }) {
-  const bot = mission?.bot;
-  const botTone = botOff
-    ? "danger"
-    : bot?.status === "Online"
-      ? "ok"
-      : bot?.status === "Offline"
-        ? "danger"
-        : "muted";
+  const states = lifecycleState(mission);
+  const phase = phaseLabel(mission);
+  const item = (target: ViewKey) => ({
+    className: `nav-item${view === target ? " nav-item--active" : ""}`,
+    "aria-current": view === target ? ("page" as const) : undefined,
+    onClick: () => onNavigate(target),
+  });
 
   return (
     <aside className="sidebar">
-      <div className="brand">
-        <span className="brand__copy">
-          <strong>Monsquaz</strong>
-          <span>swap host</span>
-        </span>
-      </div>
-
       <nav className="nav" aria-label="Main">
-        <p className="nav__label">Event</p>
-        {navItems.map((item) => (
-          <button
-            key={item.view}
-            type="button"
-            className={`nav-item ${
-              view === item.view ? "nav-item--active" : ""
-            }`}
-            aria-current={view === item.view ? "page" : undefined}
-            onClick={() => onNavigate(item.view)}
-          >
-            <Icon name={item.icon} size={18} />
-            <span>{item.label}</span>
-          </button>
-        ))}
-
-        <p className="nav__label nav__label--spaced">Event tools</p>
-        {toolItems.map((item) =>
-          item.view ? (
-            <button
-              key={item.label}
-              type="button"
-              className={`nav-item ${
-                view === item.view ? "nav-item--active" : ""
-              }`}
-              aria-current={view === item.view ? "page" : undefined}
-              onClick={() => onNavigate(item.view!)}
-            >
-              <Icon name={item.icon} size={18} />
-              <span>{item.label}</span>
-            </button>
-          ) : (
-            <button
-              key={item.label}
-              type="button"
-              className="nav-item nav-item--disabled"
-              disabled
-              title="Available in a later milestone"
-            >
-              <Icon name={item.icon} size={18} />
-              <span>{item.label}</span>
-              <span className="nav-item__soon">Soon</span>
-            </button>
-          ),
-        )}
+        <button type="button" {...item("mission")}>
+          <Icon name="compass" size={18} />
+          <span className="nav-item__label">Mission control</span>
+          {phase ? (
+            <span className="nav-item__detail" aria-hidden="true">
+              {phase}
+            </span>
+          ) : null}
+        </button>
       </nav>
 
-      <div className="sidebar__footer">
-        <div className="sidebar-bot">
-          <StatusPill
-            tone={status === "error" ? "muted" : botTone}
-            title={
-              botOff
-                ? botOffLabel
-                : bot?.status
-                  ? `Bot ${bot.status.toLowerCase()}`
-                  : "No bot"
-            }
-          >
-            {status === "loading"
-              ? "Connecting"
-              : status === "error"
-                ? "Status unavailable"
-                : botOff
-                  ? botOffLabel
-                  : bot?.status === "Online"
-                    ? "Bot online"
-                    : bot?.status === "Connecting"
-                      ? "Bot connecting"
-                      : bot?.status === "Reconnecting"
-                        ? "Bot reconnecting"
-                        : bot?.status === "Offline"
-                          ? "Bot offline"
-                          : "No bot"}
-          </StatusPill>
-          <span
-            className="sidebar-bot__name"
-            title={
-              status === "loading"
-                ? undefined
-                : status === "error"
-                  ? undefined
-                  : botName ?? "No bot token"
-            }
-          >
-            {status === "loading"
-              ? "Checking the local service…"
-              : status === "error"
-                ? "The bot state is unknown."
-                : botName ?? "No bot token"}
-          </span>
-        </div>
-      </div>
+      <nav className="nav" aria-labelledby="nav-event-label">
+        <Eyebrow as="h2" className="nav__eyebrow" id="nav-event-label">
+          Event
+        </Eyebrow>
+        {lifecycleItems.map((entry, index) => {
+          const state = states[index];
+          return (
+            <button
+              key={entry.view}
+              type="button"
+              {...item(entry.view)}
+              aria-label={entry.label}
+              aria-description={
+                state === "done"
+                  ? "Step done"
+                  : state === "current"
+                    ? "Current step"
+                    : undefined
+              }
+              data-step={state}
+            >
+              <span className="nav-item__index" aria-hidden="true">
+                {entry.step}
+              </span>
+              <span className="nav-item__label">{entry.label}</span>
+              {state !== "next" ? (
+                <span
+                  className={`nav-item__marker nav-item__marker--${state}`}
+                  aria-hidden="true"
+                >
+                  <Icon
+                    name={state === "done" ? "check" : "caret-right"}
+                    size={14}
+                  />
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </nav>
+
+      <nav className="nav nav--footer" aria-label="Utilities">
+        {utilityItems.map((entry) => (
+          <button key={entry.view} type="button" {...item(entry.view)}>
+            <Icon name={entry.icon} size={18} />
+            <span className="nav-item__label">{entry.label}</span>
+          </button>
+        ))}
+      </nav>
     </aside>
+  );
+}
+
+function useDismiss(
+  open: boolean,
+  setOpen: (next: boolean) => void,
+  ref: RefObject<HTMLDivElement | null>,
+) {
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    function onPointer(event: PointerEvent) {
+      if (ref.current && !ref.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpen(false);
+        ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open, setOpen, ref]);
+}
+
+function StatusMenu({
+  mission,
+  status,
+  timezone,
+  botConfigured,
+  initiallyOpen,
+  onOpenSettings,
+}: {
+  mission: MissionControl | null;
+  status: LoadStatus;
+  timezone?: string;
+  botConfigured: boolean;
+  initiallyOpen: boolean;
+  onOpenSettings: () => void;
+}) {
+  const [open, setOpen] = useState(initiallyOpen);
+  const ref = useRef<HTMLDivElement | null>(null);
+  useDismiss(open, setOpen, ref);
+  const bot = mission?.bot;
+  const event = mission?.event;
+  const tone: StatusTone =
+    status === "error"
+      ? "danger"
+      : status === "loading"
+        ? "muted"
+        : bot?.status === "Online" && botConfigured
+          ? "ok"
+          : bot?.status === "Offline"
+            ? "danger"
+            : bot?.status === "Connecting" || bot?.status === "Reconnecting"
+              ? "warn"
+              : "muted";
+  const botText =
+    status === "loading"
+      ? "Checking"
+      : status === "error"
+        ? "Service down"
+        : !botConfigured
+          ? "No bot"
+          : bot?.status === "Online"
+          ? "Bot ok"
+          : bot?.status === "Connecting"
+            ? "Bot connecting"
+            : bot?.status === "Reconnecting"
+              ? "Bot reconnecting"
+              : bot?.status === "Offline"
+                ? "Bot offline"
+                : "No bot";
+  const phase =
+    event && event.mode === "Classic" && /^R\d+$/.test(phaseLabel(mission) ?? "")
+      ? `R${String(event.round).padStart(2, "0")}/${event.totalRounds}`
+      : phaseLabel(mission);
+
+  return (
+    <div className="menu-anchor" ref={ref}>
+      <button
+        type="button"
+        className={`status-chip status-chip--${tone}`}
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-controls="status-popover"
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name={tone === "ok" ? "dot" : statusIcon(tone)} size={14} />
+        {phase ? (
+          <span className="topbar-status__phase">
+            <span className="code">{phase}</span> ·{" "}
+          </span>
+        ) : null}
+        <span>{botText}</span>
+      </button>
+      {open ? (
+        <div
+          className="popover"
+          id="status-popover"
+          role="dialog"
+          aria-label="Bot health"
+        >
+          <div className="popover__head">
+            <strong>Bot health</strong>
+            <StatusChip tone={tone}>{bot?.status ?? "Unknown"}</StatusChip>
+          </div>
+          <p className="popover__detail">
+            {status === "error"
+              ? "The local service did not answer. The bot state is unknown."
+              : bot?.detail ?? "Checking the local service."}
+          </p>
+          <dl className="popover__facts">
+            <dt>Bot</dt>
+            <dd>{bot?.label ?? "Not configured"}</dd>
+            <dt>Last check-in</dt>
+            <dd>{bot?.lastSeen ?? "None yet"}</dd>
+            {event ? (
+              <>
+                <dt>Phase</dt>
+                <dd>{event.stage}</dd>
+              </>
+            ) : null}
+            <dt>Time zone</dt>
+            <dd>{timezone ?? "System"}</dd>
+          </dl>
+          <div className="popover__foot">
+            <Button
+              variant="quiet"
+              icon="settings"
+              onClick={() => {
+                setOpen(false);
+                onOpenSettings();
+              }}
+            >
+              Connection settings
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function HelpMenu({
+  demo,
+  onOpenPalette,
+}: {
+  demo: boolean;
+  onOpenPalette: () => void;
+}) {
+  const [open, setOpen] = useState(
+    () => new URLSearchParams(window.location.search).get("menu") === "help",
+  );
+  const ref = useRef<HTMLDivElement | null>(null);
+  useDismiss(open, setOpen, ref);
+  return (
+    <div className="menu-anchor" ref={ref}>
+      <button
+        type="button"
+        className="icon-button"
+        aria-label="Open help"
+        title="Open help"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        aria-controls="help-popover"
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="help" size={18} />
+      </button>
+      {open ? (
+        <div
+          className="popover"
+          id="help-popover"
+          role="dialog"
+          aria-label="Help"
+        >
+          <div className="popover__head">
+            <strong>Monsquaz Swap</strong>
+            <span className="code">v{packageInfo.version}</span>
+          </div>
+          <p className="popover__detail">
+            Press <kbd>Ctrl K</kbd> to jump to a screen or an action.
+            {demo ? " This window uses sample data." : ""}
+          </p>
+          <div className="popover__foot">
+            <Button
+              variant="quiet"
+              icon="search"
+              onClick={() => {
+                setOpen(false);
+                onOpenPalette();
+              }}
+            >
+              Jump to
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }

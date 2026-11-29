@@ -7,15 +7,13 @@ adjustable, but a locked rule is a contract.
 ## Current status
 
 - **Locked:** color tokens, no `!important`, WCAG AA text contrast, visible
-  keyboard focus, the Refract overflow findings, and the spacing, type, and
-  radius scales.
-- **Building:** D-046, D-047, and D-048 decide the new brand, scales, and gate
-  rules. They are decided, building in MSW-099 and MSW-100. The UI is not
-  migrated, and `design/policy.json` still locks the old scales.
+  keyboard focus, the Refract overflow findings, the spacing, type, and radius
+  scales, the 12px type floor, one primary button, copy hygiene, one date
+  formatter, the 24px target size, the status triple, and the pink scope.
 - **Advisory:** shadow tokens and reduced motion.
-- The scales became locked in D-029 and ADR 0006 after the UI cleanup. A
-  reviewed exception needs a baseline entry with a reason and an issue or an
-  expiry.
+- ADR 0009 (D-046, D-047, D-048) sets the current identity, scales, and gate
+  rules. It supersedes ADR 0006. A reviewed exception needs a baseline entry
+  with a reason and an issue or an expiry.
 
 Agents may change an advisory rule, fix code, or add a page to the matrix in a
 normal pull request. Agents must not silently weaken a locked rule. A locked
@@ -46,11 +44,43 @@ and a re-run of the gate.
 7. Use the spacing, type, radius, and shadow scales. The spacing, type, and
    radius scales are locked. Shadow tokens are advisory. A reviewed exception
    needs a baseline entry with a reason and an issue or an expiry.
+   - Type: 12, 13, 14, 16, 20, 24, 32, 44 px. Use the `--text-*` tokens.
+     Nothing renders below 12 px.
+   - Spacing: 0, 4, 8, 12, 16, 24, 32, 48, 64 px.
+   - Radius: 4 px for controls and chips, 8 px for cards, dialogs, and
+     popovers, 999 px for pills.
+   - Shadow: `--shadow-popover` and `--shadow-dialog` only.
 8. Respect `prefers-reduced-motion` for every animation or transition.
 9. Empty, loading, error, long-content, and dense states are part of the
    design. They belong in the page matrix when the view can show them.
 10. The host UI is a desktop tool. Do not add mobile-only patterns. The 640×400
     capture exists to prove zoom and reflow, not a phone layout.
+11. A page shows one primary button. An open dialog shows one primary button.
+12. Every visible control has a box of at least 24×24 px. An inline text link
+    in a sentence is exempt.
+13. A status shows an icon, text, and color. Use `StatusChip`. Never use color
+    alone.
+14. Format every date and time with `ui/src/format.ts`. Show the zone once, in
+    the event facts or the status popover.
+15. Visible copy has no snake_case outside `code` and `kbd`, no placeholder
+    data, and no `should`, `etc.`, `e.g.`, `i.e.`, or `and/or`.
+16. Brand pink belongs to the mark and the reveal. Green is the action color.
+
+## Identity
+
+The identity is a restrained tracker-retro Monsquaz look (D-046). Keep it calm
+and professional.
+
+- Green-tinted neutrals. Dark is the default. Light is a peer theme.
+- The primary button is arrow green `#1de376` with dark ink in both themes.
+- The 3 px band of seven hard-stop greens sits under the top bar. It is the
+  only decorative element. It does not move.
+- The mark is a pink down-arrow and a green up-arrow. The wordmark is Archivo
+  at 125% width, weight 900, uppercase.
+- Page titles use Archivo at 112% width, weight 800. Body text is Archivo at
+  100% width. IBM Plex Mono 500 is for track codes, round labels, times in
+  tables, and pattern rows.
+- Do not use animation gimmicks, a mascot, or photo imagery.
 
 ## Commands
 
@@ -58,6 +88,7 @@ and a re-run of the gate.
 scripts/design-check.sh                 # full gate
 scripts/design-check.sh --update-baseline --baseline-issue MSW-###
 scripts/install-refract.sh              # build the pinned Refract CLI only
+node --test scripts/design-rules.test.mjs  # unit tests for the pure rules
 ```
 
 `scripts/check.sh` runs the design gate. CI runs it in the `design` job. The

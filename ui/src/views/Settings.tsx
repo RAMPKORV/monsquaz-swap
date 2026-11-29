@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { HostSettings, WriterStatus } from "../types";
-import { Button, Field, PageHeader, Skeleton, StatusPill, Toggle } from "../components";
+import { Button, Field, PageHeader, Skeleton, StatusChip, Toggle } from "../components";
 import { Icon } from "../icons";
 import { BackupCard } from "./Backups";
 
@@ -64,53 +64,25 @@ export function SettingsView({
     onSettings({ ...settings, [key]: value });
   }
 
-  const gateway =
-    botOffReason === "unknown"
-      ? null
-      : botOffReason
-        ? {
-            state: "stopped" as const,
-            attempt: 0,
-            lastError: null,
-            connectedAt: null,
-            handlerErrors: 0,
-          }
-        : settings.gateway;
-  const gatewayHelp = botOffReason
-    ? botOffReason === "foreign"
-      ? "The bot stays off on this computer while another computer holds the bot lock. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait."
-      : botOffReason === "lost"
-        ? "Check bot lock to clear the takeover. Then Reconnect bot to start the bot, or Back up now."
-        : botOffReason === "free"
-          ? "No computer holds the bot lock. The bot is not started."
-          : botOffReason === "unknown"
-            ? "The app could not read the bot lock status. Choose Check bot lock in Backups and restore."
-            : settings.botConfigured
-              ? "The bot is off. Choose Reconnect bot to start it."
-              : "The bot is off. Add the bot token to start it."
-    : null;
   const connectionTone = !settings.botConfigured
     ? ("warn" as const)
-    : gateway?.state === "online"
+    : settings.gateway?.state === "online"
       ? ("ok" as const)
-      : gateway?.state === "reconnecting" ||
-          gateway?.state === "starting"
+      : settings.gateway?.state === "reconnecting" ||
+          settings.gateway?.state === "starting"
         ? ("warn" as const)
-        : gateway
+        : settings.gateway
           ? ("danger" as const)
           : ("muted" as const);
-  const connectionLabel =
-    botOffReason === "unknown"
-      ? "Unknown"
-      : !settings.botConfigured
+  const connectionLabel = !settings.botConfigured
     ? "Not configured"
-    : gateway?.state === "online"
+    : settings.gateway?.state === "online"
       ? "Connected"
-      : gateway?.state === "starting"
+      : settings.gateway?.state === "starting"
         ? "Connecting"
-        : gateway?.state === "reconnecting"
+        : settings.gateway?.state === "reconnecting"
           ? "Reconnecting"
-          : gateway
+          : settings.gateway
             ? "Offline"
             : "Token stored";
 
@@ -124,7 +96,7 @@ export function SettingsView({
       >
         <PageHeader
           title="Settings"
-          description="Connection, channels, schedule defaults, retention, and backups. The app never shows the bot token again after you save it."
+          description="Connection, channels, schedule defaults, and retention. The app never shows the bot token again after you save it."
           actions={
             dirty ? (
               <div className="settings-header-actions">
@@ -135,13 +107,12 @@ export function SettingsView({
                   Save changes
                 </Button>
               </div>
-            ) : backupDialogOpen ||
-              botOffReason === "foreign" ||
-              botOffReason === "lost" ? null : (
+            ) : (
               <Button
                 variant={settings.botConfigured ? "secondary" : "primary"}
                 icon="bot"
                 onClick={onConfigureBot}
+                disabled={backupDialogOpen}
               >
                 {settings.botConfigured ? "Reconnect bot" : "Add bot token"}
               </Button>
@@ -160,12 +131,12 @@ export function SettingsView({
             size={16}
           />
           {dirty
-            ? "Unsaved changes. Save before you leave this page."
+            ? "Unsaved changes. Save before you quit the app."
             : !settings.botConfigured
               ? "No bot token is stored."
               : settings.tokenStorage === "session"
                 ? "Settings are saved. The bot token lasts for this session only."
-                : "All changes are saved on this computer."}
+                : "Your data stays on this computer."}
         </p>
 
         <div className="settings-grid">
@@ -178,7 +149,7 @@ export function SettingsView({
                   again after you save it.
                 </p>
               </div>
-              <StatusPill tone={connectionTone}>{connectionLabel}</StatusPill>
+              <StatusChip tone={connectionTone}>{connectionLabel}</StatusChip>
             </div>
 
             <div className="connection-row">
@@ -205,41 +176,38 @@ export function SettingsView({
               <div className="connection-row__copy">
                 <span className="field-label">Gateway</span>
                 <span className="field-help">
-                  {gatewayHelp ??
-                    (gateway
-                      ? gateway.state === "online"
-                        ? `Connected to Discord.${gateway.attempt > 0 ? ` Connected after ${gateway.attempt} ${gateway.attempt === 1 ? "retry" : "retries"}.` : ""}`
-                        : gateway.state === "starting"
-                          ? "Starting the gateway."
-                          : gateway.state === "reconnecting"
-                            ? `Attempt ${gateway.attempt}. Offers and replies wait in the local queue until the gateway reconnects.${gateway.lastError ? ` ${gateway.lastError}` : ""}`
-                            : gateway.lastError ?? "The gateway is not running."
-                      : "The gateway is not running.")}
+                  {settings.gateway
+                    ? settings.gateway.state === "online"
+                      ? `Connected to Discord.${settings.gateway.attempt > 0 ? ` Connected after ${settings.gateway.attempt} ${settings.gateway.attempt === 1 ? "retry" : "retries"}.` : ""}`
+                      : settings.gateway.state === "starting"
+                        ? "Starting the gateway."
+                        : settings.gateway.state === "reconnecting"
+                          ? `Attempt ${settings.gateway.attempt}. Offers and replies wait in the local queue until the gateway reconnects.${settings.gateway.lastError ? ` ${settings.gateway.lastError}` : ""}`
+                          : settings.gateway.lastError ?? "The gateway is not running."
+                    : "The gateway is not running."}
                 </span>
               </div>
-              <StatusPill
+              <StatusChip
                 tone={
-                  !gateway
+                  !settings.gateway
                     ? "muted"
-                    : gateway.state === "online"
+                    : settings.gateway.state === "online"
                       ? "ok"
-                      : gateway.state === "failed" ||
-                          gateway.state === "stopped"
+                      : settings.gateway.state === "failed" ||
+                          settings.gateway.state === "stopped"
                         ? "danger"
                         : "warn"
                 }
               >
-                {botOffReason === "unknown"
-                  ? "Unknown"
-                  : !gateway
+                {!settings.gateway
                   ? "Not started"
-                  : gateway.state === "online"
+                  : settings.gateway.state === "online"
                     ? "Online"
-                    : gateway.state === "reconnecting" ||
-                        gateway.state === "starting"
+                    : settings.gateway.state === "reconnecting" ||
+                        settings.gateway.state === "starting"
                       ? "Reconnecting"
                       : "Offline"}
-              </StatusPill>
+              </StatusChip>
             </div>
 
             <div className="bot-storage">
@@ -262,9 +230,7 @@ export function SettingsView({
               <div>
                 <span className="field-label">Server</span>
                 <span className="field-help">
-                  {settings.guildName
-                    ? `${settings.guildName} (${settings.guildId})`
-                    : "No server selected yet."}
+                  {settings.guildName || "No server selected yet."}
                 </span>
               </div>
             </div>
@@ -307,9 +273,6 @@ export function SettingsView({
                   {settings.announcementChannelName
                     ? `#${settings.announcementChannelName}`
                     : "Not selected"}
-                  {settings.announcementChannelId ? (
-                    <small>{settings.announcementChannelId}</small>
-                  ) : null}
                 </span>
               </div>
               <div className="channel-map__row">
@@ -323,9 +286,6 @@ export function SettingsView({
                   {settings.revealChannelName
                     ? `#${settings.revealChannelName}`
                     : "Not selected"}
-                  {settings.revealChannelId ? (
-                    <small>{settings.revealChannelId}</small>
-                  ) : null}
                 </span>
               </div>
             </div>
@@ -367,7 +327,7 @@ export function SettingsView({
                 label="Keep files for"
                 htmlFor="retention"
                 helpId="retention-help"
-                help="Days after the reveal. This setting does not change backup retention."
+                help="Days after the reveal. Backups follow the same window."
               >
                 <div className="number-control">
                   <input
@@ -512,9 +472,10 @@ export function SettingsView({
             onBotLock={onBotLock}
             onDialogChange={setBackupDialogOpen}
             refreshToken={backupRefresh}
-            botOnline={botOffReason === null && gateway?.state === "online"}
+            botOnline={
+              botOffReason === null && settings.gateway?.state === "online"
+            }
           />
-
         </div>
 
       </form>

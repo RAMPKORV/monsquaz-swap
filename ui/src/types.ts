@@ -29,7 +29,11 @@ export type Scenario =
   | "flexible"
   | "async"
   | "async-invalid"
-  | "expiry";
+  | "expiry"
+  | "quiet"
+  | "published"
+  | "leave"
+  | "stranded";
 
 export type MissionControl = {
   firstRun: boolean;
@@ -43,6 +47,17 @@ export type MissionControl = {
   join: JoinInfo;
   lateSeeds: LateSeed[];
   asyncOverview: AsyncOverview | null;
+  rounds: RoundRow[];
+};
+
+/** One round as a pattern row. R1 is the seed round; R2..RN are exchanges. */
+export type RoundRow = {
+  round: number;
+  kind: "seed" | "exchange";
+  state: "done" | "current" | "planned";
+  deadlineAt: number | null;
+  cells: Array<"submitted" | "working" | "offered" | "gap" | "planned">;
+  trackCodes: string[];
 };
 
 export type AsyncOverview = {
@@ -76,8 +91,27 @@ export type EventSummary = {
   fillIns: number;
   tracks: number;
   round: number;
-  rounds: number;
+  /** Exchange rounds R2..RN. N seeds allow at most N - 1. */
   exchangeRounds: number;
+  /** The seed round R1 plus the exchange rounds. */
+  totalRounds: number;
+  /** Compatibility alias for totalRounds. */
+  rounds: number;
+  /** The host cap on exchange rounds, when set. */
+  exchangeCap: number | null;
+  /** The close of the current round, when one is open. */
+  roundDeadlineAt: number | null;
+  phase:
+    | "setup"
+    | "seed-round"
+    | "seed-complete"
+    | "exchange-round"
+    | "between-rounds"
+    | "rounds-complete"
+    | "paused"
+    | "revealed";
+  /** The next round to open, when the phase waits for one. */
+  nextRound: number | null;
   seedRoundOpen: boolean;
   seedDeadlineAt: number | null;
   lateSeedCount: number;
@@ -87,6 +121,8 @@ export type EventSummary = {
   fillInFlow: "host_appoints" | "auto_chain" | "host_list";
   fillInWindowHours: number;
   fillInClaimWindowHours: number;
+  /** D-067: the first possible reveal instant. The UI says "about". */
+  revealEstimateAt: number | null;
 };
 
 export type PackInfo = {
@@ -118,6 +154,20 @@ export type FillInCandidate = {
   /** "volunteer" is a dedicated fill-in; "extra_turn" is a seeded participant (D-050). */
   tier: "volunteer" | "extra_turn";
   edits: number;
+};
+
+export type FillInIneligible = {
+  participantId: string;
+  displayName: string;
+  seen: number;
+  cap: number;
+  edits: number;
+  reason: string;
+};
+
+export type FillInReview = {
+  candidates: FillInCandidate[];
+  ineligible: FillInIneligible[];
 };
 
 export type BotHealth = {
@@ -157,10 +207,13 @@ export type Decision = {
   deadline?: string;
   newDeadline?: string;
   extensionsUsed?: number;
+  dueAt?: number | null;
   trackCode?: string;
   roundNo?: number;
   /** The host can re-offer the expired pair (MSW-085). */
   canReoffer?: boolean;
+  holderName?: string | null;
+  holderState?: string | null;
 };
 
 export type ActivityEntry = {
@@ -186,6 +239,7 @@ export type EventFact = {
 export type AuditEntry = {
   id: string;
   at: string;
+  atSeconds: number;
   actor: string;
   action: string;
   subject: string;
@@ -278,7 +332,7 @@ export type EventDraft = {
   groupMode: "Lookup" | "Single group" | "Manual";
   groupCount: number;
   groupSize: number;
-  rotation: "Participants" | "Track pools" | "Both";
+  rotation: "Participants" | "Track pools" | "Merge/re-split";
   swapCadence: "K rounds" | "Calendar" | "Host-triggered" | "Exhausted";
   scheduleVisibility: "Hidden" | "Open";
   handoffPolicy: "Strict" | "Flexible";
@@ -319,12 +373,17 @@ export type SetupData = {
 export type PersonRow = {
   id: string;
   displayName: string;
-  role: "Seed" | "Fill-in";
-  status: "Ready" | "Paused" | "Left";
+  role: "Participant" | "Fill-in";
+  status: "Ready" | "Paused" | "Left" | "Removed";
   seedTrack: string | null;
   timezone: string;
   maxHandoffs: number;
-  joined: string;
+  /** Handoff turns the person has used or held, from the seen ledger. */
+  handoffsUsed: number;
+  /** Compatibility with the pre-reform DTO. */
+  joined?: string;
+  /** When the person joined, UTC seconds. */
+  joinedAt: number;
   deliveryRisk: boolean;
   away: AwayRange[];
   /** The bot asked a participant who left to come back (D-051). */
@@ -352,6 +411,10 @@ export type PlanCell = {
   trackCode: string;
   participantId: string;
   participantName: string;
+  /** The live assignment state of the planned holder, when one exists. */
+  assignmentState: string | null;
+  /** True when the host can appoint a fill-in for this cell now. */
+  fillInAvailable: boolean;
   isYou?: boolean;
 };
 
@@ -437,7 +500,6 @@ export type PlanData = {
   event: EventSummary | null;
   version: number;
   commitment: string;
-  rounds: number;
   exchangeRounds: number;
   totalRounds: number;
   gaps: number;
@@ -452,8 +514,6 @@ export type PlanData = {
   groups: PlannerGroup[];
   phases: PlannerPhase[];
   warnings: PlannerWarning[];
-  funScore: number | null;
-  funGuardrails: Array<{ label: string; value: string }>;
 };
 
 export type RevealPackage = {

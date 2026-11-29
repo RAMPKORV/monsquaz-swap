@@ -141,6 +141,8 @@ pub struct SimState {
     pub commands: Vec<Value>,
     pub dm_by_user: BTreeMap<String, String>,
     pub interaction_replies: Vec<SimInteractionReply>,
+    /// Message ids by channel and nonce, for `enforce_nonce` dedupe.
+    pub nonces: BTreeMap<(String, String), String>,
 }
 
 impl SimState {

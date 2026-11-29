@@ -80,6 +80,10 @@ impl HttpDiscordPort {
     ) -> Result<MessageId, DiscordError> {
         let allowed = AllowedMentions::default();
         let components = components(&message.buttons);
+        let payload = match &message.nonce {
+            Some(nonce) => nonce_payload(&message.content, &components, nonce, None)?,
+            None => Vec::new(),
+        };
         let mut request = self
             .http
             .create_message(channel)
@@ -88,7 +92,51 @@ impl HttpDiscordPort {
         if !components.is_empty() {
             request = request.components(&components);
         }
+        if !payload.is_empty() {
+            request = request.payload_json(&payload);
+        }
         let sent = request
+            .await
+            .map_err(map_http_error)?
+            .model()
+            .await
+            .map_err(map_body_error)?;
+        Ok(MessageId::new(sent.id.get().to_string()))
+    }
+
+    async fn send_attachment(
+        &self,
+        channel: Id<ChannelMarker>,
+        file: OutboundFile,
+    ) -> Result<MessageId, DiscordError> {
+        let filename = safe_filename(&file.filename);
+        let attachment = DiscordAttachment {
+            file: file.bytes,
+            filename: filename.to_string(),
+            id: 0,
+            description: None,
+            duration_secs: None,
+            is_spoiler: None,
+            title: None,
+            waveform: None,
+        };
+        let components = components(&file.buttons);
+        let payload = match &file.nonce {
+            Some(nonce) => nonce_payload(&file.caption, &components, nonce, Some(filename))?,
+            None => Vec::new(),
+        };
+        let mut message = self.http.create_message(channel);
+        if !file.caption.trim().is_empty() {
+            message = message.content(&file.caption);
+        }
+        if !components.is_empty() {
+            message = message.components(&components);
+        }
+        if !payload.is_empty() {
+            message = message.payload_json(&payload);
+        }
+        let sent = message
+            .attachments(std::slice::from_ref(&attachment))
             .await
             .map_err(map_http_error)?
             .model()
@@ -132,33 +180,7 @@ impl DiscordPort for HttpDiscordPort {
         file: OutboundFile,
     ) -> Result<MessageId, DiscordError> {
         let channel = self.open_dm(user_id).await?;
-        let filename = safe_filename(&file.filename);
-        let attachment = DiscordAttachment {
-            file: file.bytes,
-            filename: filename.to_string(),
-            id: 0,
-            description: None,
-            duration_secs: None,
-            is_spoiler: None,
-            title: None,
-            waveform: None,
-        };
-        let components = components(&file.buttons);
-        let mut message = self.http.create_message(channel);
-        if !file.caption.trim().is_empty() {
-            message = message.content(&file.caption);
-        }
-        if !components.is_empty() {
-            message = message.components(&components);
-        }
-        let sent = message
-            .attachments(std::slice::from_ref(&attachment))
-            .await
-            .map_err(map_http_error)?
-            .model()
-            .await
-            .map_err(map_body_error)?;
-        Ok(MessageId::new(sent.id.get().to_string()))
+        self.send_attachment(channel, file).await
     }
 
     async fn edit_dm(
@@ -223,33 +245,7 @@ impl DiscordPort for HttpDiscordPort {
         file: OutboundFile,
     ) -> Result<MessageId, DiscordError> {
         let channel = parse_id::<ChannelMarker>(&channel_id.0)?;
-        let filename = safe_filename(&file.filename);
-        let attachment = DiscordAttachment {
-            file: file.bytes,
-            filename: filename.to_string(),
-            id: 0,
-            description: None,
-            duration_secs: None,
-            is_spoiler: None,
-            title: None,
-            waveform: None,
-        };
-        let components = components(&file.buttons);
-        let mut message = self.http.create_message(channel);
-        if !file.caption.trim().is_empty() {
-            message = message.content(&file.caption);
-        }
-        if !components.is_empty() {
-            message = message.components(&components);
-        }
-        let sent = message
-            .attachments(std::slice::from_ref(&attachment))
-            .await
-            .map_err(map_http_error)?
-            .model()
-            .await
-            .map_err(map_body_error)?;
-        Ok(MessageId::new(sent.id.get().to_string()))
+        self.send_attachment(channel, file).await
     }
 
     async fn fetch_dm_after(
@@ -328,6 +324,33 @@ impl DiscordPort for HttpDiscordPort {
             .map_err(map_http_error)?;
         Ok(())
     }
+}
+
+/// The create-message body with `nonce` and `enforce_nonce`. Twilight 0.18
+/// has no `enforce_nonce` setter, so the body goes in as `payload_json`, and
+/// Twilight then ignores its own fields except the attachment files.
+fn nonce_payload(
+    content: &str,
+    components: &[Component],
+    nonce: &str,
+    filename: Option<&str>,
+) -> Result<Vec<u8>, DiscordError> {
+    let mut body = serde_json::json!({
+        "allowed_mentions": AllowedMentions::default(),
+        "nonce": nonce,
+        "enforce_nonce": true,
+    });
+    if !content.trim().is_empty() {
+        body["content"] = content.into();
+    }
+    if !components.is_empty() {
+        body["components"] = serde_json::to_value(components)
+            .map_err(|error| DiscordError::Other(error.to_string()))?;
+    }
+    if let Some(filename) = filename {
+        body["attachments"] = serde_json::json!([{ "id": 0, "filename": filename }]);
+    }
+    serde_json::to_vec(&body).map_err(|error| DiscordError::Other(error.to_string()))
 }
 
 /// Put the buttons in one action row. Discord allows five buttons in a row.

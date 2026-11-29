@@ -157,6 +157,7 @@ async fn the_http_port_sends_a_dm_through_the_mock() {
         .send_dm(
             &DiscordUserId::new("42"),
             OutboundMessage {
+                nonce: None,
                 buttons: Vec::new(),
                 content: "Monsquaz Swap test message.".to_string(),
             },
@@ -186,6 +187,7 @@ async fn the_http_port_sends_a_file_through_the_mock() {
         .send_file(
             &DiscordUserId::new("42"),
             OutboundFile {
+                nonce: None,
                 buttons: Vec::new(),
                 filename: "S7F3A.it".to_string(),
                 bytes: vec![1, 2, 3],
@@ -259,6 +261,7 @@ async fn the_http_port_creates_a_private_thread_and_sends_a_file() {
         .send_file_to_channel(
             &thread,
             OutboundFile {
+                nonce: None,
                 buttons: Vec::new(),
                 filename: "S7F3A.it".to_string(),
                 bytes: vec![1, 2, 3],
@@ -297,6 +300,7 @@ async fn a_dm_and_a_file_carry_buttons_as_one_action_row() {
     port.send_dm(
         &DiscordUserId::new("42"),
         OutboundMessage {
+            nonce: None,
             content: "Track S7F3A is available.".to_string(),
             buttons: vec![leave.clone()],
         },
@@ -306,6 +310,7 @@ async fn a_dm_and_a_file_carry_buttons_as_one_action_row() {
     port.send_file(
         &DiscordUserId::new("42"),
         OutboundFile {
+            nonce: None,
             filename: "S7F3A.it".to_string(),
             bytes: vec![1, 2, 3],
             caption: "Track S7F3A. Your turn.".to_string(),
@@ -363,4 +368,58 @@ async fn an_ephemeral_reply_uses_the_interaction_callback() {
         body["data"]["components"][0]["components"][0]["custom_id"],
         "swap:evt-1:leave_ok:1700000000"
     );
+}
+
+#[tokio::test]
+async fn a_nonce_is_sent_with_enforce_nonce() {
+    install_crypto();
+    let server = MockServer::start().await;
+    mount_json(&server, "POST", "/api/v10/users/@me/channels", DM_CHANNEL).await;
+    mount_json(&server, "POST", "/api/v10/channels/100/messages", MESSAGE).await;
+
+    let token = "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc";
+    let port = HttpDiscordPort::with_proxy(token, proxy_host(&server)).unwrap();
+    let leave = Button {
+        custom_id: "swap:evt-1:leave:".to_string(),
+        label: "Leave event".to_string(),
+        style: ButtonStyle::Secondary,
+    };
+    port.send_dm(
+        &DiscordUserId::new("42"),
+        OutboundMessage {
+            nonce: Some("abc123".to_string()),
+            content: "Track S7F3A is available.".to_string(),
+            buttons: vec![leave.clone()],
+        },
+    )
+    .await
+    .unwrap();
+    port.send_file(
+        &DiscordUserId::new("42"),
+        OutboundFile {
+            nonce: Some("def456".to_string()),
+            filename: "S7F3A.it".to_string(),
+            bytes: vec![1, 2, 3],
+            caption: "Track S7F3A. Your turn.".to_string(),
+            buttons: vec![leave],
+        },
+    )
+    .await
+    .unwrap();
+    let requests = server.received_requests().await.unwrap();
+    let message: serde_json::Value = serde_json::from_slice(&requests[1].body).unwrap();
+    assert_eq!(message["nonce"], "abc123");
+    assert_eq!(message["enforce_nonce"], true);
+    assert_eq!(message["content"], "Track S7F3A is available.");
+    assert_eq!(message["allowed_mentions"]["parse"], serde_json::json!([]));
+    assert_eq!(
+        message["components"][0]["components"][0]["custom_id"],
+        "swap:evt-1:leave:"
+    );
+    let file_body = String::from_utf8_lossy(&requests[3].body);
+    assert!(file_body.contains("\"nonce\":\"def456\""));
+    assert!(file_body.contains("\"enforce_nonce\":true"));
+    assert!(file_body.contains("\"filename\":\"S7F3A.it\""));
+    assert!(file_body.contains("Track S7F3A. Your turn."));
+    assert!(file_body.contains("swap:evt-1:leave:"));
 }

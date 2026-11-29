@@ -30,6 +30,9 @@ pub struct OutboundMessage {
     pub content: String,
     /// Buttons in one action row. Discord allows at most five.
     pub buttons: Vec<Button>,
+    /// An idempotency key. Discord drops a repeat with the same nonce for a
+    /// few minutes (`enforce_nonce`) and returns the first message.
+    pub nonce: Option<String>,
 }
 
 impl OutboundMessage {
@@ -37,6 +40,7 @@ impl OutboundMessage {
         Self {
             content: content.into(),
             buttons: Vec::new(),
+            nonce: None,
         }
     }
 }
@@ -48,6 +52,8 @@ pub struct OutboundFile {
     pub caption: String,
     /// Buttons in one action row under the file.
     pub buttons: Vec<Button>,
+    /// The same idempotency key as `OutboundMessage::nonce`.
+    pub nonce: Option<String>,
 }
 
 /// An ephemeral answer to an interaction. Only the person who pressed the
@@ -278,6 +284,9 @@ struct FakeState {
     fail_next_dm: Option<DiscordError>,
     fail_next_thread: Option<DiscordError>,
     fail_next_fetch: Option<DiscordError>,
+    fail_next_channel_message: Option<DiscordError>,
+    lose_next_response: bool,
+    nonces: HashMap<String, MessageId>,
 }
 
 #[derive(Debug, Default)]
@@ -305,6 +314,16 @@ impl FakeDiscord {
 
     pub fn fail_next_fetch(&self, error: DiscordError) {
         self.lock().fail_next_fetch = Some(error);
+    }
+
+    pub fn fail_next_channel_message(&self, error: DiscordError) {
+        self.lock().fail_next_channel_message = Some(error);
+    }
+
+    /// Accept the next message, then report a timeout, as when the HTTP
+    /// response is lost after Discord stored the message.
+    pub fn lose_next_response(&self) {
+        self.lock().lose_next_response = true;
     }
 
     pub fn sent_dms(&self) -> Vec<SentDm> {
@@ -349,6 +368,27 @@ impl FakeDiscord {
         state.next_id += 1;
         MessageId::new(format!("m{}", state.next_id))
     }
+
+    /// Store one message like Discord does: a known nonce returns the first
+    /// message and stores nothing. A lost response stores, then fails.
+    fn accept(
+        state: &mut FakeState,
+        nonce: Option<&String>,
+        store: impl FnOnce(&mut FakeState),
+    ) -> Result<MessageId, DiscordError> {
+        if let Some(id) = nonce.and_then(|nonce| state.nonces.get(nonce)) {
+            return Ok(id.clone());
+        }
+        let message_id = Self::next_message_id(state);
+        if let Some(nonce) = nonce {
+            state.nonces.insert(nonce.clone(), message_id.clone());
+        }
+        store(state);
+        if std::mem::take(&mut state.lose_next_response) {
+            return Err(DiscordError::Transport("timeout".to_string()));
+        }
+        Ok(message_id)
+    }
 }
 
 #[async_trait]
@@ -362,12 +402,13 @@ impl DiscordPort for FakeDiscord {
         if let Some(error) = state.fail_next_dm.take() {
             return Err(error);
         }
-        let message_id = Self::next_message_id(&mut state);
-        state.dms.push(SentDm {
-            user_id: user_id.clone(),
-            message,
-        });
-        Ok(message_id)
+        let nonce = message.nonce.clone();
+        Self::accept(&mut state, nonce.as_ref(), |state| {
+            state.dms.push(SentDm {
+                user_id: user_id.clone(),
+                message,
+            })
+        })
     }
 
     async fn send_file(
@@ -376,12 +417,13 @@ impl DiscordPort for FakeDiscord {
         file: OutboundFile,
     ) -> Result<MessageId, DiscordError> {
         let mut state = self.lock();
-        let message_id = Self::next_message_id(&mut state);
-        state.files.push(SentFile {
-            user_id: user_id.clone(),
-            file,
-        });
-        Ok(message_id)
+        let nonce = file.nonce.clone();
+        Self::accept(&mut state, nonce.as_ref(), |state| {
+            state.files.push(SentFile {
+                user_id: user_id.clone(),
+                file,
+            })
+        })
     }
 
     async fn edit_dm(
@@ -404,12 +446,16 @@ impl DiscordPort for FakeDiscord {
         message: OutboundMessage,
     ) -> Result<MessageId, DiscordError> {
         let mut state = self.lock();
-        let message_id = Self::next_message_id(&mut state);
-        state.channel_messages.push(SentChannelMessage {
-            channel_id: channel_id.clone(),
-            message,
-        });
-        Ok(message_id)
+        if let Some(error) = state.fail_next_channel_message.take() {
+            return Err(error);
+        }
+        let nonce = message.nonce.clone();
+        Self::accept(&mut state, nonce.as_ref(), |state| {
+            state.channel_messages.push(SentChannelMessage {
+                channel_id: channel_id.clone(),
+                message,
+            })
+        })
     }
 
     async fn create_private_thread(
@@ -449,12 +495,13 @@ impl DiscordPort for FakeDiscord {
         file: OutboundFile,
     ) -> Result<MessageId, DiscordError> {
         let mut state = self.lock();
-        let message_id = Self::next_message_id(&mut state);
-        state.channel_files.push(SentChannelFile {
-            channel_id: channel_id.clone(),
-            file,
-        });
-        Ok(message_id)
+        let nonce = file.nonce.clone();
+        Self::accept(&mut state, nonce.as_ref(), |state| {
+            state.channel_files.push(SentChannelFile {
+                channel_id: channel_id.clone(),
+                file,
+            })
+        })
     }
 
     async fn fetch_dm_after(
@@ -512,6 +559,7 @@ mod tests {
             .send_file(
                 &user,
                 OutboundFile {
+                    nonce: None,
                     filename: "S7F3A.it".to_string(),
                     bytes: vec![1, 2, 3],
                     caption: "claim".to_string(),

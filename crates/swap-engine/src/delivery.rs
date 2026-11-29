@@ -23,7 +23,13 @@ use thiserror::Error;
 
 use crate::effects::Effect;
 
-const MAX_DELIVERY_ATTEMPTS: i64 = 20;
+const BACKOFF_BASE_SECS: i64 = 30;
+const BACKOFF_CAP_SECS: i64 = 900;
+/// A row fails after this long of transient errors since the first one, and
+/// only after `MIN_FAILED_ATTEMPTS` failed attempts. The attempts happen only
+/// while the app runs, so a long shutdown alone cannot fail a row.
+const RETRY_WINDOW_SECS: i64 = 86_400;
+const MIN_FAILED_ATTEMPTS: i64 = 12;
 const PAYLOAD_VERSION: u8 = 1;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -417,12 +423,15 @@ impl DeliveryWorker {
         self
     }
 
+    /// The private-thread fallback for a closed DM. The thread id is stored on
+    /// the row before the post, so a retry after a crash reuses the thread.
     async fn fallback(
         &self,
         discord: &dyn DiscordPort,
+        row: &DeliveryRecord,
         delivery: &PendingDelivery,
         error: &DiscordError,
-    ) -> Result<bool, DeliveryError> {
+    ) -> Result<bool, DiscordError> {
         if !matches!(error, DiscordError::DmClosed) {
             return Ok(false);
         }
@@ -432,17 +441,24 @@ impl DeliveryWorker {
         let Some(user_id) = user_of(delivery) else {
             return Ok(false);
         };
-        let thread = discord
-            .create_private_thread(
-                &DiscordChannelId::new(channel.clone()),
-                "Monsquaz Swap delivery",
-            )
-            .await
-            .map_err(|error| DeliveryError::Transport(error.to_string()))?;
+        let thread = match &row.fallback_thread_id {
+            Some(thread) => DiscordChannelId::new(thread.clone()),
+            None => {
+                let thread = discord
+                    .create_private_thread(
+                        &DiscordChannelId::new(channel.clone()),
+                        "Monsquaz Swap delivery",
+                    )
+                    .await?;
+                DeliveryRepo::set_fallback_thread(db_guard(self).conn(), &row.id, &thread.0)
+                    .map_err(|error| DiscordError::Other(error.to_string()))?;
+                thread
+            }
+        };
         discord
             .add_thread_member(&thread, &DiscordUserId::new(user_id.to_string()))
-            .await
-            .map_err(|error| DeliveryError::Transport(error.to_string()))?;
+            .await?;
+        let nonce = Some(delivery_nonce(&row.id));
         let mut buttons = Vec::new();
         let content = match delivery {
             PendingDelivery::Dm { content, .. } => content.clone(),
@@ -461,41 +477,29 @@ impl DeliveryWorker {
                 sha256,
                 caption,
                 ..
-            } => {
-                let bytes = self.store.read(sha256)?;
-                discord
-                    .send_file_to_channel(
-                        &thread,
-                        OutboundFile {
-                            buttons: Vec::new(),
-                            filename: filename.clone(),
-                            bytes,
-                            caption: caption.clone(),
-                        },
-                    )
-                    .await
-                    .map_err(|error| DeliveryError::Transport(error.to_string()))?;
-                return Ok(true);
             }
-            PendingDelivery::Pack {
+            | PendingDelivery::Pack {
                 filename,
                 sha256,
                 caption,
                 ..
             } => {
-                let bytes = self.store.read(sha256)?;
+                let bytes = self
+                    .store
+                    .read(sha256)
+                    .map_err(|error| DiscordError::Other(error.to_string()))?;
                 discord
                     .send_file_to_channel(
                         &thread,
                         OutboundFile {
+                            nonce,
                             buttons: Vec::new(),
                             filename: filename.clone(),
                             bytes,
                             caption: caption.clone(),
                         },
                     )
-                    .await
-                    .map_err(|error| DeliveryError::Transport(error.to_string()))?;
+                    .await?;
                 return Ok(true);
             }
             PendingDelivery::Prompt { content, .. }
@@ -509,9 +513,15 @@ impl DeliveryWorker {
             }
         };
         discord
-            .send_channel_message(&thread, OutboundMessage { content, buttons })
-            .await
-            .map_err(|error| DeliveryError::Transport(error.to_string()))?;
+            .send_channel_message(
+                &thread,
+                OutboundMessage {
+                    content,
+                    buttons,
+                    nonce,
+                },
+            )
+            .await?;
         Ok(true)
     }
 
@@ -521,27 +531,13 @@ impl DeliveryWorker {
         now: i64,
         limit: usize,
     ) -> Result<DeliveryReport, DeliveryError> {
-        let rows = {
-            let db = self
-                .db
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            DeliveryRepo::pending(db.conn(), limit)?
-        };
+        let rows = DeliveryRepo::due(db_guard(self).conn(), now, limit)?;
         let mut report = DeliveryReport::default();
         for row in rows {
-            if row.attempts >= MAX_DELIVERY_ATTEMPTS {
-                if self.fail(db_guard(self).conn(), &row, now, "retry limit reached")? {
-                    self.alert(discord, &row, "retry limit reached").await;
-                    report.failed += 1;
-                }
-                continue;
-            }
             let delivery = match PendingDelivery::decode(&row.payload) {
                 Ok(delivery) => delivery,
                 Err(error) => {
                     if self.fail(db_guard(self).conn(), &row, now, &error.to_string())? {
-                        self.alert(discord, &row, &error.to_string()).await;
                         report.failed += 1;
                     }
                     continue;
@@ -573,13 +569,25 @@ impl DeliveryWorker {
                         report.sent += 1;
                         continue;
                     }
-                    self.send_host_alert(discord, content).await.map(|()| None)
+                    self.send_host_alert(discord, content, Some(delivery_nonce(&row.id)))
+                        .await
+                        .map(|()| None)
                 }
                 _ => {
                     let stopped = {
                         let db = db_guard(self);
                         if blocked_for_leaver(db.conn(), &row.event_id, &delivery)? {
                             cancel_for_leaver(db.conn(), &row, now)?;
+                            report.cancelled += 1;
+                            true
+                        } else if reminder_for_closed_offer(db.conn(), &delivery)? {
+                            DeliveryRepo::cancel(
+                                db.conn(),
+                                &row.id,
+                                now,
+                                "the offer is no longer open",
+                            )?;
+                            report.cancelled += 1;
                             true
                         } else {
                             false
@@ -588,51 +596,32 @@ impl DeliveryWorker {
                     if stopped {
                         continue;
                     }
-                    deliver(&self.store, discord, &row.event_id, &delivery).await
+                    deliver(
+                        &self.store,
+                        discord,
+                        &row.event_id,
+                        &delivery,
+                        &delivery_nonce(&row.id),
+                    )
+                    .await
                 }
             };
-            if matches!(&delivery, PendingDelivery::HostAlert { .. }) {
-                match result {
-                    Ok(_) => {
-                        let db = db_guard(self);
-                        if self.alert_channel.is_none() {
-                            AuditRepo::insert(
-                                db.conn(),
-                                &row.event_id,
-                                now,
-                                "worker",
-                                "host_alert.skipped",
-                                None,
-                                "{\"reason\":\"no host alert channel\"}",
-                            )?;
-                        }
-                        DeliveryRepo::mark_sent(db.conn(), &row.id, now)?;
-                        report.sent += 1;
-                    }
-                    Err(error) if permanent(&error) => {
-                        if self.fail(db_guard(self).conn(), &row, now, &error.to_string())? {
-                            report.failed += 1;
-                        }
-                    }
-                    Err(error) => {
-                        let message = error.to_string();
-                        let cap = row.attempts + 1 >= MAX_DELIVERY_ATTEMPTS;
-                        let db = db_guard(self);
-                        if cap {
-                            if self.fail(db.conn(), &row, now, &message)? {
-                                report.failed += 1;
-                            }
-                        } else {
-                            DeliveryRepo::mark_retry(db.conn(), &row.id, now, &message)?;
-                            report.retried += 1;
-                        }
-                    }
-                }
-                continue;
-            }
             match result {
                 Ok(message_id) => {
                     let db = db_guard(self);
+                    if matches!(&delivery, PendingDelivery::HostAlert { .. })
+                        && self.alert_channel.is_none()
+                    {
+                        AuditRepo::insert(
+                            db.conn(),
+                            &row.event_id,
+                            now,
+                            "worker",
+                            "host_alert.skipped",
+                            None,
+                            "{\"reason\":\"no host alert channel\"}",
+                        )?;
+                    }
                     if let Some(user_id) = user_of(&delivery)
                         && let Some(message_id) = message_id
                     {
@@ -649,78 +638,81 @@ impl DeliveryWorker {
                     report.sent += 1;
                 }
                 Err(error) if permanent(&error) => {
-                    let fallback = self.fallback(discord, &delivery, &error).await;
-                    let mut failure = None;
-                    {
-                        let db = db_guard(self);
-                        match fallback {
-                            Ok(true) => {
-                                let transaction = Transaction::new_unchecked(
-                                    db.conn(),
-                                    TransactionBehavior::Immediate,
-                                )
-                                .map_err(DbError::from)?;
-                                DeliveryRepo::mark_sent(&transaction, &row.id, now)?;
-                                AuditRepo::insert(
-                                    &transaction,
-                                    &row.event_id,
-                                    now,
-                                    "worker",
-                                    "delivery.fallback",
-                                    None,
-                                    &format!("{{\"kind\":\"{}\"}}", row.kind),
-                                )?;
-                                transaction.commit().map_err(DbError::from)?;
-                                report.sent += 1;
-                            }
-                            Ok(false) => {
-                                let message = format!(
-                                    "{} The private-thread fallback is not available.",
-                                    error
-                                );
-                                if self.fail(db.conn(), &row, now, &message)? {
-                                    failure = Some(message);
-                                }
-                            }
-                            Err(fallback_error) => {
-                                let message = format!(
-                                    "{error} The private-thread fallback failed: {fallback_error}."
-                                );
-                                if self.fail(db.conn(), &row, now, &message)? {
-                                    failure = Some(message);
-                                }
+                    let fallback = self.fallback(discord, &row, &delivery, &error).await;
+                    let db = db_guard(self);
+                    match fallback {
+                        Ok(true) => {
+                            let transaction = Transaction::new_unchecked(
+                                db.conn(),
+                                TransactionBehavior::Immediate,
+                            )
+                            .map_err(DbError::from)?;
+                            DeliveryRepo::mark_sent(&transaction, &row.id, now)?;
+                            AuditRepo::insert(
+                                &transaction,
+                                &row.event_id,
+                                now,
+                                "worker",
+                                "delivery.fallback",
+                                None,
+                                &format!("{{\"kind\":\"{}\"}}", row.kind),
+                            )?;
+                            transaction.commit().map_err(DbError::from)?;
+                            report.sent += 1;
+                        }
+                        Ok(false) => {
+                            let message =
+                                format!("{error} The private-thread fallback is not available.");
+                            if self.fail(db.conn(), &row, now, &message)? {
+                                report.failed += 1;
                             }
                         }
-                    }
-                    if let Some(message) = failure {
-                        self.alert(discord, &row, &message).await;
-                        report.failed += 1;
+                        Err(fallback_error) => {
+                            let message = format!(
+                                "{error} The private-thread fallback failed: {fallback_error}."
+                            );
+                            if permanent(&fallback_error) {
+                                if self.fail(db.conn(), &row, now, &message)? {
+                                    report.failed += 1;
+                                }
+                            } else {
+                                self.retry_or_fail(db.conn(), &row, now, &message, &mut report)?;
+                            }
+                        }
                     }
                 }
                 Err(error) => {
-                    let message = error.to_string();
-                    let cap = row.attempts + 1 >= MAX_DELIVERY_ATTEMPTS;
-                    {
-                        let db = db_guard(self);
-                        if cap {
-                            if !self.fail(db.conn(), &row, now, &message)? {
-                                continue;
-                            }
-                        } else {
-                            DeliveryRepo::mark_retry(db.conn(), &row.id, now, &message)?;
-                            report.retried += 1;
-                        }
-                    }
-                    if cap {
-                        self.alert(discord, &row, &message).await;
-                        report.failed += 1;
-                    }
+                    let db = db_guard(self);
+                    self.retry_or_fail(db.conn(), &row, now, &error.to_string(), &mut report)?;
                 }
             }
         }
         Ok(report)
     }
 
+    /// A transient error waits with backoff. After the retry window the row
+    /// fails and queues a host alert.
+    fn retry_or_fail(
+        &self,
+        conn: &Connection,
+        row: &DeliveryRecord,
+        now: i64,
+        error: &str,
+        report: &mut DeliveryReport,
+    ) -> Result<(), DeliveryError> {
+        if retries_spent(row, now) {
+            if self.fail(conn, row, now, error)? {
+                report.failed += 1;
+            }
+        } else {
+            DeliveryRepo::mark_retry(conn, &row.id, now, error, next_attempt_at(row, now))?;
+            report.retried += 1;
+        }
+        Ok(())
+    }
+
+    /// Mark the row failed. In the same transaction, queue a durable host
+    /// alert, unless the row is itself a host alert.
     fn fail(
         &self,
         conn: &Connection,
@@ -746,26 +738,30 @@ impl DeliveryWorker {
                 serde_json::to_string(error).unwrap_or_else(|_| "\"unknown\"".to_string())
             ),
         )?;
+        if row.kind != "host_alert" {
+            enqueue_pending(
+                &transaction,
+                &row.event_id,
+                &PendingDelivery::HostAlert {
+                    key: format!("{NOTICE_PREFIX}delivery.failed:{}", row.id),
+                    content: format!("A delivery needs host attention: {}. {}", row.kind, error),
+                },
+                now,
+            )?;
+        }
         transaction.commit().map_err(DbError::from)?;
         Ok(true)
     }
 
-    async fn alert(&self, discord: &dyn DiscordPort, row: &DeliveryRecord, error: &str) {
-        self.notify_host(
-            discord,
-            &format!("A delivery needs host attention: {}. {}", row.kind, error),
-        )
-        .await;
-    }
-
     pub async fn notify_host(&self, discord: &dyn DiscordPort, content: &str) {
-        let _ = self.send_host_alert(discord, content).await;
+        let _ = self.send_host_alert(discord, content, None).await;
     }
 
     async fn send_host_alert(
         &self,
         discord: &dyn DiscordPort,
         content: &str,
+        nonce: Option<String>,
     ) -> Result<(), DiscordError> {
         let Some(channel) = &self.alert_channel else {
             return Ok(());
@@ -799,6 +795,7 @@ impl DeliveryWorker {
             .send_channel_message(
                 &thread,
                 OutboundMessage {
+                    nonce,
                     buttons: Vec::new(),
                     content: content.to_string(),
                 },
@@ -823,14 +820,9 @@ pub async fn dispatch_pending(
     now: i64,
     limit: usize,
 ) -> Result<DeliveryReport, DeliveryError> {
-    let rows = DeliveryRepo::pending(db.conn(), limit)?;
+    let rows = DeliveryRepo::due(db.conn(), now, limit)?;
     let mut report = DeliveryReport::default();
     for row in rows {
-        if row.attempts >= MAX_DELIVERY_ATTEMPTS {
-            DeliveryRepo::mark_failed(db.conn(), &row.id, now, "retry limit reached")?;
-            report.failed += 1;
-            continue;
-        }
         let delivery = match PendingDelivery::decode(&row.payload) {
             Ok(delivery) => delivery,
             Err(error) => {
@@ -844,16 +836,13 @@ pub async fn dispatch_pending(
             report.cancelled += 1;
             continue;
         }
-        if let PendingDelivery::ClaimReminder { assignment_id, .. } = &delivery {
-            let open = AssignmentRepo::get(db.conn(), assignment_id)?
-                .is_some_and(|assignment| assignment.status == AssignmentStatus::Offered);
-            if !open {
-                DeliveryRepo::cancel(db.conn(), &row.id, now, "the offer is no longer open")?;
-                report.cancelled += 1;
-                continue;
-            }
+        if reminder_for_closed_offer(db.conn(), &delivery)? {
+            DeliveryRepo::cancel(db.conn(), &row.id, now, "the offer is no longer open")?;
+            report.cancelled += 1;
+            continue;
         }
-        match deliver(store, discord, &row.event_id, &delivery).await {
+        let nonce = delivery_nonce(&row.id);
+        match deliver(store, discord, &row.event_id, &delivery, &nonce).await {
             Ok(_) => {
                 DeliveryRepo::mark_sent(db.conn(), &row.id, now)?;
                 report.sent += 1;
@@ -862,8 +851,13 @@ pub async fn dispatch_pending(
                 DeliveryRepo::mark_failed(db.conn(), &row.id, now, &error.to_string())?;
                 report.failed += 1;
             }
+            Err(error) if retries_spent(&row, now) => {
+                DeliveryRepo::mark_failed(db.conn(), &row.id, now, &error.to_string())?;
+                report.failed += 1;
+            }
             Err(error) => {
-                DeliveryRepo::mark_retry(db.conn(), &row.id, now, &error.to_string())?;
+                let next = next_attempt_at(&row, now);
+                DeliveryRepo::mark_retry(db.conn(), &row.id, now, &error.to_string(), next)?;
                 report.retried += 1;
             }
         }
@@ -876,12 +870,15 @@ async fn deliver(
     discord: &dyn DiscordPort,
     event_id: &str,
     delivery: &PendingDelivery,
+    nonce: &str,
 ) -> Result<Option<MessageId>, DiscordError> {
+    let nonce = Some(nonce.to_string());
     match delivery {
         PendingDelivery::Dm { user_id, content } => discord
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    nonce: nonce.clone(),
                     buttons: Vec::new(),
                     content: content.clone(),
                 },
@@ -900,6 +897,7 @@ async fn deliver(
                 .send_dm(
                     &DiscordUserId::new(user_id.clone()),
                     OutboundMessage {
+                        nonce: nonce.clone(),
                         content,
                         buttons: offer_buttons(event_id, assignment_id),
                     },
@@ -921,6 +919,7 @@ async fn deliver(
                 .send_file(
                     &DiscordUserId::new(user_id.clone()),
                     OutboundFile {
+                        nonce: nonce.clone(),
                         buttons: leave_button(event_id),
                         filename: filename.clone(),
                         bytes,
@@ -943,6 +942,7 @@ async fn deliver(
                 .send_file(
                     &DiscordUserId::new(user_id.clone()),
                     OutboundFile {
+                        nonce: nonce.clone(),
                         buttons: leave_button(event_id),
                         filename: filename.clone(),
                         bytes,
@@ -959,6 +959,7 @@ async fn deliver(
             .send_channel_message(
                 &DiscordChannelId::new(channel_id.clone()),
                 OutboundMessage {
+                    nonce: nonce.clone(),
                     buttons: Vec::new(),
                     content: content.clone(),
                 },
@@ -979,6 +980,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    nonce: nonce.clone(),
                     content: content.clone(),
                     buttons: leave_button(event_id),
                 },
@@ -991,6 +993,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    nonce: nonce.clone(),
                     content: RESTORE_TEXT.to_string(),
                     buttons: restore_buttons(event_id),
                 },
@@ -1045,6 +1048,41 @@ fn user_of(delivery: &PendingDelivery) -> Option<&str> {
         | PendingDelivery::Restore { user_id, .. } => Some(user_id),
         PendingDelivery::Channel { .. } | PendingDelivery::HostAlert { .. } => None,
     }
+}
+
+/// True when a transient failure now ends the retries. `row.attempts`
+/// excludes the attempt that failed now.
+fn retries_spent(row: &DeliveryRecord, now: i64) -> bool {
+    now - row.retry_since.unwrap_or(now) >= RETRY_WINDOW_SECS
+        && row.attempts + 1 >= MIN_FAILED_ATTEMPTS
+}
+
+/// Capped exponential backoff. The jitter (0 to 20 percent) comes from the row
+/// id, so rows spread out and a test can predict it.
+fn next_attempt_at(row: &DeliveryRecord, now: i64) -> i64 {
+    let delay = (BACKOFF_BASE_SECS << row.attempts.clamp(0, 10)).min(BACKOFF_CAP_SECS);
+    let seed = sha256_hex(format!("{}:{}", row.id, row.attempts).as_bytes());
+    let jitter = i64::from_str_radix(&seed[..8], 16).unwrap_or(0) % (delay / 5 + 1);
+    now + delay + jitter
+}
+
+/// The Discord nonce of a row: at most 25 characters and the same on every
+/// retry. Discord drops a repeat for a few minutes only; a restart after a
+/// longer gap can still send a second copy.
+fn delivery_nonce(row_id: &str) -> String {
+    sha256_hex(row_id.as_bytes())[..25].to_string()
+}
+
+/// True for a claim reminder whose offer is no longer open (MSW-086).
+fn reminder_for_closed_offer(
+    conn: &Connection,
+    delivery: &PendingDelivery,
+) -> Result<bool, DeliveryError> {
+    let PendingDelivery::ClaimReminder { assignment_id, .. } = delivery else {
+        return Ok(false);
+    };
+    Ok(!AssignmentRepo::get(conn, assignment_id)?
+        .is_some_and(|assignment| assignment.status == AssignmentStatus::Offered))
 }
 
 fn permanent(error: &DiscordError) -> bool {
@@ -1384,7 +1422,11 @@ mod worker_alerts {
             DeliveryRepo::count_pending(db.lock().unwrap().conn()).unwrap(),
             1
         );
-        let second = worker.drain(&discord, 30, 10).await.unwrap();
+        let pending = DeliveryRepo::pending(db.lock().unwrap().conn(), 10).unwrap();
+        let second = worker
+            .drain(&discord, pending[0].next_attempt_at, 10)
+            .await
+            .unwrap();
         assert_eq!(second.sent, 1);
         assert_eq!(discord.channel_messages().len(), 1);
     }
@@ -1446,7 +1488,7 @@ mod worker_alerts {
         enqueue_pending(db.conn(), "evt-1", &first, 10).unwrap();
         enqueue_pending(db.conn(), "evt-1", &second, 15).unwrap();
         let first_key = format!("evt-1:{}", first.dedupe_key(10));
-        DeliveryRepo::mark_retry(db.conn(), &first_key, 20, "offline").unwrap();
+        DeliveryRepo::mark_retry(db.conn(), &first_key, 20, "offline", 20).unwrap();
         let db = Arc::new(Mutex::new(db));
         let discord = FakeDiscord::new();
         let worker = DeliveryWorker::new(db.clone(), store);
@@ -1457,7 +1499,7 @@ mod worker_alerts {
     }
 
     #[tokio::test]
-    async fn the_retry_cap_marks_failed_and_alerts_without_identifiers() {
+    async fn the_retry_window_marks_failed_and_alerts_without_identifiers() {
         let directory = tempdir().unwrap();
         let store = BlobStore::new(directory.path().join("blobs"));
         let db = database();
@@ -1482,22 +1524,37 @@ mod worker_alerts {
             }
             .dedupe_key(10)
         );
-        for tick in 0..MAX_DELIVERY_ATTEMPTS - 1 {
+        let mut now = 20;
+        for _ in 0..MIN_FAILED_ATTEMPTS - 1 {
             discord.fail_next_dm(DiscordError::Transport("offline".to_string()));
-            let _ = worker.drain(&discord, 20 + tick, 10).await.unwrap();
+            let _ = worker.drain(&discord, now, 10).await.unwrap();
+            now = DeliveryRepo::get(db.lock().unwrap().conn(), &key)
+                .unwrap()
+                .unwrap()
+                .next_attempt_at;
         }
         let row = DeliveryRepo::get(db.lock().unwrap().conn(), &key)
             .unwrap()
             .unwrap();
         assert_eq!(row.status, "pending");
-        assert_eq!(row.attempts, MAX_DELIVERY_ATTEMPTS - 1);
+        assert_eq!(row.retry_since, Some(20));
+        assert!(now < 20 + RETRY_WINDOW_SECS);
+        // One more failure after the retry window fails the row.
         discord.fail_next_dm(DiscordError::Transport("offline".to_string()));
-        let _ = worker
-            .drain(&discord, 20 + MAX_DELIVERY_ATTEMPTS, 10)
+        let report = worker
+            .drain(&discord, 20 + RETRY_WINDOW_SECS, 10)
             .await
             .unwrap();
-        let row = DeliveryRepo::pending(db.lock().unwrap().conn(), 10).unwrap();
-        assert!(row.is_empty());
+        assert_eq!(report.failed, 1);
+        let row = DeliveryRepo::get(db.lock().unwrap().conn(), &key)
+            .unwrap()
+            .unwrap();
+        assert_eq!(row.status, "failed");
+        // The queued host alert goes out on the next drain.
+        let _ = worker
+            .drain(&discord, 20 + RETRY_WINDOW_SECS + 1, 10)
+            .await
+            .unwrap();
         assert_eq!(discord.created_threads().len(), 1);
         let alert = &discord.channel_messages()[0].message.content;
         assert!(alert.contains("needs host attention"));
@@ -1529,10 +1586,9 @@ mod worker_alerts {
             .with_fallback_channel("announcements");
         let report = worker.drain(&discord, 20, 10).await.unwrap();
         assert_eq!(report.failed, 1);
-        assert_eq!(
-            DeliveryRepo::count_pending(db.lock().unwrap().conn()).unwrap(),
-            0
-        );
+        let pending = DeliveryRepo::pending(db.lock().unwrap().conn(), 10).unwrap();
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].kind, "host_alert");
         let key = format!(
             "evt-1:{}",
             PendingDelivery::Dm {
@@ -1628,6 +1684,10 @@ mod worker_alerts {
         let report = worker.drain(&discord, 20, 10).await.unwrap();
         assert_eq!(report.failed, 1);
         assert_eq!(report.sent, 0);
+        // The alert is a durable row; the next drain sends it.
+        assert!(discord.channel_messages().is_empty());
+        let report = worker.drain(&discord, 21, 10).await.unwrap();
+        assert_eq!(report.sent, 1);
         assert_eq!(discord.created_threads().len(), 1);
         assert_eq!(discord.channel_messages().len(), 1);
         assert!(
@@ -1640,5 +1700,225 @@ mod worker_alerts {
             DeliveryRepo::count_pending(db.lock().unwrap().conn()).unwrap(),
             0
         );
+    }
+
+    fn dm(user_id: &str, content: &str) -> PendingDelivery {
+        PendingDelivery::Dm {
+            user_id: user_id.to_string(),
+            content: content.to_string(),
+        }
+    }
+
+    fn row(db: &Arc<Mutex<Db>>, delivery: &PendingDelivery, now: i64) -> DeliveryRecord {
+        let key = format!("evt-1:{}", delivery.dedupe_key(now));
+        DeliveryRepo::get(db.lock().unwrap().conn(), &key)
+            .unwrap()
+            .unwrap()
+    }
+
+    fn worker_with(delivery: &PendingDelivery) -> (Arc<Mutex<Db>>, BlobStore, tempfile::TempDir) {
+        let directory = tempdir().unwrap();
+        let store = BlobStore::new(directory.path().join("blobs"));
+        let db = database();
+        enqueue_pending(db.conn(), "evt-1", delivery, 10).unwrap();
+        (Arc::new(Mutex::new(db)), store, directory)
+    }
+
+    // scenario: A crash before a send does not lose the effect
+    #[tokio::test]
+    async fn a_transport_outage_longer_than_ten_minutes_does_not_fail_rows() {
+        let delivery = dm("u1", "hello");
+        let (db, store, _directory) = worker_with(&delivery);
+        let discord = FakeDiscord::new();
+        let worker = DeliveryWorker::new(db.clone(), store);
+        let mut now = 20;
+        while now <= 20 + 11 * 60 {
+            discord.fail_next_dm(DiscordError::Transport("offline".to_string()));
+            let report = worker.drain(&discord, now, 10).await.unwrap();
+            assert_eq!(report.failed, 0);
+            now += 30;
+        }
+        assert_eq!(row(&db, &delivery, 10).status, "pending");
+        // The first drain can use up the last queued failure.
+        let _ = worker.drain(&discord, now + 3_600, 10).await.unwrap();
+        let _ = worker.drain(&discord, now + 7_200, 10).await.unwrap();
+        assert_eq!(row(&db, &delivery, 10).status, "sent");
+        assert_eq!(discord.sent_dms().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn backoff_spaces_retries() {
+        let delivery = dm("u1", "hello");
+        let (db, store, _directory) = worker_with(&delivery);
+        let discord = FakeDiscord::new();
+        let worker = DeliveryWorker::new(db.clone(), store);
+        let mut now = 20;
+        let mut delays = Vec::new();
+        for _ in 0..10 {
+            discord.fail_next_dm(DiscordError::Transport("offline".to_string()));
+            assert_eq!(worker.drain(&discord, now, 10).await.unwrap().retried, 1);
+            let next = row(&db, &delivery, 10).next_attempt_at;
+            delays.push(next - now);
+            // A drain before the due time does not try the row.
+            assert_eq!(
+                worker.drain(&discord, next - 1, 10).await.unwrap(),
+                DeliveryReport::default()
+            );
+            now = next;
+        }
+        assert!(delays[0] >= BACKOFF_BASE_SECS);
+        assert!(delays[1] > delays[0]);
+        assert!(delays[2] > delays[1]);
+        assert!(
+            delays
+                .iter()
+                .all(|delay| *delay <= BACKOFF_CAP_SECS * 6 / 5)
+        );
+        assert!(delays[9] >= BACKOFF_CAP_SECS);
+        assert!(discord.sent_dms().is_empty());
+    }
+
+    // scenario: A crash before a send does not lose the effect
+    #[tokio::test]
+    async fn a_retry_reuses_the_nonce() {
+        let delivery = dm("u1", "hello");
+        let (db, store, _directory) = worker_with(&delivery);
+        let discord = FakeDiscord::new();
+        let worker = DeliveryWorker::new(db.clone(), store);
+        discord.lose_next_response();
+        assert_eq!(worker.drain(&discord, 20, 10).await.unwrap().retried, 1);
+        let next = row(&db, &delivery, 10).next_attempt_at;
+        assert_eq!(worker.drain(&discord, next, 10).await.unwrap().sent, 1);
+        let sent = discord.sent_dms();
+        assert_eq!(sent.len(), 1);
+        let nonce = sent[0].message.nonce.clone().unwrap();
+        assert!(nonce.len() <= 25);
+        assert_eq!(row(&db, &delivery, 10).status, "sent");
+    }
+
+    // scenario: A crash before a send does not lose the effect
+    // scenario: A crash after a send does not duplicate the message
+    #[tokio::test]
+    async fn an_accepted_send_without_mark_sent_is_not_redelivered() {
+        let blob_dir = tempdir().unwrap();
+        let store = BlobStore::new(blob_dir.path().join("blobs"));
+        let blob = store.store(b"module bytes").unwrap();
+        let delivery = PendingDelivery::File {
+            user_id: "u1".to_string(),
+            track_code: "SAAAA".to_string(),
+            filename: "SAAAA.it".to_string(),
+            sha256: blob.sha256,
+            caption: "Track SAAAA".to_string(),
+        };
+        let db = database();
+        enqueue_pending(db.conn(), "evt-1", &delivery, 10).unwrap();
+        let db = Arc::new(Mutex::new(db));
+        let discord = FakeDiscord::new();
+        // Discord stores the file, but the worker never records the send.
+        discord.lose_next_response();
+        let first = DeliveryWorker::new(db.clone(), store.clone());
+        let _ = first.drain(&discord, 20, 10).await.unwrap();
+        drop(first);
+        assert_eq!(discord.sent_files().len(), 1);
+        let stopped = row(&db, &delivery, 10);
+        assert_eq!(stopped.status, "pending");
+        // A new worker after a restart a short time later sends again.
+        assert!(stopped.next_attempt_at - 20 <= BACKOFF_BASE_SECS * 6 / 5);
+        let second = DeliveryWorker::new(db.clone(), store);
+        let report = second
+            .drain(&discord, stopped.next_attempt_at, 10)
+            .await
+            .unwrap();
+        assert_eq!(report.sent, 1);
+        assert_eq!(discord.sent_files().len(), 1);
+        assert_eq!(row(&db, &delivery, 10).status, "sent");
+    }
+
+    #[tokio::test]
+    async fn fallback_reuses_the_thread_after_a_crash() {
+        let delivery = dm("u1", "hello");
+        let (db, store, _directory) = worker_with(&delivery);
+        let discord = FakeDiscord::new();
+        let worker = DeliveryWorker::new(db.clone(), store).with_fallback_channel("announcements");
+        discord.fail_next_dm(DiscordError::DmClosed);
+        discord.fail_next_channel_message(DiscordError::Transport("timeout".to_string()));
+        let report = worker.drain(&discord, 20, 10).await.unwrap();
+        assert_eq!(report.retried, 1);
+        assert_eq!(row(&db, &delivery, 10).status, "pending");
+        discord.fail_next_dm(DiscordError::DmClosed);
+        let next = row(&db, &delivery, 10).next_attempt_at;
+        let report = worker.drain(&discord, next, 10).await.unwrap();
+        assert_eq!(report.sent, 1);
+        assert_eq!(discord.created_threads().len(), 1);
+        assert_eq!(discord.channel_messages().len(), 1);
+    }
+
+    // scenario: A claim cancels the claim reminder
+    #[tokio::test]
+    async fn drain_skips_a_reminder_for_a_closed_offer() {
+        let delivery = PendingDelivery::ClaimReminder {
+            user_id: "u1".to_string(),
+            event_id: "evt-1".to_string(),
+            assignment_id: "a-claimed".to_string(),
+            content: "Your offer ends soon.".to_string(),
+        };
+        let (db, store, _directory) = worker_with(&delivery);
+        let discord = FakeDiscord::new();
+        let worker = DeliveryWorker::new(db.clone(), store);
+        let report = worker.drain(&discord, 20, 10).await.unwrap();
+        assert_eq!(report.cancelled, 1);
+        assert!(discord.sent_dms().is_empty());
+        assert_eq!(row(&db, &delivery, 10).status, "cancelled");
+    }
+
+    #[tokio::test]
+    async fn a_failure_alert_is_durable() {
+        let delivery = dm("u1", "hello");
+        let (db, store, _directory) = worker_with(&delivery);
+        let discord = FakeDiscord::new();
+        let worker = DeliveryWorker::new(db.clone(), store).with_alert_channel("alerts");
+        discord.fail_next_dm(DiscordError::DmClosed);
+        discord.fail_next_thread(DiscordError::Transport("timeout".to_string()));
+        let report = worker.drain(&discord, 20, 10).await.unwrap();
+        assert_eq!(report.failed, 1);
+        assert_eq!(row(&db, &delivery, 10).status, "failed");
+        let alerts = DeliveryRepo::pending(db.lock().unwrap().conn(), 10).unwrap();
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0].kind, "host_alert");
+        // The alert thread is down: the alert row stays and retries.
+        assert_eq!(worker.drain(&discord, 21, 10).await.unwrap().retried, 1);
+        assert!(discord.channel_messages().is_empty());
+        let _ = worker
+            .drain(&discord, 21 + BACKOFF_CAP_SECS * 2, 10)
+            .await
+            .unwrap();
+        assert_eq!(discord.channel_messages().len(), 1);
+        assert!(
+            discord.channel_messages()[0]
+                .message
+                .content
+                .contains("needs host attention")
+        );
+        assert_eq!(
+            DeliveryRepo::count_pending(db.lock().unwrap().conn()).unwrap(),
+            0
+        );
+    }
+
+    #[tokio::test]
+    async fn a_long_shutdown_does_not_fail_a_row_on_its_next_attempt() {
+        let delivery = dm("u1", "hello");
+        let (db, store, _directory) = worker_with(&delivery);
+        let discord = FakeDiscord::new();
+        let worker = DeliveryWorker::new(db.clone(), store);
+        discord.fail_next_dm(DiscordError::Transport("offline".to_string()));
+        assert_eq!(worker.drain(&discord, 20, 10).await.unwrap().retried, 1);
+        let row_before = row(&db, &delivery, 10);
+        assert_eq!((row_before.retry_since, row_before.attempts), (Some(20), 1));
+        // The app was shut down for 30 hours. The network is not up yet.
+        discord.fail_next_dm(DiscordError::Transport("offline".to_string()));
+        let report = worker.drain(&discord, 20 + 30 * 3_600, 10).await.unwrap();
+        assert_eq!(report.failed, 0);
+        assert_eq!(row(&db, &delivery, 10).status, "pending");
     }
 }

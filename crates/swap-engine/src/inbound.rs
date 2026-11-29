@@ -932,6 +932,7 @@ impl InboundService {
             .send_dm(
                 &DiscordUserId::new(user_id),
                 swap_discord::OutboundMessage {
+                    nonce: None,
                     content,
                     buttons: Vec::new(),
                 },
@@ -1326,17 +1327,46 @@ impl InboundService {
         }
     }
 
+    /// Queue a notice in the durable outbox. A row needs an event; with no
+    /// event for this person, the notice goes out directly and an error is
+    /// logged.
     async fn notify(&self, user_id: &str, content: &str) {
-        let _ = self
-            .discord
-            .send_dm(
-                &DiscordUserId::new(user_id),
-                swap_discord::OutboundMessage {
-                    buttons: Vec::new(),
-                    content: content.to_string(),
-                },
-            )
-            .await;
+        let delivery = PendingDelivery::Dm {
+            user_id: user_id.to_string(),
+            content: content.to_string(),
+        };
+        let queued = {
+            let db = self.lock();
+            let event = EventRepo::open_for_user(db.conn(), user_id)
+                .and_then(|event| match event {
+                    Some(event) => Ok(Some(event)),
+                    None => EventRepo::signup_event(db.conn()),
+                })
+                .map_err(|error| error.to_string());
+            event.and_then(|event| match event {
+                Some(event) => enqueue_pending(db.conn(), &event.id, &delivery, self.now())
+                    .map_err(|error| error.to_string()),
+                None => Ok(false),
+            })
+        };
+        match queued {
+            Ok(true) => self.wake.notify_one(),
+            queued => {
+                if let Err(error) = queued {
+                    eprintln!("notice enqueue failed: {error}");
+                }
+                if let Err(error) = self
+                    .discord
+                    .send_dm(
+                        &DiscordUserId::new(user_id),
+                        swap_discord::OutboundMessage::text(content),
+                    )
+                    .await
+                {
+                    eprintln!("notice DM failed: {error}");
+                }
+            }
+        }
     }
 
     fn mark_processed(

@@ -1493,6 +1493,7 @@ async fn an_active_assignment_wins_over_a_new_signup_event() {
             .unwrap()
             .is_none()
     );
+    service.drain_pending().await.unwrap();
     assert!(
         discord
             .sent_dms()
@@ -1548,6 +1549,18 @@ async fn a_join_is_refused_while_another_event_is_not_started() {
             .unwrap()
             .is_none()
     );
+    // The refusal is a durable outbox row, not a direct send.
+    assert!(
+        DeliveryRepo::pending(db.lock().unwrap().conn(), 100)
+            .unwrap()
+            .iter()
+            .any(|row| row.kind == "dm"
+                && row
+                    .payload
+                    .windows(b"has not started".len())
+                    .any(|window| window == b"has not started"))
+    );
+    service.drain_pending().await.unwrap();
     assert!(
         discord
             .sent_dms()
@@ -3260,6 +3273,7 @@ async fn an_offer_holder_cannot_submit_before_a_claim() {
         .await
         .unwrap();
     assert_eq!(discord.sent_files().len(), 0);
+    service.drain_pending().await.unwrap();
     assert!(
         discord
             .sent_dms()

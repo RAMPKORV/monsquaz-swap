@@ -9,10 +9,11 @@ The models describe the event rules, not the implementation. See
 - `SwapClaimPR.tla`: 2 participants × 2 tracks, 3 ticks.
 - `SwapClaimNightly.tla`: 3 participants × 3 tracks, 2 ticks.
 - `SwapClaimMutation.cfg`: 3 participants × 3 tracks, a zero claim window, and one clock tick for the mutation set.
-- `SwapDelivery.tla`: durable outbox, send attempts, acknowledgements, the
-  retry cap, host alerts, and dedupe.
-- `SwapDeliveryPR.tla`: 3 effects, 2 attempts.
-- `SwapDeliveryNightly.tla`: 4 effects, 3 attempts.
+- `SwapDelivery.tla`: durable outbox, sends with a nonce, lost responses,
+  acknowledgements, the retry budget, host alerts, dedupe, crashes, and
+  restarts.
+- `SwapDeliveryPR.tla`: 3 effects, 2 attempts, 1 crash.
+- `SwapDeliveryNightly.tla`: 4 effects, 3 attempts, 2 crashes.
 - `SwapDeliveryMutation.tla` and `.cfg`: duplicate-key bounds for the mutation set.
 - `SwapSchedule.tla`: classic seed round R1, exchange rounds R2..RN, the plan,
   group rotation, and the fallback-phase flag.
@@ -89,6 +90,8 @@ Delivery properties:
 | `TerminalExclusive` | An effect is not both acknowledged and failed. | PRD REQ-DELIVERY-002 |
 | `UniqueKeys` | Dedupe keys are unique. | PRD REQ-DELIVERY-002 |
 | `AttemptsBounded` | The attempt counter stays within the bound. | model hygiene |
+| `NoDuplicateDelivery` | Discord stores each effect at most once across retries and crashes. | PRD REQ-DELIVERY-002 |
+| `EventuallyTerminal` | Under weak fairness, every enqueued effect becomes acknowledged or failed (liveness). | PRD REQ-DELIVERY-002 |
 | `TypeOK` | Variables have the expected shape. | model hygiene |
 
 Schedule properties:
@@ -158,8 +161,11 @@ and comment leaks, and a seed owner as an open assignment),
 `ExpiredPairCooldown`, `LastResortOnlyNeeded`, and `NoOwnOffer`. The
 expiry-ban mutation uses the never config, the pair-cooldown mutation uses the
 after-cooldown config, and the last-resort mutation uses the last-resort
-config. The fill-in set adds 29 distinct mutations. The gate detects 81
-mutations in total.
+config. The fill-in set adds 29 distinct mutations. The delivery set also
+breaks `NoDuplicateDelivery` (a send that ignores the nonce), `NoLostEffect`
+under a crash (a crash that drops in-flight rows), and the liveness property
+`EventuallyTerminal` (a spec without fairness). The gate detects 84 mutations
+in total.
 
 ## Trace validation
 
@@ -224,7 +230,10 @@ table below and `mapping.json` in sync.
 | `now` | injected clock value |
 | `enqueued` | `deliveries` rows |
 | `pending` | `deliveries.status = 'pending'` |
-| `sent` | a send attempt was made |
+| `delivered[e]` | the number of messages that Discord stored for the row; the row nonce keeps it at most 1 |
+| `sent` | `delivered[e] > 0` |
+| `inflight` | a send whose response the worker has not recorded |
+| `up`, `crashes` | the app process; a crash keeps the SQLite rows |
 | `acked` | `deliveries.status = 'sent'` |
 | `failed` | `deliveries.status = 'failed'` |
 | `alerted` | a committed `audit_log` row `delivery.failed` |
@@ -376,8 +385,9 @@ only after a successful publish.
 
 The claim PR model is 2×2×3 with 750 distinct states. The claim nightly model is
 3×3×2 with 2,338,158 distinct states. The delivery PR model is 3 effects × 2
-attempts with 343 distinct states. The delivery nightly model is 4 effects × 3
-attempts with 6,561 distinct states.
+attempts × 1 crash with 1,801 distinct states. The delivery nightly model is 4
+effects × 3 attempts × 2 crashes with 75,330 distinct states. Both also check
+the liveness property.
 
 The schedule PR model is 4 participants × 4 tracks × 3 exchange rounds with 82
 distinct states. The grouped PR model is 4 participants × 4 tracks, 2 groups
@@ -394,7 +404,7 @@ The async PR model is 2 participants × 2 tracks with 87,712 distinct states
 (539,685 generated) and finishes in about two seconds on 4 workers. The async
 nightly model is 3 participants × 2 tracks with 3,413,280 distinct states
 (22,996,901 generated) and finishes in 1 minute 4 seconds on 4 workers. The
-full PR script, with all models and 81 mutations, finishes in 3 minutes 22
+full PR script, with all models and 84 mutations, finishes in 3 minutes 48
 seconds on a 4-core runner. The full nightly script finishes in 15 minutes 4
 seconds on 4 cores.
 

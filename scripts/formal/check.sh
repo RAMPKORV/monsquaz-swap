@@ -37,6 +37,7 @@ run_tlc() {
 # order varies with the worker count; without this isolation, a mutation could
 # report a different invariant and fail the gate.
 # The optional eighth argument lists extra helper modules to copy.
+# MUTATION_KIND=PROPERTY checks a temporal property instead of an invariant.
 run_named_mutation() {
   local label="$1"
   local expected="$2"
@@ -46,6 +47,11 @@ run_named_mutation() {
   local old="$6"
   local new="$7"
   local helpers="${8:-}"
+  local kind="${MUTATION_KIND:-INVARIANT}"
+  local violation="Invariant $expected is violated"
+  if [ "$kind" = "PROPERTY" ]; then
+    violation="Temporal property $expected was violated"
+  fi
   local work
   work="$(mktemp -d)"
   python3 - "$old" "$new" "$source" "$work/$(basename "$source")" <<'PY'
@@ -63,8 +69,8 @@ PY
   for helper in $helpers; do
     cp "$helper" "$work/$(basename "$helper")"
   done
-  grep -v '^INVARIANT ' "$config" >"$work/$(basename "$config")"
-  echo "INVARIANT ${expected}" >>"$work/$(basename "$config")"
+  grep -v -e '^INVARIANT ' -e '^PROPERTY ' "$config" >"$work/$(basename "$config")"
+  echo "${kind} ${expected}" >>"$work/$(basename "$config")"
   if java -XX:+UseParallelGC -cp "$TLA_JAR" tlc2.TLC \
       -workers "$TLA_WORKERS" -config "$work/$(basename "$config")" "$work/$(basename "$module")" \
       >"$work/tlc.log" 2>&1; then
@@ -73,7 +79,7 @@ PY
     rm -rf "$work"
     return 1
   fi
-  if ! grep -q "Invariant $expected is violated" "$work/tlc.log"; then
+  if ! grep -q "$violation" "$work/tlc.log"; then
     echo "mutation '$label' failed without violating $expected" >&2
     cat "$work/tlc.log" >&2
     rm -rf "$work"
@@ -183,7 +189,7 @@ run_claim_mutation "expiry keeps a banned pair offered" "NoExpiredReoffer" \
 
 echo "TLA+ delivery PR model"
 run_tlc specs/tla/SwapDeliveryPR.cfg specs/tla/SwapDeliveryPR.tla
-run_delivery_mutation "ack an unsent effect" "AckedWereSent" '/\ e \in sent' '/\ TRUE'
+run_delivery_mutation "ack an unsent effect" "AckedWereSent" '/\ e \in inflight' '/\ TRUE'
 run_delivery_mutation "send an unenqueued effect" "SentWereEnqueued" '/\ e \in pending' '/\ TRUE'
 run_delivery_mutation "allow duplicate keys" "UniqueKeys" \
   '/\ \A other \in enqueued : Key[other] /= Key[e]' '/\ TRUE'
@@ -198,6 +204,15 @@ run_delivery_mutation "attempt count leaves the naturals" "TypeOK" \
 run_delivery_mutation "failure drops the host alert" "FailedWereAlerted" \
   "alerted' = alerted \\cup {e}" \
   "UNCHANGED alerted"
+run_delivery_mutation "a retry ignores the nonce" "NoDuplicateDelivery" \
+  "IF delivered[e] > 0 THEN delivered[e] ELSE delivered[e] + 1" \
+  "delivered[e] + 1"
+run_delivery_mutation "a crash drops the in-flight rows" "NoLostEffect" \
+  "pending' = pending \\* SQLite keeps every row across a crash." \
+  "pending' = pending \\ inflight"
+MUTATION_KIND=PROPERTY run_delivery_mutation "the worker is not fair" "EventuallyTerminal" \
+  "Spec == Init /\\ [][Next]_vars /\\ Fairness" \
+  "Spec == Init /\\ [][Next]_vars"
 
 echo "TLA+ schedule PR model"
 run_tlc specs/tla/SwapSchedulePR.cfg specs/tla/SwapSchedulePR.tla

@@ -617,6 +617,14 @@ WHERE EXISTS (
 -- reminder stops. A new offer is a new assignment and a new reminder.
 ALTER TABLE assignments ADD COLUMN claim_reminded_at INTEGER;
 "#,
+    r#"
+-- Retry backoff for the outbox. A row is due when next_attempt_at <= now.
+-- retry_since is the first transient failure; the retry window starts there.
+-- The fallback thread is stored before the post, so a retry reuses it.
+ALTER TABLE deliveries ADD COLUMN next_attempt_at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE deliveries ADD COLUMN retry_since INTEGER;
+ALTER TABLE deliveries ADD COLUMN fallback_thread_id TEXT;
+"#,
 ];
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;

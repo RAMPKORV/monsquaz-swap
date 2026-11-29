@@ -2547,6 +2547,29 @@ pub fn host_decide_deadline(
     Ok(())
 }
 
+/// The host accepts the welcome-back card: every deadline that the outage
+/// held moves forward by the outage length (D-054).
+fn outage_length(seconds: i64) -> String {
+    let minutes = (seconds.max(0) + 59) / 60;
+    match (minutes / 60, minutes % 60) {
+        (0, 1) => "1 minute".to_string(),
+        (0, minutes) => format!("{minutes} minutes"),
+        (1, 0) => "1 hour".to_string(),
+        (hours, 0) => format!("{hours} hours"),
+        (hours, minutes) => format!("{hours} h {minutes} min"),
+    }
+}
+
+#[tauri::command]
+pub fn host_extend_after_outage(app: AppHandle, decision_id: String) -> Result<usize, String> {
+    let db = open_db(&app)?;
+    let moved = swap_engine::extend_after_outage(&db, &decision_id, now_secs())
+        .map_err(|error| error.to_string())?;
+    #[cfg(feature = "live")]
+    app.state::<crate::live_runtime::LiveRuntime>().wake();
+    Ok(moved)
+}
+
 #[tauri::command]
 pub fn host_decide_expiry(
     app: AppHandle,
@@ -3040,6 +3063,23 @@ fn mission_control_with_health(
                     } else {
                         format!("Next eligible: {}.", next.join(", "))
                     },
+                )
+            } else if decision.kind == "outage" {
+                let from = decision
+                    .reason
+                    .as_deref()
+                    .and_then(|value| value.parse::<i64>().ok())
+                    .unwrap_or(decision.created_at);
+                let length = outage_length(decision.created_at - from);
+                let tracks = swap_engine::outage_held_tracks(db, &event.id, &decision.id)
+                    .unwrap_or_default()
+                    .join(", ");
+                (
+                    "Outage",
+                    format!("The bot was offline for {length}"),
+                    format!(
+                        "Deadlines that passed while the bot was offline are on hold: {tracks}. Nothing expired. Extend them by {length}, the outage length. A person who ran /swap join during the outage must run it again."
+                    ),
                 )
             } else if decision.kind == "expiry" {
                 (

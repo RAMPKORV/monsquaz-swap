@@ -7,7 +7,9 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use swap_core::AssignmentStatus;
-use swap_db::{AssignmentRepo, AuditRepo, Db, DmCursorRepo, FileRepo, PackRecord, PackRepo};
+use swap_db::{
+    AssignmentRepo, AuditRepo, Db, DmCursorRepo, FileRepo, HostDecisionRepo, PackRecord, PackRepo,
+};
 use swap_discord::{
     BackoffPolicy, DiscordChannelId, DiscordUserId, DmAttachment, FakeAttachmentFetcher,
     FakeDiscord, GatewayConnector, GatewayError, GatewaySession, InboundDm, InboundEvent,
@@ -15,8 +17,8 @@ use swap_discord::{
 };
 use swap_engine::{
     Effect, EventSettings, FixedClock, InboundService, JoinRequest, PassthroughPreparer, claim,
-    create_event_with_secret, generate_schedule, join_with_seed, lock_roster, open_round,
-    open_seed_round, record_online, start_event,
+    create_event_with_secret, extend_after_outage, generate_schedule, join_with_seed, lock_roster,
+    open_round, open_seed_round, record_online, start_event,
 };
 use swap_files::BlobStore;
 
@@ -200,7 +202,7 @@ fn audit_count(db: &Arc<Mutex<Db>>, action: &str) -> usize {
         .count()
 }
 
-// scenario: A file sent before the deadline is accepted after the deadline
+// scenario: A file sent before the deadline counts as on time
 #[tokio::test]
 async fn an_on_time_file_processed_after_the_deadline_is_accepted() {
     let setup = started_event();
@@ -213,12 +215,14 @@ async fn an_on_time_file_processed_after_the_deadline_is_accepted() {
     let service = service(db.clone(), store, discord, fetcher, DEADLINE + 600);
 
     let report = service.backfill().await.unwrap();
+    service.tick_deadlines().unwrap();
 
     assert_eq!(report.failed, 0);
     assert_eq!(versions(&db, &track_code), 2);
+    assert_eq!(open_decisions(&db, "overdue"), 0);
 }
 
-// scenario: A file sent after the deadline is refused one time
+// scenario: A late file with no host decision is refused one time
 #[tokio::test]
 async fn a_late_file_is_terminal_and_notified_once() {
     let setup = started_event();
@@ -240,6 +244,54 @@ async fn a_late_file_is_terminal_and_notified_once() {
     assert_eq!(failed, vec![0, 0, 0]);
     assert_eq!(versions(&db, &track_code), 1);
     assert_eq!(dms_containing(&discord, &user_id, "not stored"), 1);
+}
+
+/// A deadline is soft: an overdue track with an open host decision, or one
+/// where the host chose to keep waiting, still accepts a late file.
+async fn late_file_after_overdue(keep_waiting: bool) {
+    let setup = started_event();
+    let (user_id, track_code) = claimed_with_deadline(&setup);
+    let assignment_id = setup.offers[0].1.clone();
+    swap_engine::tick_deadlines(&setup.db, DEADLINE + 10).unwrap();
+    assert_eq!(
+        AssignmentRepo::get(setup.db.conn(), &assignment_id)
+            .unwrap()
+            .unwrap()
+            .status,
+        AssignmentStatus::Overdue
+    );
+    if keep_waiting {
+        swap_engine::decide_deadline(
+            &setup.db,
+            &assignment_id,
+            "wait",
+            0,
+            "Host decision",
+            DEADLINE + 20,
+        )
+        .unwrap();
+    }
+    let discord = Arc::new(FakeDiscord::new());
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    push_file(&discord, &fetcher, &user_id, &snowflake(DEADLINE + 60));
+    let store = setup.store.clone();
+    let db = Arc::new(Mutex::new(setup.db));
+    let service = service(db.clone(), store, discord.clone(), fetcher, DEADLINE + 600);
+
+    service.backfill().await.unwrap();
+
+    assert_eq!(versions(&db, &track_code), 2);
+    assert_eq!(dms_containing(&discord, &user_id, "not stored"), 0);
+}
+
+#[tokio::test]
+async fn a_late_file_is_accepted_while_the_overdue_decision_is_open() {
+    late_file_after_overdue(false).await;
+}
+
+#[tokio::test]
+async fn a_late_file_is_accepted_after_the_host_keeps_waiting() {
+    late_file_after_overdue(true).await;
 }
 
 // scenario: A message outside an active event gets one answer
@@ -279,11 +331,12 @@ async fn a_no_event_message_is_processed_once() {
     );
 }
 
-// scenario: The startup backfill runs before the deadline check
+// scenario: A file sent on time during an outage opens no deadline decision
 #[tokio::test]
 async fn startup_backfill_runs_before_the_deadline_check() {
     let setup = started_event();
     let (user_id, track_code) = claimed_with_deadline(&setup);
+    record_online(&setup.db, DEADLINE - 300).unwrap();
     let discord = Arc::new(FakeDiscord::new());
     let fetcher = Arc::new(FakeAttachmentFetcher::new());
     push_file(&discord, &fetcher, &user_id, &snowflake(DEADLINE - 60));
@@ -296,12 +349,12 @@ async fn startup_backfill_runs_before_the_deadline_check() {
 
     assert_eq!(versions(&db, &track_code), 2);
     assert_eq!(audit_count(&db, "Deadline passed"), 0);
+    assert_eq!(open_decisions(&db, "overdue"), 0);
 }
 
-// scenario: An outage moves the open deadlines
-// scenario: The host learns about lost commands after an outage
+// scenario: The host can move the open deadlines after an outage
 #[tokio::test]
-async fn an_outage_extends_open_deadlines_and_tells_each_participant_once() {
+async fn an_outage_holds_deadlines_until_the_host_extends_them() {
     let setup = started_event();
     let (claimer, assignment_id, _) = setup.offers[0].clone();
     claim(
@@ -334,6 +387,44 @@ async fn an_outage_extends_open_deadlines_and_tells_each_participant_once() {
 
     service.startup_recovery().await;
     service.startup_recovery().await;
+    service.tick_deadlines().unwrap();
+    service.drain_pending().await.unwrap();
+
+    // Held: no expiry, no overdue mark, no participant DM, no deadline change.
+    for (user_id, assignment_id, _) in &setup.offers {
+        let assignment = AssignmentRepo::get(db.lock().unwrap().conn(), assignment_id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(assignment.due_at, Some(due));
+        let expected = if user_id == &claimer {
+            AssignmentStatus::Claimed
+        } else {
+            AssignmentStatus::Offered
+        };
+        assert_eq!(assignment.status, expected);
+        assert_eq!(dms_containing(&discord, user_id, "offline"), 0);
+    }
+    assert_eq!(audit_count(&db, "Offer expired"), 0);
+    assert_eq!(audit_count(&db, "Deadline passed"), 0);
+    let alerts = discord
+        .channel_messages()
+        .into_iter()
+        .filter(|sent| sent.message.content.contains("offline"))
+        .collect::<Vec<_>>();
+    assert_eq!(alerts.len(), 1);
+    let alert = &alerts[0].message.content;
+    assert!(alert.contains("10 minutes"), "{alert}");
+    assert!(alert.contains("/swap join"), "{alert}");
+    for (_, _, track_code) in &setup.offers {
+        assert!(alert.contains(track_code), "{alert}");
+    }
+    let card = HostDecisionRepo::list_open(db.lock().unwrap().conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .find(|decision| decision.kind == "outage")
+        .expect("one welcome-back card");
+
+    extend_after_outage(&db.lock().unwrap(), &card.id, back_at + 5).unwrap();
     service.drain_pending().await.unwrap();
 
     let moved = due + (back_at - offline_from);
@@ -342,10 +433,7 @@ async fn an_outage_extends_open_deadlines_and_tells_each_participant_once() {
             .unwrap()
             .unwrap();
         assert_eq!(assignment.due_at, Some(moved));
-        if user_id == &claimer {
-            assert_eq!(assignment.status, AssignmentStatus::Claimed);
-        } else {
-            assert_eq!(assignment.status, AssignmentStatus::Offered);
+        if user_id != &claimer {
             assert_eq!(assignment.claim_deadline_at, Some(moved));
         }
         let messages = discord
@@ -359,25 +447,39 @@ async fn an_outage_extends_open_deadlines_and_tells_each_participant_once() {
         assert!(messages[0].contains(&format!("<t:{moved}:f>")));
         assert!(swap_e2e_free_copy(&messages[0]));
     }
-    assert_eq!(audit_count(&db, "Offer expired"), 0);
-    assert_eq!(audit_count(&db, "Deadline passed"), 0);
-    assert_eq!(audit_count(&db, "Deadlines moved after an outage"), 1);
-    let alerts = discord.channel_messages();
-    let shift_alerts = alerts
-        .iter()
-        .filter(|sent| sent.message.content.contains("no penalty"))
-        .collect::<Vec<_>>();
-    assert_eq!(shift_alerts.len(), 1);
-    for (_, _, track_code) in &setup.offers {
-        assert!(shift_alerts[0].message.content.contains(track_code));
-    }
-    assert_eq!(
-        alerts
-            .iter()
-            .filter(|sent| sent.message.content.contains("/swap join again"))
-            .count(),
-        1
+    assert_eq!(audit_count(&db, "Deadlines extended after an outage"), 1);
+    assert_eq!(open_decisions(&db, "outage"), 0);
+    assert!(extend_after_outage(&db.lock().unwrap(), &card.id, back_at + 6).is_err());
+}
+
+#[tokio::test]
+async fn an_outage_under_a_minute_sends_no_alert() {
+    let setup = started_event();
+    record_online(&setup.db, 10_000).unwrap();
+    let discord = Arc::new(FakeDiscord::new());
+    let store = setup.store.clone();
+    let db = Arc::new(Mutex::new(setup.db));
+    let service = service(
+        db.clone(),
+        store,
+        discord.clone(),
+        Arc::new(FakeAttachmentFetcher::new()),
+        10_060,
     );
+
+    service.startup_recovery().await;
+    service.drain_pending().await.unwrap();
+
+    assert!(discord.channel_messages().is_empty());
+    assert_eq!(open_decisions(&db, "outage"), 0);
+}
+
+fn open_decisions(db: &Arc<Mutex<Db>>, kind: &str) -> usize {
+    HostDecisionRepo::list_open(db.lock().unwrap().conn(), EVENT)
+        .unwrap()
+        .iter()
+        .filter(|decision| decision.kind == kind)
+        .count()
 }
 
 /// Participant copy uses Discord timestamps, never a raw epoch number.
@@ -435,7 +537,7 @@ impl GatewayConnector for ScriptedConnector {
     }
 }
 
-// scenario: A reconnect recovers direct messages sent during the gap
+// scenario: A DM sent during an outage is recovered
 #[tokio::test]
 async fn a_reconnect_backfills_dms_sent_during_the_gap() {
     let setup = started_event();
@@ -495,9 +597,11 @@ async fn a_reconnect_backfills_dms_sent_during_the_gap() {
     let again = service.retry_backfill().await.unwrap();
     assert_eq!(again.handled, 0);
     assert_eq!(versions(&db, &track_code), 2);
+    service.drain_pending().await.unwrap();
+    assert_eq!(dms_containing(&discord, &user_id, "Received version 2"), 1);
 }
 
-// scenario: A gateway gap holds the deadline tick until the backfill ends
+// scenario: A file sent on time during an outage opens no deadline decision
 #[tokio::test]
 async fn a_gateway_gap_holds_the_deadline_tick_until_the_backfill_ends() {
     use swap_discord::InboundHandler;
@@ -525,4 +629,5 @@ async fn a_gateway_gap_holds_the_deadline_tick_until_the_backfill_ends() {
         .unwrap()
         .status;
     assert_eq!(status, AssignmentStatus::Submitted);
+    assert_eq!(open_decisions(&db, "overdue"), 0);
 }

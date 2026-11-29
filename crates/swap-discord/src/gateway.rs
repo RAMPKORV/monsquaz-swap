@@ -937,7 +937,6 @@ mod tests {
         assert_eq!(health.snapshot().state, GatewayState::Failed);
     }
 
-    // scenario: A reconnect recovers direct messages sent during the gap
     #[tokio::test]
     async fn a_reconnect_tells_the_handler_before_new_events() {
         struct ReconnectHandler {

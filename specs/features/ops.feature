@@ -327,7 +327,6 @@ Feature: Host operations and recovery
     And the app warns that commands and offers are paused
     And the app reconnects with backoff
 
-  @pending
   Scenario: A DM sent during an outage is recovered
     Given a bot outage
     And a participant who sends a file to the bot during the outage
@@ -353,22 +352,8 @@ Feature: Host operations and recovery
     And the host can clone the settings into a new event
     And the host can export the event bundle
 
-  Scenario: A reconnect recovers direct messages sent during the gap
-    Given a participant with a claimed track
-    And the gateway connection closes
-    And the participant sends a file to the bot before the gateway connection opens again
-    When the bot reconnects
-    Then the bot reads the DM channel after the last seen message before it handles new events
-    And the app stores the file once
-
   Scenario: A message outside an active event gets one answer
     Given a person who is not in an active event
     And the person sent a file to the bot
-    When the bot reads the same message again in a backfill
+    When the bot reads the same message a second time
     Then the bot answers the person one time
-
-  Scenario: The host learns about lost commands after an outage
-    Given a bot outage that is longer than one minute
-    When the app starts
-    Then the app sends one host alert
-    And the alert tells the host that a first-time joiner must run the join command again

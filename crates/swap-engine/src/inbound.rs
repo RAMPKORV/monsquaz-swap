@@ -280,8 +280,8 @@ impl InboundService {
     }
 
     /// The start sequence before the dispatch loop. Deadlines inside an
-    /// outage move first, then the backfill reads the gap, and only then the
-    /// deadline tick can expire an offer or open a decision.
+    /// outage are held first (D-054), then the backfill reads the gap, and
+    /// only then the deadline tick can expire an offer or open a decision.
     pub async fn startup_recovery(&self) {
         let outage = {
             let db = self.lock();
@@ -290,13 +290,7 @@ impl InboundService {
         match outage {
             Ok(Some(outage)) => {
                 self.worker
-                    .notify_host(
-                        self.discord.as_ref(),
-                        &format!(
-                            "The bot was offline from <t:{}:f> to <t:{}:f>. Commands and buttons sent in that time did not reach the bot. First-time joiners must run /swap join again. {} deadline(s) moved.",
-                            outage.from, outage.to, outage.moved
-                        ),
-                    )
+                    .notify_host(self.discord.as_ref(), &welcome_back(&outage))
                     .await;
             }
             Ok(None) => {}
@@ -1446,6 +1440,23 @@ impl InboundService {
         DmCursorRepo::upsert(db.conn(), user_id, channel_id, Some(message_id), self.now())
             .map_err(|error| error.to_string())
     }
+}
+
+/// The one host alert after an outage (D-054).
+fn welcome_back(outage: &crate::engine::OutageReport) -> String {
+    let length = crate::engine::human_duration(outage.to - outage.from);
+    let held = if outage.tracks.is_empty() {
+        "No deadline fell inside the outage.".to_string()
+    } else {
+        format!(
+            "No deadline inside the outage expired. Held tracks: {}. Recommended: extend them by {length} with the welcome-back card in the host app.",
+            outage.tracks.join(", ")
+        )
+    };
+    format!(
+        "Welcome back. The bot was offline for {length}, from <t:{}:f> to <t:{}:f>. {held} Commands and buttons sent in that time did not reach the bot. A person who ran /swap join during the outage must run it again.",
+        outage.from, outage.to
+    )
 }
 
 /// The private answer to a command or button. The real answer is a DM.

@@ -111,37 +111,33 @@ Feature: Deadlines, reminders, and extensions
     And an approval moves the deadline
     And every action records an audit entry
 
-  Scenario: A file sent before the deadline is accepted after the deadline
+  Scenario: A file sent before the deadline counts as on time
     Given a participant with a claimed track in a classic event
     And the participant sends a file before the deadline
-    When the bot processes the file after the deadline
+    When the bot reads the file after the deadline
     Then the app stores the file
-
-  Scenario: A file sent after the deadline is refused one time
-    Given a participant with a claimed track in a classic event
-    And the participant sends a file after the deadline
-    When the bot reads the file in three backfills
-    Then the app does not store the file
-    And the bot tells the participant one time
-    And the backfill for the participant ends
-
-  Scenario: An outage moves the open deadlines
-    Given an offer and a claimed track with deadlines during a bot outage
-    When the app starts
-    Then each deadline moves forward by the length of the outage
-    And the app records no expiry and no penalty
-    And each affected participant gets one message with the new deadline
-    And the host gets one alert with the affected tracks
-    And the audit log records the change
-
-  Scenario: The startup backfill runs before the deadline check
-    Given a participant who sent a file before the deadline during a bot outage
-    When the app starts after the deadline
-    Then the app stores the file before the app checks the deadlines
     And the app opens no deadline decision for the track
 
-  Scenario: A gateway gap holds the deadline tick until the backfill ends
-    Given a participant who sent a file before the deadline during a gateway gap
-    When the deadline passes before the bot reconnects
-    Then the app does not expire the assignment
-    And the app stores the file after the backfill
+  Scenario: A late file with no host decision is refused one time
+    Given a claimed track whose deadline passed and that has no open host decision
+    And the participant sends a file after the deadline
+    When the bot reads the same message more than one time
+    Then the app does not store the file
+    And the bot tells the participant one time
+
+  Scenario: The host can move the open deadlines after an outage
+    Given an offer and a claimed track whose deadlines passed during a bot outage
+    When the app starts
+    Then the app records no expiry and no overdue mark
+    And the host gets one alert with the outage length and the affected tracks
+    And the alert tells the host that a person who ran the join command during the outage must run it again
+    When the host accepts the recommended extension
+    Then each deadline moves forward by the length of the outage
+    And each affected participant gets one message with the new deadline
+
+  Scenario: A file sent on time during an outage opens no deadline decision
+    Given a participant who sent a file before the deadline during a bot outage
+    When the deadline passes before the bot is online again
+    Then the app does not mark the assignment overdue
+    And the app opens no deadline decision for the track
+    And the app stores the file when the bot is online again

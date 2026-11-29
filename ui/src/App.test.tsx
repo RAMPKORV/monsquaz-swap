@@ -7,6 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import App, { lifecycleState } from "./App";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { demoMissionControl } from "./data/demo";
 import {
   loadRevealPackage,
@@ -522,6 +523,20 @@ describe("App", () => {
     expect(next).toHaveAccessibleDescription("Name the event to continue.");
     fireEvent.change(name, { target: { value: "Winter Swap" } });
     expect(next).toBeEnabled();
+  });
+
+  it("opens a prefilled issue from the help menu", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Open help" }));
+    fireEvent.click(screen.getByRole("button", { name: "Report a problem" }));
+    await waitFor(() =>
+      expect(vi.mocked(openUrl)).toHaveBeenCalledWith(
+        expect.stringMatching(
+          /^https:\/\/github\.com\/RAMPKORV\/monsquaz-swap\/issues\/new\?/,
+        ),
+      ),
+    );
   });
 
   it("filters the audit log", async () => {

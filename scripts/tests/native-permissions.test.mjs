@@ -120,3 +120,48 @@ test("an unknown plugin call is reported", () => {
   );
   assert.match(problems[0], /no entry in REQUIRED/);
 });
+
+// openUrl needs a URL scope too: a URL outside the scope fails only in the
+// installed app. Every https literal in a file that imports the opener must
+// match an allowed URL pattern.
+export function openerUrls(files) {
+  const urls = [];
+  for (const file of files) {
+    const text = fs.readFileSync(file, "utf8");
+    if (!/from\s*["']@tauri-apps\/plugin-opener["']/.test(text)) {
+      continue;
+    }
+    for (const match of text.matchAll(/["'`](https:\/\/[^"'`\s$]+)["'`]/g)) {
+      urls.push({ file: path.relative(root, file), url: match[1] });
+    }
+  }
+  return urls;
+}
+
+export function urlAllowed(url, patterns) {
+  return patterns.some((pattern) =>
+    new RegExp(
+      `^${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`,
+    ).test(url),
+  );
+}
+
+test("every URL the UI opens is in the opener scope", () => {
+  const capability = JSON.parse(
+    fs.readFileSync(path.join(root, "src-tauri/capabilities/default.json"), "utf8"),
+  );
+  const patterns = capability.permissions
+    .filter((entry) => entry.identifier === "opener:allow-open-url")
+    .flatMap((entry) => entry.allow.map((rule) => rule.url));
+  const urls = openerUrls(sourceFiles(path.join(root, "ui/src")));
+  assert.ok(
+    urls.some(({ url }) => url.includes("/issues/new")),
+    "the scan did not find the report link",
+  );
+  assert.deepEqual(
+    urls.filter(({ url }) => !urlAllowed(url, patterns)),
+    [],
+  );
+  assert.ok(urlAllowed("https://github.com/RAMPKORV/monsquaz-swap/issues/new?title=x", patterns));
+  assert.ok(!urlAllowed("https://github.com/RAMPKORV/other/issues/new", patterns));
+});

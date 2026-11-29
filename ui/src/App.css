@@ -1249,6 +1249,10 @@ button.status-chip:hover {
 }
 
 .state-panel__action {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
   margin-top: 4px;
 }
 

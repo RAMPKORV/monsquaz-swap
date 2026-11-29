@@ -2,6 +2,7 @@ import { createPortal } from "react-dom";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
+import { reportProblem } from "./report";
 
 type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
 
@@ -254,7 +255,7 @@ export function EmptyState({
 
 export function ErrorState({
   title = "Couldn't start",
-  detail = "The app could not load your event data. Your data is safe. Select Retry. If that does not help, restart the app. If it happens again, copy the error code and report the problem.",
+  detail = "The app could not load your event data. Your data is safe. Select Retry. If that does not help, restart the app. If it happens again, select Report the problem.",
   code = "MSW-UI-001",
   onRetry,
 }: {
@@ -294,6 +295,9 @@ export function ErrorState({
       <div className="state-panel__action">
         <Button variant="primary" icon="refresh" onClick={onRetry}>
           Retry
+        </Button>
+        <Button variant="secondary" onClick={() => void reportProblem(code)}>
+          Report the problem
         </Button>
       </div>
     </div>

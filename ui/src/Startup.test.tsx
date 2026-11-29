@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import App from "./App";
 
 // The first launch: the host commands fail while the backend starts.
@@ -75,6 +75,10 @@ describe("start-up", () => {
     expect(alert).toHaveTextContent("Couldn't start");
     expect(alert).toHaveTextContent("restart the app");
     expect(alert).toHaveTextContent("MSW-UI-002");
+    expect(
+      within(alert).getByRole("button", { name: "Report the problem" }),
+    ).toBeInTheDocument();
+    expect(alert).not.toHaveTextContent("report the problem.");
     expect(document.body).not.toHaveTextContent(/local service|connection problem|service down/i);
   });
 });

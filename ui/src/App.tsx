@@ -1,5 +1,6 @@
 import { plural } from "./i18n";
 import { localZone } from "./format";
+import { reportProblem } from "./report";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import packageInfo from "../package.json";
@@ -1622,6 +1623,9 @@ function HelpMenu({
               }}
             >
               Jump to
+            </Button>
+            <Button variant="quiet" onClick={() => void reportProblem()}>
+              Report a problem
             </Button>
           </div>
         </div>

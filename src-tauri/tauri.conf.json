@@ -27,6 +27,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "externalBin": ["binaries/openmpt123"],
     "category": "Music",
     "shortDescription": "Anonymous Discord music-swap host",
     "longDescription": "Host anonymous exquisite-corpse music swaps over Discord. The app runs the bot, stores the schedule and credits in SQLite, and keeps every file version organized on disk.",

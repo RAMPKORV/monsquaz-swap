@@ -141,6 +141,7 @@ async fn command(service: &InboundService, user_id: &str, command: SlashCommand)
             interaction: InteractionRef::new("i-1", "token"),
             user_id: DiscordUserId::new(user_id),
             guild_id: None,
+            author_name: None,
             command,
             options: Default::default(),
         })
@@ -369,6 +370,7 @@ async fn title_without_a_code_lists_two_waiting_tracks_and_picks_none() {
             interaction: InteractionRef::new("i-2", "token"),
             user_id: DiscordUserId::new(user_id.clone()),
             guild_id: None,
+            author_name: None,
             command: SlashCommand::Title,
             options: Default::default(),
         })

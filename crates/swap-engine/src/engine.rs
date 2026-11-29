@@ -3157,7 +3157,7 @@ fn dispatch_async_wave_in(
                     &Effect::Dm {
                         user_id: participant.user_id.clone(),
                         content: format!(
-                            "You have no claims left in this event: you used all {cap} under the claim cap. The queue sends you no more tracks. You do not need to do anything until the reveal."
+                            "You have no claims left in this event: you took all {cap} tracks you can get. No more tracks come to you. You do not need to do anything until the reveal."
                         ),
                     },
                     now,

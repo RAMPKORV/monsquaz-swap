@@ -846,11 +846,7 @@ impl InboundService {
 
     /// `/swap join` takes no option (D-086). The join DM asks for the track
     /// count and the timezone with buttons, one step at a time.
-    async fn handle_join(
-        &self,
-        user_id: &str,
-        author_name: Option<&str>,
-    ) -> Result<(), String> {
+    async fn handle_join(&self, user_id: &str, author_name: Option<&str>) -> Result<(), String> {
         let event = {
             let db = self.lock();
             EventRepo::signup_event(db.conn()).map_err(|error| error.to_string())?
@@ -1924,7 +1920,7 @@ impl InboundService {
                     }
                     swap_discord::SlashCommand::Join => {
                         self.handle_join(&user_id.0, author_name.as_deref()).await
-                    },
+                    }
                     swap_discord::SlashCommand::Status => self.handle_status(&user_id.0).await,
                     swap_discord::SlashCommand::StepIn => {
                         self.notify(&user_id.0, STEP_IN_TEXT).await;

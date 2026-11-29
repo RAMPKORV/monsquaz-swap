@@ -72,6 +72,7 @@
       "album": [],
       "eventName": "",
       "eventState": "Draft",
+      "publishBlockers": [],
       "published": false
     },
     "settings": {
@@ -79,6 +80,8 @@
       "announcementChannelName": "swap-announcements",
       "botConfigured": true,
       "botIdentity": "Monsquaz Bot",
+      "botOwnerId": "1184276030001",
+      "botOwnerName": "Robin",
       "dmFallback": true,
       "guildId": "1184276038192",
       "guildName": "The Night Shift",

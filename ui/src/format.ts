@@ -68,6 +68,19 @@ export function formatInstant(epochSecs: number, zone?: string): string {
   return `${p.weekday} ${p.day} ${p.month} · ${p.hour}:${p.minute}`;
 }
 
+/** A dated instant for records that can be old, such as backups: "27 Nov 2026 · 18:00". */
+export function formatStamp(epochSecs: number, zone?: string): string {
+  const p = parts("stamp", epochSecs, zone, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  return `${p.day} ${p.month} ${p.year} · ${p.hour}:${p.minute}`;
+}
+
 /** A calendar date: "27 Nov 2026". */
 export function formatDate(epochSecs: number, zone?: string): string {
   const p = parts("date", epochSecs, zone, {
@@ -162,20 +175,4 @@ export function toZonedInput(epochSecs: number, zone?: string): string {
     hourCycle: "h23",
   });
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
-}
-
-/**
- * Date and time in one string, through the shared cached formatter.
- * Backups and restore use it; new screens should prefer formatInstant.
- */
-export function formatDateTime(
-  epochSecs: number,
-  zone?: string,
-  options: Intl.DateTimeFormatOptions = {},
-): string {
-  return formatter(
-    `datetime|${JSON.stringify(options)}`,
-    zone,
-    { dateStyle: "medium", timeStyle: "short", ...options },
-  ).format(new Date(epochSecs * 1000));
 }

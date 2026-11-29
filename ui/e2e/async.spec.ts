@@ -54,7 +54,11 @@ test("the host runs an async queue from intake to the reveal", async ({
   ).toBeVisible();
 
   // Lock the roster and start the queue.
-  await page.getByRole("button", { name: "Close seed intake and lock roster", exact: true }).click();
+  // The Next step carries the lock action; it opens the seed card's dialog.
+  await page
+    .getByRole("region", { name: "Lock the roster" })
+    .getByRole("button", { name: "Lock roster", exact: true })
+    .click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Close and lock roster", exact: true })
@@ -63,7 +67,7 @@ test("the host runs an async queue from intake to the reveal", async ({
   await page.getByRole("button", { name: "Start async queue" }).click();
   await waitEvent(bridge, "Active");
   await expect(
-    page.getByRole("heading", { name: "Async queue" }),
+    page.getByRole("heading", { name: "Async queue", exact: true }),
   ).toBeVisible();
 
   // Send one wave and let every person claim and submit.
@@ -78,7 +82,7 @@ test("the host runs an async queue from intake to the reveal", async ({
 
   // The queue overview shows real coverage.
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Async queue" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Async queue", exact: true })).toBeVisible();
   await expect(page.getByText(/4 of 8/).first()).toBeVisible();
   await expect(page.getByText(/pairs are not exposed/).first()).toBeVisible();
   await page.screenshot({
@@ -100,7 +104,7 @@ test("the host runs an async queue from intake to the reveal", async ({
   await page.setViewportSize({ width: 1024, height: 700 });
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "Async queue" }),
+    page.getByRole("heading", { name: "Async queue", exact: true }),
   ).toBeVisible();
   await page.screenshot({
     path: "../target/e2e/screens/async-queue-1024.png",

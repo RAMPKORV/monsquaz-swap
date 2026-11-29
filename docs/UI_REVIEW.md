@@ -202,6 +202,8 @@ the review. Do not close the issue until the latest wave has no must-fix.
 - Playful styling that hides the next action.
 - A screen that only works at one width.
 - A screenshot from an older build presented as evidence.
+- A Mission control next call below the round card or the seed card. The next
+  call comes first on every phase.
 
 ## Recurring defect classes
 
@@ -218,6 +220,7 @@ request. Prose is not a fix.
 | Contrast measured without composed opacity | the contrast gate |
 | The same decision offered twice, or two primaries | the hierarchy review; no count linter, because a second primary is legitimate on some screens |
 | Evidence is stale, duplicated, or the wrong size | `scripts/evidence-check.mjs` |
+| Lost stack rule or cramped rhythm: a label touches its help, a control touches its help, or the next label sits as close as the help | `text-rhythm` and the subject-rule `unstyled-class` check in `scripts/design-check.mjs` (MSW-174) |
 
 ## Review rounds
 

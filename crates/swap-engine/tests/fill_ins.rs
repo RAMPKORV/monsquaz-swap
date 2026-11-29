@@ -1711,7 +1711,7 @@ fn a_fill_in_list_exhausts_a_gap_cell_without_a_decision() {
     );
 }
 
-// scenario: A dedicated fill-in edit counts toward the shared budget
+// scenario: A dedicated fill-in edit counts toward the claim cap
 #[test]
 fn a_dedicated_fill_in_respects_the_handoff_cap() {
     let fixture = Fixture::started(4, EventSettings::default());
@@ -1785,7 +1785,7 @@ fn a_final_fill_in_can_name_the_track() {
     assert_eq!(title.title, "Final Name");
 }
 
-// scenario: Flexible participation honors each handoff cap
+// scenario: Flexible participation honors each claim cap
 #[test]
 fn a_flexible_cap_below_the_length_opens_empty_rounds_and_reveals() {
     let settings = EventSettings {
@@ -1843,7 +1843,7 @@ fn capped_event_with_empty_round() -> Fixture {
     fixture
 }
 
-// scenario: Flexible participation honors each handoff cap
+// scenario: Flexible participation honors each claim cap
 #[test]
 fn a_strict_plan_must_not_open_an_empty_round() {
     let fixture = capped_event_with_empty_round();
@@ -1855,7 +1855,7 @@ fn a_strict_plan_must_not_open_an_empty_round() {
     );
 }
 
-// scenario: Flexible participation honors each handoff cap
+// scenario: Flexible participation honors each claim cap
 #[test]
 fn a_flexible_plan_must_not_open_an_empty_round_with_capacity_left() {
     let fixture = capped_event_with_empty_round();

@@ -1093,3 +1093,16 @@ mod kani_proofs {
         kani::assert(rounds == 0 || phases >= 1, "a started event has a phase");
     }
 }
+
+#[cfg(test)]
+mod cadence_parity {
+    use super::default_cadence;
+
+    /// ui/src/cadence.test.ts checks the same table against the UI copy.
+    #[test]
+    fn default_cadence_matches_the_ui_table() {
+        for (rounds, cadence) in [(1, 1), (2, 1), (8, 2), (11, 3), (20, 5), (30, 8)] {
+            assert_eq!(default_cadence(rounds), cadence, "{rounds} rounds");
+        }
+    }
+}

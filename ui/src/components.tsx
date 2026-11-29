@@ -258,12 +258,16 @@ export function ErrorState({
   detail = "The app could not load your event data. Your data is safe. Select Retry. If that does not help, restart the app. If it happens again, select Report the problem.",
   code = "MSW-UI-001",
   onRetry,
+  headingLevel = 1,
 }: {
   title?: string;
   detail?: string;
   code?: string;
   onRetry: () => void;
+  /** 2 when the view keeps its own title above the error. */
+  headingLevel?: 1 | 2;
 }) {
+  const Heading = headingLevel === 1 ? "h1" : "h2";
   const [copied, setCopied] = useState(false);
   const reportHelpId = useId();
 
@@ -285,7 +289,7 @@ export function ErrorState({
       <span className="state-panel__icon">
         <Icon name="alert" size={28} />
       </span>
-      <h1 tabIndex={-1}>{title}</h1>
+      <Heading tabIndex={-1}>{title}</Heading>
       <p>{detail}</p>
       <p className="error-code">
         Error code <code>{code}</code>

@@ -252,6 +252,9 @@ pub struct RevealPackageDto {
     event_name: String,
     event_state: String,
     published: bool,
+    /// What stops a publish now, in plain words. Empty when the engine would
+    /// accept the reveal: no open assignment and every planned round opened.
+    publish_blockers: Vec<String>,
     album: Vec<RevealShowTrackDto>,
 }
 
@@ -360,6 +363,10 @@ struct DecisionDto {
     holder_name: Option<String>,
     /// The live state of that holder's assignment.
     holder_state: Option<String>,
+    /// The holder's participant ID, so the UI can group a batch by person.
+    holder_id: Option<String>,
+    /// The holder's expiry strikes; Dismiss all leaves out repeat offenders.
+    holder_strikes: u32,
 }
 
 #[derive(Debug, Serialize)]
@@ -424,6 +431,9 @@ impl Default for NotificationsDto {
 pub struct SettingsDto {
     pub(crate) bot_configured: bool,
     pub(crate) bot_identity: String,
+    /// The test message goes to the bot application owner by default.
+    pub(crate) bot_owner_id: String,
+    pub(crate) bot_owner_name: String,
     pub(crate) token_storage: String,
     pub(crate) guild_id: String,
     pub(crate) guild_name: String,
@@ -431,7 +441,7 @@ pub struct SettingsDto {
     pub(crate) announcement_channel_name: String,
     pub(crate) reveal_channel_id: String,
     pub(crate) reveal_channel_name: String,
-    /// The private host channel for host alerts and the bot lock message.
+    /// The private host channel for host alerts and the bot status message.
     /// Empty: the app uses the announcement channel.
     pub(crate) host_channel_id: String,
     pub(crate) host_channel_name: String,
@@ -447,6 +457,8 @@ impl Default for SettingsDto {
         Self {
             bot_configured: false,
             bot_identity: String::new(),
+            bot_owner_id: String::new(),
+            bot_owner_name: String::new(),
             token_storage: "none".to_string(),
             guild_id: String::new(),
             guild_name: String::new(),
@@ -599,6 +611,18 @@ struct PersonRowDto {
     expiry_strikes: u32,
     /// The end of the expiry cooldown, in UTC seconds, when one is active.
     cooldown_until: Option<i64>,
+    /// The person holds a track past its deadline.
+    late: bool,
+    /// The track the person holds now, when one exists.
+    holding: Option<HoldingDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HoldingDto {
+    track_code: String,
+    /// The domain round number: R1 is the seed round.
+    round_no: u32,
 }
 
 #[derive(Debug, Serialize)]
@@ -1474,6 +1498,13 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
         .collect();
     let expiry_states =
         ExpiryStateRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    let active =
+        AssignmentRepo::list_active(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    let overdue: Vec<&str> = active
+        .iter()
+        .filter(|assignment| assignment.status == AssignmentStatus::Overdue)
+        .map(|assignment| assignment.participant_id.as_str())
+        .collect();
     let now = now_secs();
     let rows = participants
         .into_iter()
@@ -1482,6 +1513,14 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                 .iter()
                 .find(|state| state.participant_id == participant.user_id);
             PersonRowDto {
+                late: overdue.contains(&participant.user_id.as_str()),
+                holding: active
+                    .iter()
+                    .find(|assignment| assignment.participant_id == participant.user_id)
+                    .map(|assignment| HoldingDto {
+                        track_code: assignment.track_code.clone(),
+                        round_no: assignment.round + 2,
+                    }),
                 restore_pending: restores
                     .iter()
                     .any(|restore| restore.user_id == participant.user_id),
@@ -2184,8 +2223,26 @@ fn generate_host_plan(db: &Db) -> Result<PlanDataDto, String> {
     if event.state == EventState::Signup {
         return Err("Lock the roster before you generate the schedule.".to_string());
     }
-    generate_schedule(db, &event.id, now).map_err(action_error)?;
+    generate_schedule(db, &event.id, now).map_err(|error| match error {
+        EngineError::Db(_) => action_error(error),
+        other => plan_error_copy(&other),
+    })?;
     plan_data(db)
+}
+
+/// Host copy for a plan the engine refuses: what is wrong and the next step.
+/// Engine messages name internals: the old cap name and the command name.
+fn plan_error_copy(error: &EngineError) -> String {
+    match error {
+        EngineError::InsufficientHandoffs {
+            participant,
+            allowed,
+            required,
+        } => format!(
+            "{participant}'s claim cap is {allowed}, but full coverage needs {required} editing rounds from everyone. Raise {participant}'s claim cap in Participants, or switch Participation to Cap-limited in Setup."
+        ),
+        other => other.to_string(),
+    }
 }
 
 #[tauri::command]
@@ -2583,22 +2640,25 @@ pub async fn host_reveal(app: AppHandle) -> Result<RevealDto, String> {
                     tracks: outcome.tracks.into_iter().map(reveal_track_dto).collect(),
                 })
             }
-            Err(EngineError::PendingAssignments { ids, .. }) => Ok(RevealDto {
-                published: false,
-                blocked: ids
-                    .into_iter()
-                    .map(|id| {
-                        AssignmentRepo::get(db.conn(), &id)
-                            .ok()
-                            .flatten()
-                            .map(|assignment| {
-                                blocked_label(&assignment.track_code, assignment.round)
-                            })
-                            .unwrap_or(id)
-                    })
-                    .collect(),
-                tracks: Vec::new(),
-            }),
+            Err(EngineError::PendingAssignments { .. } | EngineError::PlanNotFinished { .. }) => {
+                let titles: std::collections::HashMap<String, String> =
+                    reveal_package(&db, &event.id)
+                        .map(|package| {
+                            package
+                                .album
+                                .into_iter()
+                                .filter_map(|track| {
+                                    track.title.map(|title| (track.track_code, title))
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                Ok(RevealDto {
+                    published: false,
+                    blocked: publish_blockers(&db, &event.id, &titles)?,
+                    tracks: Vec::new(),
+                })
+            }
             Err(error) => Err(action_error(error)),
         }
     })
@@ -2620,9 +2680,64 @@ pub(crate) fn action_error(error: EngineError) -> String {
 }
 
 /// A pending assignment that blocks the reveal. Assignment rounds are
-/// zero-based exchange indexes, so R# = index + 2.
-fn blocked_label(track_code: &str, round_index: u32) -> String {
-    format!("Track {track_code} · R{:02}", round_index + 2)
+/// zero-based exchange indexes, so Round = index + 2. The host can see
+/// titles, so a titled track reads "Title (CODE)".
+fn blocked_label(track_code: &str, title: Option<&str>, round_index: u32) -> String {
+    let round = round_index + 2;
+    match title {
+        Some(title) => format!("Round {round} has no final file for {title} ({track_code})."),
+        None => format!("Round {round} has no final file for track {track_code}."),
+    }
+}
+
+/// Planned rounds from `first` to `last` that have not opened.
+fn unopened_label(first: u32, last: u32) -> String {
+    if first == last {
+        format!("Round {first} has not opened yet.")
+    } else {
+        format!("Rounds {first} to {last} have not opened yet.")
+    }
+}
+
+/// The same checks the engine runs before a reveal, as host copy.
+fn publish_blockers(
+    db: &Db,
+    event_id: &str,
+    titles: &std::collections::HashMap<String, String>,
+) -> Result<Vec<String>, String> {
+    let mut blockers: Vec<String> = AssignmentRepo::list_active(db.conn(), event_id)
+        .map_err(|error| error.to_string())?
+        .iter()
+        .map(|assignment| {
+            blocked_label(
+                &assignment.track_code,
+                titles.get(&assignment.track_code).map(String::as_str),
+                assignment.round,
+            )
+        })
+        .collect();
+    if let Some(plan) = PlanRepo::latest(db.conn(), event_id).map_err(|error| error.to_string())? {
+        let assignments = AssignmentRepo::list_for_event(db.conn(), event_id)
+            .map_err(|error| error.to_string())?;
+        let mut first_unopened = None;
+        for round in 0..plan.rounds {
+            let opened = RoundRepo::get(db.conn(), event_id, round + 2)
+                .map_err(|error| error.to_string())?
+                .is_some_and(|row| row.opened_at.is_some());
+            if !opened
+                && !assignments
+                    .iter()
+                    .any(|assignment| assignment.round == round)
+            {
+                first_unopened = Some(round + 2);
+                break;
+            }
+        }
+        if let Some(first) = first_unopened {
+            blockers.push(unopened_label(first, plan.rounds + 1));
+        }
+    }
+    Ok(blockers)
 }
 
 fn reveal_track_dto(track: TrackCredits) -> RevealTrackDto {
@@ -2653,14 +2768,31 @@ fn reveal_package_dto(secret: &[u8; 32], db: &Db) -> Result<RevealPackageDto, St
             event_name: String::new(),
             event_state: "Draft".to_string(),
             published: false,
+            publish_blockers: Vec::new(),
             album: Vec::new(),
         });
     };
     let package = reveal_package(db, &event.id).map_err(|error| error.to_string())?;
+    let titles: std::collections::HashMap<String, String> = package
+        .album
+        .iter()
+        .filter_map(|track| {
+            track
+                .title
+                .clone()
+                .map(|title| (track.track_code.clone(), title))
+        })
+        .collect();
+    let publish_blockers = if package.published {
+        Vec::new()
+    } else {
+        publish_blockers(db, &event.id, &titles)?
+    };
     Ok(RevealPackageDto {
         event_name: package.event_name,
         event_state: format!("{:?}", package.event_state),
         published: package.published,
+        publish_blockers,
         album: package
             .album
             .into_iter()
@@ -3267,7 +3399,7 @@ fn mission_control_with_health(
                 "{} people still need a seed",
                 missing_seeds
             ),
-            detail: "A participant without a seed becomes a fill-in when signups close. The host can wait or invite another seed.".to_string(),
+            detail: "A person without a seed becomes a fill-in when the roster locks. You can wait or invite another seed.".to_string(),
             due: "Before roster lock".to_string(),
             action_label: "Review".to_string(),
             assignment_id: None,
@@ -3282,13 +3414,17 @@ fn mission_control_with_health(
             can_reoffer: false,
             holder_name: None,
             holder_state: None,
+            holder_id: None,
+            holder_strikes: 0,
         });
     }
     if let Ok(open) = swap_db::HostDecisionRepo::list_open(db.conn(), &event.id) {
+        let strikes = ExpiryStateRepo::list_for_event(db.conn(), &event.id).unwrap_or_default();
         let assignments = AssignmentRepo::list_for_event(db.conn(), &event.id).unwrap_or_default();
         let participants =
             ParticipantRepo::list_for_event(db.conn(), &event.id).unwrap_or_default();
         for decision in open {
+            let mut outage_shift = "by the outage length".to_string();
             let assignment = decision
                 .assignment_id
                 .as_deref()
@@ -3346,6 +3482,7 @@ fn mission_control_with_health(
                     .flatten()
                     .map(|hold| outage_length(hold.offline_to - hold.offline_from))
                     .unwrap_or_else(|| "an unknown time".to_string());
+                outage_shift = length.clone();
                 let tracks = swap_engine::outage_held_tracks(db, &event.id, &decision.id)
                     .unwrap_or_default();
                 let held = match tracks.as_slice() {
@@ -3362,7 +3499,7 @@ fn mission_control_with_health(
                     "Outage",
                     format!("The bot was offline for {length}"),
                     format!(
-                        "{held} Extend by {length} to give the time back. Anyone who ran /swap join during the outage must run it again."
+                        "{held} Extend {length} gives the time back, and the bot tells each holder the new deadline. Anyone who ran /swap join during the outage must run it again."
                     ),
                 )
             } else if decision.kind == "expiry" {
@@ -3374,15 +3511,24 @@ fn mission_control_with_health(
                             .map(|participant| participant.display_name.as_str())
                             .unwrap_or("A participant")
                     ),
-                    "The offer expired and the pair is not seen. Pause the participant, set a cooldown, ignore the expiry, or re-offer when the setting allows."
+                    "They can still get this track later. Pause them, offer the track again, or dismiss."
                         .to_string(),
                 )
             } else {
                 (
                     "Deadline",
-                    format!("Track {track_code} passed its deadline"),
-                    "The track stays with its holder. Extend, mark missed, or keep waiting."
-                        .to_string(),
+                    format!(
+                        "{} missed the deadline for track {track_code}",
+                        participant
+                            .map(|participant| participant.display_name.as_str())
+                            .unwrap_or("A participant")
+                    ),
+                    if settings_json.mode == Mode::Async {
+                        "The track stays with its holder until you choose. Mark missed: it goes back to the queue."
+                    } else {
+                        "The track stays with its holder until you choose. Mark missed: it moves on unchanged or to a fill-in."
+                    }
+                    .to_string(),
                 )
             };
             // The welcome-back card became due when the bot came back.
@@ -3408,7 +3554,12 @@ fn mission_control_with_health(
                 title,
                 detail,
                 due: "Awaiting host".to_string(),
-                action_label: "Review".to_string(),
+                // The outage card names its one action with the length.
+                action_label: if decision.kind == "outage" {
+                    format!("Extend {outage_shift}")
+                } else {
+                    "Review".to_string()
+                },
                 assignment_id: decision.assignment_id.clone(),
                 decision_id: Some(decision.id),
                 requested_hours: decision.requested_hours,
@@ -3422,6 +3573,15 @@ fn mission_control_with_health(
                     && settings_json.reoffer_after_expiry == ReofferAfterExpiry::HostDecides,
                 holder_name,
                 holder_state,
+                holder_id: participant.map(|person| person.user_id.clone()),
+                holder_strikes: participant
+                    .and_then(|person| {
+                        strikes
+                            .iter()
+                            .find(|state| state.participant_id == person.user_id)
+                    })
+                    .map(|state| state.strikes)
+                    .unwrap_or(0),
             });
         }
     }
@@ -3429,17 +3589,21 @@ fn mission_control_with_health(
         EventFactDto {
             label: "Mode".to_string(),
             value: match settings_json.mode {
+                // The round count is unknown until the roster locks.
+                Mode::Classic if event_summary.total_rounds == 0 => "Classic".to_string(),
                 Mode::Classic => format!("Classic, {} rounds", event_summary.total_rounds),
                 Mode::Async => "Async queue".to_string(),
             },
         },
         EventFactDto {
             label: "People".to_string(),
-            value: if roster_locked {
+            value: if roster_locked && event_summary.fill_ins > 0 {
                 format!(
                     "{} active, including {} fill-ins",
                     event_summary.participants, event_summary.fill_ins
                 )
+            } else if roster_locked {
+                format!("{} active", event_summary.participants)
             } else {
                 format!("{} signed up", event_summary.participants)
             },
@@ -3453,7 +3617,7 @@ fn mission_control_with_health(
             value: format!("{} days (Round 1)", settings_json.seed_window_secs / 86_400),
         },
         EventFactDto {
-            label: "Exchange round".to_string(),
+            label: "Round length".to_string(),
             value: if settings_json.round_window_secs == settings_json.final_round_window_secs {
                 format!("{} hours", settings_json.round_window_secs / 3600)
             } else {
@@ -3469,30 +3633,47 @@ fn mission_control_with_health(
             value: settings.timezone.clone(),
         },
     ];
-    if let Ok(status) = swap_engine::event_status(db, &event.id) {
+    // Every track the next round waits on, not only the fill-ins: each open
+    // assignment with its holder, and late or its due time.
+    if settings_json.mode == Mode::Classic {
         let participants =
             ParticipantRepo::list_for_event(db.conn(), &event.id).unwrap_or_default();
-        for waiting in status.waiting_fill_ins {
-            let name = participants
-                .iter()
-                .find(|participant| participant.user_id == waiting.participant_id)
-                .map(|participant| participant.display_name.clone())
-                .unwrap_or_else(|| "A fill-in".to_string());
+        let mut open = AssignmentRepo::list_active(db.conn(), &event.id).unwrap_or_default();
+        open.sort_by(|left, right| left.track_code.cmp(&right.track_code));
+        let waits: Vec<String> = open
+            .iter()
+            .map(|assignment| {
+                let name = participants
+                    .iter()
+                    .find(|participant| participant.user_id == assignment.participant_id)
+                    .map(|participant| participant.display_name.as_str())
+                    .unwrap_or("a fill-in");
+                let when = if assignment.status == AssignmentStatus::Overdue {
+                    "late".to_string()
+                } else {
+                    assignment
+                        .due_at
+                        // A narrow card must not break the date in two.
+                        .map(|at| {
+                            format!(
+                                "due {}",
+                                format_local_time(at, &settings.timezone).replace(' ', "\u{a0}")
+                            )
+                        })
+                        .unwrap_or_else(|| "due with the round".to_string())
+                };
+                format!("{} ({name}, {when})", assignment.track_code)
+            })
+            .collect();
+        if !waits.is_empty() {
             facts.push(EventFactDto {
                 label: "Next round waits on".to_string(),
-                value: format!(
-                    "Track {} with {name}, due {}",
-                    waiting.track_code,
-                    waiting
-                        .due_at
-                        .map(|at| format_local_time(at, &settings.timezone))
-                        .unwrap_or_else(|| "with the round".to_string())
-                ),
+                value: waits.join("; "),
             });
         }
     }
     if settings_json.mode == Mode::Async {
-        facts.retain(|fact| fact.label != "Seed round" && fact.label != "Exchange round");
+        facts.retain(|fact| fact.label != "Seed round" && fact.label != "Round length");
         facts.insert(
             3,
             EventFactDto {
@@ -3506,7 +3687,7 @@ fn mission_control_with_health(
         facts.insert(
             4,
             EventFactDto {
-                label: "Claims target".to_string(),
+                label: "Claim cap".to_string(),
                 value: settings_json
                     .async_claims_per_participant
                     .map(|claims| claims.to_string())
@@ -3799,18 +3980,32 @@ fn audit_log(db: &Db, settings: &SettingsDto) -> Result<Vec<AuditEntryDto>, Stri
     };
     let entries =
         AuditRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    let names: std::collections::HashMap<String, String> =
+        ParticipantRepo::list_for_event(db.conn(), &event.id)
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .map(|participant| (participant.user_id, participant.display_name))
+            .collect();
+    let pack_id = PackRepo::get_for_event(db.conn(), &event.id)
+        .ok()
+        .flatten()
+        .map(|pack| pack.id);
     Ok(entries
         .into_iter()
         .map(|entry| AuditEntryDto {
             id: format!("audit-{}", entry.id),
             at: format_local_time(entry.at, &settings.timezone),
             at_seconds: entry.at,
-            actor: entry.actor,
+            actor: audit_actor(&entry.actor),
             action: entry.action,
-            subject: entry
-                .subject
-                .or_else(|| audit_subject(&entry.detail_json))
-                .unwrap_or_default(),
+            subject: readable_subject(
+                &entry
+                    .subject
+                    .or_else(|| audit_subject(&entry.detail_json))
+                    .unwrap_or_default(),
+                &names,
+                pack_id.as_deref(),
+            ),
             reason: audit_reason(&entry.detail_json),
             code: format!("A-{:04}", entry.id),
         })
@@ -3825,6 +4020,30 @@ fn audit_subject(detail_json: &str) -> Option<String> {
         .into_iter()
         .find_map(|key| detail.get(key).and_then(serde_json::Value::as_str))
         .map(str::to_string)
+}
+
+/// The background worker acts as the bot. The host knows "Bot", not "worker".
+fn audit_actor(actor: &str) -> String {
+    match actor {
+        "worker" | "engine" | "system" => "Bot".to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// An audit subject the host can read: a participant name instead of a
+/// Discord ID, "Starter pack" instead of the pack ID.
+fn readable_subject(
+    subject: &str,
+    names: &std::collections::HashMap<String, String>,
+    pack_id: Option<&str>,
+) -> String {
+    if let Some(name) = names.get(subject) {
+        return name.clone();
+    }
+    if pack_id == Some(subject) {
+        return "Starter pack".to_string();
+    }
+    subject.to_string()
 }
 
 fn audit_reason(detail_json: &str) -> String {
@@ -3899,6 +4118,8 @@ impl SettingsDto {
     pub(crate) fn copy_bot_fields_from(&mut self, other: &Self) {
         self.bot_configured = other.bot_configured;
         self.bot_identity = other.bot_identity.clone();
+        self.bot_owner_id = other.bot_owner_id.clone();
+        self.bot_owner_name = other.bot_owner_name.clone();
         self.token_storage = other.token_storage.clone();
         self.guild_id = other.guild_id.clone();
         self.guild_name = other.guild_name.clone();
@@ -3942,6 +4163,8 @@ fn validate_settings(settings: &SettingsDto) -> Result<(), String> {
         ("reveal channel id", &settings.reveal_channel_id),
         ("reveal channel name", &settings.reveal_channel_name),
         ("bot identity", &settings.bot_identity),
+        ("bot owner id", &settings.bot_owner_id),
+        ("bot owner name", &settings.bot_owner_name),
     ] {
         if value.chars().count() > 200 {
             return Err(format!("{label} must be at most 200 characters"));
@@ -4040,9 +4263,47 @@ mod tests {
     }
 
     #[test]
-    fn the_reveal_blocked_label_uses_the_round_number() {
-        assert_eq!(blocked_label("SUENNZ", 0), "Track SUENNZ · R02");
-        assert_eq!(blocked_label("SUENNZ", 10), "Track SUENNZ · R12");
+    fn the_audit_log_names_the_bot_and_readable_subjects() {
+        assert_eq!(audit_actor("worker"), "Bot");
+        assert_eq!(audit_actor("Host"), "Host");
+        let names = std::collections::HashMap::from([(
+            "284019376583657203".to_string(),
+            "Mira".to_string(),
+        )]);
+        assert_eq!(readable_subject("284019376583657203", &names, None), "Mira");
+        assert_eq!(
+            readable_subject("p2ca5cdf90a43e080", &names, Some("p2ca5cdf90a43e080")),
+            "Starter pack"
+        );
+        assert_eq!(readable_subject("SCZ7MH", &names, None), "SCZ7MH");
+    }
+
+    #[test]
+    fn a_low_claim_cap_reads_as_a_plain_next_step() {
+        let copy = plan_error_copy(&EngineError::InsufficientHandoffs {
+            participant: "Kwame".to_string(),
+            allowed: 3,
+            required: 11,
+        });
+        assert_eq!(
+            copy,
+            "Kwame's claim cap is 3, but full coverage needs 11 editing rounds from everyone. Raise Kwame's claim cap in Participants, or switch Participation to Cap-limited in Setup."
+        );
+        assert!(!copy.contains("handoff"));
+    }
+
+    #[test]
+    fn a_reveal_blocker_names_the_round_and_the_track_in_plain_words() {
+        assert_eq!(
+            blocked_label("SUENNZ", Some("Midnight Draft"), 10),
+            "Round 12 has no final file for Midnight Draft (SUENNZ)."
+        );
+        assert_eq!(
+            blocked_label("SUENNZ", None, 0),
+            "Round 2 has no final file for track SUENNZ."
+        );
+        assert_eq!(unopened_label(4, 12), "Rounds 4 to 12 have not opened yet.");
+        assert_eq!(unopened_label(12, 12), "Round 12 has not opened yet.");
     }
 
     #[test]
@@ -5352,6 +5613,81 @@ mod tests {
         let mission = mission_control(&db, &SettingsDto::default()).unwrap();
         assert!(mission.next_action.is_none());
         assert_eq!(mission.event.as_ref().unwrap().round, 2);
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn a_deadline_decision_names_the_holder_and_facts_hide_zero_fill_ins() {
+        let (db, directory) = test_db("deadline-title");
+        create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Named Deadline".to_string(),
+                rounds: Some(2),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        for (id, name, code) in [
+            ("u-alice", "Alice", "A1"),
+            ("u-bob", "Bob", "B1"),
+            ("u-carol", "Carol", "C1"),
+        ] {
+            seed_person(&db, &current_event(&db).unwrap().unwrap().id, id, name);
+            seed_track(&db, &current_event(&db).unwrap().unwrap().id, code, id);
+        }
+        lock_host_roster(&db).unwrap();
+        generate_host_plan(&db).unwrap();
+        start_host_event_with_channel(&db, None).unwrap();
+        let event = current_event(&db).unwrap().unwrap();
+        open_round(&db, &event.id, 0, now_secs()).unwrap();
+        let assignment = AssignmentRepo::list_for_event(db.conn(), &event.id)
+            .unwrap()
+            .into_iter()
+            .next()
+            .unwrap();
+        swap_db::HostDecisionRepo::insert(
+            db.conn(),
+            &swap_db::HostDecisionRecord {
+                id: "d-deadline".to_string(),
+                event_id: event.id.clone(),
+                assignment_id: Some(assignment.id.clone()),
+                kind: "deadline".to_string(),
+                status: "open".to_string(),
+                requested_hours: None,
+                created_at: now_secs(),
+                decided_at: None,
+                reason: None,
+            },
+        )
+        .unwrap();
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        let name = ParticipantRepo::list_for_event(db.conn(), &event.id)
+            .unwrap()
+            .into_iter()
+            .find(|person| person.user_id == assignment.participant_id)
+            .unwrap()
+            .display_name;
+        let decision = mission
+            .decisions
+            .iter()
+            .find(|decision| decision.kind == "Deadline")
+            .unwrap();
+        assert_eq!(
+            decision.title,
+            format!(
+                "{name} missed the deadline for track {}",
+                assignment.track_code
+            )
+        );
+        let people = mission
+            .facts
+            .iter()
+            .find(|fact| fact.label == "People")
+            .unwrap();
+        assert_eq!(people.value, "3 active");
 
         drop(db);
         fs::remove_dir_all(directory).unwrap();

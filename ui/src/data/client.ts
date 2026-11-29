@@ -16,6 +16,8 @@ import type {
   BotSetupInput,
   BotStatus,
   ChannelOption,
+  MemberOption,
+  TestDmResult,
   EventDraft,
   EventSummary,
   FillInReview,
@@ -44,6 +46,7 @@ import {
   demoBackupStatus,
   demoBotPreview,
   demoChannels,
+  demoMembers,
   demoGuilds,
   demoMissionControl,
   demoPeople,
@@ -218,7 +221,11 @@ export async function loadSettings(scenario: Scenario): Promise<HostSettings> {
   }
   if (isDemoMode()) {
     await pause(160);
-    return demoSettings(scenario);
+    const settings = await demoSettings(scenario);
+    // `bot=0` shows the screens a host sees before the bot token exists.
+    return new URLSearchParams(window.location.search).get("bot") === "0"
+      ? { ...settings, botConfigured: false }
+      : settings;
   }
   const settings = await invoke<HostSettings>("host_settings");
   try {
@@ -313,12 +320,22 @@ export async function saveBotSetup(
   return invoke<HostSettings>("host_bot_save", { input });
 }
 
-export async function sendBotTestDm(userId: string): Promise<string> {
+/** Members of the saved server. The backend reads the stored token. */
+export async function loadBotMembers(): Promise<MemberOption[]> {
+  if (isDemoMode()) {
+    await pause(200);
+    return demoMembers;
+  }
+  return invoke<MemberOption[]>("host_bot_members");
+}
+
+/** Without a user, the test goes to the bot application owner. */
+export async function sendBotTestDm(userId?: string): Promise<TestDmResult> {
   if (isDemoMode()) {
     await pause(260);
-    return "Preview: the test message is not sent in this build.";
+    return { messageId: "", recipient: "" };
   }
-  return invoke<string>("host_bot_test_dm", { userId });
+  return invoke<TestDmResult>("host_bot_test_dm", { userId: userId ?? null });
 }
 
 export async function clearBotSetup(): Promise<HostSettings> {
@@ -366,7 +383,9 @@ export async function sendTestNotification(): Promise<string> {
     granted = (await requestPermission()) === "granted";
   }
   if (!granted) {
-    return "Notifications are blocked. Allow them in the operating system settings.";
+    throw new Error(
+      "Notifications are blocked. Allow them in the operating system settings.",
+    );
   }
   sendNotification({
     title: "Monsquaz Swap",
@@ -1075,7 +1094,7 @@ export async function revealEvent(): Promise<RevealData> {
     if (new URLSearchParams(window.location.search).get("blocked") === "1") {
       return {
         published: false,
-        blocked: ["Track S7F3A · round 3"],
+        blocked: ["Round 3 has no final file for track S7F3A."],
         tracks: [],
       };
     }
@@ -1300,7 +1319,7 @@ export async function loadBackupStatus(): Promise<BackupStatus> {
     }
     if (state === "status-error") {
       throw new HostError(
-        "The app could not read the backup and bot lock status. The app did not change your event data. Choose Retry.",
+        "The app could not read the backups or check where the bot runs. The app did not change your event data. Choose Retry.",
         "MSW-UI-001",
         "The app did not answer.",
       );
@@ -1422,11 +1441,18 @@ export async function previewRestore(id: string): Promise<RestorePreview> {
   if (isDemoMode()) {
     await pause(260);
     const state = new URLSearchParams(window.location.search).get("restore");
-    if (state === "error") {
+    if (state === "damaged") {
       throw new HostError(
         "The app cannot use this backup. One file is damaged. The app did not change your event data. Choose another backup, then choose Check backup.",
         "MSW-BACKUP-002",
         "The backup has a file or record that the app cannot read.",
+      );
+    }
+    if (state === "error") {
+      throw new HostError(
+        "The app could not check this backup. The local service did not answer. The app did not change your event data. Choose Check backup again.",
+        "MSW-UI-001",
+        "The local service did not answer.",
       );
     }
     const backup = demoBackupStatus().backups.find(

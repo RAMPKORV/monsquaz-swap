@@ -4,8 +4,28 @@ One term per concept. The copy gate fails on a banned synonym in host copy.
 
 | Concept | Use | Do not use |
 |---|---|---|
-| The most tracks one person claims | Claim cap | Claims target, Claims per participant, Edit limit, max handoffs |
+| The most tracks one person claims (classic and async) | Claim cap | Claims target, Claims per participant, Edit limit, max handoffs, handoff cap, handoff budget |
 | Two tracks that edit each other | Pair | pairing |
+| A fill-in offer of any flow | an offer | chain or list offer |
+| Tracks one person worked on (People column) | Tracks | Handoffs |
+| Which computer runs the bot (Settings row) | Bot runs on | bot lock |
+| Read where the bot runs again | Check again | Check bot lock |
+| The phase where people join and seed | Join | signup phase |
+| The end of the Join phase | the roster locks | signups close |
+| A person who joined | person, participant | Signups without |
+| Hours to claim an offer | claim window | claim period, claim deadline |
+| Hours to edit after a claim | edit window | edit period, submit window, edit deadline |
+| The one instant a single offer is due | due time | due date |
+| The instant a round closes | round deadline | round due time |
+
+Review terms. These stay a review judgement because the banned word is also
+a domain word or a DTO value:
+
+- Field label for the rounds after the seed round: "Editing rounds", not
+  "Exchange rounds (R2..RN)". "Exchange round" stays the domain term.
+- Planner status chip: "Locked", not "Committed". `Committed` stays the DTO value.
+- Settings row for the computer that runs the bot: "Bot runs on", not "Bot lock".
+- Bot state in the top-bar pill only. The round shows in Mission control.
 
 Only unambiguous synonyms are gated. Words whose meaning depends on the sentence
 (for example "wave" for the handoff cycle against "release" for the daily

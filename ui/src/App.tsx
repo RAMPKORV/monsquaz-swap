@@ -10,6 +10,7 @@ import {
   Button,
   ErrorState,
   BrandMark,
+  PageHeader,
   Eyebrow,
   StatusChip,
   statusIcon,
@@ -62,6 +63,7 @@ import {
   startEvent,
   loadAuditLog,
   loadFillInReview,
+  loadBackupStatus,
   loadMissionControl,
   loadPeople,
   loadPlan,
@@ -149,6 +151,9 @@ export default function App() {
   const [saving, setSaving] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const [botLock, setBotLock] = useState<WriterStatus | "unknown" | null>(null);
+  // A restore or a takeover stops the bot here until the host reconnects:
+  // the pill and the Settings card say so, not only the restore dialog.
+  const [botStopped, setBotStopped] = useState(false);
   const [backupRefresh, setBackupRefresh] = useState(0);
   const unknownLock = botLock === "unknown";
   const foreignLock = botLock !== "unknown" && botLock?.state === "foreign";
@@ -159,8 +164,11 @@ export default function App() {
     !foreignLock &&
     !lostLock &&
     botLock?.state === "free";
+  // Without a bot token, "no computer runs the bot" and "could not check"
+  // are not news: nothing could run it. Another computer running it still is.
+  const botSetUp = settings?.botConfigured ?? true;
+  // An own lock is not a reason: the gateway state says whether the bot runs.
   const botOffReason:
-    | "stopped"
     | "foreign"
     | "lost"
     | "free"
@@ -169,19 +177,40 @@ export default function App() {
     ? "foreign"
     : lostLock
       ? "lost"
-      : freeLock
-        ? "free"
-        : unknownLock
-          ? "unknown"
-          : botLock
-            ? "stopped"
+      : !botSetUp
+        ? null
+        : freeLock || botStopped
+          ? "free"
+          : unknownLock
+            ? "unknown"
             : null;
+  // The lock decides whether this computer runs the bot at all.
+  const missionShown = useMemo(
+    () =>
+      mission && botOffReason
+        ? { ...mission, bot: { ...mission.bot, lock: botOffReason } }
+        : mission,
+    [mission, botOffReason],
+  );
   function handleBotStopped() {
+    setBotStopped(true);
     setBackupRefresh((count) => count + 1);
   }
   function handleBotLock(writer: WriterStatus | "unknown") {
     setBotLock(writer);
   }
+  // Every view needs the bot status, not only Settings: Mission control and the
+  // status pill say when another computer runs the bot.
+  useEffect(() => {
+    let live = true;
+    loadBackupStatus().then(
+      (status) => live && setBotLock(status.writer),
+      () => live && setBotLock("unknown"),
+    );
+    return () => {
+      live = false;
+    };
+  }, [backupRefresh]);
   const reloadFocus = useRef(false);
   const focusMainHeading = () => {
     window.requestAnimationFrame(() => {
@@ -195,7 +224,14 @@ export default function App() {
     return value === "light" || value === "dark" ? value : "system";
   });
   const [systemTheme, setSystemTheme] = useState<Theme>("dark");
-  const [toast, setToast] = useState<string | null>(null);
+  // The tone comes from the caller, not from the words: an error is an
+  // alert with the alert icon, anything else a polite status.
+  const [toast, setToastState] = useState<{ text: string; tone: "ok" | "error" } | null>(
+    null,
+  );
+  const setToast = (text: string | null) =>
+    setToastState(text === null ? null : { text, tone: "ok" });
+  const showError = (text: string) => setToastState({ text, tone: "error" });
   const [botDialogOpen, setBotDialogOpen] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "bot",
   );
@@ -459,7 +495,7 @@ export default function App() {
         setToast("The async queue is open. Dispatch the first wave when ready.");
         reloadView();
       } catch (error) {
-        setToast(`Could not start the queue. ${errorDetail(error)}`);
+        showError(`Could not start the queue. ${errorDetail(error)}`);
       }
       return;
     }
@@ -469,7 +505,7 @@ export default function App() {
         setToast(`Wave dispatched. ${result.offers} offers queued.`);
         reloadView();
       } catch (error) {
-        setToast(`Could not dispatch the wave. ${errorDetail(error)}`);
+        showError(`Could not dispatch the wave. ${errorDetail(error)}`);
       }
       return;
     }
@@ -481,7 +517,7 @@ export default function App() {
         );
         reloadView();
       } catch (error) {
-        setToast(`Could not lock the roster. ${errorDetail(error)}`);
+        showError(`Could not lock the roster. ${errorDetail(error)}`);
       }
       return;
     }
@@ -489,8 +525,8 @@ export default function App() {
     if (round) {
       const roundNo = Number(round[1]);
       if (roundNo < 2) {
-        setToast("Round 1 is the seed round. Open it from event setup.");
-        setView("setup");
+        setToast("Open Round 1 from Mission control.");
+        setView("mission");
         return;
       }
       try {
@@ -498,7 +534,7 @@ export default function App() {
         setToast(`Round ${roundNo} opened. ${opened.offers} offers queued.`);
         reloadView();
       } catch (error) {
-        setToast(`Could not open the round. ${errorDetail(error)}`);
+        showError(`Could not open the round. ${errorDetail(error)}`);
       }
       return;
     }
@@ -506,7 +542,7 @@ export default function App() {
       try {
         const revealed = await revealEvent();
         if (!revealed.published) {
-          setToast(
+          showError(
             `Reveal blocked by ${revealed.blocked.length} active assignment(s). Resolve them first.`,
           );
         } else {
@@ -517,7 +553,7 @@ export default function App() {
         }
         reloadView();
       } catch (error) {
-        setToast(`Could not reveal the event. ${errorDetail(error)}`);
+        showError(`Could not reveal the event. ${errorDetail(error)}`);
       }
       return;
     }
@@ -552,7 +588,7 @@ export default function App() {
           : error instanceof Error
             ? error.message
             : "Check the roster and seeds.";
-      setToast(`Could not generate the schedule. ${detail}`);
+      showError(`Could not generate the schedule. ${detail}`);
     }
   }
 
@@ -566,7 +602,7 @@ export default function App() {
       setPlan(next);
       setToast(`Groups repaired. Plan v${next.version}.`);
     } catch (error) {
-      setToast(`Could not repair groups. ${errorDetail(error)}`);
+      showError(`Could not repair groups. ${errorDetail(error)}`);
     }
   }
 
@@ -606,7 +642,7 @@ export default function App() {
           : error instanceof Error
             ? error.message
             : "The participant was not changed.";
-      setToast(`Could not update the participant. ${detail}`);
+      showError(`Could not update the participant. ${detail}`);
       reloadView();
     }
   }
@@ -630,7 +666,7 @@ export default function App() {
       }
       reloadView();
     } catch (error) {
-      setToast(`Could not update the participant. ${errorDetail(error)}`);
+      showError(`Could not update the participant. ${errorDetail(error)}`);
       reloadView();
     }
   }
@@ -648,7 +684,7 @@ export default function App() {
       );
       reloadView();
     } catch (error) {
-      setToast(`Could not save the away range. ${errorDetail(error)}`);
+      showError(`Could not save the away range. ${errorDetail(error)}`);
     }
   }
 
@@ -658,7 +694,7 @@ export default function App() {
       setToast("Away range removed.");
       reloadView();
     } catch (error) {
-      setToast(`Could not remove the away range. ${errorDetail(error)}`);
+      showError(`Could not remove the away range. ${errorDetail(error)}`);
     }
   }
 
@@ -677,7 +713,7 @@ export default function App() {
       setToast("Fill-in assigned. The offer is queued.");
       reloadView();
     } catch (error) {
-      setToast(`Could not assign the fill-in. ${errorDetail(error)}`);
+      showError(`Could not assign the fill-in. ${errorDetail(error)}`);
       throw error;
     }
   }
@@ -688,7 +724,7 @@ export default function App() {
       setToast("Track passed unchanged. The next round opens normally.");
       reloadView();
     } catch (error) {
-      setToast(`Could not pass the track. ${errorDetail(error)}`);
+      showError(`Could not pass the track. ${errorDetail(error)}`);
       throw error;
     }
   }
@@ -711,7 +747,7 @@ export default function App() {
       );
       reloadView();
     } catch (error) {
-      setToast(`Could not save the fill-in list. ${errorDetail(error)}`);
+      showError(`Could not save the fill-in list. ${errorDetail(error)}`);
       throw error;
     }
   }
@@ -769,7 +805,7 @@ export default function App() {
       }
       reloadView();
     } catch (error) {
-      setToast(`Could not apply the decision. ${errorDetail(error)}`);
+      showError(`Could not apply the decision. ${errorDetail(error)}`);
       reloadView();
     }
   }
@@ -790,7 +826,7 @@ export default function App() {
           : error instanceof Error
             ? error.message
             : "Check the roster and schedule.";
-      setToast(`Could not start the event. ${detail}`);
+      showError(`Could not start the event. ${detail}`);
     }
   }
 
@@ -806,7 +842,7 @@ export default function App() {
       await exportRevealZip(path);
       setToast(`Reveal ZIP saved to ${path}.`);
     } catch (error) {
-      setToast(`Could not export the reveal. ${errorDetail(error)}`);
+      showError(`Could not export the reveal. ${errorDetail(error)}`);
     }
   }
 
@@ -821,7 +857,7 @@ export default function App() {
       setView("mission");
       reloadView();
     } catch (error) {
-      setToast(`Could not create the event. ${errorDetail(error)}`);
+      showError(`Could not create the event. ${errorDetail(error)}`);
     }
   }
 
@@ -839,7 +875,7 @@ export default function App() {
       );
       reloadView();
     } catch (error) {
-      setToast(`Could not open Round 1. ${errorDetail(error)}`);
+      showError(`Could not open Round 1. ${errorDetail(error)}`);
     }
   }
 
@@ -851,7 +887,7 @@ export default function App() {
       );
       reloadView();
     } catch (error) {
-      setToast(`Could not close the seed round. ${errorDetail(error)}`);
+      showError(`Could not close the seed round. ${errorDetail(error)}`);
     }
   }
 
@@ -861,7 +897,7 @@ export default function App() {
       setToast("Seed deadline moved. The new time is in the audit log.");
       reloadView();
     } catch (error) {
-      setToast(`Could not move the seed deadline. ${errorDetail(error)}`);
+      showError(`Could not move the seed deadline. ${errorDetail(error)}`);
     }
   }
 
@@ -871,7 +907,7 @@ export default function App() {
       setToast(accept ? "Late seed accepted." : "Late seed declined.");
       reloadView();
     } catch (error) {
-      setToast(`Could not decide the late seed. ${errorDetail(error)}`);
+      showError(`Could not decide the late seed. ${errorDetail(error)}`);
     }
   }
 
@@ -885,7 +921,7 @@ export default function App() {
       setToast(`Round ${roundNo} deadline moved. Holders were notified.`);
       reloadView();
     } catch (error) {
-      setToast(`Could not move the deadline. ${errorDetail(error)}`);
+      showError(`Could not move the deadline. ${errorDetail(error)}`);
     }
   }
 
@@ -915,7 +951,7 @@ export default function App() {
       setToast("Settings saved on this computer.");
       focusMainHeading();
     } catch {
-      setToast("Could not save settings. Your changes are still here. Retry.");
+      showError("Could not save settings. Your changes are still here. Retry.");
     } finally {
       setSaving(false);
     }
@@ -947,12 +983,12 @@ export default function App() {
         ? "Not started"
         : mission?.event
           ? "Event"
-          : "No event yet";
+          : null;
   const topbarTitle =
     status === "error"
       ? "Couldn't start"
       : mission?.event?.name ??
-        (status === "loading" ? "Loading event…" : "Create one in Setup");
+        (status === "loading" ? "Loading event…" : "No event yet");
 
   const content: ReactNode =
     status === "loading" ? (
@@ -972,12 +1008,14 @@ export default function App() {
         <AuditLogSkeleton />
       )
     ) : status === "error" ? (
+      // The view keeps its title, so the host knows where the error is.
       <div className="view">
-        <ErrorState code={errorCode} detail={startDetail} onRetry={retry} />
+        <PageHeader title={viewTitles[view]} description="This page could not load." />
+        <ErrorState code={errorCode} detail={startDetail} onRetry={retry} headingLevel={2} />
       </div>
     ) : view === "mission" && mission ? (
       <MissionControlView
-        data={mission}
+        data={missionShown ?? mission}
         timezone={settings?.timezone}
         botConfigured={settings ? settings.botConfigured : true}
         onAction={notify}
@@ -1052,7 +1090,7 @@ export default function App() {
           try {
             setRevealPackage(await setTrackTitle(trackCode, title));
           } catch (error) {
-            setToast(`Could not save the title. ${errorDetail(error)}`);
+            showError(`Could not save the title. ${errorDetail(error)}`);
             throw error;
           }
         }}
@@ -1062,7 +1100,7 @@ export default function App() {
               await addTrackComment(trackCode, participantId, kind, body),
             );
           } catch (error) {
-            setToast(`Could not add the comment. ${errorDetail(error)}`);
+            showError(`Could not add the comment. ${errorDetail(error)}`);
             throw error;
           }
         }}
@@ -1070,7 +1108,7 @@ export default function App() {
           try {
             setRevealPackage(await redactTrackComment(commentId));
           } catch (error) {
-            setToast(`Could not redact the comment. ${errorDetail(error)}`);
+            showError(`Could not redact the comment. ${errorDetail(error)}`);
             throw error;
           }
         }}
@@ -1087,7 +1125,7 @@ export default function App() {
             setView("reveal");
             return { published: true, blocked: [] };
           } catch (error) {
-            setToast(`Could not reveal the event. ${errorDetail(error)}`);
+            showError(`Could not reveal the event. ${errorDetail(error)}`);
             throw error;
           }
         }}
@@ -1107,8 +1145,12 @@ export default function App() {
         onTestNotification={async () => {
           try {
             setToast(await sendTestNotification());
-          } catch {
-            setToast("Could not send the test notification.");
+          } catch (error) {
+            showError(
+              error instanceof Error && error.message.startsWith("Notifications")
+                ? error.message
+                : "Could not send the test notification.",
+            );
           }
         }}
         onRestored={() => {
@@ -1138,6 +1180,24 @@ export default function App() {
       </div>
     );
 
+  const toastBody = toast ? (
+    <div className={`toast toast--${toast.tone}`}>
+      <Icon name={toast.tone === "error" ? "alert" : "check"} size={18} />
+      <span>{toast.text}</span>
+      <button
+        type="button"
+        className="toast__close"
+        aria-label="Dismiss message"
+        onClick={() => {
+          setToast(null);
+          focusMainHeading();
+        }}
+      >
+        <Icon name="x" size={16} />
+      </button>
+    </div>
+  ) : null;
+
   return (
     <>
       <a className="skip-link" href="#main">
@@ -1156,7 +1216,7 @@ export default function App() {
             <span className="brand__wordmark">Monsquaz Swap</span>
           </div>
           <div className="topbar__event">
-            <Eyebrow as="span">{topbarLabel}</Eyebrow>
+            {topbarLabel ? <Eyebrow as="span">{topbarLabel}</Eyebrow> : null}
             <strong title={topbarTitle}>{topbarTitle}</strong>
           </div>
           <div className="topbar__actions">
@@ -1172,7 +1232,7 @@ export default function App() {
               <kbd>Ctrl K</kbd>
             </button>
             <StatusMenu
-              mission={mission}
+              mission={missionShown}
               status={status}
               timezone={settings?.timezone}
               botConfigured={settings ? settings.botConfigured : true}
@@ -1199,8 +1259,16 @@ export default function App() {
             <HelpMenu demo={demo} onOpenPalette={() => setPaletteOpen(true)} />
           </div>
         </header>
-        <div className="band" aria-hidden="true" />
-        <Sidebar view={view} onNavigate={setView} mission={mission} />
+        <div
+          className={`band${mission && !mission.event ? " band--flat" : ""}`}
+          aria-hidden="true"
+        />
+        <Sidebar
+          view={view}
+          onNavigate={setView}
+          mission={mission}
+          botConfigured={settings ? settings.botConfigured : true}
+        />
         <main id="main" className="content" tabIndex={-1}>
           {content}
         </main>
@@ -1214,37 +1282,21 @@ export default function App() {
         onToggleTheme={toggleTheme}
       />
 
-      {toast ? (
-        <div
-          className="toast"
-          role={
-            toast.startsWith("Could not") ||
-            toast.startsWith("Notifications are blocked")
-              ? "alert"
-              : "status"
-          }
-        >
-          <Icon name="check" size={18} />
-          <span>{toast}</span>
-          <button
-            type="button"
-            className="toast__close"
-            aria-label="Dismiss message"
-            onClick={() => {
-              setToast(null);
-              focusMainHeading();
-            }}
-          >
-            <Icon name="x" size={16} />
-          </button>
-        </div>
-      ) : null}
+      {/* Both live regions stay in the page, empty until a message comes, so
+          a screen reader announces the first message too. */}
+      <div role="status" aria-live="polite" className="toast-region">
+        {toast?.tone === "ok" ? toastBody : null}
+      </div>
+      <div role="alert" className="toast-region">
+        {toast?.tone === "error" ? toastBody : null}
+      </div>
 
       {botDialogOpen && settings ? (
         <BotSetupDialog
           settings={settings}
           lockReason={botOffReason}
           onSaved={(next) => {
+            setBotStopped(false);
             setSettings((current) =>
               current ? mergeBotSettings(current, next) : next,
             );
@@ -1294,8 +1346,15 @@ type StepState = "done" | "current" | "next";
  * Setup, Participants, and Schedule are done and mission control carries the
  * phase. Reveal becomes current when the event is ready to reveal.
  */
-export function lifecycleState(mission: MissionControl | null): StepState[] {
+export function lifecycleState(
+  mission: MissionControl | null,
+  botConfigured = true,
+): StepState[] {
   const event = mission?.event;
+  // Before the bot exists, connecting it is the next step, not Setup.
+  if (!event && !botConfigured) {
+    return lifecycleItems.map(() => "next");
+  }
   const stage = event?.stage;
   const revealReady =
     stage === "Reveal" ||
@@ -1314,10 +1373,11 @@ export function lifecycleState(mission: MissionControl | null): StepState[] {
         ? 2
         : stage === "Schedule review"
           ? 3
-          : revealReady
+          : revealReady && stage !== "Reveal"
             ? 4
             : null;
-  const doneThrough = current === null ? 3 : current - 1;
+  // A published reveal finishes every step.
+  const doneThrough = stage === "Reveal" ? 4 : current === null ? 3 : current - 1;
   return lifecycleItems.map((item) =>
     item.step === current
       ? "current"
@@ -1327,7 +1387,17 @@ export function lifecycleState(mission: MissionControl | null): StepState[] {
   );
 }
 
-/** The short phase label: "Setup", "Join", "Plan", "R03", or "Reveal". */
+const viewTitles: Record<ViewKey, string> = {
+  mission: "Mission control",
+  audit: "Audit log",
+  settings: "Settings",
+  setup: "Event setup",
+  people: "Participants",
+  plan: "Schedule planner",
+  reveal: "Reveal show",
+};
+
+/** The short phase label: "Setup", "Join", "Plan", "Round 3", or "Reveal". */
 export function phaseLabel(mission: MissionControl | null): string | null {
   const event = mission?.event;
   if (!event) {
@@ -1340,13 +1410,14 @@ export function phaseLabel(mission: MissionControl | null): string | null {
       return "Join";
     case "Schedule review":
       return "Plan";
+    // The Reveal stage starts when the host publishes.
     case "Reveal":
-      return "Reveal";
+      return "Revealed";
     default:
       if (event.mode === "Async") {
         return event.stage === "Paused" ? "Paused" : "Queue";
       }
-      return `R${String(event.round).padStart(2, "0")}`;
+      return `Round ${event.round}`;
   }
 }
 
@@ -1354,12 +1425,14 @@ function Sidebar({
   view,
   onNavigate,
   mission,
+  botConfigured,
 }: {
   view: ViewKey;
   onNavigate: (view: ViewKey) => void;
   mission: MissionControl | null;
+  botConfigured: boolean;
 }) {
-  const states = lifecycleState(mission);
+  const states = lifecycleState(mission, botConfigured);
   const phase = phaseLabel(mission);
   const item = (target: ViewKey) => ({
     className: `nav-item${view === target ? " nav-item--active" : ""}`,
@@ -1488,7 +1561,9 @@ function StatusMenu({
       ? "danger"
       : status === "loading"
         ? "muted"
-        : bot?.status === "Online" && botConfigured
+        : bot?.lock
+          ? "warn"
+          : bot?.status === "Online" && botConfigured
           ? "ok"
           : bot?.status === "Offline"
             ? "danger"
@@ -1502,7 +1577,13 @@ function StatusMenu({
         ? "Not started"
         : !botConfigured
           ? "No bot"
-          : bot?.status === "Online"
+          : bot?.lock === "foreign"
+            ? "Bot elsewhere"
+            : bot?.lock === "lost" || bot?.lock === "free"
+              ? "Bot stopped"
+              : bot?.lock === "unknown"
+                ? "Bot unknown"
+                : bot?.status === "Online"
           ? "Bot ok"
           : bot?.status === "Connecting"
             ? "Bot connecting"
@@ -1511,10 +1592,6 @@ function StatusMenu({
               : bot?.status === "Offline"
                 ? "Bot offline"
                 : "No bot";
-  const phase =
-    event && event.mode === "Classic" && /^R\d+$/.test(phaseLabel(mission) ?? "")
-      ? `R${String(event.round).padStart(2, "0")}/${event.totalRounds}`
-      : phaseLabel(mission);
 
   return (
     <div className="menu-anchor" ref={ref}>
@@ -1527,11 +1604,6 @@ function StatusMenu({
         onClick={() => setOpen(!open)}
       >
         <Icon name={tone === "ok" ? "dot" : statusIcon(tone)} size={14} />
-        {phase ? (
-          <span className="topbar-status__phase">
-            <span className="code">{phase}</span> ·{" "}
-          </span>
-        ) : null}
         <span>{botText}</span>
       </button>
       {open ? (
@@ -1558,7 +1630,7 @@ function StatusMenu({
             {event ? (
               <>
                 <dt>Phase</dt>
-                <dd>{event.stage}</dd>
+                <dd>{phaseLabel(mission) ?? event.stage}</dd>
               </>
             ) : null}
             <dt>Time zone</dt>

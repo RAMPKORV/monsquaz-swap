@@ -31,6 +31,7 @@ pub(crate) fn router(shared: Arc<SimShared>) -> Router {
             "/api/v10/guilds/{guild_id}/channels",
             get(get_guild_channels),
         )
+        .route("/api/v10/guilds/{guild_id}/members", get(get_guild_members))
         .route("/api/v10/applications/@me", get(get_application))
         .route(
             "/api/v10/applications/{application_id}/guilds/{guild_id}/commands",
@@ -175,6 +176,37 @@ async fn get_guild_channels(
         .map(payload::guild_channel_json)
         .collect::<Vec<_>>();
     Ok(Json(Value::Array(channels)))
+}
+
+async fn get_guild_members(
+    State(shared): State<Arc<SimShared>>,
+    Path(guild_id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    if guild_id != shared.config.guild_id {
+        return Err(ApiError {
+            status: StatusCode::NOT_FOUND,
+            code: 10004,
+            message: "Unknown Guild".to_string(),
+        });
+    }
+    let state = shared.state();
+    let members = state
+        .users
+        .values()
+        .map(|user| {
+            json!({
+                "user": payload::user_json(user),
+                "nick": null,
+                "roles": [],
+                "joined_at": "2025-01-01T00:00:00.000000+00:00",
+                "deaf": false,
+                "mute": false,
+                "flags": 0,
+                "pending": false
+            })
+        })
+        .collect::<Vec<_>>();
+    Ok(Json(Value::Array(members)))
 }
 
 async fn get_application(State(shared): State<Arc<SimShared>>) -> Json<Value> {

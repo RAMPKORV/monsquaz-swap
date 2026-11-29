@@ -48,9 +48,10 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   await page.locator("#bot-reveal").selectOption("900000000000000012");
   await page.getByRole("button", { name: "Save connection" }).click();
   await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
-  await page.locator("#bot-test-user").fill("910000000000000001");
+  // The simulator names no human owner, so the app asks for a person.
+  await page.locator("#bot-test-user").selectOption("910000000000000001");
   await page.getByRole("button", { name: "Send test", exact: true }).click();
-  await expect(page.getByText(/^Test message sent\./)).toBeVisible();
+  await expect(page.getByText("Test message sent to mira.")).toBeVisible();
   await page.getByRole("button", { name: "Done" }).click();
 
   // Create the event in the setup wizard.
@@ -120,11 +121,11 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   await page.getByRole("button", { name: "Open Round 2" }).click();
   await expect(page.locator(".toast")).toContainText("Round 2 opened");
 
-  // Move the open deadline through the dialog.
-  await page.getByRole("button", { name: "Move deadline" }).click();
+  // Extend the open deadline through the dialog.
+  await page.getByRole("button", { name: "Extend deadline" }).click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Move deadline" })
+    .getByRole("button", { name: "Extend deadline" })
     .click();
   await expect(page.locator(".toast")).toContainText("deadline moved");
   let skippedTrack = "";

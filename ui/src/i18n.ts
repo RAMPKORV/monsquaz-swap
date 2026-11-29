@@ -5,6 +5,9 @@
 // Do not build sentences by joining translated fragments.
 
 export const messages = {
+  /** The one host privacy line. Every screen uses it. */
+  privacy:
+    "Anonymous to participants until the reveal. You can see who made what.",
   join: {
     title: "Invite participants",
     detail:
@@ -12,7 +15,8 @@ export const messages = {
     intro: "Join the swap:",
     commandLabel: "Run /swap join in the server.",
     command: "/swap join",
-    retry: "If the bot does not answer within a minute, run /swap join again.",
+    retry:
+      "If the bot does not answer within a minute, you can run /swap join again.",
     options:
       "The bot then asks in your DMs how many tracks you will edit ({minimum}–20) and your timezone. Press a button to answer.",
     strictOptions:
@@ -24,7 +28,7 @@ export const messages = {
     seedHelp: "A seed is a track you made.",
     formats: "Allowed formats:",
     size: "Maximum size: {size} MiB.",
-    next: "The swap starts when signups close. Tracks to edit then arrive in your DMs.",
+    next: "The swap starts when the host closes joining. Tracks to edit then arrive in your DMs.",
     asyncNext:
       "The swap starts when seed intake closes. Tracks to edit then arrive in your DMs.",
     copy: "Copy join instructions",
@@ -33,7 +37,7 @@ export const messages = {
     copyFallback: "Select this text and copy it:",
     closed:
       "The roster is locked. These are the instructions this event used.",
-    open: "Join phase open",
+    open: "Joining is open",
     preview: "Draft preview",
     previewHelp:
       "Create the event first. Then copy the instructions on mission control.",

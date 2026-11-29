@@ -272,7 +272,7 @@ Rules:
   also needs one after an unclaimed offer at the deadline, or after a turn
   that the host marks missed.
 - Tier 1 is a dedicated fill-in: a volunteer, or a signup without a seed at
-  roster lock. The handoff cap applies to a dedicated fill-in.
+  roster lock. The claim cap applies to a dedicated fill-in.
 - Tier 2 is a seeded participant who submitted their own turn in the current
   round. The current plan must not give that participant the track in any
   round.
@@ -282,7 +282,7 @@ Rules:
 - Both tiers need a ready, active person who has no active assignment, does
   not own the track, and never saw the track.
 - A tier-2 turn is an extra turn. The extra turn does not count toward the
-  handoff cap of the participant. The reveal marks the turn as a fill-in.
+  claim cap of the participant. The reveal marks the turn as a fill-in.
 - The app ranks the people in one tier by fewest edits, then by a stable
   hash of the event, the track, and the person.
 - `host_appoints`: the host selects one eligible person. A skip or an expiry

@@ -19,6 +19,7 @@ import {
   parseZonedInput,
   toZonedInput,
 } from "../format";
+import { messages } from "../i18n";
 
 export function PeopleView({
   data,
@@ -176,6 +177,9 @@ export function PeopleView({
     onSetPaused(row.id, row.status !== "Paused");
   }
 
+  const strictAway = data.event?.handoffPolicy === "Strict";
+  const [copyNote, setCopyNote] = useState<{ ok: boolean; text: string } | null>(null);
+
   if (!data.event) {
     return (
       <div className="view">
@@ -188,7 +192,7 @@ export function PeopleView({
           title="No event yet"
           detail="Create an event first. People then join by sending one seed track to the bot."
           action={
-            <Button variant="secondary" onClick={() => onAction("Open event setup")}>
+            <Button variant="primary" onClick={() => onAction("Open event setup")}>
               Open event setup
             </Button>
           }
@@ -201,15 +205,10 @@ export function PeopleView({
     <div className="view">
       <PageHeader
         title="Participants"
-        description={`${data.event.name}. ${
+        description={
           data.event.openSchedule
             ? "Open schedule is on. Participants also see the full mapping."
-            : "The host sees the mapping; participants do not."
-        }`}
-        actions={
-          <StatusChip tone={paused > 0 ? "warn" : "ok"}>
-            {paused > 0 ? `${paused} paused` : "All ready"}
-          </StatusChip>
+            : messages.privacy
         }
       />
 
@@ -223,17 +222,19 @@ export function PeopleView({
         </div>
       ) : null}
 
-      <div className="people-summary" aria-label="Participant totals">
-        <Fact label="Active" value={active} icon="users" />
-        <Fact label="Ready" value={ready} icon="check" />
-        <Fact
-          label="Paused"
-          value={paused}
-          icon="pause"
-          tone={paused > 0 ? "warn" : "ok"}
-        />
-        <Fact label="Fill-ins" value={fillIns} icon="shuffle" />
-      </div>
+      <p className="field-help" aria-label="Participant totals">
+        {[
+          `${active} active`,
+          // Ready + Paused = Active: one number while nobody is paused.
+          ready !== active ? `${ready} ready` : null,
+          paused > 0 ? `${paused} paused` : null,
+          fillIns > 0
+            ? `${fillIns} ${fillIns === 1 ? "fill-in" : "fill-ins"}`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
       {gone > 0 ? (
         <p className="field-help">
           {gone} {gone === 1 ? "person is" : "people are"} left or removed. They
@@ -256,6 +257,15 @@ export function PeopleView({
         </p>
       ) : null}
 
+      <p className="visually-hidden" role="status" aria-live="polite">
+        {copyNote?.ok ? copyNote.text : ""}
+      </p>
+      {copyNote && !copyNote.ok ? (
+        <p className="field-help field-help--danger" role="alert">
+          {copyNote.text}
+        </p>
+      ) : null}
+
       <section className="filter-bar" aria-label="Participant filters">
         <div className="search">
           <Icon name="search" size={18} />
@@ -270,21 +280,23 @@ export function PeopleView({
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
-        <div className="select-wrap">
-          <label className="visually-hidden" htmlFor="people-role">
-            Filter by role
-          </label>
-          <select
-            id="people-role"
-            className="input"
-            value={role}
-            onChange={(event) => setRole(event.target.value)}
-          >
-            <option value="all">All roles</option>
-            <option value="Participant">Participants</option>
-            <option value="Fill-in">Fill-ins</option>
-          </select>
-        </div>
+        {fillIns > 0 ? (
+          <div className="select-wrap">
+            <label className="visually-hidden" htmlFor="people-role">
+              Filter by role
+            </label>
+            <select
+              id="people-role"
+              className="input"
+              value={role}
+              onChange={(event) => setRole(event.target.value)}
+            >
+              <option value="all">All roles</option>
+              <option value="Participant">Participants</option>
+              <option value="Fill-in">Fill-ins</option>
+            </select>
+          </div>
+        ) : null}
         <div className="select-wrap">
           <label className="visually-hidden" htmlFor="people-status">
             Filter by status
@@ -317,13 +329,13 @@ export function PeopleView({
           }
           detail={
             rows.length === 0
-              ? "The doors are open. Share the join instructions. A signup without a seed becomes a fill-in when signups close."
+              ? "Joining is open. Share the join instructions. A person without a seed becomes a fill-in when the roster locks."
               : "Clear the search or choose another role or status."
           }
           action={
             rows.length > 0 ? (
               <Button
-                variant="secondary"
+                variant="primary"
                 onClick={() => {
                   setQuery("");
                   setRole("all");
@@ -349,20 +361,19 @@ export function PeopleView({
         >
           <table className="people-table">
             <caption className="visually-hidden">
-              Participants, role, status, seed track, timezone, handoffs, join
-              date, and actions
+              Participants, status, seed track, timezone, tracks, join date,
+              and actions
             </caption>
             <thead>
               <tr>
                 <th scope="col">Person</th>
-                <th scope="col">Role</th>
                 <th scope="col">Status</th>
                 <th scope="col">Seed track</th>
                 <th scope="col" className="col-timezone">
                   Timezone
                 </th>
-                <th scope="col" className="col-handoffs">
-                  Handoffs
+                <th scope="col" className="col-tracks">
+                  Tracks / claim cap
                 </th>
                 <th scope="col" className="col-joined">
                   Joined
@@ -381,6 +392,9 @@ export function PeopleView({
                       <span>
                         <span className="person-name">
                           <strong>{row.displayName}</strong>
+                          {row.role === "Fill-in" ? (
+                            <span className="role role--fill">Fill-in</span>
+                          ) : null}
                           {row.deliveryRisk ? (
                             <span
                               className="risk-mark"
@@ -410,28 +424,20 @@ export function PeopleView({
                     </span>
                   </td>
                   <td>
-                    <span className="cell-label">Role</span>
-                    <span
-                      className={`role role--${
-                        row.role === "Fill-in" ? "fill" : "seed"
-                      }`}
-                    >
-                      {row.role}
-                    </span>
-                  </td>
-                  <td>
                     <span className="cell-label">Status</span>
                     <StatusChip
                       plain
                       tone={
-                        row.status === "Ready"
+                        shownStatus(row) === "Ready"
                           ? "ok"
-                          : row.status === "Paused"
-                            ? "warn"
-                            : "muted"
+                          : shownStatus(row) === "Editing"
+                            ? "info"
+                            : row.status === "Left" || row.status === "Removed"
+                            ? "muted"
+                            : "warn"
                       }
                     >
-                      {row.status}
+                      {shownStatus(row)}
                     </StatusChip>
                     {row.expiryStrikes > 0 ? (
                       <small className="muted person-expiry">
@@ -460,8 +466,8 @@ export function PeopleView({
                     <span className="cell-label">Timezone</span>
                     {row.timezone}
                   </td>
-                  <td className="col-handoffs">
-                    <span className="cell-label">Handoffs</span>
+                  <td className="col-tracks">
+                    <span className="cell-label">Tracks / claim cap</span>
                     <span className="handoff-count">
                       <strong>{row.handoffsUsed}</strong> / {row.maxHandoffs}
                     </span>
@@ -481,6 +487,7 @@ export function PeopleView({
                       onPause={() => togglePause(row)}
                       onLeave={() => setLeaveFor({ row, leave: true, step: 1 })}
                       onRestore={() => setLeaveFor({ row, leave: false, step: 1 })}
+                      onCopied={setCopyNote}
                     />
                   </td>
                 </tr>
@@ -505,14 +512,16 @@ export function PeopleView({
               </Button>
               {leaveFor.step === 1 ? (
                 <Button
-                  variant="primary"
+                  variant={leaveFor.leave ? "danger" : "primary"}
+                  className={leaveFor.leave ? "dialog__danger-action" : undefined}
                   onClick={() => setLeaveFor({ ...leaveFor, step: 2 })}
                 >
-                  Continue
+                  {leaveFor.leave ? "Mark as left" : "Continue"}
                 </Button>
               ) : (
                 <Button
                   variant={leaveFor.leave ? "danger" : "primary"}
+                  className={leaveFor.leave ? "dialog__danger-action" : undefined}
                   onClick={() => {
                     onLeaveChange?.(leaveFor.row.id, leaveFor.leave);
                     setLeaveFor(null);
@@ -527,7 +536,14 @@ export function PeopleView({
           {leaveFor.step === 1 ? (
             leaveFor.leave ? (
               <ul className="dialog-list">
-                <li>A held track is skipped now and returns unchanged.</li>
+                {/* What happens to the held track depends on the mode. */}
+                <li>
+                  {!leaveFor.row.holding
+                    ? `${leaveFor.row.displayName} holds no track now.`
+                    : data.event?.mode === "Async"
+                      ? `Track ${leaveFor.row.holding.trackCode} goes back to the queue unchanged. The bot offers it to the next person.`
+                      : `Track ${leaveFor.row.holding.trackCode} has no holder in Round ${leaveFor.row.holding.roundNo}. You choose a fill-in on Mission control.`}
+                </li>
                 {leaveFor.row.role === "Participant" ? (
                   <li>
                     This person&apos;s seed track stays in the event and keeps
@@ -537,11 +553,7 @@ export function PeopleView({
                   <li>This person has no personal seed track.</li>
                 )}
                 <li>Past credits keep the name.</li>
-                <li>
-                  The bot sends this person no DMs unless you ask them to
-                  return.
-                </li>
-                <li>Only you can undo this, and the person must confirm.</li>
+                <li>You can ask them to return; they must accept.</li>
               </ul>
             ) : (
               <p>
@@ -567,12 +579,13 @@ export function PeopleView({
           onClose={() => setAwayFor(null)}
           footer={
             <>
-              <Button variant="quiet" onClick={() => setAwayFor(null)}>
-                Keep the schedule
+              <Button variant="secondary" onClick={() => setAwayFor(null)}>
+                Cancel
               </Button>
+              {/* Under full coverage the dates block the schedule: not the
+                  default choice. */}
               <Button
-                variant="primary"
-                disabled={!awayValid}
+                variant={strictAway ? "secondary" : "primary"}
                 onClick={() => {
                   if (!awayValid) {
                     setAwayError("Away until must be after Away from.");
@@ -589,17 +602,22 @@ export function PeopleView({
                   setAwayFor(null);
                 }}
               >
-                Add away range
+                Add away dates
               </Button>
             </>
           }
         >
-          <p>
-            {data.event?.handoffPolicy === "Strict"
-              ? "Full coverage cannot skip a round. This range removes the participant from each exchange round that overlaps it, so the schedule is blocked until you remove the range or switch Participation to Cap-limited."
-              : "The planner skips this person in the exchange rounds that overlap an away range. Each empty round needs a fill-in or a manual edit. The seed round is not affected."}{" "}
-            Times use the event timezone. The database stores UTC.
-          </p>
+          {strictAway ? (
+            <p className="dialog__warning">
+              Away dates block the schedule in this event. Full coverage cannot
+              skip a round, so the plan stops until you remove the dates.
+            </p>
+          ) : (
+            <p>
+              The planner skips this person in the rounds that overlap the away
+              dates. Each empty round needs a fill-in or a manual edit.
+            </p>
+          )}
           {awayFor.away.length > 0 ? (
             <ul className="away-list" role="list">
               {awayFor.away.map((range) => (
@@ -610,7 +628,7 @@ export function PeopleView({
                   </span>
                   <Button
                     variant="quiet"
-                    ariaLabel={`Remove away range for ${awayFor.displayName}`}
+                    ariaLabel={`Remove away dates for ${awayFor.displayName}`}
                     onClick={() => onRemoveAvailability(range.id)}
                   >
                     Remove
@@ -620,7 +638,7 @@ export function PeopleView({
             </ul>
           ) : null}
           {awayError ? (
-            <p className="field-help field-help--danger" role="alert">
+            <p className="field-help field-help--danger" id="away-error" role="alert">
               {awayError}
             </p>
           ) : null}
@@ -628,13 +646,13 @@ export function PeopleView({
             label="Away from"
             htmlFor="away-start"
             helpId="away-start-help"
-            help="The time uses the event timezone. The range ends at the first available time."
+            help="Event time. The dates end at the first time they can work again."
           >
             <input
               id="away-start"
               className="input"
               type="datetime-local"
-              aria-describedby="away-start-help"
+              aria-describedby={awayError ? "away-start-help away-error" : "away-start-help"}
               aria-invalid={awayError ? true : undefined}
               value={awayStart}
               onChange={(event) => setAwayStart(event.target.value)}
@@ -650,7 +668,7 @@ export function PeopleView({
               id="away-end"
               className="input"
               type="datetime-local"
-              aria-describedby="away-end-help"
+              aria-describedby={awayError ? "away-end-help away-error" : "away-end-help"}
               aria-invalid={awayError ? true : undefined}
               value={awayEnd}
               onChange={(event) => setAwayEnd(event.target.value)}
@@ -679,6 +697,7 @@ function RowActions({
   onPause,
   onLeave,
   onRestore,
+  onCopied,
 }: {
   row: PersonRow;
   open: boolean;
@@ -687,6 +706,7 @@ function RowActions({
   onPause: () => void;
   onLeave: () => void;
   onRestore: () => void;
+  onCopied: (note: { ok: boolean; text: string }) => void;
 }) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -701,29 +721,69 @@ function RowActions({
     if (!trigger || !panel) {
       return;
     }
-    const rect = trigger.getBoundingClientRect();
-    const width = panel.offsetWidth || 176;
-    const height = panel.offsetHeight || 160;
-    const left = Math.min(
-      Math.max(8, rect.right - width),
-      Math.max(8, window.innerWidth - width - 8),
-    );
-    const below = rect.bottom + 4;
-    const top =
-      below + height > window.innerHeight - 8
-        ? Math.max(8, rect.top - height - 4)
-        : below;
-    setPosition({ top, left });
-    panel.querySelector<HTMLButtonElement>("button")?.focus();
+    // The panel sits below the trigger (or above it near the bottom edge),
+    // never over it. Layout can still move after the menu opens, so place it
+    // again on the next frame and on scroll or resize.
+    function place() {
+      const rect = trigger!.getBoundingClientRect();
+      const width = panel!.offsetWidth || 176;
+      const height = panel!.offsetHeight || 160;
+      const left = Math.min(
+        Math.max(8, rect.right - width),
+        Math.max(8, window.innerWidth - width - 8),
+      );
+      const below = rect.bottom + 4;
+      const top =
+        below + height > window.innerHeight - 8
+          ? Math.max(8, rect.top - height - 4)
+          : below;
+      setPosition({ top, left });
+    }
+    place();
+    const frame = requestAnimationFrame(place);
+    void document.fonts?.ready.then(place);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    panel.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
+    // Menu keys: arrows and Home/End move, Escape and Tab close and return
+    // focus to the trigger, and focus leaving the menu closes it.
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" || event.key === "Tab") {
         event.preventDefault();
+        onToggle();
+        return;
+      }
+      const options = [...panel!.querySelectorAll<HTMLButtonElement>("[role=menuitem]")];
+      const index = options.indexOf(document.activeElement as HTMLButtonElement);
+      const next =
+        event.key === "ArrowDown"
+          ? (index + 1) % options.length
+          : event.key === "ArrowUp"
+            ? (index - 1 + options.length) % options.length
+            : event.key === "Home"
+              ? 0
+              : event.key === "End"
+                ? options.length - 1
+                : null;
+      if (next !== null) {
+        event.preventDefault();
+        options[next]?.focus();
+      }
+    }
+    function onFocusOut(event: FocusEvent) {
+      const to = event.relatedTarget as Node | null;
+      if (to && !panel!.contains(to) && to !== trigger) {
         onToggle();
       }
     }
     document.addEventListener("keydown", onKey);
+    panel.addEventListener("focusout", onFocusOut);
     return () => {
       document.removeEventListener("keydown", onKey);
+      panel.removeEventListener("focusout", onFocusOut);
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
       if (trigger.isConnected) {
         trigger.focus();
       }
@@ -748,10 +808,21 @@ function RowActions({
           },
           { label: "Mark as left", icon: "minus" as const, run: onLeave },
           {
-            label: "Copy user ID",
+            label: "Copy Discord ID (for support)",
             icon: "copy" as const,
             run: () => {
-              void navigator.clipboard?.writeText(row.id);
+              const failed = {
+                ok: false,
+                text: `Could not copy. ${row.displayName}'s Discord ID is ${row.id}.`,
+              };
+              if (!navigator.clipboard) {
+                onCopied(failed);
+                return;
+              }
+              navigator.clipboard.writeText(row.id).then(
+                () => onCopied({ ok: true, text: `${row.displayName}'s Discord ID is copied.` }),
+                () => onCopied(failed),
+              );
             },
           },
         ];
@@ -764,6 +835,7 @@ function RowActions({
     <div className="row-menu">
       <button
         ref={triggerRef}
+        id={`row-menu-${row.id}`}
         type="button"
         className="row-menu__trigger"
         aria-haspopup="menu"
@@ -779,6 +851,7 @@ function RowActions({
               ref={panelRef}
               className="row-menu__panel"
               role="menu"
+              aria-labelledby={`row-menu-${row.id}`}
               style={{ position: "fixed", top: position.top, left: position.left }}
             >
               {items.map((item) => (
@@ -802,6 +875,20 @@ function RowActions({
   );
 }
 
+/** The status that matters: Late, Editing, and Offer expired before a plain Ready. */
+function shownStatus(row: PersonRow): string {
+  if (row.status !== "Ready") {
+    return row.status;
+  }
+  if (row.late) {
+    return "Late";
+  }
+  if (row.holding) {
+    return "Editing";
+  }
+  return row.expiryStrikes > 0 ? "Offer expired" : "Ready";
+}
+
 function formatAwayShort(
   startsAt: number,
   endsAt: number,
@@ -821,28 +908,6 @@ function formatAwayRange(
   )}`;
 }
 
-function Fact({
-  label,
-  value,
-  icon,
-  tone = "ok",
-}: {
-  label: string;
-  value: number;
-  icon: "users" | "shuffle" | "alert" | "check" | "pause";
-  tone?: "ok" | "warn";
-}) {
-  return (
-    <div className={`fact ${tone === "warn" ? "fact--warn" : ""}`}>
-      <Icon name={icon} size={18} />
-      <span>
-        <strong>{value}</strong>
-        <small>{label}</small>
-      </span>
-    </div>
-  );
-}
-
 export function PeopleSkeleton() {
   return (
     <div className="view" role="status" aria-busy="true" aria-label="Loading participants">
@@ -854,11 +919,7 @@ export function PeopleSkeleton() {
           <Skeleton width="min(100%, 560px)" height={16} />
         </div>
       </div>
-      <div className="people-summary">
-        {Array.from({ length: 4 }, (_, index) => (
-          <Skeleton key={index} width="100%" height={76} />
-        ))}
-      </div>
+      <Skeleton width="240px" height={14} />
       <div className="filter-bar">
         <Skeleton width="100%" height={42} />
       </div>

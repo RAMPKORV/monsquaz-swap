@@ -40,6 +40,26 @@ fi
 PROFILE="$(mktemp -d)"
 trap 'kill "$PREVIEW_PID" 2>/dev/null || true; rm -rf "$PROFILE"' EXIT
 
+# A state with a positioned popup open on load: Playwright waits for the
+# layout to settle, so the popup sits where a person sees it.
+pwshot() {
+  local name="$1"
+  local query="$2"
+  local width="$3"
+  local height="$4"
+  if [ -n "${ONLY:-}" ] && [[ "$name" != *"$ONLY"* ]]; then
+    return
+  fi
+  if [[ "$name" == *-light-* ]]; then
+    THEME=light
+  else
+    THEME=dark
+  fi
+  CHROMIUM_PATH="$(command -v "$CHROMIUM")" node ui/scripts/pw-shot.mjs \
+    "http://localhost:$PORT/?demo=1&static=1&theme=$THEME&$query" \
+    "$width" "$height" "$OUT/$name.png"
+}
+
 shot() {
   local name="$1"
   local query="$2"
@@ -85,8 +105,8 @@ shot() {
     fi
     case "$name" in
       plan-participant-view-*)
-        if [[ "$dom" != *"Redaction preview</h1>"* ]]; then
-          echo "capture $name did not render the redaction preview" >&2
+        if [[ "$dom" != *"Participant view</h1>"* ]]; then
+          echo "capture $name did not render the participant view" >&2
           exit 1
         fi
         ;;
@@ -141,12 +161,12 @@ shot plan-stranded-light-1024 "view=plan&state=stranded&theme=light" 1024 700
 shot mission-expiry-dark-640 "view=mission&state=expiry" 640 800
 shot people-populated-dark-640 "view=people" 640 900
 shot people-dense-dark-640 "view=people&state=dense" 640 1200
-shot people-menu-dark-1280 "view=people&menu=first" 1280 800
-shot people-menu-dark-1024 "view=people&menu=first" 1024 700
-shot people-menu-dark-640 "view=people&menu=first" 640 900
-shot people-menu-light-1280 "view=people&menu=first&theme=light" 1280 800
-shot people-menu-light-1024 "view=people&menu=first&theme=light" 1024 700
-shot people-menu-light-640 "view=people&menu=first&theme=light" 640 900
+pwshot people-menu-dark-1280 "view=people&menu=first" 1280 800
+pwshot people-menu-dark-1024 "view=people&menu=first" 1024 700
+pwshot people-menu-dark-640 "view=people&menu=first" 640 900
+pwshot people-menu-light-1280 "view=people&menu=first&theme=light" 1280 800
+pwshot people-menu-light-1024 "view=people&menu=first&theme=light" 1024 700
+pwshot people-menu-light-640 "view=people&menu=first&theme=light" 640 900
 shot setup-populated-dark-640 "view=setup" 640 900
 shot setup-async-basics-dark-640 "view=setup&state=async" 640 900
 shot plan-dense-dark-640 "view=plan&state=dense" 640 900
@@ -208,9 +228,6 @@ shot mission-outage-dark-1280 "view=mission&state=outage" 1280 800
 shot mission-outage-dark-1024 "view=mission&state=outage" 1024 700
 shot mission-outage-light-1280 "view=mission&state=outage&theme=light" 1280 800
 shot mission-outage-light-1024 "view=mission&state=outage&theme=light" 1024 700
-shot mission-expiry-decision-dark-1280 "view=mission&state=expiry&dialog=expiry" 1280 800
-shot mission-expiry-decision-dark-1024 "view=mission&state=expiry&dialog=expiry" 1024 700
-shot mission-expiry-decision-light-1280 "view=mission&state=expiry&dialog=expiry&theme=light" 1280 800
 shot mission-seed-error-dark-1280 "view=mission&state=seed-setup&seedError=1" 1280 800
 
 shot people-empty-dark-1280 "view=people&state=empty" 1280 800
@@ -255,10 +272,10 @@ shot plan-edit-dark-1280 "view=plan&state=flexible&dialog=edit" 1280 800
 shot plan-edit-selected-dark-1280 "view=plan&state=flexible&dialog=edit&candidate=first" 1280 800
 shot plan-cell-focus-dark-1280 "view=plan&state=flexible&focus=cell" 1280 800
 shot plan-edit-dark-1024 "view=plan&state=flexible&dialog=edit" 1024 700
-shot plan-edit-light-1280 "view=plan&state=dense&dialog=edit&theme=light" 1280 800
-shot plan-edit-no-swap-dark-1280 "view=plan&state=dense&dialog=edit&nocandidates=1" 1280 800
-shot plan-edit-no-swap-dark-1024 "view=plan&state=dense&dialog=edit&nocandidates=1" 1024 700
-shot plan-edit-dark-zoom200 "view=plan&state=dense&dialog=edit" 640 400
+shot plan-edit-light-1280 "view=plan&state=flexible&dialog=edit&theme=light" 1280 800
+shot plan-edit-no-swap-dark-1280 "view=plan&state=flexible&dialog=edit&nocandidates=1" 1280 800
+shot plan-edit-no-swap-dark-1024 "view=plan&state=flexible&dialog=edit&nocandidates=1" 1024 700
+shot plan-edit-dark-zoom200 "view=plan&state=flexible&dialog=edit" 640 400
 shot plan-populated-light-1280 "view=plan&theme=light" 1280 800
 shot plan-populated-dark-1024 "view=plan" 1024 700
 shot plan-empty-dark-1024 "view=plan&state=empty" 1024 700
@@ -393,8 +410,8 @@ shot settings-restore-error-dark-1280 "view=settings&dialog=restore&restore=erro
 shot settings-restore-error-light-1280 "view=settings&dialog=restore&restore=error&theme=light" 1280 800
 shot settings-restore-error-dark-1024 "view=settings&dialog=restore&restore=error" 1024 700
 shot settings-restore-error-light-1024 "view=settings&dialog=restore&restore=error&theme=light" 1024 700
-shot settings-restore-damaged-dark-1280 "view=settings&dialog=restore&restore=error" 1280 800
-shot settings-restore-damaged-light-1024 "view=settings&dialog=restore&restore=error&theme=light" 1024 700
+shot settings-restore-damaged-dark-1280 "view=settings&dialog=restore&restore=damaged" 1280 800
+shot settings-restore-damaged-light-1024 "view=settings&dialog=restore&restore=damaged&theme=light" 1024 700
 shot settings-restore-folder-error-dark-1280 "view=settings&dialog=restore&restore=folder-error" 1280 800
 shot settings-restore-folder-error-light-1280 "view=settings&dialog=restore&restore=folder-error&theme=light" 1280 800
 shot settings-restore-folder-error-dark-1024 "view=settings&dialog=restore&restore=folder-error" 1024 700
@@ -480,9 +497,9 @@ shot reveal-credits-light-1280 "view=reveal&stream=0&section=credits" 1280 800
 shot reveal-credits-dark-1024 "view=reveal&stream=0&section=credits" 1024 700
 shot reveal-comments-dark-1280 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&section=comments" 1280 800
 shot reveal-comments-dark-1024 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&section=comments" 1024 700
-shot reveal-publish-dark-1280 "view=reveal&stream=0&dialog=publish" 1280 800
-shot reveal-publish-dark-1024 "view=reveal&stream=0&dialog=publish" 1024 700
-shot reveal-publish-light-1280 "view=reveal&stream=0&dialog=publish" 1280 800
+shot reveal-publish-dark-1280 "view=reveal&state=reveal-ready&stream=0&dialog=publish" 1280 800
+shot reveal-publish-dark-1024 "view=reveal&state=reveal-ready&stream=0&dialog=publish" 1024 700
+shot reveal-publish-light-1280 "view=reveal&state=reveal-ready&stream=0&dialog=publish" 1280 800
 shot reveal-redact-dark-1280 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" 1280 800
 shot reveal-redact-dark-1024 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" 1024 700
 shot reveal-blocked-dark-1280 "view=reveal&stream=0&dialog=publish&blocked=1" 1280 800
@@ -526,8 +543,8 @@ assert_text() {
   echo "verified $name"
 }
 
-assert_text mission-expiry-decision "view=mission&state=expiry&dialog=expiry" "Expiry decision"
+assert_text mission-expiry "view=mission&state=expiry" "Dismiss all"
 assert_text people-menu "view=people&menu=first" "Away dates"
-assert_text plan-infeasible "view=plan&state=infeasible" "What can change"
+assert_text plan-infeasible "view=plan&state=infeasible" "claim cap in Participants"
 assert_text reveal-redact "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" "Redact this comment?"
 assert_text setup-async-basics "view=setup&state=async" "Claim reminder"

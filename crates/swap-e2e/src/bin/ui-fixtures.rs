@@ -194,6 +194,8 @@ impl World {
                 reveal_id: "1184276040002".to_string(),
                 reveal_name: "swap-reveal".to_string(),
                 bot_identity: "Monsquaz Bot".to_string(),
+                bot_owner_id: "1184276030001".to_string(),
+                bot_owner_name: "Robin".to_string(),
             },
         );
         host.configure_bot(
@@ -584,18 +586,18 @@ fn review(shape: Shape, state: &str, note: &str, low_cap: bool) -> Result<Value>
             .ok_or_else(|| "the plan view is missing".to_string())?;
         plan["status"] = json!("Infeasible");
         plan["gaps"] = json!(0);
+        // The host command returns plain copy; drop the fixture's own
+        // "command: " prefix so the screen shows what the host sees.
+        let detail = error
+            .strip_prefix("host_generate_plan: ")
+            .unwrap_or(&error)
+            .to_string();
         plan["warnings"] = json!([
             {
                 "id": "infeasible-strict",
                 "severity": "danger",
-                "title": "The strict plan cannot place every turn",
-                "detail": format!("The engine refused the plan: {error}")
-            },
-            {
-                "id": "infeasible-fix",
-                "severity": "info",
-                "title": "What can change",
-                "detail": "Raise the handoff caps in Participants, or switch to Flexible participation in Setup. The earlier rounds keep their assignments."
+                "title": "The plan cannot give everyone every round",
+                "detail": detail
             }
         ]);
     }
@@ -1140,7 +1142,7 @@ fn run(out: &Path) -> Result<()> {
             review(
                 shape,
                 "flexible",
-                "Flexible participation. Two people chose a low handoff cap.",
+                "Flexible participation. Two people chose a low claim cap.",
                 true,
             )
         }),

@@ -357,6 +357,10 @@ summary {
   background: var(--band);
 }
 
+.band--flat {
+  background: var(--line);
+}
+
 .brand {
   display: flex;
   align-items: center;
@@ -550,17 +554,30 @@ kbd,
   background: var(--bg);
 }
 
+/* One rule for every label + control + help stack. A merge once dropped
+   .field from here; the unstyled-class and text-rhythm gates now catch it. */
 .nav,
+.field,
+.bot-storage > div,
+.channel-map__row > div,
+.bot-remove > div,
+.bot-saved-map > div,
+.plan-actionbar__copy,
+.next-call__copy,
+.connection-row__copy,
+.backup-history__copy,
 .bot-fallback span,
 .toggle-row__copy,
 .theme-option span,
 .choice-card > span,
 .reveal-stats div,
 .reveal-audio__head,
-.reveal-lineage li > div {
+.reveal-lineage li > div,
+.reveal-tool > label {
   display: flex;
+  min-width: 0;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .nav--footer {
@@ -740,6 +757,14 @@ kbd,
   opacity: 1;
 }
 
+/* A quiet button that does nothing fades; it must not look pressed. */
+.button--quiet:disabled,
+.button--quiet[aria-disabled="true"] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--faint);
+}
+
 .button--primary:hover:not(:disabled) {
   background: var(--action-hover);
 }
@@ -827,6 +852,8 @@ kbd,
 
 .status-chip--muted {
   border-color: var(--line-strong);
+  /* A badge, not a disabled button: no browser button grey. */
+  background: transparent;
   color: var(--muted);
 }
 
@@ -855,6 +882,28 @@ button.status-chip:hover {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
+}
+
+/* Card body rhythm: 12 px between groups, 16 px before an action row. */
+.card > * + * {
+  margin-top: var(--space-3);
+}
+
+.card > :is(.header-actions, .settings-header-actions, .join-actions, .queue__actions, .button) {
+  margin-top: var(--space-4);
+}
+
+/* Cards that own their layout: the matrix and graph pad their own header,
+   and the reveal track head is a row. */
+.matrix-card > *,
+.graph-card > *,
+.reveal-track-head > * {
+  margin-top: 0;
+}
+
+/* A note that belongs to the action row above it. */
+.card > :is(.header-actions, .settings-header-actions) + .field-help {
+  margin-top: var(--space-2);
 }
 
 .card__header {
@@ -1014,7 +1063,6 @@ button.status-chip:hover {
 .toggle-stack {
   display: flex;
   flex-direction: column;
-  margin-top: 8px;
 }
 
 .decision {
@@ -1118,9 +1166,6 @@ button.status-chip:hover {
 
 
 
-.facts {
-  margin: 8px 0;
-}
 
 .facts__row {
   display: grid;
@@ -1175,6 +1220,7 @@ button.status-chip:hover {
 
 .setup-steps li {
   display: flex;
+  align-items: baseline;
   gap: 8px;
   padding: 0 16px;
   border-left: 1px solid var(--line);
@@ -1207,6 +1253,11 @@ button.status-chip:hover {
   max-width: 56ch;
   color: var(--faint);
   font-size: var(--text-sm);
+}
+
+/* The page header already draws the line above a state panel. */
+.page-header + .state-panel {
+  border-top: 0;
 }
 
 .state-panel {
@@ -1260,6 +1311,12 @@ button.status-chip:hover {
   color: var(--danger);
 }
 
+.error-code {
+  margin-top: var(--space-2);
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
 .error-code code {
   padding: 4px 4px;
   border: 1px solid var(--line);
@@ -1308,11 +1365,12 @@ button.status-chip:hover {
   gap: 8px;
 }
 
+/* Cards side by side share a height. */
 .settings-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .settings-grid > .card:first-child,
@@ -1323,8 +1381,12 @@ button.status-chip:hover {
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 16px;
-  margin-top: 12px;
+  gap: var(--space-4);
+}
+
+/* A lone last field takes the whole row instead of leaving a hole. */
+.form-grid--pairs > .field:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 
 .form-grid--schedule {
@@ -1410,11 +1472,8 @@ select.input {
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 8px;
   align-items: center;
-  margin-top: 12px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  /* A row in the card, not a card inside the card. */
+  padding: 0;
 }
 
 .connection-row__icon {
@@ -1429,6 +1488,16 @@ select.input {
   color: var(--faint);
 }
 
+/* The fallback is its own setting row under Token storage and Server. */
+.connection-fallback {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.connection-fallback .toggle-row {
+  padding: 0;
+}
+
 .connection-fallback .toggle-row__copy {
   max-width: 620px;
 }
@@ -1437,7 +1506,6 @@ select.input {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px 16px;
-  margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
@@ -1450,15 +1518,15 @@ select.input {
 .channel-map {
   display: flex;
   flex-direction: column;
-  margin-top: 4px;
 }
 
+/* Setting rows: 12 px. Dense data rows keep 8 px. */
 .channel-map__row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 16px;
-  align-items: center;
-  padding: 8px 0;
+  align-items: baseline;
+  padding: var(--space-3) 0;
   border-top: 1px solid var(--line);
 }
 
@@ -1485,6 +1553,11 @@ select.input {
   flex: 1;
 }
 
+/* Label, help, formats, and status each get their own line of air. */
+.seed-round-row > div:first-child > * + * {
+  margin-top: var(--space-2);
+}
+
 .bot-identity .field-help {
   color: var(--faint);
 }
@@ -1494,6 +1567,10 @@ select.input {
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 4px 8px;
+}
+
+.bot-test .bot-links {
+  align-items: center;
 }
 
 .bot-guide {
@@ -1625,7 +1702,6 @@ select.input {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-top: 4px;
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
@@ -1654,8 +1730,19 @@ select.input {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 8px 0;
+  padding: var(--space-3) 0;
   border-top: 1px solid var(--line);
+}
+
+/* The card padding is the space at a list's open ends. */
+.toggle-row:first-child {
+  padding-top: 0;
+}
+
+.toggle-row:last-child,
+.channel-map__row:last-child,
+.backup-history__row:last-child {
+  padding-bottom: 0;
 }
 
 .toggle {
@@ -1694,7 +1781,6 @@ select.input {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  margin-top: 12px;
 }
 
 .theme-option,
@@ -1974,7 +2060,7 @@ select.input {
   font-size: var(--text-xs);
 }
 
-.people-table .col-handoffs {
+.people-table .col-tracks {
   width: 88px;
   text-align: right;
 }
@@ -2008,7 +2094,8 @@ select.input {
   overflow: hidden;
 }
 
-.planner-grid--participant {
+.planner-grid--participant,
+.planner-grid--stacked {
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -2123,6 +2210,8 @@ select.input {
   max-height: min(72vh, 760px);
   overflow: auto;
   border-top: 1px solid var(--line);
+  /* The right edge fades: more rounds sit off screen. */
+  mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
 }
 
 .matrix {
@@ -2136,7 +2225,7 @@ select.input {
 .matrix th,
 .matrix td {
   overflow: hidden;
-  padding: 8px 0 8px 4px;
+  padding: 8px 8px 8px 4px;
   border-bottom: 1px solid var(--line);
   color: var(--muted);
   text-align: left;
@@ -2147,6 +2236,18 @@ select.input {
 .matrix thead th:first-child,
 .matrix tbody th:first-child {
   width: 112px;
+}
+
+/* The Track column stays put when the rounds scroll. */
+.matrix thead th:first-child {
+  left: 0;
+  z-index: 4;
+}
+
+/* The table lines up with the card header text, not the card edge. */
+.matrix thead th:first-child,
+.matrix tbody th:first-child {
+  padding-left: var(--space-4);
 }
 
 .matrix thead th {
@@ -2223,7 +2324,8 @@ select.input {
   color: var(--faint);
 }
 
-.matrix-edit:focus-visible {
+.matrix-edit:focus-visible,
+.matrix-gap--action:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
@@ -2332,7 +2434,6 @@ select.input {
 .group-list {
   display: flex;
   flex-direction: column;
-  margin: 8px 0;
 }
 
 .group-list li {
@@ -2433,7 +2534,6 @@ select.input {
 }
 
 .phase-list {
-  margin-top: 12px;
   padding-top: 8px;
   border-top: 1px solid var(--line);
 }
@@ -2560,9 +2660,12 @@ select.input {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 24px;
-  padding: 12px 0;
+  /* A solid footer across the card's full width, so a scrolled field never
+     shows through at the edges. */
+  margin: var(--space-5) calc(var(--space-4) * -1) calc(var(--space-4) * -1);
+  padding: 12px 16px;
   border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
   background: var(--surface);
 }
 
@@ -2646,6 +2749,36 @@ select.input {
   border-left: 1px solid var(--line);
 }
 
+.review-grid dt {
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
+.review-section {
+  min-width: 0;
+}
+
+.review-section + .review-section {
+  margin-top: var(--space-4);
+}
+
+.review-section__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.review-section__head h3 {
+  font-size: var(--text-md);
+}
+
+.review-section__head .link-button {
+  gap: var(--space-1);
+  margin-left: 0;
+}
+
 .review-grid dd {
   overflow-wrap: anywhere;
   color: var(--text);
@@ -2675,7 +2808,6 @@ select.input {
 
 .warning p {
   max-width: 72ch;
-  margin-top: 0;
 }
 
 .warning--info {
@@ -2904,15 +3036,30 @@ select.input {
 .fill-in-override,
 .eligible-ineligible {
   border-top: 1px solid var(--line);
-  padding-top: 8px;
+  padding-top: var(--space-3);
 }
 
+/* One disclosure look: a chevron that turns, no native marker. */
 .fill-in-override summary,
 .eligible-ineligible summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   cursor: pointer;
   color: var(--text);
   font-size: var(--text-sm);
   font-weight: 600;
+  list-style: none;
+}
+
+.fill-in-override summary::-webkit-details-marker,
+.eligible-ineligible summary::-webkit-details-marker {
+  display: none;
+}
+
+.fill-in-override[open] > summary svg,
+.eligible-ineligible[open] > summary svg {
+  transform: rotate(180deg);
 }
 
 .fill-in-override[open] summary,
@@ -3016,6 +3163,7 @@ select.input {
 
 .time-choice__option input {
   margin-top: 4px;
+  accent-color: var(--action);
 }
 
 .time-choice__option .field-help {
@@ -3025,7 +3173,7 @@ select.input {
 
 .fill-in-empty {
   display: grid;
-  gap: 8px;
+  gap: var(--space-3);
 }
 
 .dialog__error {
@@ -3047,13 +3195,13 @@ select.input {
   font-size: var(--text-md);
 }
 
-.dialog__blocked ul {
-  margin: 8px 0;
-  padding-left: 16px;
-}
-
-.dialog__blocked span {
-  color: var(--muted);
+.publish-blockers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-1) 0 var(--space-2);
+  padding-left: var(--space-4);
+  list-style: disc;
 }
 
 .dialog-list {
@@ -3069,7 +3217,7 @@ select.input {
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-3);
   overflow-y: auto;
   padding: 0 16px 12px;
   color: var(--muted);
@@ -3129,6 +3277,19 @@ select.input {
   flex: none;
   margin-top: 0;
   color: var(--ok);
+}
+
+.toast--error {
+  border-color: var(--danger);
+}
+
+.toast--error > svg {
+  color: var(--danger);
+}
+
+/* The live regions hold the toast but take no box of their own. */
+.toast-region {
+  display: contents;
 }
 
 .toast__close {
@@ -3290,6 +3451,19 @@ select.input {
   color: var(--action-text);
 }
 
+/* The active option needs more than a 1.1:1 background shift: a focus-colored
+   ring (>= 3:1 against the panel), and the system highlight in forced colors. */
+.palette__item--active {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+@media (forced-colors: active) {
+  .palette__item--active {
+    outline: 2px solid Highlight;
+  }
+}
+
 .palette__empty {
   padding: 12px;
   color: var(--faint);
@@ -3320,19 +3494,19 @@ select.input {
   margin: 4px 0 8px;
   font-size: var(--text-3xl);
   line-height: 1.1;
-  color: var(--brand-pink-text);
 }
 
-.reveal-header .lede {
+.lede {
   max-width: 620px;
   margin: 0;
 }
 
 .reveal-header__actions {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: flex-end;
 }
 
@@ -3702,11 +3876,14 @@ select.input {
   gap: 8px;
 }
 
+/* Author and Kind: each label sits above its select. The author name must
+   fit, so Author gets the room. */
 .reveal-tool__fieldset .reveal-tool__row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
+  grid-template-columns: minmax(12rem, 1fr) max-content;
+  grid-template-rows: auto auto;
+  grid-auto-flow: column;
+  gap: var(--space-1) var(--space-2);
 }
 
 .reveal-tool__row .input {
@@ -3741,9 +3918,7 @@ select.input {
   color: var(--muted);
 }
 
-.join-card > p,
-.join-next {
-  margin: 8px 0 0;
+.join-card > p {
   color: var(--muted);
   font-size: var(--text-md);
 }
@@ -3752,7 +3927,6 @@ select.input {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin: 12px 0 0;
   padding: 0;
   list-style: none;
   counter-reset: join-step;
@@ -3778,7 +3952,7 @@ select.input {
 .join-steps code {
   display: block;
   overflow-wrap: anywhere;
-  margin-top: 8px;
+  margin-top: var(--space-1);
   padding: 8px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -3805,7 +3979,6 @@ select.input {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-top: 12px;
   color: var(--muted);
   font-size: var(--text-md);
 }
@@ -3834,7 +4007,6 @@ select.input {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 16px;
 }
 
 .join-copied {
@@ -3920,9 +4092,40 @@ select.input {
   color: var(--danger);
 }
 
+/* Two notes in a row read as one note. */
+.field-help + .field-help {
+  margin-top: var(--space-1);
+}
+
+/* A legend or summary keeps its help close. */
+.choice-field > legend + * {
+  margin-top: var(--space-1);
+}
+
+.advanced-settings > summary + * {
+  margin-top: var(--space-2);
+}
+
+/* A fieldset body follows the card rhythm. */
+.choice-field > :not(legend) + * {
+  margin-top: var(--space-3);
+}
+
+.queue--quiet > div:not(.queue__empty-mark) {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.bot-guide ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
 
 .seed-round-actions {
-  padding-top: 8px;
   flex-wrap: wrap;
 }
 
@@ -4048,14 +4251,15 @@ select.input {
     padding-top: 12px;
   }
 
+  /* Short windows tighten the frame, never the label rhythm: a group gap
+     stays 12 px (text-rhythm). */
   .wizard-grid {
-    gap: 8px;
-    margin-top: 8px;
+    gap: 12px;
+    margin-top: 12px;
   }
 
   .form-grid {
-    gap: 8px 16px;
-    margin-top: 8px;
+    gap: 12px 16px;
   }
 
   .wizard-actions {
@@ -4070,7 +4274,7 @@ select.input {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
 }
 
 .queue--quiet {
@@ -4137,6 +4341,35 @@ select.input {
   margin-top: 12px;
 }
 
+/* Expiry choices: equal buttons in one column, each with its consequence. */
+.queue__choices {
+  display: grid;
+  flex-basis: 100%;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.queue__choices > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.queue__choices .button {
+  width: 100%;
+}
+
+.queue__batch {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
 .queue__rows {
   display: flex;
   flex-direction: column;
@@ -4154,6 +4387,10 @@ select.input {
   min-height: 36px;
   padding: 4px 0;
   border-top: 1px solid var(--line);
+}
+
+.queue-row:first-child {
+  border-top: 0;
 }
 
 .queue-row__index {
@@ -4204,20 +4441,26 @@ select.input {
   gap: 4px 12px;
 }
 
+/* "Also waiting" hangs under its Next call as one block. */
+.queue .next-call:not(:last-child) {
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
 .queue .queue__more {
   padding: 8px 16px;
+  border-top: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 
 /* ------------------------------------------------------ round patterns */
 
-.rounds {
-  margin-top: 8px;
-}
-
+/* One column set for every row, so each round's cells have the same width. */
 .rounds__list {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) auto;
+  column-gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -4225,8 +4468,8 @@ select.input {
 
 .round-row {
   display: grid;
-  grid-template-columns: 88px minmax(0, 1fr) minmax(110px, auto);
-  gap: 12px;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
   min-height: 30px;
   padding: 4px 0;
@@ -4254,6 +4497,35 @@ select.input {
   font-size: var(--text-xs);
   text-align: right;
   white-space: nowrap;
+}
+
+.round-row--head {
+  min-height: 0;
+  border-top: 0;
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
+.round-row--head .round-row__counts {
+  color: var(--faint);
+  font-family: inherit;
+}
+
+.round-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  list-style: none;
+}
+
+.round-legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 
 .round-row--current .round-row__counts {
@@ -4316,7 +4588,6 @@ select.input {
   display: flex;
   align-items: center;
   gap: 4px;
-  margin: 8px 0;
   color: var(--faint);
   font-size: var(--text-xs);
 }
@@ -4340,7 +4611,8 @@ select.input {
   min-width: 32px;
   min-height: 32px;
   padding: 0 8px;
-  border: 1px solid transparent;
+  /* An idle trigger still reads as a button. */
+  border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
@@ -4511,6 +4783,7 @@ select.input {
   }
 
   .reveal-header__actions {
+    flex-wrap: wrap;
     justify-content: flex-start;
   }
 
@@ -4630,10 +4903,6 @@ select.input {
     display: none;
   }
 
-  .people-table .col-handoffs {
-    display: none;
-  }
-
   .infeasible-panel {
     flex-wrap: wrap;
   }
@@ -4704,9 +4973,13 @@ select.input {
     white-space: normal;
   }
 
-  .round-row {
+  .rounds__list {
     grid-template-columns: 72px minmax(0, 1fr);
-    gap: 4px 8px;
+    column-gap: 8px;
+  }
+
+  .round-row {
+    row-gap: 4px;
   }
 
   .round-row__counts {
@@ -4853,6 +5126,32 @@ select.input {
     margin-bottom: 4px;
   }
 
+  /* A stacked row is a two-column card: the person and the menu share the
+     header line, the facts sit in two columns below, Tracks included. */
+  .people-table tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-3);
+  }
+
+  .people-table td:first-child {
+    grid-column: 1 / -1;
+    padding-right: 40px;
+  }
+
+  .people-table .col-tracks {
+    width: auto;
+    text-align: left;
+  }
+
+  .people-table .col-action {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: auto;
+  }
+
   .theme-options {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -4882,7 +5181,7 @@ select.input {
   margin-top: 4px;
 }
 
-/* ------------------------------------------- backups, bot lock, restore */
+/* ---------------------------------------- backups, bot status, restore */
 /* Restored from #64: the #80 merge dropped these rules. */
 
 .link-button--danger {
@@ -4893,13 +5192,6 @@ select.input {
   grid-column: 1 / -1;
 }
 
-
-.connection-row__copy {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 4px;
-}
 
 .channel-map__value--path {
   display: block;
@@ -4929,7 +5221,7 @@ select.input {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 4px;
+  gap: var(--space-2);
 }
 
 .bot-lock__actions {
@@ -4959,16 +5251,11 @@ select.input {
   margin-left: 0;
 }
 
-.backup-card__actions {
-  margin-top: 12px;
-  margin-bottom: 4px;
-}
 
 .backup-write-block {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin-top: 4px;
   color: var(--warn);
 }
 
@@ -4984,9 +5271,6 @@ select.input {
   max-width: 78ch;
 }
 
-.backup-history {
-  margin-top: 12px;
-}
 
 .backup-history__head {
   display: flex;
@@ -5016,22 +5300,17 @@ select.input {
   list-style: none;
 }
 
+/* Copy, time, and the row action share one line; the action column keeps
+   every Restore… at the same x. */
 .backup-history__row {
   display: grid;
-  min-height: 51px;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 16px;
-  align-items: baseline;
-  padding: 8px 0;
+  align-items: center;
+  padding: var(--space-3) 0;
   border-top: 1px solid var(--line);
 }
 
-.backup-history__copy {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 4px;
-}
 
 .backup-history__time {
   color: var(--muted);
@@ -5040,6 +5319,10 @@ select.input {
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
+}
+
+.backup-history__note {
+  margin-bottom: var(--space-3);
 }
 
 .backup-history__empty,
@@ -5051,7 +5334,7 @@ select.input {
 }
 
 .problem-detail {
-  margin-top: 4px;
+  margin-top: var(--space-2);
   color: var(--faint);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
@@ -5090,6 +5373,18 @@ select.input {
 .restore-option--damaged {
   border-color: var(--danger);
   background: var(--danger-soft);
+}
+
+/* Forced colors drop the tinted backgrounds: every option keeps a visible
+   border, and the chosen one uses the system highlight. */
+@media (forced-colors: active) {
+  .restore-option {
+    border-color: CanvasText;
+  }
+
+  .restore-option--selected {
+    border: 2px solid Highlight;
+  }
 }
 
 .restore-option input[type="radio"] {
@@ -5180,9 +5475,14 @@ select.input {
   font-weight: 650;
 }
 
-.dialog__step-title:focus-visible {
+/* The app moves focus here after a check, so the ring shows for that too. */
+.dialog__step-title:focus {
   outline: 2px solid var(--action-text);
   outline-offset: 2px;
+}
+
+.restore-check__actions {
+  margin-top: var(--space-3);
 }
 
 .dialog__body--scroll-cue {
@@ -5218,17 +5518,24 @@ select.input {
 
 @media (max-width: 640px) {
   .backup-history__row {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 4px;
+  }
+
+  /* Narrow: the copy takes the first line; time and action share the next. */
+  .backup-history__row > :first-child {
+    grid-column: 1 / -1;
   }
   .backup-history__time {
     text-align: left;
   }
 }
 
-/* Programmatic focus targets keep focus for AT without a visible ring. */
-[tabindex="-1"]:focus,
-[tabindex="-1"]:focus-visible {
+/* Programmatic focus targets (headings, notes, main) keep focus for AT
+   without a visible ring. A roving grid cell with tabindex -1 keeps its
+   ring: it is a control. */
+:is(h1, h2, h3, p, main, section, [role="status"], [role="alert"])[tabindex="-1"]:focus,
+:is(h1, h2, h3, p, main, section, [role="status"], [role="alert"])[tabindex="-1"]:focus-visible {
   outline: none;
 }
 

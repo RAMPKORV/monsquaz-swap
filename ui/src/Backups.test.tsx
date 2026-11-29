@@ -193,8 +193,9 @@ describe("BackupCard", () => {
 
     expect(await screen.findByText("3 backups")).toBeInTheDocument();
     expect(screen.getAllByText("Backup written.").length).toBeGreaterThan(0);
-    expect(screen.getByTestId("backup-live")).toHaveTextContent(
-      "Backup written.",
+    // The live region updates a tick after the notice (load-dependent).
+    await waitFor(() =>
+      expect(screen.getByTestId("backup-live")).toHaveTextContent("Backup written."),
     );
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Back up now" })).toHaveFocus(),
@@ -245,7 +246,7 @@ describe("BackupCard", () => {
     expect(screen.getByText("Unavailable")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
-    expect(screen.getByText("Bot lock")).toBeInTheDocument();
+    expect(screen.getByText("Bot runs on")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Restore from a backup" }),
     ).toBeEnabled();
@@ -266,7 +267,7 @@ describe("BackupCard", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(
-      "could not read the backup and bot lock status",
+      "could not read the backups or check where the bot runs",
     );
     expect(screen.getByText("Backup status unavailable")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
@@ -598,7 +599,7 @@ describe("BackupCard", () => {
       within(dialog).getByRole("button", { name: "Add bot token" }),
     ).toBeInTheDocument();
     expect(
-      within(dialog).queryByText(/find Bot lock in this card/i),
+      within(dialog).queryByText(/find Bot runs on in this card/i),
     ).not.toBeInTheDocument();
     expect(
       within(dialog).getByText(/app can start the bot after the token is added/i),
@@ -741,9 +742,8 @@ describe("BackupCard", () => {
     expect(
       within(dialog).getByText(/app version 0\.2\.0\. The app is version 0\.1\.1/i),
     ).toBeInTheDocument();
-    expect(
-      within(dialog).getByLabelText("Confirmation").getAttribute("aria-describedby"),
-    ).toContain("restore-version-warning");
+    // A blocked restore shows no confirmation to fill in.
+    expect(within(dialog).queryByLabelText("Confirmation")).toBeNull();
     expect(
       within(dialog).getByRole("button", { name: "Restore" }),
     ).toBeDisabled();
@@ -816,7 +816,7 @@ describe("BackupCard", () => {
     const onBotLock = vi.fn();
     renderCard({ onBotLock });
     await screen.findByText("Swap backups");
-    expect(onBotLock).toHaveBeenCalledWith(status().writer);
+    await waitFor(() => expect(onBotLock).toHaveBeenCalledWith(status().writer));
   });
 
   // scenario: A restore check that cannot read Discord keeps sending paused
@@ -985,17 +985,17 @@ describe("BackupCard", () => {
     expect(screen.getByRole("button", { name: "Change folder" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
     expect(
-      screen.getByText(/Another computer holds the bot lock and writes the backups/i),
+      screen.getByText("Backups and restore wait while another computer runs the bot."),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Take over" }));
     const dialog = await screen.findByRole("dialog", {
-      name: "Take over the bot lock?",
+      name: "Run the bot on this computer?",
     });
     expect(
       within(dialog).getByText(/for every event on this computer/i),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText(/If you stopped the other bot, wait 5 minutes, then choose Check bot lock/i),
+      within(dialog).getByText(/If you stopped the other bot, wait 5 minutes, then choose Check again/i),
     ).toBeInTheDocument();
     const input = within(dialog).getByLabelText("Confirmation");
     expect(input.getAttribute("aria-describedby")).toContain(
@@ -1007,7 +1007,7 @@ describe("BackupCard", () => {
     fireEvent.click(confirm);
 
     expect(
-      (await screen.findAllByText("This computer now holds the bot lock."))
+      (await screen.findAllByText("This computer now runs the bot."))
         .length,
     ).toBeGreaterThan(0);
     expect(takeOverWriter).toHaveBeenCalledWith("TAKE OVER");
@@ -1020,7 +1020,7 @@ describe("BackupCard", () => {
     );
   });
 
-  it("shows a stale takeover as a free lock with Reconnect bot", async () => {
+  it("shows a stale takeover as a free lock", async () => {
     const locked = status({
       writer: {
         state: "free",
@@ -1044,31 +1044,32 @@ describe("BackupCard", () => {
     expect(await screen.findByText("No computer")).toBeInTheDocument();
     expect(screen.queryByText("Another computer took over")).not.toBeInTheDocument();
     expect(
-      screen.getByText(/Last lock: another computer took over/i),
+      screen.getByText(/Another computer took over the bot at/i),
     ).toBeInTheDocument();
     expect(
-      screen.getAllByText(/Check bot lock to clear the takeover. Then Reconnect bot/i)
+      screen.getAllByText(/Choose Check again to clear the takeover. Then Reconnect bot/i)
         .length,
     ).toBeGreaterThan(0);
     expect(
       screen.queryByRole("button", { name: "Take over" }),
     ).not.toBeInTheDocument();
+    // The Settings header owns Reconnect bot; the card repeats no link.
     expect(
-      screen.getByRole("button", { name: "Reconnect bot" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("button", { name: "Reconnect bot" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Change folder" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
     expect(
-      screen.getByText(/Another computer took over. Check bot lock to clear the takeover/i),
+      screen.getByText("Backups and restore wait until you choose Check again."),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Check bot lock" }));
-    expect(await screen.findByText("Bot lock checked.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    expect(await screen.findByText("Checked again.")).toBeInTheDocument();
     expect(
-      screen.queryByText(/Last lock: another computer took over/i),
+      screen.queryByText(/Another computer took over the bot at/i),
     ).not.toBeInTheDocument();
     expect(screen.getByTestId("backup-live")).toHaveTextContent(
-      "No computer holds the bot lock.",
+      "No computer runs the bot.",
     );
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Back up now" })).toBeEnabled(),

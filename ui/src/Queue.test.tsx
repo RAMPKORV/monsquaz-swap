@@ -1,0 +1,115 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { Queue, batchDismissable, type QueueHandlers, type QueueItem } from "./views/mission/Queue";
+
+function expiry(
+  id: string,
+  name: string,
+  strikes: number,
+  canReoffer = true,
+  holderId = `p-${name}`,
+): QueueItem {
+  return {
+    id,
+    kind: "Expiry",
+    title: `${name} did not claim track T${id}`,
+    summary: "Offer expired",
+    consequence: "Choose what happens next.",
+    at: 0,
+    trackCode: `T${id}`,
+    decision: {
+      id,
+      kind: "Expiry",
+      title: "",
+      detail: "",
+      due: "",
+      actionLabel: "Review",
+      trackCode: `T${id}`,
+      canReoffer,
+      holderName: name,
+      holderId,
+      holderStrikes: strikes,
+    },
+  };
+}
+
+function handlers(): QueueHandlers {
+  return {
+    onDecision: vi.fn(),
+    onMarkMissed: vi.fn(),
+    onAppointFillIn: vi.fn(),
+    onLateSeed: vi.fn(),
+    onOpenSettings: vi.fn(),
+    onOpenPlanner: vi.fn(),
+    onReviewSeeds: vi.fn(),
+  };
+}
+
+describe("expiry next step", () => {
+  // scenario: The host decides an expired offer on the Next step card
+  it("shows four equal choices with consequences and no dialog", () => {
+    render(<Queue items={[expiry("1", "Kwame", 1)]} handlers={handlers()} empty={null} />);
+    const card = screen.getByRole("region", { name: "Kwame did not claim track T1" });
+    for (const [name, consequence] of [
+      ["Pause Kwame", "No offers until you resume them on Participants."],
+      ["Pause Kwame 24 h", /^Offers to Kwame start again on /],
+      ["Offer again", "Kwame gets T1 again now."],
+      ["Dismiss", "Close this alert. The track stays in the queue."],
+    ] as const) {
+      expect(within(card).getByRole("button", { name })).toHaveClass("button--secondary");
+      expect(within(card).getByText(consequence)).toBeInTheDocument();
+    }
+    expect(card.querySelector(".button--primary")).toBeNull();
+    expect(within(card).queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  // scenario: The host decides an expired offer on the Next step card
+  it("leaves out Offer again when the event does not let the host re-offer", () => {
+    render(
+      <Queue items={[expiry("1", "Kwame", 1, false)]} handlers={handlers()} empty={null} />,
+    );
+    expect(screen.queryByRole("button", { name: "Offer again" })).toBeNull();
+    expect(screen.getAllByRole("button")).toHaveLength(3);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  // scenario: The host dismisses all expired offers at once
+  it("dismisses each expired offer once and says what stays", () => {
+    const h = handlers();
+    const items = [expiry("1", "Kwame", 1), expiry("2", "Noor", 1), expiry("3", "Aiko", 0)];
+    render(<Queue items={items} handlers={h} empty={null} />);
+    const all = screen.getByRole("button", { name: "Dismiss all 3 expiries" });
+    expect(
+      document.getElementById(all.getAttribute("aria-describedby") ?? ""),
+    ).toHaveTextContent("Close these alerts. Tracks stay in the queue. Strikes stay.");
+    fireEvent.click(all);
+    expect(h.onDecision).toHaveBeenCalledTimes(3);
+    for (const item of items) {
+      expect(h.onDecision).toHaveBeenCalledWith(item, "ignore");
+    }
+  });
+
+  // scenario: Dismiss all leaves out a repeat offender
+  it("leaves repeat offenders out of the batch", () => {
+    const items = [
+      expiry("1", "Kwame", 2),
+      expiry("2", "Noor", 1),
+      expiry("3", "Noor", 1, true, "p-Noor"),
+      expiry("4", "Aiko", 1),
+      expiry("5", "Lena", 0),
+    ];
+    expect(batchDismissable(items).map((item) => item.id)).toEqual(["4", "5"]);
+  });
+
+  it("offers no batch when fewer than two offers are safe to dismiss", () => {
+    render(
+      <Queue
+        items={[expiry("1", "Kwame", 2), expiry("2", "Noor", 1)]}
+        handlers={handlers()}
+        empty={null}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /^Dismiss all/ })).toBeNull();
+  });
+});

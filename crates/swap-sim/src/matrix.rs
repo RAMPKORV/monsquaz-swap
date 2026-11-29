@@ -336,7 +336,7 @@ impl MatrixReport {
         );
         let _ = writeln!(
             text,
-            "- A handoff cap below the plan runs at sizes 3 and larger. Size 2 is n/a because one exchange round cannot exceed a cap of one."
+            "- A claim cap below the plan runs at sizes 3 and larger. Size 2 is n/a because one exchange round cannot exceed a cap of one."
         );
         let _ = writeln!(
             text,
@@ -1818,7 +1818,7 @@ impl<'a> CaseRunner<'a> {
                 gap.participant_id == participant.user_id
                     && matches!(
                         gap.reason.as_str(),
-                        "expired" | "skipped before claim" | "handoff cap" | "not offered"
+                        "expired" | "skipped before claim" | "claim cap" | "not offered"
                     )
             });
             if !explained {

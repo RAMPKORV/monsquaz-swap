@@ -23,7 +23,7 @@ describe("i18n", () => {
     const text = joinInstructions("Europe/Stockholm", ["it", "xm"], 20);
     expect(text).toContain("1. Run /swap join in the server.");
     expect(text).toContain(
-      "If the bot does not answer within a minute, run /swap join again.",
+      "If the bot does not answer within a minute, you can run /swap join again.",
     );
     // D-086: the join command takes no option. The bot asks with buttons.
     expect(text).toContain(
@@ -33,7 +33,7 @@ describe("i18n", () => {
     expect(text).not.toMatch(/Set your timezone|option/);
     expect(text).not.toContain("Round 1 is the seed round");
     expect(text).toContain(
-      "The swap starts when signups close. Tracks to edit then arrive in your DMs.",
+      "The swap starts when the host closes joining. Tracks to edit then arrive in your DMs.",
     );
     expect(text).toContain("3. Make one track from the starter pack");
     expect(text).toContain(".it, .xm");

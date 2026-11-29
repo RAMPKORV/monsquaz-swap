@@ -191,6 +191,8 @@ export type BotHealth = {
   label: string;
   detail: string;
   lastSeen: string | null;
+  /** Set by the app from the bot status: the bot does not run on this computer. */
+  lock?: "foreign" | "lost" | "free" | "unknown";
 };
 
 export type NextAction = {
@@ -231,6 +233,10 @@ export type Decision = {
   canReoffer?: boolean;
   holderName?: string | null;
   holderState?: string | null;
+  /** The holder's participant ID. */
+  holderId?: string | null;
+  /** The holder's expiry strikes. */
+  holderStrikes?: number;
 };
 
 export type ActivityEntry = {
@@ -276,6 +282,9 @@ export type HostSettings = {
   botConfigured: boolean;
   gateway?: GatewayStatus;
   botIdentity: string;
+  /** The default test message recipient. Empty when Discord did not say. */
+  botOwnerId: string;
+  botOwnerName: string;
   tokenStorage: "keychain" | "session" | "none";
   keychainError?: boolean;
   guildId: string;
@@ -284,7 +293,7 @@ export type HostSettings = {
   announcementChannelName: string;
   revealChannelId: string;
   revealChannelName: string;
-  /** Empty: host alerts and the bot lock use the announcement channel. */
+  /** Empty: host alerts and the bot status use the announcement channel. */
   hostChannelId: string;
   hostChannelName: string;
   dmFallback: boolean;
@@ -307,6 +316,17 @@ export type BotPreview = {
 export type GuildOption = {
   id: string;
   name: string;
+};
+
+export type MemberOption = {
+  id: string;
+  name: string;
+};
+
+export type TestDmResult = {
+  messageId: string;
+  /** The owner's name for a default send; empty for a picked person. */
+  recipient: string;
 };
 
 export type ChannelOption = {
@@ -413,6 +433,10 @@ export type PersonRow = {
   expiryStrikes: number;
   /** The end of the expiry cooldown, in UTC seconds (MSW-084). */
   cooldownUntil: number | null;
+  /** The person holds a track past its deadline. */
+  late?: boolean;
+  /** The track the person holds now, when one exists. */
+  holding?: { trackCode: string; roundNo: number } | null;
 };
 
 export type AwayRange = {
@@ -541,6 +565,8 @@ export type RevealPackage = {
   eventName: string;
   eventState: string;
   published: boolean;
+  /** What stops a publish now, in plain words. Empty when it can publish. */
+  publishBlockers?: string[];
   album: RevealAlbumTrack[];
 };
 

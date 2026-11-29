@@ -22,6 +22,13 @@ pub struct ChannelSummary {
     pub name: String,
 }
 
+/// A Discord user the host can pick, such as the test message recipient.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MemberSummary {
+    pub id: String,
+    pub name: String,
+}
+
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum SetupError {
     #[error("the bot token is empty")]
@@ -64,6 +71,13 @@ pub trait SetupDirectory: Send + Sync {
         token: &str,
         guild_id: &str,
     ) -> Result<Vec<ChannelSummary>, SetupError>;
+
+    /// The person who owns the bot application. For a team application, the
+    /// team owner.
+    async fn application_owner(&self, token: &str) -> Result<MemberSummary, SetupError>;
+
+    /// The human members of the guild that the bot can see.
+    async fn members(&self, token: &str, guild_id: &str) -> Result<Vec<MemberSummary>, SetupError>;
 
     /// Send a test direct message and return the Discord message id.
     async fn send_test_dm(&self, token: &str, user_id: &str) -> Result<String, SetupError>;

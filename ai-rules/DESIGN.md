@@ -9,7 +9,8 @@ adjustable, but a locked rule is a contract.
 - **Locked:** color tokens, no `!important`, WCAG AA text contrast, visible
   keyboard focus, the Refract overflow findings, the spacing, type, and radius
   scales, the 12px type floor, one primary button, copy hygiene, one date
-  formatter, the 24px target size, the status triple, and the pink scope.
+  formatter, the 24px target size, the status triple, the pink scope, the
+  text rhythm, and the subject-rule check for class names.
 - **Advisory:** shadow tokens and reduced motion.
 - ADR 0009 (D-046, D-047, D-048) sets the current identity, scales, and gate
   rules. It supersedes ADR 0006. A reviewed exception needs a baseline entry
@@ -65,6 +66,51 @@ and a re-run of the gate.
 15. Visible copy has no snake_case outside `code` and `kbd`, no placeholder
     data, and no `should`, `etc.`, `e.g.`, `i.e.`, or `and/or`.
 16. Brand pink belongs to the mark and the reveal. Green is the action color.
+17. Text keeps the spacing rhythm (`text-rhythm`, locked). See below.
+18. Every class name in TSX has a base rule that styles it as the subject
+    (`unstyled-class`, locked). A rule such as `.error-code code` or
+    `.seed-round-row .field` does not count. A hook class needs an `allow`
+    entry with a reason in `design/policy.json`.
+
+## Text rhythm
+
+A label, its control, and its help are one group. Groups are farther apart
+than the items inside them. The gate measures the rendered boxes of every page
+in `design/pages.json` at 1280x800 and 1024x700.
+
+| Relation | Token | px |
+|---|---|---|
+| Label to control, control to help, title to subtitle | `--space-1` | 4 |
+| Paragraph to paragraph, action row to its note | `--space-2` | 8 |
+| Group to group in a card body, dialog body, or fieldset | `--space-3` | 12 |
+| Setting row padding (each side of the divider) | `--space-3` | 12 |
+| Dense data row padding (facts, activity, rounds, credits) | `--space-2` | 8 |
+| Body to action row, field to field in a form grid | `--space-4` | 16 |
+
+- One rule makes every label + control + help stack: the "vertical stack 4"
+  list in `App.css`. Add a new stack class there. Do not give a stack its own
+  `gap` or margins.
+- One rule makes the card body: `.card > * + *`. Do not add `margin-top` to a
+  card child. A child that needs 16 px is an action row in the same rule.
+- A short window may tighten the frame. It must not tighten a group gap below
+  12 px.
+
+What the gate checks (`scripts/design-rules.mjs`, `rhythmVerdicts`):
+
+- A label, legend, heading, term, summary, or eyebrow starts a group. It sits
+  at least 12 px below the group above, or at least 12 px from each side of a
+  rule line. A box edge (a card or a bordered box) is not a rule line.
+- That gap is at least twice the gap from the label to its own help or control,
+  when that gap is under 12 px.
+- Inside a group, adjacent boxes are at least 2 px apart. A lost stack rule
+  shows up as a 0 px gap.
+- A paragraph after a paragraph is at least 8 px below it. A dense list (for
+  example `dl.facts` or `.rounds__list`) needs 4 px.
+- The gate first renders `design/fixtures/text-rhythm-cramped.html` and
+  `text-rhythm-fixed.html`. The cramped page must fail and the fixed page must
+  pass, or the gate fails.
+- An exception is an `allow` entry under `text-rhythm` with the pattern from
+  the finding and a reason. `data-rhythm="ignore"` marks decorative content.
 
 ## Identity
 

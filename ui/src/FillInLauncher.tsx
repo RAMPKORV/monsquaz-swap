@@ -29,7 +29,7 @@ type FillInLauncherProps = {
   /** The fill-in edit window. A default due time is the later of the round
    * deadline and this window from now, which matches the engine. */
   editWindowHours: number;
-  /** The claim window for a chain or list offer. */
+  /** The claim window for an offer. */
   claimWindowHours: number;
   onLoadReview: (
     trackCode: string,
@@ -56,7 +56,7 @@ export function TargetSummary({
     ? target.holderState
       ? `${target.holderName} · ${target.holderState}`
       : target.holderName
-    : target.holderState ?? "No holder";
+    : target.holderState ?? "No one is editing this track";
   return (
     <dl className="target-summary" aria-label="Fill-in target">
       <div>
@@ -92,8 +92,8 @@ function PersonStats({
 }) {
   return (
     <span className="eligible-person__stats">
-      seen {person.seen}/{person.cap} · {person.edits}{" "}
-      {person.edits === 1 ? "edit" : "edits"}
+      Has edited {person.edits} {person.edits === 1 ? "track" : "tracks"} · claim
+      cap {person.cap}
     </span>
   );
 }
@@ -158,7 +158,7 @@ const reasonCopy: Record<string, string> = {
   "the person owns the track": "Owns this track",
   "the person has seen the track": "Has already worked on this track",
   "the person's offer for this track expired": "Their offer for this track expired",
-  "the person reached the handoff cap": "Reached their handoff cap",
+  "the person reached the claim cap": "Reached their claim cap",
   "the person did not submit their own turn in this round":
     "Has not submitted their own turn this round",
   "the person already took a fill-in turn in this round":
@@ -183,6 +183,7 @@ function IneligibleList({
   return (
     <details className="eligible-ineligible" open={open}>
       <summary>
+        <Icon name="chevron-down" size={16} />
         {people.length} {people.length === 1 ? "person cannot" : "people cannot"}{" "}
         take it now
       </summary>
@@ -227,8 +228,12 @@ export function EligiblePersonPicker({
     (candidate) => candidate.tier === "volunteer",
   );
   const needle = query.trim().toLowerCase();
-  const visible = candidates.filter((candidate) =>
-    candidate.displayName.toLowerCase().includes(needle),
+  // In list mode a person already in the list leaves the candidates: the
+  // list above shows them, with Remove.
+  const visible = candidates.filter(
+    (candidate) =>
+      candidate.displayName.toLowerCase().includes(needle) &&
+      !(mode === "ordered" && ordered.includes(candidate.participantId)),
   );
   const byId = useMemo(
     () => new Map(candidates.map((candidate) => [candidate.participantId, candidate])),
@@ -351,14 +356,19 @@ export function EligiblePersonPicker({
           </p>
         </>
       ) : null}
-      <div className="eligible-list" role="list">
-        {visible.length === 0 ? (
-          <p className="field-help">No eligible person matches the search.</p>
-        ) : (
-          visible.map((candidate) => {
+      {/* A list holds only list items: the empty text sits outside it. */}
+      {visible.length === 0 ? (
+        <p className="field-help">
+          {needle || mode !== "ordered"
+            ? "No eligible person matches the search."
+            : "Every eligible person is in the list."}
+        </p>
+      ) : null}
+      {visible.length === 0 ? null : (
+        <div className="eligible-list" role="list">
+          {visible.map((candidate) => {
             const extraTurnBlocked =
               candidate.tier === "extra_turn" && hasVolunteer;
-            const inList = ordered.includes(candidate.participantId);
             return (
               <div key={candidate.participantId} role="listitem">
                 {mode === "single" ? (
@@ -381,23 +391,18 @@ export function EligiblePersonPicker({
                     <Button
                       id={`fill-in-add-${candidate.participantId}`}
                       variant="secondary"
-                      ariaDisabled={inList}
-                      ariaLabel={
-                        inList
-                          ? `Added: ${candidate.displayName} is in the list`
-                          : `Add ${candidate.displayName} to the list`
-                      }
+                      ariaLabel={`Add ${candidate.displayName} to the list`}
                       onClick={() => add(candidate)}
                     >
-                      {inList ? "Added" : "Add"}
+                      Add
                     </Button>
                   </div>
                 )}
               </div>
             );
-          })
-        )}
-      </div>
+          })}
+        </div>
+      )}
     </div>
   );
 }
@@ -441,10 +446,9 @@ export function TimeChoice({
           onChange={() => onCustomChange(false)}
         />
         <span>
-          <strong>Default</strong>
+          <strong>{formatInstant(defaultDueAt, timezone)}</strong>
           <span className="field-help">
-            {formatInstant(defaultDueAt, timezone)}. The later of the round
-            deadline and the fill-in edit window.
+            Round deadline or edit window, whichever is later.
           </span>
         </span>
       </label>
@@ -468,6 +472,7 @@ export function TimeChoice({
           type="datetime-local"
           aria-label="Custom due time"
           aria-invalid={!valid}
+          aria-describedby={!valid ? "custom-due-error" : undefined}
           min={toZonedInput(minSeconds, timezone)}
           max={toZonedInput(maxSeconds, timezone)}
           value={value}
@@ -475,7 +480,7 @@ export function TimeChoice({
         />
       ) : null}
       {!valid ? (
-        <p className="field-help field-help--danger" role="alert">
+        <p className="field-help field-help--danger" id="custom-due-error" role="alert">
           Choose a future due time within 30 days.
         </p>
       ) : null}
@@ -763,7 +768,10 @@ export function FillInLauncher({
             />
           ) : flow === "auto_chain" ? (
             <details className="fill-in-override">
-              <summary>Choose another person</summary>
+              <summary>
+                <Icon name="chevron-down" size={16} />
+                Choose another person
+              </summary>
               <EligiblePersonPicker
                 mode="single"
                 candidates={candidates}
@@ -779,10 +787,16 @@ export function FillInLauncher({
             </details>
           ) : (
             <>
-              <p className="field-label">Offer to</p>
-              <CandidateSummary candidate={offerCandidate ?? candidates[0]!} />
+              {/* The label sits with its candidate, not between groups. */}
+              <div className="field">
+                <p className="field-label">Offer to</p>
+                <CandidateSummary candidate={offerCandidate ?? candidates[0]!} />
+              </div>
               <details className="fill-in-override">
-                <summary>Choose another person</summary>
+                <summary>
+                  <Icon name="chevron-down" size={16} />
+                  Choose another person
+                </summary>
                 <EligiblePersonPicker
                   mode="single"
                   candidates={candidates}

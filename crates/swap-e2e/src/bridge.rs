@@ -66,6 +66,8 @@ pub async fn run() -> Result<(), String> {
         reveal_id: app.sim.reveal_channel().to_string(),
         reveal_name: "reveal".to_string(),
         bot_identity: "Monsquaz Test Bot".to_string(),
+        bot_owner_id: String::new(),
+        bot_owner_name: String::new(),
     };
     let host = E2eHost::new(app.workspace.root().to_path_buf(), defaults);
     let state = Arc::new(Bridge {
@@ -112,6 +114,21 @@ async fn invoke(State(bridge): State<Arc<Bridge>>, Json(request): Json<InvokeReq
         .host
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
+    // The headless app runs the bot itself and has no backup folder: the
+    // writer is this computer, so no lock blocks the browser journeys.
+    if request.command == "host_backup_status" {
+        let now = bridge.app.now();
+        return reply(Ok(json!({
+            "folderName": null,
+            "folderError": null,
+            "lastFailure": null,
+            "checkedAt": now,
+            "keepTransition": swap_db::backup::DEFAULT_KEEP_TRANSITION,
+            "keepDaily": swap_db::backup::DEFAULT_KEEP_DAILY,
+            "backups": [],
+            "writer": { "state": "own", "heartbeatAt": now, "lostLockAt": null },
+        })));
+    }
     if request.command == "host_mission_control" {
         return reply(mission_control_json(
             &db,
@@ -165,16 +182,36 @@ async fn bot_command(
                 Err(error) => Err(error.to_string()),
             })
         }
-        "host_bot_test_dm" => {
-            let user_id = args.get("userId").and_then(Value::as_str)?.to_string();
+        "host_bot_members" => {
             let token = bridge_token(app);
+            Some(match setup.members(&token, app.sim.guild_id()).await {
+                Ok(members) => Ok(Value::Array(
+                    members
+                        .into_iter()
+                        .map(|member| json!({ "id": member.id, "name": member.name }))
+                        .collect(),
+                )),
+                Err(error) => Err(error.to_string()),
+            })
+        }
+        "host_bot_test_dm" => {
+            let token = bridge_token(app);
+            let picked = args
+                .get("userId")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            let (user_id, recipient) = match picked {
+                Some(id) => (id, String::new()),
+                None => match setup.application_owner(&token).await {
+                    Ok(owner) => (owner.id, owner.name),
+                    Err(error) => return Some(Err(error.to_string())),
+                },
+            };
             Some(
                 setup
                     .send_test_dm(&token, &user_id)
                     .await
-                    .map(|id| {
-                        Value::String(format!("The test message was sent. Message id: {id}."))
-                    })
+                    .map(|id| json!({ "messageId": id, "recipient": recipient }))
                     .map_err(|error| error.to_string()),
             )
         }

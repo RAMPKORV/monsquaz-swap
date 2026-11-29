@@ -790,6 +790,56 @@ fn a_host_reoffer_is_refused_under_the_never_rule() {
     assert!(matches!(refused, EngineError::ReofferNotAllowed));
 }
 
+// scenario: The host dismisses all expired offers at once
+// scenario: A new expiry after a dismiss opens a new alert
+#[test]
+fn a_dismiss_keeps_the_track_and_the_strikes_and_a_new_expiry_alerts_again() {
+    let settings = EventSettings {
+        expiry_protection: ExpiryProtection::HostReview,
+        ..async_settings()
+    };
+    let fixture = Fixture::new(3, settings);
+    let first = fixture.offers(T3);
+    fixture.expire_all(T3 + DAY + 1);
+    let decisions = open_decisions(&fixture.db, EVENT).unwrap();
+    assert_eq!(decisions.len(), first.len());
+
+    // One Dismiss per expired offer.
+    for decision in &decisions {
+        decide_expiry(&fixture.db, &decision.id, "ignore", T3 + DAY + 2).unwrap();
+        let closed = HostDecisionRepo::get(fixture.db.conn(), &decision.id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(closed.status, "addressed");
+        assert_eq!(closed.reason.as_deref(), Some("ignore"));
+    }
+    assert!(open_decisions(&fixture.db, EVENT).unwrap().is_empty());
+    for (person, _, _) in &first {
+        assert_eq!(fixture.state(person).unwrap().strikes, 1, "strikes stay");
+        assert_eq!(fixture.readiness(person), Readiness::Ready);
+    }
+
+    // The tracks stay in the queue: the next wave offers every expired track.
+    let next = fixture.offers(T3 + DAY + 3);
+    for (_, _, track) in &first {
+        assert!(
+            next.iter().any(|offer| &offer.2 == track),
+            "track {track} stays in the queue: {next:?}"
+        );
+    }
+
+    // A new expiry after the dismiss opens a new alert.
+    fixture.expire_all(T3 + 2 * DAY + 4);
+    let again = open_decisions(&fixture.db, EVENT).unwrap();
+    assert_eq!(again.len(), next.len());
+    assert!(again.iter().all(|decision| decision.kind == "expiry"));
+    assert!(
+        again
+            .iter()
+            .all(|decision| !decisions.iter().any(|old| old.id == decision.id))
+    );
+}
+
 // scenario: A claim delivers the file and starts the deadline
 #[test]
 fn a_claim_delivers_the_file_and_starts_the_deadline() {

@@ -52,16 +52,16 @@ function fromDecision(decision: Decision, mode: "Classic" | "Async"): QueueItem 
   const kind = (decision.kind in priority ? decision.kind : "Schedule") as QueueKind;
   let consequence = decision.detail;
   if (kind === "Deadline") {
+    // One line: each button verb, then what it does.
+    const name = decision.holderName ?? "the holder";
     consequence =
       mode === "Classic"
-        ? "Extend gives the holder 6 more hours. Mark missed counts the pair as seen; the track passes on unchanged or goes to a fill-in. Keep waiting leaves this open."
-        : "Extend gives the holder 6 more hours. Mark missed counts the pair as seen and the track goes back to the queue. Keep waiting leaves this open.";
+        ? `Extend: 6 more hours. Mark missed: the track moves on without ${name}. Keep waiting: nothing changes.`
+        : `Extend: 6 more hours. Mark missed: the track goes back to the queue without ${name}. Keep waiting: nothing changes.`;
   } else if (kind === "Extension") {
     consequence = `${decision.detail} Approve moves the deadline${
       decision.newDeadline ? ` to ${decision.newDeadline}` : ""
     }. Refuse keeps it. The holder gets a message either way.`;
-  } else if (kind === "Expiry") {
-    consequence = `${decision.detail} Pause the participant, set a 24-hour cooldown, ignore the expiry, or re-offer when the rule allows.`;
   }
   return {
     id: decision.id,
@@ -109,14 +109,47 @@ export function buildQueue(mission: MissionControl): QueueItem[] {
     return [];
   }
   const items: QueueItem[] = [];
-  if (mission.bot.status === "Offline" || mission.bot.status === "Reconnecting") {
+  const lock = mission.bot.lock;
+  if (lock) {
+    const copy = {
+      foreign: [
+        "Another computer runs the bot",
+        "This computer does not send offers, reminders, or receipts. Check again in Settings, or take over there if the other computer is gone.",
+      ],
+      lost: [
+        "Another computer took over the bot",
+        "The bot stopped on this computer. Check again in Settings before you start it here.",
+      ],
+      free: [
+        "The bot is not running",
+        "No computer runs the bot. Offers and reminders wait in the outbox until you reconnect it in Settings.",
+      ],
+      unknown: [
+        "The app could not check where the bot runs",
+        "Open Settings and choose Check again.",
+      ],
+    }[lock];
+    items.push({
+      id: "bot",
+      kind: "Bot",
+      title: copy[0]!,
+      summary: copy[0]!,
+      consequence: copy[1]!,
+      at: null,
+    });
+  } else if (mission.bot.status === "Offline" || mission.bot.status === "Reconnecting") {
     items.push({
       id: "bot",
       kind: "Bot",
       title:
         mission.bot.status === "Offline" ? "The bot is offline" : "The bot is reconnecting",
       summary: mission.bot.detail,
-      consequence: `${mission.bot.detail} Offers, reminders, and receipts wait in the outbox. A file sent now may need a resend.`,
+      // The detail may already name the outbox; say it once.
+      consequence: `${mission.bot.detail}${
+        /outbox/i.test(mission.bot.detail)
+          ? ""
+          : " Offers, reminders, and receipts wait in the outbox."
+      } A file sent now may need a resend.`,
       at: null,
     });
   }
@@ -128,12 +161,21 @@ export function buildQueue(mission: MissionControl): QueueItem[] {
     }
     items.push(item);
   }
-  // The seed round card lists late seeds while Round 1 is open. An active
-  // async event reviews them here (MSW-091).
-  if (event.mode === "Async" && !event.seedRoundOpen) {
-    for (const seed of mission.lateSeeds) {
-      items.push(lateSeedItem(seed));
+  // A late seed waits for the host. Classic: before the seed round can
+  // close. Async: once intake has closed (MSW-091); while it is open the
+  // seed card lists them.
+  for (const seed of mission.lateSeeds ?? []) {
+    if (event.mode === "Async") {
+      if (!event.seedRoundOpen) {
+        items.push(lateSeedItem(seed));
+      }
+      continue;
     }
+    items.push({
+      ...lateSeedItem(seed),
+      consequence:
+        "Accept it to add the track to the event, or decline it. You can close the seed round after you decide.",
+    });
   }
   const current = mission.rounds.find((row) => row.state === "current");
   if (current && current.kind === "exchange") {
@@ -150,7 +192,7 @@ export function buildQueue(mission: MissionControl): QueueItem[] {
         id: `fill-in-${code}-${current.round}`,
         kind: "Fill-in",
         title: `Track ${code} needs a fill-in`,
-        summary: `Track ${code} has no holder in R${String(current.round).padStart(2, "0")}`,
+        summary: `Track ${code} has no holder in Round ${current.round}`,
         consequence:
           "Appoint a fill-in to edit the track in this round. Without one, the track passes on unchanged when the round closes.",
         at: current.deadlineAt,
@@ -172,7 +214,9 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { Button, Eyebrow } from "../../components";
 import { Icon, type IconName } from "../../icons";
-import { formatRelative } from "../../format";
+import { formatInstant, formatRelative, nowSecs } from "../../format";
+
+type ExpiryAction = "pause" | "cooldown" | "reoffer" | "ignore";
 
 export type QueueHandlers = {
   onDecision: (
@@ -189,9 +233,10 @@ export type QueueHandlers = {
   ) => void;
   onMarkMissed: (item: QueueItem) => void;
   onAppointFillIn: (item: QueueItem) => void;
-  onReviewExpiry: (item: QueueItem) => void;
   onLateSeed: (item: QueueItem, accept: boolean) => void;
   onOpenSettings: () => void;
+  /** On the join page the next step carries the page's one primary action. */
+  joinPrimary?: { label: string; icon: IconName; run: () => void } | null;
   onOpenPlanner: () => void;
   onReviewSeeds: () => void;
 };
@@ -223,10 +268,12 @@ function Actions({
   item,
   handlers,
   primary,
+  timezone,
 }: {
   item: QueueItem;
   handlers: QueueHandlers;
   primary: boolean;
+  timezone?: string;
 }) {
   const main = primary ? "primary" : "secondary";
   switch (item.kind) {
@@ -243,7 +290,7 @@ function Actions({
             {limit ? "Extension limit reached" : "Extend 6 hours"}
           </Button>
           <Button variant="danger" onClick={() => handlers.onMarkMissed(item)}>
-            Mark turn missed
+            Mark missed
           </Button>
           <Button variant="quiet" onClick={() => handlers.onDecision(item, "wait")}>
             Keep waiting
@@ -258,19 +305,42 @@ function Actions({
           icon="clock"
           onClick={() => handlers.onDecision(item, "extend")}
         >
-          Extend by the outage length
+          {item.decision?.actionLabel.startsWith("Extend ")
+            ? item.decision.actionLabel
+            : "Extend by the outage length"}
         </Button>
       );
-    case "Expiry":
+    case "Expiry": {
+      // Four equal choices, each with what it does (owner decision: no
+      // primary). The choices sit on the card: no extra dialog step.
+      const name = item.decision?.holderName ?? "this person";
+      const choices: Array<[ExpiryAction, string, string]> = [
+        ["pause", `Pause ${name}`, "No offers until you resume them on Participants."],
+        [
+          "cooldown",
+          `Pause ${name} 24 h`,
+          `Offers to ${name} start again on ${formatInstant(nowSecs() + 24 * 3600, timezone)}.`,
+        ],
+        ...(item.decision?.canReoffer
+          ? ([["reoffer", "Offer again", `${name} gets ${item.trackCode} again now.`]] as Array<
+              [ExpiryAction, string, string]
+            >)
+          : []),
+        ["ignore", "Dismiss", "Close this alert. The track stays in the queue."],
+      ];
       return (
-        <Button
-          variant={main}
-          icon="alert"
-          onClick={() => handlers.onReviewExpiry(item)}
-        >
-          Review expiry
-        </Button>
+        <ul className="queue__choices" role="list">
+          {choices.map(([action, label, consequence]) => (
+            <li key={action}>
+              <Button variant="secondary" onClick={() => handlers.onDecision(item, action)}>
+                {label}
+              </Button>
+              <span className="field-help">{consequence}</span>
+            </li>
+          ))}
+        </ul>
       );
+    }
     case "Extension":
       return (
         <>
@@ -329,13 +399,24 @@ function Actions({
       );
     case "Seeds":
       return (
-        <Button
-          variant={main}
-          icon="users"
-          onClick={handlers.onReviewSeeds}
-        >
-          Review participants
-        </Button>
+        <>
+          {handlers.joinPrimary ? (
+            <Button
+              variant="primary"
+              icon={handlers.joinPrimary.icon}
+              onClick={handlers.joinPrimary.run}
+            >
+              {handlers.joinPrimary.label}
+            </Button>
+          ) : null}
+          <Button
+            variant={handlers.joinPrimary ? "secondary" : main}
+            icon="users"
+            onClick={handlers.onReviewSeeds}
+          >
+            Review participants
+          </Button>
+        </>
       );
     case "Offer":
     case "Delivery":
@@ -399,15 +480,36 @@ function Row({
   );
 }
 
+/**
+ * The expiries that Dismiss all can close: a person with two or more strikes,
+ * or with more than one expiry in the batch, stays a single row for the host
+ * to decide.
+ */
+export function batchDismissable(items: QueueItem[]): QueueItem[] {
+  const expiries = items.filter((item) => item.kind === "Expiry");
+  const count = new Map<string, number>();
+  for (const item of expiries) {
+    const holder = item.decision?.holderId ?? item.id;
+    count.set(holder, (count.get(holder) ?? 0) + 1);
+  }
+  return expiries.filter(
+    (item) =>
+      (item.decision?.holderStrikes ?? 0) < 2 &&
+      count.get(item.decision?.holderId ?? item.id) === 1,
+  );
+}
+
 export function Queue({
   items,
   handlers,
   empty,
   primary = true,
+  timezone,
 }: {
   items: QueueItem[];
   handlers: QueueHandlers;
   empty: ReactNode;
+  timezone?: string;
   /** False while another card owns the page's single primary action. */
   primary?: boolean;
 }) {
@@ -416,6 +518,7 @@ export function Queue({
     return <>{empty}</>;
   }
   const expanded = items.find((item) => item.id === openId) ?? items[0]!;
+  const expiries = batchDismissable(items);
   const rest = items.filter((item) => item !== expanded);
   const rows = rest.map((item) => (
     <Row
@@ -429,16 +532,37 @@ export function Queue({
   return (
     <div className="queue">
       <section className="card next-call" aria-labelledby="next-call-title">
-        <div className="next-call__head">
-          <Eyebrow as="span">Next call</Eyebrow>
-          <Meta item={expanded} />
+        <div className="next-call__copy">
+          <div className="next-call__head">
+            <Eyebrow as="span">Next step</Eyebrow>
+            <Meta item={expanded} />
+          </div>
+          <h2 className="queue__title" id="next-call-title" tabIndex={-1}>
+            {expanded.title}
+          </h2>
+          <p className="queue__consequence">{expanded.consequence}</p>
         </div>
-        <h2 className="queue__title" id="next-call-title" tabIndex={-1}>
-          {expanded.title}
-        </h2>
-        <p className="queue__consequence">{expanded.consequence}</p>
         <div className="queue__actions">
-          <Actions item={expanded} handlers={handlers} primary={primary} />
+          <Actions item={expanded} handlers={handlers} primary={primary} timezone={timezone} />
+          {expanded.kind === "Expiry" && expiries.length > 1 ? (
+            <div className="queue__batch">
+              <Button
+                variant="quiet"
+                describedBy="dismiss-all-help"
+                onClick={() => {
+                  // One Dismiss per expired offer, so the audit has each one.
+                  for (const expiry of expiries) {
+                    handlers.onDecision(expiry, "ignore");
+                  }
+                }}
+              >
+                Dismiss all {expiries.length} expiries
+              </Button>
+              <span className="field-help" id="dismiss-all-help">
+                Close these alerts. Tracks stay in the queue. Strikes stay.
+              </span>
+            </div>
+          ) : null}
         </div>
       </section>
       {rows.length > 0 ? (

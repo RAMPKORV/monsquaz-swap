@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { missionPhaseLine, quietLine } from "./phase";
+import { gapLine, missionPhaseLine, quietLine } from "./phase";
 import { setNow } from "../../format";
 import type { EventSummary } from "../../types";
 
@@ -43,7 +43,7 @@ describe("mission phase line", () => {
   afterEach(() => setNow(null));
   it("names the current round and its deadline", () => {
     expect(missionPhaseLine(event({}), "Europe/Stockholm")).toBe(
-      "R03 closes Fri 27 Nov · 18:00 (in 6h)",
+      "Round 3 closes Fri 27 Nov · 18:00 (in 6h)",
     );
   });
 
@@ -53,7 +53,7 @@ describe("mission phase line", () => {
         event({ phase: "seed-complete", round: 1, nextRound: 2 }),
         "Europe/Stockholm",
       ),
-    ).toBe("R01 complete · next R02");
+    ).toBe("Round 1 complete · next Round 2");
   });
 
   it("names the next round between rounds", () => {
@@ -62,7 +62,7 @@ describe("mission phase line", () => {
         event({ phase: "between-rounds", round: 3, nextRound: 4 }),
         "Europe/Stockholm",
       ),
-    ).toBe("R03 complete · next R04");
+    ).toBe("Round 3 complete · next Round 4");
   });
 
   it("does not read as not started when all rounds are complete", () => {
@@ -78,7 +78,7 @@ describe("mission phase line", () => {
 describe("quiet line", () => {
   it("names the next round as the host task, not as nothing to do", () => {
     expect(quietLine(event({ phase: "between-rounds", round: 3, nextRound: 4 }))).toBe(
-      "R04 is ready. Open it when you are.",
+      "Round 4 is ready. Open it when you are.",
     );
     expect(quietLine(event({ phase: "rounds-complete", round: 12, nextRound: null }))).toBe(
       "Every round is complete. Reveal the event when you are.",
@@ -87,7 +87,55 @@ describe("quiet line", () => {
 
   it("keeps the current round deadline in one calm sentence", () => {
     expect(quietLine(event({}), "Europe/Stockholm")).toBe(
-      "Nothing needs you. R03 deadline passed; close the round when the work is in.",
+      "Nothing needs you. Round 3 deadline passed; close the round when the work is in.",
     );
+  });
+});
+
+describe("async wave lines", () => {
+  const overview = {
+    expectedSongs: null,
+    tracks: 10,
+    people: 10,
+    exposedPairs: 0,
+    possiblePairs: 80,
+    claimedHandoffs: 0,
+    targetHandoffs: 0,
+    paused: 0,
+    gapCount: 0,
+    gapReasons: [],
+    gaps: [],
+    nextWave: 2,
+    nextReleaseAt: 1_795_798_800,
+  };
+  const async = event({ mode: "Async", phase: "exchange-round" });
+
+  it("names the wave, not a bare number", () => {
+    expect(quietLine(async, "Europe/Stockholm", overview)).toMatch(
+      /^Nothing needs you\. Wave 2 releases /,
+    );
+    expect(missionPhaseLine(async, "Europe/Stockholm", overview)).toMatch(
+      /^Async queue · wave 2 · next release /,
+    );
+  });
+});
+
+describe("gap line", () => {
+  const base = { gapCount: 80, gapReasons: [{ reason: "not offered", count: 80 }] };
+
+  it("drops the count when one reason covers every gap", () => {
+    expect(gapLine(base as never)).toBe("80 pairs are not exposed. Not offered yet.");
+  });
+
+  it("labels each reason in sentence case", () => {
+    expect(
+      gapLine({
+        gapCount: 5,
+        gapReasons: [
+          { reason: "expired", count: 2 },
+          { reason: "claim cap", count: 3 },
+        ],
+      } as never),
+    ).toBe("5 pairs are not exposed. Expired: 2 · Claim cap reached: 3");
   });
 });

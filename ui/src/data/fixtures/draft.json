@@ -68,7 +68,7 @@
       "facts": [
         {
           "label": "Mode",
-          "value": "Classic, 0 rounds"
+          "value": "Classic"
         },
         {
           "label": "People",
@@ -83,7 +83,7 @@
           "value": "7 days (Round 1)"
         },
         {
-          "label": "Exchange round",
+          "label": "Round length",
           "value": "48 hours"
         },
         {
@@ -238,6 +238,7 @@
       "album": [],
       "eventName": "Night Shift Vol. 2",
       "eventState": "Draft",
+      "publishBlockers": [],
       "published": false
     },
     "settings": {
@@ -245,6 +246,8 @@
       "announcementChannelName": "swap-announcements",
       "botConfigured": true,
       "botIdentity": "Monsquaz Bot",
+      "botOwnerId": "1184276030001",
+      "botOwnerName": "Robin",
       "dmFallback": true,
       "guildId": "1184276038192",
       "guildName": "The Night Shift",

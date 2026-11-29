@@ -11,6 +11,7 @@ import type {
   BackupStatus,
   BotPreview,
   ChannelOption,
+  MemberOption,
   FillInCandidate,
   GuildOption,
   HostSettings,
@@ -168,6 +169,8 @@ export async function demoSettings(scenario: Scenario): Promise<HostSettings> {
       gateway: undefined,
       botConfigured: false,
       botIdentity: "",
+      botOwnerId: "",
+      botOwnerName: "",
       tokenStorage: "none",
       guildId: "",
       guildName: "",
@@ -314,6 +317,12 @@ export const demoBotPreview: BotPreview = {
 export const demoGuilds: GuildOption[] = [
   { id: "1184276038192", name: "The Night Shift" },
   { id: "1184276038193", name: "Basement Tapes" },
+];
+
+export const demoMembers: MemberOption[] = [
+  { id: "1184276030002", name: "Mira" },
+  { id: "1184276030001", name: "Robin" },
+  { id: "1184276030003", name: "Tove" },
 ];
 
 export const demoChannels: ChannelOption[] = [

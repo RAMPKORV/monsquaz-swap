@@ -83,22 +83,26 @@ export function RevealView({
       "",
   );
   const [confirmStreamOff, setConfirmStreamOff] = useState(false);
+  // The engine refuses a reveal while a round is open or still to come. The
+  // package says why before the host tries.
   const [publishBlocked, setPublishBlocked] = useState<string[]>(() => {
     if (
       isDemoMode() &&
       new URLSearchParams(window.location.search).get("blocked") === "1"
     ) {
-      return ["Track SUENNZ · R12"];
+      return ["Round 12 has no final file for track SUENNZ."];
     }
-    return [];
+    return data.publishBlockers ?? [];
   });
   const [titleDraft, setTitleDraft] = useState("");
   const [commentBody, setCommentBody] = useState("");
   const [commentKind, setCommentKind] = useState("comment");
   const [commentAuthor, setCommentAuthor] = useState("");
-  const [confirmPublish, setConfirmPublish] = useState(
+  const [confirmPublishRequested, setConfirmPublish] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "publish",
   );
+  // While publishing is blocked, the banner explains; no dialog opens.
+  const confirmPublish = confirmPublishRequested && publishBlocked.length === 0;
   const [redactTarget, setRedactTarget] = useState<RevealComment | null>(() => {
     if (new URLSearchParams(window.location.search).get("dialog") !== "redact") {
       return null;
@@ -168,7 +172,7 @@ export function RevealView({
         entry.participantId === participantId && entry.status === "Submitted",
     );
     if (credit) {
-      return `R${String(credit.round + 2).padStart(2, "0")} editor`;
+      return `Round ${credit.round + 2} editor`;
     }
     const unknown = Array.from(
       new Set(
@@ -290,16 +294,11 @@ export function RevealView({
     <div className={`view reveal-view${streamSafe ? " reveal-view--safe" : ""}`}>
       <header className="reveal-header">
         <div>
-          <p className="eyebrow">
-            {data.published
-              ? "Published reveal package"
-              : "Host-only reveal package"}
-          </p>
           <h1 tabIndex={-1}>Reveal show</h1>
           <p className="lede">
             {data.published
               ? "The reveal is published. This window is the read-only show for the stream."
-              : "Check titles, credits, comments, and audio before you publish. Nothing is public yet."}
+              : "Check titles, credits, comments, and audio before you publish."}
           </p>
         </div>
         <div className="reveal-header__actions">
@@ -337,12 +336,30 @@ export function RevealView({
               icon="sparkles"
               onClick={() => setConfirmPublish(true)}
               disabled={publishBlocked.length > 0}
+              describedBy={publishBlocked.length > 0 ? "publish-blockers" : undefined}
             >
-              {publishBlocked.length > 0 ? "Publish blocked" : "Publish reveal"}
+              Publish reveal
             </Button>
           ) : null}
         </div>
       </header>
+
+      {!data.published && publishBlocked.length > 0 ? (
+        <div className="warning warning--warn" id="publish-blockers">
+          <Icon name="clock" size={18} />
+          <div>
+            <strong>You can publish when every round is done.</strong>
+            <ul className="publish-blockers">
+              {publishBlocked.map((blocked) => (
+                <li key={blocked}>{blocked}</li>
+              ))}
+            </ul>
+            <Button variant="secondary" onClick={() => onGoToMission(publishBlocked)}>
+              Go to mission control
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       {streamSafe ? (
         <p className="reveal-safe-note" role="status">
@@ -351,19 +368,19 @@ export function RevealView({
             ? " Names are hidden, so the public credits are hidden too. Choose Show names to show the reveal."
             : " Name labels and the host editing tools are hidden. Comment text is shown as written. Publishing stays available."}
         </p>
-      ) : (
+      ) : data.published ? null : (
+        // A published reveal says so in the header; no second notice.
         <p className="reveal-names-note" role="status">
           <span>
-            {data.published
-              ? "The reveal is public. This window shows the credits for the stream."
-              : "Participant names and the host tools are visible. Choose Hide names before you share your screen."}
+            Participant names and the host tools are visible. Choose Hide names
+            before you share your screen.
           </span>
         </p>
       )}
 
       <div className="reveal-layout">
         <p className="visually-hidden" role="status">
-          Showing {selected?.title ?? "untitled"} track, position{" "}
+          Showing {selected?.title ?? "Untitled track"}, position{" "}
           {selected?.position ?? 1} of {data.album.length}.
         </p>
         <nav className="card reveal-album" aria-label="Album order">
@@ -384,14 +401,14 @@ export function RevealView({
                   aria-current={
                     track.trackCode === selected?.trackCode ? "true" : undefined
                   }
-                  title={track.title ?? "Untitled"}
+                  title={track.title ?? "Untitled track"}
                   onClick={() => setSelectedCode(track.trackCode)}
                 >
                   <span className="reveal-album__position">
                     {String(track.position).padStart(2, "0")}
                   </span>
                   <span className="reveal-album__title">
-                    <strong>{track.title ?? "Untitled"}</strong>
+                    <strong>{track.title ?? "Untitled track"}</strong>
                     <span>
                       {track.trackCode} · {track.stats.edits}{" "}
                       {track.stats.edits === 1 ? "edit" : "edits"}
@@ -442,12 +459,14 @@ export function RevealView({
             <section className="card" aria-labelledby="reveal-audio-title">
               <div className="card__header">
                 <h2 id="reveal-audio-title">Listen</h2>
-                <span className="card__meta">R1 seed and final version</span>
+                <span className="card__meta">Seed and final version</span>
               </div>
               <div className="reveal-audio-grid">
+                {/* AudioPlayer says nothing when a preview is missing; the
+                    section says it once below. */}
                 {seedVersion ? (
                   <AudioPlayer
-                    label="R1 seed"
+                    label="Seed (Round 1)"
                     version={seedVersion}
                     name={roleFor(seedVersion.holderId, seedVersion.holderName)}
                   />
@@ -460,11 +479,20 @@ export function RevealView({
                   />
                 ) : null}
               </div>
+              {[seedVersion, finalVersion].some(
+                (version) => version && !previewUrl(version.fileId),
+              ) ? (
+                <p className="muted">
+                  This preview build cannot play audio. The desktop app plays a
+                  two-minute clip of each version; the album export has the
+                  full files.
+                </p>
+              ) : null}
             </section>
 
             <section className="card" aria-labelledby="reveal-lineage-title">
               <div className="card__header">
-                <h2 id="reveal-lineage-title">Lineage</h2>
+                <h2 id="reveal-lineage-title">Versions</h2>
                 <span className="card__meta">
                   {selected.versions.length} versions
                 </span>
@@ -480,7 +508,7 @@ export function RevealView({
                       </strong>
                       <span>
                         {roleFor(version.holderId, version.holderName)}
-                        {version.round !== null ? ` · R${String(version.round + 2).padStart(2, "0")}` : ""}
+                        {version.round !== null ? ` · Round ${version.round + 2}` : ""}
                         {version.finalVersion ? " · Final" : ""}
                       </span>
                     </div>
@@ -754,7 +782,6 @@ export function RevealView({
                 variant="danger"
                 className="dialog__danger-action"
                 onClick={() => void publish()}
-                disabled={publishBlocked.length > 0}
               >
                 Publish reveal
               </Button>
@@ -765,32 +792,7 @@ export function RevealView({
             The bot publishes the titles, credits, and comments to the reveal
             channel. This ends anonymity and cannot be undone.
           </p>
-          <p className="dialog__meta">
-            The album has {data.album.length} tracks. Check every comment
-            before you publish. Hide names if the screen is shared.
-          </p>
-          {publishBlocked.length > 0 ? (
-            <div className="dialog__blocked" role="alert">
-              <strong>The reveal is still blocked.</strong>
-              <ul>
-                {publishBlocked.map((blocked) => (
-                  <li key={blocked}>{blocked}</li>
-                ))}
-              </ul>
-              <span>
-                Resolve these assignments in mission control before you publish.
-              </span>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setConfirmPublish(false);
-                  onGoToMission(publishBlocked);
-                }}
-              >
-                Go to mission control
-              </Button>
-            </div>
-          ) : null}
+          <p className="dialog__meta">Check every comment first.</p>
         </Dialog>
       ) : null}
 
@@ -869,11 +871,7 @@ function AudioPlayer({
             </span>
           ) : null}
         </>
-      ) : (
-        <p className="muted">
-          The preview is not ready. Export the album to listen to this version.
-        </p>
-      )}
+      ) : null}
       <span className="reveal-audio__kind">.{version.extension}</span>
     </div>
   );

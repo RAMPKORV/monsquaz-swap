@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- Known-good text-rhythm fixture. The design gate must pass it: 4 px inside
+     a label/control/help stack, 12 px between stacks, 12 px rows. -->
+<html lang="en">
+<meta name="viewport" content="width=device-width">
+<style>
+  body { margin: 32px; font: 14px/1.5 sans-serif; }
+  .card { width: 480px; padding: 16px; border: 1px solid #888; }
+  .card > * + * { margin-top: 12px; }
+  .field-label { font-size: 13px; font-weight: 600; }
+  .field-help { font-size: 12px; margin: 0; }
+  .stack { display: flex; flex-direction: column; gap: 4px; }
+  .row { padding: 12px 0; border-top: 1px solid #888; }
+  .row:first-child { border-top: 0; padding-top: 0; }
+  .rows + * { margin-top: 12px; }
+</style>
+<section class="card">
+  <div class="rows">
+    <div class="row stack"><span class="field-label">Token storage</span><span class="field-help">Saved in the keychain.</span></div>
+    <div class="row stack"><span class="field-label">Server</span><span class="field-help">The Night Shift</span></div>
+  </div>
+  <div class="stack"><label class="field-label" for="a">Event name</label><input id="a"><p class="field-help">Participants see this name.</p></div>
+  <div class="stack"><label class="field-label" for="b">Timezone</label><input id="b"><p class="field-help">Dates show in this zone.</p></div>
+</section>
+</html>

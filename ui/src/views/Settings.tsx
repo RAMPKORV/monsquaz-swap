@@ -491,7 +491,7 @@ export function SettingsView({
               </div>
               <p
                 className={audio.available ? "muted" : "save-state save-state--warn"}
-                role={audio.available ? undefined : "alert"}
+                role={audio.available ? undefined : "status"}
               >
                 {audio.detail}
               </p>

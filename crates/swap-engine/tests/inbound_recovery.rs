@@ -610,7 +610,10 @@ async fn a_reconnect_backfills_dms_sent_during_the_gap() {
     assert_eq!(again.handled, 0);
     assert_eq!(versions(&db, &track_code), 2);
     service.drain_pending().await.unwrap();
-    assert_eq!(dms_containing(&discord, &user_id, "Received version 2"), 1);
+    assert_eq!(
+        dms_containing(&discord, &user_id, "Got your edit of track"),
+        1
+    );
 }
 
 // scenario: A file sent on time during an outage opens no deadline decision

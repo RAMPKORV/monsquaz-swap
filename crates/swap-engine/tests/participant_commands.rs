@@ -146,6 +146,8 @@ async fn command(service: &InboundService, user_id: &str, command: SlashCommand)
         })
         .await
         .unwrap();
+    // A notice goes through the outbox with a nonce.
+    service.drain_pending().await.unwrap();
 }
 
 fn last_dm(discord: &FakeDiscord, user_id: &str) -> String {
@@ -372,8 +374,13 @@ async fn title_without_a_code_lists_two_waiting_tracks_and_picks_none() {
         })
         .await
         .unwrap();
+    service.drain_pending().await.unwrap();
     // No silent pick: one button per waiting track.
-    let answer = last_dm_message(&discord, &user_id);
+    let answer = dm_starting(
+        &discord,
+        &user_id,
+        "These tracks wait for a title from you.",
+    );
     for code in &waiting {
         button(&answer.buttons, &format!("Name track {code}"));
     }
@@ -510,6 +517,17 @@ fn last_dm_message(discord: &FakeDiscord, user_id: &str) -> swap_discord::Outbou
         .rfind(|sent| sent.user_id.0 == user_id)
         .map(|sent| sent.message)
         .expect("the bot answers in a DM")
+}
+
+/// The DM to a user whose text starts with `start`. The outbox can deliver
+/// earlier prompts in the same drain, so the last DM is not always the answer.
+fn dm_starting(discord: &FakeDiscord, user_id: &str, start: &str) -> swap_discord::OutboundMessage {
+    discord
+        .sent_dms()
+        .into_iter()
+        .rfind(|sent| sent.user_id.0 == user_id && sent.message.content.starts_with(start))
+        .map(|sent| sent.message)
+        .unwrap_or_else(|| panic!("no DM starting with {start}"))
 }
 
 fn button<'a>(buttons: &'a [swap_discord::Button], label: &str) -> &'a swap_discord::Button {
@@ -883,7 +901,11 @@ async fn title_command_answers_with_one_button_per_waiting_track() {
     let user_id = final_offers[0].0.clone();
     let (service, discord, _db, _directory) = service(fixture);
     command(&service, &user_id, SlashCommand::Title).await;
-    let answer = last_dm_message(&discord, &user_id);
+    let answer = dm_starting(
+        &discord,
+        &user_id,
+        "These tracks wait for a title from you.",
+    );
     assert_eq!(
         answer.content,
         "These tracks wait for a title from you. Pick one."

@@ -283,12 +283,13 @@ impl World {
 
     fn pack_and_open(&mut self, seed_deadline: i64) -> Result<()> {
         let now = self.now;
+        let pack = swap_e2e::pack_zip(&[("night-shift.mod", b"IMPM module template")]);
         upload_pack(
             &self.db,
             &self.store,
             &self.event,
             "night-shift-pack.zip",
-            b"PK\x03\x04night shift samples and a module template",
+            &pack,
             now,
         )
         .map_err(err)?;

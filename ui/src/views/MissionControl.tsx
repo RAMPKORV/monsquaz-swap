@@ -548,8 +548,12 @@ export function MissionControlView({
               id="move-round-deadline"
               className="input"
               type="datetime-local"
-              aria-describedby="move-round-deadline-help"
-              aria-invalid={!moveDeadlineValid}
+              aria-describedby={
+                moveDeadlineValid
+                  ? "move-round-deadline-help"
+                  : "move-round-deadline-help move-round-deadline-error"
+              }
+              aria-invalid={!moveDeadlineValid || undefined}
               min={toZonedInput((event.roundDeadlineAt ?? nowSecs()) + 60, zone)}
               max={toZonedInput(nowSecs() + 365 * 86_400, zone)}
               value={moveDeadline}
@@ -557,7 +561,11 @@ export function MissionControlView({
             />
           </Field>
           {!moveDeadlineValid ? (
-            <p className="field-help field-help--danger" role="alert">
+            <p
+              className="field-help field-help--danger"
+              id="move-round-deadline-error"
+              role="alert"
+            >
               Choose a deadline after the current one and within the next year.
             </p>
           ) : null}

@@ -776,6 +776,38 @@ describe("App", () => {
     expect(field.getAttribute("aria-describedby")).toContain(error.id);
   });
 
+  it("ties the claim reminder and round deadline errors to their fields", async () => {
+    setUrl("?demo=1&view=setup&state=async");
+    const { unmount } = render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    const reminder = screen.getByLabelText("Claim reminder");
+    expect(reminder).not.toHaveAttribute("aria-invalid");
+    fireEvent.change(reminder, { target: { value: "custom" } });
+    const custom = screen.getByLabelText("Custom claim reminder hours");
+    fireEvent.change(custom, { target: { value: "999" } });
+    const error = screen.getByText(/The claim reminder must be before the end/);
+    expect(error.id).toBe("async-claim-reminder-error");
+    expect(reminder.getAttribute("aria-describedby")).toContain(error.id);
+    expect(custom).toHaveAttribute("aria-invalid", "true");
+    expect(custom.getAttribute("aria-describedby")).toContain(error.id);
+    unmount();
+
+    setUrl("?demo=1&view=mission&state=quiet");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "Rounds" })).getByRole("button", {
+        name: "Extend deadline",
+      }),
+    );
+    const field = await screen.findByLabelText("New deadline");
+    expect(field).not.toHaveAttribute("aria-invalid");
+    fireEvent.change(field, { target: { value: "2000-01-01T10:00" } });
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field.getAttribute("aria-describedby")).toContain("move-round-deadline-error");
+    expect(document.getElementById("move-round-deadline-error")).toBeInTheDocument();
+  });
+
   it("keeps the view title on an error state", async () => {
     setUrl("?demo=1&view=people&state=error");
     render(<App />);

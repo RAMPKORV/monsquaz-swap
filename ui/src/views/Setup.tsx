@@ -728,8 +728,12 @@ function BasicsStep({
             <select
               id="async-claim-reminder"
               className="input"
-              aria-describedby="async-claim-reminder-help"
-              aria-invalid={reminderInvalid}
+              aria-describedby={
+                reminderInvalid
+                  ? "async-claim-reminder-help async-claim-reminder-error"
+                  : "async-claim-reminder-help"
+              }
+              aria-invalid={reminderInvalid || undefined}
               value={reminderMode}
               onChange={(event) => {
                 const value = event.target.value;
@@ -758,6 +762,8 @@ function BasicsStep({
                 <input
                   id="async-claim-reminder-custom"
                   aria-label="Custom claim reminder hours"
+                  aria-describedby={reminderInvalid ? "async-claim-reminder-error" : undefined}
+                  aria-invalid={reminderInvalid || undefined}
                   className="input"
                   type="number"
                   min={1}
@@ -774,7 +780,7 @@ function BasicsStep({
               </div>
             ) : null}
             {reminderInvalid ? (
-              <div className="field-error" role="alert">
+              <div className="field-error" id="async-claim-reminder-error" role="alert">
                 The claim reminder must be before the end of the{" "}
                 {draft.claimWindowHours}-hour claim window.
               </div>

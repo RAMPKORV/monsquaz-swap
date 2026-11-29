@@ -503,6 +503,9 @@ pub struct EventDraftDto {
     /// formats, each track keeps the format of its seed.
     #[serde(default = "default_seed_formats")]
     seed_formats: String,
+    /// The exact file types of an event from before D-087, for `saved`.
+    #[serde(default)]
+    saved_formats: Vec<String>,
     pack_type: String,
     pack_required: bool,
     group_mode: String,
@@ -735,6 +738,7 @@ fn default_draft() -> EventDraftDto {
         quiet_hours_end: 8,
         track_format: default_track_format(),
         seed_formats: default_seed_formats(),
+        saved_formats: Vec::new(),
         pack_type: "Module template + samples".to_string(),
         pack_required: true,
         group_mode: "Lookup".to_string(),
@@ -766,30 +770,40 @@ fn default_seed_formats() -> String {
     "one".to_string()
 }
 
-/// The advanced seed format choice of saved settings. An event from before
-/// D-087 has no track format; audio in its allowlist maps to `modules_audio`.
-fn seed_formats_of(settings: &EventSettings) -> String {
-    if settings.track_format.is_some() {
-        return default_seed_formats();
-    }
-    let audio = settings
-        .track_extensions()
-        .iter()
-        .any(|extension| swap_files::AUDIO_EXTENSIONS.contains(&extension.as_str()));
-    if audio { "modules_audio" } else { "modules" }.to_string()
-}
-
-fn seed_extensions(seed_formats: &str, track_format: &str) -> Vec<String> {
-    let audio: &[&str] = match seed_formats {
-        "one" => return vec![track_format.to_string()],
-        "modules_audio" => swap_files::AUDIO_EXTENSIONS,
-        _ => &[],
+fn preset_extensions(seed_formats: &str) -> Vec<String> {
+    let audio: &[&str] = if seed_formats == "modules_audio" {
+        swap_files::AUDIO_EXTENSIONS
+    } else {
+        &[]
     };
     swap_files::MODULE_EXTENSIONS
         .iter()
         .chain(audio)
         .map(|extension| (*extension).to_string())
         .collect()
+}
+
+/// The advanced seed format choice of saved settings. An event from before
+/// D-087 has no track format. An allowlist that is not a preset stays exactly
+/// as saved (`saved`), so a save with no change keeps the same file types.
+fn seed_formats_of(settings: &EventSettings) -> String {
+    if settings.track_format.is_some() {
+        return default_seed_formats();
+    }
+    let saved = settings.track_extensions();
+    ["modules", "modules_audio"]
+        .into_iter()
+        .find(|preset| preset_extensions(preset) == saved)
+        .unwrap_or("saved")
+        .to_string()
+}
+
+fn seed_extensions(draft: &EventDraftDto) -> Vec<String> {
+    match draft.seed_formats.as_str() {
+        "one" => vec![draft.track_format.clone()],
+        "saved" => draft.saved_formats.clone(),
+        preset => preset_extensions(preset),
+    }
 }
 
 fn draft_from(event: &EventRecord, settings: &EventSettings) -> EventDraftDto {
@@ -810,6 +824,11 @@ fn draft_from(event: &EventRecord, settings: &EventSettings) -> EventDraftDto {
             .clone()
             .unwrap_or_else(default_track_format),
         seed_formats: seed_formats_of(&settings),
+        saved_formats: if seed_formats_of(&settings) == "saved" {
+            settings.track_extensions()
+        } else {
+            Vec::new()
+        },
         pack_type: settings
             .pack_type
             .clone()
@@ -1943,7 +1962,7 @@ fn create_host_event_with_secret(
         round_window_secs: (draft.round_window_hours.max(1)) * 3600,
         max_file_bytes: swap_files::DEFAULT_MAX_SIZE,
         track_format: (draft.seed_formats == "one").then(|| draft.track_format.clone()),
-        allowed_extensions: seed_extensions(&draft.seed_formats, &draft.track_format),
+        allowed_extensions: seed_extensions(&draft),
         pack_type: Some(draft.pack_type),
         pack_required: Some(draft.pack_required),
         group_mode: Some(draft.group_mode),
@@ -2259,23 +2278,29 @@ pub(crate) fn pack_error(error: &swap_engine::EngineError) -> String {
     use swap_files::FileError;
     match error {
         File(FileError::NoTemplate) => format!(
-            "Add one module file as the template: {}.",
+            "The starter pack has no module file. Add one module file as the template: {}.",
             swap_files::MODULE_EXTENSIONS
                 .iter()
                 .map(|extension| format!(".{extension}"))
                 .collect::<Vec<_>>()
                 .join(", ")
         ),
-        File(FileError::SeveralTemplateFormats(formats)) => format!(
-            "The pack has templates in more than one format ({}). Keep the templates in one format.",
-            formats
+        File(FileError::SeveralTemplateFormats(formats)) => {
+            let names = formats
                 .iter()
                 .map(|extension| format!(".{extension}"))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
+                .collect::<Vec<_>>();
+            let list = match names.split_last() {
+                Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+                _ => names.join(", "),
+            };
+            format!(
+                "The starter pack has templates in more than one format: {list}. Keep one format and remove the other templates."
+            )
+        }
         File(FileError::UnknownType | FileError::TypeMismatch { .. }) => {
-            "The template is not a valid module file.".to_string()
+            "The template file has no module data. Export the template again from your tracker."
+                .to_string()
         }
         _ => error.to_string(),
     }
@@ -4345,7 +4370,6 @@ mod tests {
         );
     }
 
-    // TODO(scenario, after approval): Setup asks for one track format without a template
     #[test]
     fn the_draft_sets_one_track_format_or_the_advanced_seed_formats() {
         let draft = default_draft();
@@ -4380,14 +4404,38 @@ mod tests {
         }
     }
 
+    // scenario: An old event keeps its saved file types
     #[test]
-    fn an_old_event_maps_its_allowlist_to_the_advanced_choice() {
-        let old: EventSettings =
-            serde_json::from_str(r#"{"allowed_extensions": ["it", "wav"]}"#).unwrap();
-        assert_eq!(seed_formats_of(&old), "modules_audio");
-        let old: EventSettings =
-            serde_json::from_str(r#"{"allowed_extensions": ["it", "xm"]}"#).unwrap();
-        assert_eq!(seed_formats_of(&old), "modules");
+    fn an_old_event_keeps_exactly_its_saved_file_types() {
+        for saved in [
+            vec!["it"],
+            vec!["it", "wav"],
+            vec!["it", "zip"],
+            vec!["it", "xm", "mod", "s3m", "mptm", "mtm", "669"],
+        ] {
+            let (db, _directory) = test_db("old-file-types");
+            let old = EventSettings {
+                allowed_extensions: saved.iter().map(|value| value.to_string()).collect(),
+                ..EventSettings::default()
+            };
+            create_event_with_secret(&db, "evt-old", "Old", 1, &old, None, 1).unwrap();
+            let event = EventRepo::get(db.conn(), "evt-old").unwrap().unwrap();
+            let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap();
+            assert_eq!(settings.track_format, None);
+            // The host opens the event and saves the draft with no change.
+            let draft = EventDraftDto {
+                name: "Old again".to_string(),
+                ..draft_from(&event, &settings)
+            };
+            let created = create_host_event(&db, draft).unwrap();
+            let saved_again = EventRepo::get(db.conn(), &created.id).unwrap().unwrap();
+            let again: EventSettings = serde_json::from_str(&saved_again.settings_json).unwrap();
+            assert_eq!(again.track_extensions(), saved, "{saved:?}");
+        }
+    }
+
+    #[test]
+    fn a_draft_from_before_d087_reads_with_the_defaults() {
         let draft: EventDraftDto = serde_json::from_value(serde_json::json!({
             "name": "Old", "mode": "Classic", "rounds": null, "claimWindowHours": 24,
             "roundWindowHours": 24, "quietHoursStart": 22, "quietHoursEnd": 8,
@@ -4404,18 +4452,77 @@ mod tests {
         );
     }
 
+    fn zip_pack(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        use std::io::Write;
+        let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        for (name, data) in entries {
+            writer.start_file(*name, options).unwrap();
+            writer.write_all(data).unwrap();
+        }
+        writer.finish().unwrap().into_inner()
+    }
+
+    /// Upload an XM template, then a refused pack. Return the host message
+    /// and the track format after the refusal.
+    fn refused_pack(name: &str, filename: &str, bytes: &[u8]) -> (String, Option<String>) {
+        let (db, directory) = test_db(name);
+        let store = swap_files::BlobStore::new(directory.join("files"));
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Template".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let mut xm = b"Extended Module: ".to_vec();
+        xm.resize(64, 0);
+        upload_pack(&db, &store, &created.id, "start.xm", &xm, 1).unwrap();
+        let error = upload_pack(&db, &store, &created.id, filename, bytes, 2).unwrap_err();
+        let event = EventRepo::get(db.conn(), &created.id).unwrap().unwrap();
+        let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap();
+        (pack_error(&error), settings.track_format)
+    }
+
+    // scenario: A starter pack without a module file is refused
     #[test]
-    fn a_refused_template_names_the_fix() {
-        use swap_engine::EngineError::File;
-        use swap_files::FileError;
-        assert!(pack_error(&File(FileError::NoTemplate)).starts_with("Add one module file"));
-        assert!(
-            pack_error(&File(FileError::SeveralTemplateFormats(vec![
-                "it".to_string(),
-                "xm".to_string()
-            ])))
-            .contains("(.it, .xm)")
-        );
+    fn a_starter_pack_without_a_module_file_is_refused() {
+        let pack = zip_pack(&[("kick.wav", b"RIFF")]);
+        let (message, format) = refused_pack("no-module", "pack.zip", &pack);
+        assert!(message.contains("Add one module file"), "{message}");
+        assert_eq!(format.as_deref(), Some("xm"));
+    }
+
+    // scenario: A starter pack with templates in two formats is refused
+    #[test]
+    fn a_starter_pack_with_templates_in_two_formats_is_refused() {
+        let mut it = b"IMPM".to_vec();
+        it.resize(64, 0);
+        let mut xm = b"Extended Module: ".to_vec();
+        xm.resize(64, 0);
+        let pack = zip_pack(&[("a.it", &it), ("b.xm", &xm)]);
+        let (message, format) = refused_pack("two-formats", "pack.zip", &pack);
+        assert!(message.contains(".it and .xm"), "{message}");
+        assert!(message.contains("Keep one format"), "{message}");
+        assert_eq!(format.as_deref(), Some("xm"));
+    }
+
+    // scenario: A broken template is refused
+    #[test]
+    fn a_broken_template_is_refused() {
+        for (filename, bytes) in [
+            ("start.it", b"not a module".to_vec()),
+            ("pack.zip", zip_pack(&[("start.it", b"not a module")])),
+        ] {
+            let (message, format) = refused_pack("broken", filename, &bytes);
+            assert!(
+                message.contains("Export the template again from your tracker"),
+                "{message}"
+            );
+            assert_eq!(format.as_deref(), Some("xm"));
+        }
     }
 
     #[test]

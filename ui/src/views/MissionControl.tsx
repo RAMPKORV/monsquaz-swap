@@ -1020,10 +1020,13 @@ function SeedRoundCard({
       setBusy(true);
       setPack(await onUploadPack(path));
     } catch (uploadError) {
+      // A Tauri command rejects with the host message as a plain string.
       setError(
-        uploadError instanceof Error
-          ? uploadError.message
-          : "The starter pack could not be uploaded.",
+        typeof uploadError === "string"
+          ? uploadError
+          : uploadError instanceof Error
+            ? uploadError.message
+            : "The app refused the file.",
       );
     } finally {
       setBusy(false);

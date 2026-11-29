@@ -116,7 +116,12 @@ export function buildQueue(mission: MissionControl): QueueItem[] {
       title:
         mission.bot.status === "Offline" ? "The bot is offline" : "The bot is reconnecting",
       summary: mission.bot.detail,
-      consequence: `${mission.bot.detail} Offers, reminders, and receipts wait in the outbox. A file sent now may need a resend.`,
+      // The detail may already name the outbox; say it once.
+      consequence: `${mission.bot.detail}${
+        /outbox/i.test(mission.bot.detail)
+          ? ""
+          : " Offers, reminders, and receipts wait in the outbox."
+      } A file sent now may need a resend.`,
       at: null,
     });
   }
@@ -127,6 +132,20 @@ export function buildQueue(mission: MissionControl): QueueItem[] {
       decided.add(`${item.trackCode}|${item.roundNo ?? 0}`);
     }
     items.push(item);
+  }
+  // A late seed waits for the host before the seed round can close.
+  for (const seed of mission.lateSeeds ?? []) {
+    items.push({
+      id: `late-seed-${seed.id}`,
+      kind: "Late seed",
+      title: `${seed.displayName} sent a late seed`,
+      summary: `${seed.displayName} sent a late seed`,
+      consequence:
+        "Accept it to add the track to the event, or decline it. You can close the seed round after you decide.",
+      at: seed.createdAt ?? null,
+      trackCode: seed.trackCode,
+      lateSeedId: seed.id,
+    });
   }
   const current = mission.rounds.find((row) => row.state === "current");
   if (current && current.kind === "exchange") {
@@ -186,6 +205,8 @@ export type QueueHandlers = {
   onAppointFillIn: (item: QueueItem) => void;
   onLateSeed: (item: QueueItem, accept: boolean) => void;
   onOpenSettings: () => void;
+  /** On the join page the next step carries the page's one primary action. */
+  joinPrimary?: { label: string; icon: IconName; run: () => void } | null;
   onOpenPlanner: () => void;
   onReviewSeeds: () => void;
 };
@@ -342,13 +363,24 @@ function Actions({
       );
     case "Seeds":
       return (
-        <Button
-          variant={main}
-          icon="users"
-          onClick={handlers.onReviewSeeds}
-        >
-          Review participants
-        </Button>
+        <>
+          {handlers.joinPrimary ? (
+            <Button
+              variant="primary"
+              icon={handlers.joinPrimary.icon}
+              onClick={handlers.joinPrimary.run}
+            >
+              {handlers.joinPrimary.label}
+            </Button>
+          ) : null}
+          <Button
+            variant={handlers.joinPrimary ? "secondary" : main}
+            icon="users"
+            onClick={handlers.onReviewSeeds}
+          >
+            Review participants
+          </Button>
+        </>
       );
     case "Offer":
     case "Delivery":

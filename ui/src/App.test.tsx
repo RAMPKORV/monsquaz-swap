@@ -599,6 +599,32 @@ describe("App", () => {
     );
   });
 
+  it("puts the one primary action in the next step", async () => {
+    setUrl("?demo=1&state=join-phase&view=mission");
+    const { unmount } = render(<App />);
+    let next = await screen.findByRole("region", { name: /still need a seed/ });
+    expect(within(next).getByRole("button", { name: "Copy join instructions" })).toHaveClass(
+      "button--primary",
+    );
+    expect(document.querySelectorAll(".button--primary")).toHaveLength(1);
+    unmount();
+
+    setUrl("?demo=1&state=join-late&view=mission");
+    const late = render(<App />);
+    next = await screen.findByRole("region", { name: "Hana sent a late seed" });
+    expect(within(next).getByRole("button", { name: "Accept seed" })).toHaveClass("button--primary");
+    expect(document.body.textContent).not.toMatch(/Nothing needs you/);
+    late.unmount();
+
+    setUrl("?demo=1&state=seed-setup&view=mission");
+    render(<App />);
+    const quiet = await screen.findByRole("region", { name: "Upload the starter pack." });
+    expect(within(quiet).getByRole("button", { name: "Upload the starter pack…" })).toHaveClass(
+      "button--primary",
+    );
+    expect(screen.getAllByRole("button", { name: /Upload the starter pack/ })).toHaveLength(1);
+  });
+
   it("shows the copy fallback when the clipboard fails", async () => {
     setUrl("?demo=1&state=join-phase&view=mission");
     const writeText = vi

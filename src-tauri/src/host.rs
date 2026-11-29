@@ -3246,6 +3246,8 @@ fn mission_control_with_health(
         EventFactDto {
             label: "Mode".to_string(),
             value: match settings_json.mode {
+                // The round count is unknown until signups close.
+                Mode::Classic if event_summary.total_rounds == 0 => "Classic".to_string(),
                 Mode::Classic => format!("Classic, {} rounds", event_summary.total_rounds),
                 Mode::Async => "Async queue".to_string(),
             },

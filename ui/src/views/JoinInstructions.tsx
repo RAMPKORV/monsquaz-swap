@@ -16,6 +16,8 @@ export function JoinInstructions({
   handoffPolicy = "Strict",
   mode = "Classic",
   primary = false,
+  copyRequest = 0,
+  hideCopy = false,
 }: {
   formats: string[];
   maxMib: number;
@@ -30,6 +32,10 @@ export function JoinInstructions({
   mode?: "Classic" | "Async";
   /** True when the join card owns the page's single primary action. */
   primary?: boolean;
+  /** The next step owns the copy action: each new value copies once. */
+  copyRequest?: number;
+  /** Hide the card's own copy button while the next step carries it. */
+  hideCopy?: boolean;
 }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
   const timer = useRef<number | null>(null);
@@ -63,6 +69,14 @@ export function JoinInstructions({
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (copyRequest > 0) {
+      void copy();
+    }
+    // copy() reads the current text; a new request is the only trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [copyRequest]);
 
   async function copy() {
     if (timer.current !== null) {
@@ -133,14 +147,16 @@ export function JoinInstructions({
       </div>
       {/* The copied text keeps the "what happens next" line; the host knows it. */}
       <div className="join-actions">
-        <Button
-          variant={primary ? "primary" : "secondary"}
-          icon="copy"
-          disabled={preview}
-          onClick={() => void copy()}
-        >
-          {messages.join.copy}
-        </Button>
+        {hideCopy ? null : (
+          <Button
+            variant={primary ? "primary" : "secondary"}
+            icon="copy"
+            disabled={preview}
+            onClick={() => void copy()}
+          >
+            {messages.join.copy}
+          </Button>
+        )}
         <span
           className={`join-copied${
             status === "failed" ? " join-copied--error" : ""

@@ -84,6 +84,9 @@ export function MissionControlView({
     participantIds: string[],
   ) => Promise<void>;
 }) {
+  const [copyRequest, setCopyRequest] = useState(0);
+  const [closeRequest, setCloseRequest] = useState(0);
+  const [uploadRequest, setUploadRequest] = useState(0);
   const query = new URLSearchParams(window.location.search);
   const [confirmReveal, setConfirmReveal] = useState(
     query.get("dialog") === "reveal",
@@ -132,9 +135,30 @@ export function MissionControlView({
       event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs()
     ) &&
     !allSeedsIn(event);
-  const joinPage = event.stage === "Setup" || event.stage === "Join phase";
-  const queuePrimary =
-    !joinCopyPrimary && (!joinPage || data.lateSeeds.length > 0);
+  // The next step carries the page's one primary action. On the join page it
+  // copies the instructions while seeds are missing, then closes the round.
+  const canClose =
+    event.seedRoundOpen && event.seeded >= 2 && data.lateSeeds.length === 0;
+  const joinPrimary: QueueHandlers["joinPrimary"] =
+    event.stage !== "Join phase"
+      ? null
+      : joinCopyPrimary
+        ? {
+            label: "Copy join instructions",
+            icon: "copy",
+            run: () => setCopyRequest((count) => count + 1),
+          }
+        : canClose
+          ? {
+              label:
+                event.mode === "Async"
+                  ? "Close seed intake and lock roster"
+                  : "Close seed round and lock roster",
+              icon: "lock",
+              run: () => setCloseRequest((count) => count + 1),
+            }
+          : null;
+  const queuePrimary = true;
 
   const handlers: QueueHandlers = {
     onDecision: (item, action) => {
@@ -160,6 +184,7 @@ export function MissionControlView({
       }
     },
     onOpenSettings: () => onNavigate("settings"),
+    joinPrimary,
     onOpenPlanner: () => onAction("Open schedule planner"),
     onReviewSeeds: () => onAction("Review participants"),
   };
@@ -197,6 +222,7 @@ export function MissionControlView({
             onAction={onAction}
             onConfirmReveal={() => setConfirmReveal(true)}
             onConfirmLock={() => setConfirmLock(true)}
+            onUpload={() => setUploadRequest((count) => count + 1)}
           />
         }
       />
@@ -211,7 +237,8 @@ export function MissionControlView({
           exchangeRounds={event.exchangeRounds}
           handoffPolicy={event.handoffPolicy}
           mode={event.mode}
-          primary={joinCopyPrimary}
+          copyRequest={copyRequest}
+          hideCopy={joinPrimary?.icon === "copy"}
         />
       ) : null}
 
@@ -220,12 +247,13 @@ export function MissionControlView({
           event={event}
           lateSeeds={data.lateSeeds}
           zone={zone}
-          joinCopyPrimary={joinCopyPrimary}
+          uploadRequest={uploadRequest}
+          closeRequest={closeRequest}
+          closeInNextStep={joinPrimary !== null && joinPrimary.icon === "lock"}
           onUploadPack={onUploadPack}
           onOpenSeedRound={onOpenSeedRound}
           onCloseSeedRound={onCloseSeedRound}
           onExtendSeedDeadline={onExtendSeedDeadline}
-          onDecideLateSeed={onDecideLateSeed}
         />
       ) : null}
 
@@ -292,7 +320,14 @@ export function MissionControlView({
             </div>
             <dl className="facts">
               {data.facts
-                .filter((fact) => fact.label !== "Timezone")
+                // The seed round fact is stale once Round 1 closes.
+                .filter(
+                  (fact) =>
+                    fact.label !== "Timezone" &&
+                    (fact.label !== "Seed round" ||
+                      event.phase === "setup" ||
+                      event.phase === "seed-round"),
+                )
                 .map((fact) => (
                   <div className="facts__row" key={fact.label}>
                     <dt>{fact.label}</dt>
@@ -543,6 +578,7 @@ function QuietState({
   onAction,
   onConfirmReveal,
   onConfirmLock,
+  onUpload,
 }: {
   event: EventSummary;
   zone?: string;
@@ -551,18 +587,21 @@ function QuietState({
   onAction: (label: string) => void;
   onConfirmReveal: () => void;
   onConfirmLock: () => void;
+  onUpload: () => void;
 }) {
-  const action = nextAction
-    ? { label: nextAction.actionLabel, detail: nextAction.detail }
-    : quietAction(event);
+  // Setup: the next step uploads the pack; once a pack exists, the seed card
+  // owns Open Round 1 (it needs the deadline field).
+  const setup = event.phase === "setup";
+  const action = setup
+    ? event.packId
+      ? null
+      : { label: "Upload the starter pack…", detail: null }
+    : nextAction
+      ? { label: nextAction.actionLabel, detail: nextAction.detail, title: nextAction.title }
+      : quietAction(event);
   function run(label: string) {
-    if (label === "Upload the starter pack") {
-      document.getElementById("upload-host-pack")?.focus();
-      document.getElementById("upload-host-pack")?.click();
-      return;
-    }
-    if (label === "Open Round 1") {
-      document.getElementById("open-seed-round")?.focus();
+    if (label === "Upload the starter pack…") {
+      onUpload();
       return;
     }
     if (label === "Reveal event") {
@@ -575,23 +614,28 @@ function QuietState({
     }
     onAction(label);
   }
+  // A headline never says "Nothing needs you" next to a primary action.
+  const headline =
+    action && !setup
+      ? ("title" in action && action.title) || action.label
+      : quietLine(event, zone, overview);
   return (
     <section className="queue queue--quiet" aria-labelledby="quiet-title">
       <div className="queue__empty-mark" aria-hidden="true">
-        {/* Setup still has work: a check would read as done. */}
-        <Icon name={event.phase === "setup" ? "arrow-right" : "check"} size={18} />
+        {/* A step with work shows an arrow; a check would read as done. */}
+        <Icon name={action ? "arrow-right" : "check"} size={18} />
       </div>
       <div>
         <Eyebrow>Next step</Eyebrow>
-        <h2 id="quiet-title">{quietLine(event, zone, overview)}</h2>
-        {action?.detail && event.phase !== "setup" ? (
+        <h2 id="quiet-title">{headline}</h2>
+        {action?.detail ? (
           <p className="queue__consequence">{action.detail}</p>
         ) : null}
-        {action && event.phase !== "setup" ? (
+        {action ? (
           <div className="queue__actions">
             <Button
               variant="primary"
-              icon="arrow-right"
+              icon={action.label.startsWith("Upload") ? "file" : "arrow-right"}
               onClick={() => run(action.label)}
             >
               {action.label}
@@ -858,22 +902,25 @@ function SeedRoundCard({
   event,
   lateSeeds,
   zone,
-  joinCopyPrimary,
+  uploadRequest,
+  closeRequest,
+  closeInNextStep,
   onUploadPack,
   onOpenSeedRound,
   onCloseSeedRound,
   onExtendSeedDeadline,
-  onDecideLateSeed,
 }: {
   event: MissionControl["event"] & EventSummary;
   lateSeeds: MissionControl["lateSeeds"];
   zone?: string;
-  joinCopyPrimary: boolean;
+  /** The next step asks the card to upload or to confirm the close. */
+  uploadRequest: number;
+  closeRequest: number;
+  closeInNextStep: boolean;
   onUploadPack: (path: string) => Promise<PackInfo>;
   onOpenSeedRound: (deadlineAt: number, channelId: string | null) => Promise<void>;
   onCloseSeedRound: () => Promise<void>;
   onExtendSeedDeadline: (deadlineAt: number) => Promise<void>;
-  onDecideLateSeed: (id: string, accept: boolean) => Promise<void>;
 }) {
   const [pack, setPack] = useState<PackInfo | null>(null);
   const [deadline, setDeadline] = useState(() =>
@@ -899,6 +946,19 @@ function SeedRoundCard({
       document.getElementById("seed-deadline-move")?.focus();
     }
   }, [extending]);
+
+  // The next step asks; the card owns the file picker and the close dialog.
+  useEffect(() => {
+    if (uploadRequest > 0) {
+      void choosePack();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uploadRequest]);
+  useEffect(() => {
+    if (closeRequest > 0) {
+      setConfirmClose(true);
+    }
+  }, [closeRequest]);
 
   function focusTitle() {
     document.getElementById("seed-round-title")?.focus();
@@ -1034,15 +1094,18 @@ function SeedRoundCard({
                     : "No pack uploaded yet"}
               </p>
             </div>
-            <Button
-              id="upload-host-pack"
-              variant={ready ? "secondary" : "primary"}
-              icon="file"
-              onClick={choosePack}
-              disabled={busy}
-            >
-              {pack || event.packId ? "Replace starter pack…" : "Upload the starter pack…"}
-            </Button>
+            {/* Until a pack exists, the next step carries the upload. */}
+            {ready ? (
+              <Button
+                id="upload-host-pack"
+                variant="secondary"
+                icon="file"
+                onClick={choosePack}
+                disabled={busy}
+              >
+                Replace starter pack…
+              </Button>
+            ) : null}
           </div>
 
           <div className="seed-round-row seed-round-row--field">
@@ -1120,10 +1183,9 @@ function SeedRoundCard({
             </div>
           ) : (
             <div className="header-actions seed-round-actions">
+              {closeInNextStep ? null : (
               <Button
-                variant={
-                  joinCopyPrimary || lateSeeds.length > 0 ? "secondary" : "primary"
-                }
+                variant="secondary"
                 icon="lock"
                 onClick={() => setConfirmClose(true)}
                 disabled={busy || event.seeded < 2 || lateSeeds.length > 0}
@@ -1139,6 +1201,7 @@ function SeedRoundCard({
                   ? "Close seed intake and lock roster"
                   : "Close seed round and lock roster"}
               </Button>
+              )}
               <Button
                 id="extend-seed-deadline"
                 variant="quiet"
@@ -1169,15 +1232,8 @@ function SeedRoundCard({
               ) : null}
             </p>
           ) : null}
-          <dl className="review-grid review-grid--three">
-            <div>
-              <dt>Seed deadline</dt>
-              <dd>
-                {event.seedDeadlineAt
-                  ? formatInstant(event.seedDeadlineAt, zone)
-                  : formatInstant(parseZonedInput(deadline, zone), zone)}
-              </dd>
-            </div>
+          {/* The page header states the seed deadline once. */}
+          <dl className="review-grid">
             <div>
               <dt>Seeds in</dt>
               <dd aria-live="polite">
@@ -1191,37 +1247,6 @@ function SeedRoundCard({
             </div>
           </dl>
 
-          {lateSeeds.length > 0 ? (
-            <div className="warnings" role="status" aria-live="polite">
-              {lateSeeds.map((seed) => (
-                <div className="warning warning--warn" key={seed.id}>
-                  <Icon name="clock" size={18} />
-                  <div>
-                    <strong>{seed.displayName} sent a late seed</strong>
-                    <p>
-                      Track {seed.trackCode}. Accept or decline it before you close Round 1.
-                    </p>
-                    <div className="header-actions">
-                      <Button
-                        variant="secondary"
-                        ariaLabel={`Accept ${seed.displayName}'s late seed`}
-                        onClick={() => onDecideLateSeed(seed.id, true)}
-                      >
-                        Accept seed
-                      </Button>
-                      <Button
-                        variant="quiet"
-                        ariaLabel={`Decline ${seed.displayName}'s late seed`}
-                        onClick={() => onDecideLateSeed(seed.id, false)}
-                      >
-                        Decline
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : null}
         </>
       )}
 

@@ -1473,13 +1473,14 @@ pub async fn host_restore(
 /// it has read. The unread people stay paused until a read succeeds or the
 /// host removes them. The audit log records the choice.
 #[tauri::command]
-pub fn host_restore_send_to_others(
-    app: AppHandle,
-    runtime: State<'_, BackupRuntime>,
-) -> Result<BackupStatusDto, HostError> {
-    let data = data_dir(&app).map_err(HostError::write)?;
-    send_to_others(&data, crate::host::now_secs())?;
-    status(&app, &runtime)
+pub async fn host_restore_send_to_others(app: AppHandle) -> Result<BackupStatusDto, HostError> {
+    crate::off_main_thread(move || {
+        let runtime = app.state::<BackupRuntime>();
+        let data = data_dir(&app).map_err(HostError::write)?;
+        send_to_others(&data, crate::host::now_secs())?;
+        status(&app, &runtime)
+    })
+    .await
 }
 
 fn send_to_others(data: &Path, now: i64) -> Result<(), HostError> {

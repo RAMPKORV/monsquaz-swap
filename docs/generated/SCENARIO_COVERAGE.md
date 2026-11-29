@@ -2,25 +2,25 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 344 scenarios. Mapped: 238. Pending: 106. Exempt: 0.
+Total: 335 scenarios. Mapped: 227. Pending: 108. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
-| `anonymity.feature` | 15 | 6 | 9 | 0 |
-| `async_queue.feature` | 44 | 37 | 7 | 0 |
+| `anonymity.feature` | 15 | 5 | 10 | 0 |
+| `async_queue.feature` | 45 | 37 | 8 | 0 |
 | `core_invariants.feature` (cucumber) | 6 | 6 | 0 | 0 |
 | `deadlines_and_extensions.feature` | 25 | 15 | 10 | 0 |
 | `delivery.feature` | 17 | 10 | 7 | 0 |
 | `files.feature` | 10 | 1 | 9 | 0 |
 | `fill_ins.feature` | 29 | 28 | 1 | 0 |
-| `groups.feature` | 15 | 8 | 7 | 0 |
-| `host_ui.feature` | 14 | 14 | 0 | 0 |
-| `join_and_seed.feature` | 49 | 36 | 13 | 0 |
-| `ops.feature` | 56 | 47 | 9 | 0 |
+| `groups.feature` | 12 | 5 | 7 | 0 |
+| `host_ui.feature` | 9 | 9 | 0 | 0 |
+| `join_and_seed.feature` | 39 | 27 | 12 | 0 |
+| `ops.feature` | 67 | 58 | 9 | 0 |
 | `participation.feature` | 11 | 7 | 4 | 0 |
 | `privacy.feature` | 8 | 2 | 6 | 0 |
-| `reveal.feature` | 20 | 9 | 11 | 0 |
-| `scheduling.feature` | 15 | 9 | 6 | 0 |
+| `reveal.feature` | 20 | 8 | 12 | 0 |
+| `scheduling.feature` | 12 | 6 | 6 | 0 |
 | `security.feature` | 10 | 3 | 7 | 0 |
 
 ## Unmapped scenarios
@@ -36,6 +36,7 @@ Total: 344 scenarios. Mapped: 238. Pending: 106. Exempt: 0.
 - Stream-safe mode hides the mapping (pending)
 - The host participation disclosure is visible (pending)
 - A small event is not blocked or warned (pending)
+- The verification file stays private until the reveal (pending)
 
 ### `async_queue.feature`
 
@@ -46,6 +47,7 @@ Total: 344 scenarios. Mapped: 238. Pending: 106. Exempt: 0.
 - A large async event uses a capped length (pending)
 - An async claimed deadline miss counts as seen (pending)
 - The host deadline prompt does not auto-advance (pending)
+- A late seed can get a minimum editor quota (pending)
 
 ### `deadlines_and_extensions.feature`
 
@@ -109,7 +111,6 @@ Total: 344 scenarios. Mapped: 238. Pending: 106. Exempt: 0.
 - A second seed replaces the first before the deadline (pending)
 - A participant replaces a seed after the deadline (pending)
 - A rejoin with replan needs the event option (pending)
-- A paused or cooling-down participant does not count for the late track (pending)
 - The starter pack is required with a review (pending)
 
 ### `ops.feature`
@@ -153,6 +154,7 @@ Total: 344 scenarios. Mapped: 238. Pending: 106. Exempt: 0.
 - The app exports the album package (pending)
 - A large export uses the host choice (pending)
 - The schedule is disclosed at the reveal (pending)
+- The reveal publishes the verification file (pending)
 
 ### `scheduling.feature`
 

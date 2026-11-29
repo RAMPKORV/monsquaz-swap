@@ -716,6 +716,7 @@ fn join_command(user_id: &str) -> InboundEvent {
         guild_id: None,
         command: swap_discord::SlashCommand::Join,
         options: Default::default(),
+        author_name: None,
     }
 }
 

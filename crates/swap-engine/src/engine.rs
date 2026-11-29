@@ -2737,12 +2737,7 @@ pub fn async_coverage(db: &Db, event_id: &str) -> Result<AsyncCoverage, EngineEr
         .async_claims_per_participant
         .map(|claims| claims as usize)
         .unwrap_or_else(|| tracks.len().saturating_sub(1));
-    let mut seen_per_person: HashMap<&str, usize> = HashMap::new();
-    for pair in &seen {
-        *seen_per_person
-            .entry(pair.participant_id.as_str())
-            .or_default() += 1;
-    }
+    let seen_per_person = claims_by_person(&seen);
     let mut gaps = Vec::new();
     for track in &tracks {
         for participant in &participants {
@@ -2946,17 +2941,21 @@ pub fn dispatch_async_release(
         "async-release:{event_id}:{}:{wave}",
         date.format("%Y-%m-%d")
     );
-    if MetaRepo::get(db.conn(), &key)?.is_some() {
+    require_state(&event, EventState::Active, "async release", "active")?;
+    // The wave, the wave mark, and the audit commit together, so a failure
+    // cannot send a wave twice or lose its mark.
+    let transaction = begin(db)?;
+    if MetaRepo::get(&transaction, &key)?.is_some() {
         return Ok(AsyncWaveOutcome {
             offers: 0,
             effects: Vec::new(),
             skips: Vec::new(),
         });
     }
-    let outcome = dispatch_async_wave(db, event_id, now)?;
-    MetaRepo::set(db.conn(), &key, "1")?;
+    let outcome = dispatch_async_wave_in(&transaction, event_id, now)?;
+    MetaRepo::set(&transaction, &key, "1")?;
     AuditRepo::insert(
-        db.conn(),
+        &transaction,
         event_id,
         now,
         "worker",
@@ -2964,6 +2963,7 @@ pub fn dispatch_async_release(
         Some(&format!("Wave {wave}")),
         &serde_json::json!({ "wave": wave, "offers": outcome.offers }).to_string(),
     )?;
+    commit(transaction)?;
     Ok(outcome)
 }
 
@@ -2974,16 +2974,44 @@ pub fn dispatch_async_wave(
 ) -> Result<AsyncWaveOutcome, EngineError> {
     let event = load_event(db, event_id)?;
     require_open_event(&event, "async dispatch")?;
+    if parse_settings(&event)?.mode != Mode::Async {
+        return Err(EngineError::NotAsyncMode);
+    }
+    let transaction = begin(db)?;
+    let outcome = dispatch_async_wave_in(&transaction, event_id, now)?;
+    commit(transaction)?;
+    Ok(outcome)
+}
+
+/// One async wave inside the caller's write transaction. Every input is read
+/// here, after BEGIN IMMEDIATE, so a pause, a leave, or an expiry that
+/// another writer commits first is visible to the wave (MSW-156).
+fn dispatch_async_wave_in(
+    conn: &Connection,
+    event_id: &str,
+    now: i64,
+) -> Result<AsyncWaveOutcome, EngineError> {
+    let event = EventRepo::get(conn, event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    if event.state != EventState::Active {
+        return Err(EngineError::WrongEventState {
+            action: "async dispatch",
+            state: event.state,
+            expected: "active",
+        });
+    }
     let settings = parse_settings(&event)?;
     if settings.mode != Mode::Async {
         return Err(EngineError::NotAsyncMode);
     }
-    let participants = ParticipantRepo::list_for_event(db.conn(), event_id)?;
-    let expiry_states = ExpiryStateRepo::list_for_event(db.conn(), event_id)?;
+    let participants = ParticipantRepo::list_for_event(conn, event_id)?;
+    let expiry_states = ExpiryStateRepo::list_for_event(conn, event_id)?;
     let state_by_person: HashMap<&str, &ExpiryStateRecord> = expiry_states
         .iter()
         .map(|state| (state.participant_id.as_str(), state))
         .collect();
+    let seen_pairs = SeenRepo::list_for_event(conn, event_id)?;
+    let claims = claims_by_person(&seen_pairs);
     let mut ready: Vec<&ParticipantRecord> = Vec::new();
     let mut skips: Vec<AsyncSkip> = Vec::new();
     for participant in &participants {
@@ -3007,6 +3035,20 @@ pub fn dispatch_async_wave(
             });
             continue;
         }
+        // REQ-ASYNC-004: the claim cap is a hard limit (MSW-153).
+        if let Some(cap) = settings.async_claims_per_participant
+            && claims
+                .get(participant.user_id.as_str())
+                .copied()
+                .unwrap_or(0)
+                >= cap as usize
+        {
+            skips.push(AsyncSkip {
+                participant_id: participant.user_id.clone(),
+                reason: format!("the claim cap of {cap} is reached"),
+            });
+            continue;
+        }
         ready.push(participant);
     }
     if ready.is_empty() {
@@ -3016,8 +3058,8 @@ pub fn dispatch_async_wave(
             skips,
         });
     }
-    let assignments = AssignmentRepo::list_for_event(db.conn(), event_id)?;
-    let active = AssignmentRepo::list_active(db.conn(), event_id)?;
+    let assignments = AssignmentRepo::list_for_event(conn, event_id)?;
+    let active = AssignmentRepo::list_active(conn, event_id)?;
     let active_people: HashSet<&str> = active
         .iter()
         .map(|assignment| assignment.participant_id.as_str())
@@ -3026,12 +3068,11 @@ pub fn dispatch_async_wave(
         .iter()
         .map(|assignment| assignment.track_code.as_str())
         .collect();
-    let seen_pairs = SeenRepo::list_for_event(db.conn(), event_id)?;
     let seen: HashSet<(&str, &str)> = seen_pairs
         .iter()
         .map(|pair| (pair.track_code.as_str(), pair.participant_id.as_str()))
         .collect();
-    let expired_pairs = ExpiredPairRepo::list_for_event(db.conn(), event_id)?;
+    let expired_pairs = ExpiredPairRepo::list_for_event(conn, event_id)?;
     let expired: HashMap<(&str, &str), &ExpiredPairRecord> = expired_pairs
         .iter()
         .map(|pair| {
@@ -3041,7 +3082,7 @@ pub fn dispatch_async_wave(
             )
         })
         .collect();
-    let tracks: Vec<TrackRecord> = TrackRepo::list_for_event(db.conn(), event_id)?
+    let tracks: Vec<TrackRecord> = TrackRepo::list_for_event(conn, event_id)?
         .into_iter()
         .filter(|track| {
             !matches!(track.state, TrackState::Final | TrackState::Retired)
@@ -3145,7 +3186,7 @@ pub fn dispatch_async_wave(
                 ReofferAfterExpiry::Never => (false, "the re-offer rule is never"),
                 ReofferAfterExpiry::AfterCooldown => {
                     let host_waiting = pair.last_assignment_id.as_deref().is_some_and(|id| {
-                        HostDecisionRepo::open_for_assignment(db.conn(), id, "expiry")
+                        HostDecisionRepo::open_for_assignment(conn, id, "expiry")
                             .ok()
                             .flatten()
                             .is_some()
@@ -3212,22 +3253,12 @@ pub fn dispatch_async_wave(
         .max()
         .map(|round| round + 1)
         .unwrap_or(0);
-    let transaction = begin(db)?;
-    let current = EventRepo::get(&transaction, event_id)?
-        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
-    if current.state != EventState::Active {
-        return Err(EngineError::WrongEventState {
-            action: "async dispatch",
-            state: current.state,
-            expected: "active",
-        });
-    }
     let mut effects = Vec::with_capacity(choices.len());
     for choice in &choices {
         let id = assignment_id(event_id, round, &choice.track.0);
         let due_at = now + settings.claim_window_secs;
         if let Err(error) = insert_offer(
-            &transaction,
+            conn,
             &AssignmentRecord {
                 id: id.clone(),
                 event_id: event_id.to_string(),
@@ -3247,7 +3278,7 @@ pub fn dispatch_async_wave(
         ) {
             if matches!(error, EngineError::SeenPairOffer { .. }) {
                 AuditRepo::insert(
-                    &transaction,
+                    conn,
                     event_id,
                     now,
                     "worker",
@@ -3270,7 +3301,7 @@ pub fn dispatch_async_wave(
             .copied()
             .unwrap_or("eligible track");
         AuditRepo::insert(
-            &transaction,
+            conn,
             event_id,
             now,
             "worker",
@@ -3284,7 +3315,7 @@ pub fn dispatch_async_wave(
             })
             .to_string(),
         )?;
-        move_track(&transaction, event_id, &choice.track.0, TrackState::Offered)?;
+        move_track(conn, event_id, &choice.track.0, TrackState::Offered)?;
         let effect = Effect::Offer {
             user_id: choice.participant.0.clone(),
             event_id: event_id.to_string(),
@@ -3293,11 +3324,11 @@ pub fn dispatch_async_wave(
             due_at,
             claim_window_secs: settings.claim_window_secs,
         };
-        enqueue_effect(&transaction, event_id, &effect, now)?;
+        enqueue_effect(conn, event_id, &effect, now)?;
         effects.push(effect);
     }
     AuditRepo::insert(
-        &transaction,
+        conn,
         event_id,
         now,
         "worker",
@@ -3313,12 +3344,22 @@ pub fn dispatch_async_wave(
         })
         .to_string(),
     )?;
-    commit(transaction)?;
     Ok(AsyncWaveOutcome {
         offers: effects.len(),
         effects,
         skips,
     })
+}
+
+/// The claims of each participant: every seen pair, so a claim, a
+/// submission, and a skip after a claim count. A pre-claim skip and an
+/// expired offer do not. The dispatch cap and the coverage report share it.
+fn claims_by_person(seen: &[swap_db::SeenPairRecord]) -> HashMap<&str, usize> {
+    let mut claims: HashMap<&str, usize> = HashMap::new();
+    for pair in seen {
+        *claims.entry(pair.participant_id.as_str()).or_default() += 1;
+    }
+    claims
 }
 
 fn ordered_pair<'a>(left: &'a str, right: &'a str) -> (&'a str, &'a str) {
@@ -6104,268 +6145,246 @@ pub fn extend_after_outage(db: &Db, decision_id: &str, now: i64) -> Result<usize
     Ok(tracks.len())
 }
 
+/// Run the deadline work of every active event: the async release wave,
+/// offer expiry, overdue marks, and reminders. One failing event does not
+/// stop the others. The tick returns the first error after every event ran,
+/// so no error is lost (MSW-147).
 pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> {
-    let events = EventRepo::list_active(db.conn())?;
     let mut report = DeadlineReport::default();
-    for event in events {
-        if parse_settings(&event)?.mode == Mode::Async {
-            let _ = dispatch_async_release(db, &event.id, now);
+    let mut first_error = None;
+    for event in EventRepo::list_active(db.conn())? {
+        let async_mode = parse_settings(&event).map(|settings| settings.mode == Mode::Async);
+        let results = [
+            match async_mode {
+                Ok(true) => dispatch_async_release(db, &event.id, now).map(|_| ()),
+                Ok(false) => Ok(()),
+                Err(error) => Err(error),
+            },
+            tick_event(db, &event.id, now).map(|tick| report.add(tick)),
+        ];
+        for error in results.into_iter().filter_map(Result::err) {
+            first_error.get_or_insert(error);
         }
-        let transaction = begin(db)?;
-        let current = EventRepo::get(&transaction, &event.id)?
-            .ok_or_else(|| EngineError::EventNotFound(event.id.clone()))?;
-        if current.state != EventState::Active {
-            continue;
-        }
-        let settings = parse_settings(&current)?;
-        let round_model = EventRepo::round_model(&transaction, &event.id)?;
-        let participants = ParticipantRepo::list_for_event(&transaction, &event.id)?;
-        let assignments = AssignmentRepo::list_active(&transaction, &event.id)?;
+    }
+    first_error.map_or(Ok(report), Err)
+}
+
+impl DeadlineReport {
+    fn add(&mut self, other: Self) {
+        self.overdue += other.overdue;
+        self.reminders += other.reminders;
+        self.decisions += other.decisions;
+        self.expired_offers += other.expired_offers;
+    }
+}
+
+/// The deadline work of one event in one write transaction. The state check
+/// runs before BEGIN, so an event that is no longer active takes no write
+/// lock; the check repeats under the lock.
+fn tick_event(db: &Db, event_id: &str, now: i64) -> Result<DeadlineReport, EngineError> {
+    if load_event(db, event_id)?.state != EventState::Active {
+        return Ok(DeadlineReport::default());
+    }
+    let transaction = begin(db)?;
+    let current = EventRepo::get(&transaction, event_id)?
+        .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
+    if current.state != EventState::Active {
+        return Ok(DeadlineReport::default());
+    }
+    let settings = parse_settings(&current)?;
+    let tick = EventTick {
+        conn: &transaction,
+        event_id,
+        round_model: EventRepo::round_model(&transaction, event_id)?,
+        participants: &ParticipantRepo::list_for_event(&transaction, event_id)?,
         // D-054: a deadline inside an outage waits for the host.
-        let holds = outage_holds(&transaction, &event.id)?;
-        if settings.mode == Mode::Classic && round_model == 1 {
-            for assignment in assignments
-                .iter()
-                .filter(|assignment| assignment.status == AssignmentStatus::Offered)
-            {
-                let Some(claim_deadline_at) = assignment.claim_deadline_at.or(assignment.due_at)
-                else {
-                    continue;
-                };
-                if is_held(&holds, Some(claim_deadline_at)) {
-                    continue;
-                }
-                if now >= claim_deadline_at {
-                    AssignmentRepo::update_status(
-                        &transaction,
-                        &assignment.id,
-                        AssignmentStatus::Expired,
-                        now,
-                    )?;
-                    move_track(
-                        &transaction,
-                        &event.id,
-                        &assignment.track_code,
-                        TrackState::Pool,
-                    )?;
-                    AuditRepo::insert(
-                        &transaction,
-                        &event.id,
-                        now,
-                        "worker",
-                        "Offer expired",
-                        None,
-                        &serde_json::json!({
-                            "assignmentId": assignment.id,
-                            "trackCode": assignment.track_code,
-                            "participantId": assignment.participant_id,
-                            "round": assignment.round + 2,
-                        })
-                        .to_string(),
-                    )?;
-                    report.expired_offers += 1;
-                    apply_expiry_policy(&transaction, assignment, &settings, now)?;
-                    crate::fill_in_chain::on_slot_stranded(&transaction, assignment, now)?;
-                }
+        holds: &outage_holds(&transaction, event_id)?,
+        settings: &settings,
+        now,
+    };
+    let mut report = DeadlineReport::default();
+    let assignments = AssignmentRepo::list_active(&transaction, event_id)?;
+    let classic_seeded = settings.mode == Mode::Classic && tick.round_model == 1;
+    for assignment in &assignments {
+        if assignment.status == AssignmentStatus::Offered {
+            if classic_seeded || settings.mode == Mode::Async {
+                tick.offer(assignment, &mut report)?;
             }
+        } else {
+            tick.due(assignment, &mut report)?;
         }
-        if settings.mode == Mode::Async {
-            for assignment in assignments
-                .iter()
-                .filter(|assignment| assignment.status == AssignmentStatus::Offered)
-            {
-                let Some(claim_deadline_at) = assignment.claim_deadline_at.or(assignment.due_at)
-                else {
-                    continue;
-                };
-                if is_held(&holds, Some(claim_deadline_at)) {
-                    continue;
-                }
-                if now >= claim_deadline_at {
-                    AssignmentRepo::update_status(
-                        &transaction,
-                        &assignment.id,
-                        AssignmentStatus::Expired,
-                        now,
-                    )?;
-                    move_track(
-                        &transaction,
-                        &event.id,
-                        &assignment.track_code,
-                        TrackState::Pool,
-                    )?;
-                    apply_expiry_policy(&transaction, assignment, &settings, now)?;
-                    AuditRepo::insert(
-                        &transaction,
-                        &event.id,
-                        now,
-                        "worker",
-                        "Offer expired",
-                        None,
-                        &serde_json::json!({
-                            "assignmentId": assignment.id,
-                            "trackCode": assignment.track_code,
-                            "participantId": assignment.participant_id
-                        })
-                        .to_string(),
-                    )?;
-                    report.expired_offers += 1;
-                } else if let Some(reminder_secs) = settings.claim_reminder_secs
-                    && claim_deadline_at - now <= reminder_secs
-                    && AssignmentRepo::mark_claim_reminder(&transaction, &assignment.id, now)?
-                {
-                    let remaining = claim_deadline_at - now;
-                    enqueue_effect(
-                        &transaction,
-                        &event.id,
-                        &Effect::ClaimReminder {
-                            user_id: assignment.participant_id.clone(),
-                            event_id: event.id.clone(),
-                            assignment_id: assignment.id.clone(),
-                            content: format!(
-                                "Track {} is still unclaimed. The claim window ends in {} at <t:{}:f> (<t:{}:R>).",
-                                assignment.track_code,
-                                human_duration(remaining),
-                                claim_deadline_at,
-                                claim_deadline_at
-                            ),
-                        },
-                        now,
-                    )?;
-                    report.reminders += 1;
-                }
-            }
+    }
+    if classic_seeded {
+        crate::fill_in_chain::resume_waiting(&transaction, event_id, now)?;
+    }
+    commit(transaction)?;
+    Ok(report)
+}
+
+/// The inputs of one event tick, read inside its write transaction.
+struct EventTick<'a> {
+    conn: &'a Connection,
+    event_id: &'a str,
+    round_model: u32,
+    participants: &'a [ParticipantRecord],
+    holds: &'a [(String, i64, i64)],
+    settings: &'a EventSettings,
+    now: i64,
+}
+
+impl EventTick<'_> {
+    /// Expire an open offer at its claim deadline, or send the async claim
+    /// reminder.
+    fn offer(
+        &self,
+        assignment: &AssignmentRecord,
+        report: &mut DeadlineReport,
+    ) -> Result<(), EngineError> {
+        let Some(claim_deadline_at) = assignment.claim_deadline_at.or(assignment.due_at) else {
+            return Ok(());
+        };
+        if is_held(self.holds, Some(claim_deadline_at)) {
+            return Ok(());
         }
-        for assignment in assignments {
-            if assignment.status == AssignmentStatus::Offered {
-                continue;
+        let classic = self.settings.mode == Mode::Classic;
+        if self.now >= claim_deadline_at {
+            AssignmentRepo::update_status(
+                self.conn,
+                &assignment.id,
+                AssignmentStatus::Expired,
+                self.now,
+            )?;
+            move_track(
+                self.conn,
+                self.event_id,
+                &assignment.track_code,
+                TrackState::Pool,
+            )?;
+            let mut detail = serde_json::json!({
+                "assignmentId": assignment.id,
+                "trackCode": assignment.track_code,
+                "participantId": assignment.participant_id,
+            });
+            if classic {
+                detail["round"] = serde_json::json!(assignment.round + 2);
             }
-            let Some(due_at) = assignment.due_at else {
-                continue;
-            };
-            if is_held(&holds, Some(due_at)) {
-                continue;
+            AuditRepo::insert(
+                self.conn,
+                self.event_id,
+                self.now,
+                "worker",
+                "Offer expired",
+                None,
+                &detail.to_string(),
+            )?;
+            report.expired_offers += 1;
+            apply_expiry_policy(self.conn, assignment, self.settings, self.now)?;
+            if classic {
+                crate::fill_in_chain::on_slot_stranded(self.conn, assignment, self.now)?;
             }
-            DeadlineRepo::ensure(&transaction, &assignment.id)?;
-            let claimed_at = if round_model == 1 && settings.mode == Mode::Classic {
-                assignment.offered_at
-            } else {
-                assignment.claimed_at.unwrap_or(assignment.offered_at)
-            };
-            if now >= due_at {
-                if assignment.status == AssignmentStatus::Claimed {
-                    AssignmentRepo::update_status(
-                        &transaction,
-                        &assignment.id,
-                        AssignmentStatus::Overdue,
-                        now,
-                    )?;
-                    report.overdue += 1;
-                    if HostDecisionRepo::open_for_assignment(
-                        &transaction,
-                        &assignment.id,
-                        "overdue",
-                    )?
+        } else if !classic
+            && let Some(reminder_secs) = self.settings.claim_reminder_secs
+            && claim_deadline_at - self.now <= reminder_secs
+            && AssignmentRepo::mark_claim_reminder(self.conn, &assignment.id, self.now)?
+        {
+            let remaining = claim_deadline_at - self.now;
+            enqueue_effect(
+                self.conn,
+                self.event_id,
+                &Effect::ClaimReminder {
+                    user_id: assignment.participant_id.clone(),
+                    event_id: self.event_id.to_string(),
+                    assignment_id: assignment.id.clone(),
+                    content: format!(
+                        "Track {} is still unclaimed. The claim window ends in {} at <t:{}:f> (<t:{}:R>).",
+                        assignment.track_code,
+                        human_duration(remaining),
+                        claim_deadline_at,
+                        claim_deadline_at
+                    ),
+                },
+                self.now,
+            )?;
+            report.reminders += 1;
+        }
+        Ok(())
+    }
+
+    /// Mark a claimed track overdue at its edit deadline, or send the
+    /// progress reminder.
+    fn due(
+        &self,
+        assignment: &AssignmentRecord,
+        report: &mut DeadlineReport,
+    ) -> Result<(), EngineError> {
+        let Some(due_at) = assignment.due_at else {
+            return Ok(());
+        };
+        if is_held(self.holds, Some(due_at)) {
+            return Ok(());
+        }
+        DeadlineRepo::ensure(self.conn, &assignment.id)?;
+        let claimed_at = if self.round_model == 1 && self.settings.mode == Mode::Classic {
+            assignment.offered_at
+        } else {
+            assignment.claimed_at.unwrap_or(assignment.offered_at)
+        };
+        if self.now >= due_at {
+            if assignment.status == AssignmentStatus::Claimed {
+                AssignmentRepo::update_status(
+                    self.conn,
+                    &assignment.id,
+                    AssignmentStatus::Overdue,
+                    self.now,
+                )?;
+                report.overdue += 1;
+                if HostDecisionRepo::open_for_assignment(self.conn, &assignment.id, "overdue")?
                     .is_none()
-                    {
-                        HostDecisionRepo::insert(
-                            &transaction,
-                            &HostDecisionRecord {
-                                id: format!("{}:overdue:{now}", assignment.id),
-                                event_id: event.id.clone(),
-                                assignment_id: Some(assignment.id.clone()),
-                                kind: "overdue".to_string(),
-                                status: "open".to_string(),
-                                requested_hours: None,
-                                created_at: now,
-                                decided_at: None,
-                                reason: None,
-                            },
-                        )?;
-                        AuditRepo::insert(
-                            &transaction,
-                            &event.id,
-                            now,
-                            "worker",
-                            "Deadline passed",
-                            None,
-                            &serde_json::json!({ "assignmentId": assignment.id }).to_string(),
-                        )?;
-                        enqueue_effect(
-                            &transaction,
-                            &event.id,
-                            &Effect::HostAlert {
-                                key: assignment.id.clone(),
-                                content: "A track deadline needs a host decision.".to_string(),
-                            },
-                            now,
-                        )?;
-                        report.decisions += 1;
-                    }
-                }
-                if DeadlineRepo::mark_reminder(&transaction, &assignment.id, "deadline_reminded")? {
-                    enqueue_effect(
-                        &transaction,
-                        &event.id,
-                        &Effect::Prompt {
-                            user_id: assignment.participant_id.clone(),
-                            event_id: event.id.clone(),
-                            content: format!(
-                                "The edit deadline for track {} has passed. You can still send your file here, or ask for more time.",
-                                assignment.track_code
-                            ),
-                            action: Some(PromptAction::Extend {
-                                assignment_id: assignment.id.clone(),
-                                due_at,
-                            }),
+                {
+                    HostDecisionRepo::insert(
+                        self.conn,
+                        &HostDecisionRecord {
+                            id: format!("{}:overdue:{}", assignment.id, self.now),
+                            event_id: self.event_id.to_string(),
+                            assignment_id: Some(assignment.id.clone()),
+                            kind: "overdue".to_string(),
+                            status: "open".to_string(),
+                            requested_hours: None,
+                            created_at: self.now,
+                            decided_at: None,
+                            reason: None,
                         },
-                        now,
                     )?;
-                    report.reminders += 1;
-                }
-                continue;
-            }
-            let total = due_at - claimed_at;
-            if total <= 0 || now < claimed_at {
-                continue;
-            }
-            let percent = ((now - claimed_at) * 100) / total;
-            let quiet = participant_timezone(&participants, &assignment.participant_id)
-                .is_some_and(|tz| {
-                    quiet_hours(
-                        now,
-                        tz,
-                        settings.quiet_hours_start,
-                        settings.quiet_hours_end,
-                    )
-                });
-            if quiet {
-                continue;
-            }
-            let mut pending = Vec::new();
-            for (step, column) in [
-                (50_i64, "reminded_50"),
-                (80, "reminded_80"),
-                (95, "reminded_95"),
-            ] {
-                if percent >= step {
-                    pending.push((step, column));
+                    AuditRepo::insert(
+                        self.conn,
+                        self.event_id,
+                        self.now,
+                        "worker",
+                        "Deadline passed",
+                        None,
+                        &serde_json::json!({ "assignmentId": assignment.id }).to_string(),
+                    )?;
+                    enqueue_effect(
+                        self.conn,
+                        self.event_id,
+                        &Effect::HostAlert {
+                            key: assignment.id.clone(),
+                            content: "A track deadline needs a host decision.".to_string(),
+                        },
+                        self.now,
+                    )?;
+                    report.decisions += 1;
                 }
             }
-            let highest = pending.last().map(|(step, _)| *step);
-            let mut marked = false;
-            for (_, column) in &pending {
-                marked |= DeadlineRepo::mark_reminder(&transaction, &assignment.id, column)?;
-            }
-            if marked && let Some(step) = highest {
+            if DeadlineRepo::mark_reminder(self.conn, &assignment.id, "deadline_reminded")? {
                 enqueue_effect(
-                    &transaction,
-                    &event.id,
+                    self.conn,
+                    self.event_id,
                     &Effect::Prompt {
                         user_id: assignment.participant_id.clone(),
-                        event_id: event.id.clone(),
+                        event_id: self.event_id.to_string(),
                         content: format!(
-                            "Track {}: {step}% of your time is gone. Due <t:{due_at}:R>.",
+                            "The edit deadline for track {} has passed. You can still send your file here, or ask for more time.",
                             assignment.track_code
                         ),
                         action: Some(PromptAction::Extend {
@@ -6373,17 +6392,66 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
                             due_at,
                         }),
                     },
-                    now,
+                    self.now,
                 )?;
                 report.reminders += 1;
             }
+            return Ok(());
         }
-        if settings.mode == Mode::Classic && round_model == 1 {
-            crate::fill_in_chain::resume_waiting(&transaction, &event.id, now)?;
+        let total = due_at - claimed_at;
+        if total <= 0 || self.now < claimed_at {
+            return Ok(());
         }
-        commit(transaction)?;
+        let percent = ((self.now - claimed_at) * 100) / total;
+        let quiet = participant_timezone(self.participants, &assignment.participant_id)
+            .is_some_and(|tz| {
+                quiet_hours(
+                    self.now,
+                    tz,
+                    self.settings.quiet_hours_start,
+                    self.settings.quiet_hours_end,
+                )
+            });
+        if quiet {
+            return Ok(());
+        }
+        let mut pending = Vec::new();
+        for (step, column) in [
+            (50_i64, "reminded_50"),
+            (80, "reminded_80"),
+            (95, "reminded_95"),
+        ] {
+            if percent >= step {
+                pending.push((step, column));
+            }
+        }
+        let highest = pending.last().map(|(step, _)| *step);
+        let mut marked = false;
+        for (_, column) in &pending {
+            marked |= DeadlineRepo::mark_reminder(self.conn, &assignment.id, column)?;
+        }
+        if marked && let Some(step) = highest {
+            enqueue_effect(
+                self.conn,
+                self.event_id,
+                &Effect::Prompt {
+                    user_id: assignment.participant_id.clone(),
+                    event_id: self.event_id.to_string(),
+                    content: format!(
+                        "Track {}: {step}% of your time is gone. Due <t:{due_at}:R>.",
+                        assignment.track_code
+                    ),
+                    action: Some(PromptAction::Extend {
+                        assignment_id: assignment.id.clone(),
+                        due_at,
+                    }),
+                },
+                self.now,
+            )?;
+            report.reminders += 1;
+        }
+        Ok(())
     }
-    Ok(report)
 }
 
 pub(crate) fn participant_timezone(

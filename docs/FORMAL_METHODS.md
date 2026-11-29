@@ -535,8 +535,7 @@ The async model checks:
   claimed track.
 - `AtMostOneClaimPerTrack`: a track has at most one claimant.
 - `ClaimsWithinCap`: a participant sees at most the per-participant claim
-  target. **Known code gap:** `dispatch_async_wave` does not enforce the
-  target; `async_coverage` only reports it. See "Async queue" below.
+  target. `dispatch_async_wave` skips a participant at the claim cap (MSW-153).
 - `ReadyGate`: an offer is created only for a Ready participant. A later pause
   does not close an existing offer.
 - `EligibilityGate`: an offer goes only to an Active Participant. A left
@@ -559,9 +558,9 @@ leave transition; a left participant is a constant. The claim window and the
 cooldown are symbolic ticks, not wall-clock durations.
 
 The model counts a claim and a skip after a claim toward the claim target, as
-`async_coverage` does. `OtherCanTake` follows the engine's base candidate rule
-and does not apply the target. `ClaimsWithinCap` records the separate target
-rule. The async model uses a bounded logical clock. `ReadyGate`,
+the engine does: `claims_by_person` counts the seen pairs for the dispatch cap
+and for `async_coverage`. `OtherCanTake` follows the engine's base candidate
+rule, which excludes a person at the claim target. The async model uses a bounded logical clock. `ReadyGate`,
 `NoPausedWave`, and `LastResortOnlyNeeded` use a boolean history flag that
 records a gate violation at the moment an offer is created. The flags keep the
 model finite and let the mutation set test the guard directly.
@@ -871,18 +870,19 @@ track. The PR and nightly bounds keep two eligible people. The mutation bound
 uses a fill-in and a left participant, so the last-resort case where another
 person can take the track is exercised there.
 
-**Known code gap (MSW-153):** `ClaimsWithinCap` records REQ-ASYNC-004,
-but `dispatch_async_wave` does not stop a participant at
-`async_claims_per_participant`. `async_coverage` reports the pair as a "handoff
-cap" gap. Do not treat the current dispatch as conforming to the target.
-Tracked as MSW-153.
+The claim cap (MSW-153) is a hard limit: `dispatch_async_wave_in` skips a
+participant whose seen pairs reach `async_claims_per_participant`, with the
+reason "claim cap". The mutation "claim target ignored" removes the guard.
 
-**Known code gap (MSW-156):** `dispatch_async_wave` reads the roster,
-readiness, cooldowns, seen, expired, active assignments, and tracks outside its
-IMMEDIATE transaction, then re-checks only the event state before inserting
-offers. A pause, leave, or expiry committed in that window can produce an offer
-to a paused or left participant, or one in cooldown. The model treats that
-snapshot as atomic. The fix is MSW-156, together with MSW-153.
+The model treats one wave as one atomic step. The engine matches this
+(MSW-156): `dispatch_async_wave_in` reads the roster, readiness, cooldowns,
+seen, expired, active assignments, and tracks after BEGIN IMMEDIATE, in the
+transaction that inserts the offers. A pause, a leave, or an expiry that
+another writer commits first is visible to the wave. The mutations "ready
+gate removed" and "participant cooldown ignored" show the effect of a stale
+read. The engine test `a_pause_during_a_wave_stops_the_offer` checks the
+interleaving with two connections. `dispatch_async_release` writes the wave,
+the wave mark, and the audit entry in the same transaction.
 
 The model fixes the claim window and claim target to one constant for the
 event. The engine can edit these settings mid-event; a mid-event change is not

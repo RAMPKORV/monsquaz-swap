@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Deterministic design gate.
 //
-// 1. Refract renders the page matrix at the enforced viewports and returns
-//    structured overflow/clipping findings.
+// 1. One browser captures the page matrix at the enforced viewports, runs the
+//    pinned Refract overflow and clipping findings, and reports each step's
+//    page and deadline on failure.
 // 2. A Playwright pass checks contrast and keyboard focus.
 // 3. A CSS pass checks tokens, !important, the scales, and the pink scope.
 // 4. A source pass checks that dates go through ui/src/format.ts.
@@ -22,10 +23,15 @@ import {
   contrastWithOpacity,
   copyPatterns,
   dateFormatterViolations,
-  isRetryableRenderError,
   pinkScopeViolations,
   relativeLuminance,
 } from "./design-rules.mjs";
+import {
+  DesignStepError,
+  runPool,
+  runStep,
+  selectPages,
+} from "./design-runs.mjs";
 
 const root = process.cwd();
 const args = process.argv.slice(2);
@@ -39,11 +45,43 @@ if (!refractCache) {
   fail("REFRACT_CACHE is missing. Run scripts/design-check.sh.");
 }
 
+// A browser call can stall forever when the renderer runs out of resources
+// (MSW-173). Every step has a deadline that names the page and the step, and
+// the whole gate has a watchdog. One browser serves the whole matrix.
+function seconds(name, fallback) {
+  const value = Number(process.env[name] ?? fallback);
+  return Number.isFinite(value) && value > 0 ? value * 1000 : fallback * 1000;
+}
+
+const stepTimeout = seconds("DESIGN_STEP_TIMEOUT", 30);
+const launchTimeout = seconds("DESIGN_LAUNCH_TIMEOUT", 60);
+const totalTimeout = seconds("DESIGN_TOTAL_TIMEOUT", 900);
+const concurrency = Math.max(
+  1,
+  Number.parseInt(process.env.DESIGN_CONCURRENCY ?? "3", 10) || 3,
+);
+
 const policy = JSON.parse(await read("design/policy.json"));
 const pages = JSON.parse(await read("design/pages.json"));
 const baselinePath = "design/baseline.json";
 const artifacts = "design/artifacts/refract";
 const findings = new Map();
+
+let matrix;
+try {
+  matrix = selectPages(pages.pages, argument("--only"));
+} catch (error) {
+  fail(error.message);
+}
+if (args.includes("--only") && !argument("--only")) {
+  fail("--only needs a page name, for example --only mission");
+}
+if (args.includes("--only") && updateBaseline) {
+  fail("--update-baseline needs the full matrix; do not combine it with --only");
+}
+if (matrix.length === 0) {
+  fail("--only selected no pages");
+}
 
 // The contrast probe runs in the page. Install the same pure helpers that the
 // unit tests cover so the browser and the test cannot drift.
@@ -52,7 +90,7 @@ ${compositeColor.toString()}
 ${relativeLuminance.toString()}
 ${contrastRatio.toString()}
 ${contrastWithOpacity.toString()}
-window.__designContrast = { contrastWithOpacity };
+window.__designContrast = { contrastWithOpacity, contrastRatio };
 `;
 
 function argument(name) {
@@ -270,14 +308,46 @@ if (!hasFocusVisible) {
 
 // ------------------------------------------------------------- browser pass
 
+const renderedViewport = pages.renderedViewport ?? "1280x800";
+// The capture covers every enforced viewport, including the rendered one.
+const captureViewports = [...new Set([renderedViewport, ...pages.viewports])];
+const typeFloor = policy.rules["type-floor"]?.minPx ?? 12;
+const copySources = copyPatterns.map(({ id, pattern }) => [id, pattern.source, pattern.flags]);
+const inFlight = new Set();
+let finishedPages = 0;
+
+const watchdog = setTimeout(() => {
+  console.error(
+    `design: the gate did not finish within ${Math.round(totalTimeout / 1000)}s (DESIGN_TOTAL_TIMEOUT).`,
+  );
+  console.error(
+    `design: still running: ${[...inFlight].join(", ") || "no page step"}`,
+  );
+  console.error(
+    "design: close other browsers, or run one page with --only <name>.",
+  );
+  process.exit(1);
+}, totalTimeout);
+
 const { chromium } = await import(
   pathToFileURL(path.join(refractCache, "packages/core/node_modules/playwright/index.mjs"))
 );
-const browser = await chromium.launch({ headless: true });
-
-const renderedViewport = pages.renderedViewport ?? "1280x800";
-const typeFloor = policy.rules["type-floor"]?.minPx ?? 12;
-const copySources = copyPatterns.map(({ id, pattern }) => [id, pattern.source, pattern.flags]);
+const { collectFindings } = await import(
+  pathToFileURL(path.join(refractCache, "packages/core/dist/index.js"))
+);
+const browser = await runStep(
+  "browser",
+  "launch chromium",
+  () => chromium.launch({ headless: true, timeout: launchTimeout }),
+  launchTimeout + 5_000,
+).catch((error) => {
+  clearTimeout(watchdog);
+  console.error(`design: ${error.message ?? error}`);
+  console.error(
+    "design: chromium did not start. Run scripts/install-refract.sh to install the pinned browser.",
+  );
+  process.exit(1);
+});
 
 
 // ------------------------------------------------------- unstyled classes
@@ -321,204 +391,288 @@ const copySources = copyPatterns.map(({ id, pattern }) => [id, pattern.source, p
 }
 
 const contrastTotals = { pages: 0, withText: 0, skipped: 0 };
-for (const pageDef of pages.pages) {
-  const url = `${baseUrl}/?${pageDef.query}`;
 
-  {
-    const [width, height] = renderedViewport.split("x").map(Number);
-    const context = await browser.newContext({
-      viewport: { width, height },
-      deviceScaleFactor: 1,
-    });
-    const page = await context.newPage();
-    await ready(page, url);
-    const audit = await page.evaluate(renderedAuditInPage, {
-      typeFloor,
-      copySources,
-    });
-    for (const item of audit.typeFloor) {
-      emit(
-        "type-floor",
-        `${pageDef.id}|${item.selector}|${item.size}`,
-        `${pageDef.id} ${item.selector} ${item.size}px "${item.text}"`,
-      );
-    }
-    for (const item of audit.primary) {
-      emit(
-        "one-primary",
-        `${pageDef.id}|${item.scope}`,
-        `${pageDef.id} ${item.scope} has ${item.count} primary buttons: ${item.labels}`,
-      );
-    }
-    for (const item of audit.copy) {
-      emit(
-        "copy-hygiene",
-        `${pageDef.id}|${item.rule}|${item.match}`,
-        `${pageDef.id} ${item.selector} [${item.rule}] "${item.text}"`,
-      );
-    }
-    for (const item of audit.target) {
-      emit(
-        "target-size",
-        `${pageDef.id}|${item.selector}`,
-        `${pageDef.id} ${item.selector} ${item.width}x${item.height} "${item.text}"`,
-      );
-    }
-    for (const item of audit.actionColor) {
-      emit(
-        "action-color",
-        `${pageDef.id}|${item.selector}|${item.text}`,
-        `${pageDef.id} ${item.selector} "${item.text}" uses the action text color`,
-      );
-    }
-    for (const item of audit.status) {
-      emit(
-        "status-triple",
-        `${pageDef.id}|${item.selector}`,
-        `${pageDef.id} ${item.selector} "${item.text}" missing ${item.missing}`,
-      );
-    }
-    if (pageDef.id === "mission-fill-in") {
-      const ratio = await page.evaluate(() => {
-        const selected = document.querySelector(".eligible-person--selected");
-        if (!selected) {
-          return null;
-        }
-        const parse = (value) => {
-          const match = value.match(/rgba?\(([^)]+)\)/);
-          if (!match) {
-            return null;
-          }
-          const [r, g, b, a = 1] = match[1].split(",").map(Number);
-          return { r, g, b, a };
-        };
-        const luminance = ({ r, g, b }) => {
-          const channel = (value) => {
-            const unit = value / 255;
-            return unit <= 0.03928 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
-          };
-          return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
-        };
-        const border = parse(getComputedStyle(selected).borderTopColor);
-        let background = null;
-        let node = selected;
-        while (node && !background) {
-          const color = parse(getComputedStyle(node).backgroundColor);
-          if (color && color.a >= 1) {
-            background = color;
-          }
-          node = node.parentElement;
-        }
-        if (!border || !background) {
-          return null;
-        }
-        const a = luminance(border);
-        const b = luminance(background);
-        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-      });
-      if (ratio !== null && ratio < 3) {
-        emit(
-          "selection-contrast",
-          `${pageDef.id}|selected-border`,
-          `${pageDef.id} selected candidate border is ${ratio.toFixed(2)}:1`,
-        );
-      }
-    }
-    if (pageDef.id === "people-menu") {
-      const menu = await page.evaluate(() => {
-        const panel = document.querySelector(".row-menu__panel");
-        if (!panel) {
-          return "missing";
-        }
-        const rect = panel.getBoundingClientRect();
-        if (
-          rect.left < 0 ||
-          rect.top < 0 ||
-          rect.right > window.innerWidth ||
-          rect.bottom > window.innerHeight
-        ) {
-          return `${Math.round(rect.left)},${Math.round(rect.top)}..${Math.round(rect.right)},${Math.round(rect.bottom)}`;
-        }
-        return null;
-      });
-      if (menu) {
-        emit(
-          "menu-clipped",
-          `${pageDef.id}|row-menu`,
-          `${pageDef.id} participant menu is outside the viewport: ${menu}`,
-        );
-      }
-    }
-    if (pageDef.id.startsWith("plan")) {
-      const overlap = await page.evaluate(() => {
-        const card = document.querySelector(".matrix-card");
-        const table = card?.querySelector("table");
-        const aside = document.querySelector(".planner-aside");
-        if (!card || !table || !aside) {
-          return null;
-        }
-        const left = table.getBoundingClientRect();
-        const right = aside.getBoundingClientRect();
-        const intersects =
-          left.right > right.left + 1 &&
-          left.left < right.right - 1 &&
-          left.bottom > right.top + 1 &&
-          left.top < right.bottom - 1;
-        return intersects
-          ? {
-              table: `${Math.round(left.left)}..${Math.round(left.right)}`,
-              aside: `${Math.round(right.left)}..${Math.round(right.right)}`,
-            }
-          : null;
-      });
-      if (overlap) {
-        emit(
-          "planner-overlap",
-          `${pageDef.id}|matrix-aside`,
-          `${pageDef.id} matrix ${overlap.table} overlaps the Groups rail ${overlap.aside}`,
-        );
-      }
-    }
-    await context.close();
-    if (pageDef.id === "mission-fill-in") {
-      const forced = await browser.newContext({
-        viewport: { width: 1280, height: 800 },
-        forcedColors: "active",
-      });
-      const forcedPage = await forced.newPage();
-      await ready(forcedPage, url);
-      const ok = await forcedPage.evaluate(() => {
-        const selected = document.querySelector(".eligible-person--selected");
-        if (!selected) {
-          return true;
-        }
-        const style = getComputedStyle(selected);
-        return Number.parseFloat(style.borderTopWidth) >= 2;
-      });
-      if (!ok) {
-        emit(
-          "selection-forced-colors",
-          `${pageDef.id}|selected-border`,
-          `${pageDef.id} selected candidate loses its border in forced colors`,
-        );
-      }
-      await forced.close();
-    }
-  }
-
-  if (pageDef.contrast) {
-    for (const viewport of pages.contrastViewports) {
-      const [width, height] = viewport.split("x").map(Number);
+async function openPage(pageDef, step, options) {
+  return runStep(
+    pageDef.id,
+    `${step}: new context`,
+    async () => {
       const context = await browser.newContext({
-        viewport: { width, height },
         deviceScaleFactor: 1,
+        ...options,
       });
       const page = await context.newPage();
-      await page.addInitScript({ content: contrastHelperSource });
-      await ready(page, url);
-      if (viewport === "1280x800") {
-        const placeholders = await page.evaluate(() =>
-          [...document.body.innerText.matchAll(/\{[a-z]\w*\}/g)].map((m) => m[0]),
+      page.setDefaultTimeout(stepTimeout);
+      page.setDefaultNavigationTimeout(stepTimeout);
+      return { context, page };
+    },
+    stepTimeout,
+  );
+}
+
+async function closeContext(pageDef, context) {
+  await runStep(pageDef.id, "close context", () => context.close(), 10_000).catch(
+    () => undefined,
+  );
+}
+
+// One capture. Lazy images and running animations would make the shot differ
+// from the audit, so load the images and freeze the animations first.
+async function capture(pageDef, page, file, viewport) {
+  await runStep(
+    pageDef.id,
+    `${viewport}: load images`,
+    () =>
+      page.evaluate(async () => {
+        const images = [...document.querySelectorAll("img")];
+        for (const image of images) {
+          if (image.loading === "lazy") {
+            image.loading = "eager";
+          }
+        }
+        await Promise.race([
+          Promise.all(images.map((image) => image.decode().catch(() => undefined))),
+          new Promise((resolve) => setTimeout(resolve, 5_000)),
+        ]);
+      }),
+    stepTimeout,
+  );
+  try {
+    await runStep(
+      pageDef.id,
+      `${viewport}: screenshot`,
+      () =>
+        page.screenshot({
+          path: file,
+          fullPage: true,
+          animations: "disabled",
+          timeout: stepTimeout,
+        }),
+      stepTimeout + 1_000,
+    );
+  } catch (error) {
+    const text = error?.message ?? "";
+    if (!/capture screenshot|captureScreenshot|too large|exceeds/i.test(text)) {
+      throw error;
+    }
+    console.warn(
+      `design: ${pageDef.id} ${viewport} is too tall for a full-page capture; the image is truncated`,
+    );
+    await runStep(
+      pageDef.id,
+      `${viewport}: screenshot (truncated)`,
+      () =>
+        page.screenshot({
+          path: file,
+          animations: "disabled",
+          timeout: stepTimeout,
+        }),
+      stepTimeout + 1_000,
+    );
+  }
+}
+
+const findingRules = {
+  horizontal_overflow: "horizontal-overflow",
+  element_clipped: "element-clipped",
+  text_overflow: "text-overflow",
+  viewport_meta_missing: "viewport-meta",
+};
+
+// The rendered-page checks at the audit viewport.
+async function renderedChecks(pageDef, page) {
+  const audit = await runStep(
+    pageDef.id,
+    "rendered audit",
+    () => page.evaluate(renderedAuditInPage, { typeFloor, copySources }),
+    stepTimeout,
+  );
+  for (const item of audit.typeFloor) {
+    emit(
+      "type-floor",
+      `${pageDef.id}|${item.selector}|${item.size}`,
+      `${pageDef.id} ${item.selector} ${item.size}px "${item.text}"`,
+    );
+  }
+  for (const item of audit.primary) {
+    emit(
+      "one-primary",
+      `${pageDef.id}|${item.scope}`,
+      `${pageDef.id} ${item.scope} has ${item.count} primary buttons: ${item.labels}`,
+    );
+  }
+  for (const item of audit.copy) {
+    emit(
+      "copy-hygiene",
+      `${pageDef.id}|${item.rule}|${item.match}`,
+      `${pageDef.id} ${item.selector} [${item.rule}] "${item.text}"`,
+    );
+  }
+  for (const item of audit.target) {
+    emit(
+      "target-size",
+      `${pageDef.id}|${item.selector}`,
+      `${pageDef.id} ${item.selector} ${item.width}x${item.height} "${item.text}"`,
+    );
+  }
+  for (const item of audit.actionColor) {
+    emit(
+      "action-color",
+      `${pageDef.id}|${item.selector}|${item.text}`,
+      `${pageDef.id} ${item.selector} "${item.text}" uses the action text color`,
+    );
+  }
+  for (const item of audit.status) {
+    emit(
+      "status-triple",
+      `${pageDef.id}|${item.selector}`,
+      `${pageDef.id} ${item.selector} "${item.text}" missing ${item.missing}`,
+    );
+  }
+  if (pageDef.id === "mission-fill-in") {
+    const ratio = await runStep(
+      pageDef.id,
+      "selected border contrast",
+      () =>
+        page.evaluate(() => {
+          const selected = document.querySelector(".eligible-person--selected");
+          if (!selected) {
+            return null;
+          }
+          const parse = (value) => {
+            const match = value.match(/rgba?\(([^)]+)\)/);
+            if (!match) {
+              return null;
+            }
+            const [r, g, b, a = 1] = match[1].split(",").map(Number);
+            return { r, g, b, a };
+          };
+          const luminance = ({ r, g, b }) => {
+            const channel = (value) => {
+              const unit = value / 255;
+              return unit <= 0.03928 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+            };
+            return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+          };
+          const border = parse(getComputedStyle(selected).borderTopColor);
+          let background = null;
+          let node = selected;
+          while (node && !background) {
+            const color = parse(getComputedStyle(node).backgroundColor);
+            if (color && color.a >= 1) {
+              background = color;
+            }
+            node = node.parentElement;
+          }
+          if (!border || !background) {
+            return null;
+          }
+          const a = luminance(border);
+          const b = luminance(background);
+          return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        }),
+      stepTimeout,
+    );
+    if (ratio !== null && ratio < 3) {
+      emit(
+        "selection-contrast",
+        `${pageDef.id}|selected-border`,
+        `${pageDef.id} selected candidate border is ${ratio.toFixed(2)}:1`,
+      );
+    }
+  }
+  if (pageDef.id === "people-menu") {
+    const menu = await runStep(
+      pageDef.id,
+      "menu bounds",
+      () =>
+        page.evaluate(() => {
+          const panel = document.querySelector(".row-menu__panel");
+          if (!panel) {
+            return "missing";
+          }
+          const rect = panel.getBoundingClientRect();
+          if (
+            rect.left < 0 ||
+            rect.top < 0 ||
+            rect.right > window.innerWidth ||
+            rect.bottom > window.innerHeight
+          ) {
+            return `${Math.round(rect.left)},${Math.round(rect.top)}..${Math.round(rect.right)},${Math.round(rect.bottom)}`;
+          }
+          return null;
+        }),
+      stepTimeout,
+    );
+    if (menu) {
+      emit(
+        "menu-clipped",
+        `${pageDef.id}|row-menu`,
+        `${pageDef.id} participant menu is outside the viewport: ${menu}`,
+      );
+    }
+  }
+  if (pageDef.id.startsWith("plan")) {
+    const overlap = await runStep(
+      pageDef.id,
+      "planner overlap",
+      () =>
+        page.evaluate(() => {
+          const card = document.querySelector(".matrix-card");
+          const table = card?.querySelector("table");
+          const aside = document.querySelector(".planner-aside");
+          if (!card || !table || !aside) {
+            return null;
+          }
+          const left = table.getBoundingClientRect();
+          const right = aside.getBoundingClientRect();
+          const intersects =
+            left.right > right.left + 1 &&
+            left.left < right.right - 1 &&
+            left.bottom > right.top + 1 &&
+            left.top < right.bottom - 1;
+          return intersects
+            ? {
+                table: `${Math.round(left.left)}..${Math.round(left.right)}`,
+                aside: `${Math.round(right.left)}..${Math.round(right.right)}`,
+              }
+            : null;
+        }),
+      stepTimeout,
+    );
+    if (overlap) {
+      emit(
+        "planner-overlap",
+        `${pageDef.id}|matrix-aside`,
+        `${pageDef.id} matrix ${overlap.table} overlaps the Groups rail ${overlap.aside}`,
+      );
+    }
+  }
+}
+
+async function contrastChecks(pageDef, url) {
+  for (const viewport of pages.contrastViewports) {
+    const [width, height] = viewport.split("x").map(Number);
+    const { context, page } = await openPage(pageDef, `${viewport} contrast`, {
+      viewport: { width, height },
+    });
+    try {
+      await runStep(
+        pageDef.id,
+        `${viewport}: install contrast helpers`,
+        () => page.addInitScript({ content: contrastHelperSource }),
+        stepTimeout,
+      );
+      await ready(page, url, pageDef, `${viewport} contrast`);
+      if (viewport === renderedViewport) {
+        const placeholders = await runStep(
+          pageDef.id,
+          "unrendered placeholders",
+          () =>
+            page.evaluate(() =>
+              [...document.body.innerText.matchAll(/\{[a-z]\w*\}/g)].map((m) => m[0]),
+            ),
+          stepTimeout,
         );
         for (const placeholder of new Set(placeholders)) {
           emit(
@@ -527,9 +681,15 @@ for (const pageDef of pages.pages) {
             `${pageDef.id} shows the literal text ${placeholder}`,
           );
         }
-        const axe = await new AxeBuilder({ page })
-          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-          .analyze();
+        const axe = await runStep(
+          pageDef.id,
+          "axe analysis",
+          () =>
+            new AxeBuilder({ page })
+              .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+              .analyze(),
+          stepTimeout,
+        );
         for (const violation of axe.violations) {
           if (!["serious", "critical"].includes(violation.impact ?? "")) {
             continue;
@@ -544,32 +704,42 @@ for (const pageDef of pages.pages) {
           );
         }
       }
-      const contrast = await page.evaluate(contrastInPage);
+      const contrast = await runStep(
+        pageDef.id,
+        `${viewport}: contrast probe`,
+        () => page.evaluate(contrastInPage),
+        stepTimeout,
+      );
       contrastTotals.pages += 1;
       contrastTotals.withText += contrast.withText;
       contrastTotals.skipped += contrast.skippedBackground;
-      const results = contrast.results;
-      for (const item of results) {
+      for (const item of contrast.results) {
         emit(
           "color-contrast",
           `${pageDef.id}|${viewport}|${item.selector}`,
           `${pageDef.id} ${viewport} ${item.selector} ratio ${item.ratio} required ${item.required} "${item.text}"`,
         );
       }
-      await context.close();
+    } finally {
+      await closeContext(pageDef, context);
     }
   }
+}
 
-  if (pageDef.focus) {
-    for (const viewport of pages.focusViewports) {
-      const [width, height] = viewport.split("x").map(Number);
-      const context = await browser.newContext({
-        viewport: { width, height },
-        deviceScaleFactor: 1,
-      });
-      const page = await context.newPage();
-      await ready(page, url);
-      const results = await focusInPage(page);
+async function focusChecks(pageDef, url) {
+  for (const viewport of pages.focusViewports) {
+    const [width, height] = viewport.split("x").map(Number);
+    const { context, page } = await openPage(pageDef, `${viewport} focus`, {
+      viewport: { width, height },
+    });
+    try {
+      await ready(page, url, pageDef, `${viewport} focus`);
+      const results = await runStep(
+        pageDef.id,
+        `${viewport}: focus walk`,
+        () => focusInPage(page),
+        stepTimeout * 2,
+      );
       for (const item of results) {
         emit(
           "focus-visible",
@@ -577,22 +747,164 @@ for (const pageDef of pages.pages) {
           `${pageDef.id} ${viewport} ${item.selector}`,
         );
       }
-      await context.close();
+    } finally {
+      await closeContext(pageDef, context);
     }
   }
 }
 
-await browser.close();
+async function auditPage(pageDef) {
+  const url = `${baseUrl}/?${pageDef.query}`;
+  const out = path.join(root, artifacts, pageDef.id);
+  const began = Date.now();
+  console.log(
+    `design: [${finishedPages + inFlight.size}/${matrix.length}] ${pageDef.id} start`,
+  );
+  inFlight.add(pageDef.id);
+  let outcome = "failed";
+  try {
+    await fs.rm(out, { recursive: true, force: true });
+    await fs.mkdir(out, { recursive: true });
+    for (const viewport of captureViewports) {
+      const [width, height] = viewport.split("x").map(Number);
+      const { context, page } = await openPage(pageDef, viewport, {
+        viewport: { width, height },
+      });
+      try {
+        await ready(page, url, pageDef, viewport);
+        // Refract froze motion before it collected findings. Keep the audit,
+        // the capture, and the findings on the same static layout.
+        await runStep(
+          pageDef.id,
+          `${viewport}: freeze motion`,
+          () =>
+            page.addStyleTag({
+              content:
+                "*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important;transition-delay:0s!important;}",
+            }),
+          stepTimeout,
+        );
+        if (viewport === renderedViewport) {
+          await renderedChecks(pageDef, page);
+        }
+        await capture(pageDef, page, path.join(out, `${viewport}.png`), viewport);
+        const shotFindings = await runStep(
+          pageDef.id,
+          `${viewport}: overflow findings`,
+          () => collectFindings(page, false),
+          stepTimeout,
+        );
+        for (const finding of shotFindings) {
+          const rule = findingRules[finding.type];
+          if (!rule) {
+            continue;
+          }
+          const selector = finding.selector ?? "document";
+          emit(
+            rule,
+            `${pageDef.id}|${viewport}|${selector}`,
+            `${pageDef.id} ${viewport} ${finding.type} ${finding.detail ?? ""} ${selector}`,
+          );
+        }
+      } finally {
+        await closeContext(pageDef, context);
+      }
+    }
+    if (pageDef.id === "mission-fill-in") {
+      const { context, page } = await openPage(pageDef, "forced colors", {
+        viewport: { width: 1280, height: 800 },
+        forcedColors: "active",
+      });
+      try {
+        await ready(page, url, pageDef, "forced colors");
+        const ok = await runStep(
+          pageDef.id,
+          "forced colors border",
+          () =>
+            page.evaluate(() => {
+              const selected = document.querySelector(".eligible-person--selected");
+              if (!selected) {
+                return true;
+              }
+              const style = getComputedStyle(selected);
+              return Number.parseFloat(style.borderTopWidth) >= 2;
+            }),
+          stepTimeout,
+        );
+        if (!ok) {
+          emit(
+            "selection-forced-colors",
+            `${pageDef.id}|selected-border`,
+            `${pageDef.id} selected candidate loses its border in forced colors`,
+          );
+        }
+      } finally {
+        await closeContext(pageDef, context);
+      }
+    }
+    if (pageDef.contrast) {
+      await contrastChecks(pageDef, url);
+    }
+    if (pageDef.focus) {
+      await focusChecks(pageDef, url);
+    }
+    outcome = "done";
+  } finally {
+    inFlight.delete(pageDef.id);
+    finishedPages += 1;
+    console.log(
+      `design: [${finishedPages}/${matrix.length}] ${pageDef.id} ${outcome} in ${((Date.now() - began) / 1000).toFixed(1)}s`,
+    );
+  }
+}
 
-async function ready(page, url) {
-  await page.goto(url, { waitUntil: "networkidle" });
-  await page
-    .waitForFunction(
-      () => document.querySelector('[data-app-status="ready"]') !== null,
-      undefined,
-      { timeout: 10_000 },
-    )
-    .catch(() => undefined);
+try {
+  await runPool(matrix, concurrency, auditPage);
+} catch (error) {
+  clearTimeout(watchdog);
+  if (error instanceof DesignStepError) {
+    console.error(`design: ${error.message}`);
+    console.error(
+      "design: a browser step stopped responding. Close other browsers, raise DESIGN_STEP_TIMEOUT on a slow machine, or run one page with --only <name>.",
+    );
+  } else if (error.page) {
+    console.error(`design: ${error.message}`);
+  } else {
+    console.error(`design: ${error.stack ?? error}`);
+  }
+  await browser.close().catch(() => undefined);
+  process.exit(1);
+}
+
+await runStep("browser", "close", () => browser.close(), 15_000).catch(
+  () => undefined,
+);
+clearTimeout(watchdog);
+
+async function ready(page, url, pageDef, step) {
+  await runStep(
+    pageDef.id,
+    `${step}: navigate to ${url}`,
+    () => page.goto(url, { waitUntil: "domcontentloaded", timeout: stepTimeout }),
+    stepTimeout + 1_000,
+  );
+  await runStep(
+    pageDef.id,
+    `${step}: wait for data-app-status="ready"`,
+    () =>
+      page.waitForFunction(
+        () => document.querySelector('[data-app-status="ready"]') !== null,
+        undefined,
+        { timeout: stepTimeout },
+      ),
+    stepTimeout + 1_000,
+  );
+  await runStep(
+    pageDef.id,
+    `${step}: load fonts`,
+    () => page.evaluate(() => document.fonts.ready.then(() => true)),
+    stepTimeout,
+  );
   await page.waitForTimeout(350);
 }
 
@@ -863,6 +1175,13 @@ function contrastInPage() {
       classes.length ? `.${classes.join(".")}` : ""
     }`;
   };
+  const pageColor = () => {
+    const html = parse(getComputedStyle(document.documentElement).backgroundColor);
+    if (html && html.a > 0) {
+      return over(html, { r: 255, g: 255, b: 255, a: 1 });
+    }
+    return { r: 255, g: 255, b: 255, a: 1 };
+  };
   const background = (element) => {
     const layers = [];
     let node = element;
@@ -880,25 +1199,29 @@ function contrastInPage() {
       }
       node = node.parentElement;
     }
-    const page = parse(getComputedStyle(document.body).backgroundColor) ??
-      parse(getComputedStyle(document.documentElement).backgroundColor);
-    let result = page && page.a > 0 ? page : { r: 24, g: 26, b: 23, a: 1 };
+    let result = pageColor();
     for (let index = layers.length - 1; index >= 0; index -= 1) {
       result = over(layers[index], result);
     }
     return result;
   };
-  const opacityChain = (element) => {
-    let value = 1;
+  // Group opacity blends the whole control toward what is behind it, so the
+  // ratio needs the backdrop under the highest opacity group, not the raw
+  // tokens. Nested groups are folded into one product; the outermost group
+  // owns the backdrop.
+  const opacityGroup = (element) => {
+    let opacity = 1;
+    let group = null;
     let node = element;
     while (node) {
-      const opacity = Number(getComputedStyle(node).opacity);
-      if (Number.isFinite(opacity)) {
-        value *= Math.max(0, Math.min(1, opacity));
+      const value = Number(getComputedStyle(node).opacity);
+      if (Number.isFinite(value) && value < 1) {
+        opacity *= Math.max(0, value);
+        group = node;
       }
       node = node.parentElement;
     }
-    return value;
+    return { opacity, group };
   };
 
   const results = [];
@@ -939,18 +1262,28 @@ function contrastInPage() {
       skippedBackground += 1;
       continue;
     }
+    const { opacity, group } = opacityGroup(element);
+    const backdrop = opacity < 1
+      ? background(group?.parentElement ?? element.parentElement)
+      : null;
+    if (opacity < 1 && !backdrop) {
+      skippedBackground += 1;
+      continue;
+    }
     const size = Number.parseFloat(style.fontSize);
     const weight = Number.parseInt(style.fontWeight, 10) || 400;
     const required =
       size >= 24 || (size >= 18.66 && weight >= 700)
         ? 3.0
         : 4.5;
-    const measured = window.__designContrast.contrastWithOpacity(
-      foreground,
-      behind,
-      { r: 255, g: 255, b: 255, a: 1 },
-      opacityChain(element),
-    );
+    const measured = opacity < 1
+      ? window.__designContrast.contrastWithOpacity(
+          foreground,
+          behind,
+          backdrop,
+          opacity,
+        )
+      : window.__designContrast.contrastRatio(foreground, behind);
     if (measured + 0.01 < required) {
       results.push({
         selector: selector(element),
@@ -961,74 +1294,6 @@ function contrastInPage() {
     }
   }
   return { results, scanned: nodes.length, withText, skippedBackground };
-}
-
-// --------------------------------------------------------------- Refract
-
-const { render } = await import(
-  pathToFileURL(path.join(refractCache, "packages/core/dist/index.js"))
-);
-
-for (const pageDef of pages.pages) {
-  const url = `${baseUrl}/?${pageDef.query}`;
-  const out = path.join(root, artifacts, pageDef.id);
-  let shots = null;
-  let lastError = null;
-  // Refract pins a 10 second waitForFunction. Vite cold start and a loaded
-  // CI or local machine can exceed that without a design regression. Retry
-  // only the timeout class, and only twice.
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
-    try {
-      shots = await render({
-        url,
-        viewports: pages.viewports,
-        out,
-        freeze: true,
-        concurrency: 3,
-        waitForFunction:
-          "document.querySelector('[data-app-status=\"ready\"]') !== null",
-        networkIdleMs: 5_000,
-      });
-      lastError = null;
-      break;
-    } catch (error) {
-      lastError = error;
-      if (attempt === 3 || !isRetryableRenderError(error)) {
-        break;
-      }
-      console.warn(
-        `design: retry ${pageDef.id} (${attempt} of 2) after a render timeout`,
-      );
-      await fs.rm(out, { recursive: true, force: true });
-    }
-  }
-  if (lastError) {
-    console.error(
-      `design: render failed for ${pageDef.id} ${url}\n${
-        lastError.stack ?? lastError
-      }`,
-    );
-    throw lastError;
-  }
-  for (const shot of shots) {
-    for (const finding of shot.findings) {
-      const rule = {
-        horizontal_overflow: "horizontal-overflow",
-        element_clipped: "element-clipped",
-        text_overflow: "text-overflow",
-        viewport_meta_missing: "viewport-meta",
-      }[finding.type];
-      if (!rule) {
-        continue;
-      }
-      const selector = finding.selector ?? "document";
-      emit(
-        rule,
-        `${pageDef.id}|${shot.preset}|${selector}`,
-        `${pageDef.id} ${shot.preset} ${finding.type} ${finding.detail ?? ""} ${selector}`,
-      );
-    }
-  }
 }
 
 // -------------------------------------------------------------- baseline

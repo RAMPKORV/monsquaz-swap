@@ -49,7 +49,8 @@ matrix at 1280×800, 1024×700, and 640×400, checks overflow and clipping with
 Refract, checks text contrast and keyboard focus with Playwright, and checks
 the CSS policy in `design/policy.json`. Existing accepted debt lives in
 `design/baseline.json`. The rules and the change process are in
-`ai-rules/DESIGN.md`.
+`ai-rules/DESIGN.md`. Use `scripts/design-check.sh --only <page>` to run one
+page while you work.
 
 The review waves do not replace the gate. The gate does not replace the review
 waves. A screenshot can show a beautiful layout with a clipped control; the

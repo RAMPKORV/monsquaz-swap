@@ -73,6 +73,12 @@ export function SetupView({
 
   const draftKey = `msw.setup.draft.${data.event?.id ?? "new"}`;
   const [draft, setDraft] = useState<EventDraft>(() => {
+    // A locked event shows the stored values. An unsaved draft from before the
+    // lock would make the engine refuse a field that the page cannot show
+    // (MSW-202).
+    if (data.locked) {
+      return data.draft;
+    }
     const stored = window.sessionStorage.getItem(draftKey);
     if (stored) {
       try {
@@ -85,12 +91,14 @@ export function SetupView({
   });
 
   useEffect(() => {
-    window.sessionStorage.setItem(draftKey, JSON.stringify(draft));
-  }, [draft, draftKey]);
+    if (!data.locked) {
+      window.sessionStorage.setItem(draftKey, JSON.stringify(draft));
+    }
+  }, [draft, draftKey, data.locked]);
 
   const [startAnotherOpen, setStartAnotherOpen] = useState(false);
 
-  function create() {
+  function startAnotherEvent() {
     window.sessionStorage.removeItem(draftKey);
     onCreate(draft);
   }
@@ -126,11 +134,6 @@ export function SetupView({
   const locked = editing && data.locked;
   const editable = new Set(data.editable);
   const canSave = draft.name.trim().length > 0 && !reminderInvalid;
-
-  function startAnotherEvent() {
-    window.sessionStorage.removeItem(draftKey);
-    onCreate(draft);
-  }
 
   return (
     <div className="view">
@@ -285,7 +288,7 @@ export function SetupView({
                 <Button
                   variant="primary"
                   icon="check"
-                  onClick={() => (editing ? onSave(draft) : create())}
+                  onClick={() => (editing ? onSave(draft) : startAnotherEvent())}
                   disabled={!canSave}
                   describedBy={
                     draft.name.trim().length === 0

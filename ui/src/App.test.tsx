@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import App, { lifecycleState } from "./App";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { demoMissionControl } from "./data/demo";
+import { demoMissionControl, demoSetup } from "./data/demo";
 import {
   loadRevealPackage,
   resetDemoPlan,
@@ -712,6 +712,20 @@ describe("App", () => {
     expect(
       screen.getByRole("button", { name: "Save changes" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows the stored values of a locked event, not an unsaved draft", async () => {
+    const saved = await demoSetup("default");
+    window.sessionStorage.setItem(
+      `msw.setup.draft.${saved.event?.id}`,
+      JSON.stringify({ roundWindowHours: 12 }),
+    );
+    setUrl("?demo=1&view=setup");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(screen.getByLabelText("Round window")).toHaveValue(
+      saved.draft.roundWindowHours,
+    );
   });
 
   it("saves the round length after the lock", async () => {

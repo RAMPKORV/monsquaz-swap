@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Installed-app smoke: drive the built Tauri app (not the demo, not mocks)
 # with tauri-driver and WebKitWebDriver on a virtual display, from empty data
-# folders. The steps are in scripts/app-smoke.mjs.
+# folders. The steps are in scripts/app-smoke.mjs: first launch guidance, no
+# opaque id, every view, the sidebar after a scroll, the native dialogs, the
+# success-toast lifetime, an existing event on the setup page, and a restart.
 #
 # Linux only. Requirements:
 #   - the app binary: pnpm tauri build --debug --no-bundle

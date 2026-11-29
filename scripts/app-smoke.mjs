@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Drive the built Tauri app through tauri-driver (WebDriver). Not the browser
 // demo and not mocks. scripts/app-smoke.sh starts the display, the driver,
-// and clean data folders, then runs this file.
+// and clean data folders, then runs this file. The checks are the automated
+// part of the basic sanity pass in ai-rules/WORKFLOW.md.
 //
 // Usage: node scripts/app-smoke.mjs <app-binary> <screenshot-dir>
 
@@ -108,6 +109,60 @@ async function assertHealthy(where) {
   }
 }
 
+/**
+ * Fail when the open dialog shows an opaque Discord id or asks for one.
+ * D-077: the app must not ask for a value that it already knows.
+ */
+async function assertNoOpaqueId(where) {
+  const problem = await run(`
+    const fieldLabels = [...document.querySelectorAll("[role=dialog] input, [role=dialog] textarea, [role=dialog] select")]
+      .filter((field) => field.offsetParent !== null)
+      .map((field) => {
+        const id = field.getAttribute("id") || "";
+        const label = field.getAttribute("aria-label") ||
+          (id ? document.querySelector('label[for="' + id + '"]')?.textContent : "") ||
+          field.getAttribute("placeholder") || "";
+        return label.trim();
+      });
+    const askedForId = fieldLabels.find((label) => /(^|\\s)id($|\\s)/i.test(label));
+    if (askedForId) return 'a field asks for "' + askedForId + '"';
+    const snowflake = document.body.innerText.match(/\\b\\d{17,}\\b/);
+    if (snowflake) return "the screen shows the numeric id " + snowflake[0];
+    return "";
+  `);
+  if (problem) {
+    throw new Error(`${where}: ${problem}`);
+  }
+}
+
+/**
+ * Scroll the main content to the bottom and require the sidebar to stay put.
+ * The first and last sidebar items must still be inside the window.
+ */
+async function assertSidebarStays(where) {
+  const problem = await run(`
+    const main = document.querySelector("#main");
+    const items = [...document.querySelectorAll(".sidebar .nav-item")];
+    if (!main || items.length < 2) return "the shell is not on the page";
+    main.scrollTop = main.scrollHeight;
+    const visible = (item) => {
+      const box = item.getBoundingClientRect();
+      return box.height > 0 && box.top >= -1 && box.bottom <= window.innerHeight + 1;
+    };
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (!visible(first) || !visible(last)) {
+      const box = last.getBoundingClientRect();
+      return "the sidebar moved: the last item ends at " + Math.round(box.bottom) +
+        " of " + window.innerHeight;
+    }
+    return "";
+  `);
+  if (problem) {
+    throw new Error(`${where}: ${problem}`);
+  }
+}
+
 /** Visible top-level X windows other than the app window. */
 function xWindows() {
   try {
@@ -184,6 +239,10 @@ async function main() {
     await screenshot(`02-view-${view.toLowerCase().replace(/ /g, "-")}`);
   }
 
+  step = "sidebar while the page scrolls";
+  await assertSidebarStays("mission control");
+  await screenshot("02b-sidebar-at-the-bottom");
+
   step = "connect the bot";
   await click("Connect the bot");
   await until("the bot dialog", async () =>
@@ -191,6 +250,7 @@ async function main() {
          return dialog && dialog.textContent.includes("Connect the Discord bot") &&
            dialog.textContent.includes("Open the Discord Developer Portal");`),
   );
+  await assertNoOpaqueId("bot dialog");
   await screenshot("03-bot-dialog");
   await click("Cancel");
   await assertHealthy("bot dialog");
@@ -215,10 +275,44 @@ async function main() {
     }
     await click("Continue");
   }
+  step = "create event";
+  const actionAt = Date.now();
   await click("Create event");
+  step = "success toast";
+  await until("the success toast", async () =>
+    run(`const toast = document.querySelector(".toast");
+         return toast && !toast.textContent.startsWith("Could not") ? toast.textContent : null;`),
+    5000,
+  );
+  await until("the success toast to leave", async () =>
+    run(`return document.querySelector(".toast") === null;`),
+    Math.max(1000, 7000 - (Date.now() - actionAt)),
+  );
   await until("the new event", async () => !(await bodyText()).includes("Set up Monsquaz Swap"));
   await assertHealthy("create event");
   await screenshot("04-event-created");
+
+  step = "setup with an existing event";
+  await click("Setup");
+  await sleep(600);
+  if ((await bodyText()).includes("Set up Monsquaz Swap")) {
+    console.log("app smoke: skipped the setup check: no event exists");
+  } else {
+    const problem = await run(`
+      const create = [...document.querySelectorAll("button")]
+        .find((button) => button.offsetParent !== null && button.textContent.trim() === "Create event");
+      if (!create) return "";
+      const warns = /current event is unchanged/i.test(document.body.innerText);
+      const saves = [...document.querySelectorAll("button")]
+        .some((button) => button.textContent.trim() === "Save changes");
+      return warns || saves ? "" : "a bare Create event primary with no warning";
+    `);
+    if (problem) {
+      throw new Error(`setup with an existing event: ${problem}`);
+    }
+    await assertHealthy("setup with an event");
+    await screenshot("04b-setup-with-an-event");
+  }
 
   step = "upload the starter pack";
   await click("Mission control");

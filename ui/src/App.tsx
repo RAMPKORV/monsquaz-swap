@@ -99,6 +99,13 @@ type LoadStatus = "loading" | "ready" | "error";
 /** Waits between start-up load attempts: about 7.5 seconds in total. */
 const START_RETRY_MS = [250, 500, 1000, 2000, 4000];
 
+// A success notice leaves on its own; an error stays until the host dismisses
+// it. A confirmation that stays on screen covers the next action.
+const TOAST_MS = 5000;
+
+const isErrorToast = (message: string) =>
+  message.startsWith("Could not") || message.startsWith("Notifications are blocked");
+
 const lifecycleItems: Array<{ view: ViewKey; label: string; step: number }> = [
   { view: "setup", label: "Setup", step: 1 },
   { view: "people", label: "Participants", step: 2 },
@@ -216,6 +223,14 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = resolvedTheme;
   }, [resolvedTheme]);
+
+  useEffect(() => {
+    if (!toast || isErrorToast(toast)) {
+      return;
+    }
+    const timer = window.setTimeout(() => setToast(null), TOAST_MS);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
   useEffect(() => {
     window.sessionStorage.setItem(
@@ -1217,12 +1232,7 @@ export default function App() {
       {toast ? (
         <div
           className="toast"
-          role={
-            toast.startsWith("Could not") ||
-            toast.startsWith("Notifications are blocked")
-              ? "alert"
-              : "status"
-          }
+          role={isErrorToast(toast) ? "alert" : "status"}
         >
           <Icon name="check" size={18} />
           <span>{toast}</span>

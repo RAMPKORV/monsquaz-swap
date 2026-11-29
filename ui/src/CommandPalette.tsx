@@ -36,6 +36,7 @@ export function CommandPalette({
       { id: "setup", label: "Go to event setup", hint: "Event tools", icon: "plus", run: () => onNavigate("setup") },
       { id: "people", label: "Go to participants", hint: "Event tools", icon: "users", aliases: ["people", "roster"], run: () => onNavigate("people") },
       { id: "plan", label: "Go to schedule planner", hint: "Event tools", icon: "shuffle", run: () => onNavigate("plan") },
+      { id: "reveal", label: "Go to reveal show", hint: "Show", icon: "sparkles", aliases: ["reveal", "presenter", "publish"], run: () => onNavigate("reveal") },
       { id: "audit", label: "Go to audit log", hint: "Records", icon: "audit", run: () => onNavigate("audit") },
       { id: "settings", label: "Go to settings", hint: "Connection and storage", icon: "settings", aliases: ["notifications", "appearance", "theme", "retention"], run: () => onNavigate("settings") },
       { id: "backups", label: "Go to backups", hint: "Backup folder and restore", icon: "download", aliases: ["backup", "restore", "delete backups"], run: () => onAction("Open backups") },

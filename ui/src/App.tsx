@@ -399,7 +399,8 @@ export default function App() {
       setView("setup");
       return;
     }
-    if (label === "Connect the bot") {
+    if (label === "Connect the bot" || label === "Map the reveal channel") {
+      // The bot dialog holds the channel map, including the reveal channel.
       setView("settings");
       setBotDialogOpen(true);
       return;

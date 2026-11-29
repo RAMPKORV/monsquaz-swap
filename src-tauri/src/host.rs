@@ -1038,6 +1038,30 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
     })
 }
 
+/// The next action after the last round: the reveal, or the channel map
+/// when no reveal channel is mapped yet.
+fn reveal_next_action(reveal_channel_mapped: bool) -> NextActionDto {
+    if reveal_channel_mapped {
+        NextActionDto {
+            eyebrow: "Next action".to_string(),
+            title: "Reveal the event".to_string(),
+            detail: "Every planned round is complete. Reveal publishes the credits to the reveal channel.".to_string(),
+            action_label: "Reveal event".to_string(),
+            secondary_label: None,
+            tone: "attention".to_string(),
+        }
+    } else {
+        NextActionDto {
+            eyebrow: "Next action".to_string(),
+            title: "Map the reveal channel".to_string(),
+            detail: "Every planned round is complete. Map the reveal channel before you reveal the event.".to_string(),
+            action_label: "Map the reveal channel".to_string(),
+            secondary_label: None,
+            tone: "attention".to_string(),
+        }
+    }
+}
+
 /// Name the phase explicitly instead of overloading round 0. `opened` is the
 /// number of exchange rounds opened so far.
 fn event_phase(
@@ -2941,24 +2965,10 @@ fn mission_control_with_health(
                 secondary_label: None,
                 tone: "attention".to_string(),
             })
-        } else if event_summary.total_rounds > 0 && settings.reveal_channel_id.trim().is_empty() {
-            Some(NextActionDto {
-                eyebrow: "Next action".to_string(),
-                title: "Map the reveal channel".to_string(),
-                detail: "Every planned round is complete. Map the reveal channel before you reveal the event.".to_string(),
-                action_label: "Open settings".to_string(),
-                secondary_label: None,
-                tone: "attention".to_string(),
-            })
         } else if event_summary.total_rounds > 0 {
-            Some(NextActionDto {
-                eyebrow: "Next action".to_string(),
-                title: "Reveal the event".to_string(),
-                detail: "Every planned round is complete. Reveal publishes the credits to the reveal channel.".to_string(),
-                action_label: "Reveal event".to_string(),
-                secondary_label: None,
-                tone: "attention".to_string(),
-            })
+            Some(reveal_next_action(
+                !settings.reveal_channel_id.trim().is_empty(),
+            ))
         } else {
             None
         }
@@ -4552,6 +4562,20 @@ mod tests {
         assert!(json["timeline"].as_array().unwrap().is_empty());
         drop(db);
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    // scenario: Mission control leads to the reveal after the last round
+    #[test]
+    fn the_reveal_next_action_needs_a_mapped_reveal_channel() {
+        let reveal = reveal_next_action(true);
+        assert_eq!(reveal.action_label, "Reveal event");
+        let unmapped = reveal_next_action(false);
+        assert_eq!(unmapped.action_label, "Map the reveal channel");
+        assert!(
+            unmapped
+                .detail
+                .contains("Map the reveal channel before you reveal")
+        );
     }
 
     #[test]

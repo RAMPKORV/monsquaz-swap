@@ -25,7 +25,7 @@ import {
   revealBackupFolder,
   takeOverWriter,
 } from "../data/client";
-import { formatDateTime } from "../i18n";
+import { formatDateTime } from "../format";
 
 const kindLabel: Record<string, string> = {
   transition: "Before a stage change",

@@ -161,3 +161,19 @@ export function toZonedInput(epochSecs: number, zone?: string): string {
   });
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 }
+
+/**
+ * Date and time in one string, through the shared cached formatter.
+ * Backups and restore use it; new screens should prefer formatInstant.
+ */
+export function formatDateTime(
+  epochSecs: number,
+  zone?: string,
+  options: Intl.DateTimeFormatOptions = {},
+): string {
+  return formatter(
+    `datetime|${JSON.stringify(options)}`,
+    zone,
+    { dateStyle: "medium", timeStyle: "short", ...options },
+  ).format(new Date(epochSecs * 1000));
+}

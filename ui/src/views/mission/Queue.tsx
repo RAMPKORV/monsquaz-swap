@@ -191,6 +191,8 @@ export type QueueHandlers = {
   onAppointFillIn: (item: QueueItem) => void;
   onReviewExpiry: (item: QueueItem) => void;
   onLateSeed: (item: QueueItem, accept: boolean) => void;
+  /** MSW-201: pick a file and add it for the person on this card. */
+  onAddFile: (item: QueueItem) => Promise<void>;
   onOpenSettings: () => void;
   onOpenPlanner: () => void;
   onReviewSeeds: () => void;
@@ -223,10 +225,12 @@ function Actions({
   item,
   handlers,
   primary,
+  onAddFile,
 }: {
   item: QueueItem;
   handlers: QueueHandlers;
   primary: boolean;
+  onAddFile: () => void;
 }) {
   const main = primary ? "primary" : "secondary";
   switch (item.kind) {
@@ -248,6 +252,19 @@ function Actions({
           <Button variant="quiet" onClick={() => handlers.onDecision(item, "wait")}>
             Keep waiting
           </Button>
+          <Button
+            variant="secondary"
+            icon="file"
+            disabled={!item.decision?.participantId}
+            onClick={onAddFile}
+          >
+            Add their file…
+          </Button>
+          {!item.decision?.participantId ? (
+            <small className="queue__hint">
+              This card has no person to add a file for.
+            </small>
+          ) : null}
         </>
       );
     }
@@ -412,10 +429,25 @@ export function Queue({
   primary?: boolean;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
   if (items.length === 0) {
     return <>{empty}</>;
   }
   const expanded = items.find((item) => item.id === openId) ?? items[0]!;
+  async function addFile() {
+    setFileError(null);
+    try {
+      await handlers.onAddFile(expanded);
+    } catch (error) {
+      setFileError(
+        typeof error === "string"
+          ? error
+          : error instanceof Error
+            ? error.message
+            : "The file was not added. Choose it again.",
+      );
+    }
+  }
   const rest = items.filter((item) => item !== expanded);
   const rows = rest.map((item) => (
     <Row
@@ -438,7 +470,17 @@ export function Queue({
         </h2>
         <p className="queue__consequence">{expanded.consequence}</p>
         <div className="queue__actions">
-          <Actions item={expanded} handlers={handlers} primary={primary} />
+          <Actions
+            item={expanded}
+            handlers={handlers}
+            primary={primary}
+            onAddFile={() => void addFile()}
+          />
+          {fileError ? (
+            <small className="queue__hint row-error" role="alert">
+              {fileError}
+            </small>
+          ) : null}
         </div>
       </section>
       {rows.length > 0 ? (

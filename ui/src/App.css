@@ -4388,6 +4388,39 @@ select.input {
   background: var(--surface-2);
 }
 
+.row-menu__panel button:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+  background: transparent;
+}
+
+.row-menu__panel button:has(.row-menu__hint) {
+  flex-wrap: wrap;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.row-menu__hint {
+  display: block;
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.2;
+}
+
+.row-error {
+  display: block;
+  margin-top: 4px;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+.queue__hint {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
 .handoff-count strong {
   color: var(--text);
   font-family: var(--font-mono);

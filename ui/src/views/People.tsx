@@ -11,6 +11,7 @@ import {
   StatusChip,
 } from "../components";
 import { Icon } from "../icons";
+import { pickFile } from "../pick";
 import {
   formatDate,
   formatDay,
@@ -27,6 +28,7 @@ export function PeopleView({
   onLeaveChange,
   onAddAvailability,
   onRemoveAvailability,
+  onAddFile,
   timezone,
 }: {
   data: PeopleData;
@@ -41,6 +43,8 @@ export function PeopleView({
     note: string,
   ) => void;
   onRemoveAvailability: (id: string) => void;
+  /** MSW-201: add a file for a person who cannot send it. */
+  onAddFile: (participantId: string, path: string) => Promise<void>;
   timezone?: string;
 }) {
   const [rows, setRows] = useState<PersonRow[]>(data.rows);
@@ -89,6 +93,10 @@ export function PeopleView({
   );
   const [awayNote, setAwayNote] = useState("");
   const [awayError, setAwayError] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<{
+    id: string;
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     setRows(data.rows);
@@ -107,6 +115,27 @@ export function PeopleView({
     document.addEventListener("pointerdown", close);
     return () => document.removeEventListener("pointerdown", close);
   }, [menuFor]);
+
+  async function addFile(row: PersonRow) {
+    setFileError(null);
+    try {
+      const path = await pickFile();
+      if (!path) {
+        return;
+      }
+      await onAddFile(row.id, path);
+    } catch (error) {
+      setFileError({
+        id: row.id,
+        text:
+          typeof error === "string"
+            ? error
+            : error instanceof Error
+              ? error.message
+              : "The file was not added. Choose it again.",
+      });
+    }
+  }
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -433,6 +462,11 @@ export function PeopleView({
                     >
                       {row.status}
                     </StatusChip>
+                    {row.turn?.lateAddedByHost ? (
+                      <small className="muted person-expiry">
+                        Late file added by host
+                      </small>
+                    ) : null}
                     {row.expiryStrikes > 0 ? (
                       <small className="muted person-expiry">
                         {row.expiryStrikes}{" "}
@@ -481,7 +515,13 @@ export function PeopleView({
                       onPause={() => togglePause(row)}
                       onLeave={() => setLeaveFor({ row, leave: true, step: 1 })}
                       onRestore={() => setLeaveFor({ row, leave: false, step: 1 })}
+                      onAddFile={() => void addFile(row)}
                     />
+                    {fileError?.id === row.id ? (
+                      <small className="row-error" role="alert">
+                        {fileError.text}
+                      </small>
+                    ) : null}
                   </td>
                 </tr>
               ))}
@@ -679,6 +719,7 @@ function RowActions({
   onPause,
   onLeave,
   onRestore,
+  onAddFile,
 }: {
   row: PersonRow;
   open: boolean;
@@ -687,6 +728,7 @@ function RowActions({
   onPause: () => void;
   onLeave: () => void;
   onRestore: () => void;
+  onAddFile: () => void;
 }) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -734,11 +776,23 @@ function RowActions({
     return <span className="muted">No action</span>;
   }
 
+  // D-077: the turn and the deadline are known, so the host picks only the
+  // file. A person with no held turn gets the reason in the item.
+  const addFileItem = {
+    label: "Add their file…",
+    icon: "file" as const,
+    run: onAddFile,
+    disabled: !row.turn,
+    hint: row.turn ? null : "No turn to add a file to",
+  };
   const items =
     row.status === "Left"
       ? row.restorePending
         ? null
-        : [{ label: "Restore", icon: "users" as const, run: onRestore }]
+        : [
+            { label: "Restore", icon: "users" as const, run: onRestore },
+            { ...addFileItem, disabled: true, hint: "No turn to add a file to" },
+          ]
       : [
           { label: "Away dates", icon: "calendar" as const, run: onAway },
           {
@@ -747,6 +801,7 @@ function RowActions({
             run: onPause,
           },
           { label: "Mark as left", icon: "minus" as const, run: onLeave },
+          addFileItem,
           {
             label: "Copy user ID",
             icon: "copy" as const,
@@ -786,12 +841,16 @@ function RowActions({
                   key={item.label}
                   type="button"
                   role="menuitem"
+                  disabled={"disabled" in item && item.disabled}
                   onClick={() => {
                     onToggle();
                     item.run();
                   }}
                 >
                   <Icon name={item.icon} size={15} /> {item.label}
+                  {"hint" in item && item.hint ? (
+                    <small className="row-menu__hint">{item.hint}</small>
+                  ) : null}
                 </button>
               ))}
             </div>,

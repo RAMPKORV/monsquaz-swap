@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { pickFile } from "../pick";
 import type {
   Decision,
   EventSummary,
@@ -55,6 +56,7 @@ export function MissionControlView({
   onAssignFillIn,
   onPassFillIn,
   onStartFillInList,
+  onAddFile,
 }: {
   data: MissionControl;
   timezone?: string;
@@ -83,6 +85,8 @@ export function MissionControlView({
     dueAt?: number,
   ) => Promise<void>;
   onPassFillIn: (trackCode: string, roundNo: number) => Promise<void>;
+  /** MSW-201: add a file for a participant who cannot send it. */
+  onAddFile: (participantId: string, path: string) => Promise<void>;
   onStartFillInList?: (
     trackCode: string,
     roundNo: number,
@@ -169,6 +173,18 @@ export function MissionControlView({
       if (item.lateSeedId) {
         void onDecideLateSeed(item.lateSeedId, accept);
       }
+    },
+    onAddFile: async (item) => {
+      // The person and the turn are known; the host picks only the file.
+      const participantId = item.decision?.participantId;
+      if (!participantId) {
+        throw new Error("This card has no person to add a file for.");
+      }
+      const path = await pickFile();
+      if (!path) {
+        return;
+      }
+      await onAddFile(participantId, path);
     },
     onOpenSettings: () => onNavigate("settings"),
     onOpenPlanner: () => onAction("Open schedule planner"),

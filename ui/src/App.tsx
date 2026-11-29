@@ -33,6 +33,7 @@ import type {
   WriterStatus,
 } from "./types";
 import {
+  addFileForParticipant,
   exportAuditCsv,
   HostError,
   describeHostError,
@@ -662,6 +663,19 @@ export default function App() {
     }
   }
 
+  async function handleAddFile(participantId: string, path: string) {
+    const eventId = mission?.event?.id ?? people?.event?.id;
+    if (!eventId) {
+      throw new Error("There is no event to add a file to.");
+    }
+    // The refusal text goes next to the control, so it is rethrown here.
+    await addFileForParticipant(eventId, participantId, path);
+    const name = people?.rows.find((row) => row.id === participantId)
+      ?.displayName;
+    setToast(`File added for ${name ?? "the participant"}.`);
+    reloadView();
+  }
+
   async function handleLoadFillInReview(trackCode: string, roundNo: number) {
     return loadFillInReview(trackCode, roundNo);
   }
@@ -993,6 +1007,7 @@ export default function App() {
         onAssignFillIn={handleAssignFillIn}
         onPassFillIn={handlePassFillIn}
         onStartFillInList={handleStartFillInList}
+        onAddFile={handleAddFile}
       />
     ) : view === "setup" && setup ? (
       <SetupView
@@ -1008,6 +1023,7 @@ export default function App() {
         onLeaveChange={handleLeaveChange}
         onAddAvailability={handleAddAvailability}
         onRemoveAvailability={handleRemoveAvailability}
+        onAddFile={handleAddFile}
         timezone={settings?.timezone}
       />
     ) : view === "plan" && plan ? (

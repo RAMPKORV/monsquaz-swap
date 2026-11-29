@@ -745,7 +745,14 @@
           "role": "Participant",
           "seedTrack": "SCZ7MH",
           "status": "Ready",
-          "timezone": "Europe/Stockholm"
+          "timezone": "Europe/Stockholm",
+          "turn": {
+            "dueAt": 1795725600,
+            "lateAddedByHost": false,
+            "round": 0,
+            "state": "claimed",
+            "trackCode": "SP6SB8"
+          }
         },
         {
           "away": [],
@@ -761,7 +768,14 @@
           "role": "Participant",
           "seedTrack": "SXPNS2",
           "status": "Ready",
-          "timezone": "America/Sao_Paulo"
+          "timezone": "America/Sao_Paulo",
+          "turn": {
+            "dueAt": 1795726800,
+            "lateAddedByHost": false,
+            "round": 0,
+            "state": "submitted",
+            "trackCode": "SUDJCA"
+          }
         },
         {
           "away": [],
@@ -777,7 +791,14 @@
           "role": "Participant",
           "seedTrack": "S3HP9J",
           "status": "Ready",
-          "timezone": "Asia/Tokyo"
+          "timezone": "Asia/Tokyo",
+          "turn": {
+            "dueAt": 1795730400,
+            "lateAddedByHost": false,
+            "round": 0,
+            "state": "claimed",
+            "trackCode": "SXPNS2"
+          }
         },
         {
           "away": [],
@@ -793,7 +814,14 @@
           "role": "Participant",
           "seedTrack": "SUDJCA",
           "status": "Ready",
-          "timezone": "Europe/Warsaw"
+          "timezone": "Europe/Warsaw",
+          "turn": {
+            "dueAt": 1795720800,
+            "lateAddedByHost": false,
+            "round": 0,
+            "state": "claimed",
+            "trackCode": "SA5BPJ"
+          }
         },
         {
           "away": [],
@@ -809,7 +837,14 @@
           "role": "Participant",
           "seedTrack": "SP6SB8",
           "status": "Ready",
-          "timezone": "Africa/Accra"
+          "timezone": "Africa/Accra",
+          "turn": {
+            "dueAt": 1795729200,
+            "lateAddedByHost": false,
+            "round": 0,
+            "state": "submitted",
+            "trackCode": "SV76T6"
+          }
         },
         {
           "away": [],
@@ -825,7 +860,8 @@
           "role": "Participant",
           "seedTrack": "SV76T6",
           "status": "Ready",
-          "timezone": "Europe/Madrid"
+          "timezone": "Europe/Madrid",
+          "turn": null
         },
         {
           "away": [],
@@ -841,7 +877,8 @@
           "role": "Participant",
           "seedTrack": "SA5BPJ",
           "status": "Ready",
-          "timezone": "Europe/Berlin"
+          "timezone": "Europe/Berlin",
+          "turn": null
         },
         {
           "away": [],
@@ -857,7 +894,14 @@
           "role": "Participant",
           "seedTrack": "SG9DBL",
           "status": "Ready",
-          "timezone": "Asia/Kolkata"
+          "timezone": "Asia/Kolkata",
+          "turn": {
+            "dueAt": 1795719600,
+            "lateAddedByHost": false,
+            "round": 0,
+            "state": "submitted",
+            "trackCode": "S3HP9J"
+          }
         },
         {
           "away": [],
@@ -873,7 +917,14 @@
           "role": "Participant",
           "seedTrack": "SHCB7Z",
           "status": "Ready",
-          "timezone": "Europe/Stockholm"
+          "timezone": "Europe/Stockholm",
+          "turn": {
+            "dueAt": 1795722000,
+            "lateAddedByHost": false,
+            "round": 0,
+            "state": "submitted",
+            "trackCode": "SCZ7MH"
+          }
         },
         {
           "away": [],
@@ -889,7 +940,14 @@
           "role": "Participant",
           "seedTrack": "SUENNZ",
           "status": "Ready",
-          "timezone": "Europe/Istanbul"
+          "timezone": "Europe/Istanbul",
+          "turn": {
+            "dueAt": 1795724400,
+            "lateAddedByHost": false,
+            "round": 0,
+            "state": "submitted",
+            "trackCode": "SHCB7Z"
+          }
         }
       ]
     },

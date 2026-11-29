@@ -147,6 +147,19 @@ shot people-menu-dark-640 "view=people&menu=first" 640 900
 shot people-menu-light-1280 "view=people&menu=first&theme=light" 1280 800
 shot people-menu-light-1024 "view=people&menu=first&theme=light" 1024 700
 shot people-menu-light-640 "view=people&menu=first&theme=light" 640 900
+# MSW-201: the host fallback on a participant row, with and without a turn.
+shot people-add-file-dark-1280 "view=people&menu=first" 1280 800
+shot people-add-file-dark-1024 "view=people&menu=first" 1024 700
+shot people-add-file-dark-640 "view=people&menu=first" 640 900
+shot people-add-file-light-1280 "view=people&menu=first&theme=light" 1280 800
+shot people-add-file-light-1024 "view=people&menu=first&theme=light" 1024 700
+shot people-add-file-light-640 "view=people&menu=first&theme=light" 640 900
+shot people-add-file-none-dark-1280 "view=people&menu=first&turn=none" 1280 800
+shot people-add-file-none-dark-1024 "view=people&menu=first&turn=none" 1024 700
+shot people-add-file-none-dark-640 "view=people&menu=first&turn=none" 640 900
+shot people-add-file-none-light-1280 "view=people&menu=first&turn=none&theme=light" 1280 800
+shot people-add-file-none-light-1024 "view=people&menu=first&turn=none&theme=light" 1024 700
+shot people-add-file-none-light-640 "view=people&menu=first&turn=none&theme=light" 640 900
 shot setup-populated-dark-640 "view=setup" 640 900
 shot setup-async-basics-dark-640 "view=setup&state=async" 640 900
 shot plan-dense-dark-640 "view=plan&state=dense" 640 900
@@ -208,6 +221,13 @@ shot mission-outage-dark-1280 "view=mission&state=outage" 1280 800
 shot mission-outage-dark-1024 "view=mission&state=outage" 1024 700
 shot mission-outage-light-1280 "view=mission&state=outage&theme=light" 1280 800
 shot mission-outage-light-1024 "view=mission&state=outage&theme=light" 1024 700
+# MSW-201: the host fallback on the missed deadline card.
+shot mission-add-file-card-dark-1280 "view=mission&addFile=card" 1280 800
+shot mission-add-file-card-dark-1024 "view=mission&addFile=card" 1024 700
+shot mission-add-file-card-dark-640 "view=mission&addFile=card" 640 400
+shot mission-add-file-card-light-1280 "view=mission&addFile=card&theme=light" 1280 800
+shot mission-add-file-card-light-1024 "view=mission&addFile=card&theme=light" 1024 700
+shot mission-add-file-card-light-640 "view=mission&addFile=card&theme=light" 640 400
 shot mission-expiry-decision-dark-1280 "view=mission&state=expiry&dialog=expiry" 1280 800
 shot mission-expiry-decision-dark-1024 "view=mission&state=expiry&dialog=expiry" 1024 700
 shot mission-expiry-decision-light-1280 "view=mission&state=expiry&dialog=expiry&theme=light" 1280 800

@@ -147,6 +147,15 @@ export async function demoMissionControl(
       lastSeen: null,
     };
   }
+  if (new URLSearchParams(window.location.search).get("addFile") === "card") {
+    // Review-only state for MSW-201: show the missed deadline card first.
+    const index = mission.decisions.findIndex(
+      (decision) => decision.kind === "Deadline",
+    );
+    if (index > 0) {
+      mission.decisions.unshift(mission.decisions.splice(index, 1)[0]!);
+    }
+  }
   return mission;
 }
 
@@ -213,6 +222,12 @@ export async function demoPeople(scenario: Scenario): Promise<PeopleData> {
       status: "Left",
       restorePending: false,
     };
+  }
+  if (new URLSearchParams(window.location.search).get("turn") === "none") {
+    // Review-only state for MSW-201: a person with no held turn.
+    if (people.rows[0]) {
+      people.rows[0] = { ...people.rows[0], turn: null };
+    }
   }
   if (scenario === "expiry") {
     // Review-only state. The engine fixture is not run through expiry yet.

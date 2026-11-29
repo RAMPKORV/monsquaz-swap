@@ -231,6 +231,8 @@ export type Decision = {
   canReoffer?: boolean;
   holderName?: string | null;
   holderState?: string | null;
+  /** The person who holds the track, for the host fallback (MSW-201). */
+  participantId?: string | null;
 };
 
 export type ActivityEntry = {
@@ -413,6 +415,31 @@ export type PersonRow = {
   expiryStrikes: number;
   /** The end of the expiry cooldown, in UTC seconds (MSW-084). */
   cooldownUntil: number | null;
+  /** The turn the person holds now (MSW-201). */
+  turn?: PersonTurn | null;
+};
+
+/** The turn a person holds, for the host fallback (MSW-201). */
+export type PersonTurn = {
+  trackCode: string;
+  round: number;
+  state: string;
+  dueAt: number | null;
+  /** The host added the current version after the deadline. */
+  lateAddedByHost: boolean;
+};
+
+/** The assignment state after the host adds a file (MSW-201). */
+export type ParticipantTurn = {
+  participantId: string;
+  displayName: string;
+  trackCode: string;
+  round: number;
+  state: string;
+  dueAt: number | null;
+  submittedAt: number | null;
+  version: number;
+  lateAddedByHost: boolean;
 };
 
 export type AwayRange = {

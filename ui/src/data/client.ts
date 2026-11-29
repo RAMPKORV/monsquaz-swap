@@ -25,6 +25,7 @@ import type {
   LateSeed,
   MissionControl,
   PackInfo,
+  ParticipantTurn,
   PeopleData,
   CommitmentCheck,
   PlanData,
@@ -440,6 +441,33 @@ export async function dispatchAsyncWave(): Promise<{ offers: number }> {  if (is
     return { offers: 4 };
   }
   return invoke<{ offers: number }>("host_async_dispatch");
+}
+
+/** MSW-201: the host adds a file for a participant who cannot send it. */
+export async function addFileForParticipant(
+  eventId: string,
+  participantId: string,
+  path: string,
+): Promise<ParticipantTurn> {
+  if (isDemoMode()) {
+    await pause(260);
+    return {
+      participantId,
+      displayName: "Noor",
+      trackCode: "SCZ7MH",
+      round: 3,
+      state: "submitted",
+      dueAt: nowSecs() + 86_400,
+      submittedAt: nowSecs(),
+      version: 3,
+      lateAddedByHost: false,
+    };
+  }
+  return invoke<ParticipantTurn>("host_submit_for_participant", {
+    eventId,
+    participantId,
+    path,
+  });
 }
 
 export async function setParticipantPaused(

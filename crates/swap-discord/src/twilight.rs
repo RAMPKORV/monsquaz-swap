@@ -21,16 +21,19 @@ use twilight_model::application::interaction::application_command::{
 use twilight_model::application::interaction::modal::{
     ModalInteractionComponent, ModalInteractionData,
 };
+use twilight_model::channel::ChannelType;
 use twilight_model::id::Id;
 use twilight_model::id::marker::GuildMarker;
+use twilight_model::oauth::ApplicationFlags;
 
 use crate::gateway::{GatewayConnector, GatewayError, GatewaySession};
 use crate::http::{HttpDiscordPort, is_text_channel};
 use crate::inbound::{DmAttachment, InboundEvent, InteractionRef};
 use crate::port::{DiscordError, DiscordPort, OutboundMessage};
 use crate::setup::{
-    BotIdentity, ChannelSummary, GuildSummary, MemberSummary, SetupDirectory, SetupError,
-    TokenValidator, validate_bot_token_shape,
+    ApplicationInfo, BotIdentity, BotMember, ChannelAccess, ChannelSummary, GuildSummary,
+    MemberSummary, Overwrite, SetupDirectory, SetupError, TokenValidator, channel_permissions,
+    validate_bot_token_shape,
 };
 use crate::{
     CustomId, DiscordChannelId, DiscordGuildId, DiscordUserId, MessageId, SWAP_COMMAND,
@@ -171,7 +174,7 @@ impl SetupDirectory for TwilightSetup {
             .collect())
     }
 
-    async fn application_owner(&self, token: &str) -> Result<MemberSummary, SetupError> {
+    async fn application(&self, token: &str) -> Result<ApplicationInfo, SetupError> {
         validate_bot_token_shape(token)?;
         let application = self
             .client(token)
@@ -190,11 +193,103 @@ impl SetupDirectory for TwilightSetup {
                 .find(|user| user.id == team.owner_user_id),
             None => application.owner,
         }
-        .ok_or_else(|| SetupError::Discord("the application has no owner".to_string()))?;
-        Ok(MemberSummary {
+        .map(|owner| MemberSummary {
             id: owner.id.get().to_string(),
             name: owner.global_name.unwrap_or(owner.name),
+        });
+        let members_intent = application.flags.is_some_and(|flags| {
+            flags.intersects(
+                ApplicationFlags::GATEWAY_GUILD_MEMBERS
+                    | ApplicationFlags::GATEWAY_GUILD_MEMBERS_LIMITED,
+            )
+        });
+        Ok(ApplicationInfo {
+            id: application.id.get().to_string(),
+            owner,
+            requires_code_grant: application.bot_require_code_grant,
+            members_intent,
         })
+    }
+
+    async fn channel_access(
+        &self,
+        token: &str,
+        guild_id: &str,
+    ) -> Result<Vec<ChannelAccess>, SetupError> {
+        validate_bot_token_shape(token)?;
+        let guild = guild_id
+            .parse::<u64>()
+            .map(Id::<GuildMarker>::new)
+            .map_err(|_| SetupError::InvalidSelection)?;
+        let http = self.client(token);
+        let body = |error: twilight_http::response::DeserializeBodyError| {
+            SetupError::Discord(error.to_string())
+        };
+        let bot = http
+            .current_user()
+            .await
+            .map_err(map_setup_error)?
+            .model()
+            .await
+            .map_err(body)?;
+        let guild_roles = http
+            .roles(guild)
+            .await
+            .map_err(map_setup_error)?
+            .models()
+            .await
+            .map_err(body)?;
+        let member = http
+            .guild_member(guild, bot.id)
+            .await
+            .map_err(map_setup_error)?
+            .model()
+            .await
+            .map_err(body)?;
+        let channels = http
+            .guild_channels(guild)
+            .await
+            .map_err(map_setup_error)?
+            .models()
+            .await
+            .map_err(body)?;
+        let roles = guild_roles
+            .iter()
+            .map(|role| (role.id.get().to_string(), role.permissions.bits()))
+            .collect::<Vec<_>>();
+        let role_ids = member
+            .roles
+            .iter()
+            .map(|id| id.get().to_string())
+            .collect::<Vec<_>>();
+        let bot_id = bot.id.get().to_string();
+        let bot_member = BotMember {
+            user_id: &bot_id,
+            role_ids: &role_ids,
+            // shortcut: a bot cannot own a server today, read the owner from GET /guilds/{id} if Discord allows it again.
+            is_owner: false,
+        };
+        Ok(channels
+            .into_iter()
+            .filter(|channel| is_text_channel(channel.kind))
+            .map(|channel| {
+                let overwrites = channel
+                    .permission_overwrites
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|overwrite| Overwrite {
+                        id: overwrite.id.get().to_string(),
+                        allow: overwrite.allow.bits(),
+                        deny: overwrite.deny.bits(),
+                    })
+                    .collect::<Vec<_>>();
+                ChannelAccess {
+                    id: channel.id.get().to_string(),
+                    permissions: channel_permissions(guild_id, &roles, &bot_member, &overwrites),
+                    private_threads: channel.kind == ChannelType::GuildText,
+                }
+            })
+            .collect())
     }
 
     async fn members(&self, token: &str, guild_id: &str) -> Result<Vec<MemberSummary>, SetupError> {

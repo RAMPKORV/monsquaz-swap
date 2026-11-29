@@ -33,8 +33,10 @@ pub use port::{
     OutboundFile, OutboundMessage, SentDm, SentFile,
 };
 pub use setup::{
-    BotIdentity, ChannelSummary, GuildSummary, MemberSummary, RECOMMENDED_PERMISSIONS,
-    SetupDirectory, SetupError, TokenValidator, invite_url, validate_bot_token_shape,
+    ApplicationInfo, BotIdentity, BotMember, ChannelAccess, ChannelSummary, GuildSummary,
+    MemberSummary, Overwrite, POST_PERMISSIONS, RECOMMENDED_PERMISSIONS, SetupDirectory,
+    SetupError, THREAD_PERMISSIONS, TokenValidator, channel_permissions, invite_url,
+    missing_permissions, validate_bot_token_shape,
 };
 #[cfg(all(feature = "live", feature = "test-proxy"))]
 pub use twilight::connector_with_proxy;

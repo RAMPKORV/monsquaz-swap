@@ -14,7 +14,8 @@ use tauri::Manager;
 use tauri::{AppHandle, State};
 
 use swap_discord::{
-    BotIdentity, DiscordPort, DiscordUserId, RECOMMENDED_PERMISSIONS, SetupDirectory, invite_url,
+    BotIdentity, ChannelAccess, ChannelSummary, DiscordPort, DiscordUserId, POST_PERMISSIONS,
+    RECOMMENDED_PERMISSIONS, SetupDirectory, THREAD_PERMISSIONS, invite_url, missing_permissions,
 };
 
 use crate::host::{self, SettingsDto};
@@ -169,6 +170,12 @@ pub struct BotPreviewDto {
     pub bot_id: String,
     pub identity: String,
     pub invite_url: String,
+    /// For deep links into the Developer Portal.
+    pub application_id: String,
+    /// The invite fails while "Requires OAuth2 Code Grant" is on.
+    pub requires_code_grant: bool,
+    /// The test message picker needs "Server Members Intent".
+    pub members_intent: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -221,6 +228,9 @@ pub struct GatewayStatusDto {
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BotSetupInput {
+    /// Empty when the host changes the mapping of a saved connection. The
+    /// service then uses the stored token.
+    #[serde(default)]
     pub token: String,
     pub guild_id: String,
     pub announcement_channel_id: String,
@@ -248,7 +258,7 @@ fn directory() -> std::sync::Arc<dyn SetupDirectory> {
 }
 
 #[cfg(not(feature = "live"))]
-use swap_discord::{ChannelSummary, GuildSummary, MemberSummary, SetupError};
+use swap_discord::{ApplicationInfo, GuildSummary, MemberSummary, SetupError};
 
 #[cfg(not(feature = "live"))]
 struct DisabledDirectory;
@@ -278,7 +288,17 @@ impl SetupDirectory for DisabledDirectory {
         ))
     }
 
-    async fn application_owner(&self, _token: &str) -> Result<MemberSummary, SetupError> {
+    async fn application(&self, _token: &str) -> Result<ApplicationInfo, SetupError> {
+        Err(SetupError::Discord(
+            "this build does not include Discord support".to_string(),
+        ))
+    }
+
+    async fn channel_access(
+        &self,
+        _token: &str,
+        _guild_id: &str,
+    ) -> Result<Vec<ChannelAccess>, SetupError> {
         Err(SetupError::Discord(
             "this build does not include Discord support".to_string(),
         ))
@@ -322,11 +342,55 @@ async fn preview(directory: &dyn SetupDirectory, token: &str) -> Result<BotPrevi
         .validate_token(token)
         .await
         .map_err(|error| error.to_string())?;
+    let application = directory
+        .application(token)
+        .await
+        .map_err(|error| error.to_string())?;
     Ok(BotPreviewDto {
-        invite_url: invite_url(&identity.id, RECOMMENDED_PERMISSIONS),
+        invite_url: invite_url(&application.id, RECOMMENDED_PERMISSIONS),
         bot_id: identity.id.clone(),
         identity: identity_label(&identity),
+        application_id: application.id,
+        requires_code_grant: application.requires_code_grant,
+        members_intent: application.members_intent,
     })
+}
+
+/// Check that the bot can post in a mapped channel, and can open private
+/// threads there when the fallback uses it. The message names the missing
+/// Discord permission and the fix.
+fn check_channel(
+    access: &[ChannelAccess],
+    channel: &ChannelSummary,
+    threads: bool,
+    bot: &str,
+) -> Result<(), String> {
+    let found = access.iter().find(|entry| entry.id == channel.id);
+    let bits = found.map_or(0, |entry| entry.permissions);
+    let name = &channel.name;
+    let missing = missing_permissions(bits, POST_PERMISSIONS);
+    if !missing.is_empty() {
+        return Err(format!(
+            "The bot cannot post in #{name}. In Discord, open the #{name} settings and select Permissions. Add the {bot} role and allow {}.",
+            missing.join(", ")
+        ));
+    }
+    if !threads {
+        return Ok(());
+    }
+    if !found.is_some_and(|entry| entry.private_threads) {
+        return Err(format!(
+            "#{name} is an announcement channel. Discord allows private threads only in text channels. Choose a text channel for announcements, or turn off Private-thread fallback in Settings."
+        ));
+    }
+    let missing = missing_permissions(bits, THREAD_PERMISSIONS);
+    if !missing.is_empty() {
+        return Err(format!(
+            "The bot cannot make private threads in #{name}. In the #{name} permissions, allow {} for the {bot} role. Or turn off Private-thread fallback in Settings.",
+            missing.join(" and ")
+        ));
+    }
+    Ok(())
 }
 
 async fn guild_options(
@@ -432,6 +496,17 @@ async fn save_setup(
                 .ok_or_else(|| "Choose a host channel in this server.".to_string())?,
         ),
     };
+    let access = directory
+        .channel_access(token, &guild.id)
+        .await
+        .map_err(|error| error.to_string())?;
+    check_channel(
+        &access,
+        announcement,
+        settings.dm_fallback,
+        &identity.username,
+    )?;
+    check_channel(&access, reveal, false, &identity.username)?;
 
     if input.allow_session_only {
         session.set(token).map_err(|error| error.message())?;
@@ -445,7 +520,11 @@ async fn save_setup(
 
     // The owner is only the default test recipient. A failed lookup must not
     // block the save: the host can still pick someone else.
-    let owner = directory.application_owner(token).await.ok();
+    let owner = directory
+        .application(token)
+        .await
+        .ok()
+        .and_then(|application| application.owner);
     settings.bot_configured = true;
     settings.bot_identity = format!("{} ({})", identity.username, identity.id);
     settings.bot_owner_id = owner
@@ -581,21 +660,46 @@ fn clear_bot_fields(settings: &mut SettingsDto) {
     settings.host_channel_name.clear();
 }
 
+/// The pasted token, or the stored token when the host pastes none. The
+/// window never holds a saved token, so it sends nothing after a save.
+fn resolve_token(
+    runtime: &BotRuntime,
+    keychain: &dyn TokenStore,
+    token: Option<String>,
+) -> Result<String, String> {
+    match token.map(|token| token.trim().to_string()) {
+        Some(token) if !token.is_empty() => Ok(token),
+        _ => runtime
+            .read_token(keychain)?
+            .ok_or_else(|| "Paste the bot token first.".to_string()),
+    }
+}
+
 #[tauri::command]
-pub async fn host_bot_validate(token: String) -> Result<BotPreviewDto, String> {
+pub async fn host_bot_validate(
+    runtime: State<'_, BotRuntime>,
+    token: Option<String>,
+) -> Result<BotPreviewDto, String> {
+    let token = resolve_token(&runtime, &KeychainStore, token)?;
     preview(directory().as_ref(), &token).await
 }
 
 #[tauri::command]
-pub async fn host_bot_guilds(token: String) -> Result<Vec<GuildOptionDto>, String> {
+pub async fn host_bot_guilds(
+    runtime: State<'_, BotRuntime>,
+    token: Option<String>,
+) -> Result<Vec<GuildOptionDto>, String> {
+    let token = resolve_token(&runtime, &KeychainStore, token)?;
     guild_options(directory().as_ref(), &token).await
 }
 
 #[tauri::command]
 pub async fn host_bot_channels(
-    token: String,
+    runtime: State<'_, BotRuntime>,
+    token: Option<String>,
     guild_id: String,
 ) -> Result<Vec<ChannelOptionDto>, String> {
+    let token = resolve_token(&runtime, &KeychainStore, token)?;
     channel_options(directory().as_ref(), &token, &guild_id).await
 }
 
@@ -606,6 +710,8 @@ pub async fn host_bot_save(
     input: BotSetupInput,
 ) -> Result<SettingsDto, String> {
     let mut settings = host::read_settings(&app)?;
+    let mut input = input;
+    input.token = resolve_token(&runtime, &KeychainStore, Some(input.token))?;
     save_setup(
         directory().as_ref(),
         &KeychainStore,
@@ -752,7 +858,7 @@ mod tests {
     use super::*;
     use std::sync::Mutex;
 
-    use swap_discord::{ChannelSummary, FakeDiscord, GuildSummary, MemberSummary, SetupError};
+    use swap_discord::{ApplicationInfo, FakeDiscord, GuildSummary, MemberSummary, SetupError};
 
     struct FakeDirectory {
         identity: BotIdentity,
@@ -760,6 +866,7 @@ mod tests {
         channels: Vec<ChannelSummary>,
         fail_validation: bool,
         owner: Option<MemberSummary>,
+        access: Vec<ChannelAccess>,
     }
 
     impl FakeDirectory {
@@ -792,6 +899,14 @@ mod tests {
                     id: "77".to_string(),
                     name: "Robin".to_string(),
                 }),
+                access: ["11", "12", "13"]
+                    .into_iter()
+                    .map(|id| ChannelAccess {
+                        id: id.to_string(),
+                        permissions: RECOMMENDED_PERMISSIONS,
+                        private_threads: true,
+                    })
+                    .collect(),
             }
         }
     }
@@ -817,10 +932,21 @@ mod tests {
             Ok(self.channels.clone())
         }
 
-        async fn application_owner(&self, _token: &str) -> Result<MemberSummary, SetupError> {
-            self.owner
-                .clone()
-                .ok_or_else(|| SetupError::Discord("no owner".to_string()))
+        async fn application(&self, _token: &str) -> Result<ApplicationInfo, SetupError> {
+            Ok(ApplicationInfo {
+                id: "500".to_string(),
+                owner: self.owner.clone(),
+                requires_code_grant: false,
+                members_intent: false,
+            })
+        }
+
+        async fn channel_access(
+            &self,
+            _token: &str,
+            _guild_id: &str,
+        ) -> Result<Vec<ChannelAccess>, SetupError> {
+            Ok(self.access.clone())
         }
 
         async fn members(
@@ -932,7 +1058,13 @@ mod tests {
         let directory = FakeDirectory::valid();
         let preview = preview(&directory, &token()).await.unwrap();
         assert_eq!(preview.identity, "Monsquaz Bot (900)");
-        assert!(preview.invite_url.contains("client_id=900"));
+        // An old application can have a bot user id that differs from the
+        // application id. The invite needs the application id.
+        assert!(preview.invite_url.contains("client_id=500"));
+        assert!(preview.invite_url.contains("permissions=343597501440"));
+        assert_eq!(preview.application_id, "500");
+        assert!(!preview.requires_code_grant);
+        assert!(!preview.members_intent);
         assert!(
             preview
                 .invite_url
@@ -1118,6 +1250,84 @@ mod tests {
         );
         clear_bot_fields(&mut settings);
         assert!(settings.host_channel_id.is_empty() && settings.host_channel_name.is_empty());
+    }
+
+    async fn save_with(directory: &FakeDirectory, dm_fallback: bool) -> Result<(), String> {
+        let keychain = MemoryStore::default();
+        let mut settings = settings();
+        settings.dm_fallback = dm_fallback;
+        let result = save_setup(
+            directory,
+            &keychain,
+            &MemoryStore::default(),
+            &mut settings,
+            &input(),
+        )
+        .await;
+        if result.is_err() {
+            assert!(keychain.token().is_none());
+            assert!(!settings.bot_configured);
+        }
+        result
+    }
+
+    #[tokio::test]
+    async fn a_channel_the_bot_cannot_post_in_is_refused_with_the_fix() {
+        let mut directory = FakeDirectory::valid();
+        directory.access[1].permissions = POST_PERMISSIONS & !(1 << 15);
+        assert_eq!(
+            save_with(&directory, true).await.unwrap_err(),
+            "The bot cannot post in #swap-reveal. In Discord, open the #swap-reveal settings and select Permissions. Add the Monsquaz Bot role and allow Attach Files."
+        );
+        directory.access.remove(1);
+        assert!(
+            save_with(&directory, true)
+                .await
+                .unwrap_err()
+                .contains("allow View Channel, Send Messages")
+        );
+    }
+
+    #[tokio::test]
+    async fn the_thread_fallback_needs_thread_permissions_in_the_announcement_channel() {
+        let mut directory = FakeDirectory::valid();
+        directory.access[0].permissions = POST_PERMISSIONS;
+        let error = save_with(&directory, true).await.unwrap_err();
+        assert!(error.starts_with("The bot cannot make private threads in #swap-announcements."));
+        assert!(error.contains("allow Create Private Threads and Send Messages in Threads"));
+        assert_eq!(save_with(&directory, false).await, Ok(()));
+    }
+
+    #[tokio::test]
+    async fn an_announcement_type_channel_cannot_hold_private_threads() {
+        let mut directory = FakeDirectory::valid();
+        directory.access[0].private_threads = false;
+        assert!(
+            save_with(&directory, true)
+                .await
+                .unwrap_err()
+                .contains("only in text channels")
+        );
+        assert_eq!(save_with(&directory, false).await, Ok(()));
+    }
+
+    #[test]
+    fn an_empty_token_falls_back_to_the_stored_token() {
+        let runtime = BotRuntime::new();
+        let keychain = MemoryStore::default();
+        assert_eq!(
+            resolve_token(&runtime, &keychain, None),
+            Err("Paste the bot token first.".to_string())
+        );
+        keychain.set("stored").unwrap();
+        assert_eq!(
+            resolve_token(&runtime, &keychain, Some(" ".to_string())),
+            Ok("stored".to_string())
+        );
+        assert_eq!(
+            resolve_token(&runtime, &keychain, Some(" pasted ".to_string())),
+            Ok("pasted".to_string())
+        );
     }
 
     #[tokio::test]

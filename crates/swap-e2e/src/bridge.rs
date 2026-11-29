@@ -132,18 +132,23 @@ async fn bot_command(
     let setup = TwilightSetup::with_proxy(app.sim.http_host());
     match command {
         "host_bot_validate" => {
-            let token = args.get("token").and_then(Value::as_str)?.to_string();
-            Some(match setup.validate_token(&token).await {
-                Ok(identity) => Ok(json!({
+            let token = arg_token(app, args);
+            let identity = setup.validate_token(&token).await;
+            let application = setup.application(&token).await;
+            Some(match (identity, application) {
+                (Ok(identity), Ok(application)) => Ok(json!({
                     "botId": identity.id,
                     "identity": identity.username,
-                    "inviteUrl": invite_url(app.sim.application_id(), swap_discord::RECOMMENDED_PERMISSIONS),
+                    "inviteUrl": invite_url(&application.id, swap_discord::RECOMMENDED_PERMISSIONS),
+                    "applicationId": application.id,
+                    "requiresCodeGrant": application.requires_code_grant,
+                    "membersIntent": application.members_intent,
                 })),
-                Err(error) => Err(error.to_string()),
+                (Err(error), _) | (_, Err(error)) => Err(error.to_string()),
             })
         }
         "host_bot_guilds" => {
-            let token = args.get("token").and_then(Value::as_str)?.to_string();
+            let token = arg_token(app, args);
             Some(match setup.guilds(&token).await {
                 Ok(guilds) => Ok(Value::Array(
                     guilds
@@ -155,7 +160,7 @@ async fn bot_command(
             })
         }
         "host_bot_channels" => {
-            let token = args.get("token").and_then(Value::as_str)?.to_string();
+            let token = arg_token(app, args);
             let guild_id = args.get("guildId").and_then(Value::as_str)?.to_string();
             Some(match setup.channels(&token, &guild_id).await {
                 Ok(channels) => Ok(Value::Array(
@@ -187,8 +192,9 @@ async fn bot_command(
                 .map(str::to_string);
             let (user_id, recipient) = match picked {
                 Some(id) => (id, String::new()),
-                None => match setup.application_owner(&token).await {
-                    Ok(owner) => (owner.id, owner.name),
+                None => match setup.application(&token).await.map(|app| app.owner) {
+                    Ok(Some(owner)) => (owner.id, owner.name),
+                    Ok(None) => return Some(Err("the application has no owner".to_string())),
                     Err(error) => return Some(Err(error.to_string())),
                 },
             };
@@ -202,6 +208,14 @@ async fn bot_command(
         }
         _ => None,
     }
+}
+
+/// The pasted token, or the saved one when the window sends none.
+fn arg_token(app: &HeadlessApp, args: &Value) -> String {
+    args.get("token")
+        .and_then(Value::as_str)
+        .filter(|token| !token.trim().is_empty())
+        .map_or_else(|| bridge_token(app), str::to_string)
 }
 
 fn bridge_token(app: &HeadlessApp) -> String {

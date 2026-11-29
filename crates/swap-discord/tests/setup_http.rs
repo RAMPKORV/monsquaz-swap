@@ -144,6 +144,78 @@ async fn the_setup_directory_reads_identity_guilds_and_text_channels() {
     assert!(!channels.iter().any(|channel| channel.name == "voice"));
 }
 
+const APPLICATION: &str = r#"{
+  "id": "500",
+  "name": "Monsquaz Swap",
+  "description": "",
+  "bot_public": true,
+  "bot_require_code_grant": true,
+  "verify_key": "key",
+  "flags": 32768,
+  "owner": {"id": "77", "username": "robin", "discriminator": "0", "avatar": null, "global_name": "Robin"},
+  "rpc_origins": []
+}"#;
+
+const ROLES: &str = r#"[
+  {"id": "10", "name": "@everyone", "color": 0, "colors": {"primary_color": 0, "secondary_color": null, "tertiary_color": null}, "hoist": false, "managed": false, "mentionable": false, "permissions": "68608", "position": 0, "flags": 0},
+  {"id": "20", "name": "Monsquaz Bot", "color": 0, "colors": {"primary_color": 0, "secondary_color": null, "tertiary_color": null}, "hoist": false, "managed": true, "mentionable": false, "permissions": "343597501440", "position": 1, "flags": 0}
+]"#;
+
+const BOT_MEMBER: &str = r#"{
+  "user": {"id": "900", "username": "Monsquaz Bot", "discriminator": "0", "avatar": null, "bot": true},
+  "nick": null,
+  "roles": ["20"],
+  "joined_at": "2025-01-01T00:00:00.000000+00:00",
+  "deaf": false,
+  "mute": false,
+  "flags": 0
+}"#;
+
+const CHANNELS_WITH_OVERWRITES: &str = r#"[
+  {"id": "11", "type": 0, "name": "swap-announcements"},
+  {"id": "12", "type": 0, "name": "swap-reveal", "permission_overwrites": [
+    {"id": "10", "type": 0, "allow": "0", "deny": "1024"}
+  ]},
+  {"id": "14", "type": 5, "name": "updates"}
+]"#;
+
+#[tokio::test]
+async fn the_setup_directory_reads_the_application_and_channel_access() {
+    install_crypto();
+    let server = MockServer::start().await;
+    mount_json(&server, "GET", "/api/v10/applications/@me", APPLICATION).await;
+    mount_json(&server, "GET", "/api/v10/users/@me", CURRENT_USER).await;
+    mount_json(&server, "GET", "/api/v10/guilds/10/roles", ROLES).await;
+    mount_json(&server, "GET", "/api/v10/guilds/10/members/900", BOT_MEMBER).await;
+    mount_json(
+        &server,
+        "GET",
+        "/api/v10/guilds/10/channels",
+        CHANNELS_WITH_OVERWRITES,
+    )
+    .await;
+
+    let setup = TwilightSetup::with_proxy(proxy_host(&server));
+    let token = "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc";
+
+    let application = setup.application(token).await.unwrap();
+    assert_eq!(application.id, "500");
+    assert!(application.requires_code_grant);
+    assert!(application.members_intent);
+    assert_eq!(application.owner.unwrap().name, "Robin");
+
+    let access = setup.channel_access(token, "10").await.unwrap();
+    let find = |id: &str| access.iter().find(|entry| entry.id == id).unwrap();
+    assert_eq!(
+        find("11").permissions & swap_discord::RECOMMENDED_PERMISSIONS,
+        swap_discord::RECOMMENDED_PERMISSIONS
+    );
+    assert!(find("11").private_threads);
+    // The everyone overwrite hides the channel; the bot role does not add it back.
+    assert_eq!(find("12").permissions, 0);
+    assert!(!find("14").private_threads);
+}
+
 #[tokio::test]
 async fn the_http_port_sends_a_dm_through_the_mock() {
     install_crypto();

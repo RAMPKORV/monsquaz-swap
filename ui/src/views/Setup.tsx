@@ -798,7 +798,20 @@ function FilesStep({
   return (
     <div className="wizard-grid">
       <div className="form-grid">
-        <Field label="Starter pack type" htmlFor="pack-type" help="The module template and samples people start from." helpId="pack-help">
+        <Field
+          label="Starter pack type"
+          htmlFor="pack-type"
+          help={
+            draft.packType === "None"
+              ? "No starter pack. People make a seed from scratch, and Round 1 opens without an upload."
+              : draft.packType === "Reference track"
+                ? "One track that sets the style. People must not use its audio."
+                : draft.packType === "Samples only"
+                  ? "Samples only. People use their own module."
+                  : "The module template and samples people start from."
+          }
+          helpId="pack-help"
+        >
           <select
             id="pack-type"
           aria-describedby="pack-help"
@@ -814,15 +827,17 @@ function FilesStep({
             <option>None</option>
           </select>
         </Field>
-        <div className="field">
-          <span className="field-label">Pack review</span>
-          <Toggle
-            checked={draft.packRequired}
-            onChange={(next) => update("packRequired", next)}
-            label="Review unknown samples"
-            description="Flag new samples and instruments for the host. Never reject automatically."
-          />
-        </div>
+        {draft.packType !== "None" ? (
+          <div className="field">
+            <span className="field-label">Pack review</span>
+            <Toggle
+              checked={draft.packRequired}
+              onChange={(next) => update("packRequired", next)}
+              label="Review unknown samples"
+              description="Flag new samples and instruments for the host. Never reject automatically."
+            />
+          </div>
+        ) : null}
       </div>
 
       <fieldset className="allowlist-field">

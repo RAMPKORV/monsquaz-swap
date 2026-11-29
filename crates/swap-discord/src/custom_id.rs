@@ -30,6 +30,7 @@ pub enum Action {
     Region,
     /// Set the timezone. The token is the zone index, or `skip`.
     Zone,
+    Verify,
 }
 
 impl Action {
@@ -56,6 +57,7 @@ impl Action {
             Self::Tracks => "tracks",
             Self::Region => "region",
             Self::Zone => "zone",
+            Self::Verify => "verify",
         }
     }
 
@@ -82,6 +84,7 @@ impl Action {
             "tracks" => Self::Tracks,
             "region" => Self::Region,
             "zone" => Self::Zone,
+            "verify" => Self::Verify,
             _ => return None,
         })
     }
@@ -305,6 +308,7 @@ mod tests {
                 Action::Status,
                 Action::Schedule,
                 Action::Help,
+                Action::Verify,
             ];
             let id = CustomId::new(event, actions[action_index], token).unwrap();
             let parsed = CustomId::parse(&id.to_string()).unwrap();

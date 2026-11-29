@@ -66,6 +66,7 @@ const scenarioFixture: Record<Scenario, string> = {
   flexible: "flexible",
   async: "async",
   "async-invalid": "async",
+  "async-late": "async-late",
   expiry: "expiry",
   outage: "outage",
   stranded: "active",
@@ -105,6 +106,21 @@ export async function demoMissionControl(
     (flow === "host_appoints" || flow === "auto_chain" || flow === "host_list")
   ) {
     mission.event.fillInFlow = flow;
+  }
+  const packType = new URLSearchParams(window.location.search).get("packType");
+  if (
+    mission.event &&
+    (packType === "None" || packType === "Samples only" || packType === "Reference track")
+  ) {
+    mission.event.packType = packType;
+    mission.event.packNeeded = packType !== "None";
+    // Mirror the host next action for the pack type.
+    if (mission.nextAction) {
+      mission.nextAction.detail =
+        packType === "None"
+          ? "Set the seed deadline. Round 1 is the seed round."
+          : `Upload the ${packType === "Reference track" ? "reference track" : "starter pack"} and set the seed deadline. Round 1 is the seed round.`;
+    }
   }
   if (scenario === "empty") {
     mission.bot = {

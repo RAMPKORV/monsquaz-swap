@@ -1216,6 +1216,37 @@ describe("classic seed round", () => {
     }
   });
 
+  it("opens Round 1 without an upload when the event has no pack", async () => {
+    setUrl("?demo=1&state=seed-setup&view=mission&packType=None");
+    render(<App />);
+    expect(
+      await screen.findByRole("heading", { name: "Round 1 · Seed round" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Upload the starter pack/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Each seeded participant makes one track\. Round 1/),
+    ).toBeInTheDocument();
+    const open = screen.getByRole("button", { name: "Open Round 1" });
+    expect(open).toBeEnabled();
+    fireEvent.click(open);
+    expect(await screen.findByText("Round 1 is open.")).toBeInTheDocument();
+  });
+
+  it("asks for the style of a reference track, not its audio", async () => {
+    setUrl("?demo=1&state=seed-setup&view=mission&packType=Reference%20track");
+    render(<App />);
+    expect(
+      await screen.findByRole("button", { name: "Upload the reference track…" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/in the style of the reference track/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/must not use its audio/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open Round 1" })).toBeDisabled();
+  });
+
   it("confirms before the seed round closes and the roster locks", async () => {
     setUrl("?demo=1&state=join-phase&view=mission");
     render(<App />);

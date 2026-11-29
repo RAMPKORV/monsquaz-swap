@@ -67,6 +67,31 @@
       "contrast": true
     },
     {
+      "id": "mission-async-late",
+      "query": "demo=1&static=1&view=mission&state=async-late",
+      "contrast": true
+    },
+    {
+      "id": "mission-async-late-light",
+      "query": "demo=1&static=1&view=mission&state=async-late&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "mission-seed-no-pack",
+      "query": "demo=1&static=1&view=mission&state=seed-setup&packType=None",
+      "contrast": true
+    },
+    {
+      "id": "mission-seed-reference",
+      "query": "demo=1&static=1&view=mission&state=seed-setup&packType=Reference%20track",
+      "contrast": true
+    },
+    {
+      "id": "mission-seed-reference-light",
+      "query": "demo=1&static=1&view=mission&state=seed-setup&packType=Reference%20track&theme=light",
+      "contrast": true
+    },
+    {
       "id": "mission-light",
       "query": "demo=1&static=1&view=mission&theme=light",
       "contrast": true

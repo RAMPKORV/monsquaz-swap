@@ -2521,18 +2521,25 @@ impl<'a> CaseRunner<'a> {
         } else {
             default_cadence(plan.rounds)
         };
-        let expected =
-            match group_schedule(&people, &specs, &sizes, plan.rounds, cadence, plan.seed) {
-                Ok(expected) => expected,
-                Err(error) => {
-                    self.push(
-                        "matrix.group_plan",
-                        "plan",
-                        format!("the group schedule is invalid: {error}"),
-                    );
-                    return Ok(());
-                }
-            };
+        let expected = match group_schedule(
+            &people,
+            &specs,
+            &sizes,
+            plan.rounds,
+            cadence,
+            plan.seed,
+            settings.rotation(),
+        ) {
+            Ok(expected) => expected,
+            Err(error) => {
+                self.push(
+                    "matrix.group_plan",
+                    "plan",
+                    format!("the group schedule is invalid: {error}"),
+                );
+                return Ok(());
+            }
+        };
         let mut actual: Vec<(u32, String, String)> = self
             .plan
             .iter()
@@ -2992,6 +2999,7 @@ impl<'a> CaseRunner<'a> {
                 | Effect::Prompt { content, .. }
                 | Effect::ClaimReminder { content, .. }
                 | Effect::Channel { content, .. }
+                | Effect::ChannelFile { content, .. }
                 | Effect::HostAlert { content, .. } => {
                     if !self.revealed {
                         self.audit_text(content, phase);

@@ -99,7 +99,7 @@ const SKIP: &str = "skip";
 /// A choice token names its participant: `<user>_<value>`. An empty value
 /// shows the choice. A press by another member changes nothing, also in a
 /// private-thread fallback that other members can see.
-fn owned(user_id: &str, value: &str) -> String {
+pub(crate) fn owned(user_id: &str, value: &str) -> String {
     format!("{user_id}_{value}")
 }
 

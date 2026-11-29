@@ -936,9 +936,13 @@ export function PlannerView({
                       ))}
                     </ol>
                     <p className="field-help">
-                      Phase 1 stays in the base group. Later phases move each
-                      person one group forward. No one receives the same track
-                      twice.
+                      Phase 1 stays in the base group.{" "}
+                      {data.event?.rotation === "Track pools"
+                        ? "Later phases move each track pool one group forward."
+                        : data.event?.rotation === "Merge/re-split"
+                          ? "Later phases merge the groups and split them again. Each person keeps their own track in their group."
+                          : "Later phases move each person one group forward."}{" "}
+                      No one receives the same track twice.
                     </p>
                   </section>
                 ) : null}

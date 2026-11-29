@@ -270,6 +270,80 @@ Feature: Joining and seeding
     And the app re-seals the schedule
     And the app shows the change in the audit log
 
+  Scenario: A no-pack event opens without a pack
+    Given an event draft with the starter pack type none
+    When the host opens the seed round
+    Then the app enters the seed round without a pack file
+    And the bot posts seed instructions without a pack
+    And the app refuses a pack file
+
+  Scenario: The starter pack type controls the seed round
+    Given an event draft
+    When the host sets the starter pack type
+    Then the app accepts template and samples, samples only, reference track, or none
+    And the app refuses any other type
+    And a starter pack is required unless the type is none
+
+  Scenario: A reference track event asks for the style, not the audio
+    Given an event with the starter pack type reference track
+    When the host opens the seed round
+    Then the bot tells participants to make a track in the style of the reference track
+    And the bot tells participants not to use the audio of the reference track
+
+  Scenario: A late async seed waits for host review
+    Given an active async event with late seeds on
+    And the host set a claim cap
+    When a new member sends a seed
+    Then the app holds the seed for host review
+    And the host sees that the seed adds one track and one participant
+    And the host sees the minimum editor quota for the late track
+
+  Scenario: The late track gets a minimum editor quota
+    Given an accepted late seed in an async event with a claim cap
+    When the queue sends offers
+    Then the queue offers the late track before older tracks while it is below the minimum
+    And the late joiner gets one extra claim
+
+  Scenario: Two late seeds never share a track code
+    Given signup is open after the seed deadline
+    When two people send a seed
+    Then the app holds both seeds for host review
+    And each late seed gets a different track code
+
+  Scenario: A late seed is refused when the claim capacity is full
+    Given an async event where every active participant is at the claim cap
+    When the host reviews a late seed
+    Then the app reports that no participant can claim another track
+    And the app refuses to accept the late seed
+    And the host can reject the seed
+    And the bot tells the person that the seed is rejected and that they need to do nothing more
+
+  @pending
+  Scenario: A paused or cooling-down participant does not count for the late track
+    Given an async event with a claim cap, a paused participant, and a participant in cooldown
+    When the host reviews a late seed
+    Then the app counts only the people who can claim
+    And the app refuses the seed when too few people remain
+
+  Scenario: The roster lock waits for late seed decisions
+    Given an event signup with a pending late seed
+    When the host tries to lock the roster
+    Then the app refuses the lock
+    And the app tells the host to accept or reject the late seed first
+
+  Scenario: The reveal waits for late seed decisions
+    Given an active async event with a pending late seed
+    When the host tries to reveal the event
+    Then the app refuses the reveal
+    And the app tells the host to accept or reject the late seed first
+
+  Scenario: Late async seeds can be disabled
+    Given an active async event with late seeds off
+    When a new member sends a seed
+    Then the app refuses the seed
+    And the bot does not hold the seed for review
+    And the bot tells the member that the event takes no new seeds
+
   @pending
   Scenario: The starter pack is required with a review
     Given an event with a starter pack

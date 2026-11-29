@@ -190,10 +190,17 @@ shot mission-join-late-light-1280 "view=mission&state=join-late&theme=light" 128
 shot mission-seed-setup-dark-1280 "view=mission&state=seed-setup" 1280 800
 shot mission-seed-setup-dark-1024 "view=mission&state=seed-setup" 1024 700
 shot mission-seed-setup-light-1280 "view=mission&state=seed-setup&theme=light" 1280 800
+shot mission-seed-setup-no-pack-dark-1280 "view=mission&state=seed-setup&packType=None" 1280 800
+shot mission-seed-setup-no-pack-dark-1024 "view=mission&state=seed-setup&packType=None" 1024 700
+shot mission-seed-setup-reference-dark-1280 "view=mission&state=seed-setup&packType=Reference%20track" 1280 800
+shot mission-seed-setup-reference-light-1280 "view=mission&state=seed-setup&packType=Reference%20track&theme=light" 1280 800
 shot mission-async-dark-1280 "view=mission&state=async" 1280 800
 shot mission-async-dark-1024 "view=mission&state=async" 1024 700
 shot mission-async-light-1280 "view=mission&state=async&theme=light" 1280 800
 shot mission-async-dark-zoom200 "view=mission&state=async" 640 400
+shot mission-async-late-dark-1280 "view=mission&state=async-late" 1280 800
+shot mission-async-late-dark-1024 "view=mission&state=async-late" 1024 700
+shot mission-async-late-light-1280 "view=mission&state=async-late&theme=light" 1280 800
 shot mission-expiry-dark-1280 "view=mission&state=expiry" 1280 800
 shot mission-expiry-dark-1024 "view=mission&state=expiry" 1024 700
 shot mission-expiry-light-1280 "view=mission&state=expiry&theme=light" 1280 800

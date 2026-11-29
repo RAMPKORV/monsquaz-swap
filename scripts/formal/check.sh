@@ -113,6 +113,14 @@ run_schedule_mutation() {
     "$3" "$4"
 }
 
+run_rotation_mutation() {
+  run_named_mutation "$2" "$3" \
+    specs/tla/SwapRotation.tla \
+    "$1" \
+    specs/tla/SwapRotationPR.tla \
+    "$4" "$5"
+}
+
 run_reveal_mutation() {
   run_named_mutation "$1" "$2" \
     specs/tla/SwapReveal.tla \
@@ -338,6 +346,28 @@ run_schedule_mutation "a round ignores group containment" "GroupContainment" \
 run_schedule_mutation "the plan locks before the last round" "SealedPlanComplete" \
   '    /\ nextRound = RoundCount + 1' \
   '    /\ nextRound <= RoundCount'
+
+for config in SwapRotationPR SwapRotationTrackPoolsPR SwapRotationMergeResplitPR; do
+  echo "TLA+ rotation PR model ($config)"
+  run_tlc "specs/tla/$config.cfg" specs/tla/SwapRotationPR.tla
+  run_rotation_mutation "specs/tla/$config.cfg" "$config allows an own track" "NoOwnTrack" \
+    '/\ p /= Owner[t]' '/\ TRUE'
+  run_rotation_mutation "specs/tla/$config.cfg" "$config allows a repeated pair" "NoRepeat" \
+    '/\ <<t, p>> \notin seen' '/\ TRUE'
+done
+# In a 2 x 2 re-split group a person can take only one track, so the
+# two-track mutation runs on the two modes that move one side.
+for config in SwapRotationPR SwapRotationTrackPoolsPR; do
+  run_rotation_mutation "specs/tla/$config.cfg" "$config gives a person two tracks" "AtMostOneTrackPerPerson" \
+    '/\ \A other \in Tracks : assigned[other] /= p' '/\ TRUE'
+done
+run_rotation_mutation specs/tla/SwapRotationTrackPoolsPR.cfg "track pools ignore the group rule" "GroupRule" \
+  '/\ GroupMatches(t, p)' '/\ TRUE'
+run_rotation_mutation specs/tla/SwapRotationMergeResplitPR.cfg "a re-split separates a person from their track" "ResplitKeepsUnits" \
+  '/\ trackGroup'"'"' = [t \in Tracks |-> g[Owner[t]]]' \
+  '/\ trackGroup'"'"' \in [Tracks -> 0..(Groups - 1)]'
+run_rotation_mutation specs/tla/SwapRotationMergeResplitPR.cfg "a re-split changes the group sizes" "ResplitKeepsUnits" \
+  '\E g \in Splits :' '\E g \in [Participants -> 0..(Groups - 1)] :'
 
 echo "TLA+ reveal PR model"
 run_tlc specs/tla/SwapRevealPR.cfg specs/tla/SwapRevealPR.tla

@@ -7,8 +7,8 @@ Found 5 shortcut comment(s).
 
 | File:line | Shortcut | Tracker |
 |---|---|---|
+| `crates/swap-engine/src/inbound.rs:1513` | shows the 5 newest revealed events, use a select menu when a person has more than 5 | — |
 | `crates/swap-engine/src/plan_check.rs:130` | a plan above 16 people, tracks, or rounds skips the independent check, upgrade when an event above 16 people is supported. | — |
 | `crates/swap-engine/src/writer_lease.rs:17` | scan only the newest 500 channel messages for the lease, upgrade to a pinned lease when the alert channel gets more traffic. | — |
-| `scripts/app-smoke.mjs:153` | errors before this hook are not collected, add an init script when tauri-driver supports one | — |
 | `src-tauri/src/backup_host.rs:505` | the lock stays until the process exits, upgrade when one process must hand the bot to another process on the same computer. | — |
-| `src-tauri/src/host.rs:2034` | the setup UI has no skip visibility control, add one when setup gains reveal options | — |
+| `src-tauri/src/host.rs:2019` | the setup UI has no skip visibility control, add one when setup gains reveal options | — |

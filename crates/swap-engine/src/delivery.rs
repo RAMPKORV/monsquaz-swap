@@ -104,6 +104,14 @@ pub enum PendingDelivery {
         content: String,
         buttons: Vec<Button>,
     },
+    /// A file in a public channel. The payload holds the bytes, so a restart
+    /// sends the same file. The reveal posts `verify.txt` with it.
+    ChannelFile {
+        channel_id: String,
+        filename: String,
+        bytes: Vec<u8>,
+        content: String,
+    },
 }
 
 /// The text of the restore DM. It names no other participant.
@@ -153,6 +161,17 @@ impl PendingDelivery {
                 content,
             } => Self::Channel {
                 channel_id: channel_id.clone(),
+                content: content.clone(),
+            },
+            Effect::ChannelFile {
+                channel_id,
+                filename,
+                bytes,
+                content,
+            } => Self::ChannelFile {
+                channel_id: channel_id.clone(),
+                filename: filename.clone(),
+                bytes: bytes.clone(),
                 content: content.clone(),
             },
             Effect::HostAlert { key, content } => Self::HostAlert {
@@ -205,7 +224,7 @@ impl PendingDelivery {
             | Self::ButtonDm { user_id, .. }
             | Self::ClaimReminder { user_id, .. }
             | Self::Restore { user_id, .. } => Some(user_id),
-            Self::Channel { .. } | Self::HostAlert { .. } => None,
+            Self::Channel { .. } | Self::ChannelFile { .. } | Self::HostAlert { .. } => None,
         }
     }
 
@@ -220,6 +239,7 @@ impl PendingDelivery {
             Self::Prompt { .. } | Self::ActionPrompt { .. } => "prompt",
             Self::Restore { .. } => "restore",
             Self::ClaimReminder { .. } => "claim_reminder",
+            Self::ChannelFile { .. } => "channel_file",
         }
     }
 
@@ -271,6 +291,12 @@ impl PendingDelivery {
                 event_id,
                 issued_at,
             } => format!("restore:{event_id}:{user_id}:{issued_at}"),
+            Self::ChannelFile {
+                channel_id,
+                filename,
+                bytes,
+                ..
+            } => format!("channel_file:{channel_id}:{filename}:{}", sha256_hex(bytes)),
         }
     }
 
@@ -560,7 +586,9 @@ impl DeliveryWorker {
                 buttons = restore_buttons(event_id);
                 RESTORE_TEXT.to_string()
             }
-            PendingDelivery::Channel { .. } | PendingDelivery::HostAlert { .. } => {
+            PendingDelivery::Channel { .. }
+            | PendingDelivery::ChannelFile { .. }
+            | PendingDelivery::HostAlert { .. } => {
                 return Ok(false);
             }
         };
@@ -1023,6 +1051,24 @@ async fn deliver(
             )
             .await
             .map(Some),
+        PendingDelivery::ChannelFile {
+            channel_id,
+            filename,
+            bytes,
+            content,
+        } => discord
+            .send_file_to_channel(
+                &DiscordChannelId::new(channel_id.clone()),
+                OutboundFile {
+                    nonce: nonce.clone(),
+                    buttons: Vec::new(),
+                    filename: filename.clone(),
+                    bytes: bytes.clone(),
+                    caption: content.clone(),
+                },
+            )
+            .await
+            .map(Some),
         PendingDelivery::Prompt {
             user_id,
             event_id,
@@ -1136,7 +1182,9 @@ fn user_of(delivery: &PendingDelivery) -> Option<&str> {
         | PendingDelivery::ButtonDm { user_id, .. }
         | PendingDelivery::ClaimReminder { user_id, .. }
         | PendingDelivery::Restore { user_id, .. } => Some(user_id),
-        PendingDelivery::Channel { .. } | PendingDelivery::HostAlert { .. } => None,
+        PendingDelivery::Channel { .. }
+        | PendingDelivery::ChannelFile { .. }
+        | PendingDelivery::HostAlert { .. } => None,
     }
 }
 

@@ -11,12 +11,13 @@ use swap_engine::{
     PreparedBytes, SubmitRequest, accept_late_seed, add_availability, add_track_comment,
     assign_fill_in, async_coverage, claim, create_event, create_event_with_secret, dispatch,
     dispatch_async_release, dispatch_async_wave, dispatch_pending, edit_plan_assignment,
-    event_status, expire_offer, fill_in_candidates, generate_schedule, join_with_seed, lock_roster,
-    move_round_deadline, next_async_release, open_round, open_seed_round, participant_schedule,
-    pending_late_seeds, plan_edit_candidates, plan_lock_check, redact_track_comment, reveal,
-    reveal_package, reveal_with_channel, reveal_zip, set_participant_ready, set_track_title,
+    event_status, expire_offer, fill_in_candidates, generate_schedule, join_with_seed,
+    late_seed_feasibility, lock_roster, move_round_deadline, next_async_release, open_round,
+    open_seed_round, participant_schedule, pending_late_seeds, plan_edit_candidates,
+    plan_lock_check, redact_track_comment, reject_late_seed, reveal, reveal_package,
+    reveal_with_channel, reveal_zip, set_participant_ready, set_track_title,
     set_track_title_for_user, set_track_title_for_user_on_track, signup, skip, start_async_event,
-    start_event, start_event_with_channel, submit, tick_deadlines, verify_commitment,
+    start_event, start_event_with_channel, submit, tick_deadlines, upload_pack, verify_commitment,
 };
 use swap_files::{BlobStore, FileError, FileKind, PrepareError, sha256_hex};
 
@@ -1434,6 +1435,129 @@ async fn a_signup_seed_attachment_creates_a_seeded_participant() {
     );
 }
 
+/// Send one seed DM from a newcomer through the inbound service.
+type Newcomer = (
+    std::sync::Arc<std::sync::Mutex<Db>>,
+    std::sync::Arc<swap_discord::FakeDiscord>,
+    tempfile::TempDir,
+);
+
+async fn newcomer_seed(fixture: Fixture) -> Newcomer {
+    use std::sync::{Arc, Mutex};
+
+    use swap_discord::{
+        DiscordChannelId, DiscordUserId, DmAttachment, FakeAttachmentFetcher, InboundEvent,
+        MessageId,
+    };
+    use swap_engine::{FixedClock, InboundService};
+
+    let url = "https://cdn.discordapp.com/attachments/1/2/late.it";
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    fetcher.add(url, &seed_bytes(77));
+    let Fixture {
+        db,
+        store,
+        _directory,
+    } = fixture;
+    let db = Arc::new(Mutex::new(db));
+    let discord = Arc::new(swap_discord::FakeDiscord::new());
+    let service = InboundService::new(
+        db.clone(),
+        store,
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        fetcher,
+        Arc::new(FixedClock(T5)),
+    );
+    service
+        .process(InboundEvent::DmAttachment {
+            user_id: DiscordUserId::new("user-late"),
+            channel_id: DiscordChannelId::new("dm-late"),
+            message_id: MessageId::new("m-late"),
+            author_name: Some("Lou".to_string()),
+            attachment: DmAttachment {
+                id: "a-late".to_string(),
+                filename: "late.it".to_string(),
+                size: seed_bytes(77).len() as u64,
+                url: url.to_string(),
+            },
+        })
+        .await
+        .unwrap();
+    service.drain_pending().await.unwrap();
+    (db, discord, _directory)
+}
+
+// scenario: Late async seeds can be disabled
+#[tokio::test]
+async fn a_seed_dm_to_an_async_event_without_late_seeds_is_refused() {
+    let fixture = async_fixture(EventSettings {
+        mode: Mode::Async,
+        ..EventSettings::default()
+    });
+    let (db, discord, _directory) = newcomer_seed(fixture).await;
+    let db = db.lock().unwrap();
+    assert!(pending_late_seeds(&db, EVENT).unwrap().is_empty());
+    assert!(
+        ParticipantRepo::get(db.conn(), EVENT, "user-late")
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        TrackRepo::list_for_event(db.conn(), EVENT).unwrap().len(),
+        3
+    );
+    assert!(discord.sent_dms().iter().any(|dm| {
+        dm.user_id.0 == "user-late"
+            && dm
+                .message
+                .content
+                .contains("This event takes no new seeds.")
+    }));
+}
+
+// scenario: A late async seed waits for host review
+#[tokio::test]
+async fn a_seed_dm_from_a_newcomer_is_held_in_an_active_async_event() {
+    let fixture = capped_late_async();
+    let (db, discord, _directory) = newcomer_seed(fixture).await;
+    let db = db.lock().unwrap();
+    let held = pending_late_seeds(&db, EVENT).unwrap();
+    assert_eq!(held.len(), 1);
+    assert_eq!(held[0].user_id, "user-late");
+    assert!(
+        ParticipantRepo::get(db.conn(), EVENT, "user-late")
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        discord
+            .sent_dms()
+            .iter()
+            .any(|dm| dm.user_id.0 == "user-late"
+                && dm.message.content.contains("The host must approve it"))
+    );
+    // The host review: one more track and one more participant; the late
+    // track needs a minimum of editors under the claim cap. The queue card
+    // text is checked in ui/src/views/mission/Queue.test.ts.
+    let check = late_seed_feasibility(&db, EVENT, &held[0].id, T5).unwrap();
+    assert!(check.allowed);
+    assert_eq!(check.track_min_editors, Some(1));
+    accept_late_seed(&db, EVENT, &held[0].id, T5 + 1).unwrap();
+    assert_eq!(
+        TrackRepo::list_for_event(db.conn(), EVENT).unwrap().len(),
+        4
+    );
+    assert_eq!(
+        ParticipantRepo::list_for_event(db.conn(), EVENT)
+            .unwrap()
+            .iter()
+            .filter(|participant| participant.membership == Membership::Active)
+            .count(),
+        4
+    );
+}
+
 #[tokio::test]
 async fn an_active_assignment_wins_over_a_new_signup_event() {
     use std::sync::{Arc, Mutex};
@@ -2312,6 +2436,52 @@ fn group_events_rotate_participants_and_keep_tracks() {
     }
 }
 
+// scenario: Merge and re-split changes group membership
+#[test]
+fn the_rotation_setting_reaches_the_group_planner() {
+    use std::collections::BTreeMap;
+
+    let settings = EventSettings {
+        group_mode: Some("Lookup".to_string()),
+        group_count: Some(2),
+        group_size: Some(5),
+        rotation: Some("Merge/re-split".to_string()),
+        // Six rounds keep every phase inside the groups. A longer event can
+        // exhaust a group and use the global pool (D-012).
+        rounds: Some(6),
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(10, 0, settings);
+    let assignments = fixture.lock_and_schedule();
+    let owners: BTreeMap<String, String> = TrackRepo::list_for_event(fixture.db.conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .map(|track| (track.code, track.owner_id))
+        .collect();
+    let group = |user_id: &str| user_id[5..].parse::<usize>().unwrap() / 5;
+    let mut seen = std::collections::HashSet::new();
+    for assignment in &assignments {
+        assert_ne!(owners[&assignment.track_code], assignment.participant_id);
+        assert!(seen.insert((&assignment.participant_id, &assignment.track_code)));
+    }
+    // In each base-group or participants-rotation phase, every pair is either
+    // inside the base groups or across them. A re-split mixes both kinds.
+    let rounds = assignments.iter().map(|a| a.round).max().unwrap() + 1;
+    let cadence = swap_core::default_cadence(rounds);
+    let phases = rounds.div_ceil(cadence);
+    assert!(phases > 1);
+    for phase in 1..phases {
+        let kinds: std::collections::HashSet<bool> = assignments
+            .iter()
+            .filter(|assignment| assignment.round / cadence == phase)
+            .map(|assignment| {
+                group(&assignment.participant_id) == group(&owners[&assignment.track_code])
+            })
+            .collect();
+        assert_eq!(kinds.len(), 2, "phase {phase} did not split again");
+    }
+}
+
 // scenario: Merge is a repair, not a routine phase
 #[test]
 fn group_repair_merges_an_underfilled_group_only_when_needed() {
@@ -2328,6 +2498,11 @@ fn group_repair_merges_an_underfilled_group_only_when_needed() {
     fixture.lock_and_schedule();
     let before = PlanRepo::latest(fixture.db.conn(), EVENT).unwrap().unwrap();
     let before_settings: EventSettings = serde_json::from_str(&before.settings_json).unwrap();
+    // The default rotation does not merge: the plan keeps all 3 groups.
+    assert_eq!(
+        before_settings.rotation(),
+        swap_core::GroupRotation::Participants
+    );
     assert_eq!(before_settings.group_count, Some(3));
 
     let repair = repair_group_schedule(&fixture.db, EVENT, T4).unwrap();
@@ -3501,6 +3676,91 @@ fn seed_round_open_requires_a_pack_and_two_seeds() {
     );
 }
 
+fn seed_post(effects: &[Effect]) -> String {
+    effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Channel { content, .. } => Some(content.clone()),
+            _ => None,
+        })
+        .expect("the seed round posts instructions")
+}
+
+// scenario: A no-pack event opens without a pack
+#[test]
+fn a_no_pack_event_opens_without_a_pack_and_refuses_one() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = BlobStore::new(directory.path().join("blobs"));
+    let db = Db::open_in_memory().unwrap();
+    let settings = EventSettings {
+        pack_type: Some("None".to_string()),
+        ..EventSettings::default()
+    };
+    create_event_with_secret(&db, EVENT, "No Pack", 42, &settings, Some(SECRET), T0).unwrap();
+    assert!(matches!(
+        upload_pack(&db, &store, EVENT, "pack.zip", b"PK\x03\x04", T0),
+        Err(EngineError::PackNotUsed)
+    ));
+    let opened = open_seed_round(&db, EVENT, T0 + 100_000, Some("seed-channel"), T0).unwrap();
+    assert_eq!(opened.pack_id, None);
+    assert_eq!(
+        EventRepo::get(db.conn(), EVENT).unwrap().unwrap().state,
+        EventState::Signup
+    );
+    let post = seed_post(&opened.effects);
+    assert!(post.contains("Make one track and send it"), "{post}");
+    assert!(!post.contains("starter pack"), "{post}");
+    join(&db, &store, 0);
+    join(&db, &store, 1);
+    lock_roster(&db, EVENT, T1).unwrap();
+    generate_schedule(&db, EVENT, T2).unwrap();
+    assert!(
+        verify_commitment(&db, EVENT)
+            .unwrap()
+            .canonical
+            .contains("pack=none\n")
+    );
+}
+
+// scenario: A reference track event asks for the style, not the audio
+#[tokio::test]
+async fn a_reference_track_event_asks_for_the_style_not_the_audio() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = BlobStore::new(directory.path().join("blobs"));
+    let db = Db::open_in_memory().unwrap();
+    let settings = EventSettings {
+        pack_type: Some("Reference track".to_string()),
+        ..EventSettings::default()
+    };
+    create_event_with_secret(&db, EVENT, "Reference", 42, &settings, Some(SECRET), T0).unwrap();
+    assert!(matches!(
+        open_seed_round(&db, EVENT, T0 + 100_000, None, T0),
+        Err(EngineError::PackRequired)
+    ));
+    upload_pack(&db, &store, EVENT, "reference.mp3", b"ID3reference", T0).unwrap();
+    signup(&db, EVENT, &user(5), "Early", "Europe/Stockholm", 3, T0).unwrap();
+    let opened = open_seed_round(&db, EVENT, T0 + 100_000, Some("seed-channel"), T0).unwrap();
+    let post = seed_post(&opened.effects);
+    assert!(
+        post.contains("in the style of the reference track"),
+        "{post}"
+    );
+    assert!(post.contains("Do not use its audio"), "{post}");
+    let discord = swap_discord::FakeDiscord::new();
+    dispatch_pending(&db, &store, &discord, T0 + 10, 100)
+        .await
+        .unwrap();
+    let files = discord.sent_files();
+    assert_eq!(files.len(), 1);
+    assert!(
+        files[0]
+            .file
+            .caption
+            .starts_with("Reference track reference.mp3.")
+    );
+    assert!(files[0].file.caption.contains("Do not use its audio"));
+}
+
 #[test]
 fn a_late_seed_is_held_and_the_host_can_accept_it() {
     let fixture = Fixture::new(2, 0);
@@ -3844,6 +4104,271 @@ fn async_fixture(settings: EventSettings) -> Fixture {
     fixture
 }
 
+fn late_join(
+    fixture: &Fixture,
+    index: usize,
+    now: i64,
+) -> Result<swap_engine::JoinOutcome, EngineError> {
+    let user_id = user(index);
+    join_with_seed(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: &user_id,
+            display_name: "Late Person",
+            timezone: "Europe/Stockholm",
+            max_handoffs: 20,
+            filename: "seed.it",
+            bytes: &seed_bytes(40 + index as u8),
+        },
+        now,
+    )
+}
+
+fn capped_late_async() -> Fixture {
+    async_fixture(EventSettings {
+        mode: Mode::Async,
+        async_late_seeds: Some(true),
+        async_claims_per_participant: Some(1),
+        claim_reminder_secs: None,
+        ..EventSettings::default()
+    })
+}
+
+/// Every DM text that the outbox sends to this person, joined.
+fn dms_to(fixture: &Fixture, user_id: &str) -> String {
+    let discord = swap_discord::FakeDiscord::new();
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime
+        .block_on(dispatch_pending(
+            &fixture.db,
+            &fixture.store,
+            &discord,
+            T7 + 50_000,
+            500,
+        ))
+        .unwrap();
+    discord
+        .sent_dms()
+        .into_iter()
+        .filter(|dm| dm.user_id.0 == user_id)
+        .map(|dm| dm.message.content)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+// scenario: The reveal waits for late seed decisions
+#[test]
+fn a_late_async_seed_waits_for_review_and_joins_the_queue() {
+    let fixture = capped_late_async();
+    let held = late_join(&fixture, 3, T4).unwrap();
+    assert!(held.held);
+    assert!(dms_to(&fixture, &user(3)).contains("after the event started"));
+    let refused = reveal(&fixture.db, EVENT, T4).unwrap_err();
+    assert!(matches!(
+        refused,
+        EngineError::LateSeedsPending { count: 1 }
+    ));
+    assert!(
+        refused
+            .to_string()
+            .contains("Accept or decline each late seed first")
+    );
+    assert_eq!(
+        EventRepo::get(fixture.db.conn(), EVENT)
+            .unwrap()
+            .unwrap()
+            .state,
+        EventState::Active
+    );
+    let seed = pending_late_seeds(&fixture.db, EVENT).unwrap().remove(0);
+    let check = late_seed_feasibility(&fixture.db, EVENT, &seed.id, T4).unwrap();
+    assert!(check.allowed, "{check:?}");
+    assert_eq!(check.late_joiner_quota, Some(2));
+    assert_eq!(check.track_min_editors, Some(1));
+
+    accept_late_seed(&fixture.db, EVENT, &seed.id, T4 + 1).unwrap();
+    let joined = ParticipantRepo::get(fixture.db.conn(), EVENT, &user(3))
+        .unwrap()
+        .unwrap();
+    assert_eq!(joined.membership, Membership::Active);
+    assert_eq!(joined.role, Role::Participant);
+    let dm = dms_to(&fixture, &user(3));
+    assert!(dm.contains("2 claims") && dm.contains("1 editor"), "{dm}");
+
+    let wave = dispatch_async_wave(&fixture.db, EVENT, T5).unwrap();
+    assert!(
+        offers(&wave.effects)
+            .iter()
+            .any(|(_, _, code)| *code == seed.track_code)
+    );
+}
+
+// scenario: The late track gets a minimum editor quota
+#[test]
+fn the_queue_offers_a_late_track_first_while_it_is_below_its_minimum() {
+    // Each wave time changes the tie-break. Without the late-track rule, some
+    // waves would offer an older track.
+    for step in 0..8 {
+        let fixture = capped_late_async();
+        late_join(&fixture, 3, T4).unwrap();
+        let seed = pending_late_seeds(&fixture.db, EVENT).unwrap().remove(0);
+        accept_late_seed(&fixture.db, EVENT, &seed.id, T4 + 1).unwrap();
+        // Only user 0 can take an offer: two older tracks and the late track.
+        for index in 1..4 {
+            set_participant_ready(&fixture.db, EVENT, &user(index), false, T4 + 2).unwrap();
+        }
+        let wave = dispatch_async_wave(&fixture.db, EVENT, T5 + step * 7_919).unwrap();
+        let offered = offers(&wave.effects);
+        assert_eq!(offered.len(), 1);
+        assert_eq!(offered[0].0, user(0));
+        assert_eq!(offered[0].2, seed.track_code, "wave {step}");
+    }
+
+    // The late joiner gets one extra claim: the claim cap is 1, so the
+    // others stop after one track and the late joiner stops after two.
+    let fixture = capped_late_async();
+    late_join(&fixture, 3, T4).unwrap();
+    let seed = pending_late_seeds(&fixture.db, EVENT).unwrap().remove(0);
+    accept_late_seed(&fixture.db, EVENT, &seed.id, T4 + 1).unwrap();
+    let late = user(3);
+    let mut late_claims = 0;
+    for wave in 0..4i64 {
+        let now = T5 + wave * 10_000;
+        let outcome = dispatch_async_wave(&fixture.db, EVENT, now).unwrap();
+        for (user_id, assignment_id, _) in offers(&outcome.effects) {
+            claim(
+                &fixture.db,
+                &fixture.store,
+                EVENT,
+                &assignment_id,
+                &user_id,
+                now + 1,
+            )
+            .unwrap();
+            submit(
+                &fixture.db,
+                &fixture.store,
+                &PassthroughPreparer,
+                &SubmitRequest {
+                    event_id: EVENT,
+                    user_id: &user_id,
+                    filename: "edit.it",
+                    bytes: &seed_bytes(200 + wave as u8),
+                },
+                now + 2,
+            )
+            .unwrap();
+            if user_id == late {
+                late_claims += 1;
+            }
+        }
+    }
+    let seen = SeenRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    for index in 0..3 {
+        assert_eq!(
+            seen.iter()
+                .filter(|pair| pair.participant_id == user(index))
+                .count(),
+            1,
+            "user {index} stops at the claim cap"
+        );
+    }
+    assert_eq!(late_claims, 2, "the late joiner gets one extra claim");
+}
+
+#[test]
+fn an_active_async_event_refuses_a_seed_when_late_seeds_are_off() {
+    let fixture = async_fixture(EventSettings {
+        mode: Mode::Async,
+        ..EventSettings::default()
+    });
+    assert!(matches!(
+        late_join(&fixture, 3, T4),
+        Err(EngineError::WrongEventState { .. })
+    ));
+    assert!(pending_late_seeds(&fixture.db, EVENT).unwrap().is_empty());
+}
+
+// scenario: A late seed is refused when the claim capacity is full
+#[test]
+fn a_late_seed_is_refused_when_no_one_can_claim_another_track() {
+    let fixture = capped_late_async();
+    let wave = dispatch_async_wave(&fixture.db, EVENT, T4).unwrap();
+    for (user_id, assignment_id, _) in offers(&wave.effects) {
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            &assignment_id,
+            &user_id,
+            T4 + 1,
+        )
+        .unwrap();
+    }
+    late_join(&fixture, 3, T5).unwrap();
+    let seed = pending_late_seeds(&fixture.db, EVENT).unwrap().remove(0);
+    let check = late_seed_feasibility(&fixture.db, EVENT, &seed.id, T5).unwrap();
+    assert!(!check.allowed);
+    assert_eq!(check.reason_code, Some("capacity_full"));
+    assert_eq!(
+        check.reason,
+        Some("No participant can claim another track (claim cap reached).")
+    );
+    assert!(matches!(
+        accept_late_seed(&fixture.db, EVENT, &seed.id, T5),
+        Err(EngineError::LateSeedInfeasible(_))
+    ));
+    assert!(
+        ParticipantRepo::get(fixture.db.conn(), EVENT, &user(3))
+            .unwrap()
+            .is_none()
+    );
+    reject_late_seed(&fixture.db, EVENT, &seed.id, "full", T5).unwrap();
+    let dm = dms_to(&fixture, &user(3));
+    assert!(dm.contains("The host declined your late seed."), "{dm}");
+    assert!(dm.contains("You do not need to do anything more."), "{dm}");
+    assert!(!dm.contains("not taking new seeds"), "{dm}");
+}
+
+// scenario: Two late seeds never share a track code
+// scenario: The roster lock waits for late seed decisions
+#[test]
+fn late_seeds_get_distinct_codes_and_block_the_roster_lock() {
+    let fixture = Fixture::new(2, 0);
+    let first = late_join(&fixture, 2, T0 + 2_000_000).unwrap();
+    let second = late_join(&fixture, 3, T0 + 2_000_000).unwrap();
+    assert!(first.held && second.held);
+    assert_ne!(first.track_code, second.track_code);
+    assert_eq!(pending_late_seeds(&fixture.db, EVENT).unwrap().len(), 2);
+    let refused = lock_roster(&fixture.db, EVENT, T1).unwrap_err();
+    assert!(matches!(
+        refused,
+        EngineError::LateSeedsPending { count: 2 }
+    ));
+    assert!(
+        refused
+            .to_string()
+            .contains("Accept or decline each late seed first")
+    );
+    assert_eq!(
+        EventRepo::get(fixture.db.conn(), EVENT)
+            .unwrap()
+            .unwrap()
+            .state,
+        EventState::Signup
+    );
+    for seed in pending_late_seeds(&fixture.db, EVENT).unwrap() {
+        accept_late_seed(&fixture.db, EVENT, &seed.id, T0 + 2_000_001).unwrap();
+    }
+    assert_eq!(lock_roster(&fixture.db, EVENT, T1).unwrap().active, 4);
+}
+
 #[test]
 fn async_coverage_reports_exposed_pairs_and_expired_gaps() {
     let fixture = async_fixture(EventSettings {
@@ -4065,6 +4590,319 @@ fn the_reveal_zip_carries_the_tracks_and_credits() {
     assert!(bytes.windows(12).any(|window| window == b"credits.json"));
 }
 
+/// Read one file from the reveal ZIP.
+fn zip_entry(bytes: &[u8], name: &str) -> Option<Vec<u8>> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut file = archive.by_name(name).ok()?;
+    let mut body = Vec::new();
+    std::io::Read::read_to_end(&mut file, &mut body).unwrap();
+    Some(body)
+}
+
+// scenario: The reveal publishes the verification file
+#[tokio::test]
+async fn the_reveal_publishes_verify_txt_that_hashes_to_the_commitment() {
+    let fixture = Fixture::new(2, 0);
+    let schedule = {
+        lock_roster(&fixture.db, EVENT, T1).unwrap();
+        generate_schedule(&fixture.db, EVENT, T2).unwrap()
+    };
+    fixture.start();
+    for (_, assignment_id, _) in fixture.open(0) {
+        expire_offer(&fixture.db, EVENT, &assignment_id, T4 + 172_801).unwrap();
+    }
+    reveal_with_channel(&fixture.db, EVENT, Some("reveal-channel"), T7).unwrap();
+
+    let discord = swap_discord::FakeDiscord::new();
+    dispatch_pending(&fixture.db, &fixture.store, &discord, T7 + 10, 100)
+        .await
+        .unwrap();
+    let files = discord.channel_files();
+    let seal = files
+        .iter()
+        .find(|sent| sent.file.filename == "verify.txt")
+        .expect("the reveal posts verify.txt");
+    assert_eq!(seal.channel_id.0, "reveal-channel");
+    let digest = sha256_hex(&seal.file.bytes);
+    assert!(digest.starts_with(&schedule.commitment));
+    assert!(seal.file.caption.contains(&schedule.commitment));
+    assert!(seal.file.caption.contains("sha256sum verify.txt"));
+
+    let zip = reveal_zip(&fixture.db, &fixture.store, EVENT).unwrap();
+    let packed = zip_entry(&zip, "verify.txt").expect("the ZIP holds verify.txt");
+    assert_eq!(packed, seal.file.bytes);
+    let readme = String::from_utf8(zip_entry(&zip, "README.txt").unwrap()).unwrap();
+    assert!(readme.contains("sha256sum verify.txt"));
+
+    let verify = verify_commitment(&fixture.db, EVENT).unwrap();
+    assert!(verify.verified);
+    assert_eq!(verify.canonical.as_bytes(), packed.as_slice());
+    assert_eq!(verify.sha256, digest);
+}
+
+// scenario: A participant gets the seal file with swap verify
+// scenario: Swap verify sends no seal before the reveal
+#[tokio::test]
+async fn swap_verify_sends_the_seal_file_only_after_the_reveal() {
+    use std::sync::{Arc, Mutex};
+
+    use swap_discord::{
+        DiscordUserId, FakeAttachmentFetcher, InboundEvent, InteractionRef, SlashCommand,
+    };
+    use swap_engine::{FixedClock, InboundService};
+
+    let fixture = Fixture::new(2, 0);
+    let schedule = {
+        lock_roster(&fixture.db, EVENT, T1).unwrap();
+        generate_schedule(&fixture.db, EVENT, T2).unwrap()
+    };
+    fixture.start();
+    let round = fixture.open(0);
+    let Fixture {
+        db,
+        store,
+        _directory,
+    } = fixture;
+    let db = Arc::new(Mutex::new(db));
+    let discord = Arc::new(swap_discord::FakeDiscord::new());
+    let service = InboundService::new(
+        db.clone(),
+        store,
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        Arc::new(FakeAttachmentFetcher::new()),
+        Arc::new(FixedClock(T5)),
+    );
+    let verify = |id: &str| InboundEvent::SlashCommand {
+        interaction: InteractionRef::new(id, "token"),
+        user_id: DiscordUserId::new(user(0)),
+        guild_id: None,
+        author_name: None,
+        command: SlashCommand::Verify,
+        options: Default::default(),
+    };
+
+    {
+        let db = db.lock().unwrap();
+        assert!(
+            EventRepo::revealed_for_user(db.conn(), &user(0))
+                .unwrap()
+                .is_empty()
+        );
+    }
+    service.process(verify("v-early")).await.unwrap();
+    service.drain_pending().await.unwrap();
+    assert!(discord.sent_files().is_empty(), "no seal before the reveal");
+    assert_eq!(discord.ephemeral_replies().len(), 1);
+    assert!(discord.sent_dms().iter().any(|dm| {
+        dm.user_id.0 == user(0)
+            && dm
+                .message
+                .content
+                .contains("The bot posts the seal when the host reveals the album.")
+    }));
+
+    {
+        let db = db.lock().unwrap();
+        for (_, assignment_id, _) in &round {
+            expire_offer(&db, EVENT, assignment_id, T4 + 172_801).unwrap();
+        }
+        reveal(&db, EVENT, T7).unwrap();
+    }
+    service.process(verify("v-late")).await.unwrap();
+    let files = discord.sent_files();
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].user_id.0, user(0));
+    assert_eq!(files[0].file.filename, "verify.txt");
+    assert!(sha256_hex(&files[0].file.bytes).starts_with(&schedule.commitment));
+    assert!(files[0].file.caption.contains("run `sha256sum verify.txt`"));
+    assert!(
+        files[0]
+            .file
+            .caption
+            .contains("The first 32 characters of the result must match the seal code.")
+    );
+    assert_eq!(discord.ephemeral_replies().len(), 2);
+}
+
+/// A classic event with two seeds that reaches the reveal.
+fn revealed_event(db: &Db, store: &BlobStore, event_id: &str, name: &str) {
+    create_event_with_secret(
+        db,
+        event_id,
+        name,
+        42,
+        &EventSettings::default(),
+        Some(SECRET),
+        T0,
+    )
+    .unwrap();
+    open_named_event(db, store, event_id);
+    for index in 0..2 {
+        let user_id = user(index);
+        join_with_seed(
+            db,
+            store,
+            &PassthroughPreparer,
+            &JoinRequest {
+                event_id,
+                user_id: &user_id,
+                display_name: &format!("User {index}"),
+                timezone: "Europe/Stockholm",
+                max_handoffs: 20,
+                filename: "seed.it",
+                bytes: &seed_bytes(index as u8),
+            },
+            T0,
+        )
+        .unwrap();
+    }
+    lock_roster(db, event_id, T1).unwrap();
+    generate_schedule(db, event_id, T2).unwrap();
+    start_event(db, event_id, T3).unwrap();
+    for (_, assignment_id, _) in offers(&open_round(db, event_id, 0, T4).unwrap().effects) {
+        expire_offer(db, event_id, &assignment_id, T4 + 172_801).unwrap();
+    }
+    reveal(db, event_id, T7).unwrap();
+}
+
+// scenario: A participant in two revealed events picks the event to verify
+#[tokio::test]
+async fn swap_verify_asks_which_revealed_event_to_check() {
+    use std::sync::{Arc, Mutex};
+
+    use swap_discord::{
+        Action, CustomId, DiscordUserId, FakeAttachmentFetcher, InboundEvent, InteractionRef,
+        SlashCommand,
+    };
+    use swap_engine::{FixedClock, InboundService};
+
+    let directory = tempfile::tempdir().unwrap();
+    let store = BlobStore::new(directory.path().join("blobs"));
+    let db = Db::open_in_memory().unwrap();
+    revealed_event(&db, &store, "evt-spring", "Spring Swap");
+    revealed_event(&db, &store, "evt-autumn", "Autumn Swap");
+    let autumn = verify_commitment(&db, "evt-autumn").unwrap();
+    let db = Arc::new(Mutex::new(db));
+    let discord = Arc::new(swap_discord::FakeDiscord::new());
+    let service = InboundService::new(
+        db.clone(),
+        store,
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        Arc::new(FakeAttachmentFetcher::new()),
+        Arc::new(FixedClock(T7 + 100)),
+    );
+    service
+        .process(InboundEvent::SlashCommand {
+            interaction: InteractionRef::new("v-pick", "token"),
+            user_id: DiscordUserId::new(user(0)),
+            guild_id: None,
+            author_name: None,
+            command: SlashCommand::Verify,
+            options: Default::default(),
+        })
+        .await
+        .unwrap();
+    let replies = discord.ephemeral_replies();
+    assert_eq!(replies.len(), 1);
+    let mut labels: Vec<&str> = replies[0]
+        .reply
+        .buttons
+        .iter()
+        .map(|button| button.label.as_str())
+        .collect();
+    labels.sort_unstable();
+    assert_eq!(labels, ["Autumn Swap", "Spring Swap"]);
+    assert!(discord.sent_files().is_empty(), "no seal before the pick");
+
+    service
+        .process(InboundEvent::Button {
+            interaction: InteractionRef::new("v-autumn", "token"),
+            user_id: DiscordUserId::new(user(0)),
+            guild_id: None,
+            custom_id: CustomId::new(
+                "evt-autumn",
+                Action::Verify,
+                Some(format!("{}_seal", user(1))),
+            )
+            .unwrap(),
+        })
+        .await
+        .unwrap();
+    assert!(
+        discord.sent_files().is_empty(),
+        "another person's button sends nothing"
+    );
+    let autumn_button = replies[0]
+        .reply
+        .buttons
+        .iter()
+        .find(|button| button.label == "Autumn Swap")
+        .unwrap()
+        .custom_id
+        .clone();
+    service
+        .process(InboundEvent::Button {
+            interaction: InteractionRef::new("v-autumn-own", "token"),
+            user_id: DiscordUserId::new(user(0)),
+            guild_id: None,
+            custom_id: CustomId::parse(&autumn_button).unwrap(),
+        })
+        .await
+        .unwrap();
+    let files = discord.sent_files();
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].file.bytes, autumn.canonical.as_bytes());
+}
+
+// scenario: The verification file stays private until the reveal
+#[tokio::test]
+async fn the_verification_file_stays_private_until_the_reveal() {
+    let fixture = Fixture::new(2, 0);
+    lock_roster(&fixture.db, EVENT, T1).unwrap();
+    generate_schedule(&fixture.db, EVENT, T2).unwrap();
+    start_event_with_channel(&fixture.db, EVENT, Some("event-channel"), T3).unwrap();
+    let round = fixture.open(0);
+    let canonical = verify_commitment(&fixture.db, EVENT).unwrap().canonical;
+    let discord = swap_discord::FakeDiscord::new();
+    dispatch_pending(&fixture.db, &fixture.store, &discord, T5, 500)
+        .await
+        .unwrap();
+    assert!(!round.is_empty());
+    assert!(!discord.channel_messages().is_empty() || !discord.sent_dms().is_empty());
+    let secret_line = canonical
+        .lines()
+        .find(|line| line.starts_with("secret="))
+        .unwrap();
+    assert!(discord.channel_files().is_empty());
+    assert!(
+        discord
+            .sent_files()
+            .iter()
+            .all(|sent| sent.file.filename != "verify.txt")
+    );
+    let texts: Vec<String> = discord
+        .channel_messages()
+        .into_iter()
+        .map(|sent| sent.message.content)
+        .chain(
+            discord
+                .sent_dms()
+                .into_iter()
+                .map(|sent| sent.message.content),
+        )
+        .chain(
+            discord
+                .sent_files()
+                .into_iter()
+                .map(|sent| sent.file.caption),
+        )
+        .collect();
+    assert!(texts.iter().all(|text| !text.contains(secret_line)));
+    assert!(texts.iter().all(|text| !text.contains("msw-plan-v")));
+}
+
 /// Discord marks an interaction as failed when the bot does not answer it
 /// within three seconds. Every participant command and button must get exactly
 /// one private answer, even when the real answer is a DM.
@@ -4109,6 +4947,7 @@ async fn every_participant_interaction_gets_one_private_answer() {
         SlashCommand::Status,
         SlashCommand::Help,
         SlashCommand::StepIn,
+        SlashCommand::Verify,
         SlashCommand::Title,
         SlashCommand::Pause,
         SlashCommand::Resume,

@@ -123,11 +123,11 @@ Feature: Reveal and album
     And the app reports a match or a mismatch
     And the app does not publish file hashes
 
-  @pending
   Scenario: The reveal publishes the verification file
     Given a published commitment and a revealed schedule
     When the host publishes the Discord reveal
-    Then the reveal includes the verification file
+    Then the reveal post includes the verification file
+    And the album package includes the same verification file
     And a participant can recompute the commitment from the verification file with sha256sum
 
   Scenario: The last holder names the final track

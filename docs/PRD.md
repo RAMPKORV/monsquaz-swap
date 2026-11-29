@@ -156,7 +156,7 @@ named command. IDs are stable.
 | REQ-SCHED-013 | must | The host CAN record an away range for a participant. The planner SHALL skip overlapping projected rounds and report the gaps. History SHALL stay in UTC. | `participation.feature` |
 | REQ-SCHED-003 | must | Each round SHALL assign at most one track per participant and at most one participant per track. | `scheduling.feature` |
 | REQ-SCHED-004 | must | The host SHALL preview, regenerate with a diff, manually edit, validate, lock, and commit the schedule; hard invariants SHALL block invalid edits. | `scheduling.feature` |
-| REQ-SCHED-005 | must | When a schedule is locked, the bot SHALL publish a commit-reveal hash; each replan SHALL create a new commitment. The reveal SHALL publish `verify.txt`, and `/swap verify` SHALL recompute the commitment (D-043); decided, building in MSW-088. | `scheduling.feature` |
+| REQ-SCHED-005 | must | When a schedule is locked, the bot SHALL publish a commit-reveal hash; each replan SHALL create a new commitment. The reveal SHALL publish `verify.txt`, and `/swap verify` SHALL recompute the commitment (D-043); built in MSW-158. | `scheduling.feature` |
 | REQ-SCHED-006 | should | The planner SHALL show feasibility, overcrowding, group balance, swap-cadence, and fun-estimate warnings, and explain infeasibility with the conflicted people/tracks. | `groups.feature` |
 
 ### Scheduling (async)
@@ -178,7 +178,7 @@ named command. IDs are stable.
 | ID | Pri | Requirement | Verification |
 |---|---|---|---|
 | REQ-GROUP-001 | should | The planner SHALL suggest group count/sizes from the simulation lookup, with soft 5–12 bounds and a fun estimate. | `groups.feature` |
-| REQ-GROUP-002 | should | Group swaps SHALL rotate participants by default; tracks/both/merge are configurable; group membership is hidden from participants. | `groups.feature` |
+| REQ-GROUP-002 | should | Group swaps SHALL rotate participants by default; track pools and merge/re-split are rotations the host can choose (D-089); with the default rotation, plan generation SHALL NOT merge groups; the app SHALL refuse rotate both (D-012); group membership is hidden from participants. | `groups.feature` |
 | REQ-GROUP-003 | should | The default swap cadence SHALL be K≈T/4 (3–5 phases), with an early swap when a group cannot fill and a warning when "exhausted" will never trigger. | `groups.feature` |
 | REQ-GROUP-004 | should | An infeasible phase SHALL fall back to a global pool for that phase, preserve the seen ledger, and notify the host; the next phase restores groups. | `groups.feature` |
 

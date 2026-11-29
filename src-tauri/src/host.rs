@@ -20,12 +20,12 @@ use swap_engine::{
     ReofferAfterExpiry, TrackCredits, accept_late_seed, add_availability, add_track_comment,
     assign_fill_in, async_coverage, create_event_in, decide_expiry, dispatch_async_wave,
     edit_plan_assignment, extend_seed_deadline, fill_in_available, fill_in_candidates,
-    fill_in_review, generate_schedule, leave_event, lock_roster, move_round_deadline,
-    next_async_release, open_round, open_seed_round, pass_fill_in_unchanged, pending_late_seeds,
-    plan_edit_candidates, redact_track_comment, reject_late_seed, remove_availability,
-    reopen_seed_round, repair_group_schedule, request_restore, reveal_package, reveal_with_channel,
-    reveal_zip, set_track_title, start_async_event, start_event_with_channel, upload_pack,
-    verify_commitment,
+    fill_in_review, generate_schedule, late_seed_feasibility, leave_event, lock_roster,
+    move_round_deadline, next_async_release, open_round, open_seed_round, pass_fill_in_unchanged,
+    pending_late_seeds, plan_edit_candidates, redact_track_comment, reject_late_seed,
+    remove_availability, reopen_seed_round, repair_group_schedule, request_restore, reveal_package,
+    reveal_with_channel, reveal_zip, set_track_title, start_async_event, start_event_with_channel,
+    upload_pack, verify_commitment,
 };
 
 #[cfg(feature = "e2e")]
@@ -127,6 +127,12 @@ pub struct EventSummaryDto {
     seed_deadline_at: Option<i64>,
     late_seed_count: usize,
     pack_id: Option<String>,
+    /// The pack type label from setup (D-044).
+    pack_type: &'static str,
+    /// False when the seed round can open without a pack upload.
+    pack_needed: bool,
+    /// What moves between groups at a phase (D-044).
+    rotation: &'static str,
     open_schedule: bool,
     handoff_policy: String,
     fill_in_flow: String,
@@ -174,6 +180,36 @@ pub struct LateSeedDto {
     display_name: String,
     track_code: String,
     created_at: i64,
+    /// The host review of the seed (MSW-091).
+    feasibility: LateSeedFeasibilityDto,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LateSeedFeasibilityDto {
+    allowed: bool,
+    reason_code: Option<&'static str>,
+    reason: Option<&'static str>,
+    late_joiner_quota: Option<u32>,
+    track_min_editors: Option<u32>,
+}
+
+fn late_seed_dto(db: &Db, seed: swap_db::LateSeedRecord, now: i64) -> Result<LateSeedDto, String> {
+    let check = late_seed_feasibility(db, &seed.event_id, &seed.id, now)
+        .map_err(|error| error.to_string())?;
+    Ok(LateSeedDto {
+        id: seed.id,
+        display_name: seed.display_name,
+        track_code: seed.track_code,
+        created_at: seed.created_at,
+        feasibility: LateSeedFeasibilityDto {
+            allowed: check.allowed,
+            reason_code: check.reason_code,
+            reason: check.reason,
+            late_joiner_quota: check.late_joiner_quota,
+            track_min_editors: check.track_min_editors,
+        },
+    })
 }
 
 #[derive(Debug, Serialize)]
@@ -1072,6 +1108,18 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
         seed_deadline_at,
         late_seed_count,
         pack_id,
+        pack_type: match settings.pack_type() {
+            swap_engine::PackType::TemplateSamples => "Module template + samples",
+            swap_engine::PackType::SamplesOnly => "Samples only",
+            swap_engine::PackType::ReferenceTrack => "Reference track",
+            swap_engine::PackType::None => "None",
+        },
+        pack_needed: settings.requires_pack(),
+        rotation: match settings.rotation() {
+            swap_core::GroupRotation::Participants => "Participants",
+            swap_core::GroupRotation::TrackPools => "Track pools",
+            swap_core::GroupRotation::MergeResplit => "Merge/re-split",
+        },
         open_schedule: settings.schedule_visibility.as_deref() == Some("Open"),
         handoff_policy: settings
             .handoff_policy
@@ -2407,16 +2455,12 @@ pub async fn host_pending_late_seeds(app: AppHandle) -> Result<Vec<LateSeedDto>,
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-        Ok(pending_late_seeds(&db, &event.id)
+        let now = now_secs();
+        pending_late_seeds(&db, &event.id)
             .map_err(|error| error.to_string())?
             .into_iter()
-            .map(|seed| LateSeedDto {
-                id: seed.id,
-                display_name: seed.display_name,
-                track_code: seed.track_code,
-                created_at: seed.created_at,
-            })
-            .collect())
+            .map(|seed| late_seed_dto(&db, seed, now))
+            .collect()
     })
     .await
 }
@@ -3119,8 +3163,16 @@ fn mission_control_with_health(
         Some(NextActionDto {
             eyebrow: "Next action".to_string(),
             title: "Open Round 1".to_string(),
-            detail: "Upload the starter pack and set the seed deadline. Round 1 is the seed round."
-                .to_string(),
+            detail: match (event_summary.pack_needed, event_summary.pack_type) {
+                (false, _) => "Set the seed deadline. Round 1 is the seed round.",
+                (true, "Reference track") => {
+                    "Upload the reference track and set the seed deadline. Round 1 is the seed round."
+                }
+                (true, _) => {
+                    "Upload the starter pack and set the seed deadline. Round 1 is the seed round."
+                }
+            }
+            .to_string(),
             action_label: "Set up Round 1".to_string(),
             secondary_label: None,
             tone: "attention".to_string(),
@@ -3479,13 +3531,8 @@ fn mission_control_with_health(
     let late_seeds = pending_late_seeds(db, &event.id)
         .map_err(|error| error.to_string())?
         .into_iter()
-        .map(|seed| LateSeedDto {
-            id: seed.id,
-            display_name: seed.display_name,
-            track_code: seed.track_code,
-            created_at: seed.created_at,
-        })
-        .collect();
+        .map(|seed| late_seed_dto(db, seed, now_secs()))
+        .collect::<Result<Vec<_>, _>>()?;
     let async_overview = if settings_json.mode == Mode::Async {
         let coverage = async_coverage(db, &event.id).map_err(|error| error.to_string())?;
         let release = next_async_release(db, &event.id, now_secs()).ok();
@@ -4546,6 +4593,40 @@ mod tests {
             release.next_at, 1_768_500_000,
             "the first wave is 18:00 UTC on 15 January 2026"
         );
+    }
+
+    // scenario: Rotate both is refused
+    #[test]
+    fn rotate_both_is_refused_and_the_event_keeps_its_rotation() {
+        let (db, directory) = test_db("rotate-both");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Groups".to_string(),
+                group_count: 2,
+                group_size: 5,
+                rotation: "Track pools".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        assert_eq!(created.rotation, "Track pools");
+        let error = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Groups again".to_string(),
+                group_count: 2,
+                group_size: 5,
+                rotation: "Both".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap_err();
+        assert!(error.contains("rotation"), "{error}");
+        let current = current_event(&db).unwrap().unwrap();
+        assert_eq!(current.id, created.id);
+        assert_eq!(summary(&db, &current).unwrap().rotation, "Track pools");
+        let _ = fs::remove_dir_all(directory);
     }
 
     #[test]

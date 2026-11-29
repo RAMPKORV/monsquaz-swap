@@ -429,6 +429,32 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  it("roves focus over every interactive matrix cell, gaps included", async () => {
+    setUrl("?demo=1&view=plan&state=flexible");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
+    const table = screen.getByRole("table", { name: /assignment matrix/i });
+    const buttons = within(table).getAllByRole("button");
+    // Every interactive cell joins the grid; exactly one is in the tab order.
+    for (const button of buttons) {
+      expect(button).toHaveAttribute("data-matrix-cell");
+    }
+    const tabbable = buttons.filter((button) => button.tabIndex === 0);
+    expect(tabbable).toHaveLength(1);
+    expect(tabbable[0]).toBe(buttons[0]);
+    // Track 1 has a gap in R06 (round index 4): arrows reach it.
+    let current = buttons[0]!;
+    current.focus();
+    for (let step = 0; step < 4; step += 1) {
+      fireEvent.keyDown(current, { key: "ArrowRight" });
+      current = document.activeElement as HTMLElement;
+    }
+    expect(current).toHaveAccessibleName(/Edit R06 track .*gap/);
+    // The focused cell becomes the one tab stop.
+    expect(current.tabIndex).toBe(0);
+    expect(buttons[0]!.tabIndex).toBe(-1);
+  });
+
   it("changes one assignment before the schedule is locked", async () => {
     setUrl("?demo=1&view=plan&state=flexible");
     render(<App />);

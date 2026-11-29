@@ -2287,7 +2287,8 @@ select.input {
   color: var(--faint);
 }
 
-.matrix-edit:focus-visible {
+.matrix-edit:focus-visible,
+.matrix-gap--action:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
@@ -3356,6 +3357,19 @@ select.input {
 
 .palette__item--active svg {
   color: var(--action-text);
+}
+
+/* The active option needs more than a 1.1:1 background shift: a focus-colored
+   ring (>= 3:1 against the panel), and the system highlight in forced colors. */
+.palette__item--active {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+@media (forced-colors: active) {
+  .palette__item--active {
+    outline: 2px solid Highlight;
+  }
 }
 
 .palette__empty {
@@ -5322,9 +5336,11 @@ select.input {
   }
 }
 
-/* Programmatic focus targets keep focus for AT without a visible ring. */
-[tabindex="-1"]:focus,
-[tabindex="-1"]:focus-visible {
+/* Programmatic focus targets (headings, notes, main) keep focus for AT
+   without a visible ring. A roving grid cell with tabindex -1 keeps its
+   ring: it is a control. */
+:is(h1, h2, h3, p, main, section, [role="status"], [role="alert"])[tabindex="-1"]:focus,
+:is(h1, h2, h3, p, main, section, [role="status"], [role="alert"])[tabindex="-1"]:focus-visible {
   outline: none;
 }
 

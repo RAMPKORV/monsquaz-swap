@@ -63,6 +63,7 @@ export function PlannerView({
   const [viewAsParticipant, setViewAsParticipant] = useState(
     () => new URLSearchParams(window.location.search).get("participant") === "1",
   );
+  const [activeCell, setActiveCell] = useState<string | null>(null);
   const [confirmLock, setConfirmLock] = useState(false);
   const [confirmReplace, setConfirmReplace] = useState(false);
   const [confirmRebuild, setConfirmRebuild] = useState(false);
@@ -214,9 +215,7 @@ export function PlannerView({
     if (
       new URLSearchParams(window.location.search).get("focus") === "cell"
     ) {
-      document
-        .querySelector<HTMLButtonElement>('[data-matrix-cell="0-0"]')
-        ?.focus();
+      document.querySelector<HTMLButtonElement>('[data-matrix-cell][tabindex="0"]')?.focus();
     }
   }, []);
 
@@ -270,31 +269,70 @@ export function PlannerView({
     })
     .join(" · ");
 
+  // One roving tab stop over every interactive cell: edits, gaps, and
+  // fill-ins. Arrows skip read-only cells in their direction.
+  const interactiveCell = (trackIndex: number, roundIndex: number) => {
+    const cell = data.matrix[trackIndex]?.cells[roundIndex];
+    return Boolean(
+      cell && !viewAsParticipant && ((canFillIn && cell.fillInAvailable) || canEdit),
+    );
+  };
+  const firstCell = (() => {
+    for (let track = 0; track < data.matrix.length; track += 1) {
+      for (let round = 0; round < (data.matrix[track]?.cells.length ?? 0); round += 1) {
+        if (interactiveCell(track, round)) return `${track}-${round}`;
+      }
+    }
+    return null;
+  })();
+  const tabStop =
+    activeCell && interactiveCell(...(activeCell.split("-").map(Number) as [number, number]))
+      ? activeCell
+      : firstCell;
+
+  function focusCell(key: string | null) {
+    if (key) {
+      document.querySelector<HTMLButtonElement>(`[data-matrix-cell="${key}"]`)?.focus();
+    }
+  }
+
   function moveMatrixFocus(
     event: ReactKeyboardEvent<HTMLButtonElement>,
     trackIndex: number,
     roundIndex: number,
   ) {
-    let nextTrack = trackIndex;
-    let nextRound = roundIndex;
-    if (event.key === "ArrowUp") {
-      nextTrack = Math.max(0, trackIndex - 1);
-    } else if (event.key === "ArrowDown") {
-      nextTrack = Math.min(data.matrix.length - 1, trackIndex + 1);
-    } else if (event.key === "ArrowLeft") {
-      nextRound = Math.max(0, roundIndex - 1);
-    } else if (event.key === "ArrowRight") {
-      nextRound = Math.min(matrixRounds - 1, roundIndex + 1);
-    } else {
+    const step = {
+      ArrowUp: [-1, 0],
+      ArrowDown: [1, 0],
+      ArrowLeft: [0, -1],
+      ArrowRight: [0, 1],
+    }[event.key];
+    if (!step) {
       return;
     }
     event.preventDefault();
-    document
-      .querySelector<HTMLButtonElement>(
-        `[data-matrix-cell="${nextTrack}-${nextRound}"]`,
-      )
-      ?.focus();
+    let track = trackIndex + step[0]!;
+    let round = roundIndex + step[1]!;
+    while (track >= 0 && track < data.matrix.length && round >= 0 && round < matrixRounds) {
+      if (interactiveCell(track, round)) {
+        focusCell(`${track}-${round}`);
+        return;
+      }
+      track += step[0]!;
+      round += step[1]!;
+    }
   }
+
+  const cellProps = (trackIndex: number, roundIndex: number) => {
+    const key = `${trackIndex}-${roundIndex}`;
+    return {
+      "data-matrix-cell": key,
+      tabIndex: key === tabStop ? 0 : -1,
+      onFocus: () => setActiveCell(key),
+      onKeyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) =>
+        moveMatrixFocus(event, trackIndex, roundIndex),
+    };
+  };
 
   const visibleWarnings = infeasible ? [] : data.warnings;
   const warningNeedsAction = visibleWarnings.some(
@@ -621,21 +659,15 @@ export function PlannerView({
                       : "matrix-scroll-help-locked"
                 }
                 onKeyDown={(event) => {
-                  if (!canEdit) {
-                    return;
-                  }
                   if (
+                    tabStop &&
                     event.target === event.currentTarget &&
                     ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(
                       event.key,
                     )
                   ) {
                     event.preventDefault();
-                    document
-                      .querySelector<HTMLButtonElement>(
-                        '[data-matrix-cell="0-0"]',
-                      )
-                      ?.focus();
+                    focusCell(tabStop);
                   }
                 }}
               >
@@ -713,6 +745,7 @@ export function PlannerView({
                                     type="button"
                                     className="matrix-gap matrix-gap--action"
                                     aria-haspopup="dialog"
+                                    {...cellProps(trackIndex, roundIndex)}
                                     aria-label={`Gap: assign a fill-in for ${roundLabel(cell.round + 2)} track ${cell.trackCode}`}
                                     onClick={() =>
                                       setFillInTarget({
@@ -734,6 +767,7 @@ export function PlannerView({
                                     type="button"
                                     className="matrix-edit matrix-gap--action"
                                     aria-haspopup="dialog"
+                                    {...cellProps(trackIndex, roundIndex)}
                                     aria-label={`Edit ${roundLabel(cell.round + 2)} track ${cell.trackCode}, gap with no holder`}
                                     onClick={() =>
                                       setEditCell({
@@ -754,6 +788,7 @@ export function PlannerView({
                                   type="button"
                                   className="matrix-edit matrix-edit--fill-in"
                                   aria-haspopup="dialog"
+                                  {...cellProps(trackIndex, roundIndex)}
                                   aria-label={`Assign a fill-in for ${roundLabel(cell.round + 2)} track ${cell.trackCode}, holder ${cell.participantName}${cell.assignmentState ? `, ${cell.assignmentState}` : ""}`}
                                   onClick={() =>
                                     setFillInTarget({
@@ -781,18 +816,8 @@ export function PlannerView({
                                   type="button"
                                   className="matrix-edit"
                                   aria-haspopup="dialog"
-                                  data-matrix-cell={`${trackIndex}-${roundIndex}`}
-                                  tabIndex={
-                                    trackIndex === 0 && roundIndex === 0 ? 0 : -1
-                                  }
+                                  {...cellProps(trackIndex, roundIndex)}
                                   aria-label={`Edit ${roundLabel(cell.round + 2)} track ${cell.trackCode}, current holder ${cell.participantName}`}
-                                  onKeyDown={(event) =>
-                                    moveMatrixFocus(
-                                      event,
-                                      trackIndex,
-                                      roundIndex,
-                                    )
-                                  }
                                   onClick={() =>
                                     setEditCell({
                                       round: cell.round,

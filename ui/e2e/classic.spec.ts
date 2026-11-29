@@ -50,7 +50,7 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
   await page.locator("#bot-test-user").fill("910000000000000001");
   await page.getByRole("button", { name: "Send test", exact: true }).click();
-  await expect(page.getByText("The test message was sent")).toBeVisible();
+  await expect(page.getByText(/^Test message sent\./)).toBeVisible();
   await page.getByRole("button", { name: "Done" }).click();
 
   // Create the event in the setup wizard.

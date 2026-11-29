@@ -229,7 +229,8 @@ Feature: Host operations and recovery
     And the app says that the bot lock clears 5 minutes after the last check
 
   Scenario: A stale bot lock does not block the bot
-    Given a bot lock from another computer with a check time 5 minutes old or older
+    Given a bot lock from another computer in the backup folder or in Discord
+    And the bot lock has a check time 5 minutes old or older
     When the app tries to start the bot
     Then the app starts the bot
     And the app records this computer in the bot lock
@@ -240,6 +241,7 @@ Feature: Host operations and recovery
     Then the app records this computer in the bot lock
     And the app records the takeover for every event in the data folder
     And the app records the takeover in the audit log
+    And the app writes the takeover to the bot lock message in Discord
     And the app can start the bot after the host chooses Reconnect bot
 
   Scenario: A computer that lost the bot lock stops the bot
@@ -250,47 +252,54 @@ Feature: Host operations and recovery
     And the app tells the host that another computer took over
     And the app clears the lost-lock message when this computer holds the bot lock again
 
-  Scenario: A fresh bot lock in Discord blocks the bot
+  Scenario: A recent bot lock in Discord blocks the bot without a shared backup folder
     Given no shared backup folder
     And a bot lock message from another computer with a check time less than 5 minutes old
     When the app tries to start the bot
-    Then the app refuses to start the bot before the gateway connects
+    Then the app refuses to start the bot
+    And the bot sends no message to participants
     And the app tells the host that another computer holds the bot lock
-    And the app does not change the bot lock message
-
-  Scenario: A stale bot lock in Discord does not block the bot
-    Given a bot lock message from another computer with a check time 5 minutes old or older
-    When the app tries to start the bot
-    Then the app edits the bot lock message with this computer and a higher lock number
-    And the app updates the check time in the bot lock message at each check
-
-  Scenario: The host takes over the bot lock in Discord
-    Given a bot lock message from another computer with a recent check time
-    When the host types TAKE OVER
-    Then the app edits the bot lock message with this computer and a higher lock number
-    And the app can start the bot after the host chooses Reconnect bot
 
   Scenario: A takeover stops the old computer before its next send
-    Given a running bot on this computer
-    And another computer takes over the bot lock in the shared backup folder
-    When the bot has a message to send
+    Given a shared backup folder and another computer took over
+    When the bot tries to send a message
     Then the app does not send the message
-    And the app keeps the message in the outbox
+    And the app keeps the message for a later send
 
-  Scenario: The bot lock in Discord names no person and no computer
+  Scenario: A takeover in Discord stops the old computer at its next bot lock check
+    Given no shared backup folder
+    And a running bot on this computer
+    And another computer takes over the bot lock in Discord
+    When the next bot lock check runs
+    Then the app stops the bot
+    And the app tells the host that another computer took over
+    But the old computer can send messages until that check
+
+  Scenario: The bot lock message names no person and no computer
     When the app writes the bot lock message
-    Then the message contains no name of a person and no name of a computer
+    Then the message contains no name of a person, no computer name, and no computer id
     And the message contains no bot token and no participant data
 
+  Scenario: The bot lock message goes to the host channel
+    Given a mapped host channel
+    When the app writes the bot lock message
+    Then the app writes it in the host channel
+
   Scenario: A second app on the same computer cannot run the bot
-    Given another app on this computer holds the lock file of the event data
+    Given another Monsquaz Swap app on this computer runs the bot for the same data
     When the app tries to start the bot
     Then the app refuses to start the bot
-    And the app tells the host to close the other app
+    And the app tells the host to close the other app and choose Reconnect bot
 
-  Scenario: A failed bot lock check stops the bot
+  Scenario: A failed bot lock check in the backup folder stops the bot
     Given a running bot on this computer
-    When the app cannot write the bot lock check
+    When the app cannot write the bot lock check in the backup folder
+    Then the app stops the bot
+    And the app shows the bot lock failure to the host
+
+  Scenario: A failed bot lock check in Discord stops the bot after 3 minutes
+    Given a running bot on this computer
+    When the app cannot write the bot lock check in Discord for 3 minutes
     Then the app stops the bot
     And the app shows the bot lock failure to the host
 

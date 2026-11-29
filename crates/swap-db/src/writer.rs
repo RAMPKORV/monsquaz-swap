@@ -24,7 +24,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use thiserror::Error;
 
 use crate::db::DbError;
@@ -40,6 +39,7 @@ pub const TAKEOVER_CONFIRMATION: &str = "TAKE OVER";
 pub const LOCK_FILE: &str = "writer-lock.json";
 const META_KEY: &str = "writer.lock";
 const DISCORD_META_KEY: &str = "writer.discord_lease";
+const LEASE_TOKEN_KEY: &str = "writer.lease_token";
 
 #[derive(Debug, Error)]
 pub enum WriterError {
@@ -290,11 +290,38 @@ fn write_lock(
     Ok(())
 }
 
-/// The id the Discord lease shows: 16 hex digits of a SHA-256 of the machine
-/// id. It names no person and no host, and the machine id stays in the app.
-pub fn lease_id(machine_id: &str) -> String {
-    let digest = Sha256::digest(format!("monsquaz-swap writer lease\0{machine_id}"));
-    hex::encode(&digest[..8])
+#[derive(Serialize, Deserialize)]
+struct LeaseToken {
+    machine_id: String,
+    token: String,
+}
+
+/// A new random lease id: 16 hex digits. The Discord lease shows it instead
+/// of the machine id, so the message names no person, no host, and no machine.
+pub fn new_lease_token() -> io::Result<String> {
+    let mut bytes = [0u8; 8];
+    getrandom::fill(&mut bytes).map_err(|error| io::Error::other(error.to_string()))?;
+    Ok(hex::encode(bytes))
+}
+
+/// The lease id of this machine's current claim. A lease id that another
+/// machine stored (a restored database) does not count.
+pub fn read_lease_token(conn: &Connection, me: &str) -> Result<Option<String>, WriterError> {
+    Ok(MetaRepo::get(conn, LEASE_TOKEN_KEY)?
+        .and_then(|value| serde_json::from_str::<LeaseToken>(&value).ok())
+        .filter(|stored| stored.machine_id == me)
+        .map(|stored| stored.token))
+}
+
+/// Keep the lease id of a new claim for the life of that claim.
+pub fn store_lease_token(conn: &Connection, me: &str, token: &str) -> Result<(), WriterError> {
+    let json = serde_json::to_string(&LeaseToken {
+        machine_id: me.to_string(),
+        token: token.to_string(),
+    })
+    .map_err(DbError::from)?;
+    MetaRepo::set(conn, LEASE_TOKEN_KEY, &json)?;
+    Ok(())
 }
 
 /// The fence that one running bot holds. Clones share the epoch, so a takeover
@@ -491,12 +518,15 @@ mod tests {
     }
 
     #[test]
-    fn the_lease_id_is_not_the_machine_id() {
-        let id = lease_id(ME);
-        assert_eq!(id.len(), 16);
-        assert!(!ME.contains(&id));
-        assert_eq!(id, lease_id(ME));
-        assert_ne!(id, lease_id(OTHER));
+    fn a_lease_id_belongs_to_the_machine_that_stored_it() {
+        let db = crate::Db::open_in_memory().unwrap();
+        let token = new_lease_token().unwrap();
+        assert_eq!(token.len(), 16);
+        assert_ne!(token, new_lease_token().unwrap());
+        assert_eq!(read_lease_token(db.conn(), ME).unwrap(), None);
+        store_lease_token(db.conn(), ME, &token).unwrap();
+        assert_eq!(read_lease_token(db.conn(), ME).unwrap(), Some(token));
+        assert_eq!(read_lease_token(db.conn(), OTHER).unwrap(), None);
     }
 
     #[test]

@@ -7,5 +7,5 @@ Found 2 shortcut comment(s).
 
 | File:line | Shortcut | Tracker |
 |---|---|---|
-| `crates/swap-engine/src/writer_lease.rs:15` | scan only the newest 500 channel messages for the lease, upgrade to a pinned lease when the alert channel gets more traffic. | — |
+| `crates/swap-engine/src/writer_lease.rs:17` | scan only the newest 500 channel messages for the lease, upgrade to a pinned lease when the alert channel gets more traffic. | — |
 | `src-tauri/src/backup_host.rs:507` | the lock stays until the process exits, upgrade when one process must hand the bot to another process on the same computer. | — |

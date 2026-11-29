@@ -9,8 +9,8 @@ use swap_db::backup::{self, BackupKind, BackupTarget, RESTORE_CONFIRMATION, Rete
 use swap_db::{
     AssignmentRepo, Db, DeliveryRepo, MetaRepo, PackRecord, PackRepo, SeenRepo, restore_recovery,
 };
-use swap_discord::{DiscordChannelId, DiscordError, FakeDiscord};
-use swap_engine::restore_recovery::{self as recovery, RecoveryOutcome, SKIP_CONFIRMATION};
+use swap_discord::{DiscordChannelId, DiscordError, DiscordUserId, FakeDiscord};
+use swap_engine::restore_recovery::{self as recovery, RecoveryOutcome};
 use swap_engine::{
     DeliveryWorker, Effect, EventSettings, JoinRequest, PassthroughPreparer, SubmitRequest, claim,
     create_event_with_secret, generate_schedule, join_with_seed, lock_roster, open_round,
@@ -99,57 +99,62 @@ impl Drill {
     }
 }
 
+/// The event in its seed round with four seeds. Each join queues a DM.
+fn seeded_event(drill: &Drill, db: &Db) {
+    create_event_with_secret(
+        db,
+        EVENT,
+        "Restore Swap",
+        42,
+        &EventSettings::default(),
+        Some(SECRET),
+        T0,
+    )
+    .unwrap();
+    MetaRepo::set(db.conn(), "host.current_event", EVENT).unwrap();
+    let blob = drill.store.store(b"IMPMdrill-pack").unwrap();
+    PackRepo::insert(
+        db.conn(),
+        &PackRecord {
+            id: "pack-1".to_string(),
+            event_id: EVENT.to_string(),
+            filename: "pack.zip".to_string(),
+            sha256: blob.sha256.clone(),
+            size: blob.size,
+            storage_path: blob.relative_path.clone(),
+            created_at: T0,
+            locked_at: None,
+        },
+    )
+    .unwrap();
+    open_seed_round(db, EVENT, T0 + 1_000_000, None, T0).unwrap();
+    for index in 0..4 {
+        join_with_seed(
+            db,
+            &drill.store,
+            &PassthroughPreparer,
+            &JoinRequest {
+                event_id: EVENT,
+                user_id: &format!("user-{index}"),
+                display_name: &format!("User {index}"),
+                timezone: "Europe/Stockholm",
+                max_handoffs: 20,
+                filename: "seed.it",
+                bytes: &seed_bytes(index),
+            },
+            T0 + 10,
+        )
+        .unwrap();
+    }
+}
+
 /// Four people, the plan, the start, and round 1 (index 0) with its offers
 /// sent. Returns the offers as (user, assignment, track).
 async fn active_event(drill: &Drill) -> (Arc<Mutex<Db>>, Vec<(String, String, String)>) {
     let db = drill.open();
     let offers = {
         let db = db.lock().unwrap();
-        create_event_with_secret(
-            &db,
-            EVENT,
-            "Restore Swap",
-            42,
-            &EventSettings::default(),
-            Some(SECRET),
-            T0,
-        )
-        .unwrap();
-        MetaRepo::set(db.conn(), "host.current_event", EVENT).unwrap();
-        let blob = drill.store.store(b"IMPMdrill-pack").unwrap();
-        PackRepo::insert(
-            db.conn(),
-            &PackRecord {
-                id: "pack-1".to_string(),
-                event_id: EVENT.to_string(),
-                filename: "pack.zip".to_string(),
-                sha256: blob.sha256.clone(),
-                size: blob.size,
-                storage_path: blob.relative_path.clone(),
-                created_at: T0,
-                locked_at: None,
-            },
-        )
-        .unwrap();
-        open_seed_round(&db, EVENT, T0 + 1_000_000, None, T0).unwrap();
-        for index in 0..4 {
-            join_with_seed(
-                &db,
-                &drill.store,
-                &PassthroughPreparer,
-                &JoinRequest {
-                    event_id: EVENT,
-                    user_id: &format!("user-{index}"),
-                    display_name: &format!("User {index}"),
-                    timezone: "Europe/Stockholm",
-                    max_handoffs: 20,
-                    filename: "seed.it",
-                    bytes: &seed_bytes(index),
-                },
-                T0 + 10,
-            )
-            .unwrap();
-        }
+        seeded_event(drill, &db);
         lock_roster(&db, EVENT, T0 + 100).unwrap();
         generate_schedule(&db, EVENT, T0 + 110).unwrap();
         start_event(&db, EVENT, T0 + 120).unwrap();
@@ -315,36 +320,119 @@ async fn a_failed_read_keeps_sending_paused_and_says_why() {
     assert!(seen(&db, &offers[0].2, &offers[0].0));
 }
 
-#[tokio::test]
-async fn the_host_can_skip_the_check_only_with_the_typed_confirmation() {
-    let drill = Drill::new();
-    let (db, offers) = active_event(&drill).await;
-    claim_and_maybe_submit(&drill, &db, &offers[2], false, T0 + 250);
+fn dms_to(drill: &Drill, user: &str) -> usize {
+    drill
+        .discord
+        .sent_dms()
+        .iter()
+        .filter(|dm| dm.user_id.0 == user)
+        .count()
+        + drill
+            .discord
+            .sent_files()
+            .iter()
+            .filter(|file| file.user_id.0 == user)
+            .count()
+}
+
+fn audit_actions(db: &Arc<Mutex<Db>>) -> Vec<String> {
+    swap_db::AuditRepo::list_for_event(db.lock().unwrap().conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .map(|row| row.action)
+        .collect()
+}
+
+/// Two readable turns after the backup, and one person the bot cannot read.
+async fn one_unreadable(drill: &Drill) -> (Arc<Mutex<Db>>, Vec<(String, String, String)>) {
+    let (db, offers) = active_event(drill).await;
+    // The unreadable person claimed before the backup; the file waits.
+    claim_and_maybe_submit(drill, &db, &offers[2], false, T0 + 250);
     let backup = drill.backup(&db, T0 + 300);
-    claim_and_maybe_submit(&drill, &db, &offers[0], false, T0 + 400);
+    claim_and_maybe_submit(drill, &db, &offers[0], false, T0 + 400);
+    claim_and_maybe_submit(drill, &db, &offers[1], false, T0 + 410);
     drill.drain(&db, T0 + 420).await;
     drop(db);
     let db = drill.restore(&backup, T0 + 500);
-    {
-        let db = db.lock().unwrap();
-        assert!(recovery::skip_check(&db, "skip", T0 + 510).is_err());
-        recovery::skip_check(&db, SKIP_CONFIRMATION, T0 + 520).unwrap();
-        // The override alone sends nothing: the next check still reads.
-        assert!(restore_recovery::is_pending(db.conn()).unwrap());
-    }
-    assert_eq!(drill.drain(&db, T0 + 525).await, 0);
-    // One participant cannot be read. The check keeps what it read.
-    drill.discord.fail_next_fetch(DiscordError::MissingAccess);
-    let outcome = recovery::recover(&db, &drill.discord, None, T0 + 530)
+    drill
+        .discord
+        .set_unreadable(DiscordUserId::new(offers[2].0.clone()), true);
+    let outcome = recovery::recover(&db, &drill.discord, None, T0 + 510)
         .await
         .unwrap();
-    let RecoveryOutcome::Finished(summary) = outcome else {
-        panic!("the check must finish after the override: {outcome:?}");
+    let RecoveryOutcome::Blocked(block) = outcome else {
+        panic!("the check must wait for the unreadable person: {outcome:?}");
     };
-    assert!(summary.skipped);
-    assert_eq!(summary.unread, 1);
+    assert_eq!(block.reason, "no_access");
+    assert_eq!(block.participants, 1);
+    assert_eq!(drill.drain(&db, T0 + 515).await, 0);
+    (db, offers)
+}
+
+#[tokio::test]
+async fn send_to_the_others_keeps_only_the_unreadable_person_paused() {
+    let drill = Drill::new();
+    let (db, offers) = one_unreadable(&drill).await;
+    let unreadable = offers[2].0.clone();
+    // Both readable turns after the backup are seen already.
+    for offer in &offers[..2] {
+        assert!(seen(&db, &offer.2, &offer.0), "{offer:?} must be seen");
+    }
+
+    recovery::send_to_others(&db.lock().unwrap(), T0 + 520).unwrap();
+    assert!(audit_actions(&db).contains(&"Restore check: send to the others".to_string()));
+
+    // A message for each claimed person: the others get it, the unreadable
+    // person gets no offer, no file, and no DM.
+    swap_engine::move_round_deadline(
+        &db.lock().unwrap(),
+        EVENT,
+        2,
+        T0 + 900_000,
+        "test",
+        T0 + 530,
+    )
+    .unwrap();
+    let before = dms_to(&drill, &unreadable);
+    assert!(drill.drain(&db, T0 + 540).await >= 2);
+    assert_eq!(dms_to(&drill, &unreadable), before);
+    let outcome = recovery::recover(&db, &drill.discord, None, T0 + 550)
+        .await
+        .unwrap();
+    assert!(matches!(outcome, RecoveryOutcome::Blocked(_)));
+    drill.drain(&db, T0 + 560).await;
+    assert_eq!(dms_to(&drill, &unreadable), before);
+
+    // A read succeeds: the check ends and the person gets the waiting DM.
+    drill
+        .discord
+        .set_unreadable(DiscordUserId::new(unreadable.clone()), false);
+    let outcome = recovery::recover(&db, &drill.discord, None, T0 + 600)
+        .await
+        .unwrap();
+    assert!(matches!(outcome, RecoveryOutcome::Finished(_)));
+    drill.drain(&db, T0 + 610).await;
+    assert!(dms_to(&drill, &unreadable) > before);
+}
+
+#[tokio::test]
+async fn the_host_removes_the_unreadable_person_and_the_check_ends() {
+    let drill = Drill::new();
+    let (db, offers) = one_unreadable(&drill).await;
+    recovery::send_to_others(&db.lock().unwrap(), T0 + 520).unwrap();
+    swap_engine::leave_event(
+        &db.lock().unwrap(),
+        EVENT,
+        &offers[2].0,
+        swap_engine::LeaveActor::Host,
+        T0 + 530,
+    )
+    .unwrap();
+    let outcome = recovery::recover(&db, &drill.discord, None, T0 + 540)
+        .await
+        .unwrap();
+    assert!(matches!(outcome, RecoveryOutcome::Finished(_)));
     assert!(!restore_recovery::is_pending(db.lock().unwrap().conn()).unwrap());
-    assert!(drill.drain(&db, T0 + 540).await > 0);
 }
 
 #[tokio::test]
@@ -386,6 +474,7 @@ async fn a_turn_in_a_round_after_the_backup_is_seen_and_needs_a_decision() {
     };
     assert_eq!(summary.turns, 1);
     assert_eq!(summary.decisions, 1);
+    assert!(recovery::summary_text(&summary).contains("1 turn needs a decision"));
     assert!(seen(&db, &turn.2, &turn.0));
 
     // Round 2 opens again: the person does not get the track a second time.
@@ -403,19 +492,12 @@ async fn a_turn_in_a_round_after_the_backup_is_seen_and_needs_a_decision() {
 async fn a_restore_before_the_roster_lock_needs_no_check() {
     let drill = Drill::new();
     let db = drill.open();
-    {
-        let db = db.lock().unwrap();
-        create_event_with_secret(
-            &db,
-            EVENT,
-            "Early Swap",
-            42,
-            &EventSettings::default(),
-            Some(SECRET),
-            T0,
-        )
-        .unwrap();
-    }
+    // The seed receipts wait in the outbox when the backup is made.
+    seeded_event(&drill, &db.lock().unwrap());
+    let waiting = DeliveryRepo::pending(db.lock().unwrap().conn(), 100)
+        .unwrap()
+        .len();
+    assert!(waiting > 0);
     let backup = drill.backup(&db, T0 + 1);
     drop(db);
     let db = drill.restore(&backup, T0 + 2);
@@ -426,21 +508,232 @@ async fn a_restore_before_the_roster_lock_needs_no_check() {
             .unwrap(),
         RecoveryOutcome::NotNeeded
     ));
+    // The bot does not wait.
+    assert_eq!(drill.drain(&db, T0 + 4).await, waiting);
+}
+
+#[tokio::test]
+async fn a_claim_then_skip_after_the_backup_stays_seen() {
+    let drill = Drill::new();
+    let (db, offers) = active_event(&drill).await;
+    let backup = drill.backup(&db, T0 + 300);
+    claim_and_maybe_submit(&drill, &db, &offers[0], false, T0 + 400);
+    swap_engine::skip(&db.lock().unwrap(), EVENT, &offers[0].0, T0 + 410).unwrap();
+    drill.drain(&db, T0 + 420).await;
+    drop(db);
+    let db = drill.restore(&backup, T0 + 500);
+    assert!(matches!(
+        recovery::recover(&db, &drill.discord, None, T0 + 510)
+            .await
+            .unwrap(),
+        RecoveryOutcome::Finished(_)
+    ));
+    assert!(seen(&db, &offers[0].2, &offers[0].0));
+    assert_eq!(
+        status(&db, &offers[0].1),
+        AssignmentStatus::SkippedAfterClaim
+    );
+}
+
+#[tokio::test]
+async fn a_claim_only_in_a_fallback_thread_is_found_by_the_stored_thread_id() {
+    let drill = Drill::new();
+    let (db, offers) = active_event(&drill).await;
+    let backup = drill.backup(&db, T0 + 300);
+    // The person's DMs are closed: the file goes to a private thread.
+    let user = DiscordUserId::new(offers[0].0.clone());
+    drill.discord.close_dms(user.clone());
+    claim_and_maybe_submit(&drill, &db, &offers[0], false, T0 + 400);
+    drill.drain(&db, T0 + 420).await;
+    let thread = drill.discord.created_threads()[0].channel_id.clone();
+    // The person leaves the thread: no member list names them now.
+    drill.discord.remove_thread_member(&thread, &user);
+    drop(db);
+    let db = drill.restore(&backup, T0 + 500);
+    assert!(matches!(
+        recovery::recover(&db, &drill.discord, Some(&fallback()), T0 + 510)
+            .await
+            .unwrap(),
+        RecoveryOutcome::Finished(_)
+    ));
+    assert!(seen(&db, &offers[0].2, &offers[0].0));
+}
+
+#[tokio::test]
+async fn a_restore_check_that_reads_only_part_of_a_dm_keeps_sending_paused() {
+    let drill = Drill::new();
+    let (db, offers) = active_event(&drill).await;
+    claim_and_maybe_submit(&drill, &db, &offers[1], false, T0 + 250);
+    let backup = drill.backup(&db, T0 + 300);
+    claim_and_maybe_submit(&drill, &db, &offers[0], false, T0 + 400);
+    drill.drain(&db, T0 + 420).await;
+    drop(db);
+    let db = drill.restore(&backup, T0 + 500);
+    drill.discord.partial_next_fetch();
+    let outcome = recovery::recover(&db, &drill.discord, None, T0 + 510)
+        .await
+        .unwrap();
+    let RecoveryOutcome::Blocked(block) = outcome else {
+        panic!("a partial read must not finish the check: {outcome:?}");
+    };
+    assert_eq!(block.reason, "partial");
+    assert_eq!(block.participants, 1);
+    assert_eq!(drill.drain(&db, T0 + 520).await, 0);
+}
+
+#[tokio::test]
+async fn a_different_bot_account_does_not_finish_the_check() {
+    let drill = Drill::new();
+    let (db, offers) = active_event(&drill).await;
+    swap_db::restore_recovery::remember_bot_user(db.lock().unwrap().conn(), "bot-a").unwrap();
+    let backup = drill.backup(&db, T0 + 300);
+    claim_and_maybe_submit(&drill, &db, &offers[0], false, T0 + 400);
+    drill.drain(&db, T0 + 420).await;
+    drop(db);
+    let db = drill.restore(&backup, T0 + 500);
+    drill.discord.set_bot_id("bot-b");
+    let outcome = recovery::recover(&db, &drill.discord, None, T0 + 510)
+        .await
+        .unwrap();
+    assert!(matches!(outcome, RecoveryOutcome::Blocked(ref block) if block.reason == "other_bot"));
+    assert!(!seen(&db, &offers[0].2, &offers[0].0));
+    // With the bot from the backup the check ends.
+    drill.discord.set_bot_id("bot-a");
+    assert!(matches!(
+        recovery::recover(&db, &drill.discord, None, T0 + 520)
+            .await
+            .unwrap(),
+        RecoveryOutcome::Finished(_)
+    ));
+}
+
+#[tokio::test]
+async fn a_leave_after_the_backup_stays_a_leave() {
+    let drill = Drill::new();
+    let (db, offers) = active_event(&drill).await;
+    let backup = drill.backup(&db, T0 + 300);
+    claim_and_maybe_submit(&drill, &db, &offers[0], false, T0 + 400);
+    drill.drain(&db, T0 + 410).await;
+    // The leave message is a DM (the inbound leave test checks that).
+    swap_discord::DiscordPort::send_dm(
+        &drill.discord,
+        &DiscordUserId::new(offers[0].0.clone()),
+        swap_discord::OutboundMessage::text(recovery::LEFT_TEXT),
+    )
+    .await
+    .unwrap();
+    drop(db);
+    let db = drill.restore(&backup, T0 + 500);
+    let RecoveryOutcome::Finished(summary) = recovery::recover(&db, &drill.discord, None, T0 + 510)
+        .await
+        .unwrap()
+    else {
+        panic!("the check must finish");
+    };
+    assert_eq!(summary.left, 1);
+    let membership = swap_db::ParticipantRepo::get(db.lock().unwrap().conn(), EVENT, &offers[0].0)
+        .unwrap()
+        .unwrap()
+        .membership;
+    assert_eq!(membership, swap_core::Membership::Left);
+    // The claimed turn stays seen after the leave.
+    assert!(seen(&db, &offers[0].2, &offers[0].0));
+}
+
+#[tokio::test]
+async fn a_late_joiner_is_read_before_the_join() {
+    let drill = Drill::new();
+    let db = drill.open();
+    seeded_event(&drill, &db.lock().unwrap());
+    let backup = drill.backup(&db, T0 + 20);
+    let code = swap_db::TrackRepo::list_for_event(db.lock().unwrap().conn(), EVENT).unwrap()[0]
+        .code
+        .clone();
+    drop(db);
+    let db = drill.restore(&backup, T0 + 30);
+    // A restore before the roster lock: no check, but the event is known.
+    assert!(!restore_recovery::is_pending(db.lock().unwrap().conn()).unwrap());
+    // After the backup, a person who is not in it got the file of a track.
+    let late = DiscordUserId::new("late-1");
+    swap_discord::DiscordPort::send_dm(
+        &drill.discord,
+        &late,
+        swap_discord::OutboundMessage::text(swap_engine::delivery::track_file_caption(&code, T0)),
+    )
+    .await
+    .unwrap();
+    // A failed read refuses the join for now.
+    drill
+        .discord
+        .fail_next_fetch(DiscordError::Transport("offline".to_string()));
+    let read = recovery::read_before_join(&db, &drill.discord, EVENT, "late-1")
+        .await
+        .unwrap();
+    assert!(matches!(read, Some(Err("offline"))));
+    // The next join reads the DM, then the join marks the track as seen.
+    let Some(Ok(contents)) = recovery::read_before_join(&db, &drill.discord, EVENT, "late-1")
+        .await
+        .unwrap()
+    else {
+        panic!("the read must succeed");
+    };
+    {
+        let db = db.lock().unwrap();
+        swap_engine::signup(&db, EVENT, "late-1", "Late", "UTC", 3, T0 + 40).unwrap();
+        recovery::apply_after_join(&db, EVENT, "late-1", contents, T0 + 41).unwrap();
+    }
+    assert!(seen(&db, &code, "late-1"));
+    // A person in the restored roster needs no read.
+    assert!(
+        recovery::read_before_join(&db, &drill.discord, EVENT, "user-0")
+            .await
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]
-fn the_parser_reads_every_message_that_names_a_track() {
-    use recovery::{Evidence, evidence};
-    let file = swap_engine::delivery::track_file_caption("S7F3A", T0);
-    assert_eq!(
-        evidence(&file),
-        Some(("S7F3A".to_string(), Evidence::Claimed))
-    );
-    let receipt = swap_engine::delivery::receipt_content(3, "S7F3A");
-    assert_eq!(
-        evidence(&receipt),
-        Some(("S7F3A".to_string(), Evidence::Submitted))
-    );
+fn the_parser_reads_every_caption_the_app_has_sent() {
+    use recovery::{Evidence, evidence, left_evidence};
+    // Every form from `git log -p -S` on the caption code, oldest first, and
+    // the current text from the code.
+    let claims = [
+        "Track S7F3A. Your turn. Due at 1764412800 UTC.".to_string(),
+        "Track S7F3A. Your turn: edit it and send the file back here before <t:1764412800:f> (<t:1764412800:R>).".to_string(),
+        swap_engine::delivery::track_file_caption("S7F3A", T0),
+    ];
+    let submissions = [
+        "Received version 2 of track S7F3A. SHA-256: abc. Latest version wins.".to_string(),
+        "Received version 2 of track S7F3A. To replace it, send a new file here before the deadline.".to_string(),
+        "Got your edit of track S7F3A. You can send a newer file until <t:1764412800:f>.".to_string(),
+        "Got your edit of track S7F3A.".to_string(),
+        swap_engine::delivery::receipt_content("S7F3A", Some(T0)),
+        swap_engine::delivery::receipt_content("S7F3A", None),
+    ];
+    let skips = [
+        "You skipped track S7F3A. The track returns to the pool unchanged.".to_string(),
+        "You skipped track S7F3A. The track returns to its round unchanged.".to_string(),
+        "You skipped track S7F3A. Someone else gets it.".to_string(),
+        swap_engine::delivery::skip_receipt("S7F3A"),
+    ];
+    for (texts, kind) in [
+        (&claims[..], Evidence::Claimed),
+        (&submissions[..], Evidence::Submitted),
+        (&skips[..], Evidence::Skipped),
+    ] {
+        for text in texts {
+            assert_eq!(evidence(text), Some(("S7F3A".to_string(), kind)), "{text}");
+        }
+    }
+    let leaves = [
+        "You left the event. Your seed stays, and your past credits keep your name. The bot sends you no more DMs. Only the host can restore you.",
+        "You left the event. A seed that you own stays, and your past credits keep your name. The bot sends you no DMs unless the host asks you to return. Only the host can restore you.",
+        "You left the swap. The bot won't message you again.",
+        recovery::LEFT_TEXT,
+    ];
+    for text in leaves {
+        assert!(left_evidence(text), "{text}");
+    }
     let offer = swap_engine::delivery::offer_content("S7F3A", T0);
     assert_eq!(evidence(&offer), None, "an offer alone is not seen");
     assert_eq!(evidence("Track . Your turn"), None);

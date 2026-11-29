@@ -65,6 +65,7 @@ pub struct InboundService {
     backfill_warned: Arc<AtomicBool>,
     gateway_down: Arc<AtomicBool>,
     fallback_channel: Option<DiscordChannelId>,
+    startup_done: Arc<AtomicBool>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -105,6 +106,7 @@ impl InboundService {
             backfill_warned: Arc::new(AtomicBool::new(false)),
             gateway_down: Arc::new(AtomicBool::new(false)),
             fallback_channel: None,
+            startup_done: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -144,13 +146,20 @@ impl InboundService {
     }
 
     /// After the restore check, release the people that no DM backfill
-    /// finishes: those without a DM cursor.
+    /// finishes: those without a DM cursor, unless the check still holds them.
     fn release_people_without_cursor(&self) {
         let cursors = {
             let db = self.lock();
             DmCursorRepo::list(db.conn())
         };
         let Ok(cursors) = cursors else {
+            return;
+        };
+        let pending = {
+            let db = self.lock();
+            swap_db::restore_recovery::pending(db.conn())
+        };
+        let Ok(pending) = pending else {
             return;
         };
         let with_cursor: HashSet<String> =
@@ -161,6 +170,7 @@ impl InboundService {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .iter()
             .filter(|user| !with_cursor.contains(*user))
+            .filter(|user| pending.as_ref().is_none_or(|pending| !pending.holds(user)))
             .cloned()
             .collect();
         for user in waiting {
@@ -289,8 +299,21 @@ impl InboundService {
         swap_db::restore_recovery::is_pending(self.lock().conn()).unwrap_or(true)
     }
 
+    /// True while a restore check holds every send (D-090).
+    fn sending_paused(&self) -> bool {
+        swap_db::restore_recovery::pending(self.lock().conn())
+            .map(|pending| pending.is_some_and(|pending| !pending.send_to_others))
+            .unwrap_or(true)
+    }
+
+    /// True while the restore check holds this person (D-090).
+    fn holds(&self, user_id: &str) -> bool {
+        swap_db::restore_recovery::holds(self.lock().conn(), user_id).unwrap_or(true)
+    }
+
     /// Run the restore check (D-090) when one is waiting. Returns true when
-    /// sending can run.
+    /// sending can run: the check ended, or the host chose "Send to the
+    /// others" and only the unread people wait.
     pub async fn restore_check(&self) -> bool {
         if !self.restore_check_pending() {
             return true;
@@ -302,17 +325,32 @@ impl InboundService {
             self.now(),
         )
         .await;
-        match outcome {
-            Ok(crate::restore_recovery::RecoveryOutcome::Blocked(_)) => false,
-            Ok(_) => {
-                self.release_people_without_cursor();
-                self.wake.notify_one();
-                true
+        if let Err(error) = &outcome {
+            eprintln!("restore check failed: {error}");
+        }
+        let runs = !self.sending_paused();
+        if runs {
+            self.release_people_without_cursor();
+            self.wake.notify_one();
+        }
+        runs
+    }
+
+    /// Keep the bot account of this data, so that a restore can tell a
+    /// different bot (D-090). Only when no restore check waits.
+    async fn remember_bot(&self) {
+        if self.restore_check_pending() {
+            return;
+        }
+        match self.discord.current_user_id().await {
+            Ok(bot) => {
+                let db = self.lock();
+                if let Err(error) = swap_db::restore_recovery::remember_bot_user(db.conn(), &bot.0)
+                {
+                    eprintln!("bot user record failed: {error}");
+                }
             }
-            Err(error) => {
-                eprintln!("restore check failed: {error}");
-                false
-            }
+            Err(error) => eprintln!("bot user read failed: {error}"),
         }
     }
 
@@ -331,7 +369,7 @@ impl InboundService {
     /// or decision runs before the backfill reads it.
     pub fn tick_deadlines(&self) -> Result<crate::engine::DeadlineReport, String> {
         let waiting = self.gateway_down.load(Ordering::SeqCst)
-            || self.restore_check_pending()
+            || self.sending_paused()
             || !self
                 .backfill_pending
                 .lock()
@@ -364,11 +402,18 @@ impl InboundService {
     /// outage are held first (D-054), then the backfill reads the gap, and
     /// only then the deadline tick can expire an offer or open a decision.
     pub async fn startup_recovery(&self) {
+        self.remember_bot().await;
         // D-090: after a restore nothing else runs until the bot has read
         // its own DMs. The dispatch loop tries again.
         if !self.restore_check().await {
             return;
         }
+        self.resume_startup().await;
+    }
+
+    /// The start sequence after the restore check.
+    async fn resume_startup(&self) {
+        self.startup_done.store(true, Ordering::SeqCst);
         let outage = {
             let db = self.lock();
             crate::engine::recover_outage(&db, self.now())
@@ -396,12 +441,15 @@ impl InboundService {
     /// Retry only the participants whose startup backfill has not succeeded.
     pub async fn retry_backfill(&self) -> Result<BackfillReport, String> {
         if self.restore_check_pending() {
-            // The startup sequence stopped at the restore check. When the
-            // check passes now, run the rest of it once.
-            if self.restore_check().await {
-                Box::pin(self.startup_recovery()).await;
+            // Read the unread people again. When sending can run and the
+            // startup sequence stopped at the check, run the rest once.
+            if !self.restore_check().await {
+                return Ok(BackfillReport::default());
             }
-            return Ok(BackfillReport::default());
+            if !self.startup_done.load(Ordering::SeqCst) {
+                Box::pin(self.resume_startup()).await;
+                return Ok(BackfillReport::default());
+            }
         }
         let pending = self
             .backfill_pending
@@ -426,6 +474,10 @@ impl InboundService {
         let mut failure_event: Option<String> = None;
         for cursor in cursors {
             if only.is_some_and(|only| !only.contains(&cursor.user_id)) {
+                continue;
+            }
+            if self.holds(&cursor.user_id) {
+                // D-090: the restore check has not read this person yet.
                 continue;
             }
             if self.left_event(&cursor.user_id)?.is_some() {
@@ -1053,6 +1105,29 @@ impl InboundService {
             .as_ref()
             .map(|participant| participant.max_handoffs)
             .unwrap_or(crate::preferences::MAX_TRACKS);
+        // D-090: a person that a restored backup does not know may have had
+        // tracks after the backup. Read their DMs before the join.
+        let late_read = if participant.is_none() {
+            match crate::restore_recovery::read_before_join(
+                &self.db,
+                self.discord.as_ref(),
+                &event.id,
+                user_id,
+            )
+            .await
+            .map_err(|error| error.to_string())?
+            {
+                Some(Ok(contents)) => Some(contents),
+                Some(Err(_)) => {
+                    self.notify(user_id, crate::restore_recovery::PAUSE_TEXT)
+                        .await;
+                    return Ok(());
+                }
+                None => None,
+            }
+        } else {
+            None
+        };
         if participant.is_none() {
             // Until the person picks a zone, quiet hours use the host zone.
             let timezone = settings.host_timezone.as_deref().unwrap_or("UTC");
@@ -1070,6 +1145,16 @@ impl InboundService {
                 self.now(),
             )
             .map_err(|error| error.to_string())?;
+            if let Some(contents) = late_read {
+                crate::restore_recovery::apply_after_join(
+                    &db,
+                    &event.id,
+                    user_id,
+                    contents,
+                    self.now(),
+                )
+                .map_err(|error| error.to_string())?;
+            }
         }
         let formats = settings
             .allowed_extensions
@@ -1788,7 +1873,22 @@ impl InboundService {
         .await
         .map_err(|error| error.to_string())?;
         let content = match outcome {
-            Ok(_) => "You left the swap. The bot won't message you again.",
+            Ok(_) => {
+                // D-090: the leave message is a DM, so a restore check can
+                // read it. The button gets the usual short answer.
+                let db = self.lock();
+                enqueue_pending(
+                    db.conn(),
+                    event_id,
+                    &PendingDelivery::Left {
+                        user_id: user_id.to_string(),
+                        event_id: event_id.to_string(),
+                    },
+                    now,
+                )
+                .map_err(|error| error.to_string())?;
+                ACK_TEXT
+            }
             Err(EngineError::ParticipantLeft) => "You already left this swap.",
             Err(EngineError::ParticipantNotFound(_)) => "You are not in this swap event.",
             Err(error) => {
@@ -2253,6 +2353,21 @@ impl InboundService {
 impl InboundHandler for InboundService {
     async fn handle(&self, event: InboundEvent) -> Result<(), String> {
         let user_id = event.user_id().0.clone();
+        // D-090: during the restore check a button or a command gets one
+        // answer and does not run later. A DM file waits for the backfill.
+        let interaction = match &event {
+            InboundEvent::SlashCommand { interaction, .. }
+            | InboundEvent::Button { interaction, .. }
+            | InboundEvent::ModalSubmit { interaction, .. } => Some(interaction),
+            InboundEvent::DmAttachment { .. } | InboundEvent::MemberJoin { .. } => None,
+        };
+        if let Some(interaction) = interaction
+            && self.holds(&user_id)
+        {
+            self.reply(interaction, crate::restore_recovery::PAUSE_TEXT, Vec::new())
+                .await;
+            return Ok(());
+        }
         self.queue_sender(&user_id)?
             .send(event)
             .map_err(|_| "the inbound queue is closed".to_string())

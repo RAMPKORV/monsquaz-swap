@@ -569,7 +569,7 @@ async fn the_leave_button_on_a_dm_shows_the_same_warning() {
 }
 
 #[tokio::test]
-async fn a_confirm_within_15_minutes_leaves_without_a_dm() {
+async fn a_confirm_within_15_minutes_leaves_with_one_leave_dm() {
     let fixture = Fixture::started(3, EventSettings::default());
     let discord = Arc::new(FakeDiscord::new());
     let issued = T4;
@@ -597,12 +597,17 @@ async fn a_confirm_within_15_minutes_leaves_without_a_dm() {
         );
     }
     assert_eq!(discord.ephemeral_replies().len(), 1);
-    assert!(
-        discord
-            .sent_dms()
-            .iter()
-            .all(|dm| dm.user_id != DiscordUserId::new(user(0))),
-        "the leaver gets no DM"
+    // D-090: the leave message is a DM, so a restore check can read it. It
+    // is the only DM to the leaver.
+    let to_leaver: Vec<String> = discord
+        .sent_dms()
+        .iter()
+        .filter(|dm| dm.user_id == DiscordUserId::new(user(0)))
+        .map(|dm| dm.message.content.clone())
+        .collect();
+    assert_eq!(
+        to_leaver,
+        vec!["You left the swap. The bot won't message you again.".to_string()]
     );
     assert!(discord.sent_files().is_empty());
 }

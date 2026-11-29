@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import App, { lifecycleState } from "./App";
 import { packExtensions } from "./views/MissionControl";
-import { demoMissionControl } from "./data/demo";
+import { demoMissionControl, demoSetup } from "./data/demo";
 import {
   loadRevealPackage,
   resetDemoPlan,
@@ -993,6 +993,38 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     expect(await screen.findByText(".xm files only")).toBeInTheDocument();
     expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
+  });
+
+  it("lists WAV, FLAC, and MP3 for the module and audio option", async () => {
+    setUrl("?demo=1&view=setup&step=1&packType=Samples%20only");
+    render(<App />);
+    const option = await screen.findByRole("option", {
+      name: /Any module or audio format/,
+    });
+    expect(option).toHaveTextContent("WAV, FLAC, MP3");
+    expect(option).not.toHaveTextContent(/ogg/i);
+  });
+
+  // scenario: An old event keeps its saved file types
+  it("tells the host that zip is no longer accepted for tracks", async () => {
+    const setup = await demoSetup("default");
+    window.sessionStorage.setItem(
+      `msw.setup.draft.${setup.event?.id ?? "new"}`,
+      JSON.stringify({
+        ...setup.draft,
+        packType: "Samples only",
+        seedFormats: "saved",
+        savedFormats: ["it", "wav", "zip"],
+      }),
+    );
+    setUrl("?demo=1&view=setup&step=1");
+    render(<App />);
+    expect(
+      await screen.findByText("Zip files are no longer accepted for tracks."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: /Keep the saved file types/ }),
+    ).toHaveTextContent("(.it, .wav)");
   });
 
   // scenario: A changed pack type keeps the template track format

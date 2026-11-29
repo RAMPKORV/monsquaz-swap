@@ -801,7 +801,12 @@ fn seed_formats_of(settings: &EventSettings) -> String {
 fn seed_extensions(draft: &EventDraftDto) -> Vec<String> {
     match draft.seed_formats.as_str() {
         "one" => vec![draft.track_format.clone()],
-        "saved" => draft.saved_formats.clone(),
+        "saved" => draft
+            .saved_formats
+            .iter()
+            .filter(|extension| extension.as_str() != "zip")
+            .cloned()
+            .collect(),
         preset => preset_extensions(preset),
     }
 }
@@ -824,8 +829,9 @@ fn draft_from(event: &EventRecord, settings: &EventSettings) -> EventDraftDto {
             .clone()
             .unwrap_or_else(default_track_format),
         seed_formats: seed_formats_of(&settings),
+        // The saved list keeps a zip, so setup can say that zip went.
         saved_formats: if seed_formats_of(&settings) == "saved" {
-            settings.track_extensions()
+            settings.allowed_extensions.clone()
         } else {
             Vec::new()
         },
@@ -4381,7 +4387,7 @@ mod tests {
             (
                 "modules_audio",
                 None,
-                [swap_files::MODULE_EXTENSIONS, swap_files::AUDIO_EXTENSIONS].concat(),
+                [swap_files::MODULE_EXTENSIONS, &["wav", "flac", "mp3"]].concat(),
             ),
         ] {
             let (db, _directory) = test_db(seed_formats);
@@ -4407,11 +4413,16 @@ mod tests {
     // scenario: An old event keeps its saved file types
     #[test]
     fn an_old_event_keeps_exactly_its_saved_file_types() {
-        for saved in [
-            vec!["it"],
-            vec!["it", "wav"],
-            vec!["it", "zip"],
-            vec!["it", "xm", "mod", "s3m", "mptm", "mtm", "669"],
+        // Zip is never a track format (MSW-182); everything else stays exact.
+        for (saved, accepted) in [
+            (vec!["it"], vec!["it"]),
+            (vec!["it", "wav"], vec!["it", "wav"]),
+            (vec!["it", "zip"], vec!["it"]),
+            (vec!["it", "ogg", "zip"], vec!["it", "ogg"]),
+            (
+                vec!["it", "xm", "mod", "s3m", "mptm", "mtm", "669"],
+                vec!["it", "xm", "mod", "s3m", "mptm", "mtm", "669"],
+            ),
         ] {
             let (db, _directory) = test_db("old-file-types");
             let old = EventSettings {
@@ -4430,7 +4441,13 @@ mod tests {
             let created = create_host_event(&db, draft).unwrap();
             let saved_again = EventRepo::get(db.conn(), &created.id).unwrap().unwrap();
             let again: EventSettings = serde_json::from_str(&saved_again.settings_json).unwrap();
-            assert_eq!(again.track_extensions(), saved, "{saved:?}");
+            assert_eq!(again.track_extensions(), accepted, "{saved:?}");
+            assert!(!again.allowed_extensions.contains(&"zip".to_string()));
+            // The draft keeps the saved list, so setup can say that zip went.
+            let draft = draft_from(&event, &settings);
+            if saved.contains(&"zip") {
+                assert!(draft.saved_formats.contains(&"zip".to_string()));
+            }
         }
     }
 

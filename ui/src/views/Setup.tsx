@@ -21,6 +21,14 @@ const intros = [
 /** D-087: the module formats, in the engine order. The first is the default. */
 const trackFormats = ["it", "xm", "mod", "s3m", "mptm", "mtm", "669"];
 
+/** The audio formats of the advanced option; OGG is not one (MSW-182). */
+const audioFormats = ["wav", "flac", "mp3"];
+
+/** A zip is never a track, even when an older event saved it (MSW-182). */
+function savedTrackFormats(draft: EventDraft): string[] {
+  return draft.savedFormats.filter((item) => item !== "zip");
+}
+
 /** A module template starter file sets the track format (D-087). */
 function templatePack(draft: EventDraft): boolean {
   return draft.packType === "Module template + samples";
@@ -32,10 +40,10 @@ function draftFormats(draft: EventDraft): string[] {
     return templatePack(draft) ? [] : [draft.trackFormat];
   }
   if (draft.seedFormats === "saved") {
-    return draft.savedFormats;
+    return savedTrackFormats(draft);
   }
   return draft.seedFormats === "modules_audio"
-    ? [...trackFormats, "wav", "flac", "mp3", "ogg"]
+    ? [...trackFormats, ...audioFormats]
     : trackFormats;
 }
 
@@ -902,6 +910,9 @@ function FilesStep({
               </select>
             </Field>
           </div>
+          {draft.seedFormats === "saved" && draft.savedFormats.includes("zip") ? (
+            <p className="field-help">Zip files are no longer accepted for tracks.</p>
+          ) : null}
           <details className="advanced-settings">
             <summary>
               <Icon name="chevron-down" size={16} /> Advanced file options
@@ -923,11 +934,13 @@ function FilesStep({
               >
                 <option value="one">One track format (recommended)</option>
                 <option value="modules">Any module format</option>
-                <option value="modules_audio">Any module or audio format</option>
+                <option value="modules_audio">
+                  Any module or audio format (WAV, FLAC, MP3)
+                </option>
                 {draft.savedFormats.length > 0 ? (
                   <option value="saved">
                     Keep the saved file types (
-                    {draft.savedFormats.map((item) => `.${item}`).join(", ")})
+                    {savedTrackFormats(draft).map((item) => `.${item}`).join(", ")})
                   </option>
                 ) : null}
               </select>
@@ -1299,7 +1312,7 @@ function ReviewStep({
               : draft.seedFormats === "one"
                 ? `.${draft.trackFormat} files only`
                 : draft.seedFormats === "saved"
-                  ? draft.savedFormats.map((item) => `.${item}`).join(", ")
+                  ? savedTrackFormats(draft).map((item) => `.${item}`).join(", ")
                   : draft.seedFormats === "modules_audio"
                     ? "Any module or audio format"
                     : "Any module format"

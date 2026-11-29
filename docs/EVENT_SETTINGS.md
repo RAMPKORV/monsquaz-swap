@@ -188,7 +188,7 @@ Rules:
 |---|---|---|---|
 | Track format | The format of the module template starter file. Setup does not show it (D-087) | Derived from the starter file | Yes |
 | Track format without a template | `.it` | One of `.it`, `.xm`, `.mod`, `.s3m`, `.mptm`, `.mtm`, `.669` | Yes |
-| Seed formats (advanced) | One track format | One track format; any module format; any module or audio format (`.wav`, `.flac`, `.mp3`, `.ogg`) | Yes |
+| Seed formats (advanced) | One track format | One track format; any module format; any module or audio format (`.wav`, `.flac`, `.mp3`) | Yes |
 | Starter pack file | Template: one module file or a `.zip`. Samples only: a `.zip`. Reference track: one module or audio file | Per pack type. A `.zip` is for the starter pack only, not for a seed or an edit | Yes |
 | Format change | Forbidden | Forbidden; allowed with warning | Yes |
 | Maximum file size | 20 MiB | 1–20 MiB | Yes |
@@ -207,7 +207,8 @@ Rules:
 - With the advanced seed formats, each track keeps the format of its seed.
 - The bot must refuse a file in another format and name the track format in the DM.
 - Participant copy must name the track format when the event has one format.
-- An event from before D-087 keeps exactly its saved file types after a save with no change.
+- An event from before D-087 keeps exactly its saved file types after a save with no change, except zip.
+- The app must refuse a zip seed or edit for every event (MSW-182).
 - The refusal of a starter pack must tell the host how to fix the pack.
 - When the host changes a template pack to another type, setup must keep the track format.
 - Setup must then tell the host that the template is not part of the pack.

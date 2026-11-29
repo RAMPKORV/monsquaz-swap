@@ -56,7 +56,8 @@ Feature: Files, packs, and metadata
   Scenario: An old event keeps its saved file types
     Given an event that was saved before the track format existed
     When the host opens the event and saves it with no change
-    Then the event accepts the same file types as before
+    Then the event accepts the same file types as before, except zip
+    And setup tells the host that zip files are no longer accepted for tracks
 
   @pending
   Scenario: A format change is refused

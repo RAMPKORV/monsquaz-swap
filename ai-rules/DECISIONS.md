@@ -915,5 +915,5 @@ format is DERIVE or DEFAULT. The app refuses a template starter pack without
 one module format and tells the host how to fix it. The bot refuses a file in
 another format and names the track format. The join card, signup DM, help,
 claim message, and Round 1 post name the format. An event from before D-087
-keeps its saved file types. This replaces the per-event allowlist part of
-D-015.
+keeps its saved file types, except zip: no event accepts a zip seed or edit
+(MSW-182). This replaces the per-event allowlist part of D-015.

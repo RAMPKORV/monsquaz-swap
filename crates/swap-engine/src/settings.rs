@@ -332,7 +332,8 @@ impl EventSettings {
     }
 
     /// The formats a seed or an edit can use: the one track format, or the
-    /// allowlist of an advanced or older event.
+    /// allowlist of an advanced or older event. A zip is never a track, even
+    /// when an older event saved it (MSW-182).
     pub fn track_extensions(&self) -> Vec<String> {
         match &self.track_format {
             Some(format) => vec![format.clone()],
@@ -340,6 +341,7 @@ impl EventSettings {
                 .allowed_extensions
                 .iter()
                 .map(|extension| normalize_extension(extension))
+                .filter(|extension| extension != "zip")
                 .collect(),
         }
     }
@@ -429,6 +431,21 @@ mod tests {
         assert!(policy.is_extension_allowed("it"));
         assert!(!policy.is_extension_allowed("xm"));
         assert!(!policy.is_extension_allowed("wav"));
+    }
+
+    #[test]
+    fn an_old_event_never_accepts_a_zip_track() {
+        let old: EventSettings =
+            serde_json::from_str(r#"{"allowed_extensions": ["it", "zip"]}"#).unwrap();
+        assert_eq!(old.track_extensions(), vec!["it"]);
+        assert!(!old.file_policy().is_extension_allowed("zip"));
+    }
+
+    #[test]
+    fn the_default_audio_formats_are_wav_flac_and_mp3() {
+        let defaults = EventSettings::default().track_extensions();
+        assert!(defaults.contains(&"mp3".to_string()));
+        assert!(!defaults.contains(&"ogg".to_string()));
     }
 
     #[test]

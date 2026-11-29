@@ -18,7 +18,8 @@ pub const DEFAULT_EXTENSIONS: &[&str] = &[
 pub const MODULE_EXTENSIONS: &[&str] = &["it", "xm", "mod", "s3m", "mptm", "mtm", "669"];
 
 /// The audio formats an advanced event can accept for a seed (D-015, D-087).
-pub const AUDIO_EXTENSIONS: &[&str] = &["wav", "flac", "mp3", "ogg"];
+/// OGG is not one: its metadata scrub is not safe (MSW-182).
+pub const AUDIO_EXTENSIONS: &[&str] = &["wav", "flac", "mp3"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileKind {

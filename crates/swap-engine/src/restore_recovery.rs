@@ -16,7 +16,8 @@ use std::sync::Mutex;
 use swap_core::{AssignmentStatus, TrackState};
 use swap_db::restore_recovery::{self, PendingRecovery, RecoveryBlock, RecoverySummary};
 use swap_db::{
-    AssignmentRecord, AssignmentRepo, AuditRepo, Db, ParticipantRepo, PlanRepo, SeenRepo, TrackRepo,
+    AssignmentRecord, AssignmentRepo, AuditRepo, Db, DeliveryRepo, ParticipantRepo, PlanRepo,
+    SeenRepo, TrackRepo,
 };
 use swap_discord::{DiscordChannelId, DiscordError, DiscordPort, DiscordUserId};
 
@@ -204,6 +205,7 @@ pub async fn recover(
         return Ok(RecoveryOutcome::NotNeeded);
     };
     let mut summary = apply(&transaction, &pending, &turns, now)?;
+    cancel_delivered_files(&transaction, &turns, now)?;
     summary.skipped = pending.skip_unreadable;
     summary.unread = if reason.is_some() { failed.max(1) } else { 0 };
     for event_id in &pending.events {
@@ -326,6 +328,35 @@ fn apply(
         }
     }
     Ok(summary)
+}
+
+/// A track file that waited in the outbox at backup time and reached the DM
+/// after it must not go out a second time.
+fn cancel_delivered_files(
+    conn: &swap_db::Connection,
+    turns: &BTreeMap<(String, String), Turn>,
+    now: i64,
+) -> Result<(), EngineError> {
+    for row in DeliveryRepo::pending(conn, 100_000)? {
+        if row.kind != "file" {
+            continue;
+        }
+        let Ok(PendingDelivery::File {
+            user_id,
+            track_code,
+            ..
+        }) = PendingDelivery::decode(&row.payload)
+        else {
+            continue;
+        };
+        if turns
+            .get(&(user_id, track_code))
+            .is_some_and(|turn| turn.claimed)
+        {
+            DeliveryRepo::cancel(conn, &row.id, now, "the file is already in the DM")?;
+        }
+    }
+    Ok(())
 }
 
 /// Claim an offer that the backup still has as open, as the participant did

@@ -127,6 +127,45 @@ impl InboundService {
             }
             Err(error) => eprintln!("DM backfill cursor list failed: {error}"),
         }
+        // D-090: during a restore check every participant of a restored
+        // event waits, also one without a DM cursor in the backup.
+        let restored = {
+            let db = self.lock();
+            restored_participants(db.conn())
+        };
+        match restored {
+            Ok(users) => self
+                .backfill_pending
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .extend(users),
+            Err(error) => eprintln!("restore check participant list failed: {error}"),
+        }
+    }
+
+    /// After the restore check, release the people that no DM backfill
+    /// finishes: those without a DM cursor.
+    fn release_people_without_cursor(&self) {
+        let cursors = {
+            let db = self.lock();
+            DmCursorRepo::list(db.conn())
+        };
+        let Ok(cursors) = cursors else {
+            return;
+        };
+        let with_cursor: HashSet<String> =
+            cursors.into_iter().map(|cursor| cursor.user_id).collect();
+        let waiting: Vec<String> = self
+            .backfill_pending
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .iter()
+            .filter(|user| !with_cursor.contains(*user))
+            .cloned()
+            .collect();
+        for user in waiting {
+            self.finish_backfill_user(&user);
+        }
     }
 
     fn finish_backfill_user(&self, user_id: &str) {
@@ -266,6 +305,7 @@ impl InboundService {
         match outcome {
             Ok(crate::restore_recovery::RecoveryOutcome::Blocked(_)) => false,
             Ok(_) => {
+                self.release_people_without_cursor();
                 self.wake.notify_one();
                 true
             }
@@ -1903,6 +1943,22 @@ fn welcome_back(outage: &crate::engine::OutageReport) -> String {
         "Welcome back. The bot was offline for {length}, from <t:{}:f> to <t:{}:f>. {held} Commands and buttons sent in that time did not reach the bot. A person who ran /swap join during the outage must run it again.",
         outage.from, outage.to
     )
+}
+
+/// Every participant of an event that waits for a restore check.
+fn restored_participants(conn: &swap_db::Connection) -> Result<Vec<String>, swap_db::DbError> {
+    let Some(pending) = swap_db::restore_recovery::pending(conn)? else {
+        return Ok(Vec::new());
+    };
+    let mut users = Vec::new();
+    for event_id in &pending.events {
+        users.extend(
+            swap_db::ParticipantRepo::list_for_event(conn, event_id)?
+                .into_iter()
+                .map(|participant| participant.user_id),
+        );
+    }
+    Ok(users)
 }
 
 /// The private answer to a command or button. The real answer is a DM.

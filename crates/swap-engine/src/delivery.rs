@@ -309,7 +309,7 @@ impl PendingDelivery {
         Ok(bytes)
     }
 
-    fn decode(bytes: &[u8]) -> Result<Self, DeliveryError> {
+    pub(crate) fn decode(bytes: &[u8]) -> Result<Self, DeliveryError> {
         let (version, body) = bytes
             .split_first()
             .ok_or_else(|| DeliveryError::Codec("empty payload".to_string()))?;

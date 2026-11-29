@@ -646,3 +646,70 @@ async fn a_gateway_gap_holds_the_deadline_tick_until_the_backfill_ends() {
     assert_eq!(status, AssignmentStatus::Submitted);
     assert_eq!(open_decisions(&db, "overdue"), 0);
 }
+
+// scenario: A restore check that cannot read Discord keeps sending paused
+#[tokio::test]
+async fn a_pending_restore_check_holds_a_participant_without_a_dm_cursor() {
+    let setup = started_event();
+    let (user_id, assignment_id, _) = setup.offers[0].clone();
+    swap_db::restore_recovery::set(
+        setup.db.conn(),
+        &swap_db::restore_recovery::PendingRecovery {
+            events: vec![EVENT.to_string()],
+            backup_at: 2_250,
+            restored_at: 2_400,
+            blocked: None,
+            skip_unreadable: false,
+        },
+    )
+    .unwrap();
+    assert!(DmCursorRepo::list(setup.db.conn()).unwrap().is_empty());
+    let store = setup.store.clone();
+    let db = Arc::new(Mutex::new(setup.db));
+    let discord = Arc::new(FakeDiscord::new());
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    let service = service(db.clone(), store, discord.clone(), fetcher, 2_500);
+    service.mark_backfill_pending();
+
+    discord.fail_next_fetch(swap_discord::DiscordError::Transport("offline".to_string()));
+    service.startup_recovery().await;
+    swap_discord::InboundHandler::handle(
+        &service,
+        InboundEvent::Button {
+            interaction: swap_discord::InteractionRef::new("i-1", "token"),
+            user_id: DiscordUserId::new(user_id.clone()),
+            guild_id: None,
+            custom_id: swap_discord::CustomId::new(
+                EVENT,
+                swap_discord::Action::Claim,
+                Some(assignment_id.clone()),
+            )
+            .unwrap(),
+        },
+    )
+    .await
+    .unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let status = |db: &Arc<Mutex<Db>>| {
+        AssignmentRepo::get(db.lock().unwrap().conn(), &assignment_id)
+            .unwrap()
+            .unwrap()
+            .status
+    };
+    assert_eq!(
+        status(&db),
+        AssignmentStatus::Offered,
+        "the claim must wait for the restore check"
+    );
+
+    // The next try reads Discord. The claim runs after the check.
+    service.retry_backfill().await.unwrap();
+    for _ in 0..50 {
+        if status(&db) == AssignmentStatus::Claimed {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(status(&db), AssignmentStatus::Claimed);
+    service.stop_queues().await;
+}

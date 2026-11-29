@@ -235,6 +235,8 @@ async fn a_restore_finds_the_turns_after_the_backup_before_anything_is_sent() {
     // Sending stays paused: the outbox keeps its rows.
     let before = drill.discord.sent_dms().len() + drill.discord.sent_files().len();
     assert_eq!(drill.drain(&db, T0 + 510).await, 0);
+    // The file that waited in the outbox at backup time is queued again.
+    assert_eq!(pending_files(&db), 1);
 
     let outcome = recovery::recover(&db, &drill.discord, Some(&fallback()), T0 + 520)
         .await
@@ -257,6 +259,8 @@ async fn a_restore_finds_the_turns_after_the_backup_before_anything_is_sent() {
     assert!(!seen(&db, &offers[3].2, &offers[3].0));
     assert_eq!(status(&db, &offers[3].1), AssignmentStatus::Offered);
     assert!(!restore_recovery::is_pending(db.lock().unwrap().conn()).unwrap());
+    // It reached the DM after the backup, so it does not go out twice.
+    assert_eq!(pending_files(&db), 0);
 
     // Sending resumes, and the host summary is in the outbox.
     let alerts = DeliveryRepo::due(db.lock().unwrap().conn(), T0 + 600, 500)
@@ -266,6 +270,14 @@ async fn a_restore_finds_the_turns_after_the_backup_before_anything_is_sent() {
         .count();
     assert_eq!(alerts, 1);
     assert!(drill.drain(&db, T0 + 600).await > 0);
+}
+
+fn pending_files(db: &Arc<Mutex<Db>>) -> usize {
+    DeliveryRepo::pending(db.lock().unwrap().conn(), 1_000)
+        .unwrap()
+        .into_iter()
+        .filter(|row| row.kind == "file")
+        .count()
 }
 
 // scenario: A restore check that cannot read Discord keeps sending paused

@@ -257,12 +257,16 @@ export function ErrorState({
   detail = "Your event data is safe. Retry the request. If it fails again, restart the app. Then copy the error code.",
   code = "MSW-UI-001",
   onRetry,
+  headingLevel = 1,
 }: {
   title?: string;
   detail?: string;
   code?: string;
   onRetry: () => void;
+  /** 2 when the view keeps its own title above the error. */
+  headingLevel?: 1 | 2;
 }) {
+  const Heading = headingLevel === 1 ? "h1" : "h2";
   const [copied, setCopied] = useState(false);
 
   async function copyCode() {
@@ -283,7 +287,7 @@ export function ErrorState({
       <span className="state-panel__icon">
         <Icon name="alert" size={28} />
       </span>
-      <h1 tabIndex={-1}>{title}</h1>
+      <Heading tabIndex={-1}>{title}</Heading>
       <p>{detail}</p>
       <p className="error-code">
         Error code <code>{code}</code>

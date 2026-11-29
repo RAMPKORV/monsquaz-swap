@@ -238,7 +238,7 @@ export function PlannerView({
           detail="Create an event and collect seeds first. The planner can then build the matrix and the round graph."
           action={
             <Button
-              variant="secondary"
+              variant="primary"
               onClick={() => onAction("Open event setup")}
             >
               Open event setup

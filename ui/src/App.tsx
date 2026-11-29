@@ -8,6 +8,7 @@ import {
   Button,
   ErrorState,
   BrandMark,
+  PageHeader,
   Eyebrow,
   StatusChip,
   statusIcon,
@@ -962,8 +963,10 @@ export default function App() {
         <AuditLogSkeleton />
       )
     ) : status === "error" ? (
+      // The view keeps its title, so the host knows where the error is.
       <div className="view">
-        <ErrorState code={errorCode} onRetry={retry} />
+        <PageHeader title={viewTitles[view]} description="This page could not load." />
+        <ErrorState code={errorCode} onRetry={retry} headingLevel={2} />
       </div>
     ) : view === "mission" && mission ? (
       <MissionControlView
@@ -1331,6 +1334,16 @@ export function lifecycleState(
         : "next",
   );
 }
+
+const viewTitles: Record<ViewKey, string> = {
+  mission: "Mission control",
+  audit: "Audit log",
+  settings: "Settings",
+  setup: "Event setup",
+  people: "Participants",
+  plan: "Schedule planner",
+  reveal: "Reveal show",
+};
 
 /** The short phase label: "Setup", "Join", "Plan", "Round 3", or "Reveal". */
 export function phaseLabel(mission: MissionControl | null): string | null {

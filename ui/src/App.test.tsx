@@ -725,6 +725,17 @@ describe("App", () => {
     expect(screen.getByText("Draft preview")).toBeInTheDocument();
   });
 
+  it("keeps the view title on an error state", async () => {
+    setUrl("?demo=1&view=people&state=error");
+    render(<App />);
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Participants" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "The local service did not answer" }),
+    ).toBeInTheDocument();
+  });
+
   it("shows the first-run state", async () => {
     setUrl("?demo=1&state=empty");
     render(<App />);

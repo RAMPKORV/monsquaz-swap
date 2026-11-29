@@ -192,7 +192,7 @@ export function PeopleView({
           title="No event yet"
           detail="Create an event first. People then join by sending one seed track to the bot."
           action={
-            <Button variant="secondary" onClick={() => onAction("Open event setup")}>
+            <Button variant="primary" onClick={() => onAction("Open event setup")}>
               Open event setup
             </Button>
           }
@@ -335,7 +335,7 @@ export function PeopleView({
           action={
             rows.length > 0 ? (
               <Button
-                variant="secondary"
+                variant="primary"
                 onClick={() => {
                   setQuery("");
                   setRole("all");

@@ -78,7 +78,7 @@ export function AuditLogView({
               : "Create an event to start the audit log. Every host action is written here and cannot be edited or deleted."
           }
           action={
-            <Button variant="secondary" onClick={onNavigate}>
+            <Button variant="primary" onClick={onNavigate}>
               {hasEvent ? "Open mission control" : "Open event setup"}
             </Button>
           }
@@ -129,7 +129,7 @@ export function AuditLogView({
               detail="Clear the search or choose another action. The full log is still here."
               action={
                 <Button
-                  variant="secondary"
+                  variant="primary"
                   onClick={() => {
                     setQuery("");
                     setAction("all");

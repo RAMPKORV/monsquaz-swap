@@ -38,6 +38,7 @@ pub struct E2eHost {
     settings: SettingsDto,
     defaults: E2eDefaults,
     gateway: Option<swap_discord::GatewayHealth>,
+    audio: crate::audio::AudioStatusDto,
 }
 
 /// The server and channel names that the browser setup sends.
@@ -65,7 +66,18 @@ impl E2eHost {
             settings,
             defaults,
             gateway: None,
+            audio: crate::audio::AudioSupport::discover().status(),
         }
+    }
+
+    pub fn audio(&self) -> crate::audio::AudioStatusDto {
+        self.audio.clone()
+    }
+
+    /// Use a fixed audio state. The fixture generator sets one so the
+    /// committed demo data does not depend on the build machine (D-091).
+    pub fn set_audio(&mut self, audio: crate::audio::AudioStatusDto) {
+        self.audio = audio;
     }
 
     /// Report this gateway health in mission control. The UI fixture
@@ -190,6 +202,7 @@ impl E2eHost {
                 db,
                 &self.settings,
                 self.gateway.clone(),
+                self.audio.clone(),
             )?),
             "host_create_event" => {
                 let draft: EventDraftDto = serde_json::from_value(
@@ -609,8 +622,9 @@ pub fn mission_control_json(
     db: &Db,
     settings: &SettingsDto,
     health: Option<swap_discord::GatewayHealth>,
+    audio: crate::audio::AudioStatusDto,
 ) -> Result<Value, String> {
-    to_value(mission_control_with_health(db, settings, health)?)
+    to_value(mission_control_with_health(db, settings, health, audio)?)
 }
 
 fn string(value: &Value, name: &str) -> Result<String, String> {

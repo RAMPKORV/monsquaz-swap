@@ -50,8 +50,8 @@ impl HeadlessApp {
         clock.set(BASE_TIME).map_err(|error| error.to_string())?;
         let db = Db::open(workspace.db()).map_err(|error| error.to_string())?;
         let store = swap_files::BlobStore::new(workspace.files());
-        let preparer = OpenMptPreparer::discover()
-            .map_err(|error| format!("openmpt123 is required: {error}"))?;
+        let preparer =
+            OpenMptPreparer::discover().unwrap_or_else(|_| OpenMptPreparer::unverified());
         let discord = HttpDiscordPort::with_proxy(sim.token(), sim.http_host())
             .map_err(|error| error.to_string())?;
         let fetcher =

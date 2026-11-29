@@ -207,6 +207,7 @@ impl World {
             },
             false,
         )?;
+        host.set_audio(monsquaz_swap_lib::audio::AudioStatusDto::fixture_bundled());
         let mut world = Self {
             _dir: dir,
             clock,

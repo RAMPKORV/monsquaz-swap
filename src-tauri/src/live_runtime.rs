@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use swap_discord::{GatewayHealth, HttpAttachmentFetcher, HttpDiscordPort};
-use swap_engine::{InboundService, OpenMptPreparer, SystemClock};
+use swap_engine::{InboundService, SystemClock};
 use swap_files::BlobStore;
 use tauri::{AppHandle, Manager};
 use tokio::sync::watch;
@@ -87,10 +87,9 @@ impl LiveRuntime {
             alert_channel_id.as_deref(),
         )?));
         let store = BlobStore::new(directory.join("files"));
-        let preparer = Arc::new(
-            OpenMptPreparer::discover()
-                .map_err(|error| format!("openmpt123 is not available: {error}"))?,
-        );
+        // A missing openmpt123 must not stop the bot (D-091). The preparer
+        // still scrubs modules and records the A/B check as unverified.
+        let preparer = Arc::new(app.state::<crate::audio::AudioSupport>().preparer());
         let discord = Arc::new(HttpDiscordPort::new(&token).map_err(|error| error.to_string())?);
         let fetcher = Arc::new(HttpAttachmentFetcher::new().map_err(|error| error.to_string())?);
         let fallback_channel = if dm_fallback {

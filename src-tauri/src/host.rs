@@ -46,6 +46,7 @@ pub struct MissionControlDto {
     late_seeds: Vec<LateSeedDto>,
     async_overview: Option<AsyncOverviewDto>,
     rounds: Vec<RoundRowDto>,
+    audio: crate::audio::AudioStatusDto,
 }
 
 /// One round as a pattern row: one cell per track. R1 is the seed round.
@@ -3027,18 +3028,25 @@ pub async fn host_mission_control(
             None
         }
     };
-    mission_control_with_health(&db, &settings, gateway)
+    let audio = app.state::<crate::audio::AudioSupport>().status();
+    mission_control_with_health(&db, &settings, gateway, audio)
 }
 
 #[cfg(test)]
 fn mission_control(db: &Db, settings: &SettingsDto) -> Result<MissionControlDto, String> {
-    mission_control_with_health(db, settings, None)
+    mission_control_with_health(
+        db,
+        settings,
+        None,
+        crate::audio::AudioStatusDto::missing_for_test(),
+    )
 }
 
 fn mission_control_with_health(
     db: &Db,
     settings: &SettingsDto,
     gateway: Option<swap_discord::GatewayHealth>,
+    audio: crate::audio::AudioStatusDto,
 ) -> Result<MissionControlDto, String> {
     let Some(event) = current_event(db)? else {
         return Ok(MissionControlDto {
@@ -3050,6 +3058,7 @@ fn mission_control_with_health(
             activity: Vec::new(),
             timeline: Vec::new(),
             facts: Vec::new(),
+            audio,
             join: JoinInfoDto {
                 formats: swap_files::DEFAULT_EXTENSIONS
                     .iter()
@@ -3468,6 +3477,14 @@ fn mission_control_with_health(
             label: "Timezone".to_string(),
             value: settings.timezone.clone(),
         },
+        EventFactDto {
+            label: "Audio previews".to_string(),
+            value: match audio.origin.as_str() {
+                "bundled" => "Bundled copy".to_string(),
+                "path" => "openmpt123 on PATH".to_string(),
+                _ => "Off: A/B check unverified".to_string(),
+            },
+        },
     ];
     if let Ok(status) = swap_engine::event_status(db, &event.id) {
         let participants =
@@ -3596,6 +3613,7 @@ fn mission_control_with_health(
         late_seeds,
         async_overview,
         rounds,
+        audio,
     })
 }
 
@@ -5159,7 +5177,13 @@ mod tests {
         assert_eq!(summary.name, "Live Mission");
         assert_eq!(mission.timeline.len(), 5);
         assert_eq!(mission.timeline[0].state, "current");
-        assert_eq!(mission.facts.len(), 6);
+        assert_eq!(mission.facts.len(), 7);
+        assert!(
+            mission
+                .facts
+                .iter()
+                .any(|fact| fact.label == "Audio previews")
+        );
         assert_eq!(
             mission.next_action.as_ref().unwrap().action_label,
             "Set up Round 1"

@@ -1030,6 +1030,7 @@ export default function App() {
       <RevealView
         data={revealPackage}
         streamSafe={streamSafe}
+        audio={mission?.audio}
         onStreamSafeChange={setStreamSafe}
         onAction={(message) => {
           if (message === "Open event setup") {
@@ -1095,6 +1096,7 @@ export default function App() {
     ) : view === "settings" && settings ? (
       <SettingsView
         settings={settings}
+        audio={mission?.audio}
         dirty={dirty}
         onSettings={(next) => {
           setSettings(next);

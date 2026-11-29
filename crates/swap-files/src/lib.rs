@@ -17,8 +17,10 @@ pub use policy::{
     sha256_hex,
 };
 pub use render::{
-    AbResult, ModuleRenderer, OpenMptRenderer, PREVIEW_SECONDS, PrepareError, PreparedDelivery,
-    RenderError, compare_audio, prepare_module, render_preview, wav_audio_data,
+    AbResult, LocatedRenderer, ModuleRenderer, OpenMptRenderer, PREVIEW_SECONDS, PrepareError,
+    PreparedDelivery, RenderError, RendererOrigin, compare_audio, executable_on_path,
+    prepare_module, prepare_module_unverified, render_preview, renderer_file_name,
+    renderer_version, select_renderer, wav_audio_data,
 };
 pub use scrub::{ScrubError, ScrubSummary, Scrubbed, scrub_metadata};
 pub use store::{BlobStore, StoreError, StoredBlob};

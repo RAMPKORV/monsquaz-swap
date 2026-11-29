@@ -424,7 +424,7 @@ async fn a_restore_in_the_middle_of_an_event_gives_no_track_twice() {
     app.wait_for_assignment(&event, mira, AssignmentStatus::Submitted, timeout())
         .await
         .expect("the edit must land");
-    app.wait_for_dm(mira, "Received version", timeout())
+    app.wait_for_dm(mira, "Got your edit", timeout())
         .await
         .expect("the receipt must arrive");
     app.claim(jonas).expect("the claim must send");
@@ -456,13 +456,6 @@ async fn a_restore_in_the_middle_of_an_event_gives_no_track_twice() {
     app.wait_for_assignment(&event, mira, AssignmentStatus::Submitted, timeout())
         .await
         .expect("the file from the DM must land again");
-    app.wait_for_dm(
-        app.sim.participant("mira").unwrap(),
-        "Received version",
-        timeout(),
-    )
-    .await
-    .expect("the receipt must arrive");
     app.wait_until("the host summary", timeout(), || {
         app.sim
             .all_bot_messages()

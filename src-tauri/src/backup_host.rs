@@ -1076,11 +1076,12 @@ fn check_folder(data: &Path, folder: &Path) -> Result<(), HostError> {
 }
 
 #[tauri::command]
-pub fn host_backup_status(
-    app: AppHandle,
-    runtime: State<'_, BackupRuntime>,
-) -> Result<BackupStatusDto, HostError> {
-    status(&app, &runtime)
+pub async fn host_backup_status(app: AppHandle) -> Result<BackupStatusDto, HostError> {
+    crate::off_main_thread(move || {
+        let runtime = app.state::<BackupRuntime>();
+        status(&app, &runtime)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1101,29 +1102,32 @@ pub async fn host_backup_choose_folder(
 }
 
 #[tauri::command]
-pub fn host_backup_set_retention(
+pub async fn host_backup_set_retention(
     app: AppHandle,
-    runtime: State<'_, BackupRuntime>,
     keep_transition: usize,
     keep_daily: usize,
 ) -> Result<BackupStatusDto, HostError> {
-    if !(1..=365).contains(&keep_transition) || !(1..=365).contains(&keep_daily) {
-        return Err(HostError {
-            code: CODE_FOLDER.to_string(),
-            message: "Keep between 1 and 365 backups of each kind.".to_string(),
-            detail: None,
-        });
-    }
-    let data = data_dir(&app).map_err(HostError::write)?;
-    let mut config = read_config(&data);
-    config.keep_transition = keep_transition;
-    config.keep_daily = keep_daily;
-    write_config(&data, &config).map_err(HostError::write)?;
-    if let Some(root) = config.root() {
-        backup::prune(&root, config.retention())
-            .map_err(|error| map_create_error(error, &data, config.folder.as_deref()))?;
-    }
-    status(&app, &runtime)
+    crate::off_main_thread(move || {
+        let runtime = app.state::<BackupRuntime>();
+        if !(1..=365).contains(&keep_transition) || !(1..=365).contains(&keep_daily) {
+            return Err(HostError {
+                code: CODE_FOLDER.to_string(),
+                message: "Keep between 1 and 365 backups of each kind.".to_string(),
+                detail: None,
+            });
+        }
+        let data = data_dir(&app).map_err(HostError::write)?;
+        let mut config = read_config(&data);
+        config.keep_transition = keep_transition;
+        config.keep_daily = keep_daily;
+        write_config(&data, &config).map_err(HostError::write)?;
+        if let Some(root) = config.root() {
+            backup::prune(&root, config.retention())
+                .map_err(|error| map_create_error(error, &data, config.folder.as_deref()))?;
+        }
+        status(&app, &runtime)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1160,39 +1164,42 @@ pub async fn host_backup_now(
 }
 
 #[tauri::command]
-pub fn host_backup_purge(
+pub async fn host_backup_purge(
     app: AppHandle,
-    runtime: State<'_, BackupRuntime>,
     confirmation: String,
 ) -> Result<BackupStatusDto, HostError> {
-    let data = data_dir(&app).map_err(HostError::write)?;
-    let config = read_config(&data);
-    let root = config.root().ok_or_else(HostError::no_folder)?;
-    let count = items(&root)
-        .map_err(|error| map_folder_error(error, &data, config.folder.as_deref()))?
-        .len();
-    backup::purge(&root, &confirmation)
-        .map_err(|error| map_purge_error(error, &data, config.folder.as_deref()))?;
-    if let Ok(db) = Db::open(data.join(DB_FILE))
-        && let Ok(Some(event_id)) = MetaRepo::get(db.conn(), "host.current_event")
-    {
-        let label = config
-            .folder
-            .as_deref()
-            .map(folder_name)
-            .unwrap_or_else(|| "the backup folder".to_string());
-        let _ = AuditRepo::insert(
-            db.conn(),
-            &event_id,
-            crate::host::now_secs(),
-            "Host",
-            "Every backup deleted",
-            Some(&label),
-            &serde_json::json!({ "backups": count }).to_string(),
-        );
-    }
-    clear_failure(&runtime.failure_sink());
-    status(&app, &runtime)
+    crate::off_main_thread(move || {
+        let runtime = app.state::<BackupRuntime>();
+        let data = data_dir(&app).map_err(HostError::write)?;
+        let config = read_config(&data);
+        let root = config.root().ok_or_else(HostError::no_folder)?;
+        let count = items(&root)
+            .map_err(|error| map_folder_error(error, &data, config.folder.as_deref()))?
+            .len();
+        backup::purge(&root, &confirmation)
+            .map_err(|error| map_purge_error(error, &data, config.folder.as_deref()))?;
+        if let Ok(db) = Db::open(data.join(DB_FILE))
+            && let Ok(Some(event_id)) = MetaRepo::get(db.conn(), "host.current_event")
+        {
+            let label = config
+                .folder
+                .as_deref()
+                .map(folder_name)
+                .unwrap_or_else(|| "the backup folder".to_string());
+            let _ = AuditRepo::insert(
+                db.conn(),
+                &event_id,
+                crate::host::now_secs(),
+                "Host",
+                "Every backup deleted",
+                Some(&label),
+                &serde_json::json!({ "backups": count }).to_string(),
+            );
+        }
+        clear_failure(&runtime.failure_sink());
+        status(&app, &runtime)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1252,26 +1259,28 @@ pub async fn host_restore_choose_folder(
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(folder);
     }
-    host_restore_source(app, runtime)
+    host_restore_source(app).await
 }
 
 #[tauri::command]
-pub fn host_restore_source(
-    app: AppHandle,
-    runtime: State<'_, BackupRuntime>,
-) -> Result<RestoreSourceDto, HostError> {
-    let data = data_dir(&app).map_err(HostError::write)?;
-    let Ok((root, folder)) = restore_root(&data, &runtime) else {
-        return Ok(RestoreSourceDto {
-            folder_name: None,
-            backups: Vec::new(),
-        });
-    };
-    let backups = items(&root).map_err(|error| map_folder_error(error, &data, Some(&folder)))?;
-    Ok(RestoreSourceDto {
-        folder_name: Some(folder_name(&folder)),
-        backups,
+pub async fn host_restore_source(app: AppHandle) -> Result<RestoreSourceDto, HostError> {
+    crate::off_main_thread(move || {
+        let runtime = app.state::<BackupRuntime>();
+        let data = data_dir(&app).map_err(HostError::write)?;
+        let Ok((root, folder)) = restore_root(&data, &runtime) else {
+            return Ok(RestoreSourceDto {
+                folder_name: None,
+                backups: Vec::new(),
+            });
+        };
+        let backups =
+            items(&root).map_err(|error| map_folder_error(error, &data, Some(&folder)))?;
+        Ok(RestoreSourceDto {
+            folder_name: Some(folder_name(&folder)),
+            backups,
+        })
     })
+    .await
 }
 
 fn newest_recovery_dir(data: &Path) -> Option<PathBuf> {
@@ -1287,25 +1296,31 @@ fn newest_recovery_dir(data: &Path) -> Option<PathBuf> {
 }
 
 #[tauri::command]
-pub fn host_backup_reveal_folder(app: AppHandle) -> Result<(), HostError> {
-    let data = data_dir(&app).map_err(HostError::write)?;
-    let folder = read_config(&data).folder.ok_or_else(HostError::no_folder)?;
-    app.opener()
-        .reveal_item_in_dir(&folder)
-        .map_err(|error| HostError::folder(redact(error, &data, Some(&folder))))
+pub async fn host_backup_reveal_folder(app: AppHandle) -> Result<(), HostError> {
+    crate::off_main_thread(move || {
+        let data = data_dir(&app).map_err(HostError::write)?;
+        let folder = read_config(&data).folder.ok_or_else(HostError::no_folder)?;
+        app.opener()
+            .reveal_item_in_dir(&folder)
+            .map_err(|error| HostError::folder(redact(error, &data, Some(&folder))))
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn host_open_recovery_folder(app: AppHandle) -> Result<(), HostError> {
-    let data = data_dir(&app).map_err(HostError::write)?;
-    let folder = newest_recovery_dir(&data).ok_or_else(|| HostError {
-        code: CODE_FOLDER.to_string(),
-        message: "There is no recovery folder yet. Restore a backup first.".to_string(),
-        detail: None,
-    })?;
-    app.opener()
-        .open_path(folder.to_string_lossy().to_string(), None::<&str>)
-        .map_err(|error| HostError::folder(redact(error, &data, Some(&folder))))
+pub async fn host_open_recovery_folder(app: AppHandle) -> Result<(), HostError> {
+    crate::off_main_thread(move || {
+        let data = data_dir(&app).map_err(HostError::write)?;
+        let folder = newest_recovery_dir(&data).ok_or_else(|| HostError {
+            code: CODE_FOLDER.to_string(),
+            message: "There is no recovery folder yet. Restore a backup first.".to_string(),
+            detail: None,
+        })?;
+        app.opener()
+            .open_path(folder.to_string_lossy().to_string(), None::<&str>)
+            .map_err(|error| HostError::folder(redact(error, &data, Some(&folder))))
+    })
+    .await
 }
 
 fn preview(data: &Path, root: &Path, id: &str) -> Result<RestorePreviewDto, backup::BackupError> {

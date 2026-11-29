@@ -228,3 +228,56 @@ pub fn run() {
         }
     });
 }
+
+/// Run the blocking body of a command on the blocking thread pool. A Tauri
+/// command that is not `async` runs on the main thread and freezes the
+/// window while it reads the database or the disk (MSW-147).
+pub(crate) async fn off_main_thread<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> T {
+    match tokio::task::spawn_blocking(work).await {
+        Ok(value) => value,
+        Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+        Err(error) => panic!("a command task stopped: {error}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // MSW-147: only `health`, which does no I/O, may run on the main thread.
+    #[test]
+    fn every_command_with_io_is_async() {
+        let sources = [
+            ("lib.rs", include_str!("lib.rs")),
+            ("host.rs", include_str!("host.rs")),
+            ("backup_host.rs", include_str!("backup_host.rs")),
+            ("setup_host.rs", include_str!("setup_host.rs")),
+        ];
+        let mut blocking = Vec::new();
+        for (file, source) in sources {
+            let lines: Vec<&str> = source.lines().collect();
+            for (index, line) in lines.iter().enumerate() {
+                if line.trim() != "#[tauri::command]" {
+                    continue;
+                }
+                let signature = lines[index + 1].trim();
+                if !signature.contains("async fn") && !signature.starts_with("fn health(") {
+                    blocking.push(format!("{file}: {signature}"));
+                }
+            }
+        }
+        assert!(
+            blocking.is_empty(),
+            "commands on the main thread: {blocking:#?}"
+        );
+    }
+
+    #[test]
+    fn off_main_thread_returns_the_value() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        let thread = runtime.block_on(super::off_main_thread(|| std::thread::current().id()));
+        assert_ne!(thread, std::thread::current().id());
+    }
+}

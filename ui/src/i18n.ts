@@ -14,13 +14,16 @@ export const messages = {
       "Send these instructions in the server before you lock the roster.",
     intro: "Join the swap:",
     commandLabel: "Run /swap join in the server.",
+    /** On screen the code box shows the command, so the words do not repeat it. */
+    commandLead: "Run this in the server:",
+    retryShort: "If the bot does not answer within a minute, you can run it again.",
     command: "/swap join",
     retry:
       "If the bot does not answer within a minute, you can run /swap join again.",
     options:
-      "The bot then asks in your DMs how many tracks you will edit ({minimum}–20) and your timezone. Press a button to answer.",
+      "The bot then asks in your DMs for your claim cap ({minimum}–20), the number of tracks you will edit, and your timezone. Press a button to answer.",
     strictOptions:
-      "The bot then asks in your DMs how many tracks you will edit, from {minimum} to 20, and your timezone. Press a button to answer.",
+      "The bot then asks in your DMs for your claim cap ({minimum}–20), the number of tracks you will edit, and your timezone. Press a button to answer.",
     asyncOptions:
       "The bot then asks in your DMs for your timezone. Press a button to answer. The host sets the number of tracks you claim.",
     seedLabel:

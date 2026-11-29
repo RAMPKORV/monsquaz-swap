@@ -769,9 +769,11 @@ describe("App", () => {
     });
     const card = heading.closest("section")!;
     expect(card.textContent).not.toMatch(/\{[a-z]+\}/);
-    expect(card.textContent).toContain("Run /swap join in the server.");
+    // On screen the code box carries the command once.
+    expect(card.textContent).toContain("Run this in the server:");
+    expect(card.textContent?.match(/\/swap join/g)).toHaveLength(1);
     expect(card.textContent).toMatch(
-      /The bot then asks in your DMs how many tracks you will edit/,
+      /The bot then asks in your DMs for your claim cap/,
     );
     expect(card.querySelector(".join-steps strong")).toBeNull();
   });

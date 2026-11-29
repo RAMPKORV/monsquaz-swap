@@ -27,7 +27,7 @@ describe("i18n", () => {
     );
     // D-086: the join command takes no option. The bot asks with buttons.
     expect(text).toContain(
-      "2. The bot then asks in your DMs how many tracks you will edit (1–20) and your timezone. Press a button to answer.",
+      "2. The bot then asks in your DMs for your claim cap (1–20), the number of tracks you will edit, and your timezone. Press a button to answer.",
     );
     expect(text).not.toContain("{minimum}");
     expect(text).not.toMatch(/Set your timezone|option/);
@@ -42,7 +42,7 @@ describe("i18n", () => {
 
   it("drops the blocking warning from the strict options", () => {
     const text = joinInstructions("Europe/Stockholm", ["it"], 20, "Classic", 4);
-    expect(text).toContain("how many tracks you will edit, from 4 to 20, and your timezone");
+    expect(text).toContain("your claim cap (4–20), the number of tracks you will edit, and your timezone");
     expect(text).not.toContain("blocks");
   });
 

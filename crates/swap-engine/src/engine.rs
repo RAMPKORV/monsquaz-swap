@@ -238,6 +238,9 @@ pub enum EngineError {
     PlanChanged,
     #[error("the plan is not valid: {0}")]
     PlanInvalid(String),
+    /// The independent plan check refused the plan (MSW-107).
+    #[error("{0}")]
+    PlanBlocked(crate::plan_check::PlanBlock),
     #[error("the participant has not left the event")]
     ParticipantNotLeft,
     #[error("a restore request is already pending for this participant")]
@@ -1761,14 +1764,20 @@ fn generate_schedule_internal(
         let fallback = group_plan.phases.iter().any(|phase| phase.global_pool);
         (group_plan.assignments, fallback)
     } else {
-        let schedule = Schedule::generate_with_free_tracks(
+        let schedule = match Schedule::generate_with_free_tracks(
             &people,
             &specs,
             &free_tracks,
             rounds,
             plan_seed,
             strategy,
-        )?;
+        ) {
+            Ok(schedule) => schedule,
+            Err(swap_core::ScheduleError::Infeasible { round }) if free_tracks.is_empty() => {
+                return Err(infeasible_plan(round, &active, &tracks));
+            }
+            Err(error) => return Err(error.into()),
+        };
         (schedule.assignments, schedule.fallback)
     };
 
@@ -1989,6 +1998,45 @@ fn swapped_assignments(
         }
     }
     Ok(swapped)
+}
+
+/// The planner found no complete round. When the first exchange round has a
+/// verified Hall certificate, name its blocking tracks and eligible people
+/// (MSW-107); otherwise keep the planner error.
+fn infeasible_plan(
+    round: u32,
+    active: &[&ParticipantRecord],
+    tracks: &[TrackRecord],
+) -> EngineError {
+    let ids = active
+        .iter()
+        .map(|participant| participant.user_id.clone())
+        .collect::<std::collections::BTreeSet<_>>();
+    let names = active
+        .iter()
+        .map(|participant| {
+            (
+                participant.user_id.clone(),
+                participant.display_name.clone(),
+            )
+        })
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let owners = tracks
+        .iter()
+        .map(|track| (track.code.clone(), track.owner_id.clone()))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    match crate::plan_check::check_before_lock(&crate::plan_check::LockInput {
+        assignments: &[],
+        rounds: 1,
+        active: &ids,
+        owners: &owners,
+        names: &names,
+        departed: &std::collections::BTreeSet::new(),
+        allow_gaps: false,
+    }) {
+        Err(block) if !block.tracks.is_empty() => EngineError::PlanBlocked(block),
+        _ => EngineError::Schedule(swap_core::ScheduleError::Infeasible { round }),
+    }
 }
 
 fn validate_plan_assignments(
@@ -2401,6 +2449,34 @@ pub fn verify_commitment(db: &Db, event_id: &str) -> Result<VerifyOutcome, Engin
     })
 }
 
+/// Run the independent plan check on the latest plan without locking it
+/// (MSW-107). `None` means that no plan exists or that the check passes. The
+/// host planner shows the block before the host tries to lock.
+pub fn plan_lock_check(
+    db: &Db,
+    event_id: &str,
+) -> Result<Option<crate::plan_check::PlanBlock>, EngineError> {
+    let event = load_event(db, event_id)?;
+    let Some(plan) = PlanRepo::latest(db.conn(), event_id)? else {
+        return Ok(None);
+    };
+    let assignments = PlanRepo::list_assignments(db.conn(), event_id, plan.version)?;
+    let (active, owners, names, departed) = plan_roster(db.conn(), event_id)?;
+    let settings = parse_settings(&event)?;
+    Ok(
+        crate::plan_check::check_before_lock(&crate::plan_check::LockInput {
+            assignments: &assignments,
+            rounds: plan.rounds,
+            active: &active,
+            owners: &owners,
+            names: &names,
+            departed: &departed,
+            allow_gaps: settings.handoff_policy.as_deref() == Some("Flexible"),
+        })
+        .err(),
+    )
+}
+
 pub fn start_event(db: &Db, event_id: &str, now: i64) -> Result<StartOutcome, EngineError> {
     start_event_with_channel(db, event_id, None, now)
 }
@@ -2439,8 +2515,19 @@ pub fn start_event_with_channel(
         }
     }
     let assignments = PlanRepo::list_assignments(&transaction, event_id, plan.version)?;
-    let (active, owners, _, departed) = plan_roster(&transaction, event_id)?;
+    let (active, owners, names, departed) = plan_roster(&transaction, event_id)?;
     let settings = parse_settings(&event)?;
+    // MSW-107: the untrusted planner proposes; the independent checker decides.
+    crate::plan_check::check_before_lock(&crate::plan_check::LockInput {
+        assignments: &assignments,
+        rounds: plan.rounds,
+        active: &active,
+        owners: &owners,
+        names: &names,
+        departed: &departed,
+        allow_gaps: settings.handoff_policy.as_deref() == Some("Flexible"),
+    })
+    .map_err(EngineError::PlanBlocked)?;
     validate_plan_assignments(
         &assignments,
         plan.rounds,
@@ -4967,7 +5054,7 @@ pub fn request_extension(
             &Effect::Dm {
                 user_id: user_id.to_string(),
                 content: format!(
-                    "You have {hours} more hours for track {}. New deadline: <t:{new_due}:f> (<t:{new_due}:R>).",
+                    "You have {hours} more hours for track {}. New deadline: <t:{new_due}:f> (<t:{new_due}:R>). Send the edited file here before then.",
                     assignment.track_code
                 ),
             },
@@ -5248,7 +5335,7 @@ pub fn decide_deadline(
                 &Effect::Dm {
                     user_id: assignment.participant_id.clone(),
                     content: format!(
-                        "The host gave you {hours} more hours for track {}. New deadline: <t:{new_due}:f> (<t:{new_due}:R>).",
+                        "The host gave you {hours} more hours for track {}. New deadline: <t:{new_due}:f> (<t:{new_due}:R>). Send the edited file here before then.",
                         assignment.track_code
                     ),
                 },

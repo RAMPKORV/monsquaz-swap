@@ -707,7 +707,7 @@ export function FillInLauncher({
           </p>
           <IneligibleList people={review?.ineligible ?? []} open />
           <p className="field-help">
-            Pass now. The next round opens normally.
+            Pass now. The track goes on unchanged when the next round opens.
           </p>
           {actionError ? (
             <p className="dialog__error" role="alert">

@@ -323,6 +323,11 @@ class World:
         self.total_rounds = z3.Int("total_rounds")
         self.exchange_rounds = z3.Int("exchange_rounds")
         self.plan_valid = z3.Bool("plan_valid")
+        # The independent plan check before the lock (MSW-107).
+        self.plan_round_missing_person = z3.Bool("plan_round_missing_person")
+        self.lock_attempt = z3.Bool("lock_attempt")
+        self.lock_refused = z3.Bool("lock_refused")
+        self.event_active_after_lock = z3.Bool("event_active_after_lock")
 
         # Assignment turns. A turn is a static record; the model does not
         # model wall-clock transitions.
@@ -1252,6 +1257,27 @@ def build_rules(world: World) -> list[Rule]:
                 ]
             ),
             tags=("scheduling", "participation"),
+        )
+    )
+    rules.append(
+        Rule(
+            id="R-PLAN-CHECK-LOCK",
+            sources=(
+                _decision("D-037"),
+                _scenario(
+                    "The plan check refuses a lock with an invalid round",
+                    "scheduling.feature",
+                ),
+            ),
+            paraphrase=(
+                "The app must refuse the lock when a round of a strict plan leaves a person out, "
+                "and the event must stay in schedule review."
+            ),
+            formula=z3.Implies(
+                z3.And(world.lock_attempt, world.plan_round_missing_person),
+                z3.And(world.lock_refused, z3.Not(world.event_active_after_lock)),
+            ),
+            tags=("scheduling",),
         )
     )
     rules.append(
@@ -2684,7 +2710,7 @@ def build_scenarios(world: World) -> list[Scenario]:
                 world.default_edit_window_h == DEFAULT_EDIT_WINDOW_H,
             ),
             rules=("R-CLAIM-WINDOW-REGULAR", "R-CLAIM-EDIT-DUE", "R-EDIT-WINDOW"),
-            pending=True,
+            pending=False,
         )
     )
     scenarios.append(
@@ -2703,6 +2729,20 @@ def build_scenarios(world: World) -> list[Scenario]:
                 world.claim_reminder_h < world.claim_window_h[OfferKind.REGULAR],
             ),
             rules=("R-CLAIM-REMINDER",),
+            pending=False,
+        )
+    )
+    scenarios.append(
+        Scenario(
+            id="S-PLAN-CHECK-LOCK",
+            name="The plan check refuses a lock with an invalid round",
+            feature="specs/features/scheduling.feature",
+            precondition=world.plan_round_missing_person,
+            action=world.lock_attempt,
+            postcondition=z3.And(
+                world.lock_refused, z3.Not(world.event_active_after_lock)
+            ),
+            rules=("R-PLAN-CHECK-LOCK",),
             pending=False,
         )
     )

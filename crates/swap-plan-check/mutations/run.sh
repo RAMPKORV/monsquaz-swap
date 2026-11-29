@@ -14,10 +14,12 @@ run_mutation() {
   local label="$1"
   local old="$2"
   local new="$3"
+  local file="${4:-src/lib.rs}"
   local dir="$work_root/$label"
   mkdir -p "$dir/src" "$dir/tests"
   cp "$crate_dir/src/lib.rs" "$dir/src/lib.rs"
   cp "$crate_dir/src/corpus.rs" "$dir/src/corpus.rs"
+  cp "$crate_dir/src/flat.rs" "$dir/src/flat.rs"
   mkdir -p "$dir/src/bin"
   cp "$crate_dir/src/bin/gen_corpus.rs" "$dir/src/bin/gen_corpus.rs"
   cp "$crate_dir/tests/plan_check.rs" "$dir/tests/plan_check.rs"
@@ -29,7 +31,7 @@ edition = "2024"
 
 [dependencies]
 EOF
-  python3 - "$old" "$new" "$dir/src/lib.rs" <<'PY'
+  python3 - "$old" "$new" "$dir/$file" <<'PY'
 import pathlib
 import sys
 
@@ -62,16 +64,19 @@ run_mutation \
   "if false && input.policy == Policy::Strict {" || status=1
 run_mutation \
   "accept-invalid-hall-violator" \
-  "if participant != owner
-                && !seen_in_previous_rounds(input, cert.round, participant, track)
-                && !contains(&cert.neighbors[..cert.neighbors_len], participant)" \
-  "if false
-                && participant != owner
-                && !seen_in_previous_rounds(input, cert.round, participant, track)
-                && !contains(&cert.neighbors[..cert.neighbors_len], participant)" || status=1
+  "if p != owner && !seen_before_pos(input, start, p, t) && !cert_has_neighbor(cert, p) {" \
+  "if false && p != owner && !seen_before_pos(input, start, p, t) && !cert_has_neighbor(cert, p) {" \
+  src/flat.rs || status=1
+run_mutation \
+  "accept-equal-sizes" \
+  "    cert.neighbors_len < cert.tracks_len
+}" \
+  "    true
+}" \
+  src/flat.rs || status=1
 
 if [ "$status" -ne 0 ]; then
   echo "one or more mutations passed; the pilot fails" >&2
   exit 1
 fi
-echo "all four mutations failed as required"
+echo "all five mutations failed as required"

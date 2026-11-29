@@ -11,6 +11,7 @@ live.
 | Domain unit | `cargo test` in `swap-core` | state machines, invariants, scheduling primitives, scrub rules | every PR |
 | Property | `proptest` | no-repeat, no-own-track, completeness, fairness, determinism | every PR (bounded cases) |
 | Proof | Verus | pure Rust plan and certificate contracts | every PR for proof changes; nightly full |
+| Inductive invariant | Apalache | the claim and delivery invariants hold after every step from every invariant state | every PR with a mapped change; nightly with a wider roster |
 | DB integration | `rusqlite` in-memory + temp files | migrations, constraints, transactions, ledger projection | every PR |
 | Acceptance | `cucumber-rs` + fake Discord | user journeys and error paths against app services | every PR |
 | Adapter contract | recorded Discord JSON / `wiremock` | Twilight request shapes, custom IDs, rate-limit handling | every PR |
@@ -261,13 +262,14 @@ when a workflow changes.
   - Tauri smoke build on Ubuntu and Windows;
   - E2E (`e2e.yml`): `cargo test -p swap-e2e` and the Playwright journeys;
   - formal (`formal.yml`, called from `ci.yml` and part of `ci-gate`): the
-    TLA+ PR models and the mutation set when `scripts/formal/changed.mjs`
-    reports a mapped change (pull requests only); otherwise the job is
-    skipped and counts as success;
+    TLA+ PR models, the mutation set, and the Apalache inductive checks when
+    `scripts/formal/changed.mjs` reports a mapped change (pull requests
+    only); otherwise the job is skipped and counts as success;
   - assurance (`assurance.yml`, called from `ci.yml` and part of `ci-gate`):
     Miri, Kani, the fuzz target build, and Loom when the matching path
     changes; otherwise the job is skipped and counts as success.
-- **Nightly (`formal.yml`):** the TLA+ nightly models.
+- **Nightly (`formal.yml`):** the TLA+ nightly models, the Apalache
+  inductive checks with the wider roster, and the Verus proof set.
 - **Nightly (`assurance.yml`):** Miri `--all`, all Kani harnesses, 120
   seconds of fuzzing per target with a crash artifact, and the Loom model.
 - **Nightly (`mutants.yml`):** cargo-mutants 27.1.0 on `crates/swap-core/src`

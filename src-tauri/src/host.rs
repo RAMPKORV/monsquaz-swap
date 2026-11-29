@@ -588,6 +588,32 @@ pub struct PlanDataDto {
     groups: Vec<PlannerGroupDto>,
     phases: Vec<PlannerPhaseDto>,
     warnings: Vec<PlannerWarningDto>,
+    /// MSW-107: why the independent plan check refuses the lock, or null.
+    lock_check: Option<PlanBlockDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PlanBlockDto {
+    round: u32,
+    reason: String,
+    message: String,
+    /// The blocking tracks of a verified Hall certificate; empty otherwise.
+    tracks: Vec<String>,
+    /// Every person who can still take one of `tracks`; fewer than `tracks`.
+    eligible: Vec<String>,
+}
+
+impl From<swap_engine::PlanBlock> for PlanBlockDto {
+    fn from(block: swap_engine::PlanBlock) -> Self {
+        Self {
+            message: block.to_string(),
+            round: block.round_no,
+            reason: block.reason,
+            tracks: block.tracks,
+            eligible: block.eligible,
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -1012,6 +1038,30 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
     })
 }
 
+/// The next action after the last round: the reveal, or the channel map
+/// when no reveal channel is mapped yet.
+fn reveal_next_action(reveal_channel_mapped: bool) -> NextActionDto {
+    if reveal_channel_mapped {
+        NextActionDto {
+            eyebrow: "Next action".to_string(),
+            title: "Reveal the event".to_string(),
+            detail: "Every planned round is complete. Reveal publishes the credits to the reveal channel.".to_string(),
+            action_label: "Reveal event".to_string(),
+            secondary_label: None,
+            tone: "attention".to_string(),
+        }
+    } else {
+        NextActionDto {
+            eyebrow: "Next action".to_string(),
+            title: "Map the reveal channel".to_string(),
+            detail: "Every planned round is complete. Map the reveal channel before you reveal the event.".to_string(),
+            action_label: "Map the reveal channel".to_string(),
+            secondary_label: None,
+            tone: "attention".to_string(),
+        }
+    }
+}
+
 /// Name the phase explicitly instead of overloading round 0. `opened` is the
 /// number of exchange rounds opened so far.
 fn event_phase(
@@ -1372,6 +1422,7 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
             groups: Vec::new(),
             phases: Vec::new(),
             warnings: Vec::new(),
+            lock_check: None,
         });
     };
     let summary = summary(db, &event)?;
@@ -1409,6 +1460,7 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
             groups: Vec::new(),
             phases: Vec::new(),
             warnings: Vec::new(),
+            lock_check: None,
         });
     };
     let assignments = PlanRepo::list_assignments(db.conn(), &event.id, plan.version)
@@ -1546,6 +1598,13 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
         groups,
         phases,
         warnings,
+        lock_check: if committed {
+            None
+        } else {
+            swap_engine::plan_lock_check(db, &event.id)
+                .map_err(|error| error.to_string())?
+                .map(PlanBlockDto::from)
+        },
     })
 }
 
@@ -2906,24 +2965,10 @@ fn mission_control_with_health(
                 secondary_label: None,
                 tone: "attention".to_string(),
             })
-        } else if event_summary.total_rounds > 0 && settings.reveal_channel_id.trim().is_empty() {
-            Some(NextActionDto {
-                eyebrow: "Next action".to_string(),
-                title: "Map the reveal channel".to_string(),
-                detail: "Every planned round is complete. Map the reveal channel before you reveal the event.".to_string(),
-                action_label: "Open settings".to_string(),
-                secondary_label: None,
-                tone: "attention".to_string(),
-            })
         } else if event_summary.total_rounds > 0 {
-            Some(NextActionDto {
-                eyebrow: "Next action".to_string(),
-                title: "Reveal the event".to_string(),
-                detail: "Every planned round is complete. Reveal publishes the credits to the reveal channel.".to_string(),
-                action_label: "Reveal event".to_string(),
-                secondary_label: None,
-                tone: "attention".to_string(),
-            })
+            Some(reveal_next_action(
+                !settings.reveal_channel_id.trim().is_empty(),
+            ))
         } else {
             None
         }
@@ -4361,6 +4406,8 @@ mod tests {
                 .iter()
                 .any(|warning| warning.id == "group-fallback-4" && warning.severity == "warn")
         );
+        // MSW-107: a generated group plan passes the independent plan check.
+        assert!(plan.lock_check.is_none());
 
         drop(db);
         fs::remove_dir_all(directory).unwrap();
@@ -4515,6 +4562,20 @@ mod tests {
         assert!(json["timeline"].as_array().unwrap().is_empty());
         drop(db);
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    // scenario: Mission control leads to the reveal after the last round
+    #[test]
+    fn the_reveal_next_action_needs_a_mapped_reveal_channel() {
+        let reveal = reveal_next_action(true);
+        assert_eq!(reveal.action_label, "Reveal event");
+        let unmapped = reveal_next_action(false);
+        assert_eq!(unmapped.action_label, "Map the reveal channel");
+        assert!(
+            unmapped
+                .detail
+                .contains("Map the reveal channel before you reveal")
+        );
     }
 
     #[test]

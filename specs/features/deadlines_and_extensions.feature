@@ -50,6 +50,18 @@ Feature: Deadlines, reminders, and extensions
     And the bot does not move the track
     And the host decides the next action
 
+  Scenario: The deadline prompt offers a way to finish the turn
+    Given a participant holds a claimed track
+    When the edit deadline passes
+    Then the bot sends a prompt to the participant
+    And the prompt offers to send the file or to ask for more time
+
+  Scenario: An extension message says to send the edited file
+    Given a participant with a claimed track
+    When the participant gets more time for the track
+    Then the bot sends the new deadline to the participant
+    And the message tells the participant to send the edited file before the new deadline
+
   @pending
   Scenario: Reminders follow the percentage ladder
     Given an assignment window of 24 hours

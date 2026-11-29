@@ -23,8 +23,32 @@ cargo run -q -p swap-plan-check --bin gen_corpus -- \
 (cd "$here" && "$verus" --no-cheating --triggers-mode silent --compile flat_plan_check.rs >/dev/null)
 "$here/flat_plan_check" target/plan-check/corpus.txt > "$out/verus.txt"
 grep '^PLAN ' target/plan-check/expected.txt > "$out/rust.txt"
+grep '^CERT ' target/plan-check/expected.txt > "$out/rust-cert.txt"
+grep '^CERT ' "$out/verus.txt" > "$out/verus-cert.txt" || true
+grep '^PLAN ' "$out/verus.txt" > "$out/verus-plan.txt"
 
-python3 - "$out/rust.txt" "$out/verus.txt" <<'PY'
+# Certificates (MSW-107): the verified verifier must agree with the Rust
+# verifier on every certificate. The proof gives soundness; the corpus checks
+# that the verified verifier is not too strict.
+python3 - "$out/rust-cert.txt" "$out/verus-cert.txt" <<'PY'
+import sys
+
+def read(path):
+    return {int(i): int(c) for _, i, c in (line.split() for line in open(path))}
+
+rust = read(sys.argv[1])
+verus = read(sys.argv[2])
+if not rust or set(rust) != set(verus):
+    raise SystemExit("certificate id sets differ or are empty")
+diff = [i for i in rust if rust[i] != verus[i]]
+accepted = sum(1 for v in verus.values() if v == 1)
+print(f"certificates compared: {len(rust)} ({accepted} accepted)")
+print(f"certificate disagreements: {len(diff)}")
+if diff or accepted == 0:
+    raise SystemExit(f"first disagreements: {diff[:20]}")
+PY
+
+python3 - "$out/rust.txt" "$out/verus-plan.txt" <<'PY'
 import sys
 from collections import Counter
 

@@ -145,10 +145,17 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  // scenario: Mission control names the next round as the host task
   it("opens the next round from mission control", async () => {
     setUrl("?demo=1&state=round-ready");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    expect(
+      screen.getByText("R04 is ready. Open it when you are."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing needs you/)).not.toBeInTheDocument();
+    const primary = screen.getByRole("button", { name: "Open Round 4" });
+    expect(primary).toHaveClass("button--primary");
     fireEvent.click(screen.getByRole("button", { name: "Open Round 4" }));
     expect(await screen.findByText(/Round 4 opened/i)).toBeInTheDocument();
   });
@@ -167,6 +174,7 @@ describe("App", () => {
     expect(await screen.findByText(/Seed round closed\./i)).toBeInTheDocument();
   });
 
+  // scenario: Mission control leads to the reveal after the last round
   it("reveals the event from mission control", async () => {
     setUrl("?demo=1&state=reveal-ready");
     render(<App />);
@@ -1316,6 +1324,7 @@ describe("async queue", () => {
     ).toBeEnabled();
   });
 
+  // scenario: The fill-in review explains a track that no one can take
   it("explains an empty candidate list and offers the real escapes", async () => {
     setUrl("?demo=1&dialog=fillin&fillinFlow=host_appoints&fillinEmpty=1");
     render(<App />);
@@ -1330,6 +1339,11 @@ describe("async queue", () => {
     ).toBeInTheDocument();
     expect(
       within(dialog).getByRole("button", { name: "Pass unchanged" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "Pass now. The track goes on unchanged when the next round opens.",
+      ),
     ).toBeInTheDocument();
     expect(
       within(dialog).queryByRole("button", { name: "Change fill-in flow" }),

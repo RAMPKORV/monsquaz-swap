@@ -6,7 +6,20 @@
 \* scope (MSW-085).
 EXTENDS Naturals, Integers, FiniteSets, TLC
 
-CONSTANTS Participants, Tracks, Owner, NoOne, ClaimWindow, MaxTime
+\* The @type comments are for Apalache (MSW-108). TLC ignores them.
+CONSTANTS
+    \* @type: Set(Str);
+    Participants,
+    \* @type: Set(Str);
+    Tracks,
+    \* @type: Str -> Str;
+    Owner,
+    \* @type: Str;
+    NoOne,
+    \* @type: Int;
+    ClaimWindow,
+    \* @type: Int;
+    MaxTime
 
 ASSUME Participants # {}
 ASSUME Tracks # {}
@@ -15,7 +28,19 @@ ASSUME Owner \in [Tracks -> Participants]
 ASSUME ClaimWindow \in Nat
 ASSUME MaxTime \in Nat
 
-VARIABLES phase, seen, banned, holder, due, now
+VARIABLES
+    \* @type: Str -> (Str -> Str);
+    phase,
+    \* @type: Set(<<Str, Str>>);
+    seen,
+    \* @type: Set(<<Str, Str>>);
+    banned,
+    \* @type: Str -> Str;
+    holder,
+    \* @type: Str -> (Str -> Int);
+    due,
+    \* @type: Int;
+    now
 
 vars == <<phase, seen, banned, holder, due, now>>
 

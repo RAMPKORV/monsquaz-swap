@@ -52,8 +52,9 @@ product contract is hand-written in `docs/`.
     property, or a mapped file. `specs/tla/mapping.json` lists the mapped files.
     Update the TLA+ model or the trace mapping in the same PR. Run
     `scripts/formal/check.sh`. A requirement change also updates the Z3 model in
-    `specs/requirements/`; see "Requirement changes". Skip this step for other
-    changes.
+    `specs/requirements/`; see "Requirement changes". A new pure function
+    with a `must` invariant needs a proof, a model, or a recorded reason.
+    Add a new proof to `specs/verification/map.json` (MSW-134). Skip this step for other changes.
 12. **Self-review.** Read the touched code and its callers, not only the diff.
     Look for invariant, anonymity, error path, timezone, idempotency, secret,
     path safety, and unnecessary user burden defects. Record the review for

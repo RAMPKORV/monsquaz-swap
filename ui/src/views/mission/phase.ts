@@ -90,15 +90,15 @@ export function quietLine(
           : `Nothing needs you. ${roundName(event.round)} closes ${instant(event.roundDeadlineAt)}.`
         : `Nothing needs you. ${roundName(event.round)} is open.`;
     case "between-rounds":
-      return `Nothing needs you. ${roundName(event.nextRound ?? event.round + 1)} is ready when you are.`;
+      return `${roundName(event.nextRound ?? event.round + 1)} is ready. Open it when you are.`;
     case "rounds-complete":
-      return "Nothing needs you. The reveal is ready when you are.";
+      return "Every round is complete. Reveal the event when you are.";
     case "paused":
       return "Nothing needs you. The event is paused.";
     case "revealed":
       return "Nothing needs you. The reveal is published.";
     case "seed-complete":
-      return `Nothing needs you. ${roundName(1)} is complete and ${roundName(2)} can open.`;
+      return `${roundName(1)} is complete. Take the next step to open ${roundName(2)}.`;
     case "setup":
       return event.packId
         ? "The starter pack is ready. Choose the seed deadline, then open R01."

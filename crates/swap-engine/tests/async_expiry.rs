@@ -789,3 +789,44 @@ fn a_host_reoffer_is_refused_under_the_never_rule() {
         decide_expiry(&fixture.db, &decisions[0].id, "reoffer", T3 + DAY + 3).unwrap_err();
     assert!(matches!(refused, EngineError::ReofferNotAllowed));
 }
+
+// scenario: A claim delivers the file and starts the deadline
+#[test]
+fn a_claim_delivers_the_file_and_starts_the_deadline() {
+    let settings = async_settings();
+    let window = settings.round_window_secs;
+    let fixture = Fixture::new(3, settings);
+    let (person, assignment, track) = fixture.offers(T3)[0].clone();
+    assert!(!SeenRepo::has(fixture.db.conn(), EVENT, &track, &person).unwrap());
+    let claimed_at = T3 + 60;
+    let outcome = claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment,
+        &person,
+        claimed_at,
+    )
+    .unwrap();
+    // The bot sends the file, and the caption names the next step.
+    let caption = outcome
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::TrackFile {
+                user_id, caption, ..
+            } if *user_id == person => Some(caption.clone()),
+            _ => None,
+        })
+        .expect("the claim sends the file");
+    let due = claimed_at + window;
+    assert!(caption.contains("send the file back here before"));
+    assert!(caption.contains(&format!("<t:{due}:f>")));
+    // The pair is seen, and the edit deadline starts at the claim time.
+    assert!(SeenRepo::has(fixture.db.conn(), EVENT, &track, &person).unwrap());
+    let row = AssignmentRepo::get(fixture.db.conn(), &assignment)
+        .unwrap()
+        .unwrap();
+    assert_eq!(row.due_at, Some(due));
+    assert_eq!(window, 24 * 60 * 60, "the default edit window is 24 hours");
+}

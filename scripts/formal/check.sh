@@ -238,6 +238,36 @@ run_inbound_property_mutation() {
     "$3" "$4"
 }
 
+run_guidance_mutation() {
+  run_named_mutation "$1" "$2" \
+    specs/tla/SwapGuidance.tla \
+    specs/tla/SwapGuidanceMutation.cfg \
+    specs/tla/SwapGuidanceMutation.tla \
+    "$3" "$4"
+}
+
+# A reachability witness: TLC must report the named "Never..." invariant as
+# violated, so the guarded state is reachable and the properties that read it
+# are not vacuous.
+run_guidance_witness() {
+  local witness="$1"
+  local work
+  work="$(mktemp -d)"
+  cp specs/tla/SwapGuidance.tla specs/tla/SwapGuidanceMutation.tla "$work/"
+  grep -v '^INVARIANT ' specs/tla/SwapGuidanceMutation.cfg >"$work/SwapGuidanceMutation.cfg"
+  echo "INVARIANT ${witness}" >>"$work/SwapGuidanceMutation.cfg"
+  if java -XX:+UseParallelGC -cp "$TLA_JAR" tlc2.TLC -workers "$TLA_WORKERS" \
+      -config "$work/SwapGuidanceMutation.cfg" "$work/SwapGuidanceMutation.tla" \
+      >"$work/tlc.log" 2>&1 || ! grep -q "Invariant $witness is violated" "$work/tlc.log"; then
+    echo "witness '$witness' is not reachable" >&2
+    cat "$work/tlc.log" >&2
+    rm -rf "$work"
+    return 1
+  fi
+  echo "witness reached: $witness"
+  rm -rf "$work"
+}
+
 echo "TLA+ PR model"
 run_tlc specs/tla/SwapClaimPR.cfg specs/tla/SwapClaimPR.tla
 run_claim_mutation "clock leaves the natural numbers" "TypeOK" "now' = now + 1" "now' = -1"
@@ -620,6 +650,49 @@ run_inbound_property_mutation "a reconnect skips the backfill" "NoLostMessage" \
     /\\ online' = TRUE
     /\\ gapPending' = FALSE"
 
+echo "TLA+ guidance PR model"
+run_tlc specs/tla/SwapGuidancePR.cfg specs/tla/SwapGuidance.tla
+for witness in NeverOverdue NeverInvited NeverFillDecision NeverRevealTask NeverRevealed; do
+  run_guidance_witness "$witness"
+done
+run_guidance_mutation "state leaves the domain" "TypeOK" \
+  '    /\ st'"'"' = [st EXCEPT ![p] = "seeded"]' \
+  '    /\ st'"'"' = [st EXCEPT ![p] = "seed"]'
+run_guidance_mutation "claim sends no track file" "TaskAnnounced" \
+  '    /\ told'"'"' = [told EXCEPT ![p] = "track_file"]' \
+  '    /\ told'"'"' = told'
+run_guidance_mutation "the deadline prompt offers only Leave" "NoDeadEnd" \
+  'actions |-> {"send_file", "extend", "leave"}' \
+  'actions |-> {"leave"}'
+run_guidance_mutation "the extension DM does not say to send the file" "NoDeadEnd" \
+  'extended   |-> [task |-> "edit", actions |-> {"send_file"}' \
+  'extended   |-> [task |-> "edit", actions |-> {}'
+run_guidance_mutation "the offer DM has no Claim or Skip button" "NoDeadEnd" \
+  'actions |-> {"claim", "skip", "leave"}' \
+  'actions |-> {"leave"}'
+run_guidance_mutation "the restore DM has no buttons" "NoDeadEnd" \
+  'actions |-> {"restore_ok", "restore_no"}' \
+  'actions |-> {}'
+run_guidance_mutation "the track file caption asks for nothing" "NoDeadEnd" \
+  'track_file |-> [task |-> "edit", actions |-> {"send_file", "leave"}' \
+  'track_file |-> [task |-> "edit", actions |-> {"leave"}'
+run_guidance_mutation "a deadline opens a decision without a host alert" "HostTaskAnnounced" \
+  '    /\ Open(Overdue(p))' \
+  "    /\\ decisions' = decisions \\cup {Overdue(p)}
+    /\\ UNCHANGED alerted"
+run_guidance_mutation "mission control hides the reveal step" "HostTaskAnnounced" \
+  'reveal     |-> [task |-> "reveal", actions |-> {"reveal"}' \
+  'reveal     |-> [task |-> "none", actions |-> {"reveal"}'
+run_guidance_mutation "the open-round line says nothing needs the host" "HostTaskAnnounced" \
+  'open_round |-> [task |-> "open_round", actions |-> {"open_round"}, src |-> "ui/src/views/mission/phase.ts", says |-> "is ready. Open it when you are."]' \
+  'open_round |-> [task |-> "none", actions |-> {"open_round"}, src |-> "ui/src/views/mission/phase.ts", says |-> "Nothing needs you. R03 is ready when you are."]'
+run_guidance_mutation "the fill-in card has no Pass action" "HostNoDeadEnd" \
+  'fill    |-> {"assign_fill", "pass"}' \
+  'fill    |-> {"assign_fill"}'
+run_guidance_mutation "the reveal card skips the channel step" "HostNoDeadEnd" \
+  'reveal_map |-> [task |-> "reveal", actions |-> {"map_channel"}' \
+  'reveal_map |-> [task |-> "reveal", actions |-> {"reveal"}'
+
 if [ "$MODE" = "nightly" ]; then
   echo "TLA+ claim nightly model"
   run_tlc specs/tla/SwapClaimNightly.cfg specs/tla/SwapClaimNightly.tla
@@ -637,4 +710,6 @@ if [ "$MODE" = "nightly" ]; then
   run_tlc specs/tla/SwapWriterNightly.cfg specs/tla/SwapWriter.tla
   echo "TLA+ inbound nightly model"
   run_tlc specs/tla/SwapInboundNightly.cfg specs/tla/SwapInbound.tla
+  echo "TLA+ guidance nightly model"
+  run_tlc specs/tla/SwapGuidanceNightly.cfg specs/tla/SwapGuidance.tla
 fi

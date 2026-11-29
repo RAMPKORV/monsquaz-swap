@@ -19,7 +19,7 @@
     {
       "name": "SwapClaim",
       "spec": "specs/tla/SwapClaim.tla",
-      "configs": ["specs/tla/SwapClaimPR.cfg", "specs/tla/SwapClaimNightly.cfg", "specs/tla/SwapClaimMutation.cfg"],
+      "configs": ["specs/tla/SwapClaimPR.cfg", "specs/tla/SwapClaimNightly.cfg", "specs/tla/SwapClaimMutation.cfg", "specs/tla/SwapClaimInductive.tla"],
       "actions": ["Offer", "Claim", "Expire", "SkipBefore", "SkipAfter", "Submit", "Tick"],
       "covers": [
         {
@@ -55,7 +55,7 @@
     {
       "name": "SwapDelivery",
       "spec": "specs/tla/SwapDelivery.tla",
-      "configs": ["specs/tla/SwapDeliveryPR.cfg", "specs/tla/SwapDeliveryNightly.cfg", "specs/tla/SwapDeliveryMutation.cfg"],
+      "configs": ["specs/tla/SwapDeliveryPR.cfg", "specs/tla/SwapDeliveryNightly.cfg", "specs/tla/SwapDeliveryMutation.cfg", "specs/tla/SwapDeliveryInductive.tla"],
       "actions": ["Enqueue", "Send", "Ack", "Retry", "Fail", "Crash", "Restart"],
       "covers": [
         {
@@ -109,6 +109,10 @@
         {
           "path": "crates/swap-engine/tests/classic_flow.rs",
           "functions": ["the_event_scheduler_setting_selects_each_strategy_and_keeps_the_plan_valid", "group_events_rotate_participants_and_keep_tracks"]
+        },
+        {
+          "path": "crates/swap-engine/src/plan_check.rs",
+          "functions": ["check_before_lock (Seal precondition, MSW-107)", "plan_input", "describe"]
         },
         {
           "path": "crates/swap-db/src/repos.rs",
@@ -285,6 +289,50 @@
         {
           "path": "crates/swap-engine/tests/inbound_recovery.rs",
           "functions": ["inbound recovery tests"]
+        }
+      ]
+    },
+    {
+      "name": "SwapGuidance",
+      "spec": "specs/tla/SwapGuidance.tla",
+      "configs": ["specs/tla/SwapGuidancePR.cfg", "specs/tla/SwapGuidanceNightly.cfg", "specs/tla/SwapGuidanceMutation.cfg", "specs/tla/SwapGuidanceMutation.tla"],
+      "actions": ["SendSeed", "Claim", "SkipOffer", "SkipClaimed", "Submit", "AskExtend", "Leave", "AnswerRestore", "Deadline", "ExpireOffer", "RestoreExpire", "LockRoster", "StartEvent", "OpenRound", "AssignFill", "Pass", "HostExtend", "MarkMissed", "InviteBack", "MapChannel", "Reveal"],
+      "covers": [
+        {
+          "path": "crates/swap-engine/src/delivery.rs",
+          "functions": ["offer_content", "offer_buttons", "leave_button", "restore_buttons", "RESTORE_TEXT", "PendingDelivery::ActionPrompt"]
+        },
+        {
+          "path": "crates/swap-engine/src/effects.rs",
+          "functions": ["dispatch (Prompt, ClaimReminder, Offer buttons)", "PromptAction", "prompt_buttons"]
+        },
+        {
+          "path": "crates/swap-engine/src/preferences.rs",
+          "functions": ["extend_buttons"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine.rs",
+          "functions": ["open_round", "claim", "submit_inner", "skip", "tick_deadlines (overdue prompt and host alert)", "start_event", "reveal_with_channel"]
+        },
+        {
+          "path": "crates/swap-engine/src/leave.rs",
+          "functions": ["leave_event", "request_restore", "answer_restore"]
+        },
+        {
+          "path": "crates/swap-engine/src/fill_in_chain.rs",
+          "functions": ["open_decision", "close_decisions", "on_round_open"]
+        },
+        {
+          "path": "src-tauri/src/host.rs",
+          "functions": ["host_mission_control (next_action)", "event_phase"]
+        },
+        {
+          "path": "ui/src/views/MissionControl.tsx",
+          "functions": ["QuietState", "quietAction"]
+        },
+        {
+          "path": "ui/src/views/mission/phase.ts",
+          "functions": ["missionPhaseLine", "quietLine"]
         }
       ]
     }

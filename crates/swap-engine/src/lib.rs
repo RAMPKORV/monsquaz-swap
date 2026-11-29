@@ -15,6 +15,7 @@ pub mod fill_in_chain;
 pub mod ids;
 pub mod inbound;
 pub mod leave;
+pub mod plan_check;
 pub mod preferences;
 pub mod prepare;
 #[cfg(not(loom))]
@@ -30,6 +31,7 @@ pub use delivery::{
     DeliveryError, DeliveryReport, DeliveryWorker, PendingDelivery, RESTORE_TEXT, dispatch_pending,
 };
 pub use effects::{Effect, PromptAction, dispatch};
+pub use engine::plan_lock_check;
 pub use engine::{
     AsyncCoverage, AsyncGap, AsyncSkip, AsyncWaveOutcome, ClaimOutcome, CreditEntry,
     DeadlineDecisionOutcome, DeadlineReport, EngineError, EventStatus, ExpireOutcome,
@@ -68,6 +70,7 @@ pub use leave::{
     RestoreAnswer, SkippedTurn, answer_restore, leave_confirm_expired, leave_confirm_token,
     leave_event, request_restore,
 };
+pub use plan_check::PlanBlock;
 pub use prepare::{
     AB_SECONDS, DeliveryPreparer, OpenMptPreparer, PassthroughPreparer, PreparedBytes,
 };

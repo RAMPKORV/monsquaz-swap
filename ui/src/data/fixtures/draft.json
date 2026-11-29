@@ -213,6 +213,7 @@
       },
       "groups": [],
       "handoffPolicy": "Strict",
+      "lockCheck": null,
       "matrix": [],
       "openSchedule": false,
       "participants": 0,

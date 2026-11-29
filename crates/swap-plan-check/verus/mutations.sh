@@ -58,8 +58,33 @@ run_mutation \
   "&&& cert.neighbors_len < cert.tracks_len" \
   "&&& true" || status=1
 
+run_mutation \
+  "verifier-skips-completeness" \
+  "if p != owner && !seen_before_pos_exec(input, start, p, t) && !cert_has_neighbor(" \
+  "if false && p != owner && !seen_before_pos_exec(input, start, p, t) && !cert_has_neighbor(" || status=1
+run_mutation \
+  "verifier-skips-size-check" \
+  "if cert.neighbors_len >= cert.tracks_len {" \
+  "if false && cert.neighbors_len >= cert.tracks_len {" || status=1
+# Vacuity probe (MSW-107): the certificate contract must be satisfiable. A
+# proof that cert_completeness implies false must fail. Before the fix, the
+# completeness body was a conjunction and this probe verified.
+run_mutation \
+  "vacuity-probe-cert-completeness" \
+  "} // verus!" \
+  "proof fn probe_cert_completeness_is_false(input: &FlatPlan, cert: &FlatCertificate)
+    requires cert_completeness(input, cert),
+    ensures false,
+{
+    let ti: int = -1;
+    let j: int = 0;
+    let s = seen_before_round(input, cert.round as int, input.active_people@[j], cert.tracks@[ti]);
+    assert(s || !s);
+}
+} // verus!" || status=1
+
 if [ "$status" -ne 0 ]; then
   echo "one or more proof mutations verified; the pilot fails" >&2
   exit 1
 fi
-echo "all four proof mutations failed as required"
+echo "all seven proof mutations failed as required"

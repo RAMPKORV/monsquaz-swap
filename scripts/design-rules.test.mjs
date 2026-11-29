@@ -5,7 +5,6 @@ import {
   contrastWithOpacity,
   copyViolations,
   dateFormatterViolations,
-  isRetryableRenderError,
   meetsTargetSize,
   pinkScopeViolations,
 } from "./design-rules.mjs";
@@ -100,22 +99,4 @@ test("disabled group opacity is composed before contrast", () => {
       label,
     );
   }
-});
-
-test("only the Refract wait timeout is retryable", () => {
-  assert.equal(
-    isRetryableRenderError(
-      new Error("waitForFunction ... did not become truthy within 10s"),
-    ),
-    true,
-  );
-  assert.equal(
-    isRetryableRenderError(new Error("page.goto: Timeout 10000ms exceeded")),
-    true,
-  );
-  assert.equal(
-    isRetryableRenderError(new Error("horizontal overflow on .card")),
-    false,
-  );
-  assert.equal(isRetryableRenderError(new Error("contrast 2.82 below 4.5")), false);
 });

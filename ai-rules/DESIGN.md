@@ -86,13 +86,22 @@ and professional.
 
 ```bash
 scripts/design-check.sh                 # full gate
+scripts/design-check.sh --only mission  # one page of the matrix
 scripts/design-check.sh --update-baseline --baseline-issue MSW-###
 scripts/install-refract.sh              # build the pinned Refract CLI only
-node --test scripts/design-rules.test.mjs  # unit tests for the pure rules
+node --test scripts/design-rules.test.mjs scripts/tests/design-runs.test.mjs  # unit tests
 ```
 
 `scripts/check.sh` runs the design gate. CI runs it in the `design` job. The
 worktree finish check runs it through `scripts/check.sh`.
+
+The gate uses one browser for the whole matrix. Every browser step has a
+deadline that names the page and the step. `DESIGN_STEP_TIMEOUT` (seconds,
+default 30) sets a step deadline. `DESIGN_CONCURRENCY` (default 3) sets how
+many pages run at one time. `DESIGN_TOTAL_TIMEOUT` (seconds, default 900) stops
+the whole gate. Use `--only <page>` for one page, or `--only a,b` for a few.
+A stopped step fails with `page: step did not finish within Ns`; it never waits
+without a limit.
 
 ## Baseline policy
 
@@ -120,10 +129,13 @@ The baseline is reviewed debt, not a mute button.
 
 Refract is pinned by commit because it is pre-release. The install script
 builds it into `.cache/refract/<commit>` and installs Chromium through
-Playwright. CI caches that directory. To update Refract, change the commit in
-`design/refract.lock.json`, update the cache key in `.github/workflows/ci.yml`,
-run the gate, and review any new findings. Do not commit the cache or
-`design/artifacts/`.
+Playwright. CI caches that directory. The gate imports the pinned
+`collectFindings` and drives it with one Playwright browser for the whole
+matrix; Refract's own `render` helper starts a browser for each page and
+exhausts the renderer on a page matrix this size (MSW-173). To update Refract,
+change the commit in `design/refract.lock.json`, update the cache key in
+`.github/workflows/ci.yml`, run the gate, and review any new findings. Do not
+commit the cache or `design/artifacts/`.
 
 ## False positives
 

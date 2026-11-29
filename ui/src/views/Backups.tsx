@@ -551,8 +551,6 @@ export function BackupCard({
             Each backup holds participant data, stored track files, and the
             audit log. The app backs up before the event moves to a new stage
             and once a day while the app runs. Backups never hold the bot token.
-            Do not use a cloud-synced folder. The cloud service can change files
-            while the app writes them. Times show in {timezone}.
           </p>
         </div>
         <StatusPill tone={statusTone}>{statusLabel}</StatusPill>
@@ -608,7 +606,7 @@ export function BackupCard({
                       ? writeBlocked
                         ? "The app does not write to this folder while the bot lock is not yours. Backups in an earlier folder stay there. Keep one copy off this computer."
                         : "The app writes to the chosen folder. Backups in an earlier folder stay there. Keep one copy off this computer. A cloud-synced folder can change files during a backup."
-                      : "Choose a folder on another disk or a USB drive. Automatic backups are off until you choose a folder."}
+                      : "Choose a folder on another disk or a USB drive, not a cloud-synced folder. Automatic backups are off until you choose a folder."}
               {status?.folderName && !folderError && !(problem && !status) ? (
                 <>
                   {" "}
@@ -751,13 +749,13 @@ export function BackupCard({
           </Button>
         ) : null}
         {loading ? (
-          <Button variant="quiet" icon="trash" disabled>
+          <Button variant="danger" icon="trash" disabled>
             Delete all backups
           </Button>
         ) : null}
         {backups.length > 0 && !writeBlocked && !folderError ? (
           <Button
-            variant="quiet"
+            variant="danger"
             icon="trash"
             disabled={busy || loading}
             onClick={() => setDialog("purge")}

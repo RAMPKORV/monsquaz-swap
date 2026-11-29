@@ -938,11 +938,18 @@ function SeedRoundCard({
       : null,
   );
   const [deadlineError, setDeadlineError] = useState<string | null>(null);
+  // The field says it is invalid only after the host changes it.
+  const [deadlineTouched, setDeadlineTouched] = useState(false);
   const seedDeadlineAt = parseZonedInput(deadline, zone);
   const seedDeadlineValid =
     Number.isFinite(seedDeadlineAt) &&
     seedDeadlineAt > nowSecs() + 60 &&
     seedDeadlineAt <= nowSecs() + 365 * 86_400;
+  const shownDeadlineError =
+    deadlineError ??
+    (deadlineTouched && !seedDeadlineValid
+      ? "Choose a seed deadline from now up to one year ahead."
+      : null);
 
   useEffect(() => {
     if (extending) {
@@ -1049,6 +1056,11 @@ function SeedRoundCard({
 
   const ready = pack !== null || event.packId !== null;
   const asyncMode = event.mode === "Async";
+  const openLabel = asyncMode ? "open seed intake" : "open Round 1";
+  // A disabled Open says why, next to the button.
+  const openBlocker = !ready
+    ? `Upload the starter pack to ${openLabel}.`
+    : null;
   const length = lengthSummary(event.seeded, event.exchangeCap, event.mode);
 
   return (
@@ -1085,10 +1097,20 @@ function SeedRoundCard({
             <div>
               <strong>Starter pack</strong>
               <p className="field-help">
-                Samples and an empty module. Allowed pack files:{" "}
-                {PACK_EXTENSIONS.join(", ")}. To let people use their own
+                Samples and an empty module. To let people use their own
                 samples, change Starter pack type in Setup.
               </p>
+              {/* The same chip list as the join card's formats. */}
+              <div className="join-formats">
+                <span>Allowed pack files:</span>
+                <ul role="list">
+                  {PACK_EXTENSIONS.map((item) => (
+                    <li key={item}>
+                      <code>.{item}</code>
+                    </li>
+                  ))}
+                </ul>
+              </div>
               <p className="card__meta">
                 {pack
                   ? `${pack.filename} · ${(pack.size / (1024 * 1024)).toFixed(1)} MiB`
@@ -1116,21 +1138,25 @@ function SeedRoundCard({
               label="Seed deadline"
               htmlFor="seed-deadline"
               helpId="seed-deadline-help"
-              help={`The seed round closes at ${formatInstant(
-                parseZonedInput(deadline, zone),
-                zone,
-              )}. The default is 7 days after you open Round 1. A late seed does not count until you accept it.`}
+              help="The default is 7 days after you open Round 1. A late seed does not count until you accept it."
             >
               <input
                 id="seed-deadline"
                 className="input"
                 type="datetime-local"
-                aria-describedby="seed-deadline-help"
-                aria-invalid={deadlineError ? true : undefined}
+                aria-describedby={
+                  shownDeadlineError
+                    ? "seed-deadline-help seed-deadline-error"
+                    : "seed-deadline-help"
+                }
+                aria-invalid={shownDeadlineError ? true : undefined}
                 min={toZonedInput(nowSecs() + 60, zone)}
                 max={toZonedInput(nowSecs() + 365 * 86_400, zone)}
                 value={deadline}
-                onChange={(event) => setDeadline(event.target.value)}
+                onChange={(event) => {
+                  setDeadlineTouched(true);
+                  setDeadline(event.target.value);
+                }}
               />
             </Field>
             <Button
@@ -1139,13 +1165,23 @@ function SeedRoundCard({
               icon="play"
               onClick={openRound}
               disabled={busy || !ready || !seedDeadlineValid}
+              describedBy={openBlocker ? "open-seed-blocker" : undefined}
             >
               {asyncMode ? "Open seed intake" : "Open Round 1"}
             </Button>
           </div>
-          {deadlineError ? (
-            <p className="field-help field-help--danger" role="alert">
-              {deadlineError}
+          {openBlocker ? (
+            <p className="field-help" id="open-seed-blocker">
+              {openBlocker}
+            </p>
+          ) : null}
+          {shownDeadlineError ? (
+            <p
+              className="field-help field-help--danger"
+              id="seed-deadline-error"
+              role="alert"
+            >
+              {shownDeadlineError}
             </p>
           ) : null}
         </>

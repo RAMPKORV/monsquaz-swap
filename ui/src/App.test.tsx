@@ -757,6 +757,25 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  it("says why Open Round 1 waits and ties the seed deadline error to its field", async () => {
+    setUrl("?demo=1&view=mission&state=seed-setup");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const open = screen.getByRole("button", { name: "Open Round 1" });
+    expect(open).toBeDisabled();
+    expect(
+      document.getElementById(open.getAttribute("aria-describedby") ?? ""),
+    ).toHaveTextContent("Upload the starter pack to open Round 1.");
+    // The help does not repeat the date the field shows.
+    expect(screen.queryByText(/The seed round closes at/)).toBeNull();
+    const field = screen.getByLabelText("Seed deadline");
+    expect(field).not.toHaveAttribute("aria-invalid");
+    fireEvent.change(field, { target: { value: "2000-01-01T10:00" } });
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    const error = screen.getByText("Choose a seed deadline from now up to one year ahead.");
+    expect(field.getAttribute("aria-describedby")).toContain(error.id);
+  });
+
   it("keeps the view title on an error state", async () => {
     setUrl("?demo=1&view=people&state=error");
     render(<App />);

@@ -570,6 +570,16 @@ struct PersonRowDto {
     cooldown_until: Option<i64>,
     /// The person holds a track past its deadline.
     late: bool,
+    /// The track the person holds now, when one exists.
+    holding: Option<HoldingDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HoldingDto {
+    track_code: String,
+    /// The domain round number: R1 is the seed round.
+    round_no: u32,
 }
 
 #[derive(Debug, Serialize)]
@@ -1303,11 +1313,12 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
         .collect();
     let expiry_states =
         ExpiryStateRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
-    let overdue: Vec<String> = AssignmentRepo::list_active(db.conn(), &event.id)
-        .map_err(|error| error.to_string())?
-        .into_iter()
+    let active = AssignmentRepo::list_active(db.conn(), &event.id)
+        .map_err(|error| error.to_string())?;
+    let overdue: Vec<&str> = active
+        .iter()
         .filter(|assignment| assignment.status == AssignmentStatus::Overdue)
-        .map(|assignment| assignment.participant_id)
+        .map(|assignment| assignment.participant_id.as_str())
         .collect();
     let now = now_secs();
     let rows = participants
@@ -1317,7 +1328,14 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                 .iter()
                 .find(|state| state.participant_id == participant.user_id);
             PersonRowDto {
-                late: overdue.contains(&participant.user_id),
+                late: overdue.contains(&participant.user_id.as_str()),
+                holding: active
+                    .iter()
+                    .find(|assignment| assignment.participant_id == participant.user_id)
+                    .map(|assignment| HoldingDto {
+                        track_code: assignment.track_code.clone(),
+                        round_no: assignment.round + 2,
+                    }),
                 restore_pending: restores
                     .iter()
                     .any(|restore| restore.user_id == participant.user_id),

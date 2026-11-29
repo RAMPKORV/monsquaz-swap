@@ -420,6 +420,8 @@ export type PersonRow = {
   cooldownUntil: number | null;
   /** The person holds a track past its deadline. */
   late?: boolean;
+  /** The track the person holds now, when one exists. */
+  holding?: { trackCode: string; roundNo: number } | null;
 };
 
 export type AwayRange = {

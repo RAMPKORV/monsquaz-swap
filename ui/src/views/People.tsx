@@ -534,7 +534,14 @@ export function PeopleView({
           {leaveFor.step === 1 ? (
             leaveFor.leave ? (
               <ul className="dialog-list">
-                <li>Their current track goes back to the queue unchanged.</li>
+                {/* What happens to the held track depends on the mode. */}
+                <li>
+                  {!leaveFor.row.holding
+                    ? `${leaveFor.row.displayName} holds no track now.`
+                    : data.event?.mode === "Async"
+                      ? `Track ${leaveFor.row.holding.trackCode} goes back to the queue unchanged. The bot offers it to the next person.`
+                      : `Track ${leaveFor.row.holding.trackCode} has no holder in Round ${leaveFor.row.holding.roundNo}. You choose a fill-in on Mission control.`}
+                </li>
                 {leaveFor.row.role === "Participant" ? (
                   <li>
                     This person&apos;s seed track stays in the event and keeps

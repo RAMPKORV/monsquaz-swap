@@ -732,6 +732,10 @@
           "displayName": "Noor",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
+          "holding": {
+            "roundNo": 2,
+            "trackCode": "SP6SB8"
+          },
           "id": "284019376512385024",
           "joinedAt": 1794859200,
           "late": false,
@@ -749,6 +753,7 @@
           "displayName": "Mateus",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
+          "holding": null,
           "id": "284019376520304155",
           "joinedAt": 1794873600,
           "late": false,
@@ -766,6 +771,10 @@
           "displayName": "Aiko",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
+          "holding": {
+            "roundNo": 2,
+            "trackCode": "SXPNS2"
+          },
           "id": "284019376528223286",
           "joinedAt": 1794888000,
           "late": false,
@@ -783,6 +792,10 @@
           "displayName": "Lena K",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
+          "holding": {
+            "roundNo": 2,
+            "trackCode": "SA5BPJ"
+          },
           "id": "284019376536142417",
           "joinedAt": 1794902400,
           "late": false,
@@ -800,6 +813,7 @@
           "displayName": "Kwame",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
+          "holding": null,
           "id": "284019376544061548",
           "joinedAt": 1794916800,
           "late": false,
@@ -817,6 +831,10 @@
           "displayName": "Sofía",
           "expiryStrikes": 0,
           "handoffsUsed": 0,
+          "holding": {
+            "roundNo": 2,
+            "trackCode": "SG9DBL"
+          },
           "id": "284019376551980679",
           "joinedAt": 1794931200,
           "late": false,
@@ -834,6 +852,10 @@
           "displayName": "Ilya",
           "expiryStrikes": 0,
           "handoffsUsed": 0,
+          "holding": {
+            "roundNo": 2,
+            "trackCode": "SUENNZ"
+          },
           "id": "284019376559899810",
           "joinedAt": 1794945600,
           "late": false,
@@ -851,6 +873,7 @@
           "displayName": "Priya",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
+          "holding": null,
           "id": "284019376567818941",
           "joinedAt": 1794960000,
           "late": false,
@@ -868,6 +891,7 @@
           "displayName": "Jonas",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
+          "holding": null,
           "id": "284019376575738072",
           "joinedAt": 1794974400,
           "late": false,
@@ -885,6 +909,7 @@
           "displayName": "Zeynep",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
+          "holding": null,
           "id": "284019376583657203",
           "joinedAt": 1794988800,
           "late": false,

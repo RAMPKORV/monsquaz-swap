@@ -1034,9 +1034,7 @@ describe("App", () => {
     await screen.findByRole("heading", { level: 1, name: /Participants/ });
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left" }));
-    expect(
-      screen.getByText(/current track goes back to the queue unchanged/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Noor holds no track now.")).toBeInTheDocument();
     expect(screen.getByText(/You can ask them to return; they must accept/i)).toBeInTheDocument();
     const first = screen.getByRole("button", { name: "Mark as left" });
     expect(first).toHaveClass("dialog__danger-action");
@@ -1044,6 +1042,31 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mark as left now" }));
     expect(
       await screen.findByText(/the participant left the event/i),
+    ).toBeInTheDocument();
+  });
+
+  it("states the leave consequence for the mode", async () => {
+    setUrl("?demo=1&view=people");
+    const { unmount } = render(<App />);
+    await screen.findByRole("heading", { level: 1, name: /Participants/ });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Priya" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left" }));
+    expect(
+      screen.getByText(
+        "Track SUENNZ has no holder in Round 3. You choose a fill-in on Mission control.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/back to the queue/i)).toBeNull();
+    unmount();
+    setUrl("?demo=1&state=async&view=people");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: /Participants/ });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left" }));
+    expect(
+      screen.getByText(
+        "Track SP6SB8 goes back to the queue unchanged. The bot offers it to the next person.",
+      ),
     ).toBeInTheDocument();
   });
 
@@ -1055,9 +1078,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(
-      screen.queryByText(/current track goes back to the queue/i),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Noor holds no track now.")).not.toBeInTheDocument();
     expect(
       screen.queryByText(/the participant left the event/i),
     ).not.toBeInTheDocument();

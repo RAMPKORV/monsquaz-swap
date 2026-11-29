@@ -21,7 +21,7 @@ use swap_files::{BlobStore, FileError, StoredBlob, ValidatedFile};
 use thiserror::Error;
 
 use crate::delivery::{DeliveryError, PendingDelivery, enqueue_effect, enqueue_pending};
-use crate::effects::Effect;
+use crate::effects::{Effect, PromptAction};
 use crate::fill_in::is_fill_in_turn;
 use crate::ids::{
     CommitmentInputs, RandomError, assignment_id, plan_commitment, plan_commitment_v2,
@@ -3903,12 +3903,16 @@ fn submit_inner(
         && assignment.round + 1 == plan.rounds
         && TrackTitleRepo::get(&transaction, request.event_id, &assignment.track_code)?.is_none()
     {
-        let final_request = Effect::Dm {
+        let final_request = Effect::Prompt {
             user_id: request.user_id.to_string(),
+            event_id: request.event_id.to_string(),
             content: format!(
-                "Your edit closes track {}. Name the final track with /swap title in the server.",
+                "Your edit closes track {}. Press Name the track to give it a title.",
                 assignment.track_code
             ),
+            action: Some(PromptAction::Title {
+                track_code: assignment.track_code.clone(),
+            }),
         };
         let fallback = title_fallback_holder(
             &transaction,
@@ -3916,12 +3920,16 @@ fn submit_inner(
             &assignment.track_code,
             assignment.round,
         )?
-        .map(|(user_id, _)| Effect::Dm {
+        .map(|(user_id, _)| Effect::Prompt {
             user_id,
+            event_id: request.event_id.to_string(),
             content: format!(
-                "You edited track {}. If nobody names it, run /swap title in the server.",
+                "You edited track {}. If nobody names it, press Name the track.",
                 assignment.track_code
             ),
+            action: Some(PromptAction::Title {
+                track_code: assignment.track_code.clone(),
+            }),
         });
         (Some(final_request), fallback)
     } else {
@@ -4702,6 +4710,25 @@ pub fn set_track_title_for_user_on_track(
     if let Some(track_code) = track_code {
         return set_track_title(db, event_id, track_code, title, user_id, now);
     }
+    let (waiting, holds_final) = titles_waiting(db, event_id, user_id)?;
+    let mut waiting = waiting;
+    let track_code = match waiting.len() {
+        0 if holds_final => return Err(EngineError::TitleAlreadySet),
+        0 => return Err(EngineError::NotTitleHolder),
+        1 => waiting.remove(0),
+        _ => return Err(EngineError::TitleTrackChoice(waiting)),
+    };
+    set_track_title(db, event_id, &track_code, title, user_id, now)
+}
+
+/// The tracks that wait for a title from this person, and whether the person
+/// holds a submitted final edit. A track waits when the person holds its
+/// final edit, or edited it before and its final edit is in.
+pub fn titles_waiting(
+    db: &Db,
+    event_id: &str,
+    user_id: &str,
+) -> Result<(Vec<String>, bool), EngineError> {
     let final_round = PlanRepo::latest(db.conn(), event_id)?
         .map(|plan| plan.rounds.saturating_sub(1))
         .ok_or(EngineError::NoPlan)?;
@@ -4717,9 +4744,6 @@ pub fn set_track_title_for_user_on_track(
             .map(|assignment| assignment.track_code.clone())
             .collect::<Vec<_>>()
     };
-    // A track waits for a title from this person when they hold its final
-    // edit, or when they edited it before and its final edit is in. With
-    // more than one waiting track, the person picks one with the track code.
     let own = submitted(&|round| round == final_round);
     let mut waiting = Vec::new();
     for code in own
@@ -4744,13 +4768,7 @@ pub fn set_track_title_for_user_on_track(
             waiting.push(code);
         }
     }
-    let track_code = match waiting.len() {
-        0 if !own.is_empty() => return Err(EngineError::TitleAlreadySet),
-        0 => return Err(EngineError::NotTitleHolder),
-        1 => waiting.remove(0),
-        _ => return Err(EngineError::TitleTrackChoice(waiting)),
-    };
-    set_track_title(db, event_id, &track_code, title, user_id, now)
+    Ok((waiting, !own.is_empty()))
 }
 
 pub fn add_track_comment(
@@ -6206,9 +6224,13 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
                             user_id: assignment.participant_id.clone(),
                             event_id: event.id.clone(),
                             content: format!(
-                                "The edit deadline for track {} has passed. You can still send your file here, or ask for more time with /swap extend.",
+                                "The edit deadline for track {} has passed. You can still send your file here, or ask for more time.",
                                 assignment.track_code
                             ),
+                            action: Some(PromptAction::Extend {
+                                assignment_id: assignment.id.clone(),
+                                due_at,
+                            }),
                         },
                         now,
                     )?;
@@ -6259,6 +6281,10 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
                             "Track {}: {step}% of your time is gone. Due <t:{due_at}:R>.",
                             assignment.track_code
                         ),
+                        action: Some(PromptAction::Extend {
+                            assignment_id: assignment.id.clone(),
+                            due_at,
+                        }),
                     },
                     now,
                 )?;

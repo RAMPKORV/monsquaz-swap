@@ -179,8 +179,8 @@ entry and a direct message.
   host must be a thread member to read the alert. Keep the announcement channel
   free of participants, or add a host-alert channel before beta.
 - The DM handshake test message and away dates are not collected in this slice.
-  The timezone and handoff budget use slash options with UTC and four as
-  defaults. A later issue adds the handshake.
+  The join DM asks for the track count and the timezone with buttons (D-086).
+  Before a choice, the count is 20 and the zone is the host zone or UTC.
 - Transport nonce or reconciliation must close the duplicate-send window
   (MSW-044).
 - The real test guild smoke test needs `DISCORD_TOKEN` and `DISCORD_GUILD`.

@@ -2678,18 +2678,18 @@ fn the_final_holder_is_asked_for_a_title_once() {
     .unwrap();
     assert_eq!(first.effects.len(), 3);
     assert!(first.effects.iter().any(|effect| {
-        matches!(effect, Effect::Dm { content, .. } if content.contains("/swap title"))
+        matches!(effect, Effect::Prompt { content, action: Some(_), .. } if content.contains("Name the track"))
     }));
     assert!(first.effects.iter().any(|effect| {
-        matches!(effect, Effect::Dm { content, .. } if content.contains(&track_code))
+        matches!(effect, Effect::Prompt { content, .. } if content.contains(&track_code))
     }));
     let fallback = first
         .effects
         .iter()
         .find_map(|effect| match effect {
-            Effect::Dm { user_id, content } if content.contains("If nobody names it") => {
-                Some((user_id, content))
-            }
+            Effect::Prompt {
+                user_id, content, ..
+            } if content.contains("If nobody names it") => Some((user_id, content)),
             _ => None,
         })
         .expect("the previous submitter gets the fallback prompt");
@@ -2799,12 +2799,14 @@ fn the_previous_submitter_can_name_the_final_track() {
         .effects
         .iter()
         .find_map(|effect| match effect {
-            Effect::Dm { user_id, content } if user_id == &previous => Some(content),
+            Effect::Prompt {
+                user_id, content, ..
+            } if user_id == &previous => Some(content),
             _ => None,
         })
         .expect("the previous submitter gets the title prompt");
     assert!(prompt.contains(&final_track));
-    assert!(prompt.contains("/swap title"));
+    assert!(prompt.contains("Name the track"));
 
     let untitled = reveal_package(&fixture.db, EVENT).unwrap();
     let untitled_track = untitled
@@ -3048,6 +3050,8 @@ async fn a_join_command_creates_a_signed_up_participant() {
             user_id: DiscordUserId::new("user-join"),
             guild_id: None,
             command: SlashCommand::Join,
+            // D-086: an option from an old client is ignored. Buttons set
+            // the track count and the timezone after the join.
             options: [
                 ("timezone".to_string(), "Europe/Stockholm".to_string()),
                 ("tracks".to_string(), "6".to_string()),
@@ -3064,8 +3068,8 @@ async fn a_join_command_creates_a_signed_up_participant() {
             .unwrap()
     };
     assert_eq!(participant.membership, Membership::SignedUp);
-    assert_eq!(participant.timezone, "Europe/Stockholm");
-    assert_eq!(participant.max_handoffs, 6);
+    assert_eq!(participant.timezone, "UTC");
+    assert_eq!(participant.max_handoffs, 20);
     let cursor = {
         let db = db.lock().unwrap();
         DmCursorRepo::get(db.conn(), "user-join").unwrap().unwrap()
@@ -3087,8 +3091,8 @@ async fn a_join_command_creates_a_signed_up_participant() {
             .unwrap()
             .unwrap()
     };
-    assert_eq!(participant.timezone, "Europe/Stockholm");
-    assert_eq!(participant.max_handoffs, 6);
+    assert_eq!(participant.timezone, "UTC");
+    assert_eq!(participant.max_handoffs, 20);
     assert!(discord.sent_dms().iter().any(|dm| {
         dm.message
             .content

@@ -86,6 +86,11 @@ A participant joins with `/swap join` and one seed attachment in a direct
 message. The app stores the seed, creates the track, and enqueues the receipt in
 one transaction.
 
+No `/swap` subcommand takes an option (D-086). The join DM asks for the track
+count and then the timezone with buttons. A title prompt opens a one-field
+modal. A deadline prompt carries the extension hours. A registration test
+fails when a subcommand has an option.
+
 The host drives the classic loop. The host locks the roster, generates and
 locks the schedule, opens one round at a time, and triggers the reveal. No timer
 opens a round. The reveal checks the active assignments and writes the credits

@@ -25,9 +25,12 @@ describe("i18n", () => {
     expect(text).toContain(
       "If the bot does not answer within a minute, run /swap join again.",
     );
-    expect(text).toContain("2. Set your timezone");
-    expect(text).toContain("Choose how many tracks you will edit (1–20).");
+    // D-086: the join command takes no option. The bot asks with buttons.
+    expect(text).toContain(
+      "2. The bot then asks in your DMs how many tracks you will edit (1–20) and your timezone. Press a button to answer.",
+    );
     expect(text).not.toContain("{minimum}");
+    expect(text).not.toMatch(/Set your timezone|option/);
     expect(text).not.toContain("Round 1 is the seed round");
     expect(text).toContain(
       "The swap starts when signups close. Tracks to edit then arrive in your DMs.",
@@ -39,13 +42,14 @@ describe("i18n", () => {
 
   it("drops the blocking warning from the strict options", () => {
     const text = joinInstructions("Europe/Stockholm", ["it"], 20, "Classic", 4);
-    expect(text).toContain("Choose how many tracks you will edit, from 4 to 20.");
+    expect(text).toContain("how many tracks you will edit, from 4 to 20, and your timezone");
     expect(text).not.toContain("blocks");
   });
 
   it("uses mode-specific copy in async", () => {
     const text = joinInstructions("Europe/Stockholm", ["it"], 20, "Async");
     expect(text).toContain("The host sets the number of tracks you claim.");
+    expect(text).toContain("The bot then asks in your DMs for your timezone.");
     expect(text).toContain("Tracks to edit then arrive in your DMs.");
     expect(text).not.toMatch(/handoff|roster|queue/);
     expect(text).not.toContain("Choose how many exchange tracks");

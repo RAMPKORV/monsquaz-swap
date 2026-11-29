@@ -19,7 +19,7 @@ use swap_db::{
 use swap_discord::{
     Action, AttachmentFetcher, Button, ButtonStyle, CustomId, DiscordChannelId, DiscordError,
     DiscordPort, DiscordUserId, DmAttachment, InboundEvent, InboundHandler, InteractionRef,
-    InteractionReply, MessageId,
+    InteractionReply, MessageId, OutboundMessage,
 };
 use swap_files::BlobStore;
 
@@ -32,6 +32,11 @@ use crate::engine::{
 use crate::leave::{
     LEAVE_WARNING, LeaveActor, RestoreAnswer, answer_restore, leave_confirm_expired,
     leave_confirm_token, leave_event,
+};
+use crate::preferences::{
+    TITLE_FIELD, ZoneChoice, extend_buttons, minimum_tracks, parse_extend_token, picks_tracks,
+    region_buttons, set_participant_timezone, set_participant_tracks, status_buttons,
+    title_buttons, title_modal, track_buttons, zone_buttons, zone_for_token,
 };
 use crate::prepare::DeliveryPreparer;
 use crate::queues::QueueRegistry;
@@ -847,11 +852,9 @@ impl InboundService {
         }
     }
 
-    async fn handle_join(
-        &self,
-        user_id: &str,
-        options: &std::collections::BTreeMap<String, String>,
-    ) -> Result<(), String> {
+    /// `/swap join` takes no option (D-086). The join DM asks for the track
+    /// count and the timezone with buttons, one step at a time.
+    async fn handle_join(&self, user_id: &str) -> Result<(), String> {
         let event = {
             let db = self.lock();
             EventRepo::signup_event(db.conn()).map_err(|error| error.to_string())?
@@ -908,52 +911,27 @@ impl InboundService {
             }
             Some(swap_core::Membership::SignedUp) | None => {}
         }
-        // `tracks` replaced `max_handoffs`; a client with a cached command list can
-        // still send the old name for a while.
-        let track_count = options
-            .get("tracks")
-            .or_else(|| options.get("max_handoffs"));
-        let has_options = options.contains_key("timezone") || track_count.is_some();
-        if participant.is_none() || has_options {
-            let timezone = options
-                .get("timezone")
-                .map(String::as_str)
-                .filter(|value| {
-                    !value.trim().is_empty()
-                        && value.len() <= 64
-                        && value.contains('/')
-                        && !value.contains(' ')
-                })
-                .or_else(|| {
-                    participant
-                        .as_ref()
-                        .map(|participant| participant.timezone.as_str())
-                })
-                .unwrap_or("UTC")
-                .to_string();
-            let max_handoffs = track_count
-                .and_then(|value| value.parse::<u32>().ok())
-                .or_else(|| {
-                    participant
-                        .as_ref()
-                        .map(|participant| participant.max_handoffs)
-                })
-                .unwrap_or(20)
-                .clamp(1, 20);
+        let settings: EventSettings =
+            serde_json::from_str(&event.settings_json).unwrap_or_default();
+        let max_handoffs = participant
+            .as_ref()
+            .map(|participant| participant.max_handoffs)
+            .unwrap_or(crate::preferences::MAX_TRACKS);
+        if participant.is_none() {
+            // Until the person picks a zone, quiet hours use the host zone.
+            let timezone = settings.host_timezone.as_deref().unwrap_or("UTC");
             let db = self.lock();
             signup(
                 &db,
                 &event.id,
                 user_id,
                 user_id,
-                &timezone,
+                timezone,
                 max_handoffs,
                 self.now(),
             )
             .map_err(|error| error.to_string())?;
         }
-        let settings: EventSettings =
-            serde_json::from_str(&event.settings_json).unwrap_or_default();
         let formats = settings
             .allowed_extensions
             .iter()
@@ -961,8 +939,19 @@ impl InboundService {
             .collect::<Vec<_>>()
             .join(", ");
         let max_mib = settings.max_file_bytes / (1024 * 1024);
+        let (step, buttons) = if picks_tracks(&settings) {
+            (
+                "Pick how many tracks you will edit.",
+                track_buttons(&event.id, minimum_tracks(&settings), max_handoffs),
+            )
+        } else {
+            (
+                "Pick your region for quiet hours, or press Skip.",
+                region_buttons(&event.id),
+            )
+        };
         let content = format!(
-            "You're in. Now send your seed here: one track you made ({formats}, up to {max_mib} MiB). The swap starts when signups close."
+            "You're in. Now send your seed here: one track you made ({formats}, up to {max_mib} MiB). The swap starts when signups close.\n\n{step}"
         );
         if let Ok(message_id) = self
             .discord
@@ -971,7 +960,7 @@ impl InboundService {
                 swap_discord::OutboundMessage {
                     nonce: None,
                     content,
-                    buttons: Vec::new(),
+                    buttons,
                 },
             )
             .await
@@ -1042,33 +1031,6 @@ impl InboundService {
         }
     }
 
-    async fn handle_title(
-        &self,
-        event_id: &str,
-        user_id: &str,
-        track_code: Option<&str>,
-        title: &str,
-    ) -> Result<(), String> {
-        let outcome = {
-            let db = self.lock();
-            crate::engine::set_track_title_for_user_on_track(
-                &db,
-                event_id,
-                user_id,
-                track_code,
-                title,
-                self.now(),
-            )
-        };
-        match outcome {
-            Ok(_) => Ok(()),
-            Err(error) => {
-                self.notify(user_id, &title_message(&error)).await;
-                Ok(())
-            }
-        }
-    }
-
     async fn handle_skip(&self, event_id: &str, user_id: &str) -> Result<(), String> {
         let db = self.db.clone();
         let event = event_id.to_string();
@@ -1116,6 +1078,294 @@ impl InboundService {
         Ok(turn)
     }
 
+    fn participant_record(
+        &self,
+        event_id: &str,
+        user_id: &str,
+    ) -> Result<Option<swap_db::ParticipantRecord>, String> {
+        let db = self.lock();
+        swap_db::ParticipantRepo::get(db.conn(), event_id, user_id)
+            .map_err(|error| error.to_string())
+    }
+
+    fn event_settings(&self, event_id: &str) -> Result<EventSettings, String> {
+        let db = self.lock();
+        Ok(EventRepo::get(db.conn(), event_id)
+            .map_err(|error| error.to_string())?
+            .and_then(|event| serde_json::from_str(&event.settings_json).ok())
+            .unwrap_or_default())
+    }
+
+    /// The track count step. A count sets it and moves to the region step.
+    /// The same count twice is one change.
+    async fn tracks_choice(
+        &self,
+        interaction: &InteractionRef,
+        user_id: &str,
+        event_id: &str,
+        token: Option<&str>,
+    ) -> Result<(), String> {
+        let Some(count) = token.and_then(|token| token.parse::<u32>().ok()) else {
+            let settings = self.event_settings(event_id)?;
+            let current = self
+                .participant_record(event_id, user_id)?
+                .map(|participant| participant.max_handoffs)
+                .unwrap_or(crate::preferences::MAX_TRACKS);
+            let buttons = track_buttons(event_id, minimum_tracks(&settings), current);
+            self.reply(interaction, "Pick how many tracks you will edit.", buttons)
+                .await;
+            return Ok(());
+        };
+        let outcome = {
+            let db = self.lock();
+            set_participant_tracks(&db, event_id, user_id, count, self.now())
+        };
+        match outcome {
+            Ok(count) => {
+                self.reply(
+                    interaction,
+                    &format!(
+                        "You will edit up to {count} tracks. Now pick your region for quiet hours, or press Skip."
+                    ),
+                    region_buttons(event_id),
+                )
+                .await
+            }
+            Err(EngineError::WrongEventState { .. }) => {
+                self.reply(
+                    interaction,
+                    "Signups are closed, so your track count stays as it is.",
+                    Vec::new(),
+                )
+                .await
+            }
+            Err(error) => {
+                eprintln!("track count failed: {error}");
+                self.reply(interaction, CHOICE_FAILED, Vec::new()).await
+            }
+        }
+        Ok(())
+    }
+
+    /// The region step: the regions, or the zones of one region.
+    async fn region_choice(
+        &self,
+        interaction: &InteractionRef,
+        event_id: &str,
+        token: Option<&str>,
+    ) -> Result<(), String> {
+        match token {
+            None => {
+                self.reply(
+                    interaction,
+                    "Pick your region for quiet hours, or press Skip.",
+                    region_buttons(event_id),
+                )
+                .await
+            }
+            Some(region) => match zone_buttons(event_id, region) {
+                Some(buttons) => {
+                    self.reply(interaction, "Pick your timezone.", buttons)
+                        .await
+                }
+                None => self.reply(interaction, CHOICE_FAILED, Vec::new()).await,
+            },
+        }
+        Ok(())
+    }
+
+    /// The zone step. Skip keeps the current zone.
+    async fn zone_choice(
+        &self,
+        interaction: &InteractionRef,
+        user_id: &str,
+        event_id: &str,
+        token: Option<&str>,
+    ) -> Result<(), String> {
+        let content = match token.and_then(zone_for_token) {
+            Some(ZoneChoice::Zone(zone)) => {
+                let outcome = {
+                    let db = self.lock();
+                    set_participant_timezone(&db, event_id, user_id, zone, self.now())
+                };
+                match outcome {
+                    Ok(()) => format!("Saved. Quiet hours follow {zone}."),
+                    Err(error) => {
+                        eprintln!("timezone failed: {error}");
+                        CHOICE_FAILED.to_string()
+                    }
+                }
+            }
+            Some(ZoneChoice::Skip) => {
+                let zone = self
+                    .participant_record(event_id, user_id)?
+                    .map(|participant| participant.timezone)
+                    .unwrap_or_else(|| "UTC".to_string());
+                format!("Skipped. Quiet hours follow {zone}.")
+            }
+            _ => CHOICE_FAILED.to_string(),
+        };
+        self.reply(interaction, &content, Vec::new()).await;
+        Ok(())
+    }
+
+    /// The Name the track button opens a modal with one field.
+    async fn title_button(
+        &self,
+        interaction: &InteractionRef,
+        custom_id: &CustomId,
+    ) -> Result<(), String> {
+        let Some(track_code) = custom_id.token() else {
+            self.reply(
+                interaction,
+                "Run /swap title to see which tracks wait for a title.",
+                Vec::new(),
+            )
+            .await;
+            return Ok(());
+        };
+        let modal = title_modal(&custom_id.to_string(), track_code);
+        if let Err(error) = self.discord.show_modal(interaction, modal).await {
+            eprintln!("title modal failed: {error}");
+        }
+        Ok(())
+    }
+
+    /// The title modal submit. A second submit changes nothing.
+    async fn title_submit(
+        &self,
+        interaction: &InteractionRef,
+        user_id: &str,
+        custom_id: &CustomId,
+        fields: &std::collections::BTreeMap<String, String>,
+    ) -> Result<(), String> {
+        let (Some(track_code), Some(title)) = (custom_id.token(), fields.get(TITLE_FIELD)) else {
+            self.reply(interaction, CHOICE_FAILED, Vec::new()).await;
+            return Ok(());
+        };
+        let outcome = {
+            let db = self.lock();
+            crate::engine::set_track_title_for_user_on_track(
+                &db,
+                custom_id.event_id(),
+                user_id,
+                Some(track_code),
+                title,
+                self.now(),
+            )
+        };
+        let content = match outcome {
+            Ok(record) => format!(
+                "Saved. Track {track_code} is called {} at the reveal.",
+                record.title
+            ),
+            Err(error) => title_message(&error),
+        };
+        self.reply(interaction, &content, Vec::new()).await;
+        Ok(())
+    }
+
+    /// An extension button. The token binds it to one turn and its deadline,
+    /// so a second press after the change does nothing.
+    async fn extend_button(
+        &self,
+        interaction: &InteractionRef,
+        user_id: &str,
+        event_id: &str,
+        token: Option<&str>,
+    ) -> Result<(), String> {
+        let Some((hours, assignment_id, due_at)) = token.and_then(parse_extend_token) else {
+            // An older DM: its Extend button asks for 6 hours.
+            self.reply(interaction, ACK_TEXT, Vec::new()).await;
+            return self.handle_extension(event_id, user_id, 6).await;
+        };
+        let turn = {
+            let db = self.lock();
+            AssignmentRepo::get(db.conn(), assignment_id).map_err(|error| error.to_string())?
+        };
+        let current = turn.as_ref().is_some_and(|turn| {
+            turn.participant_id == user_id
+                && turn.event_id == event_id
+                && turn.due_at == Some(due_at)
+                && matches!(
+                    turn.status,
+                    swap_core::AssignmentStatus::Claimed | swap_core::AssignmentStatus::Overdue
+                )
+        });
+        if !current {
+            self.reply(
+                interaction,
+                "Nothing changed. This button is for an earlier deadline. Run /swap status to see your deadline.",
+                Vec::new(),
+            )
+            .await;
+            return Ok(());
+        }
+        self.reply(interaction, ACK_TEXT, Vec::new()).await;
+        self.handle_extension(event_id, user_id, hours).await
+    }
+
+    /// `/swap extend`: the extension buttons for the held track.
+    async fn extend_command(&self, event_id: &str, user_id: &str) -> Result<(), String> {
+        let held = [
+            swap_core::AssignmentStatus::Claimed,
+            swap_core::AssignmentStatus::Overdue,
+        ];
+        let turn = {
+            let db = self.lock();
+            AssignmentRepo::list_for_event(db.conn(), event_id)
+                .map_err(|error| error.to_string())?
+                .into_iter()
+                .find(|turn| turn.participant_id == user_id && held.contains(&turn.status))
+        };
+        match turn.and_then(|turn| turn.due_at.map(|due| (turn, due))) {
+            Some((turn, due)) => {
+                self.notify_with(
+                    user_id,
+                    &format!(
+                        "Pick how much more time you need for track {}.",
+                        turn.track_code
+                    ),
+                    extend_buttons(event_id, &turn.id, due),
+                )
+                .await
+            }
+            None => {
+                self.notify(
+                    user_id,
+                    "You have no claimed track to extend. Claim an offer first.",
+                )
+                .await
+            }
+        }
+        Ok(())
+    }
+
+    /// `/swap title`: one Name button per track that waits for a title.
+    async fn title_command(&self, event_id: &str, user_id: &str) -> Result<(), String> {
+        let waiting = {
+            let db = self.lock();
+            crate::engine::titles_waiting(&db, event_id, user_id)
+        };
+        match waiting {
+            Ok((codes, _)) if !codes.is_empty() => {
+                let content = if codes.len() == 1 {
+                    format!("Track {} waits for a title from you.", codes[0])
+                } else {
+                    "These tracks wait for a title from you. Pick one.".to_string()
+                };
+                self.notify_with(user_id, &content, title_buttons(event_id, &codes))
+                    .await
+            }
+            Ok(_) => {
+                self.notify(user_id, "No track waits for a title from you.")
+                    .await
+            }
+            Err(error) => self.notify(user_id, &title_message(&error)).await,
+        }
+        Ok(())
+    }
+
     async fn active_event(&self, user_id: &str) -> Result<Option<String>, String> {
         let db = self.lock();
         Ok(EventRepo::active_for_user(db.conn(), user_id)
@@ -1140,7 +1390,14 @@ impl InboundService {
             participant_schedule(&db, &event.id, user_id, self.clock.now())
                 .map_err(|error| error.to_string())?
         };
-        self.notify(user_id, &status_text(&view)).await;
+        let settings: EventSettings =
+            serde_json::from_str(&event.settings_json).unwrap_or_default();
+        self.notify_with(
+            user_id,
+            &status_text(&view),
+            status_buttons(&event.id, event.state, &settings),
+        )
+        .await;
         Ok(())
     }
 
@@ -1327,9 +1584,23 @@ impl InboundService {
     /// event for this person, the notice goes out directly and an error is
     /// logged.
     async fn notify(&self, user_id: &str, content: &str) {
-        let delivery = PendingDelivery::Dm {
-            user_id: user_id.to_string(),
-            content: content.to_string(),
+        self.notify_with(user_id, content, Vec::new()).await;
+    }
+
+    /// A durable DM: the outbox delivers it with a nonce. Without an open
+    /// event the bot sends it at once.
+    async fn notify_with(&self, user_id: &str, content: &str, buttons: Vec<Button>) {
+        let delivery = if buttons.is_empty() {
+            PendingDelivery::Dm {
+                user_id: user_id.to_string(),
+                content: content.to_string(),
+            }
+        } else {
+            PendingDelivery::ButtonDm {
+                user_id: user_id.to_string(),
+                content: content.to_string(),
+                buttons: buttons.clone(),
+            }
         };
         let queued = {
             let db = self.lock();
@@ -1355,7 +1626,11 @@ impl InboundService {
                     .discord
                     .send_dm(
                         &DiscordUserId::new(user_id),
-                        swap_discord::OutboundMessage::text(content),
+                        OutboundMessage {
+                            content: content.to_string(),
+                            buttons,
+                            nonce: None,
+                        },
                     )
                     .await
                 {
@@ -1414,6 +1689,11 @@ const HELP_TEXT: &str = "Offers and files come here in this DM. When a track is 
 const STEP_IN_TEXT: &str = "Sometimes a track needs a new editor. The host can ask you to step in. If the host asks, an offer arrives here. Press Claim to take it or Skip to pass.";
 
 const NO_OPEN_OFFER: &str = "You have no open offer.";
+
+const CHOICE_FAILED: &str = "That choice did not work. Run /swap status to start again.";
+
+/// Host actions stay in the host app until the bot can check host rights.
+const HOST_APP_TEXT: &str = "Lock the signups, lock the schedule, and reveal in the host app. The bot cannot check host rights in Discord yet.";
 
 impl InboundService {
     pub async fn process(&self, event: InboundEvent) -> Result<(), String> {
@@ -1482,17 +1762,64 @@ impl InboundService {
                     self.handle_skip(custom_id.event_id(), &user_id.0).await
                 }
                 Action::Extend => {
-                    self.reply(&interaction, ACK_TEXT, Vec::new()).await;
-                    self.handle_extension(custom_id.event_id(), &user_id.0, 6)
+                    self.extend_button(
+                        &interaction,
+                        &user_id.0,
+                        custom_id.event_id(),
+                        custom_id.token(),
+                    )
+                    .await
+                }
+                Action::Tracks => {
+                    self.tracks_choice(
+                        &interaction,
+                        &user_id.0,
+                        custom_id.event_id(),
+                        custom_id.token(),
+                    )
+                    .await
+                }
+                Action::Region => {
+                    self.region_choice(&interaction, custom_id.event_id(), custom_id.token())
                         .await
                 }
+                Action::Zone => {
+                    self.zone_choice(
+                        &interaction,
+                        &user_id.0,
+                        custom_id.event_id(),
+                        custom_id.token(),
+                    )
+                    .await
+                }
+                Action::Title => self.title_button(&interaction, &custom_id).await,
                 _ => Ok(()),
             },
+            InboundEvent::ModalSubmit {
+                interaction,
+                user_id,
+                custom_id,
+                fields,
+                ..
+            } => {
+                if self.left_gate(&interaction, &user_id.0).await? {
+                    return Ok(());
+                }
+                match custom_id.action() {
+                    Action::Title => {
+                        self.title_submit(&interaction, &user_id.0, &custom_id, &fields)
+                            .await
+                    }
+                    _ => {
+                        self.reply(&interaction, CHOICE_FAILED, Vec::new()).await;
+                        Ok(())
+                    }
+                }
+            }
             InboundEvent::SlashCommand {
                 interaction,
                 user_id,
                 command,
-                options,
                 ..
             } => {
                 if command == swap_discord::SlashCommand::Leave {
@@ -1539,11 +1866,7 @@ impl InboundService {
                                 .await;
                             return Ok(());
                         };
-                        let hours = options
-                            .get("hours")
-                            .and_then(|value| value.parse::<i64>().ok())
-                            .unwrap_or(6);
-                        self.handle_extension(&event_id, &user_id.0, hours).await
+                        self.extend_command(&event_id, &user_id.0).await
                     }
                     swap_discord::SlashCommand::Title => {
                         let Some(event_id) = self.active_event(&user_id.0).await? else {
@@ -1551,17 +1874,15 @@ impl InboundService {
                                 .await;
                             return Ok(());
                         };
-                        let Some(title) = options.get("title") else {
-                            self.notify(&user_id.0, "Send /swap title with the final track name.")
-                                .await;
-                            return Ok(());
-                        };
-                        let track_code = options.get("track").map(String::as_str);
-                        self.handle_title(&event_id, &user_id.0, track_code, title)
-                            .await
+                        self.title_command(&event_id, &user_id.0).await
                     }
-                    swap_discord::SlashCommand::Join => {
-                        self.handle_join(&user_id.0, &options).await
+                    swap_discord::SlashCommand::Join => self.handle_join(&user_id.0).await,
+                    swap_discord::SlashCommand::HostLock
+                    | swap_discord::SlashCommand::HostReveal
+                    | swap_discord::SlashCommand::HostStatus => {
+                        // shortcut: host actions answer with the host app only, add host buttons when the bot can check host rights (GATEWAY.md)
+                        self.notify(&user_id.0, HOST_APP_TEXT).await;
+                        Ok(())
                     }
                     swap_discord::SlashCommand::Status => self.handle_status(&user_id.0).await,
                     swap_discord::SlashCommand::StepIn => {
@@ -1727,7 +2048,7 @@ fn title_message(error: &EngineError) -> String {
                 .to_string()
         }
         EngineError::TitleTrackChoice(codes) => format!(
-            "These tracks wait for a title from you: {}. Run /swap title again and pick one with the track option.",
+            "These tracks wait for a title from you: {}. Run /swap title and press the button of the track you want to name.",
             codes.join(", ")
         ),
         EngineError::TitleAlreadySet => {

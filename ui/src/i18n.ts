@@ -14,11 +14,11 @@ export const messages = {
     command: "/swap join",
     retry: "If the bot does not answer within a minute, run /swap join again.",
     options:
-      "Set your timezone (for example {timezone}). Choose how many tracks you will edit ({minimum}–20).",
+      "The bot then asks in your DMs how many tracks you will edit ({minimum}–20) and your timezone. Press a button to answer.",
     strictOptions:
-      "Set your timezone (for example {timezone}). Choose how many tracks you will edit, from {minimum} to 20.",
+      "The bot then asks in your DMs how many tracks you will edit, from {minimum} to 20, and your timezone. Press a button to answer.",
     asyncOptions:
-      "Set your timezone (for example {timezone}). The host sets the number of tracks you claim. The seed is not an edit.",
+      "The bot then asks in your DMs for your timezone. Press a button to answer. The host sets the number of tracks you claim.",
     seedLabel:
       "Make one track from the starter pack and send it to the bot in a direct message before the seed deadline.",
     seedHelp: "A seed is a track you made.",

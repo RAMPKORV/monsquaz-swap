@@ -467,7 +467,7 @@ describe("App", () => {
     expect(card.textContent).not.toMatch(/\{[a-z]+\}/);
     expect(card.textContent).toContain("Run /swap join in the server.");
     expect(card.textContent).toMatch(
-      /Choose how many tracks you will edit/,
+      /The bot then asks in your DMs how many tracks you will edit/,
     );
     expect(card.querySelector(".join-steps strong")).toBeNull();
   });

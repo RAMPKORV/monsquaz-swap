@@ -686,8 +686,14 @@ async fn an_offer_dm_and_a_track_file_carry_a_leave_button() {
                 && dm.message.content.contains("is available")
         })
         .unwrap();
-    let leave = CustomId::parse(&offer.message.buttons[0].custom_id).unwrap();
-    assert_eq!(leave.action(), Action::Leave);
+    let actions: Vec<Action> = offer
+        .message
+        .buttons
+        .iter()
+        .map(|button| CustomId::parse(&button.custom_id).unwrap().action())
+        .collect();
+    assert_eq!(actions, vec![Action::Claim, Action::Skip, Action::Leave]);
+    let leave = CustomId::parse(&offer.message.buttons[2].custom_id).unwrap();
     assert_eq!(leave.event_id(), EVENT);
     let file = discord.sent_files().pop().unwrap();
     assert_eq!(

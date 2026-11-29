@@ -33,7 +33,7 @@ async fn a_seed_round_collects_seeds_and_sends_the_pack() {
     app.wait_for_participant(&event, mira, timeout())
         .await
         .expect("the participant must exist");
-    app.wait_for_dm(mira, "Monsquaz Swap pack", timeout())
+    app.wait_for_dm(mira, "Starter pack", timeout())
         .await
         .expect("the pack DM must arrive");
 
@@ -92,7 +92,7 @@ async fn the_full_classic_journey_reaches_a_reveal() {
     }
     app.join(rune).expect("the fill-in join must send");
     for user in seeded {
-        app.wait_for_dm(user, "Monsquaz Swap pack", timeout())
+        app.wait_for_dm(user, "Starter pack", timeout())
             .await
             .expect("the pack DM must arrive");
     }
@@ -312,6 +312,23 @@ async fn the_full_classic_journey_reaches_a_reveal() {
 
     let zip = app.reveal_zip(&event).expect("the ZIP must build");
     assert!(zip.starts_with(b"PK"));
+
+    // Every participant reads times in their own zone: no raw epoch, no time
+    // labelled UTC, no unrendered placeholder in anything the bot sent.
+    let defects: Vec<String> = app
+        .sim
+        .all_bot_messages()
+        .iter()
+        .filter_map(|text| {
+            let found = swap_e2e::copy::copy_defects(text);
+            (!found.is_empty()).then(|| format!("{found:?}: {text}"))
+        })
+        .collect();
+    assert!(
+        defects.is_empty(),
+        "participant copy defects:\n{}",
+        defects.join("\n")
+    );
 
     app.shutdown().await;
 }

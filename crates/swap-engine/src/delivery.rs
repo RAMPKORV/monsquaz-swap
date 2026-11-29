@@ -346,6 +346,30 @@ pub(crate) fn offer_content(track_code: &str, due_at: i64) -> String {
     format!("Track {track_code} is available. Claim before <t:{due_at}:f> (<t:{due_at}:R>).")
 }
 
+/// The offer DM buttons: Claim this offer, Skip it, or Leave the event. The
+/// claim button carries the assignment, so a late press cannot claim a newer
+/// offer by mistake.
+pub(crate) fn offer_buttons(event_id: &str, assignment_id: &str) -> Vec<Button> {
+    let claim = CustomId::new(event_id, Action::Claim, Some(assignment_id.to_string()))
+        .or_else(|_| CustomId::new(event_id, Action::Claim, None));
+    let skip = CustomId::new(event_id, Action::Skip, None);
+    let mut buttons = Vec::new();
+    for (custom_id, label, style) in [
+        (claim, "Claim", ButtonStyle::Primary),
+        (skip, "Skip", ButtonStyle::Secondary),
+    ] {
+        if let Ok(custom_id) = custom_id {
+            buttons.push(Button {
+                custom_id: custom_id.to_string(),
+                label: label.to_string(),
+                style,
+            });
+        }
+    }
+    buttons.extend(leave_button(event_id));
+    buttons
+}
+
 fn restore_buttons(event_id: &str) -> Vec<Button> {
     let mut buttons = Vec::new();
     for (action, label, style) in [
@@ -419,11 +443,19 @@ impl DeliveryWorker {
             .add_thread_member(&thread, &DiscordUserId::new(user_id.to_string()))
             .await
             .map_err(|error| DeliveryError::Transport(error.to_string()))?;
+        let mut buttons = Vec::new();
         let content = match delivery {
             PendingDelivery::Dm { content, .. } => content.clone(),
             PendingDelivery::Offer {
-                track_code, due_at, ..
-            } => offer_content(track_code, *due_at),
+                event_id,
+                assignment_id,
+                track_code,
+                due_at,
+                ..
+            } => {
+                buttons = offer_buttons(event_id, assignment_id);
+                offer_content(track_code, *due_at)
+            }
             PendingDelivery::File {
                 filename,
                 sha256,
@@ -468,19 +500,16 @@ impl DeliveryWorker {
             }
             PendingDelivery::Prompt { content, .. }
             | PendingDelivery::ClaimReminder { content, .. } => content.clone(),
-            PendingDelivery::Restore { .. } => RESTORE_TEXT.to_string(),
+            PendingDelivery::Restore { event_id, .. } => {
+                buttons = restore_buttons(event_id);
+                RESTORE_TEXT.to_string()
+            }
             PendingDelivery::Channel { .. } | PendingDelivery::HostAlert { .. } => {
                 return Ok(false);
             }
         };
         discord
-            .send_channel_message(
-                &thread,
-                OutboundMessage {
-                    content,
-                    buttons: Vec::new(),
-                },
-            )
+            .send_channel_message(&thread, OutboundMessage { content, buttons })
             .await
             .map_err(|error| DeliveryError::Transport(error.to_string()))?;
         Ok(true)
@@ -861,6 +890,7 @@ async fn deliver(
             .map(Some),
         PendingDelivery::Offer {
             user_id,
+            assignment_id,
             track_code,
             due_at,
             ..
@@ -871,7 +901,7 @@ async fn deliver(
                     &DiscordUserId::new(user_id.clone()),
                     OutboundMessage {
                         content,
-                        buttons: leave_button(event_id),
+                        buttons: offer_buttons(event_id, assignment_id),
                     },
                 )
                 .await

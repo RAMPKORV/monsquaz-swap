@@ -212,7 +212,16 @@ impl DiscordSim {
 
     /// The content of every message that the bot sent to a user.
     pub fn bot_messages_for(&self, user_id: &str) -> Vec<String> {
-        self.messages_for(user_id)
+        self.bot_contents(self.messages_for(user_id))
+    }
+
+    /// The content of every message that the bot sent, in any channel or DM.
+    pub fn all_bot_messages(&self) -> Vec<String> {
+        self.bot_contents(http::messages_for(&self.shared, None))
+    }
+
+    fn bot_contents(&self, messages: Vec<Value>) -> Vec<String> {
+        messages
             .into_iter()
             .filter(|message| {
                 message

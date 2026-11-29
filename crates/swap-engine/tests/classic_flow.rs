@@ -3494,7 +3494,7 @@ fn moving_a_round_deadline_shifts_planned_rounds_and_the_reveal() {
     assert_eq!(moved.moved, 4);
     assert!(moved.effects.iter().any(|effect| matches!(
         effect,
-        Effect::Dm { content, .. } if content.contains(&format!("due at {new_deadline} UTC"))
+        Effect::Dm { content, .. } if content.contains(&format!("now due <t:{new_deadline}:f>"))
     )));
     assert_eq!(
         AssignmentRepo::get(fixture.db.conn(), &assignment_id)
@@ -3944,4 +3944,93 @@ fn the_reveal_zip_carries_the_tracks_and_credits() {
     let bytes = reveal_zip(&fixture.db, &fixture.store, EVENT).unwrap();
     assert!(!bytes.is_empty());
     assert!(bytes.windows(12).any(|window| window == b"credits.json"));
+}
+
+/// Discord marks an interaction as failed when the bot does not answer it
+/// within three seconds. Every participant command and button must get exactly
+/// one private answer, even when the real answer is a DM.
+#[tokio::test]
+async fn every_participant_interaction_gets_one_private_answer() {
+    use std::sync::{Arc, Mutex};
+
+    use swap_discord::{
+        Action, CustomId, DiscordUserId, FakeAttachmentFetcher, InboundEvent, InteractionRef,
+        SlashCommand,
+    };
+    use swap_engine::{FixedClock, InboundService};
+
+    let directory = tempfile::tempdir().unwrap();
+    let store = BlobStore::new(directory.path().join("blobs"));
+    let db = Db::open_in_memory().unwrap();
+    open_test_event(&db, &store, EventSettings::default());
+    for index in 0..3 {
+        join(&db, &store, index);
+    }
+    lock_roster(&db, EVENT, T1).unwrap();
+    generate_schedule(&db, EVENT, T2).unwrap();
+    start_event(&db, EVENT, T3).unwrap();
+    let offers = open_round(&db, EVENT, 0, T4).unwrap();
+    let user_id = match &offers.effects[0] {
+        Effect::Offer { user_id, .. } => user_id.clone(),
+        other => panic!("expected an offer, got {other:?}"),
+    };
+    let discord = Arc::new(swap_discord::FakeDiscord::new());
+    let service = InboundService::new(
+        Arc::new(Mutex::new(db)),
+        store,
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        Arc::new(FakeAttachmentFetcher::new()),
+        Arc::new(FixedClock(T5)),
+    );
+
+    let commands = [
+        SlashCommand::Status,
+        SlashCommand::Help,
+        SlashCommand::Schedule,
+        SlashCommand::Submit,
+        SlashCommand::FillIn,
+        SlashCommand::Title,
+        SlashCommand::Pause,
+        SlashCommand::Resume,
+        SlashCommand::Extend,
+        SlashCommand::Skip,
+        SlashCommand::Claim,
+    ];
+    for (index, command) in commands.into_iter().enumerate() {
+        let before = discord.ephemeral_replies().len();
+        let _ = service
+            .process(InboundEvent::SlashCommand {
+                interaction: InteractionRef::new(format!("cmd-{index}"), "token"),
+                user_id: DiscordUserId::new(user_id.clone()),
+                guild_id: None,
+                command,
+                options: Default::default(),
+            })
+            .await;
+        assert_eq!(
+            discord.ephemeral_replies().len(),
+            before + 1,
+            "/swap {command:?} must answer the interaction once"
+        );
+    }
+    for (index, action) in [Action::Claim, Action::Skip, Action::Extend]
+        .into_iter()
+        .enumerate()
+    {
+        let before = discord.ephemeral_replies().len();
+        let _ = service
+            .process(InboundEvent::Button {
+                interaction: InteractionRef::new(format!("btn-{index}"), "token"),
+                user_id: DiscordUserId::new(user_id.clone()),
+                guild_id: None,
+                custom_id: CustomId::new(EVENT, action, None).unwrap(),
+            })
+            .await;
+        assert_eq!(
+            discord.ephemeral_replies().len(),
+            before + 1,
+            "the {action:?} button must answer the interaction once"
+        );
+    }
 }

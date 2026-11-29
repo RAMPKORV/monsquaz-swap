@@ -250,6 +250,50 @@ Feature: Host operations and recovery
     And the app tells the host that another computer took over
     And the app clears the lost-lock message when this computer holds the bot lock again
 
+  Scenario: A fresh bot lock in Discord blocks the bot
+    Given no shared backup folder
+    And a bot lock message from another computer with a check time less than 5 minutes old
+    When the app tries to start the bot
+    Then the app refuses to start the bot before the gateway connects
+    And the app tells the host that another computer holds the bot lock
+    And the app does not change the bot lock message
+
+  Scenario: A stale bot lock in Discord does not block the bot
+    Given a bot lock message from another computer with a check time 5 minutes old or older
+    When the app tries to start the bot
+    Then the app edits the bot lock message with this computer and a higher lock number
+    And the app updates the check time in the bot lock message at each check
+
+  Scenario: The host takes over the bot lock in Discord
+    Given a bot lock message from another computer with a recent check time
+    When the host types TAKE OVER
+    Then the app edits the bot lock message with this computer and a higher lock number
+    And the app can start the bot after the host chooses Reconnect bot
+
+  Scenario: A takeover stops the old computer before its next send
+    Given a running bot on this computer
+    And another computer takes over the bot lock in the shared backup folder
+    When the bot has a message to send
+    Then the app does not send the message
+    And the app keeps the message in the outbox
+
+  Scenario: The bot lock in Discord names no person and no computer
+    When the app writes the bot lock message
+    Then the message contains no name of a person and no name of a computer
+    And the message contains no bot token and no participant data
+
+  Scenario: A second app on the same computer cannot run the bot
+    Given another app on this computer holds the lock file of the event data
+    When the app tries to start the bot
+    Then the app refuses to start the bot
+    And the app tells the host to close the other app
+
+  Scenario: A failed bot lock check stops the bot
+    Given a running bot on this computer
+    When the app cannot write the bot lock check
+    Then the app stops the bot
+    And the app shows the bot lock failure to the host
+
   Scenario: The host deletes every backup
     Given a backup folder with backups for two events
     When the host types DELETE

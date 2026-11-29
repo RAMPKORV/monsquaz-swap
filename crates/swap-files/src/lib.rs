@@ -13,8 +13,8 @@ pub mod store;
 
 pub use pack::{PackManifest, PackReport, SampleInfo, check_samples};
 pub use policy::{
-    DEFAULT_EXTENSIONS, DEFAULT_MAX_SIZE, FileError, FileKind, FilePolicy, ValidatedFile,
-    sha256_hex,
+    AUDIO_EXTENSIONS, DEFAULT_EXTENSIONS, DEFAULT_MAX_SIZE, FileError, FileKind, FilePolicy,
+    MODULE_EXTENSIONS, ValidatedFile, sha256_hex, template_format,
 };
 pub use render::{
     AbResult, ModuleRenderer, OpenMptRenderer, PREVIEW_SECONDS, PrepareError, PreparedDelivery,

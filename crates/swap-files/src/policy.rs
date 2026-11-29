@@ -11,6 +11,13 @@ pub const DEFAULT_EXTENSIONS: &[&str] = &[
     "it", "mptm", "xm", "mod", "s3m", "mtm", "669", "wav", "flac", "mp3", "ogg", "zip",
 ];
 
+/// The module formats a track can use (D-087). The first one is the default
+/// track format.
+pub const MODULE_EXTENSIONS: &[&str] = &["it", "xm", "mod", "s3m", "mptm", "mtm", "669"];
+
+/// The audio formats an advanced event can accept for a seed (D-015, D-087).
+pub const AUDIO_EXTENSIONS: &[&str] = &["wav", "flac", "mp3", "ogg"];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileKind {
     It,
@@ -85,6 +92,10 @@ pub enum FileError {
     InvalidName,
     #[error("the archive is unsafe: {0}")]
     UnsafeArchive(String),
+    #[error("the starter pack has no module template")]
+    NoTemplate,
+    #[error("the starter pack has templates in more than one format: {0:?}")]
+    SeveralTemplateFormats(Vec<String>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -185,6 +196,49 @@ impl FilePolicy {
             sha256: sha256_hex(bytes),
             size,
         })
+    }
+}
+
+/// The track format of a template starter pack (D-087). The pack is one
+/// module file, or a zip with module templates in one format. The zip passes
+/// the archive bounds before any entry is read.
+pub fn template_format(name: &str, bytes: &[u8]) -> Result<String, FileError> {
+    let modules = FilePolicy::from_extensions(MODULE_EXTENSIONS);
+    let extension = extension_of(name)?;
+    if extension != "zip" {
+        if !modules.is_extension_allowed(&extension) {
+            return Err(FileError::NoTemplate);
+        }
+        return modules.validate(name, bytes).map(|file| file.extension);
+    }
+    FilePolicy::from_extensions(["zip"]).validate(name, bytes)?;
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes))
+        .map_err(|error| FileError::UnsafeArchive(format!("invalid zip: {error}")))?;
+    let mut formats = BTreeSet::new();
+    for index in 0..archive.len() {
+        let mut entry = archive
+            .by_index(index)
+            .map_err(|error| FileError::UnsafeArchive(format!("bad entry: {error}")))?;
+        let Some(extension) = entry
+            .enclosed_name()
+            .and_then(|path| path.extension()?.to_str().map(str::to_ascii_lowercase))
+            .filter(|extension| modules.is_extension_allowed(extension))
+        else {
+            continue;
+        };
+        let mut module = Vec::new();
+        std::io::Read::read_to_end(&mut entry, &mut module)
+            .map_err(|error| FileError::UnsafeArchive(format!("bad entry: {error}")))?;
+        if !detect_kind(&module, &extension).matches_extension(&extension) {
+            return Err(FileError::UnknownType);
+        }
+        formats.insert(extension);
+    }
+    let mut formats = formats.into_iter().collect::<Vec<_>>();
+    match formats.len() {
+        0 => Err(FileError::NoTemplate),
+        1 => Ok(formats.remove(0)),
+        _ => Err(FileError::SeveralTemplateFormats(formats)),
     }
 }
 
@@ -456,6 +510,57 @@ mod tests {
             FilePolicy::default().validate("pack.zip", &bytes),
             Err(FileError::UnsafeArchive(message)) if message == "too many entries"
         ));
+    }
+
+    #[test]
+    fn a_module_starter_file_sets_the_track_format() {
+        assert_eq!(
+            template_format("start.it", &it_bytes()),
+            Ok("it".to_string())
+        );
+        assert_eq!(
+            template_format("START.XM", &xm_bytes()),
+            Ok("xm".to_string())
+        );
+    }
+
+    #[test]
+    fn a_zip_starter_pack_takes_the_format_of_its_module() {
+        let bytes = zip_bytes(&[("start.it", &it_bytes()), ("kick.wav", b"RIFF")]);
+        assert_eq!(template_format("pack.zip", &bytes), Ok("it".to_string()));
+    }
+
+    #[test]
+    fn a_starter_pack_without_one_module_format_is_refused() {
+        let bytes = zip_bytes(&[("kick.wav", b"RIFF")]);
+        assert_eq!(
+            template_format("pack.zip", &bytes),
+            Err(FileError::NoTemplate)
+        );
+        let bytes = zip_bytes(&[("a.it", &it_bytes()), ("b.xm", &xm_bytes())]);
+        assert_eq!(
+            template_format("pack.zip", &bytes),
+            Err(FileError::SeveralTemplateFormats(vec![
+                "it".to_string(),
+                "xm".to_string()
+            ]))
+        );
+        let bytes = zip_bytes(&[("fake.it", b"not a module")]);
+        assert_eq!(
+            template_format("pack.zip", &bytes),
+            Err(FileError::UnknownType)
+        );
+        assert_eq!(
+            template_format("start.wav", b"RIFF\0\0\0\0WAVE"),
+            Err(FileError::NoTemplate)
+        );
+        assert_eq!(
+            template_format("start.it", &xm_bytes()),
+            Err(FileError::TypeMismatch {
+                extension: "it".to_string(),
+                detected: FileKind::Xm
+            })
+        );
     }
 
     #[test]

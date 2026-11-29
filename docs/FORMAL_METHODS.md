@@ -598,9 +598,12 @@ The guidance model (`SwapGuidance.tla`, MSW-176) checks:
 - `TypeOK`: every variable has the expected shape.
 
 `Catalog` in the model is the participant copy catalog: for each message, the
-task and the actions. It mirrors `offer_buttons`, the track-file caption, the
-deadline prompt, and the restore buttons. `HostNext` mirrors the
-`next_action` of `host_mission_control`. A change to these files runs the
+task, the actions, a literal part of the real text (`says`), the source file,
+and the delivery variant. `HostViews` holds the mission-control lines and
+next actions. `scripts/tests/guidance-catalog.test.mjs` fails when the model
+and the code differ: a missing text, other buttons in the production
+`deliver` arm, a text action (`send_file`, `extend`) that the text does not
+ask for, or a host text with "Nothing needs you" for an expected task. A change to these files runs the
 formal gate. The model covers the classic flow only. The async queue, pause
 and resume, reminders, groups, the outbox, and the message text are outside
 the model. A stale button on an old message is outside the model. Five
@@ -764,10 +767,11 @@ must then report that `NoLostMessage` is violated. The temporary config for a
 temporal mutation keeps `SPECIFICATION Spec` and checks only the named
 property. The guidance set breaks `TypeOK`, `TaskAnnounced` (a claim without
 the track file), `NoDeadEnd` (the deadline prompt, the offer, the restore DM,
-and the track-file caption without a resolving action), `HostTaskAnnounced`
-(a deadline decision without a host alert, and no reveal step), and
+the track-file caption, and the extension DM without a resolving action),
+`HostTaskAnnounced` (a deadline decision without a host alert, no reveal
+step, and the old "Nothing needs you. R03 is ready when you are." line), and
 `HostNoDeadEnd` (a fill-in card without Pass, and a reveal card without the
-channel step). The TLC gate detects 98 mutations in total. The Apalache gate
+channel step). The TLC gate detects 100 mutations in total. The Apalache gate
 detects 14 more.
 
 ## Proof obligations (MSW-134)

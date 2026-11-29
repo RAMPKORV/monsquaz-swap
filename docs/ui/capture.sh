@@ -197,6 +197,10 @@ shot mission-async-dark-zoom200 "view=mission&state=async" 640 400
 shot mission-expiry-dark-1280 "view=mission&state=expiry" 1280 800
 shot mission-expiry-dark-1024 "view=mission&state=expiry" 1024 700
 shot mission-expiry-light-1280 "view=mission&state=expiry&theme=light" 1280 800
+shot mission-outage-dark-1280 "view=mission&state=outage" 1280 800
+shot mission-outage-dark-1024 "view=mission&state=outage" 1024 700
+shot mission-outage-light-1280 "view=mission&state=outage&theme=light" 1280 800
+shot mission-outage-light-1024 "view=mission&state=outage&theme=light" 1024 700
 shot mission-expiry-decision-dark-1280 "view=mission&state=expiry&dialog=expiry" 1280 800
 shot mission-expiry-decision-dark-1024 "view=mission&state=expiry&dialog=expiry" 1024 700
 shot mission-expiry-decision-light-1280 "view=mission&state=expiry&dialog=expiry&theme=light" 1280 800

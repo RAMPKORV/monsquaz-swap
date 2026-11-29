@@ -2547,6 +2547,29 @@ pub fn host_decide_deadline(
     Ok(())
 }
 
+/// The host accepts the welcome-back card: every deadline that the outage
+/// held moves forward by the outage length (D-054).
+fn outage_length(seconds: i64) -> String {
+    let minutes = (seconds.max(0) + 59) / 60;
+    match (minutes / 60, minutes % 60) {
+        (0, 1) => "1 minute".to_string(),
+        (0, minutes) => format!("{minutes} minutes"),
+        (1, 0) => "1 hour".to_string(),
+        (hours, 0) => format!("{hours} hours"),
+        (hours, minutes) => format!("{hours} h {minutes} min"),
+    }
+}
+
+#[tauri::command]
+pub fn host_extend_after_outage(app: AppHandle, decision_id: String) -> Result<usize, String> {
+    let db = open_db(&app)?;
+    let moved = swap_engine::extend_after_outage(&db, &decision_id, now_secs())
+        .map_err(|error| error.to_string())?;
+    #[cfg(feature = "live")]
+    app.state::<crate::live_runtime::LiveRuntime>().wake();
+    Ok(moved)
+}
+
 #[tauri::command]
 pub fn host_decide_expiry(
     app: AppHandle,
@@ -3041,6 +3064,31 @@ fn mission_control_with_health(
                         format!("Next eligible: {}.", next.join(", "))
                     },
                 )
+            } else if decision.kind == "outage" {
+                let length = swap_db::OutageHoldRepo::get(db.conn(), &decision.id)
+                    .ok()
+                    .flatten()
+                    .map(|hold| outage_length(hold.offline_to - hold.offline_from))
+                    .unwrap_or_else(|| "an unknown time".to_string());
+                let tracks = swap_engine::outage_held_tracks(db, &event.id, &decision.id)
+                    .unwrap_or_default();
+                let held = match tracks.as_slice() {
+                    [one] => format!(
+                        "1 deadline passed while the bot was offline: track {one}. It is on hold, so nothing expired."
+                    ),
+                    many => format!(
+                        "{} deadlines passed while the bot was offline: tracks {}. They are on hold, so nothing expired.",
+                        many.len(),
+                        many.join(", ")
+                    ),
+                };
+                (
+                    "Outage",
+                    format!("The bot was offline for {length}"),
+                    format!(
+                        "{held} Extend by {length} to give the time back. Anyone who ran /swap join during the outage must run it again."
+                    ),
+                )
             } else if decision.kind == "expiry" {
                 (
                     "Expiry",
@@ -3061,7 +3109,12 @@ fn mission_control_with_health(
                         .to_string(),
                 )
             };
-            let due_at = assignment.and_then(|assignment| assignment.due_at);
+            // The welcome-back card became due when the bot came back.
+            let due_at = if decision.kind == "outage" {
+                Some(decision.created_at)
+            } else {
+                assignment.and_then(|assignment| assignment.due_at)
+            };
             let hours = decision.requested_hours.unwrap_or(6);
             let deadline = due_at.map(|at| format_local_time(at, &settings.timezone));
             let new_deadline = due_at.map(|at| {

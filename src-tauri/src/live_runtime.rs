@@ -114,11 +114,8 @@ impl LiveRuntime {
         let wake = service.wake_notifier();
         let dispatcher_wake = wake.clone();
         let dispatcher = tauri::async_runtime::spawn(async move {
-            if let Err(error) = task_service.tick_deadlines() {
-                eprintln!("deadline tick failed: {error}");
-            }
-            let _ = task_service.drain_pending().await;
-            let _ = tokio::time::timeout(Duration::from_secs(60), task_service.backfill()).await;
+            // Outage shift, then backfill, then the deadline tick.
+            task_service.startup_recovery().await;
             let drain_service = task_service;
             run_dispatch_loop(
                 Duration::from_secs(30),
@@ -127,6 +124,7 @@ impl LiveRuntime {
                 move || {
                     let service = drain_service.clone();
                     async move {
+                        service.record_online();
                         if let Err(error) = service.tick_deadlines() {
                             eprintln!("deadline tick failed: {error}");
                         }
@@ -158,6 +156,7 @@ impl LiveRuntime {
         if let Some(running) = running {
             let _ = running.stop.send(true);
             running.dispatcher.abort();
+            running.service.record_online();
             let gateway = running.gateway.shutdown().await;
             let _ =
                 tokio::time::timeout(Duration::from_secs(60), running.service.stop_queues()).await;

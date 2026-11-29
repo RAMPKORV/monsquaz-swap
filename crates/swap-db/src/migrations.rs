@@ -625,6 +625,17 @@ ALTER TABLE deliveries ADD COLUMN next_attempt_at INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE deliveries ADD COLUMN retry_since INTEGER;
 ALTER TABLE deliveries ADD COLUMN fallback_thread_id TEXT;
 "#,
+    r#"
+-- Migration 016: the outage window of a welcome-back card (D-054). The card
+-- is a host decision of kind 'outage'. Deadlines in (offline_from,
+-- offline_to] wait for the host while the card is open.
+CREATE TABLE outage_holds (
+    decision_id TEXT PRIMARY KEY REFERENCES host_decisions(id) ON DELETE CASCADE,
+    event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    offline_from INTEGER NOT NULL,
+    offline_to INTEGER NOT NULL CHECK (offline_to > offline_from)
+) STRICT;
+"#,
 ];
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;

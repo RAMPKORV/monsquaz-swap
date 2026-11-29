@@ -57,6 +57,7 @@ pub struct InboundService {
     backfill_pending: Arc<Mutex<HashSet<String>>>,
     backfill_notify: Arc<Notify>,
     backfill_warned: Arc<AtomicBool>,
+    gateway_down: Arc<AtomicBool>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -95,6 +96,7 @@ impl InboundService {
             backfill_pending: Arc::new(Mutex::new(HashSet::new())),
             backfill_notify: Arc::new(Notify::new()),
             backfill_warned: Arc::new(AtomicBool::new(false)),
+            gateway_down: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -244,7 +246,19 @@ impl InboundService {
         self.clock.now()
     }
 
+    /// Run the deadline tick unless the gateway is down or a backfill is
+    /// pending. A file from a gateway gap can still be on time, so no expiry
+    /// or decision runs before the backfill reads it.
     pub fn tick_deadlines(&self) -> Result<crate::engine::DeadlineReport, String> {
+        let waiting = self.gateway_down.load(Ordering::SeqCst)
+            || !self
+                .backfill_pending
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .is_empty();
+        if waiting {
+            return Ok(crate::engine::DeadlineReport::default());
+        }
         let db = self.lock();
         crate::engine::tick_deadlines(&db, self.now()).map_err(|error| error.to_string())
     }
@@ -254,6 +268,39 @@ impl InboundService {
             .drain(self.discord.as_ref(), self.now(), 100)
             .await
             .map_err(|error| error.to_string())
+    }
+
+    /// Record that the bot loop runs now. The next start measures an outage
+    /// from this time.
+    pub fn record_online(&self) {
+        let db = self.lock();
+        if let Err(error) = crate::engine::record_online(&db, self.now()) {
+            eprintln!("last online record failed: {error}");
+        }
+    }
+
+    /// The start sequence before the dispatch loop. Deadlines inside an
+    /// outage are held first (D-054), then the backfill reads the gap, and
+    /// only then the deadline tick can expire an offer or open a decision.
+    pub async fn startup_recovery(&self) {
+        let outage = {
+            let db = self.lock();
+            crate::engine::recover_outage(&db, self.now())
+        };
+        match outage {
+            Ok(Some(outage)) => {
+                self.worker
+                    .notify_host(self.discord.as_ref(), &welcome_back(&outage))
+                    .await;
+            }
+            Ok(None) => {}
+            Err(error) => eprintln!("outage recovery failed: {error}"),
+        }
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(60), self.backfill()).await;
+        if let Err(error) = self.tick_deadlines() {
+            eprintln!("deadline tick failed: {error}");
+        }
+        let _ = self.drain_pending().await;
     }
 
     pub async fn backfill(&self) -> Result<BackfillReport, String> {
@@ -691,6 +738,8 @@ impl InboundService {
                 }
                 self.notify(user_id, "There is no active swap event for you.")
                     .await;
+                self.mark_processed(user_id, message_id, &attachment.id)?;
+                self.update_cursor(user_id, channel_id, message_id)?;
                 return Ok(());
             }
         };
@@ -1393,6 +1442,23 @@ impl InboundService {
     }
 }
 
+/// The one host alert after an outage (D-054).
+fn welcome_back(outage: &crate::engine::OutageReport) -> String {
+    let length = crate::engine::human_duration(outage.to - outage.from);
+    let held = if outage.tracks.is_empty() {
+        "No deadline fell inside the outage.".to_string()
+    } else {
+        format!(
+            "No deadline inside the outage expired. Held tracks: {}. Recommended: extend them by {length} with the welcome-back card in the host app.",
+            outage.tracks.join(", ")
+        )
+    };
+    format!(
+        "Welcome back. The bot was offline for {length}, from <t:{}:f> to <t:{}:f>. {held} Commands and buttons sent in that time did not reach the bot. A person who ran /swap join during the outage must run it again.",
+        outage.from, outage.to
+    )
+}
+
 /// The private answer to a command or button. The real answer is a DM.
 const ACK_TEXT: &str = "Got it. The bot answers in your direct messages.";
 
@@ -1620,6 +1686,21 @@ impl InboundHandler for InboundService {
             .send(event)
             .map_err(|_| "the inbound queue is closed".to_string())
     }
+
+    /// Discord does not replay the gap. Gate live events for every known
+    /// participant and let the dispatcher run the backfill now.
+    async fn reconnected(&self) {
+        self.mark_backfill_pending();
+        self.gateway_down.store(false, Ordering::SeqCst);
+        self.wake.notify_one();
+    }
+
+    /// Hold live events and the deadline tick from the moment the gateway
+    /// closes, not only from the reconnect.
+    async fn disconnected(&self) {
+        self.gateway_down.store(true, Ordering::SeqCst);
+        self.mark_backfill_pending();
+    }
 }
 
 const DISCORD_EPOCH_MS: i64 = 1_420_070_400_000;
@@ -1631,11 +1712,14 @@ const CLOCK_SKEW_SECS: i64 = 600;
 /// attachment from before the current claim. Accept it only when the id is
 /// numeric and not more than the skew window older than the claim.
 fn message_is_current(message_id: &str, cutoff_secs: i64) -> bool {
-    let Ok(id) = message_id.parse::<u64>() else {
-        return true;
-    };
-    let millis = (id >> 22) as i64 + DISCORD_EPOCH_MS;
-    millis / 1000 + CLOCK_SKEW_SECS >= cutoff_secs
+    message_sent_at(message_id).is_none_or(|sent_at| sent_at + CLOCK_SKEW_SECS >= cutoff_secs)
+}
+
+/// The send time of a Discord message in UTC seconds, from its snowflake id.
+/// A test id that is not numeric has no send time.
+pub(crate) fn message_sent_at(message_id: &str) -> Option<i64> {
+    let id = message_id.parse::<u64>().ok()?;
+    Some(((id >> 22) as i64 + DISCORD_EPOCH_MS) / 1000)
 }
 
 fn terminal_join(error: &EngineError) -> bool {
@@ -1685,6 +1769,7 @@ fn terminal_submit(error: &EngineError) -> bool {
             | EngineError::Prepare(_)
             | EngineError::OfferExpired
             | EngineError::WrongAssignmentState(_)
+            | EngineError::DeadlinePassed
     )
 }
 
@@ -1738,6 +1823,10 @@ fn submit_message(error: &EngineError) -> String {
             format!("Keep the same file format. This track uses .{current}, not .{submitted}.")
         }
         EngineError::OfferExpired => "The offer expired. Wait for the next offer.".to_string(),
+        EngineError::DeadlinePassed => {
+            "You sent this file after the edit deadline. The file was not stored. Ask the host for more time."
+                .to_string()
+        }
         EngineError::WrongAssignmentState(state) => {
             format!("That track is in state {state:?} and cannot accept a file now.")
         }

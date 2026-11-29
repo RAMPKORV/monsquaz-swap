@@ -2590,6 +2590,69 @@ impl HostDecisionRepo {
     }
 }
 
+/// The outage window of a welcome-back card (D-054).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutageHoldRecord {
+    pub decision_id: String,
+    pub event_id: String,
+    pub offline_from: i64,
+    pub offline_to: i64,
+}
+
+pub struct OutageHoldRepo;
+
+impl OutageHoldRepo {
+    pub fn insert(conn: &Connection, hold: &OutageHoldRecord) -> Result<(), DbError> {
+        conn.execute(
+            "INSERT INTO outage_holds (decision_id, event_id, offline_from, offline_to)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(decision_id) DO NOTHING",
+            params![
+                &hold.decision_id,
+                &hold.event_id,
+                hold.offline_from,
+                hold.offline_to
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn get(conn: &Connection, decision_id: &str) -> Result<Option<OutageHoldRecord>, DbError> {
+        Ok(conn
+            .query_row(
+                "SELECT decision_id, event_id, offline_from, offline_to
+                 FROM outage_holds WHERE decision_id = ?1",
+                params![decision_id],
+                row_to_outage_hold,
+            )
+            .optional()?)
+    }
+
+    /// The windows of the open welcome-back cards of an event.
+    pub fn list_open(conn: &Connection, event_id: &str) -> Result<Vec<OutageHoldRecord>, DbError> {
+        let mut statement = conn.prepare(
+            "SELECT holds.decision_id, holds.event_id, holds.offline_from, holds.offline_to
+             FROM outage_holds holds
+             JOIN host_decisions decisions ON decisions.id = holds.decision_id
+             WHERE holds.event_id = ?1 AND decisions.status = 'open'
+             ORDER BY holds.offline_from",
+        )?;
+        let rows = statement
+            .query_map(params![event_id], row_to_outage_hold)?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+}
+
+fn row_to_outage_hold(row: &Row<'_>) -> rusqlite::Result<OutageHoldRecord> {
+    Ok(OutageHoldRecord {
+        decision_id: row.get(0)?,
+        event_id: row.get(1)?,
+        offline_from: row.get(2)?,
+        offline_to: row.get(3)?,
+    })
+}
+
 fn row_to_host_decision(row: &Row<'_>) -> rusqlite::Result<HostDecisionRecord> {
     Ok(HostDecisionRecord {
         id: row.get(0)?,

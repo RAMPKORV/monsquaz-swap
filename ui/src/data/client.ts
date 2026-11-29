@@ -141,6 +141,7 @@ export function initialScenario(): Scenario {
     "async",
     "async-invalid",
     "expiry",
+    "outage",
     "quiet",
     "published",
     "leave",
@@ -765,6 +766,15 @@ export async function decideDeadline(
     hours,
     reason,
   });
+}
+
+/** Extend every deadline that an outage held by the outage length (D-054). */
+export async function extendAfterOutage(decisionId: string): Promise<number> {
+  if (isDemoMode()) {
+    await pause(300);
+    return 0;
+  }
+  return invoke<number>("host_extend_after_outage", { decisionId });
 }
 
 /** Decide one expired offer (MSW-084, MSW-085). */

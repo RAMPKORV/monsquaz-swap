@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import type { Decision, MissionControl, RoundRow } from "../../types";
-import { buildQueue } from "./Queue";
+import { Queue, buildQueue, type QueueHandlers } from "./Queue";
 
 function decision(overrides: Partial<Decision>): Decision {
   return {
@@ -95,5 +97,27 @@ describe("buildQueue", () => {
     expect(buildQueue(mission([decisionItem], [current]))).toHaveLength(1);
     const next: RoundRow = { ...current, round: 4 };
     expect(buildQueue(mission([decisionItem], [next]))).toHaveLength(2);
+  });
+
+  it("puts the welcome-back card first and extends with one action", () => {
+    const queue = buildQueue(
+      mission([
+        decision({ id: "deadline", kind: "Deadline" }),
+        decision({
+          id: "outage",
+          kind: "Outage",
+          decisionId: "evt:outage:1",
+          title: "The bot was offline for 10 minutes",
+        }),
+      ]),
+    );
+    expect(queue.map((item) => item.kind)).toEqual(["Outage", "Deadline"]);
+    const onDecision = vi.fn();
+    const handlers = { onDecision } as unknown as QueueHandlers;
+    render(createElement(Queue, { items: queue, handlers, empty: null }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Extend by the outage length" }),
+    );
+    expect(onDecision).toHaveBeenCalledWith(queue[0], "extend");
   });
 });

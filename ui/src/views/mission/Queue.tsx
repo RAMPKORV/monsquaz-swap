@@ -5,6 +5,7 @@ import type { Decision, MissionControl } from "../../types";
 
 export type QueueKind =
   | "Bot"
+  | "Outage"
   | "Deadline"
   | "Expiry"
   | "Extension"
@@ -33,6 +34,7 @@ export type QueueItem = {
 
 const priority: Record<QueueKind, number> = {
   Bot: 0,
+  Outage: 0.5,
   Deadline: 1,
   Expiry: 2,
   Extension: 3,
@@ -161,6 +163,7 @@ export type QueueHandlers = {
 
 const kindIcon: Record<string, IconName> = {
   Bot: "bot",
+  Outage: "clock",
   Deadline: "clock",
   Expiry: "alert",
   Extension: "clock",
@@ -213,6 +216,16 @@ function Actions({
         </>
       );
     }
+    case "Outage":
+      return (
+        <Button
+          variant={main}
+          icon="clock"
+          onClick={() => handlers.onDecision(item, "extend")}
+        >
+          Extend by the outage length
+        </Button>
+      );
     case "Expiry":
       return (
         <Button

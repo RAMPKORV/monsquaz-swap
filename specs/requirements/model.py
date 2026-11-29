@@ -1201,6 +1201,11 @@ def build_rules(world: World) -> list[Rule]:
                 _decision("D-031"),
                 _prd("REQ-ASYNC-008"),
                 _scenario("A soft deadline does not move a track", "deadlines_and_extensions.feature"),
+                _scenario(
+                    "The host can move the open deadlines after an outage",
+                    "deadlines_and_extensions.feature",
+                ),
+                _decision("D-054"),
             ),
             paraphrase="A passed deadline must not advance a round without a host action.",
             formula=z3.And([z3.Not(world.auto_advanced[round]) for round in range(ROUNDS)]),
@@ -2512,6 +2517,18 @@ def build_scenarios(world: World) -> list[Scenario]:
         Scenario(
             id="S-SOFT-DEADLINE",
             name="A soft deadline does not move a track",
+            feature="specs/features/deadlines_and_extensions.feature",
+            precondition=world.deadline_passed[1],
+            action=world.deadline_passed[1],
+            postcondition=z3.Not(world.auto_advanced[1]),
+            rules=("R-NO-AUTO-ADVANCE",),
+            pending=False,
+        )
+    )
+    scenarios.append(
+        Scenario(
+            id="S-OUTAGE-HOLD",
+            name="The host can move the open deadlines after an outage",
             feature="specs/features/deadlines_and_extensions.feature",
             precondition=world.deadline_passed[1],
             action=world.deadline_passed[1],

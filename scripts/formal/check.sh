@@ -178,6 +178,66 @@ run_async_mutation() {
   run_async_mutation_in specs/tla/SwapAsyncMutation.cfg "$@"
 }
 
+# Like run_named_mutation, for a temporal property. The temporary config
+# keeps the specification and checks only the named property.
+run_named_property_mutation() {
+  local label="$1"
+  local expected="$2"
+  local source="$3"
+  local config="$4"
+  local module="$5"
+  local old="$6"
+  local new="$7"
+  local work
+  work="$(mktemp -d)"
+  python3 - "$old" "$new" "$source" "$work/$(basename "$source")" <<'PY'
+import pathlib
+import sys
+
+old = sys.argv[1]
+new = sys.argv[2]
+source = pathlib.Path(sys.argv[3]).read_text()
+if old not in source:
+    raise SystemExit(f"mutation pattern not found: {old}")
+pathlib.Path(sys.argv[4]).write_text(source.replace(old, new, 1))
+PY
+  cp "$module" "$work/$(basename "$module")"
+  grep -v -e '^INVARIANT ' -e '^PROPERTY ' "$config" >"$work/$(basename "$config")"
+  echo "PROPERTY ${expected}" >>"$work/$(basename "$config")"
+  if java -XX:+UseParallelGC -cp "$TLA_JAR" tlc2.TLC \
+      -workers "$TLA_WORKERS" -config "$work/$(basename "$config")" "$work/$(basename "$module")" \
+      >"$work/tlc.log" 2>&1; then
+    echo "mutation '$label' did not fail" >&2
+    cat "$work/tlc.log" >&2
+    rm -rf "$work"
+    return 1
+  fi
+  if ! grep -q "Temporal property $expected was violated" "$work/tlc.log"; then
+    echo "mutation '$label' failed without violating $expected" >&2
+    cat "$work/tlc.log" >&2
+    rm -rf "$work"
+    return 1
+  fi
+  echo "mutation detected: $label ($expected)"
+  rm -rf "$work"
+}
+
+run_inbound_mutation() {
+  run_named_mutation "$1" "$2" \
+    specs/tla/SwapInbound.tla \
+    specs/tla/SwapInboundMutation.cfg \
+    specs/tla/SwapInboundMutation.tla \
+    "$3" "$4"
+}
+
+run_inbound_property_mutation() {
+  run_named_property_mutation "$1" "$2" \
+    specs/tla/SwapInbound.tla \
+    specs/tla/SwapInboundMutation.cfg \
+    specs/tla/SwapInboundMutation.tla \
+    "$3" "$4"
+}
+
 echo "TLA+ PR model"
 run_tlc specs/tla/SwapClaimPR.cfg specs/tla/SwapClaimPR.tla
 run_claim_mutation "clock leaves the natural numbers" "TypeOK" "now' = now + 1" "now' = -1"
@@ -530,6 +590,35 @@ run_writer_mutation "takeover keeps the epoch" "SingleWriterSends" \
     /\ lease.epoch < MaxEpoch
     /\ lease'"'"' = [holder |-> m, epoch |-> lease.epoch, hb |-> now]
     /\ view'"'"' = [view EXCEPT ![m] = IF view[m] > 0 THEN lease.epoch ELSE 0]'
+echo "TLA+ inbound PR model"
+run_tlc specs/tla/SwapInboundPR.cfg specs/tla/SwapInbound.tla
+run_inbound_mutation "the backfill advances the cursor before processing" "CursorSafe" \
+  "    /\\ cursor' = cursor
+" \
+  "    /\\ cursor' = cursor + 1
+"
+run_inbound_mutation "lateness uses the processing time" "OnTimeAccepted" \
+  'IF sentAt[m] > due /\ ~Held /\ ~expired THEN "late"' \
+  'IF now > due /\ ~Held /\ ~expired THEN "late"'
+run_inbound_mutation "the deadline tick expires before the backfill" "NoPenaltyForOutage" \
+  '/\ ~gapPending \* expiry waits for the backfill' \
+  '/\ TRUE \* expiry waits for the backfill'
+run_inbound_mutation "the deadline tick ignores the outage hold" "NoPenaltyForOutage" \
+  '/\ ~Held \* a held deadline waits for the host' \
+  '/\ TRUE \* a held deadline waits for the host'
+run_inbound_mutation "an outage moves the deadline without the host" "DeadlineOnlyByHost" \
+  "due' = due \\* only a host action moves a deadline" \
+  "due' = IF from < due /\\ due <= to THEN due + (to - from) ELSE due"
+run_inbound_mutation "a second read processes the message again" "ExactlyOnce" \
+  'IF processed[m] = 0' \
+  'IF TRUE'
+run_inbound_property_mutation "a reconnect skips the backfill" "NoLostMessage" \
+  "    /\\ up /\\ ~online
+    /\\ online' = TRUE
+    /\\ gapPending' = TRUE" \
+  "    /\\ up /\\ ~online
+    /\\ online' = TRUE
+    /\\ gapPending' = FALSE"
 
 if [ "$MODE" = "nightly" ]; then
   echo "TLA+ claim nightly model"
@@ -546,4 +635,6 @@ if [ "$MODE" = "nightly" ]; then
   run_tlc specs/tla/SwapAsyncNightly.cfg specs/tla/SwapAsyncNightly.tla
   echo "TLA+ single-writer nightly model"
   run_tlc specs/tla/SwapWriterNightly.cfg specs/tla/SwapWriter.tla
+  echo "TLA+ inbound nightly model"
+  run_tlc specs/tla/SwapInboundNightly.cfg specs/tla/SwapInbound.tla
 fi

@@ -47,6 +47,11 @@
       "contrast": true
     },
     {
+      "id": "mission-outage",
+      "query": "demo=1&static=1&view=mission&state=outage",
+      "contrast": true
+    },
+    {
       "id": "mission-expiry-decision",
       "query": "demo=1&static=1&view=mission&state=expiry&dialog=expiry",
       "contrast": true

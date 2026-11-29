@@ -11,11 +11,11 @@ use swap_db::{
     AssignmentRecord, AssignmentRepo, AuditRepo, AvailabilityRecord, AvailabilityRepo, Connection,
     Db, DbError, DeadlineRepo, EventRecord, EventRepo, EventRoundRecord, ExpiredPairRecord,
     ExpiredPairRepo, ExpiryStateRecord, ExpiryStateRepo, FileRecord, FileRepo, FillInChainRepo,
-    HostDecisionRecord, HostDecisionRepo, LateSeedRecord, LateSeedRepo, MetaRepo, PackRecord,
-    PackRepo, ParticipantRecord, ParticipantRepo, PlanAssignmentRecord, PlanRecord, PlanRepo,
-    ProcessedAttachmentRepo, RoundRepo, SeedOwnerRepo, SeenRepo, TrackCommentRecord,
-    TrackCommentRepo, TrackRecord, TrackRepo, TrackTitleRecord, TrackTitleRepo, Transaction,
-    TransactionBehavior,
+    HostDecisionRecord, HostDecisionRepo, LateSeedRecord, LateSeedRepo, MetaRepo, OutageHoldRecord,
+    OutageHoldRepo, PackRecord, PackRepo, ParticipantRecord, ParticipantRepo, PlanAssignmentRecord,
+    PlanRecord, PlanRepo, ProcessedAttachmentRepo, RoundRepo, SeedOwnerRepo, SeenRepo,
+    TrackCommentRecord, TrackCommentRepo, TrackRecord, TrackRepo, TrackTitleRecord, TrackTitleRepo,
+    Transaction, TransactionBehavior,
 };
 use swap_files::{BlobStore, FileError, StoredBlob, ValidatedFile};
 use thiserror::Error;
@@ -3779,8 +3779,22 @@ fn submit_inner(
     ) {
         return Err(EngineError::NoActiveAssignment);
     }
+    // Judge lateness by the time the participant sent the file. The bot can
+    // read a file after the deadline when it was offline.
+    let sent_at = source
+        .as_ref()
+        .and_then(|source| crate::inbound::message_sent_at(source.message_id))
+        .map_or(now, |sent_at| sent_at.min(now));
+    // A deadline is soft: a late file still counts while the overdue decision
+    // is open (the host has not decided or chose to keep waiting) or while an
+    // outage holds the deadline (D-054).
     if EventRepo::round_model(db.conn(), request.event_id)? == 1
-        && assignment.due_at.is_some_and(|due_at| now > due_at)
+        && assignment.due_at.is_some_and(|due_at| sent_at > due_at)
+        && HostDecisionRepo::open_for_assignment(db.conn(), &assignment.id, "overdue")?.is_none()
+        && !is_held(
+            &outage_holds(db.conn(), request.event_id)?,
+            assignment.due_at,
+        )
     {
         return Err(EngineError::DeadlinePassed);
     }
@@ -5682,6 +5696,238 @@ pub(crate) fn apply_expiry_policy(
     Ok(())
 }
 
+/// The meta key for the last time the app ran the bot loop, in UTC seconds.
+const LAST_ONLINE_KEY: &str = "bot.last_online_at";
+
+/// Record that the bot loop runs now. A later start reads this time as the
+/// start of an outage.
+pub fn record_online(db: &Db, now: i64) -> Result<(), EngineError> {
+    MetaRepo::set(db.conn(), LAST_ONLINE_KEY, &now.to_string())?;
+    Ok(())
+}
+
+/// A gap since the last recorded run that is this long or shorter is a
+/// restart, not an outage.
+pub(crate) const OUTAGE_MIN_SECS: i64 = 60;
+
+/// The host decision kind of the welcome-back card (D-054).
+const OUTAGE_DECISION: &str = "outage";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutageReport {
+    pub from: i64,
+    pub to: i64,
+    pub tracks: Vec<String>,
+}
+
+/// The deadline that an outage can hold: the claim deadline of an offer, or
+/// the edit deadline of a claimed track.
+fn held_deadline(assignment: &AssignmentRecord) -> Option<i64> {
+    match assignment.status {
+        AssignmentStatus::Offered => assignment.claim_deadline_at.or(assignment.due_at),
+        AssignmentStatus::Claimed | AssignmentStatus::Overdue => assignment.due_at,
+        _ => None,
+    }
+}
+
+/// The outage windows `(from, to]` of the open welcome-back cards of an
+/// event.
+fn outage_holds(conn: &Connection, event_id: &str) -> Result<Vec<(String, i64, i64)>, EngineError> {
+    Ok(OutageHoldRepo::list_open(conn, event_id)?
+        .into_iter()
+        .map(|hold| (hold.decision_id, hold.offline_from, hold.offline_to))
+        .collect())
+}
+
+fn is_held(holds: &[(String, i64, i64)], at: Option<i64>) -> bool {
+    at.is_some_and(|at| holds.iter().any(|(_, from, to)| *from < at && at <= *to))
+}
+
+/// Hold every open deadline that fell inside the outage (D-054). The tick
+/// records no expiry and no overdue mark for a held deadline. The host gets
+/// one welcome-back card per event; only the host moves a deadline, with
+/// [`extend_after_outage`]. Returns `None` when there was no outage.
+pub fn recover_outage(db: &Db, now: i64) -> Result<Option<OutageReport>, EngineError> {
+    let from = MetaRepo::get(db.conn(), LAST_ONLINE_KEY)?
+        .and_then(|value| value.parse::<i64>().ok())
+        .filter(|from| now - from > OUTAGE_MIN_SECS);
+    let Some(from) = from else {
+        record_online(db, now)?;
+        return Ok(None);
+    };
+    let mut tracks = Vec::new();
+    let transaction = begin(db)?;
+    for event in EventRepo::list_active(&transaction)? {
+        let held = AssignmentRepo::list_active(&transaction, &event.id)?
+            .into_iter()
+            .filter(|assignment| held_deadline(assignment).is_some_and(|at| from < at && at <= now))
+            .map(|assignment| assignment.track_code)
+            .collect::<Vec<_>>();
+        if held.is_empty() {
+            continue;
+        }
+        let decision_id = format!("{}:outage:{from}", event.id);
+        HostDecisionRepo::insert(
+            &transaction,
+            &HostDecisionRecord {
+                id: decision_id.clone(),
+                event_id: event.id.clone(),
+                assignment_id: None,
+                kind: OUTAGE_DECISION.to_string(),
+                status: "open".to_string(),
+                requested_hours: None,
+                created_at: now,
+                decided_at: None,
+                reason: None,
+            },
+        )?;
+        OutageHoldRepo::insert(
+            &transaction,
+            &OutageHoldRecord {
+                decision_id,
+                event_id: event.id.clone(),
+                offline_from: from,
+                offline_to: now,
+            },
+        )?;
+        AuditRepo::insert(
+            &transaction,
+            &event.id,
+            now,
+            "worker",
+            "Deadlines held after an outage",
+            None,
+            &serde_json::json!({ "offlineFrom": from, "offlineTo": now, "tracks": held })
+                .to_string(),
+        )?;
+        tracks.extend(held);
+    }
+    MetaRepo::set(&transaction, LAST_ONLINE_KEY, &now.to_string())?;
+    commit(transaction)?;
+    Ok(Some(OutageReport {
+        from,
+        to: now,
+        tracks,
+    }))
+}
+
+/// The tracks whose deadlines an open welcome-back card holds.
+pub fn outage_held_tracks(
+    db: &Db,
+    event_id: &str,
+    decision_id: &str,
+) -> Result<Vec<String>, EngineError> {
+    let holds = outage_holds(db.conn(), event_id)?
+        .into_iter()
+        .filter(|(id, _, _)| id == decision_id)
+        .collect::<Vec<_>>();
+    Ok(AssignmentRepo::list_active(db.conn(), event_id)?
+        .into_iter()
+        .filter(|assignment| is_held(&holds, held_deadline(assignment)))
+        .map(|assignment| assignment.track_code)
+        .collect())
+}
+
+/// The host accepts the recommended extension on the welcome-back card: every
+/// deadline held by the outage moves forward by the outage length. Each
+/// affected participant gets one DM. Returns the number of moved deadlines.
+pub fn extend_after_outage(db: &Db, decision_id: &str, now: i64) -> Result<usize, EngineError> {
+    let transaction = begin(db)?;
+    let decision = HostDecisionRepo::get(&transaction, decision_id)?
+        .ok_or_else(|| EngineError::DecisionNotFound(decision_id.to_string()))?;
+    if decision.kind != OUTAGE_DECISION {
+        return Err(EngineError::WrongDecisionKind(decision.kind));
+    }
+    if decision.status != "open" {
+        return Err(EngineError::DecisionNotOpen);
+    }
+    let hold = OutageHoldRepo::get(&transaction, decision_id)?
+        .ok_or_else(|| EngineError::DecisionNotFound(decision_id.to_string()))?;
+    let (from, to) = (hold.offline_from, hold.offline_to);
+    let shift = to - from;
+    let offline = format!("The bot was offline from <t:{from}:f> to <t:{to}:f>.");
+    let mut tracks = Vec::new();
+    let mut lines: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for assignment in AssignmentRepo::list_active(&transaction, &decision.event_id)? {
+        let Some(at) = held_deadline(&assignment).filter(|at| from < *at && *at <= to) else {
+            continue;
+        };
+        let due_at = assignment.due_at.unwrap_or(at);
+        let code = &assignment.track_code;
+        let (new_due, new_claim, line) = if assignment.status == AssignmentStatus::Offered {
+            let new_claim = at + shift;
+            let new_due = (if from < due_at && due_at <= to {
+                due_at + shift
+            } else {
+                due_at
+            })
+            .max(new_claim);
+            let line = format!(
+                "Your offer for track {code} is still open until <t:{new_claim}:f> (<t:{new_claim}:R>)."
+            );
+            (new_due, new_claim, line)
+        } else {
+            let new_due = due_at + shift;
+            let line = format!(
+                "Your edit deadline for track {code} moved to <t:{new_due}:f> (<t:{new_due}:R>)."
+            );
+            (
+                new_due,
+                assignment.claim_deadline_at.unwrap_or(due_at),
+                line,
+            )
+        };
+        AssignmentRepo::set_due_and_claim(
+            &transaction,
+            &assignment.id,
+            new_due,
+            assignment.extension_secs,
+            new_claim,
+            now,
+        )?;
+        tracks.push(code.clone());
+        lines
+            .entry(assignment.participant_id.clone())
+            .or_default()
+            .push(line);
+    }
+    for (user_id, lines) in lines {
+        enqueue_effect(
+            &transaction,
+            &decision.event_id,
+            &Effect::Dm {
+                user_id,
+                content: format!("{offline} {}", lines.join(" ")),
+            },
+            now,
+        )?;
+    }
+    HostDecisionRepo::close(
+        &transaction,
+        decision_id,
+        "addressed",
+        now,
+        "Host extended by the outage length",
+    )?;
+    AuditRepo::insert(
+        &transaction,
+        &decision.event_id,
+        now,
+        "Host",
+        "Deadlines extended after an outage",
+        None,
+        &serde_json::json!({
+            "offlineFrom": from,
+            "offlineTo": to,
+            "shiftSecs": shift,
+            "tracks": tracks,
+        })
+        .to_string(),
+    )?;
+    commit(transaction)?;
+    Ok(tracks.len())
+}
+
 pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> {
     let events = EventRepo::list_active(db.conn())?;
     let mut report = DeadlineReport::default();
@@ -5699,6 +5945,8 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
         let round_model = EventRepo::round_model(&transaction, &event.id)?;
         let participants = ParticipantRepo::list_for_event(&transaction, &event.id)?;
         let assignments = AssignmentRepo::list_active(&transaction, &event.id)?;
+        // D-054: a deadline inside an outage waits for the host.
+        let holds = outage_holds(&transaction, &event.id)?;
         if settings.mode == Mode::Classic && round_model == 1 {
             for assignment in assignments
                 .iter()
@@ -5708,6 +5956,9 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
                 else {
                     continue;
                 };
+                if is_held(&holds, Some(claim_deadline_at)) {
+                    continue;
+                }
                 if now >= claim_deadline_at {
                     AssignmentRepo::update_status(
                         &transaction,
@@ -5751,6 +6002,9 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
                 else {
                     continue;
                 };
+                if is_held(&holds, Some(claim_deadline_at)) {
+                    continue;
+                }
                 if now >= claim_deadline_at {
                     AssignmentRepo::update_status(
                         &transaction,
@@ -5813,6 +6067,9 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
             let Some(due_at) = assignment.due_at else {
                 continue;
             };
+            if is_held(&holds, Some(due_at)) {
+                continue;
+            }
             DeadlineRepo::ensure(&transaction, &assignment.id)?;
             let claimed_at = if round_model == 1 && settings.mode == Mode::Classic {
                 assignment.offered_at

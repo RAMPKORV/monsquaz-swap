@@ -21,8 +21,9 @@ use swap_db::{AssignmentRecord, AssignmentRepo, Db, EventRepo};
 use swap_discord::{GatewayHealth, GatewayState};
 use swap_engine::{
     JoinRequest, PassthroughPreparer, SubmitRequest, add_availability, add_track_comment,
-    assign_fill_in, claim, fill_in_candidates, join_with_seed, open_seed_round, request_extension,
-    set_participant_ready, set_track_title, signup, skip, submit, tick_deadlines, upload_pack,
+    assign_fill_in, claim, fill_in_candidates, join_with_seed, open_seed_round, record_online,
+    recover_outage, request_extension, set_participant_ready, set_track_title, signup, skip,
+    submit, tick_deadlines, upload_pack,
 };
 use swap_files::BlobStore;
 
@@ -849,6 +850,20 @@ fn set_expiry_review(world: &World) -> Result<()> {
     Ok(())
 }
 
+/// The bot was offline across the Round 3 deadline. One held deadline waits
+/// on the welcome-back card (D-054).
+fn outage() -> Result<Value> {
+    let mut world = active_world(Shape::classic())?;
+    round_three(&mut world, false, false)?;
+    record_online(&world.db, R3_CLOSE - HOUR).map_err(err)?;
+    world.at(R3_CLOSE + 2 * HOUR)?;
+    recover_outage(&world.db, world.now).map_err(err)?;
+    world.snapshot(
+        "outage",
+        "The bot was offline for 3 hours across the Round 3 deadline. One deadline waits for the host.",
+    )
+}
+
 /// One expired offer with a host decision, without a round.
 fn expiry_active() -> Result<Value> {
     let shape = Shape {
@@ -1056,7 +1071,7 @@ fn stable_hex(input: &str) -> String {
 
 fn run(out: &Path) -> Result<()> {
     fs::create_dir_all(out).map_err(err)?;
-    let phases: [(&str, Phase); 16] = [
+    let phases: [(&str, Phase); 17] = [
         ("first-run", first_run),
         ("draft", draft),
         ("join-phase", join_phase),
@@ -1096,6 +1111,7 @@ fn run(out: &Path) -> Result<()> {
         ("async", async_active),
         ("expiry", expiry_active),
         ("reveal-ready", reveal_ready),
+        ("outage", outage),
     ];
     let mut names = Vec::new();
     for (name, phase) in phases

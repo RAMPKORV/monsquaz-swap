@@ -22,6 +22,9 @@ describe("i18n", () => {
   it("builds the copyable join instructions", () => {
     const text = joinInstructions("Europe/Stockholm", ["it", "xm"], 20);
     expect(text).toContain("1. In the server, run /swap join.");
+    expect(text).toContain(
+      "If the bot does not answer within a minute, run /swap join again.",
+    );
     expect(text).toContain("2. Set timezone");
     expect(text).toContain("from 1 to 20");
     expect(text).not.toContain("{minimum}");

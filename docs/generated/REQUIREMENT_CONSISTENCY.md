@@ -10,8 +10,8 @@ leave, handoff, and scheduling rules. The natural-language source wins.
 A stale model is a defect.
 
 **PASS means model satisfiability and entailment, not implementation.**
-Formalized scenarios marked `@pending`: **6/57**.
-The pilot has 57 formalized scenarios from 49 source scenarios.
+Formalized scenarios marked `@pending`: **6/58**.
+The pilot has 58 formalized scenarios from 50 source scenarios.
 The other Gherkin scenarios are outside the modeled scope.
 
 The base conjunction is the authoritative global check. Pair checks
@@ -25,7 +25,7 @@ Defaults are separate from the current event settings. A host-set
 
 - Solver: `z3 5.3.2`
 - Rules: **65** must rules.
-- Formalized scenarios: **57** (6 pending).
+- Formalized scenarios: **58** (6 pending).
 - Reachable premises: **14**.
 - Rule pairs checked: **2080**.
 - Participants: **3**, tracks: **3**, rounds: **3**, turns: **6**, invitations: **2**.
@@ -59,7 +59,7 @@ Defaults are separate from the current event settings. A host-set
 | `R-ONE-ASSIGNMENT-PER-TRACK-ROUND` | `behaviour` | [D-008](../../ai-rules/DECISIONS.md), [REQ-SCHED-003](../../docs/PRD.md), [Every participant receives one unseen track per round](../../specs/features/scheduling.feature) | A round must assign a track to at most one participant. | `S-SCHEDULE-ROUND` |
 | `R-CLASSIC-LENGTH` | `behaviour` | [D-030](../../ai-rules/DECISIONS.md), [REQ-SCHED-002](../../docs/PRD.md), [A default classic event runs N total rounds](../../specs/features/scheduling.feature) | A full classic event must run N total rounds and N minus one exchange rounds. | `S-CLASSIC-LENGTH` |
 | `R-ROUNDS-HOST-OPENED` | `invariant` | [D-031](../../ai-rules/DECISIONS.md), [D-010](../../ai-rules/DECISIONS.md), [REQ-DEADLINE-001](../../docs/PRD.md), [A default classic event runs N total rounds](../../specs/features/scheduling.feature) | An open round must have a host open action. | `S-CLASSIC-LENGTH` |
-| `R-NO-AUTO-ADVANCE` | `invariant` | [AGENTS invariant 5](../../AGENTS.md), [D-031](../../ai-rules/DECISIONS.md), [REQ-ASYNC-008](../../docs/PRD.md), [A soft deadline does not move a track](../../specs/features/deadlines_and_extensions.feature) | A passed deadline must not advance a round without a host action. | `S-SOFT-DEADLINE` |
+| `R-NO-AUTO-ADVANCE` | `invariant` | [AGENTS invariant 5](../../AGENTS.md), [D-031](../../ai-rules/DECISIONS.md), [REQ-ASYNC-008](../../docs/PRD.md), [A soft deadline does not move a track](../../specs/features/deadlines_and_extensions.feature), [The host can move the open deadlines after an outage](../../specs/features/deadlines_and_extensions.feature), [D-054](../../ai-rules/DECISIONS.md) | A passed deadline must not advance a round without a host action. | `S-SOFT-DEADLINE`, `S-OUTAGE-HOLD` |
 | `R-ONE-OPEN-ROUND` | `behaviour` | [D-031](../../ai-rules/DECISIONS.md), [The host opens at most one round at a time](../../specs/features/deadlines_and_extensions.feature) | The host must open at most one round at a time. | `S-ONE-OPEN-ROUND` |
 | `R-STRICT-REFUSAL` | `behaviour` | [REQ-SCHED-012](../../docs/PRD.md), [Participation](../../docs/EVENT_SETTINGS.md), [Strict participation requires enough handoff budget](../../specs/features/participation.feature) | A strict event must refuse a plan when a handoff cap is below the exchange count. | `S-STRICT-REFUSAL` |
 | `R-REVEAL-AFTER-HOST` | `invariant` | [D-017](../../ai-rules/DECISIONS.md), [REQ-REVEAL-001](../../docs/PRD.md), [Reveal trigger](../../docs/EVENT_SETTINGS.md), [A reveal without the host action is refused](../../specs/features/reveal.feature) | The app must not publish the reveal before the host acts. | `S-REVEAL-NO-HOST` |
@@ -123,6 +123,7 @@ postcondition.
 | `S-REVEAL-NO-HOST` | A reveal without the host action is refused | A reveal without the host action is refused | [`specs/features/reveal.feature`](../../specs/features/reveal.feature) | yes | PASS | PASS | `R-REVEAL-AFTER-HOST` |
 | `S-REVEAL-PENDING` | The reveal is refused while work is pending | The reveal is refused while work is pending | [`specs/features/reveal.feature`](../../specs/features/reveal.feature) | no | PASS | PASS | `R-REVEAL-NO-ACTIVE` |
 | `S-SOFT-DEADLINE` | A soft deadline does not move a track | A soft deadline does not move a track | [`specs/features/deadlines_and_extensions.feature`](../../specs/features/deadlines_and_extensions.feature) | no | PASS | PASS | `R-NO-AUTO-ADVANCE` |
+| `S-OUTAGE-HOLD` | The host can move the open deadlines after an outage | The host can move the open deadlines after an outage | [`specs/features/deadlines_and_extensions.feature`](../../specs/features/deadlines_and_extensions.feature) | no | PASS | PASS | `R-NO-AUTO-ADVANCE` |
 | `S-ONE-OPEN-ROUND` | The host opens at most one round at a time | The host opens at most one round at a time | [`specs/features/deadlines_and_extensions.feature`](../../specs/features/deadlines_and_extensions.feature) | yes | PASS | PASS | `R-ONE-OPEN-ROUND` |
 | `S-LEAVE-HOLDING` | A participant leaves while holding a track | A participant leaves while holding a track | [`specs/features/join_and_seed.feature`](../../specs/features/join_and_seed.feature) | no | PASS | PASS | `R-LEAVE-SEEN`, `R-LEAVE-NO-FUTURE` |
 | `S-LEAVER-RETURN` | A confirmed restore starts at the next round | A confirmed restore starts at the next round | [`specs/features/join_and_seed.feature`](../../specs/features/join_and_seed.feature) | no | PASS | PASS | `R-RESTORE-FILLIN-ONLY`, `R-RESTORE-EXPIRY`, `R-RESTORE-EXPIRY-SETTING` |
@@ -241,7 +242,7 @@ independently exercised by its scenarios.
 | `R-ONE-ASSIGNMENT-PER-TRACK-ROUND` | yes | `S-SCHEDULE-ROUND` | `S-SCHEDULE-ROUND` |
 | `R-CLASSIC-LENGTH` | yes | `S-CLASSIC-LENGTH` | `S-CLASSIC-LENGTH` |
 | `R-ROUNDS-HOST-OPENED` | yes | `S-CLASSIC-LENGTH` | `S-CLASSIC-LENGTH` |
-| `R-NO-AUTO-ADVANCE` | yes | `S-SOFT-DEADLINE` | `S-SOFT-DEADLINE` |
+| `R-NO-AUTO-ADVANCE` | yes | `S-SOFT-DEADLINE`, `S-OUTAGE-HOLD` | `S-SOFT-DEADLINE`, `S-OUTAGE-HOLD` |
 | `R-ONE-OPEN-ROUND` | yes | `S-ONE-OPEN-ROUND` | `S-ONE-OPEN-ROUND` |
 | `R-STRICT-REFUSAL` | yes | `S-STRICT-REFUSAL` | `S-STRICT-REFUSAL` |
 | `R-REVEAL-AFTER-HOST` | yes | `S-REVEAL-NO-HOST` | `S-REVEAL-NO-HOST` |

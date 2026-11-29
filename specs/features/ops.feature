@@ -327,7 +327,6 @@ Feature: Host operations and recovery
     And the app warns that commands and offers are paused
     And the app reconnects with backoff
 
-  @pending
   Scenario: A DM sent during an outage is recovered
     Given a bot outage
     And a participant who sends a file to the bot during the outage
@@ -352,3 +351,9 @@ Feature: Host operations and recovery
     Then the host can open the archive
     And the host can clone the settings into a new event
     And the host can export the event bundle
+
+  Scenario: A message outside an active event gets one answer
+    Given a person who is not in an active event
+    And the person sent a file to the bot
+    When the bot reads the same message a second time
+    Then the bot answers the person one time

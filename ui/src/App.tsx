@@ -1,3 +1,4 @@
+import { plural } from "./i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import packageInfo from "../package.json";
@@ -38,6 +39,7 @@ import {
   createEvent,
   decideDeadline,
   decideExpiry,
+  extendAfterOutage,
   decideExtension,
   decideLateSeed,
   dispatchAsyncWave,
@@ -695,7 +697,12 @@ export default function App() {
       return;
     }
     try {
-      if (decision.kind === "Expiry" && decision.decisionId) {
+      if (decision.kind === "Outage" && decision.decisionId) {
+        const moved = await extendAfterOutage(decision.decisionId);
+        setToast(
+          `${moved} ${plural(moved, "deadline", "deadlines")} moved by the outage length. Each holder gets one message.`,
+        );
+      } else if (decision.kind === "Expiry" && decision.decisionId) {
         await decideExpiry(decision.decisionId, action);
         setToast(
           action === "reoffer"

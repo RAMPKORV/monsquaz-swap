@@ -1,0 +1,645 @@
+//! Inbound recovery: reconnect backfill, message-time lateness, terminal late
+//! files, the startup order, and the outage deadline shift.
+
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use swap_core::AssignmentStatus;
+use swap_db::{
+    AssignmentRepo, AuditRepo, Db, DmCursorRepo, FileRepo, HostDecisionRepo, OutageHoldRepo,
+    PackRecord, PackRepo,
+};
+use swap_discord::{
+    BackoffPolicy, DiscordChannelId, DiscordUserId, DmAttachment, FakeAttachmentFetcher,
+    FakeDiscord, GatewayConnector, GatewayError, GatewaySession, InboundDm, InboundEvent,
+    MessageId, Supervisor,
+};
+use swap_engine::{
+    Effect, EventSettings, FixedClock, InboundService, JoinRequest, PassthroughPreparer, claim,
+    create_event_with_secret, extend_after_outage, generate_schedule, join_with_seed, lock_roster,
+    open_round, open_seed_round, record_online, start_event,
+};
+use swap_files::BlobStore;
+
+const EVENT: &str = "evt-1";
+const T0: i64 = 1_000;
+const DEADLINE: i64 = 1_700_000_000;
+const DISCORD_EPOCH_MS: i64 = 1_420_070_400_000;
+
+fn snowflake(seconds: i64) -> String {
+    ((((seconds * 1000) - DISCORD_EPOCH_MS) as u64) << 22).to_string()
+}
+
+fn seed_bytes(tag: u8) -> Vec<u8> {
+    let mut bytes = b"IMPM".to_vec();
+    bytes.push(tag);
+    bytes.resize(64, tag);
+    bytes
+}
+
+struct Setup {
+    db: Db,
+    store: BlobStore,
+    offers: Vec<(String, String, String)>,
+    _directory: tempfile::TempDir,
+}
+
+/// A started classic event with three participants and open Round 2 offers.
+fn started_event() -> Setup {
+    let directory = tempfile::tempdir().unwrap();
+    let store = BlobStore::new(directory.path().join("blobs"));
+    let db = Db::open_in_memory().unwrap();
+    create_event_with_secret(
+        &db,
+        EVENT,
+        "Test Swap",
+        42,
+        &EventSettings::default(),
+        Some("0000000000000000000000000000002a"),
+        T0,
+    )
+    .unwrap();
+    let blob = store.store(b"IMPMtest-pack").unwrap();
+    PackRepo::insert(
+        db.conn(),
+        &PackRecord {
+            id: "pack-1".to_string(),
+            event_id: EVENT.to_string(),
+            filename: "pack.zip".to_string(),
+            sha256: blob.sha256.clone(),
+            size: blob.size,
+            storage_path: blob.relative_path.clone(),
+            created_at: T0,
+            locked_at: None,
+        },
+    )
+    .unwrap();
+    open_seed_round(&db, EVENT, T0 + 1_000_000, None, T0).unwrap();
+    for index in 0..3 {
+        let bytes = seed_bytes(index as u8);
+        join_with_seed(
+            &db,
+            &store,
+            &PassthroughPreparer,
+            &JoinRequest {
+                event_id: EVENT,
+                user_id: &format!("user-{index:02}"),
+                display_name: &format!("User {index}"),
+                timezone: "Europe/Stockholm",
+                max_handoffs: 20,
+                filename: "seed.it",
+                bytes: &bytes,
+            },
+            T0,
+        )
+        .unwrap();
+    }
+    lock_roster(&db, EVENT, 2_000).unwrap();
+    generate_schedule(&db, EVENT, 2_100).unwrap();
+    start_event(&db, EVENT, 2_200).unwrap();
+    let offers = open_round(&db, EVENT, 0, 2_300)
+        .unwrap()
+        .effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Offer {
+                user_id,
+                assignment_id,
+                track_code,
+                ..
+            } => Some((user_id.clone(), assignment_id.clone(), track_code.clone())),
+            _ => None,
+        })
+        .collect();
+    Setup {
+        db,
+        store,
+        offers,
+        _directory: directory,
+    }
+}
+
+/// Claim the first offer and put its edit deadline at `DEADLINE`.
+fn claimed_with_deadline(setup: &Setup) -> (String, String) {
+    let (user_id, assignment_id, track_code) = setup.offers[0].clone();
+    claim(
+        &setup.db,
+        &setup.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        2_300,
+    )
+    .unwrap();
+    setup
+        .db
+        .conn()
+        .execute(
+            "UPDATE assignments SET claimed_at = ?1, due_at = ?2 WHERE id = ?3",
+            (DEADLINE - 3_600, DEADLINE, &assignment_id),
+        )
+        .unwrap();
+    DmCursorRepo::upsert(setup.db.conn(), &user_id, "dm-1", None, 2_300).unwrap();
+    (user_id, track_code)
+}
+
+fn push_file(discord: &FakeDiscord, fetcher: &FakeAttachmentFetcher, user_id: &str, id: &str) {
+    let url = format!("https://cdn.discordapp.com/attachments/1/2/{id}.it");
+    fetcher.add(&url, &seed_bytes(90));
+    discord.push_inbound(
+        DiscordUserId::new(user_id),
+        InboundDm {
+            message_id: MessageId::new(id),
+            content: String::new(),
+            attachments: vec![DmAttachment {
+                id: format!("a-{id}"),
+                filename: "edit.it".to_string(),
+                size: seed_bytes(90).len() as u64,
+                url,
+            }],
+        },
+    );
+}
+
+fn service(
+    db: Arc<Mutex<Db>>,
+    store: BlobStore,
+    discord: Arc<FakeDiscord>,
+    fetcher: Arc<FakeAttachmentFetcher>,
+    now: i64,
+) -> InboundService {
+    InboundService::new(
+        db,
+        store,
+        Arc::new(PassthroughPreparer),
+        discord,
+        fetcher,
+        Arc::new(FixedClock(now)),
+    )
+    .with_alert_channel(Some("alerts".to_string()))
+}
+
+fn versions(db: &Arc<Mutex<Db>>, track_code: &str) -> usize {
+    FileRepo::list_for_track(db.lock().unwrap().conn(), EVENT, track_code)
+        .unwrap()
+        .len()
+}
+
+fn dms_containing(discord: &FakeDiscord, user_id: &str, text: &str) -> usize {
+    discord
+        .sent_dms()
+        .iter()
+        .filter(|sent| sent.user_id.0 == user_id && sent.message.content.contains(text))
+        .count()
+}
+
+fn audit_count(db: &Arc<Mutex<Db>>, action: &str) -> usize {
+    AuditRepo::list_for_event(db.lock().unwrap().conn(), EVENT)
+        .unwrap()
+        .iter()
+        .filter(|entry| entry.action == action)
+        .count()
+}
+
+// scenario: A file sent before the deadline counts as on time
+#[tokio::test]
+async fn an_on_time_file_processed_after_the_deadline_is_accepted() {
+    let setup = started_event();
+    let (user_id, track_code) = claimed_with_deadline(&setup);
+    let discord = Arc::new(FakeDiscord::new());
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    push_file(&discord, &fetcher, &user_id, &snowflake(DEADLINE - 60));
+    let store = setup.store.clone();
+    let db = Arc::new(Mutex::new(setup.db));
+    let service = service(db.clone(), store, discord, fetcher, DEADLINE + 600);
+
+    let report = service.backfill().await.unwrap();
+    service.tick_deadlines().unwrap();
+
+    assert_eq!(report.failed, 0);
+    assert_eq!(versions(&db, &track_code), 2);
+    assert_eq!(open_decisions(&db, "overdue"), 0);
+}
+
+// scenario: A late file with no host decision is refused one time
+#[tokio::test]
+async fn a_late_file_is_terminal_and_notified_once() {
+    let setup = started_event();
+    let (user_id, track_code) = claimed_with_deadline(&setup);
+    let discord = Arc::new(FakeDiscord::new());
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    push_file(&discord, &fetcher, &user_id, &snowflake(DEADLINE + 60));
+    let store = setup.store.clone();
+    let db = Arc::new(Mutex::new(setup.db));
+    let service = service(db.clone(), store, discord.clone(), fetcher, DEADLINE + 600);
+
+    service.mark_backfill_pending();
+    let mut failed = Vec::new();
+    for _ in 0..3 {
+        failed.push(service.retry_backfill().await.unwrap().failed);
+    }
+    service.drain_pending().await.unwrap();
+
+    assert_eq!(failed, vec![0, 0, 0]);
+    assert_eq!(versions(&db, &track_code), 1);
+    assert_eq!(dms_containing(&discord, &user_id, "not stored"), 1);
+}
+
+/// A deadline is soft: an overdue track with an open host decision, or one
+/// where the host chose to keep waiting, still accepts a late file.
+async fn late_file_after_overdue(keep_waiting: bool) {
+    let setup = started_event();
+    let (user_id, track_code) = claimed_with_deadline(&setup);
+    let assignment_id = setup.offers[0].1.clone();
+    swap_engine::tick_deadlines(&setup.db, DEADLINE + 10).unwrap();
+    assert_eq!(
+        AssignmentRepo::get(setup.db.conn(), &assignment_id)
+            .unwrap()
+            .unwrap()
+            .status,
+        AssignmentStatus::Overdue
+    );
+    if keep_waiting {
+        swap_engine::decide_deadline(
+            &setup.db,
+            &assignment_id,
+            "wait",
+            0,
+            "Host decision",
+            DEADLINE + 20,
+        )
+        .unwrap();
+    }
+    let discord = Arc::new(FakeDiscord::new());
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    push_file(&discord, &fetcher, &user_id, &snowflake(DEADLINE + 60));
+    let store = setup.store.clone();
+    let db = Arc::new(Mutex::new(setup.db));
+    let service = service(db.clone(), store, discord.clone(), fetcher, DEADLINE + 600);
+
+    service.backfill().await.unwrap();
+
+    assert_eq!(versions(&db, &track_code), 2);
+    assert_eq!(dms_containing(&discord, &user_id, "not stored"), 0);
+}
+
+// scenario: A late file counts while the host decides
+#[tokio::test]
+async fn a_late_file_is_accepted_while_the_overdue_decision_is_open() {
+    late_file_after_overdue(false).await;
+}
+
+// scenario: A late file counts while the host decides
+#[tokio::test]
+async fn a_late_file_is_accepted_after_the_host_keeps_waiting() {
+    late_file_after_overdue(true).await;
+}
+
+// scenario: A message outside an active event gets one answer
+#[tokio::test]
+async fn a_no_event_message_is_processed_once() {
+    let setup = started_event();
+    let outsider = "user-99";
+    DmCursorRepo::upsert(setup.db.conn(), outsider, "dm-9", None, 2_300).unwrap();
+    let discord = Arc::new(FakeDiscord::new());
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    push_file(&discord, &fetcher, outsider, "m-out");
+    let store = setup.store.clone();
+    let db = Arc::new(Mutex::new(setup.db));
+    let service = service(db, store, discord.clone(), fetcher, 2_400);
+
+    service
+        .process(InboundEvent::DmAttachment {
+            user_id: DiscordUserId::new(outsider),
+            channel_id: DiscordChannelId::new("dm-9"),
+            message_id: MessageId::new("m-out"),
+            author_name: None,
+            attachment: DmAttachment {
+                id: "a-m-out".to_string(),
+                filename: "edit.it".to_string(),
+                size: seed_bytes(90).len() as u64,
+                url: "https://cdn.discordapp.com/attachments/1/2/m-out.it".to_string(),
+            },
+        })
+        .await
+        .unwrap();
+    service.backfill().await.unwrap();
+    service.drain_pending().await.unwrap();
+
+    assert_eq!(
+        dms_containing(&discord, outsider, "no active swap event"),
+        1
+    );
+}
+
+// scenario: A file sent on time during an outage opens no deadline decision
+#[tokio::test]
+async fn startup_backfill_runs_before_the_deadline_check() {
+    let setup = started_event();
+    let (user_id, track_code) = claimed_with_deadline(&setup);
+    record_online(&setup.db, DEADLINE - 300).unwrap();
+    let discord = Arc::new(FakeDiscord::new());
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    push_file(&discord, &fetcher, &user_id, &snowflake(DEADLINE - 60));
+    let store = setup.store.clone();
+    let db = Arc::new(Mutex::new(setup.db));
+    let service = service(db.clone(), store, discord, fetcher, DEADLINE + 600);
+
+    service.mark_backfill_pending();
+    service.startup_recovery().await;
+
+    assert_eq!(versions(&db, &track_code), 2);
+    assert_eq!(audit_count(&db, "Deadline passed"), 0);
+    assert_eq!(open_decisions(&db, "overdue"), 0);
+}
+
+// scenario: The host can move the open deadlines after an outage
+#[tokio::test]
+async fn an_outage_holds_deadlines_until_the_host_extends_them() {
+    let setup = started_event();
+    let (claimer, assignment_id, _) = setup.offers[0].clone();
+    claim(
+        &setup.db,
+        &setup.store,
+        EVENT,
+        &assignment_id,
+        &claimer,
+        2_300,
+    )
+    .unwrap();
+    let due = AssignmentRepo::get(setup.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    let offline_from = due - 100;
+    let back_at = due + 500;
+    record_online(&setup.db, offline_from).unwrap();
+    let discord = Arc::new(FakeDiscord::new());
+    let store = setup.store.clone();
+    let db = Arc::new(Mutex::new(setup.db));
+    let service = service(
+        db.clone(),
+        store,
+        discord.clone(),
+        Arc::new(FakeAttachmentFetcher::new()),
+        back_at,
+    );
+
+    service.startup_recovery().await;
+    service.startup_recovery().await;
+    service.tick_deadlines().unwrap();
+    service.drain_pending().await.unwrap();
+
+    // Held: no expiry, no overdue mark, no participant DM, no deadline change.
+    for (user_id, assignment_id, _) in &setup.offers {
+        let assignment = AssignmentRepo::get(db.lock().unwrap().conn(), assignment_id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(assignment.due_at, Some(due));
+        let expected = if user_id == &claimer {
+            AssignmentStatus::Claimed
+        } else {
+            AssignmentStatus::Offered
+        };
+        assert_eq!(assignment.status, expected);
+        assert_eq!(dms_containing(&discord, user_id, "offline"), 0);
+    }
+    assert_eq!(audit_count(&db, "Offer expired"), 0);
+    assert_eq!(audit_count(&db, "Deadline passed"), 0);
+    let alerts = discord
+        .channel_messages()
+        .into_iter()
+        .filter(|sent| sent.message.content.contains("offline"))
+        .collect::<Vec<_>>();
+    assert_eq!(alerts.len(), 1);
+    let alert = &alerts[0].message.content;
+    assert!(alert.contains("10 minutes"), "{alert}");
+    assert!(alert.contains("/swap join"), "{alert}");
+    for (_, _, track_code) in &setup.offers {
+        assert!(alert.contains(track_code), "{alert}");
+    }
+    let card = HostDecisionRepo::list_open(db.lock().unwrap().conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .find(|decision| decision.kind == "outage")
+        .expect("one welcome-back card");
+    // The outage window lives in its own columns, not in the free-text reason.
+    assert_eq!(card.reason, None);
+    let hold = OutageHoldRepo::get(db.lock().unwrap().conn(), &card.id)
+        .unwrap()
+        .expect("the outage window is stored");
+    assert_eq!(
+        (hold.offline_from, hold.offline_to),
+        (offline_from, back_at)
+    );
+
+    extend_after_outage(&db.lock().unwrap(), &card.id, back_at + 5).unwrap();
+    service.drain_pending().await.unwrap();
+
+    let moved = due + (back_at - offline_from);
+    for (user_id, assignment_id, track_code) in &setup.offers {
+        let assignment = AssignmentRepo::get(db.lock().unwrap().conn(), assignment_id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(assignment.due_at, Some(moved));
+        if user_id != &claimer {
+            assert_eq!(assignment.claim_deadline_at, Some(moved));
+        }
+        let messages = discord
+            .sent_dms()
+            .iter()
+            .filter(|sent| sent.user_id.0 == *user_id && sent.message.content.contains("offline"))
+            .map(|sent| sent.message.content.clone())
+            .collect::<Vec<_>>();
+        assert_eq!(messages.len(), 1, "one outage DM for {user_id}");
+        assert!(messages[0].contains(track_code));
+        assert!(messages[0].contains(&format!("<t:{moved}:f>")));
+        assert!(swap_e2e_free_copy(&messages[0]));
+    }
+    assert_eq!(audit_count(&db, "Deadlines extended after an outage"), 1);
+    assert_eq!(open_decisions(&db, "outage"), 0);
+    assert!(extend_after_outage(&db.lock().unwrap(), &card.id, back_at + 6).is_err());
+}
+
+#[tokio::test]
+async fn an_outage_under_a_minute_sends_no_alert() {
+    let setup = started_event();
+    record_online(&setup.db, 10_000).unwrap();
+    let discord = Arc::new(FakeDiscord::new());
+    let store = setup.store.clone();
+    let db = Arc::new(Mutex::new(setup.db));
+    let service = service(
+        db.clone(),
+        store,
+        discord.clone(),
+        Arc::new(FakeAttachmentFetcher::new()),
+        10_060,
+    );
+
+    service.startup_recovery().await;
+    service.drain_pending().await.unwrap();
+
+    assert!(discord.channel_messages().is_empty());
+    assert_eq!(open_decisions(&db, "outage"), 0);
+}
+
+fn open_decisions(db: &Arc<Mutex<Db>>, kind: &str) -> usize {
+    HostDecisionRepo::list_open(db.lock().unwrap().conn(), EVENT)
+        .unwrap()
+        .iter()
+        .filter(|decision| decision.kind == kind)
+        .count()
+}
+
+/// Participant copy uses Discord timestamps, never a raw epoch number.
+fn swap_e2e_free_copy(text: &str) -> bool {
+    let mut plain = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("<t:") {
+        plain.push_str(&rest[..start]);
+        rest = rest[start..]
+            .split_once('>')
+            .map(|(_, tail)| tail)
+            .unwrap_or("");
+    }
+    plain.push_str(rest);
+    !plain
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|token| token.len() >= 9 && token.chars().all(|c| c.is_ascii_digit()))
+}
+
+struct ScriptedSession {
+    events: VecDeque<Option<InboundEvent>>,
+}
+
+#[async_trait]
+impl GatewaySession for ScriptedSession {
+    async fn next_event(&mut self) -> Result<Option<InboundEvent>, GatewayError> {
+        match self.events.pop_front() {
+            Some(event) => Ok(event),
+            None => std::future::pending().await,
+        }
+    }
+
+    async fn close(&mut self) -> Result<(), GatewayError> {
+        Ok(())
+    }
+}
+
+struct ScriptedConnector {
+    sessions: Mutex<VecDeque<ScriptedSession>>,
+}
+
+#[async_trait]
+impl GatewayConnector for ScriptedConnector {
+    async fn connect(&self) -> Result<Box<dyn GatewaySession>, GatewayError> {
+        self.sessions
+            .lock()
+            .unwrap()
+            .pop_front()
+            .map(|session| Box::new(session) as Box<dyn GatewaySession>)
+            .ok_or_else(|| GatewayError::Transport("no session".to_string()))
+    }
+
+    async fn register_commands(&self) -> Result<usize, GatewayError> {
+        Ok(1)
+    }
+}
+
+// scenario: A DM sent during an outage is recovered
+#[tokio::test]
+async fn a_reconnect_backfills_dms_sent_during_the_gap() {
+    let setup = started_event();
+    let (user_id, assignment_id, track_code) = setup.offers[0].clone();
+    claim(
+        &setup.db,
+        &setup.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        2_300,
+    )
+    .unwrap();
+    DmCursorRepo::upsert(setup.db.conn(), &user_id, "dm-1", None, 2_300).unwrap();
+    let discord = Arc::new(FakeDiscord::new());
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    let store = setup.store.clone();
+    let db = Arc::new(Mutex::new(setup.db));
+    let service = Arc::new(service(
+        db.clone(),
+        store,
+        discord.clone(),
+        fetcher.clone(),
+        2_400,
+    ));
+    // The first session closes at once. The file arrives in the gap, so no
+    // live event carries it.
+    push_file(&discord, &fetcher, &user_id, "m-gap");
+    let connector = Arc::new(ScriptedConnector {
+        sessions: Mutex::new(VecDeque::from(vec![
+            ScriptedSession {
+                events: VecDeque::from(vec![None]),
+            },
+            ScriptedSession {
+                events: VecDeque::new(),
+            },
+        ])),
+    });
+    let supervisor = Supervisor::new(connector, service.clone()).with_policy(BackoffPolicy {
+        initial: Duration::from_millis(1),
+        maximum: Duration::from_millis(1),
+        multiplier: 1,
+    });
+    let (stop, stop_rx) = tokio::sync::watch::channel(false);
+    let wake = service.wake_notifier();
+    let task = tokio::spawn(async move { supervisor.run(stop_rx).await });
+    tokio::time::timeout(Duration::from_secs(2), wake.notified())
+        .await
+        .expect("the reconnect wakes the dispatcher");
+    // The dispatcher runs the pending backfill on wake.
+    let report = service.retry_backfill().await.unwrap();
+    stop.send(true).unwrap();
+    task.await.unwrap().unwrap();
+
+    assert_eq!(report.handled, 1);
+    assert_eq!(versions(&db, &track_code), 2);
+    let again = service.retry_backfill().await.unwrap();
+    assert_eq!(again.handled, 0);
+    assert_eq!(versions(&db, &track_code), 2);
+    service.drain_pending().await.unwrap();
+    assert_eq!(dms_containing(&discord, &user_id, "Received version 2"), 1);
+}
+
+// scenario: A file sent on time during an outage opens no deadline decision
+#[tokio::test]
+async fn a_gateway_gap_holds_the_deadline_tick_until_the_backfill_ends() {
+    use swap_discord::InboundHandler;
+
+    let setup = started_event();
+    let (user_id, _) = claimed_with_deadline(&setup);
+    let discord = Arc::new(FakeDiscord::new());
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    push_file(&discord, &fetcher, &user_id, &snowflake(DEADLINE - 60));
+    let store = setup.store.clone();
+    let db = Arc::new(Mutex::new(setup.db));
+    let service = service(db.clone(), store, discord, fetcher, DEADLINE + 600);
+
+    service.disconnected().await;
+    let held = service.tick_deadlines().unwrap();
+    assert_eq!(held.overdue, 0);
+    assert_eq!(audit_count(&db, "Deadline passed"), 0);
+
+    service.reconnected().await;
+    service.retry_backfill().await.unwrap();
+    service.tick_deadlines().unwrap();
+    assert_eq!(audit_count(&db, "Deadline passed"), 0);
+    let status = AssignmentRepo::latest_for_participant(db.lock().unwrap().conn(), EVENT, &user_id)
+        .unwrap()
+        .unwrap()
+        .status;
+    assert_eq!(status, AssignmentStatus::Submitted);
+    assert_eq!(open_decisions(&db, "overdue"), 0);
+}

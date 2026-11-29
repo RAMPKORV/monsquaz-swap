@@ -12,6 +12,7 @@ export const messages = {
     intro: "Join the swap:",
     commandLabel: "In the server, run /swap join.",
     command: "/swap join",
+    retry: "If the bot does not answer within a minute, run /swap join again.",
     options:
       "Set timezone (for example {timezone}). Set tracks to how many other tracks you will edit, from {minimum} to 20. Your seed does not count.",
     strictOptions:
@@ -78,7 +79,7 @@ export function joinInstructions(
   const asyncMode = mode === "Async";
   return [
     messages.join.intro,
-    `1. ${messages.join.commandLabel}`,
+    `1. ${messages.join.commandLabel} ${messages.join.retry}`,
     `2. ${joinOptions(exampleTimezone, mode, exchangeRounds, handoffPolicy)}`,
     `3. ${messages.join.seedLabel} ${messages.join.seedHelp}`,
     `${messages.join.formats} ${formats.map((item) => `.${item}`).join(", ")}`,

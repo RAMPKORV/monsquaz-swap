@@ -1035,7 +1035,7 @@ function RestoreCheckPanel({
           }}
         />
         {check.blockedReason !== "other_bot" ? (
-          <div className="settings-header-actions">
+          <div className="settings-header-actions restore-check__actions">
             <Button
               id="send-to-others-open"
               variant="secondary"

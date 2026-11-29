@@ -356,15 +356,17 @@ export function EligiblePersonPicker({
           </p>
         </>
       ) : null}
-      <div className="eligible-list" role="list">
-        {visible.length === 0 ? (
-          <p className="field-help">
-            {needle || mode !== "ordered"
-              ? "No eligible person matches the search."
-              : "Every eligible person is in the list."}
-          </p>
-        ) : (
-          visible.map((candidate) => {
+      {/* A list holds only list items: the empty text sits outside it. */}
+      {visible.length === 0 ? (
+        <p className="field-help">
+          {needle || mode !== "ordered"
+            ? "No eligible person matches the search."
+            : "Every eligible person is in the list."}
+        </p>
+      ) : null}
+      {visible.length === 0 ? null : (
+        <div className="eligible-list" role="list">
+          {visible.map((candidate) => {
             const extraTurnBlocked =
               candidate.tier === "extra_turn" && hasVolunteer;
             return (
@@ -398,9 +400,9 @@ export function EligiblePersonPicker({
                 )}
               </div>
             );
-          })
-        )}
-      </div>
+          })}
+        </div>
+      )}
     </div>
   );
 }

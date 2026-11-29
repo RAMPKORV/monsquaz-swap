@@ -970,6 +970,16 @@ async function focusInPage(page) {
       if (!element || element === document.body) {
         return null;
       }
+      // A programmatic focus target (tabindex -1 heading, note, main) is not
+      // a keyboard-focusable control; App.css gives it no ring on purpose.
+      // A roving grid cell with tabindex -1 is a control and stays checked.
+      if (
+        element.matches(
+          ':is(h1, h2, h3, p, main, section, [role="status"], [role="alert"])[tabindex="-1"]',
+        )
+      ) {
+        return null;
+      }
       const style = getComputedStyle(element);
       const tag = element.tagName.toLowerCase();
       const classes = [...element.classList].slice(0, 2);

@@ -2662,7 +2662,7 @@ select.input {
   gap: 8px;
   /* A solid footer across the card's full width, so a scrolled field never
      shows through at the edges. */
-  margin: 24px -16px -16px;
+  margin: var(--space-5) calc(var(--space-4) * -1) calc(var(--space-4) * -1);
   padding: 12px 16px;
   border-top: 1px solid var(--line);
   border-radius: 0 0 var(--radius-md) var(--radius-md);
@@ -5475,9 +5475,14 @@ select.input {
   font-weight: 650;
 }
 
-.dialog__step-title:focus-visible {
+/* The app moves focus here after a check, so the ring shows for that too. */
+.dialog__step-title:focus {
   outline: 2px solid var(--action-text);
   outline-offset: 2px;
+}
+
+.restore-check__actions {
+  margin-top: var(--space-3);
 }
 
 .dialog__body--scroll-cue {

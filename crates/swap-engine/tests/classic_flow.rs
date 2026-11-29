@@ -2989,6 +2989,16 @@ fn a_missed_deadline_decision_records_seen_and_returns_the_track() {
     );
     assert!(SeenRepo::has(fixture.db.conn(), EVENT, &track_code, &user_id).unwrap());
     assert!(open_decisions(&fixture.db, EVENT).unwrap().is_empty());
+    // MSW-121: in classic the track goes on unchanged or to a fill-in; the DM
+    // must not say that it returns to a pool.
+    let missed = DeliveryRepo::pending(fixture.db.conn(), 1_000)
+        .unwrap()
+        .into_iter()
+        .map(|row| String::from_utf8_lossy(&row.payload).into_owned())
+        .find(|payload| payload.contains("as missed"))
+        .expect("the missed-turn DM is queued");
+    assert!(!missed.contains("pool"), "{missed}");
+    assert!(missed.contains("goes on to the next person"), "{missed}");
 }
 
 #[test]

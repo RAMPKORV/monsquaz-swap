@@ -5502,7 +5502,7 @@ pub fn decide_deadline(
                 &Effect::Dm {
                     user_id: assignment.participant_id.clone(),
                     content: format!(
-                        "The host marked the turn for track {} as missed. The track returns to the pool.",
+                        "The host marked your turn on track {} as missed. You do not need to send a file for it. The track goes on to the next person.",
                         assignment.track_code
                     ),
                 },

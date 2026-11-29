@@ -2,7 +2,7 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 268 scenarios. Mapped: 158. Pending: 110. Exempt: 0.
+Total: 272 scenarios. Mapped: 162. Pending: 110. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
@@ -10,7 +10,7 @@ Total: 268 scenarios. Mapped: 158. Pending: 110. Exempt: 0.
 | `async_queue.feature` | 42 | 33 | 9 | 0 |
 | `core_invariants.feature` (cucumber) | 6 | 6 | 0 | 0 |
 | `deadlines_and_extensions.feature` | 14 | 4 | 10 | 0 |
-| `delivery.feature` | 10 | 3 | 7 | 0 |
+| `delivery.feature` | 14 | 7 | 7 | 0 |
 | `files.feature` | 10 | 1 | 9 | 0 |
 | `fill_ins.feature` | 28 | 27 | 1 | 0 |
 | `groups.feature` | 12 | 5 | 7 | 0 |
@@ -112,7 +112,7 @@ Total: 268 scenarios. Mapped: 158. Pending: 110. Exempt: 0.
 - A second seed replaces the first before the deadline (pending)
 - A participant replaces a seed after the deadline (pending)
 - A rejoin with replan needs the event option (pending)
-- The host pack is required with a review (pending)
+- The starter pack is required with a review (pending)
 
 ### `ops.feature`
 

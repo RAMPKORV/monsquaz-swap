@@ -81,3 +81,27 @@ Feature: Claim and submit delivery
     Then the app creates one offer for each planned participant
     And the app does not open another round
     And the app records the round in the audit log
+
+  Scenario: An offer DM carries buttons for that offer
+    Given a participant with an open offer
+    When the bot sends the offer DM
+    Then the DM carries a Claim button, a Skip button, and a Leave button
+    And the Claim button claims only that offer
+
+  Scenario: A swap command gets one ephemeral answer before the DM
+    Given an active participant
+    When the participant uses a swap command other than the leave command
+    Then the bot answers the command once with an ephemeral message
+    And the bot sends the answer by DM
+
+  Scenario: A Claim, Skip, or Extend button gets one ephemeral answer before the DM
+    Given an active participant with an offer or a claimed track
+    When the participant presses a Claim, Skip, or Extend button
+    Then the bot answers the press once with an ephemeral message
+    And the bot sends the answer by DM
+
+  Scenario: A participant reads every time in their own timezone
+    Given an event with deadlines
+    When the bot sends a message that states a time
+    Then the message shows the time as a Discord timestamp
+    And the message shows no raw epoch and no time labelled UTC

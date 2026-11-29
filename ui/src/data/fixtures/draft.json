@@ -103,7 +103,7 @@
       "lateSeeds": [],
       "nextAction": {
         "actionLabel": "Set up Round 1",
-        "detail": "Upload the host pack and set the seed deadline. Round 1 is the seed round.",
+        "detail": "Upload the starter pack and set the seed deadline. Round 1 is the seed round.",
         "eyebrow": "Next action",
         "secondaryLabel": null,
         "title": "Open Round 1",

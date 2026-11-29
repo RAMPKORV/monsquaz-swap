@@ -183,6 +183,7 @@ function IneligibleList({
   return (
     <details className="eligible-ineligible" open={open}>
       <summary>
+        <Icon name="chevron-down" size={16} />
         {people.length} {people.length === 1 ? "person cannot" : "people cannot"}{" "}
         take it now
       </summary>
@@ -227,8 +228,12 @@ export function EligiblePersonPicker({
     (candidate) => candidate.tier === "volunteer",
   );
   const needle = query.trim().toLowerCase();
-  const visible = candidates.filter((candidate) =>
-    candidate.displayName.toLowerCase().includes(needle),
+  // In list mode a person already in the list leaves the candidates: the
+  // list above shows them, with Remove.
+  const visible = candidates.filter(
+    (candidate) =>
+      candidate.displayName.toLowerCase().includes(needle) &&
+      !(mode === "ordered" && ordered.includes(candidate.participantId)),
   );
   const byId = useMemo(
     () => new Map(candidates.map((candidate) => [candidate.participantId, candidate])),
@@ -353,7 +358,11 @@ export function EligiblePersonPicker({
       ) : null}
       <div className="eligible-list" role="list">
         {visible.length === 0 ? (
-          <p className="field-help">No eligible person matches the search.</p>
+          <p className="field-help">
+            {needle || mode !== "ordered"
+              ? "No eligible person matches the search."
+              : "Every eligible person is in the list."}
+          </p>
         ) : (
           visible.map((candidate) => {
             const extraTurnBlocked =
@@ -763,7 +772,10 @@ export function FillInLauncher({
             />
           ) : flow === "auto_chain" ? (
             <details className="fill-in-override">
-              <summary>Choose another person</summary>
+              <summary>
+                <Icon name="chevron-down" size={16} />
+                Choose another person
+              </summary>
               <EligiblePersonPicker
                 mode="single"
                 candidates={candidates}
@@ -785,7 +797,10 @@ export function FillInLauncher({
                 <CandidateSummary candidate={offerCandidate ?? candidates[0]!} />
               </div>
               <details className="fill-in-override">
-                <summary>Choose another person</summary>
+                <summary>
+                <Icon name="chevron-down" size={16} />
+                Choose another person
+              </summary>
                 <EligiblePersonPicker
                   mode="single"
                   candidates={candidates}

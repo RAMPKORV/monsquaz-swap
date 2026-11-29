@@ -757,6 +757,14 @@ kbd,
   opacity: 1;
 }
 
+/* A quiet button that does nothing fades; it must not look pressed. */
+.button--quiet:disabled,
+.button--quiet[aria-disabled="true"] {
+  border-color: transparent;
+  background: transparent;
+  color: var(--faint);
+}
+
 .button--primary:hover:not(:disabled) {
   background: var(--action-hover);
 }
@@ -3011,12 +3019,27 @@ select.input {
   padding-top: var(--space-3);
 }
 
+/* One disclosure look: a chevron that turns, no native marker. */
 .fill-in-override summary,
 .eligible-ineligible summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   cursor: pointer;
   color: var(--text);
   font-size: var(--text-sm);
   font-weight: 600;
+  list-style: none;
+}
+
+.fill-in-override summary::-webkit-details-marker,
+.eligible-ineligible summary::-webkit-details-marker {
+  display: none;
+}
+
+.fill-in-override[open] > summary svg,
+.eligible-ineligible[open] > summary svg {
+  transform: rotate(180deg);
 }
 
 .fill-in-override[open] summary,
@@ -3120,6 +3143,7 @@ select.input {
 
 .time-choice__option input {
   margin-top: 4px;
+  accent-color: var(--action);
 }
 
 .time-choice__option .field-help {

@@ -1752,6 +1752,14 @@ describe("async queue", () => {
     expect(
       within(dialog).queryByRole("button", { name: "Offer in list order" }),
     ).not.toBeInTheDocument();
+    // People in the list leave the candidates; the first Up is faded, not
+    // pressed.
+    expect(within(dialog).queryByRole("button", { name: /^Added/ })).toBeNull();
+    expect(within(dialog).getByText("Every eligible person is in the list.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Move Tove up" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Move Tove down" }),
     );
@@ -1764,6 +1772,7 @@ describe("async queue", () => {
     expect(
       within(dialog.querySelector(".ordered-picker")!).queryByText(/Jules/),
     ).not.toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Add Jules to the list" })).toBeInTheDocument();
     expect(
       within(dialog).getByRole("button", { name: "Start list (1)" }),
     ).toBeEnabled();

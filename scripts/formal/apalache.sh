@@ -60,7 +60,11 @@ query() {
     filter=(--tuning-options='search.invariantFilter=1->.*')
   fi
   local status=0
-  (cd "$dir" && "$APALACHE" check --out-dir="$dir/out" --cinit=ConstInit "${filter[@]}" \
+  # Each query gets its own output directory: parallel runs that share one
+  # can collide on the timestamped run folder.
+  local out
+  out="$(mktemp -d -p "$WORK")"
+  (cd "$dir" && "$APALACHE" check --out-dir="$out" --cinit=ConstInit "${filter[@]}" \
     --init="$init" --next=Next --inv="$inv" --length="$length" "$module") \
     >"$log" 2>&1 || status=$?
   echo "$status"

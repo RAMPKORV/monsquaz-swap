@@ -528,7 +528,7 @@ async fn the_leave_command_shows_a_warning_and_changes_nothing() {
     let replies = discord.ephemeral_replies();
     assert_eq!(replies.len(), 1);
     let reply = &replies[0].reply;
-    assert!(reply.content.contains("returns unchanged"));
+    assert!(reply.content.contains("moves on unchanged"));
     assert!(reply.content.contains("Only the host"));
     let confirm = CustomId::parse(&reply.buttons[0].custom_id).unwrap();
     assert_eq!(confirm.action(), Action::ConfirmLeave);
@@ -562,7 +562,7 @@ async fn the_leave_button_on_a_dm_shows_the_same_warning() {
         replies[0]
             .reply
             .content
-            .contains("A seed that you own stays")
+            .contains("Your seed and credits stay")
     );
     assert!(discord.sent_dms().is_empty());
 }

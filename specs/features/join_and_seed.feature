@@ -119,11 +119,11 @@ Feature: Joining and seeding
   @leave
   Scenario: The warning states every consequence
     When the bot shows the leave warning
-    Then the warning states that a held track is skipped now and returns unchanged
-    And the warning states what happens to a seed that the participant owns
-    And the warning states that past credits keep the name
-    And the warning states that the bot sends no DMs unless the host asks the participant to return
-    And the warning states that only the host can undo the leave
+    Then the warning states that a held track moves on unchanged
+    And the warning states that the seed and the credits of the participant stay
+    And the warning states that the bot stops messages to the participant
+    And the warning states that only the host can ask the participant back
+    And the warning states the 15-minute confirm window
 
   @leave
   Scenario: A participant leaves while holding a track

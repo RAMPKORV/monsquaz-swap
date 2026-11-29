@@ -774,7 +774,7 @@ the track-file caption, and the extension DM without a resolving action),
 `HostTaskAnnounced` (a deadline decision without a host alert, no reveal
 step, and the old "Nothing needs you. R03 is ready when you are." line), and
 `HostNoDeadEnd` (a fill-in card without Pass, and a reveal card without the
-channel step). The TLC gate detects 100 mutations in total. The Apalache gate
+channel step). The TLC gate detects 106 mutations in total (counted from the 2026-11-29 run). The Apalache gate
 detects 14 more.
 
 ## Proof obligations (MSW-134)

@@ -833,5 +833,9 @@ fn a_dismiss_keeps_the_track_and_the_strikes_and_a_new_expiry_alerts_again() {
     let again = open_decisions(&fixture.db, EVENT).unwrap();
     assert_eq!(again.len(), next.len());
     assert!(again.iter().all(|decision| decision.kind == "expiry"));
-    assert!(again.iter().all(|decision| !decisions.iter().any(|old| old.id == decision.id)));
+    assert!(
+        again
+            .iter()
+            .all(|decision| !decisions.iter().any(|old| old.id == decision.id))
+    );
 }

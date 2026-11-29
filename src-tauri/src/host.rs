@@ -1396,8 +1396,8 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
         .collect();
     let expiry_states =
         ExpiryStateRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
-    let active = AssignmentRepo::list_active(db.conn(), &event.id)
-        .map_err(|error| error.to_string())?;
+    let active =
+        AssignmentRepo::list_active(db.conn(), &event.id).map_err(|error| error.to_string())?;
     let overdue: Vec<&str> = active
         .iter()
         .filter(|assignment| assignment.status == AssignmentStatus::Overdue)
@@ -2564,14 +2564,18 @@ fn publish_blockers(
         })
         .collect();
     if let Some(plan) = PlanRepo::latest(db.conn(), event_id).map_err(|error| error.to_string())? {
-        let assignments =
-            AssignmentRepo::list_for_event(db.conn(), event_id).map_err(|error| error.to_string())?;
+        let assignments = AssignmentRepo::list_for_event(db.conn(), event_id)
+            .map_err(|error| error.to_string())?;
         let mut first_unopened = None;
         for round in 0..plan.rounds {
             let opened = RoundRepo::get(db.conn(), event_id, round + 2)
                 .map_err(|error| error.to_string())?
                 .is_some_and(|row| row.opened_at.is_some());
-            if !opened && !assignments.iter().any(|assignment| assignment.round == round) {
+            if !opened
+                && !assignments
+                    .iter()
+                    .any(|assignment| assignment.round == round)
+            {
                 first_unopened = Some(round + 2);
                 break;
             }
@@ -2619,7 +2623,12 @@ fn reveal_package_dto(secret: &[u8; 32], db: &Db) -> Result<RevealPackageDto, St
     let titles: std::collections::HashMap<String, String> = package
         .album
         .iter()
-        .filter_map(|track| track.title.clone().map(|title| (track.track_code.clone(), title)))
+        .filter_map(|track| {
+            track
+                .title
+                .clone()
+                .map(|title| (track.track_code.clone(), title))
+        })
         .collect();
     let publish_blockers = if package.published {
         Vec::new()
@@ -4026,7 +4035,6 @@ mod tests {
         );
         assert!(!copy.contains("handoff"));
     }
-
 
     #[test]
     fn a_reveal_blocker_names_the_round_and_the_track_in_plain_words() {

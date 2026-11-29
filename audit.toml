@@ -1,0 +1,22 @@
+# cargo-audit allowlist (MSW-194).
+#
+# An entry is allowed only when all of these are true:
+# - the advisory does not affect behaviour we ship, or there is no fixed
+#   release yet;
+# - a comment states the date the entry was reviewed, the reason, and the
+#   condition or date that removes it;
+# - the PR that adds it links the advisory and names an owner.
+#
+# Keep the list empty when the tree is clean. `cargo audit` reads this file
+# automatically; `scripts/check.sh` does not run the audit, CI does.
+#
+# Baseline 2026-11-29 (cargo-audit 0.23.0): 0 vulnerabilities and 9
+# informational warnings. The warnings are unmaintained crates (bincode,
+# chrono, zvariant) and the unsound glib 0.18 iterator impl reached through the
+# Linux WebKitGTK host. The gate fails on vulnerabilities, so these need no
+# entry; a warning that becomes a vulnerability needs an upgrade or an entry
+# here with its date and removal condition.
+[advisories]
+ignore = [
+  # "RUSTSEC-0000-0000: <crate> is unused at runtime; fixed in <version>. Reviewed 2026-11-29; remove when <version> lands.",
+]

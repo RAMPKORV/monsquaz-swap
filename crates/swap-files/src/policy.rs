@@ -7,6 +7,8 @@ use thiserror::Error;
 
 pub const DEFAULT_MAX_SIZE: u64 = 20 * 1024 * 1024;
 
+/// Every format the intake can check, with the starter pack zip. An event
+/// never accepts a zip as a seed or an edit (D-087).
 pub const DEFAULT_EXTENSIONS: &[&str] = &[
     "it", "mptm", "xm", "mod", "s3m", "mtm", "669", "wav", "flac", "mp3", "ogg", "zip",
 ];

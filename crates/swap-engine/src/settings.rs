@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
-use swap_files::{DEFAULT_EXTENSIONS, DEFAULT_MAX_SIZE, FilePolicy, MODULE_EXTENSIONS};
+use swap_files::{AUDIO_EXTENSIONS, DEFAULT_MAX_SIZE, FilePolicy, MODULE_EXTENSIONS};
 use thiserror::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -121,8 +121,11 @@ impl Default for EventSettings {
             round_window_secs: 24 * 60 * 60,
             max_file_bytes: DEFAULT_MAX_SIZE,
             track_format: None,
-            allowed_extensions: DEFAULT_EXTENSIONS
+            // A zip is for the starter pack only, never a seed or an edit
+            // (D-087).
+            allowed_extensions: MODULE_EXTENSIONS
                 .iter()
+                .chain(AUDIO_EXTENSIONS)
                 .map(|extension| (*extension).to_string())
                 .collect(),
             pack_type: None,
@@ -426,6 +429,15 @@ mod tests {
         assert!(policy.is_extension_allowed("it"));
         assert!(!policy.is_extension_allowed("xm"));
         assert!(!policy.is_extension_allowed("wav"));
+    }
+
+    #[test]
+    fn the_default_seed_formats_exclude_zip() {
+        let settings = EventSettings::default();
+        assert!(!settings.track_extensions().contains(&"zip".to_string()));
+        assert!(!settings.file_policy().is_extension_allowed("zip"));
+        let old: EventSettings = serde_json::from_str(r#"{"rounds": 2}"#).unwrap();
+        assert!(!old.file_policy().is_extension_allowed("zip"));
     }
 
     #[test]

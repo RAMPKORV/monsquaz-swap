@@ -3065,20 +3065,28 @@ fn mission_control_with_health(
                     },
                 )
             } else if decision.kind == "outage" {
-                let from = decision
-                    .reason
-                    .as_deref()
-                    .and_then(|value| value.parse::<i64>().ok())
-                    .unwrap_or(decision.created_at);
-                let length = outage_length(decision.created_at - from);
+                let length = swap_db::OutageHoldRepo::get(db.conn(), &decision.id)
+                    .ok()
+                    .flatten()
+                    .map(|hold| outage_length(hold.offline_to - hold.offline_from))
+                    .unwrap_or_else(|| "an unknown time".to_string());
                 let tracks = swap_engine::outage_held_tracks(db, &event.id, &decision.id)
-                    .unwrap_or_default()
-                    .join(", ");
+                    .unwrap_or_default();
+                let held = match tracks.as_slice() {
+                    [one] => format!(
+                        "1 deadline passed while the bot was offline: track {one}. It is on hold, so nothing expired."
+                    ),
+                    many => format!(
+                        "{} deadlines passed while the bot was offline: tracks {}. They are on hold, so nothing expired.",
+                        many.len(),
+                        many.join(", ")
+                    ),
+                };
                 (
                     "Outage",
                     format!("The bot was offline for {length}"),
                     format!(
-                        "Deadlines that passed while the bot was offline are on hold: {tracks}. Nothing expired. Extend them by {length}, the outage length. A person who ran /swap join during the outage must run it again."
+                        "{held} Extend by {length} to give the time back. Anyone who ran /swap join during the outage must run it again."
                     ),
                 )
             } else if decision.kind == "expiry" {
@@ -3101,7 +3109,12 @@ fn mission_control_with_health(
                         .to_string(),
                 )
             };
-            let due_at = assignment.and_then(|assignment| assignment.due_at);
+            // The welcome-back card became due when the bot came back.
+            let due_at = if decision.kind == "outage" {
+                Some(decision.created_at)
+            } else {
+                assignment.and_then(|assignment| assignment.due_at)
+            };
             let hours = decision.requested_hours.unwrap_or(6);
             let deadline = due_at.map(|at| format_local_time(at, &settings.timezone));
             let new_deadline = due_at.map(|at| {

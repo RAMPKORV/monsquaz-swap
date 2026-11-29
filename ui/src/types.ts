@@ -30,6 +30,7 @@ export type Scenario =
   | "async"
   | "async-invalid"
   | "expiry"
+  | "outage"
   | "quiet"
   | "published"
   | "leave"

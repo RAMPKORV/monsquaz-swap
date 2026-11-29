@@ -143,3 +143,9 @@ Prefer a more precise selector or rule over an allowlist entry. If the finding
 is real but accepted for now, add a baseline entry with a reason, an issue, and
 an expiry. The expiry is the review date. Do not leave an entry without both an
 issue and an expiry.
+
+The focus walk presses Tab and requires a visible ring on every keyboard-operated
+control. A heading, note or other element that receives focus on purpose
+(`tabindex="-1"`, headings, `main`) is exempt: it is announced by the screen
+reader and deliberately shows no ring. Removing the ring from a button must
+still fail the gate.

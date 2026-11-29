@@ -65,6 +65,58 @@ product contract is hand-written in `docs/`.
     `./bin/project worktree finish ...`. Record evidence for every issue.
 15. **Export.** `./bin/project export` and commit the ledger dump with the code.
 
+## Basic sanity pass (every UI change, before review)
+
+A reviewer looks at the built app, not only at fixtures, and records the result
+in the PR. These are the defects that reached the owner by hand and should
+never have (2026-11-29): a blank window, a raw Discord id on screen, duplicated
+error sentences, a button that did nothing, a sidebar that scrolled away, an
+impossible value list, an upload that failed with no reason.
+
+Open the real app (`pnpm tauri dev`, or the built bundle) with an empty profile
+and walk the path the change touches. Check each line and paste the result in
+the PR:
+
+1. First launch shows guidance, never an error; a restart keeps the event.
+2. Every button in the flow does something visible: native dialogs open,
+   pickers open, the primary action moves the flow on.
+3. No opaque value is shown or typed: no Discord id, user id, track code or
+   round number where the app already knows it. `rg` the view for `id=` and
+   for a snowflake-shaped string.
+4. No message repeats its own heading, and every error names the cause and the
+   fix once. Grep the copy for a sentence that also appears as a `<strong>`
+   heading in the same block.
+5. Every notice that names a control carries that control next to the text.
+6. No control offers a value the system cannot accept (above the real limit, a
+   type the event does not use), and a form lets the person type a number.
+7. Long values (ids, paths, titles, URLs) wrap or truncate without covering a
+   neighbouring control; scroll the page to the bottom and confirm the shell
+   (sidebar, topbar) stays put.
+8. A confirmation (toast) leaves after a few seconds or on navigation; an
+   error stays until dismissed.
+9. A count or limit is described as "up to" when the final number is not
+   known yet.
+10. After the change, run `scripts/app-smoke.sh` (automated version of 1, 2 and
+    7) and say whether it ran.
+
+A UI change that fails any line is not ready for the design waves. The waves
+check craft; this pass checks that the thing works at all.
+
+## Worktree hygiene
+
+After a feature merges, remove its worktree and branch in the same session:
+
+```bash
+./bin/project worktree finish MSW-### --yes
+git worktree prune
+```
+
+A branch whose PR is merged is deleted; a branch left behind is a review
+burden and a source of stale screenshots. `scripts/worktree-clean.sh` lists
+worktrees whose branch has no open PR and whose tree is clean, and removes them
+with `--yes`. Never delete a worktree with uncommitted work; commit or record
+it first.
+
 ## Requirement changes
 
 An agent must update the formal model in `specs/requirements/` before it adds

@@ -923,8 +923,19 @@ async function focusInPage(page) {
       const selector = `${tag}${element.id ? `#${element.id}` : ""}${
         classes.length ? `.${classes.join(".")}` : ""
       }`;
+      // A focus ring is required on keyboard-operated controls. A heading or
+      // a note that receives focus on purpose (tabindex="-1") is announced by
+      // the screen reader and deliberately shows no ring, so it is exempt.
+      const interactive = element.matches(
+        "button, a[href], input, select, textarea, summary, [role='button'], [role='link'], [role='tab'], [role='menuitem'], [role='option'], [tabindex='0']",
+      );
+      const programmatic = element.matches(
+        "h1, h2, h3, h4, h5, h6, p, main, .visually-hidden, [tabindex='-1']",
+      );
       return {
         selector,
+        interactive,
+        programmatic,
         disabled: "disabled" in element && element.disabled,
         outlineStyle: style.outlineStyle,
         outlineWidth: style.outlineWidth,
@@ -935,6 +946,8 @@ async function focusInPage(page) {
     if (
       info &&
       !info.disabled &&
+      info.interactive &&
+      !info.programmatic &&
       info.outlineStyle === "none" &&
       info.boxShadow === "none"
     ) {

@@ -100,7 +100,10 @@ export function PeopleView({
     }
     function close(event: PointerEvent) {
       const target = event.target as HTMLElement | null;
-      if (!target?.closest(".row-menu")) {
+      // The panel renders in a portal on document.body, so it is outside the
+      // .row-menu anchor. Keep the menu open when the press is on the panel,
+      // or the item unmounts before its click runs.
+      if (!target?.closest(".row-menu, .row-menu__panel")) {
         setMenuFor(null);
       }
     }

@@ -43,7 +43,7 @@ pub enum Renewal {
 /// The lease text for `me` at `epoch`.
 pub fn render(me: &str, epoch: u64, now: i64) -> OutboundMessage {
     OutboundMessage::text(format!(
-        "Monsquaz Swap bot lock. The bot runs on one computer at a time. Last check: <t:{now}:R>. Do not delete this message.\n{DATA_PREFIX}{} {epoch}",
+        "Bot lock, last check <t:{now}:R>. Do not delete.\n{DATA_PREFIX}{} {epoch}",
         writer::lease_id(me)
     ))
 }

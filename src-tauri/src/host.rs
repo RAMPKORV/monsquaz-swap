@@ -395,6 +395,9 @@ pub struct SettingsDto {
     pub(crate) announcement_channel_name: String,
     pub(crate) reveal_channel_id: String,
     pub(crate) reveal_channel_name: String,
+    /// The host-only alert channel. Empty: the app uses the announcement channel.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub(crate) alert_channel_id: String,
     pub(crate) dm_fallback: bool,
     timezone: String,
     retention_days: u32,
@@ -414,6 +417,7 @@ impl Default for SettingsDto {
             announcement_channel_name: String::new(),
             reveal_channel_id: String::new(),
             reveal_channel_name: String::new(),
+            alert_channel_id: String::new(),
             dm_fallback: true,
             timezone: "Europe/Stockholm".to_string(),
             retention_days: 90,
@@ -3548,6 +3552,7 @@ impl SettingsDto {
         self.announcement_channel_name = other.announcement_channel_name.clone();
         self.reveal_channel_id = other.reveal_channel_id.clone();
         self.reveal_channel_name = other.reveal_channel_name.clone();
+        self.alert_channel_id = other.alert_channel_id.clone();
     }
 }
 

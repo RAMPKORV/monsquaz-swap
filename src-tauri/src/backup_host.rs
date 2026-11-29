@@ -626,10 +626,15 @@ pub(crate) fn open_as_writer(
 ) -> Result<Db, String> {
     hold_db_lock(data)?;
     let now = crate::host::now_secs();
-    let channel = alert_channel
-        .map(str::trim)
-        .filter(|channel| !channel.is_empty())
-        .map(DiscordChannelId::new);
+    let channel = crate::host::read_settings(app)
+        .ok()
+        .and_then(|settings| lease_channel(&settings))
+        .or_else(|| {
+            alert_channel
+                .map(str::trim)
+                .filter(|channel| !channel.is_empty())
+                .map(DiscordChannelId::new)
+        });
     let fence = match channel {
         Some(channel) => block_on_helper(async {
             let discord =
@@ -652,24 +657,30 @@ pub(crate) fn open_as_writer(
         .map_err(|error| redact(error, data, None))
 }
 
+/// The channel for the Discord lease: the host-only alert channel when one is
+/// mapped, otherwise the announcement channel.
+pub(crate) fn lease_channel(settings: &crate::host::SettingsDto) -> Option<DiscordChannelId> {
+    [
+        &settings.alert_channel_id,
+        &settings.announcement_channel_id,
+    ]
+    .into_iter()
+    .map(|channel| channel.trim())
+    .find(|channel| !channel.is_empty())
+    .map(DiscordChannelId::new)
+}
+
 /// The port and channel for the Discord lease: the token in the keychain and
-/// the mapped alert channel. `None` when either is missing.
+/// the lease channel. `None` when either is missing.
 #[cfg(feature = "live")]
 fn live_lease_port(app: &AppHandle) -> Option<(swap_discord::HttpDiscordPort, DiscordChannelId)> {
-    let channel = crate::host::read_settings(app)
-        .ok()?
-        .announcement_channel_id
-        .trim()
-        .to_string();
-    if channel.is_empty() {
-        return None;
-    }
+    let channel = lease_channel(&crate::host::read_settings(app).ok()?)?;
     let token = app
         .state::<crate::setup_host::BotRuntime>()
         .current_token()
         .ok()??;
     let port = swap_discord::HttpDiscordPort::new(&token).ok()?;
-    Some((port, DiscordChannelId::new(channel)))
+    Some((port, channel))
 }
 
 /// What one Discord lease heartbeat decided.
@@ -1914,5 +1925,22 @@ mod tests {
         );
         let db = Db::open(data.join(DB_FILE)).unwrap();
         assert!(!fence.still_writer(db.conn()));
+    }
+
+    // Owner decision: the lease goes to the host-only alert channel.
+    #[test]
+    fn the_lease_uses_the_alert_channel_when_one_is_mapped() {
+        let mut settings = crate::host::SettingsDto::default();
+        assert_eq!(lease_channel(&settings), None);
+        settings.announcement_channel_id = "announce".to_string();
+        assert_eq!(
+            lease_channel(&settings),
+            Some(DiscordChannelId::new("announce"))
+        );
+        settings.alert_channel_id = " alerts ".to_string();
+        assert_eq!(
+            lease_channel(&settings),
+            Some(DiscordChannelId::new("alerts"))
+        );
     }
 }

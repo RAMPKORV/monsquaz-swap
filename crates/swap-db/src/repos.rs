@@ -1771,7 +1771,13 @@ pub struct DeliveryRecord {
     pub updated_at: i64,
     pub sent_at: Option<i64>,
     pub last_error: Option<String>,
+    pub next_attempt_at: i64,
+    pub retry_since: Option<i64>,
+    pub fallback_thread_id: Option<String>,
 }
+
+const DELIVERY_COLUMNS: &str = "id, event_id, recipient_id, kind, payload, status, attempts,
+    created_at, updated_at, sent_at, last_error, next_attempt_at, retry_since, fallback_thread_id";
 
 fn row_to_delivery(row: &Row<'_>) -> rusqlite::Result<DeliveryRecord> {
     Ok(DeliveryRecord {
@@ -1786,6 +1792,9 @@ fn row_to_delivery(row: &Row<'_>) -> rusqlite::Result<DeliveryRecord> {
         updated_at: row.get(8)?,
         sent_at: row.get(9)?,
         last_error: row.get(10)?,
+        next_attempt_at: row.get(11)?,
+        retry_since: row.get(12)?,
+        fallback_thread_id: row.get(13)?,
     })
 }
 
@@ -1816,9 +1825,7 @@ impl DeliveryRepo {
     pub fn get(conn: &Connection, id: &str) -> Result<Option<DeliveryRecord>, DbError> {
         let row = conn
             .query_row(
-                "SELECT id, event_id, recipient_id, kind, payload, status, attempts, created_at,
-                        updated_at, sent_at, last_error
-                 FROM deliveries WHERE id = ?1",
+                &format!("SELECT {DELIVERY_COLUMNS} FROM deliveries WHERE id = ?1"),
                 params![id],
                 row_to_delivery,
             )
@@ -1826,15 +1833,20 @@ impl DeliveryRepo {
         Ok(row)
     }
 
+    /// Every pending row, due or not.
     pub fn pending(conn: &Connection, limit: usize) -> Result<Vec<DeliveryRecord>, DbError> {
-        let mut statement = conn.prepare(
-            "SELECT id, event_id, recipient_id, kind, payload, status, attempts, created_at,
-                    updated_at, sent_at, last_error
-             FROM deliveries WHERE status = 'pending'
-             ORDER BY updated_at, id LIMIT ?1",
-        )?;
+        Self::due(conn, i64::MAX, limit)
+    }
+
+    /// The pending rows whose backoff has ended at `now`.
+    pub fn due(conn: &Connection, now: i64, limit: usize) -> Result<Vec<DeliveryRecord>, DbError> {
+        let mut statement = conn.prepare(&format!(
+            "SELECT {DELIVERY_COLUMNS}
+             FROM deliveries WHERE status = 'pending' AND next_attempt_at <= ?1
+             ORDER BY updated_at, id LIMIT ?2"
+        ))?;
         let rows = statement
-            .query_map(params![limit as i64], row_to_delivery)?
+            .query_map(params![now, limit as i64], row_to_delivery)?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }
@@ -1864,14 +1876,36 @@ impl DeliveryRepo {
         Ok(changed > 0)
     }
 
-    pub fn mark_retry(conn: &Connection, id: &str, now: i64, error: &str) -> Result<bool, DbError> {
+    /// Count one failed attempt and wait until `next_attempt_at`. The first
+    /// retry sets `retry_since`.
+    pub fn mark_retry(
+        conn: &Connection,
+        id: &str,
+        now: i64,
+        error: &str,
+        next_attempt_at: i64,
+    ) -> Result<bool, DbError> {
         let changed = conn.execute(
             "UPDATE deliveries
-             SET attempts = attempts + 1, updated_at = ?2, last_error = ?3
+             SET attempts = attempts + 1, updated_at = ?2, last_error = ?3,
+                 next_attempt_at = ?4, retry_since = COALESCE(retry_since, ?2)
              WHERE id = ?1 AND status = 'pending'",
-            params![id, now, error],
+            params![id, now, error, next_attempt_at],
         )?;
         Ok(changed > 0)
+    }
+
+    /// Keep the private thread of the fallback, so a retry posts there again.
+    pub fn set_fallback_thread(
+        conn: &Connection,
+        id: &str,
+        thread_id: &str,
+    ) -> Result<(), DbError> {
+        conn.execute(
+            "UPDATE deliveries SET fallback_thread_id = ?2 WHERE id = ?1",
+            params![id, thread_id],
+        )?;
+        Ok(())
     }
 
     /// Cancel every unsent row for one recipient in one event. The reason is
@@ -1994,7 +2028,7 @@ mod delivery_tests {
         EventRepo::insert(db.conn(), &event()).unwrap();
         DeliveryRepo::enqueue(db.conn(), "key-2", "evt-1", None, "file", b"file", 10).unwrap();
 
-        assert!(DeliveryRepo::mark_retry(db.conn(), "key-2", 20, "temporary").unwrap());
+        assert!(DeliveryRepo::mark_retry(db.conn(), "key-2", 20, "temporary", 20).unwrap());
         let row = DeliveryRepo::get(db.conn(), "key-2").unwrap().unwrap();
         assert_eq!(row.status, "pending");
         assert_eq!(row.attempts, 1);

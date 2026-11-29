@@ -2126,13 +2126,14 @@ impl<'a> CaseRunner<'a> {
                 format!("drain failed={} retried={}", report.failed, report.retried),
             );
         }
-        if report.sent != pending_before {
+        // A claim reminder for a closed offer is cancelled, not sent.
+        if report.sent + report.cancelled != pending_before {
             self.push(
                 "delivery.no_duplicate",
                 phase,
                 format!(
-                    "drain sent {} rows for {pending_before} pending rows",
-                    report.sent
+                    "drain sent {} and cancelled {} rows for {pending_before} pending rows",
+                    report.sent, report.cancelled
                 ),
             );
         }

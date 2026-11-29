@@ -67,6 +67,7 @@ pub async fn dispatch(
                     .send_dm(
                         &DiscordUserId::new(user_id.clone()),
                         OutboundMessage {
+                            nonce: None,
                             buttons: Vec::new(),
                             content: content.clone(),
                         },
@@ -82,6 +83,7 @@ pub async fn dispatch(
                     .send_dm(
                         &DiscordUserId::new(user_id.clone()),
                         OutboundMessage {
+                            nonce: None,
                             content: content.clone(),
                             buttons: crate::delivery::leave_button(event_id),
                         },
@@ -98,6 +100,7 @@ pub async fn dispatch(
                     .send_dm(
                         &DiscordUserId::new(user_id.clone()),
                         OutboundMessage {
+                            nonce: None,
                             content: content.clone(),
                             buttons: crate::delivery::leave_button(event_id),
                         },
@@ -116,6 +119,7 @@ pub async fn dispatch(
                     .send_dm(
                         &DiscordUserId::new(user_id.clone()),
                         OutboundMessage {
+                            nonce: None,
                             content,
                             buttons: crate::delivery::leave_button(event_id),
                         },
@@ -133,6 +137,7 @@ pub async fn dispatch(
                     .send_file(
                         &DiscordUserId::new(user_id.clone()),
                         OutboundFile {
+                            nonce: None,
                             buttons: Vec::new(),
                             filename: filename.clone(),
                             bytes: bytes.clone(),
@@ -149,6 +154,7 @@ pub async fn dispatch(
                     .send_channel_message(
                         &DiscordChannelId::new(channel_id.clone()),
                         OutboundMessage {
+                            nonce: None,
                             buttons: Vec::new(),
                             content: content.clone(),
                         },

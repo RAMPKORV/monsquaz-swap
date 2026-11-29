@@ -205,6 +205,7 @@ async fn create_message(
     let mut content = String::new();
     let mut components = Vec::new();
     let mut files = Vec::new();
+    let mut nonce = None;
     if content_type.starts_with("multipart/form-data") {
         let mut multipart = Multipart::from_request(request, &())
             .await
@@ -227,6 +228,7 @@ async fn create_message(
                     .unwrap_or_default()
                     .to_string();
                 components = payload_components(&payload)?;
+                nonce = enforced_nonce(&payload);
             } else if name.starts_with("files[") {
                 let filename = field.file_name().unwrap_or("file.bin").to_string();
                 let content_type = field.content_type().map(str::to_string);
@@ -248,8 +250,23 @@ async fn create_message(
             .unwrap_or_default()
             .to_string();
         components = payload_components(&payload)?;
+        nonce = enforced_nonce(&payload);
     }
 
+    // Discord returns the first message for a repeated enforced nonce.
+    let known = nonce.as_ref().and_then(|nonce| {
+        let state = shared.state();
+        let id = state.nonces.get(&(channel_id.clone(), nonce.clone()))?;
+        let message = state
+            .messages
+            .get(&channel_id)?
+            .iter()
+            .find(|item| &item.id == id)?;
+        Some(payload::message_json(message, &state, &shared.base_url))
+    });
+    if let Some(known) = known {
+        return Ok(Json(known));
+    }
     let message = store_message(
         &shared,
         &channel_id,
@@ -257,6 +274,12 @@ async fn create_message(
         content,
         files,
     )?;
+    if let Some(nonce) = nonce {
+        shared
+            .state_mut()
+            .nonces
+            .insert((channel_id.clone(), nonce), message.id.clone());
+    }
     if !components.is_empty() {
         let mut state = shared.state_mut();
         if let Some(stored) = state
@@ -280,6 +303,18 @@ async fn create_message(
         &state,
         &shared.base_url,
     )))
+}
+
+/// The nonce of a payload with `enforce_nonce: true`.
+fn enforced_nonce(payload: &Value) -> Option<String> {
+    if payload.get("enforce_nonce").and_then(Value::as_bool) != Some(true) {
+        return None;
+    }
+    match payload.get("nonce")? {
+        Value::String(nonce) => Some(nonce.clone()),
+        Value::Number(nonce) => Some(nonce.to_string()),
+        _ => None,
+    }
 }
 
 /// Read the action rows of a message payload. Discord allows five rows of

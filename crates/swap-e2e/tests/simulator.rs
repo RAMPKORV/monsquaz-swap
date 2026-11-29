@@ -39,6 +39,7 @@ async fn the_gateway_and_http_round_trip() {
     port.send_dm(
         &mira,
         OutboundMessage {
+            nonce: None,
             buttons: Vec::new(),
             content: "Welcome to the swap.".to_string(),
         },
@@ -55,6 +56,7 @@ async fn the_gateway_and_http_round_trip() {
     port.send_file(
         &mira,
         OutboundFile {
+            nonce: None,
             buttons: Vec::new(),
             filename: "seed.mod".to_string(),
             caption: "Your pack.".to_string(),
@@ -88,6 +90,7 @@ async fn a_participant_upload_arrives_as_a_dm_attachment() {
     port.send_dm(
         &mira,
         OutboundMessage {
+            nonce: None,
             buttons: Vec::new(),
             content: "Send a seed.".to_string(),
         },
@@ -216,6 +219,7 @@ async fn channels_threads_and_files_work() {
     port.send_file_to_channel(
         &thread,
         OutboundFile {
+            nonce: None,
             buttons: Vec::new(),
             filename: "thread.mod".to_string(),
             caption: "Fallback file.".to_string(),
@@ -295,6 +299,7 @@ async fn buttons_and_ephemeral_replies_are_recorded() {
     port.send_dm(
         &mira,
         OutboundMessage {
+            nonce: None,
             content: "Track S7F3A is available.".to_string(),
             buttons: vec![leave.clone()],
         },
@@ -304,6 +309,7 @@ async fn buttons_and_ephemeral_replies_are_recorded() {
     port.send_file(
         &mira,
         OutboundFile {
+            nonce: None,
             filename: "S7F3A.mod".to_string(),
             caption: "Your turn.".to_string(),
             bytes: mod_track("Button seed", 1, 0),
@@ -342,4 +348,31 @@ async fn buttons_and_ephemeral_replies_are_recorded() {
         replies[0].button_ids,
         vec!["swap:evt-1:leave_ok:1700000000".to_string()]
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_repeated_nonce_stores_one_message() {
+    let sim = DiscordSim::start().await.unwrap();
+    let port = HttpDiscordPort::with_proxy(sim.token(), sim.http_host()).unwrap();
+    let mira = DiscordUserId::new(sim.participant("mira").unwrap());
+    let message = OutboundMessage {
+        nonce: Some("row-nonce-1".to_string()),
+        buttons: Vec::new(),
+        content: "Track S7F3A is available.".to_string(),
+    };
+    let first = port.send_dm(&mira, message.clone()).await.unwrap();
+    let second = port.send_dm(&mira, message).await.unwrap();
+    assert_eq!(first, second);
+    let file = OutboundFile {
+        nonce: Some("row-nonce-2".to_string()),
+        buttons: Vec::new(),
+        filename: "seed.mod".to_string(),
+        caption: "Your pack.".to_string(),
+        bytes: mod_track("Night drive", 0, 0),
+    };
+    port.send_file(&mira, file.clone()).await.unwrap();
+    port.send_file(&mira, file).await.unwrap();
+    let state = sim.state();
+    let channel = state.dm_by_user.get(&mira.0).unwrap();
+    assert_eq!(state.messages.get(channel).map(Vec::len), Some(2));
 }

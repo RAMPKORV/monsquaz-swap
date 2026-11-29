@@ -45,6 +45,21 @@ function handlers(): QueueHandlers {
   };
 }
 
+describe("queue rows", () => {
+  // A row says its state as a badge; its summary opens it.
+  it("shows a Needs a call badge, not an Open button", () => {
+    const items = [expiry("1", "Kwame", 1), expiry("2", "Noor", 1)];
+    render(<Queue items={items} handlers={handlers()} empty={null} />);
+    const list = screen.getByRole("region", { name: "Also waiting" });
+    expect(within(list).queryByRole("button", { name: "Open" })).toBeNull();
+    expect(within(list).getByText("Needs a call").closest(".status-chip")).not.toBeNull();
+    fireEvent.click(within(list).getByRole("button", { name: "Open: Noor did not claim track T2" }));
+    expect(
+      screen.getByRole("region", { name: "Noor did not claim track T2" }),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("expiry next step", () => {
   // scenario: The host decides an expired offer on the Next step card
   it("shows four equal choices with consequences and no dialog", () => {
@@ -79,10 +94,17 @@ describe("expiry next step", () => {
     const h = handlers();
     const items = [expiry("1", "Kwame", 1), expiry("2", "Noor", 1), expiry("3", "Aiko", 0)];
     render(<Queue items={items} handlers={h} empty={null} />);
-    const all = screen.getByRole("button", { name: "Dismiss all 3 expiries" });
+    // The batch action sits in the list header, not among the four choices.
+    const list = screen.getByRole("region", { name: "Also waiting" });
+    const all = within(list).getByRole("button", { name: "Dismiss all 3 expired offers" });
+    expect(all).toHaveClass("link-button");
     expect(
       document.getElementById(all.getAttribute("aria-describedby") ?? ""),
-    ).toHaveTextContent("Close these alerts. Tracks stay in the queue. Strikes stay.");
+    ).toHaveTextContent(
+      "Close these alerts. The tracks stay in the queue. Each expired offer still counts for that person.",
+    );
+    const card = screen.getByRole("region", { name: "Kwame did not claim track T1" });
+    expect(within(card).getAllByRole("button")).toHaveLength(4);
     fireEvent.click(all);
     expect(h.onDecision).toHaveBeenCalledTimes(3);
     for (const item of items) {

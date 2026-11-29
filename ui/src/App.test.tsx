@@ -2049,7 +2049,7 @@ describe("async queue", () => {
     setUrl("?demo=1&state=expiry&view=mission");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Async Autumn Queue" });
-    fireEvent.click(screen.getByRole("button", { name: /^Dismiss all \d+ expiries$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Dismiss all \d+ expired offers$/ }));
     expect(await screen.findByText(/host action “ignore”/i)).toBeInTheDocument();
   });
 

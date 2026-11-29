@@ -1433,11 +1433,18 @@ export async function previewRestore(id: string): Promise<RestorePreview> {
   if (isDemoMode()) {
     await pause(260);
     const state = new URLSearchParams(window.location.search).get("restore");
-    if (state === "error") {
+    if (state === "damaged") {
       throw new HostError(
         "The app cannot use this backup. One file is damaged. The app did not change your event data. Choose another backup, then choose Check backup.",
         "MSW-BACKUP-002",
         "The backup has a file or record that the app cannot read.",
+      );
+    }
+    if (state === "error") {
+      throw new HostError(
+        "The app could not check this backup. The local service did not answer. The app did not change your event data. Choose Check backup again.",
+        "MSW-UI-001",
+        "The local service did not answer.",
       );
     }
     const backup = demoBackupStatus().backups.find(

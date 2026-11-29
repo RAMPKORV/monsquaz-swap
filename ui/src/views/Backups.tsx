@@ -295,13 +295,12 @@ export function BackupCard({
   }, []);
 
   useEffect(() => {
-    if (
-      loading ||
-      new URLSearchParams(window.location.search).get("scroll") !== "backups"
-    ) {
+    if (new URLSearchParams(window.location.search).get("scroll") !== "backups") {
       return;
     }
-    // Scroll after the status and the fonts settle, so the offset is stable.
+    // Scroll after the fonts settle, and again when the status arrives, so
+    // the final offset is stable. A status that never arrives (loading)
+    // still scrolls once.
     let frame = 0;
     let cancelled = false;
     void (document.fonts?.ready ?? Promise.resolve()).then(() => {

@@ -87,6 +87,40 @@ describe("App", () => {
   });
 
   // scenario: The bot status control shows only the bot state
+  it("tells mission control when another computer runs the bot", async () => {
+    setUrl("?demo=1&view=mission&backup=foreign");
+    render(<App />);
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Another computer runs the bot" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Bot / })).toHaveTextContent("Bot elsewhere");
+  });
+
+  it("says when the bot lock was lost or is free", async () => {
+    setUrl("?demo=1&view=mission&backup=lost");
+    const { unmount } = render(<App />);
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Another computer took over the bot" }),
+    ).toBeInTheDocument();
+    unmount();
+    setUrl("?demo=1&view=mission&backup=no-lock");
+    render(<App />);
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "The bot is not running" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows one plain Bot row in Settings", async () => {
+    setUrl("?demo=1&view=settings&backup=lost");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    expect(
+      await screen.findByText("Another computer took over. The bot stopped on this computer."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Gateway")).not.toBeInTheDocument();
+    expect(screen.queryByText("Not started")).not.toBeInTheDocument();
+  });
+
   it("shows only the bot state in the status pill", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });

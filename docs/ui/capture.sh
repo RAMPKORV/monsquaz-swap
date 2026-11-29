@@ -386,8 +386,8 @@ shot settings-restore-error-dark-1280 "view=settings&dialog=restore&restore=erro
 shot settings-restore-error-light-1280 "view=settings&dialog=restore&restore=error&theme=light" 1280 800
 shot settings-restore-error-dark-1024 "view=settings&dialog=restore&restore=error" 1024 700
 shot settings-restore-error-light-1024 "view=settings&dialog=restore&restore=error&theme=light" 1024 700
-shot settings-restore-damaged-dark-1280 "view=settings&dialog=restore&restore=error" 1280 800
-shot settings-restore-damaged-light-1024 "view=settings&dialog=restore&restore=error&theme=light" 1024 700
+shot settings-restore-damaged-dark-1280 "view=settings&dialog=restore&restore=damaged" 1280 800
+shot settings-restore-damaged-light-1024 "view=settings&dialog=restore&restore=damaged&theme=light" 1024 700
 shot settings-restore-folder-error-dark-1280 "view=settings&dialog=restore&restore=folder-error" 1280 800
 shot settings-restore-folder-error-light-1280 "view=settings&dialog=restore&restore=folder-error&theme=light" 1280 800
 shot settings-restore-folder-error-dark-1024 "view=settings&dialog=restore&restore=folder-error" 1024 700

@@ -64,9 +64,14 @@ export function SettingsView({
     onSettings({ ...settings, [key]: value });
   }
 
+  // One place says how the bot is: the card chip. The Bot row explains it in
+  // plain words. The lock wins over the gateway: another computer may run it.
+  const lockState = settings.botConfigured ? botOffReason : null;
   const connectionTone = !settings.botConfigured
     ? ("warn" as const)
-    : settings.gateway?.state === "online"
+    : lockState
+      ? ("warn" as const)
+      : settings.gateway?.state === "online"
       ? ("ok" as const)
       : settings.gateway?.state === "reconnecting" ||
           settings.gateway?.state === "starting"
@@ -76,7 +81,13 @@ export function SettingsView({
           : ("muted" as const);
   const connectionLabel = !settings.botConfigured
     ? "Not configured"
-    : settings.gateway?.state === "online"
+    : lockState === "foreign"
+      ? "Runs elsewhere"
+      : lockState === "lost" || lockState === "free"
+        ? "Stopped"
+        : lockState === "unknown"
+          ? "Unknown"
+          : settings.gateway?.state === "online"
       ? "Connected"
       : settings.gateway?.state === "starting"
         ? "Connecting"
@@ -84,7 +95,25 @@ export function SettingsView({
           ? "Reconnecting"
           : settings.gateway
             ? "Offline"
-            : "Token stored";
+            : "Stopped";
+  const botLine =
+    lockState === "foreign"
+      ? "Another computer runs the bot. This computer does not send messages."
+      : lockState === "lost"
+        ? "Another computer took over. The bot stopped on this computer."
+        : lockState === "free"
+          ? "No computer runs the bot. Choose Reconnect bot to start it."
+          : lockState === "unknown"
+            ? "The app could not check which computer runs the bot."
+            : !settings.gateway
+              ? "The bot is not running."
+              : settings.gateway.state === "online"
+                ? `Connected to Discord.${settings.gateway.attempt > 0 ? ` Connected after ${settings.gateway.attempt} ${settings.gateway.attempt === 1 ? "retry" : "retries"}.` : ""}`
+                : settings.gateway.state === "starting"
+                  ? "The bot is starting."
+                  : settings.gateway.state === "reconnecting"
+                    ? `Reconnecting, attempt ${settings.gateway.attempt}. Offers and replies wait until the bot is back.${settings.gateway.lastError ? ` ${settings.gateway.lastError}` : ""}`
+                    : settings.gateway.lastError ?? "The bot is not running.";
 
   return (
     <div className="view">
@@ -170,43 +199,12 @@ export function SettingsView({
                 <Icon name="bot" size={24} />
               </span>
               <span className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
-                Gateway {connectionLabel}.
+                Bot {connectionLabel}.
               </span>
               <div className="connection-row__copy">
-                <span className="field-label">Gateway</span>
-                <span className="field-help">
-                  {settings.gateway
-                    ? settings.gateway.state === "online"
-                      ? `Connected to Discord.${settings.gateway.attempt > 0 ? ` Connected after ${settings.gateway.attempt} ${settings.gateway.attempt === 1 ? "retry" : "retries"}.` : ""}`
-                      : settings.gateway.state === "starting"
-                        ? "Starting the gateway."
-                        : settings.gateway.state === "reconnecting"
-                          ? `Attempt ${settings.gateway.attempt}. Offers and replies wait in the local queue until the gateway reconnects.${settings.gateway.lastError ? ` ${settings.gateway.lastError}` : ""}`
-                          : settings.gateway.lastError ?? "The gateway is not running."
-                    : "The gateway is not running."}
-                </span>
+                <span className="field-label">Bot</span>
+                <span className="field-help">{botLine}</span>
               </div>
-              <StatusChip
-                tone={
-                  !settings.gateway
-                    ? "muted"
-                    : settings.gateway.state === "online"
-                      ? "ok"
-                      : settings.gateway.state === "failed" ||
-                          settings.gateway.state === "stopped"
-                        ? "danger"
-                        : "warn"
-                }
-              >
-                {!settings.gateway
-                  ? "Not started"
-                  : settings.gateway.state === "online"
-                    ? "Online"
-                    : settings.gateway.state === "reconnecting" ||
-                        settings.gateway.state === "starting"
-                      ? "Reconnecting"
-                      : "Offline"}
-              </StatusChip>
             </div>
 
             <div className="bot-storage">

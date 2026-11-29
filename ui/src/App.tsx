@@ -59,6 +59,7 @@ import {
   startEvent,
   loadAuditLog,
   loadFillInReview,
+  loadBackupStatus,
   loadMissionControl,
   loadPeople,
   loadPlan,
@@ -168,12 +169,32 @@ export default function App() {
         : unknownLock
           ? "unknown"
           : null;
+  // The lock decides whether this computer runs the bot at all.
+  const missionShown = useMemo(
+    () =>
+      mission && botOffReason
+        ? { ...mission, bot: { ...mission.bot, lock: botOffReason } }
+        : mission,
+    [mission, botOffReason],
+  );
   function handleBotStopped() {
     setBackupRefresh((count) => count + 1);
   }
   function handleBotLock(writer: WriterStatus | "unknown") {
     setBotLock(writer);
   }
+  // Every view needs the bot lock, not only Settings: Mission control and the
+  // status pill say when another computer runs the bot.
+  useEffect(() => {
+    let live = true;
+    loadBackupStatus().then(
+      (status) => live && setBotLock(status.writer),
+      () => live && setBotLock("unknown"),
+    );
+    return () => {
+      live = false;
+    };
+  }, [backupRefresh]);
   const reloadFocus = useRef(false);
   const focusMainHeading = () => {
     window.requestAnimationFrame(() => {
@@ -946,7 +967,7 @@ export default function App() {
       </div>
     ) : view === "mission" && mission ? (
       <MissionControlView
-        data={mission}
+        data={missionShown ?? mission}
         timezone={settings?.timezone}
         botConfigured={settings ? settings.botConfigured : true}
         onAction={notify}
@@ -1141,7 +1162,7 @@ export default function App() {
               <kbd>Ctrl K</kbd>
             </button>
             <StatusMenu
-              mission={mission}
+              mission={missionShown}
               status={status}
               timezone={settings?.timezone}
               botConfigured={settings ? settings.botConfigured : true}
@@ -1474,7 +1495,9 @@ function StatusMenu({
       ? "danger"
       : status === "loading"
         ? "muted"
-        : bot?.status === "Online" && botConfigured
+        : bot?.lock
+          ? "warn"
+          : bot?.status === "Online" && botConfigured
           ? "ok"
           : bot?.status === "Offline"
             ? "danger"
@@ -1488,7 +1511,13 @@ function StatusMenu({
         ? "Service down"
         : !botConfigured
           ? "No bot"
-          : bot?.status === "Online"
+          : bot?.lock === "foreign"
+            ? "Bot elsewhere"
+            : bot?.lock === "lost" || bot?.lock === "free"
+              ? "Bot stopped"
+              : bot?.lock === "unknown"
+                ? "Bot unknown"
+                : bot?.status === "Online"
           ? "Bot ok"
           : bot?.status === "Connecting"
             ? "Bot connecting"

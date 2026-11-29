@@ -81,7 +81,35 @@ export function buildQueue(mission: MissionControl): QueueItem[] {
     return [];
   }
   const items: QueueItem[] = [];
-  if (mission.bot.status === "Offline" || mission.bot.status === "Reconnecting") {
+  const lock = mission.bot.lock;
+  if (lock) {
+    const copy = {
+      foreign: [
+        "Another computer runs the bot",
+        "This computer does not send offers, reminders, or receipts. Check again in Settings, or take over there if the other computer is gone.",
+      ],
+      lost: [
+        "Another computer took over the bot",
+        "The bot stopped on this computer. Check again in Settings before you start it here.",
+      ],
+      free: [
+        "The bot is not running",
+        "No computer runs the bot. Offers and reminders wait in the outbox until you reconnect it in Settings.",
+      ],
+      unknown: [
+        "The app could not check where the bot runs",
+        "Open Settings and choose Check again.",
+      ],
+    }[lock];
+    items.push({
+      id: "bot",
+      kind: "Bot",
+      title: copy[0]!,
+      summary: copy[0]!,
+      consequence: copy[1]!,
+      at: null,
+    });
+  } else if (mission.bot.status === "Offline" || mission.bot.status === "Reconnecting") {
     items.push({
       id: "bot",
       kind: "Bot",

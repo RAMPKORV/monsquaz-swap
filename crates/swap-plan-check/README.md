@@ -57,9 +57,10 @@ into `N`. An injection from a finite set into a smaller set cannot exist.
 
 ### Not verified
 
-- The Rust certificate verifier `verify_hall_certificate`. The verified
-  `check_flat_certificate` agrees with it on the 600-certificate corpus, but
-  the Rust function is not refined from the proof.
+- The Rust certificate verifier. `verify_hall_certificate` calls
+  `flat::check_flat_certificate`, a line-by-line port of the verified Verus
+  function without the proof annotations. The port is reviewed and compared
+  on the corpus; it is not compiled from the proof.
 - The Rust round checker. It is an independent implementation. It is not the
   same source as the verified flat core.
 - The flattening adapter. It is ordinary Rust. The corpus tests it.
@@ -145,7 +146,8 @@ fail each time. A mutation that verifies is a failed pilot.
 All seven fail Verus. The incomplete-round mutation fails the loop invariant.
 The invalid-Hall mutation fails the counting theorem.
 
-`mutations/run.sh` changes the Rust checker in four related cases. The proof
+`mutations/run.sh` changes the Rust checker in five related cases. Mutations
+4 and 5 change the ported verifier in `src/flat.rs`. The proof
 and Rust sets are not identical: proof mutation 3 skips person coverage, while
 Rust mutation 3 skips the whole strict block. Proof mutation 4 drops the
 certificate count, while Rust mutation 4 drops the neighbor completeness check.
@@ -209,10 +211,22 @@ in the product build.
 4. Call the flat checker before lock only after the port and the certificate
    verifier pass the conformance and mutation gates.
 
-Step 2 is done: `check_flat_certificate` is verified and agrees with the Rust
-verifier on the corpus. Do not claim that the shipped Rust checker is
-verified. It is not. The flat twin is verified. Steps 1 and 4, the planner
-certificate output, and the UI text remain.
+Step 2 is done: `check_flat_certificate` is verified, and the shipped
+`verify_hall_certificate` is a port of it (`src/flat.rs`). Step 4 is done:
+`swap-engine::plan_check` runs `check_plan` before `start_event` locks the
+plan and refuses the lock with `EngineError::PlanBlocked`. For an incomplete
+strict round, `find_hall_certificate` (the König construction) names the
+blocking tracks and every eligible person, and the ported verifier checks the
+certificate. `host_plan` and `host_generate_plan` return the block as
+`lockCheck`; the UI text is a later branch. Step 1 (port `check_plan` to the
+flat core) remains: the round checker is still an independent twin.
+
+For a strict plan with one track per person, each earlier round is a row of a
+Latin rectangle, and a Latin rectangle always extends. So a strict round in a
+valid plan always has a complete matching, and a certificate appears only for
+a non-standard input. The checker bounds are 16 people, 16 tracks, and 16
+rounds. A larger plan skips the independent check (a `shortcut:` in
+`plan_check.rs`); `validate_plan_assignments` still runs.
 
 ## Coverage matrix
 

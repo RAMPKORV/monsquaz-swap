@@ -13,8 +13,8 @@ use swap_engine::{
     dispatch_async_release, dispatch_async_wave, dispatch_pending, edit_plan_assignment,
     event_status, expire_offer, fill_in_candidates, generate_schedule, join_with_seed, lock_roster,
     move_round_deadline, next_async_release, open_round, open_seed_round, participant_schedule,
-    pending_late_seeds, plan_edit_candidates, redact_track_comment, reveal, reveal_package,
-    reveal_with_channel, reveal_zip, set_participant_ready, set_track_title,
+    pending_late_seeds, plan_edit_candidates, plan_lock_check, redact_track_comment, reveal,
+    reveal_package, reveal_with_channel, reveal_zip, set_participant_ready, set_track_title,
     set_track_title_for_user, set_track_title_for_user_on_track, signup, skip, start_async_event,
     start_event, start_event_with_channel, submit, tick_deadlines, verify_commitment,
 };
@@ -4047,4 +4047,41 @@ async fn every_participant_interaction_gets_one_private_answer() {
             "the {action:?} button must answer the interaction once"
         );
     }
+}
+
+/// MSW-107: the independent plan checker runs before the lock. A plan with an
+/// incomplete strict round is refused with its round, and the planner view
+/// reads the same block.
+#[test]
+fn the_plan_check_refuses_a_lock_with_an_incomplete_round() {
+    let fixture = Fixture::new(3, 0);
+    let plan = fixture.lock_and_schedule();
+    assert_eq!(plan_lock_check(&fixture.db, EVENT).unwrap(), None);
+    let removed = plan.iter().find(|row| row.round == 1).unwrap();
+    fixture
+        .db
+        .conn()
+        .execute(
+            &format!(
+                "DELETE FROM plan_assignments WHERE event_id = '{EVENT}' AND round = 1 AND track_code = '{}'",
+                removed.track_code
+            ),
+            [],
+        )
+        .unwrap();
+    let block = plan_lock_check(&fixture.db, EVENT)
+        .unwrap()
+        .expect("blocked");
+    assert_eq!(block.round_no, 3);
+    match start_event(&fixture.db, EVENT, T3) {
+        Err(EngineError::PlanBlocked(refused)) => assert_eq!(refused, block),
+        other => panic!("expected a plan block, got {other:?}"),
+    }
+    assert_eq!(
+        EventRepo::get(fixture.db.conn(), EVENT)
+            .unwrap()
+            .unwrap()
+            .state,
+        EventState::ScheduleReview
+    );
 }

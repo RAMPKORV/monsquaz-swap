@@ -105,9 +105,12 @@ These routes are decided. They are not built yet. Each route has an issue.
   verifies the certificate.
   The flat checker is proved in MSW-133. MSW-107 adds the verified
   executable certificate verifier `check_flat_certificate` and the end-to-end
-  theorem `theorem_accepted_certificate_is_infeasible`. The remaining steps
-  are the port of the shipped Rust checker to the flat core, the planner
-  certificate output, the check before the roster lock, and the UI text.
+  theorem `theorem_accepted_certificate_is_infeasible`. The shipped
+  certificate verifier is a port of it. `swap-engine::plan_check` runs the
+  checker before the lock and refuses an invalid plan; an incomplete strict
+  round gets a verified certificate with the blocking tracks and eligible
+  people (`lockCheck` in the planner data). The remaining steps are the port
+  of `check_plan` to the flat core and the UI text.
   **Finding (MSW-107):** the MSW-133 certificate contract was unsatisfiable.
   A bare `&&&` bullet binds below `==>`, so `cert_completeness` was a
   conjunction over all integers and was false. The counting theorem was
@@ -806,7 +809,7 @@ simulation tests.
 |---|---|---|---|---|
 | Repeat pair or own track in a claim | Apalache: claim set inductive (roster in 3 or 4 names) | `SwapClaim`, `SwapAsync`, `SwapFillIn` | `assignment_machine`, `swap-sim`, DB tests | unbounded roster; the DB constraints (MSW-081) |
 | Repeat pair or own track in a plan | Verus: `check_flat_plan` | `SwapSchedule` | proptest, conformance corpus | the shipped Rust checker is not refined from the proof |
-| Infeasible plan without an explanation | Verus: `check_flat_certificate` and the counting theorem | — | certificate corpus (600) | the planner does not emit a certificate; no UI text |
+| Infeasible plan without an explanation | Verus: `check_flat_certificate` and the counting theorem; Rust port in the lock check | — | certificate corpus (600), lock-check tests | no UI text; the port is reviewed, not compiled from the proof |
 | Duplicate or lost delivery | Apalache: delivery set inductive | `SwapDelivery` (liveness too) | outbox tests | the Discord nonce window; a live smoke test (MSW-044) |
 | Two writers send | — | `SwapWriter` | writer tests | the one-heartbeat window without a backup folder |
 | Lost inbound message, penalty for an outage | — | `SwapInbound` | inbound recovery tests | several participants; failed DM fetch |

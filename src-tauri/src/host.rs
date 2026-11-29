@@ -588,6 +588,32 @@ pub struct PlanDataDto {
     groups: Vec<PlannerGroupDto>,
     phases: Vec<PlannerPhaseDto>,
     warnings: Vec<PlannerWarningDto>,
+    /// MSW-107: why the independent plan check refuses the lock, or null.
+    lock_check: Option<PlanBlockDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PlanBlockDto {
+    round: u32,
+    reason: String,
+    message: String,
+    /// The blocking tracks of a verified Hall certificate; empty otherwise.
+    tracks: Vec<String>,
+    /// Every person who can still take one of `tracks`; fewer than `tracks`.
+    eligible: Vec<String>,
+}
+
+impl From<swap_engine::PlanBlock> for PlanBlockDto {
+    fn from(block: swap_engine::PlanBlock) -> Self {
+        Self {
+            message: block.to_string(),
+            round: block.round_no,
+            reason: block.reason,
+            tracks: block.tracks,
+            eligible: block.eligible,
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -1372,6 +1398,7 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
             groups: Vec::new(),
             phases: Vec::new(),
             warnings: Vec::new(),
+            lock_check: None,
         });
     };
     let summary = summary(db, &event)?;
@@ -1409,6 +1436,7 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
             groups: Vec::new(),
             phases: Vec::new(),
             warnings: Vec::new(),
+            lock_check: None,
         });
     };
     let assignments = PlanRepo::list_assignments(db.conn(), &event.id, plan.version)
@@ -1546,6 +1574,13 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
         groups,
         phases,
         warnings,
+        lock_check: if committed {
+            None
+        } else {
+            swap_engine::plan_lock_check(db, &event.id)
+                .map_err(|error| error.to_string())?
+                .map(PlanBlockDto::from)
+        },
     })
 }
 
@@ -4361,6 +4396,8 @@ mod tests {
                 .iter()
                 .any(|warning| warning.id == "group-fallback-4" && warning.severity == "warn")
         );
+        // MSW-107: a generated group plan passes the independent plan check.
+        assert!(plan.lock_check.is_none());
 
         drop(db);
         fs::remove_dir_all(directory).unwrap();

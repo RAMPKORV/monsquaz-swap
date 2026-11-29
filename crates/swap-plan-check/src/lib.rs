@@ -5,7 +5,9 @@
 //! planner.
 //!
 //! This crate has no database, no I/O, no async runtime, and no Discord or
-//! Tauri types. It is a dev-only proof oracle. No product crate imports it.
+//! Tauri types. `swap-engine` calls [`check_plan`] and
+//! [`find_hall_certificate`] before the roster lock (MSW-107). The certificate
+//! verifier is a port of the Verus-verified flat verifier (see `flat`).
 //!
 //! The model is deliberately bounded:
 //!
@@ -23,6 +25,7 @@
 //! than the roster so that it can express infeasible plans.
 
 pub mod corpus;
+pub mod flat;
 
 /// Maximum number of active participants in the pilot model.
 pub const MAX_PEOPLE: usize = 16;
@@ -325,55 +328,106 @@ pub fn check_plan(input: &PlanInput) -> Result<(), PlanReject> {
 /// superset is safe: if the superset is smaller than the track subset, the true
 /// neighborhood is smaller too.
 pub fn verify_hall_certificate(input: &PlanInput, cert: &HallCertificate) -> bool {
-    if !capacity_ok(input)
-        || cert.tracks_len > MAX_TRACKS
-        || cert.neighbors_len > MAX_PEOPLE
-        || cert.round > input.rounds_len
-    {
-        return false;
+    // The flat port needs the round capacity before it flattens the input.
+    capacity_ok(input) && flat::check_flat_certificate(&flat::flatten(input), cert)
+}
+
+/// Find a Hall-violator certificate for `round`, given the pairs in rounds
+/// `0..round` as the seen history. The function returns `None` when every
+/// active track can get a distinct eligible holder, or when the input is
+/// outside the capacity. A returned certificate always passes
+/// [`verify_hall_certificate`].
+///
+/// The search is the König construction: a maximum matching of tracks to
+/// eligible people, then the tracks and people that alternating paths reach
+/// from the unmatched tracks. The reached people are all matched to reached
+/// tracks, so they are fewer than the reached tracks.
+pub fn find_hall_certificate(input: &PlanInput, round: usize) -> Option<HallCertificate> {
+    if !capacity_ok(input) || round > input.rounds_len {
+        return None;
     }
-    if input.active_people[..input.active_people_len]
-        .iter()
-        .any(|participant| *participant as usize >= MAX_PEOPLE)
-        || input.active_tracks[..input.active_tracks_len]
-            .iter()
-            .any(|track| *track as usize >= MAX_TRACKS)
-    {
-        return false;
+    let people = &input.active_people[..input.active_people_len];
+    let tracks = &input.active_tracks[..input.active_tracks_len];
+    if tracks.iter().any(|&t| t as usize >= MAX_TRACKS) {
+        return None;
     }
-    if cert.tracks_len == 0 {
-        return false;
+    let eligible = |t: u16, p: u16| {
+        p != input.owners[t as usize] && !seen_in_previous_rounds(input, round, p, t)
+    };
+    // Kuhn matching: holder[track index] = person index.
+    let mut track_of_person: Vec<Option<usize>> = vec![None; people.len()];
+    fn augment(
+        track: usize,
+        tracks: &[u16],
+        people: &[u16],
+        eligible: &dyn Fn(u16, u16) -> bool,
+        visited: &mut [bool],
+        track_of_person: &mut [Option<usize>],
+    ) -> bool {
+        for person in 0..people.len() {
+            if visited[person] || !eligible(tracks[track], people[person]) {
+                continue;
+            }
+            visited[person] = true;
+            let free = match track_of_person[person] {
+                None => true,
+                Some(other) => augment(other, tracks, people, eligible, visited, track_of_person),
+            };
+            if free {
+                track_of_person[person] = Some(track);
+                return true;
+            }
+        }
+        false
     }
-    if !all_distinct(&cert.tracks[..cert.tracks_len]) {
-        return false;
-    }
-    for &track in &cert.tracks[..cert.tracks_len] {
-        if track as usize >= MAX_TRACKS
-            || !contains(&input.active_tracks[..input.active_tracks_len], track)
-        {
-            return false;
+    let mut unmatched = Vec::new();
+    for track in 0..tracks.len() {
+        let mut visited = vec![false; people.len()];
+        if !augment(
+            track,
+            tracks,
+            people,
+            &eligible,
+            &mut visited,
+            &mut track_of_person,
+        ) {
+            unmatched.push(track);
         }
     }
-    if !all_distinct(&cert.neighbors[..cert.neighbors_len]) {
-        return false;
+    if unmatched.is_empty() {
+        return None;
     }
-    for &participant in &cert.neighbors[..cert.neighbors_len] {
-        if !contains(&input.active_people[..input.active_people_len], participant) {
-            return false;
-        }
-    }
-    for &track in &cert.tracks[..cert.tracks_len] {
-        for &participant in &input.active_people[..input.active_people_len] {
-            let owner = input.owners[track as usize];
-            if participant != owner
-                && !seen_in_previous_rounds(input, cert.round, participant, track)
-                && !contains(&cert.neighbors[..cert.neighbors_len], participant)
+    let mut reached_tracks = unmatched.clone();
+    let mut reached_people: Vec<usize> = Vec::new();
+    let mut next = 0;
+    while next < reached_tracks.len() {
+        let track = reached_tracks[next];
+        next += 1;
+        for person in 0..people.len() {
+            if reached_people.contains(&person) || !eligible(tracks[track], people[person]) {
+                continue;
+            }
+            reached_people.push(person);
+            if let Some(other) = track_of_person[person]
+                && !reached_tracks.contains(&other)
             {
-                return false;
+                reached_tracks.push(other);
             }
         }
     }
-    cert.neighbors_len < cert.tracks_len
+    let mut cert = HallCertificate {
+        round,
+        tracks_len: reached_tracks.len(),
+        neighbors_len: reached_people.len(),
+        ..HallCertificate::default()
+    };
+    for (slot, &track) in reached_tracks.iter().enumerate() {
+        cert.tracks[slot] = tracks[track];
+    }
+    for (slot, &person) in reached_people.iter().enumerate() {
+        cert.neighbors[slot] = people[person];
+    }
+    verify_hall_certificate(input, &cert).then_some(cert)
 }
 
 fn capacity_ok(input: &PlanInput) -> bool {
@@ -463,15 +517,6 @@ fn seen_in_previous_rounds(
 
 fn contains(values: &[u16], value: u16) -> bool {
     values.contains(&value)
-}
-
-fn all_distinct(values: &[u16]) -> bool {
-    for (index, &value) in values.iter().enumerate() {
-        if values[..index].contains(&value) {
-            return false;
-        }
-    }
-    true
 }
 
 #[cfg(test)]
@@ -647,6 +692,30 @@ mod tests {
             neighbors: [0; MAX_PEOPLE],
             neighbors_len: 0,
         };
+        assert!(verify_hall_certificate(&input, &cert));
+    }
+
+    #[test]
+    fn a_found_certificate_names_the_blocking_tracks() {
+        let input = two_people_three_tracks();
+        let cert = find_hall_certificate(&input, 0).expect("three tracks, two people");
+        assert!(verify_hall_certificate(&input, &cert));
+        assert!(cert.neighbors_len < cert.tracks_len);
+    }
+
+    #[test]
+    fn a_feasible_round_has_no_certificate() {
+        let input = cyclic_plan(5, Policy::Strict);
+        for round in 0..input.rounds_len {
+            assert_eq!(find_hall_certificate(&input, round), None);
+        }
+    }
+
+    #[test]
+    fn full_exposure_gives_a_certificate_for_the_next_round() {
+        let input = cyclic_plan(4, Policy::Strict);
+        let cert = find_hall_certificate(&input, 3).expect("every pair is seen");
+        assert_eq!(cert.neighbors_len, 0);
         assert!(verify_hall_certificate(&input, &cert));
     }
 

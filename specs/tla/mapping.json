@@ -111,6 +111,10 @@
           "functions": ["the_event_scheduler_setting_selects_each_strategy_and_keeps_the_plan_valid", "group_events_rotate_participants_and_keep_tracks"]
         },
         {
+          "path": "crates/swap-engine/src/plan_check.rs",
+          "functions": ["check_before_lock (Seal precondition, MSW-107)", "plan_input", "describe"]
+        },
+        {
           "path": "crates/swap-db/src/repos.rs",
           "functions": ["PlanRepo::latest", "PlanRepo::insert_assignment", "PlanRepo::list_assignments"]
         },

@@ -25,7 +25,7 @@ import {
   revealBackupFolder,
   takeOverWriter,
 } from "../data/client";
-import { formatDateTime } from "../format";
+import { formatInstant } from "../format";
 
 const kindLabel: Record<string, string> = {
   transition: "Before a stage change",
@@ -472,15 +472,15 @@ export function BackupCard({
     : !writer
       ? "The app could not read the bot lock. Choose Check bot lock."
       : foreign
-        ? `Another computer checked in at ${formatDateTime(writer.heartbeatAt ?? 0, timezone)}. The bot stays off on this computer while the other computer checks in. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait.`
+        ? `Another computer checked in at ${formatInstant(writer.heartbeatAt ?? 0, timezone)}. The bot stays off on this computer while the other computer checks in. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait.`
         : writerState === "own"
           ? tokenConfigured
             ? botOnline
-              ? `This computer holds the bot lock. The bot is online. Checked at ${formatDateTime(status?.checkedAt ?? 0, timezone)}.`
-              : `This computer holds the bot lock. The bot is not online. Choose Reconnect bot to start it. Checked at ${formatDateTime(status?.checkedAt ?? 0, timezone)}.`
+              ? `This computer holds the bot lock. The bot is online. Checked at ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
+              : `This computer holds the bot lock. The bot is not online. Choose Reconnect bot to start it. Checked at ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
             : "This computer holds the bot lock. Add the bot token to start the bot."
           : tokenConfigured
-            ? `No computer holds the bot lock. The bot is not started. Choose Reconnect bot to start it. Checked at ${formatDateTime(status?.checkedAt ?? 0, timezone)}.`
+            ? `No computer holds the bot lock. The bot is not started. Choose Reconnect bot to start it. Checked at ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
             : "No computer holds the bot lock. The bot is not started. Add the bot token to start the bot.";
   const writeBlocked = foreign || Boolean(lostLockAt);
   const writeBlockReason = foreign
@@ -586,7 +586,7 @@ export function BackupCard({
         <ProblemView
           problem={{
             code: lastFailure.code,
-            message: `The last backup failed at ${formatDateTime(lastFailure.at, timezone)}. The app did not change your event data. ${lastFailureFixFor(lastFailure)}`,
+            message: `The last backup failed at ${formatInstant(lastFailure.at, timezone)}. The app did not change your event data. ${lastFailureFixFor(lastFailure)}`,
             detail: lastFailure.detail,
           }}
           tone="warning"
@@ -642,7 +642,7 @@ export function BackupCard({
                 <Icon name="alert" size={14} />
                 <span>
                   Last lock: another computer took over at{" "}
-                  {formatDateTime(lostLockAt, timezone)}. The bot stopped on
+                  {formatInstant(lostLockAt, timezone)}. The bot stopped on
                   this computer.{" "}
                   {foreign
                     ? "The other computer still checks in. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait."
@@ -851,7 +851,7 @@ export function BackupCard({
                   </div>
                   <span className="backup-history__time">
                     {item.complete
-                      ? formatDateTime(item.createdAt, timezone)
+                      ? formatInstant(item.createdAt, timezone)
                       : "Not written"}
                   </span>
                 </li>
@@ -1697,7 +1697,7 @@ function RestoreWizard({
           <p>
             {eventCount(preview?.events.length ?? 0)} restored from{" "}
             {kindSentenceFor(preview?.kind)} at{" "}
-            {formatDateTime(preview?.createdAt ?? 0, timezone)} ({timezone})
+            {formatInstant(preview?.createdAt ?? 0, timezone)} ({timezone})
             {source?.folderName ? (
               <>
                 {" "}
@@ -1762,7 +1762,7 @@ function RestoreWizard({
           <p>
             {eventCount(done.events.length)} restored from{" "}
             {kindSentenceFor(doneKind ?? undefined)} at{" "}
-            {formatDateTime(preview?.createdAt ?? 0, timezone)} ({timezone})
+            {formatInstant(preview?.createdAt ?? 0, timezone)} ({timezone})
             {source?.folderName ? (
               <>
                 {" "}
@@ -1852,7 +1852,7 @@ function RestoreWizard({
           </h3>
           <p id="restore-preview-summary">
             {kindSentenceFor(preview.kind).replace(/^./, (c) => c.toUpperCase())}{" "}
-            made at {formatDateTime(preview.createdAt, timezone)} ({timezone})
+            made at {formatInstant(preview.createdAt, timezone)} ({timezone})
             {source?.folderName ? (
               <>
                 {" "}
@@ -2025,7 +2025,7 @@ function RestoreWizard({
                         }}
                       />
                       <span>
-                        {formatDateTime(item.createdAt, timezone)} ·{" "}
+                        {formatInstant(item.createdAt, timezone)} ·{" "}
                         {kindLabel[item.kind] ?? item.kind} · {eventsText(item)}
                         {isDamaged ? (
                           <span className="restore-option__damaged">

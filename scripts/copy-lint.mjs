@@ -30,7 +30,9 @@ const allowed = (file, term) =>
   (allow[`${file}:${term}`]?.expires ?? "") >= new Date().toISOString().slice(0, 10);
 
 const roots = ["ui/src"];
-const files = [];
+// Host copy built in Rust. Only this file: other crates carry participant copy.
+const extraFiles = ["src-tauri/src/host.rs"];
+const files = extraFiles.filter((file) => fs.existsSync(file));
 function walk(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);

@@ -505,14 +505,16 @@ export function PeopleView({
               </Button>
               {leaveFor.step === 1 ? (
                 <Button
-                  variant="primary"
+                  variant={leaveFor.leave ? "danger" : "primary"}
+                  className={leaveFor.leave ? "dialog__danger-action" : undefined}
                   onClick={() => setLeaveFor({ ...leaveFor, step: 2 })}
                 >
-                  Continue
+                  {leaveFor.leave ? "Mark as left" : "Continue"}
                 </Button>
               ) : (
                 <Button
                   variant={leaveFor.leave ? "danger" : "primary"}
+                  className={leaveFor.leave ? "dialog__danger-action" : undefined}
                   onClick={() => {
                     onLeaveChange?.(leaveFor.row.id, leaveFor.leave);
                     setLeaveFor(null);

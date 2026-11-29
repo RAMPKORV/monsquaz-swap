@@ -624,7 +624,7 @@
         },
         {
           "label": "People",
-          "value": "10 active, including 0 fill-ins"
+          "value": "10 active"
         },
         {
           "label": "Tracks",
@@ -635,7 +635,7 @@
           "value": "10"
         },
         {
-          "label": "Claims target",
+          "label": "Claim cap",
           "value": "4"
         },
         {

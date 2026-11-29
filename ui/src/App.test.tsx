@@ -77,7 +77,7 @@ describe("App", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", {
-        name: "Track SP6SB8 passed its deadline",
+        name: "Hana missed the deadline for track SP6SB8",
       }),
     ).toBeInTheDocument();
     expect(
@@ -757,7 +757,9 @@ describe("App", () => {
       screen.getByText(/held track is skipped now and returns unchanged/i),
     ).toBeInTheDocument();
     expect(screen.getByText(/only you can undo this/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    const first = screen.getByRole("button", { name: "Mark as left" });
+    expect(first).toHaveClass("dialog__danger-action");
+    fireEvent.click(first);
     fireEvent.click(screen.getByRole("button", { name: "Mark as left now" }));
     expect(
       await screen.findByText(/the participant left the event/i),
@@ -778,6 +780,14 @@ describe("App", () => {
     expect(
       screen.queryByText(/the participant left the event/i),
     ).not.toBeInTheDocument();
+  });
+
+  it("shows the no-token restore result in the demo with bot=0", async () => {
+    setUrl("?demo=1&view=settings&bot=0&dialog=restore&restore=done");
+    render(<App />);
+    expect(
+      await screen.findByText(/this computer has no bot token/i, {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
   });
 
   it("asks a left participant back only after two confirmations", async () => {

@@ -29,7 +29,7 @@ import { JoinInstructions } from "./JoinInstructions";
 import { Queue, type QueueHandlers } from "./mission/Queue";
 import { RoundRows } from "./mission/RoundRows";
 import { buildQueue, type QueueItem } from "./mission/Queue";
-import { missionPhaseLine, quietLine, roundName } from "./mission/phase";
+import { gapLine, missionPhaseLine, quietLine, roundName } from "./mission/phase";
 import { lengthSummary } from "./mission/length";
 
 export function MissionControlView({
@@ -761,12 +761,7 @@ function AsyncCard({
           resume, or you resume them on Participants.
         </p>
       ) : null}
-      <p className="field-help">
-        {overview.gapCount} pairs are not exposed.{" "}
-        {overview.gapReasons
-          .map((gap) => `${gap.reason}: ${gap.count}`)
-          .join(" · ")}
-      </p>
+      <p className="field-help">{gapLine(overview)}</p>
     </section>
   );
 }
@@ -988,7 +983,7 @@ function SeedRoundCard({
           filters: [
             {
               name: "Starter pack",
-              extensions: ["zip", "7z", "rar", "it", "xm", "mod", "s3m"],
+              extensions: PACK_EXTENSIONS,
             },
           ],
         });
@@ -1096,8 +1091,9 @@ function SeedRoundCard({
             <div>
               <strong>Starter pack</strong>
               <p className="field-help">
-                Samples and an empty module. Allowed files: zip, 7z, rar, it,
-                xm, mod, s3m. Bring-your-own is a separate option in setup.
+                Samples and an empty module. Allowed pack files:{" "}
+                {PACK_EXTENSIONS.join(", ")}. To let people use their own
+                samples, change Starter pack type in Setup.
               </p>
               <p className="card__meta">
                 {pack
@@ -1279,7 +1275,7 @@ function SeedRoundCard({
                   <div>
                     <strong>{seed.displayName} sent a late seed</strong>
                     <p>
-                      Track {seed.trackCode}. Accept it before you close Round 1.
+                      Track {seed.trackCode}. Accept or decline it before you close Round 1.
                     </p>
                     <div className="header-actions">
                       <Button
@@ -1335,6 +1331,8 @@ function SeedRoundCard({
     </section>
   );
 }
+
+const PACK_EXTENSIONS = ["zip", "7z", "rar", "it", "xm", "mod", "s3m"];
 
 function defaultSeedDeadline() {
   return Math.floor(nowSecs()) + 7 * 24 * 60 * 60;

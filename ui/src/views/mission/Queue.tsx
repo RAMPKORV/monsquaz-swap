@@ -52,14 +52,12 @@ function fromDecision(decision: Decision, mode: "Classic" | "Async"): QueueItem 
   if (kind === "Deadline") {
     consequence =
       mode === "Classic"
-        ? "Extend gives the holder 6 more hours. Mark missed counts the pair as seen; the track passes on unchanged or goes to a fill-in. Keep waiting leaves this open."
-        : "Extend gives the holder 6 more hours. Mark missed counts the pair as seen and the track goes back to the queue. Keep waiting leaves this open.";
+        ? "Extend gives the holder 6 more hours. Mark turn missed: this person never gets this track again. The track passes on unchanged or goes to a fill-in. Keep waiting leaves this open."
+        : "Extend gives the holder 6 more hours. Mark turn missed: this person never gets this track again. The track goes back to the queue. Keep waiting leaves this open.";
   } else if (kind === "Extension") {
     consequence = `${decision.detail} Approve moves the deadline${
       decision.newDeadline ? ` to ${decision.newDeadline}` : ""
     }. Refuse keeps it. The holder gets a message either way.`;
-  } else if (kind === "Expiry") {
-    consequence = `${decision.detail} Pause the participant, set a 24-hour cooldown, ignore the expiry, or re-offer when the rule allows.`;
   }
   return {
     id: decision.id,

@@ -216,7 +216,11 @@ export async function loadSettings(scenario: Scenario): Promise<HostSettings> {
   }
   if (isDemoMode()) {
     await pause(160);
-    return demoSettings(scenario);
+    const settings = await demoSettings(scenario);
+    // `bot=0` shows the screens a host sees before the bot token exists.
+    return new URLSearchParams(window.location.search).get("bot") === "0"
+      ? { ...settings, botConfigured: false }
+      : settings;
   }
   const settings = await invoke<HostSettings>("host_settings");
   try {

@@ -25,7 +25,7 @@ export function missionPhaseLine(
         : `Async seed intake closes ${instant(event.seedDeadlineAt)} (${relative(event.seedDeadlineAt)})`;
     }
     if (overview) {
-      return `Async queue · ${overview.nextWave} · next release ${instant(overview.nextReleaseAt)}`;
+      return `Async queue · wave ${overview.nextWave} · next release ${instant(overview.nextReleaseAt)}`;
     }
     return "Async queue";
   }
@@ -73,7 +73,7 @@ export function quietLine(
       return `Nothing needs you. Async seed intake closes ${instant(event.seedDeadlineAt)}.`;
     }
     return overview
-      ? `Nothing needs you. ${overview.nextWave} releases ${instant(overview.nextReleaseAt)}.`
+      ? `Nothing needs you. Wave ${overview.nextWave} releases ${instant(overview.nextReleaseAt)}.`
       : "Nothing needs you. The async queue is open.";
   }
   switch (event.phase) {
@@ -104,4 +104,28 @@ export function quietLine(
         ? "The starter pack is ready. Choose the seed deadline, then open R01."
         : "Upload the starter pack to open R01.";
   }
+}
+
+const gapReasonLabels: Record<string, string> = {
+  "not offered": "Not offered yet",
+  expired: "Expired",
+  "claim cap": "Claim cap reached",
+  "handoff cap": "Claim cap reached",
+  "skipped before claim": "Skipped before claim",
+};
+
+/** The async coverage gap line. One reason that covers every gap needs no count. */
+export function gapLine(overview: AsyncOverview): string {
+  const head = `${overview.gapCount} pairs are not exposed.`;
+  const label = (reason: string) => gapReasonLabels[reason] ?? reason;
+  const [only, ...rest] = overview.gapReasons;
+  if (!only) {
+    return head;
+  }
+  if (rest.length === 0 && only.count === overview.gapCount) {
+    return `${head} ${label(only.reason)}.`;
+  }
+  return `${head} ${overview.gapReasons
+    .map((gap) => `${label(gap.reason)}: ${gap.count}`)
+    .join(" · ")}`;
 }

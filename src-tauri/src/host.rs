@@ -3098,13 +3098,18 @@ fn mission_control_with_health(
                             .map(|participant| participant.display_name.as_str())
                             .unwrap_or("A participant")
                     ),
-                    "The offer expired and the pair is not seen. Pause the participant, set a cooldown, ignore the expiry, or re-offer when the setting allows."
+                    "The offer expired and the pair is not seen. Pause the participant, set a 24-hour cooldown, ignore the expiry, or re-offer when the setting allows."
                         .to_string(),
                 )
             } else {
                 (
                     "Deadline",
-                    format!("Track {track_code} passed its deadline"),
+                    format!(
+                        "{} missed the deadline for track {track_code}",
+                        participant
+                            .map(|participant| participant.display_name.as_str())
+                            .unwrap_or("A participant")
+                    ),
                     "The track stays with its holder. Extend, mark missed, or keep waiting."
                         .to_string(),
                 )
@@ -3159,11 +3164,13 @@ fn mission_control_with_health(
         },
         EventFactDto {
             label: "People".to_string(),
-            value: if roster_locked {
+            value: if roster_locked && event_summary.fill_ins > 0 {
                 format!(
                     "{} active, including {} fill-ins",
                     event_summary.participants, event_summary.fill_ins
                 )
+            } else if roster_locked {
+                format!("{} active", event_summary.participants)
             } else {
                 format!("{} signed up", event_summary.participants)
             },
@@ -3230,7 +3237,7 @@ fn mission_control_with_health(
         facts.insert(
             4,
             EventFactDto {
-                label: "Claims target".to_string(),
+                label: "Claim cap".to_string(),
                 value: settings_json
                     .async_claims_per_participant
                     .map(|claims| claims.to_string())
@@ -4728,6 +4735,81 @@ mod tests {
         let mission = mission_control(&db, &SettingsDto::default()).unwrap();
         assert!(mission.next_action.is_none());
         assert_eq!(mission.event.as_ref().unwrap().round, 2);
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn a_deadline_decision_names_the_holder_and_facts_hide_zero_fill_ins() {
+        let (db, directory) = test_db("deadline-title");
+        create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Named Deadline".to_string(),
+                rounds: Some(2),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        for (id, name, code) in [
+            ("u-alice", "Alice", "A1"),
+            ("u-bob", "Bob", "B1"),
+            ("u-carol", "Carol", "C1"),
+        ] {
+            seed_person(&db, &current_event(&db).unwrap().unwrap().id, id, name);
+            seed_track(&db, &current_event(&db).unwrap().unwrap().id, code, id);
+        }
+        lock_host_roster(&db).unwrap();
+        generate_host_plan(&db).unwrap();
+        start_host_event_with_channel(&db, None).unwrap();
+        let event = current_event(&db).unwrap().unwrap();
+        open_round(&db, &event.id, 0, now_secs()).unwrap();
+        let assignment = AssignmentRepo::list_for_event(db.conn(), &event.id)
+            .unwrap()
+            .into_iter()
+            .next()
+            .unwrap();
+        swap_db::HostDecisionRepo::insert(
+            db.conn(),
+            &swap_db::HostDecisionRecord {
+                id: "d-deadline".to_string(),
+                event_id: event.id.clone(),
+                assignment_id: Some(assignment.id.clone()),
+                kind: "deadline".to_string(),
+                status: "open".to_string(),
+                requested_hours: None,
+                created_at: now_secs(),
+                decided_at: None,
+                reason: None,
+            },
+        )
+        .unwrap();
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        let name = ParticipantRepo::list_for_event(db.conn(), &event.id)
+            .unwrap()
+            .into_iter()
+            .find(|person| person.user_id == assignment.participant_id)
+            .unwrap()
+            .display_name;
+        let decision = mission
+            .decisions
+            .iter()
+            .find(|decision| decision.kind == "Deadline")
+            .unwrap();
+        assert_eq!(
+            decision.title,
+            format!(
+                "{name} missed the deadline for track {}",
+                assignment.track_code
+            )
+        );
+        let people = mission
+            .facts
+            .iter()
+            .find(|fact| fact.label == "People")
+            .unwrap();
+        assert_eq!(people.value, "3 active");
 
         drop(db);
         fs::remove_dir_all(directory).unwrap();

@@ -645,10 +645,6 @@ function BasicsStep({
                 update("asyncReleaseTime", event.target.value)
               }
             />
-            <small className="muted">
-              First wave {draft.asyncReleaseTime} in {zone}. The second wave
-              follows two hours later.
-            </small>
           </Field>
           <div>
             <Toggle
@@ -1140,7 +1136,7 @@ function ReviewStep({
               <dt>Claim reminder</dt>
               <dd>
                 {draft.claimReminderHours === null
-                  ? "None"
+                  ? "No reminder"
                   : `${draft.claimReminderHours} hours after the offer`}
               </dd>
             </div>

@@ -79,6 +79,22 @@ describe("buildQueue", () => {
     expect(queue.map((item) => item.kind)).toEqual(["Expiry", "Extension"]);
   });
 
+  it("uses the button verb for a missed deadline and does not repeat expiry options", () => {
+    const queue = buildQueue(
+      mission([
+        decision({ id: "d", kind: "Deadline" }),
+        decision({ id: "e", kind: "Expiry", detail: "Pause or re-offer." }),
+      ]),
+    );
+    const deadline = queue.find((item) => item.id === "d");
+    const expiry = queue.find((item) => item.id === "e");
+    expect(deadline?.consequence).toContain(
+      "Mark turn missed: this person never gets this track again.",
+    );
+    expect(deadline?.consequence).not.toMatch(/counts the pair as seen/);
+    expect(expiry?.consequence).toBe("Pause or re-offer.");
+  });
+
   it("dedupes a gap by track and round, not by track alone", () => {
     const decisionItem = decision({
       id: "fill-in",

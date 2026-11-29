@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { missionPhaseLine, quietLine } from "./phase";
+import { gapLine, missionPhaseLine, quietLine } from "./phase";
 import { setNow } from "../../format";
 import type { EventSummary } from "../../types";
 
@@ -77,5 +77,53 @@ describe("quiet line", () => {
     expect(quietLine(event({}), "Europe/Stockholm")).toBe(
       "Nothing needs you. R03 deadline passed; close the round when the work is in.",
     );
+  });
+});
+
+describe("async wave lines", () => {
+  const overview = {
+    expectedSongs: null,
+    tracks: 10,
+    people: 10,
+    exposedPairs: 0,
+    possiblePairs: 80,
+    claimedHandoffs: 0,
+    targetHandoffs: 0,
+    paused: 0,
+    gapCount: 0,
+    gapReasons: [],
+    gaps: [],
+    nextWave: 2,
+    nextReleaseAt: 1_795_798_800,
+  };
+  const async = event({ mode: "Async", phase: "exchange-round" });
+
+  it("names the wave, not a bare number", () => {
+    expect(quietLine(async, "Europe/Stockholm", overview)).toMatch(
+      /^Nothing needs you\. Wave 2 releases /,
+    );
+    expect(missionPhaseLine(async, "Europe/Stockholm", overview)).toMatch(
+      /^Async queue · wave 2 · next release /,
+    );
+  });
+});
+
+describe("gap line", () => {
+  const base = { gapCount: 80, gapReasons: [{ reason: "not offered", count: 80 }] };
+
+  it("drops the count when one reason covers every gap", () => {
+    expect(gapLine(base as never)).toBe("80 pairs are not exposed. Not offered yet.");
+  });
+
+  it("labels each reason in sentence case", () => {
+    expect(
+      gapLine({
+        gapCount: 5,
+        gapReasons: [
+          { reason: "expired", count: 2 },
+          { reason: "claim cap", count: 3 },
+        ],
+      } as never),
+    ).toBe("5 pairs are not exposed. Expired: 2 · Claim cap reached: 3");
   });
 });

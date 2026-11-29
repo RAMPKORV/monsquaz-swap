@@ -491,7 +491,7 @@ async fn a_turn_in_a_round_after_the_backup_is_seen_and_needs_a_decision() {
     };
     assert_eq!(summary.turns, 1);
     assert_eq!(summary.decisions, 1);
-    assert!(recovery::summary_text(&summary).contains("1 turn needs a decision"));
+    assert!(recovery::summary_text(&summary).contains("1 turn needs a host decision"));
     assert!(seen(&db, &turn.2, &turn.0));
 
     // Round 2 opens again: the person does not get the track a second time.

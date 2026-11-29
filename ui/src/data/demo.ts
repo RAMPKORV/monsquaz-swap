@@ -522,7 +522,7 @@ function demoRestoreCheck(
         at: now - 600,
       },
       summaryText:
-        "Restore check finished. 3 turns after the backup are back in the app. The app reads 1 sent file again from the DMs. 1 turn needs a decision: open the host app. The bot sends again now.",
+        "Restore check finished. 3 turns after the backup are back in the app. The app reads 1 sent file again from the DMs. 1 turn needs a host decision. The bot sends again now.",
     };
   }
   return null;

@@ -269,6 +269,34 @@
       "contrast": true
     },
     {
+      "id": "settings-restore-check-waiting",
+      "query": "demo=1&static=1&view=settings&backup=restore-waiting&scroll=backups&theme=dark"
+    },
+    {
+      "id": "settings-restore-check-blocked",
+      "query": "demo=1&static=1&view=settings&backup=restore-blocked&scroll=backups&theme=dark",
+      "contrast": true
+    },
+    {
+      "id": "settings-restore-check-other-bot",
+      "query": "demo=1&static=1&view=settings&backup=restore-other-bot&scroll=backups&theme=dark"
+    },
+    {
+      "id": "settings-restore-check-others",
+      "query": "demo=1&static=1&view=settings&backup=restore-others&scroll=backups&theme=dark",
+      "contrast": true
+    },
+    {
+      "id": "settings-restore-check-finished",
+      "query": "demo=1&static=1&view=settings&backup=restore-finished&scroll=backups&theme=dark"
+    },
+    {
+      "id": "settings-send-to-others",
+      "query": "demo=1&static=1&view=settings&dialog=send-to-others&backup=restore-blocked&scroll=backups&theme=dark",
+      "contrast": true,
+      "focus": true
+    },
+    {
       "id": "settings-takeover",
       "query": "demo=1&static=1&view=settings&dialog=takeover&backup=foreign&scroll=backups&theme=dark"
     },

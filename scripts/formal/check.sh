@@ -461,14 +461,21 @@ run_async_mutation "claim target ignored" "ClaimsWithinCap" \
 run_async_mutation "two active offers" "AtMostOneOfferPerPerson" \
   '            /\ \A t \in Tracks : <<t, p>> \notin offered /\ <<t, p>> \notin claimed' \
   '            /\ TRUE'
+run_async_mutation "a person holds two active tracks" "AtMostOneActivePerPerson" \
+  '            /\ \A t \in Tracks : <<t, p>> \notin offered /\ <<t, p>> \notin claimed' \
+  '            /\ TRUE'
 run_async_mutation "wave gives one track to two people" "AtMostOneOfferPerTrack" \
+  '    /\ \A p, q \in Participants :
+         (p /= q /\ f[p] /= NoTrack /\ f[q] /= NoTrack) => f[p] /= f[q]' \
+  '    /\ TRUE'
+run_async_mutation "a track is claimed by two people" "AtMostOneClaimPerTrack" \
   '    /\ \A p, q \in Participants :
          (p /= q /\ f[p] /= NoTrack /\ f[q] /= NoTrack) => f[p] /= f[q]' \
   '    /\ TRUE'
 run_async_mutation "wave repeats a seen pair" "NoRepeat" \
   '    /\ <<t, p>> \notin seen' \
   '    /\ TRUE'
-run_async_mutation "left or fill-in participant gets an offer" "EligibilityGate" \
+run_async_mutation "left participant gets an offer" "EligibilityGate" \
   '/\ p \notin Left' \
   '/\ TRUE'
 run_async_mutation_in specs/tla/SwapAsyncCooldownMutation.cfg "pair cooldown ignored" "ExpiredPairCooldown" \

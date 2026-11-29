@@ -26,7 +26,7 @@ test("the host runs an async queue from intake to the reveal", async ({
   await page.getByRole("button", { name: "Done" }).click();
 
   // Create the async event.
-  await page.getByRole("button", { name: "Setup", exact: true }).click();
+  await page.getByRole("button", { name: /Setup/ }).click();
   await page.locator("#event-name").fill("Browser Async");
   await page.getByRole("radio", { name: /Async/ }).click();
   await page.locator("#async-songs").fill("4");
@@ -87,7 +87,7 @@ test("the host runs an async queue from intake to the reveal", async ({
   });
 
   // Publish the reveal.
-  await page.getByRole("button", { name: "Reveal", exact: true }).click();
+  await page.getByRole("button", { name: /Reveal/ }).click();
   await page.getByRole("button", { name: "Publish reveal" }).click();
   await page
     .getByRole("dialog")
@@ -106,7 +106,7 @@ test("the host runs an async queue from intake to the reveal", async ({
     path: "../target/e2e/screens/async-queue-1024.png",
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Reveal", exact: true }).click();
+  await page.getByRole("button", { name: /Reveal/ }).click();
   await expect(
     page.getByRole("heading", { name: "Reveal show" }),
   ).toBeVisible();

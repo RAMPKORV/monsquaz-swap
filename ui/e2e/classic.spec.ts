@@ -54,7 +54,7 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   await page.getByRole("button", { name: "Done" }).click();
 
   // Create the event in the setup wizard.
-  await page.getByRole("button", { name: "Setup", exact: true }).click();
+  await page.getByRole("button", { name: /Setup/ }).click();
   await page.locator("#event-name").fill("Browser Classic");
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Continue" }).click();
@@ -152,7 +152,7 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
     path: "../target/e2e/screens/classic-round-progress-1280.png",
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Schedule", exact: true }).click();
+  await page.getByRole("button", { name: /Schedule/ }).click();
   await expect(
     page.getByRole("heading", { name: "Schedule planner" }),
   ).toBeVisible();
@@ -224,7 +224,7 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   // The minimum width still fits the reveal screen.
   await page.setViewportSize({ width: 1024, height: 700 });
   await page.reload();
-  await page.getByRole("button", { name: "Reveal", exact: true }).click();
+  await page.getByRole("button", { name: /Reveal/ }).click();
   await expect(page.getByRole("heading", { name: "Reveal show" })).toBeVisible();
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,

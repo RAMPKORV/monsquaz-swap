@@ -176,17 +176,24 @@ export function BotSetupDialog({
     let live = true;
     loadBotMembers().then(
       (list) => live && setMembers(list),
-      (nextError) => {
+      () => {
         if (live) {
           setMembers([]);
-          setError(describeError(nextError, "test"));
+          // Listing members needs the privileged intent; the owner default does not.
+          setError({
+            where: "test",
+            code: "MSW-BOT-012",
+            message: ownerName
+              ? `To choose someone else, turn on Server Members Intent in the Discord Developer Portal; the test to ${ownerName} still works.`
+              : "To choose someone else, turn on Server Members Intent in the Discord Developer Portal.",
+          });
         }
       },
     );
     return () => {
       live = false;
     };
-  }, [testReady, pickMember, members]);
+  }, [testReady, pickMember, members, ownerName]);
 
   useEffect(() => {
     if (!error) {
@@ -906,9 +913,11 @@ export function BotSetupDialog({
               htmlFor="bot-test-user"
               helpId="bot-test-user-help"
               help={
-                members === null
-                  ? "Loading the people in the server."
-                  : "Choose a person in the server."
+                !ownerName
+                  ? "The app does not know the bot owner. Send the test to someone else in the server."
+                  : members === null
+                    ? "Loading the people in the server."
+                    : "Choose a person in the server."
               }
             >
               <div className="bot-token-row">
@@ -943,6 +952,17 @@ export function BotSetupDialog({
                   {busy === "test" ? "Sending…" : "Send test"}
                 </Button>
               </div>
+              {ownerName ? (
+                <Button
+                  variant="quiet"
+                  onClick={() => {
+                    setPicking(false);
+                    setError(null);
+                  }}
+                >
+                  Send to {ownerName}
+                </Button>
+              ) : null}
             </Field>
           ) : (
             <div className="field">

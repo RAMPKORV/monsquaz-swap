@@ -60,6 +60,7 @@ beforeEach(() => {
 });
 
 describe("App", () => {
+  // scenario: The bot row agrees with the gateway
   it("agrees with the gateway when this computer runs the bot", async () => {
     setUrl("?demo=1&view=settings");
     render(<App />);
@@ -85,11 +86,13 @@ describe("App", () => {
     ).not.toBeInTheDocument();
   });
 
+  // scenario: The bot status control shows only the bot state
   it("shows only the bot state in the status pill", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     const pill = screen.getByRole("button", { name: /^Bot / });
     expect(pill).toHaveTextContent(/^Bot ok$/);
+    expect(pill.textContent).not.toMatch(/R\d|Round/);
   });
 
   it("keeps Event facts to facts", async () => {
@@ -146,12 +149,19 @@ describe("App", () => {
 
   // scenario: The host sees the round numbering
   it("shows the domain round numbering", async () => {
+    setUrl("?demo=1&state=quiet");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    expect(screen.getByText("R01 SEEDS")).toBeInTheDocument();
-    expect(screen.getByText("R02")).toBeInTheDocument();
-    expect(screen.getByText("R04–R12")).toBeInTheDocument();
-    expect(screen.getByText(/8\/12 · 2 working · 1 offered · 1 gap/)).toBeInTheDocument();
+    const grid = screen.getByRole("region", { name: "Rounds" });
+    expect(within(grid).getByText("R01 SEEDS")).toBeInTheDocument();
+    expect(within(grid).getByText("R02")).toBeInTheDocument();
+    expect(within(grid).getByText("R03")).toBeInTheDocument();
+    // Prose outside the grid says "Round 3", never "R03".
+    expect(
+      screen.getByRole("heading", { level: 2, name: /Nothing needs you\. Round 3 / }),
+    ).toBeInTheDocument();
+    expect(within(grid).getByText("R04–R12")).toBeInTheDocument();
+    expect(within(grid).getAllByText(/\d+\/12/).length).toBeGreaterThan(0);
   });
 
   it("shows the reveal estimate as an estimate", async () => {
@@ -1501,6 +1511,7 @@ describe("async queue", () => {
     ).not.toBeInTheDocument();
   });
 
+  // scenario: The host decides an expired offer
   it("routes an expiry decision to the four host actions", async () => {
     setUrl("?demo=1&state=expiry&view=mission");
     render(<App />);

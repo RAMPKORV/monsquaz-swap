@@ -2,21 +2,21 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 286 scenarios. Mapped: 178. Pending: 108. Exempt: 0.
+Total: 274 scenarios. Mapped: 164. Pending: 110. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
 | `anonymity.feature` | 14 | 4 | 10 | 0 |
 | `async_queue.feature` | 42 | 33 | 9 | 0 |
 | `core_invariants.feature` (cucumber) | 6 | 6 | 0 | 0 |
-| `deadlines_and_extensions.feature` | 19 | 9 | 10 | 0 |
-| `delivery.feature` | 14 | 7 | 7 | 0 |
+| `deadlines_and_extensions.feature` | 14 | 4 | 10 | 0 |
+| `delivery.feature` | 10 | 3 | 7 | 0 |
 | `files.feature` | 10 | 1 | 9 | 0 |
 | `fill_ins.feature` | 28 | 27 | 1 | 0 |
 | `groups.feature` | 12 | 5 | 7 | 0 |
-| `host_ui.feature` | 6 | 6 | 0 | 0 |
+| `host_ui.feature` | 9 | 9 | 0 | 0 |
 | `join_and_seed.feature` | 33 | 21 | 12 | 0 |
-| `ops.feature` | 49 | 40 | 9 | 0 |
+| `ops.feature` | 43 | 32 | 11 | 0 |
 | `participation.feature` | 7 | 3 | 4 | 0 |
 | `privacy.feature` | 8 | 2 | 6 | 0 |
 | `reveal.feature` | 18 | 6 | 12 | 0 |
@@ -112,26 +112,28 @@ Total: 286 scenarios. Mapped: 178. Pending: 108. Exempt: 0.
 - A second seed replaces the first before the deadline (pending)
 - A participant replaces a seed after the deadline (pending)
 - A rejoin with replan needs the event option (pending)
-- The starter pack is required with a review (pending)
+- The host pack is required with a review (pending)
 
 ### `ops.feature`
 
 - The host completes the setup wizard (pending)
 - Closing the window keeps the bot online (pending)
 - A second instance is refused (pending)
+- A crash after a send repeats that send (pending)
 - The host restarts during an active event (pending)
 - A failed command does not change state (pending)
 - The audit log records an override (pending)
 - A bot outage is visible (pending)
+- A DM sent during an outage is recovered (pending)
 - The host runs a dry run (pending)
 - The event library keeps a past event (pending)
 
 ### `participation.feature`
 
-- Strict participation requires enough handoff budget (pending)
+- Strict participation requires a high enough claim cap (pending)
 - The host records an away range (pending)
 - Open schedule discloses the visible assignments (pending)
-- A handoff cap below the plan is not silent (pending)
+- A claim cap below the plan is not silent (pending)
 
 ### `privacy.feature`
 

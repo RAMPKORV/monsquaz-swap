@@ -201,6 +201,8 @@ the review. Do not close the issue until the latest wave has no must-fix.
 - Playful styling that hides the next action.
 - A screen that only works at one width.
 - A screenshot from an older build presented as evidence.
+- A Mission control next call below the round card or the seed card. The next
+  call comes first on every phase.
 
 ## Recurring defect classes
 

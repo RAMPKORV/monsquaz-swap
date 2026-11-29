@@ -11,7 +11,7 @@ Feature: Host operations and recovery
     And the app shows the bot identity
     And the host invites the bot to the server
     And the host maps the channels and roles
-    And the bot sends a test direct message
+    And the bot sends a test direct message to the bot owner
     And the app creates a sample event
 
   Scenario: The bot token is never shown again
@@ -27,6 +27,24 @@ Feature: Host operations and recovery
     Then the app stores both channel ids
     And the app refuses the same channel twice
     And the app refuses a channel that the bot cannot see
+
+  Scenario: The host sends the test message to a server member
+    Given a saved bot connection
+    When the host selects a member of the server as the test recipient
+    And the host sends the test message
+    Then the bot sends a test direct message to that member
+    And the app does not show a field for a Discord ID
+
+  Scenario: The app cannot find the owner of the bot application
+    Given a bot application without a known owner
+    When the host saves the bot connection
+    Then the app saves the connection
+    And the app tells the host to send the test message to someone else
+
+  Scenario: Clearing the bot connection forgets the owner
+    Given a saved bot connection with a known owner
+    When the host clears the bot connection
+    Then the app forgets the owner of the bot application
 
   Scenario: The bot registers the guild command
     Given a valid bot token and a guild

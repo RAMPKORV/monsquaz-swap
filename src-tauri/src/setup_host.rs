@@ -1140,6 +1140,7 @@ mod tests {
         assert_eq!(test_recipient(&settings, Some("42")), Ok("42".to_string()));
     }
 
+    // scenario: The app cannot find the owner of the bot application
     #[tokio::test]
     async fn an_unknown_owner_does_not_block_the_save_but_needs_a_pick() {
         let mut directory = FakeDirectory::valid();
@@ -1155,6 +1156,7 @@ mod tests {
         .await
         .unwrap();
         assert!(settings.bot_configured);
+        assert_eq!(settings.token_storage, "keychain");
         assert!(settings.bot_owner_id.is_empty());
         assert!(
             test_recipient(&settings, None)
@@ -1174,12 +1176,18 @@ mod tests {
         assert_eq!(names, vec!["Ada", "zoe"]);
     }
 
+    // scenario: Clearing the bot connection forgets the owner
     #[test]
     fn clearing_forgets_the_bot_owner() {
+        let keychain = MemoryStore::default();
+        keychain.set(&token()).unwrap();
+        let session = MemoryStore::default();
         let mut settings = settings();
+        settings.bot_configured = true;
+        settings.token_storage = "keychain".to_string();
         settings.bot_owner_id = "77".to_string();
         settings.bot_owner_name = "Robin".to_string();
-        clear_bot_fields(&mut settings);
+        clear_setup(&keychain, &session, &mut settings).unwrap();
         assert!(settings.bot_owner_id.is_empty());
         assert!(settings.bot_owner_name.is_empty());
     }

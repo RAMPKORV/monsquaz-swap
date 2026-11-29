@@ -436,7 +436,7 @@ impl Default for SettingsDto {
 /// A valid IANA zone name, or "UTC". A new install starts with the zone of
 /// the computer, so the host sees local times without a setting.
 fn zone_or_utc(zone: Option<String>) -> String {
-    zone.filter(|zone| zone.parse::<chrono_tz::Tz>().is_ok())
+    zone.filter(|zone| zone != "Etc/UTC" && zone.parse::<chrono_tz::Tz>().is_ok())
         .unwrap_or_else(|| "UTC".to_string())
 }
 
@@ -3876,6 +3876,7 @@ mod tests {
         );
         assert_eq!(zone_or_utc(Some("Not/A_Zone".into())), "UTC");
         assert_eq!(zone_or_utc(None), "UTC");
+        assert_eq!(zone_or_utc(Some("Etc/UTC".into())), "UTC");
         let expected = zone_or_utc(iana_time_zone::get_timezone().ok());
         assert_eq!(SettingsDto::default().timezone, expected);
     }

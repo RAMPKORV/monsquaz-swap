@@ -37,6 +37,18 @@ describe("format", () => {
   });
 });
 
+describe("localZone", () => {
+  it("shows Etc/UTC as UTC", () => {
+    const original = process.env.TZ;
+    process.env.TZ = "Etc/UTC";
+    try {
+      expect(localZone()).toBe("UTC");
+    } finally {
+      process.env.TZ = original;
+    }
+  });
+});
+
 describe("zoned inputs", () => {
   it("parses wall time in the event zone, not the computer zone", () => {
     // The test runner zone is irrelevant: Tokyo is UTC+9, Stockholm UTC+1.

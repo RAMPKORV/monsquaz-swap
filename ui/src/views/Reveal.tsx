@@ -777,9 +777,7 @@ export function RevealView({
                   <li key={blocked}>{blocked}</li>
                 ))}
               </ul>
-              <span>
-                Resolve these assignments in mission control before you publish.
-              </span>
+              <span>Resolve these assignments before you publish.</span>
               <Button
                 variant="secondary"
                 onClick={() => {

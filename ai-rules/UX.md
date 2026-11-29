@@ -176,6 +176,9 @@ ADR 0009 is the contract. `ai-rules/DESIGN.md` has the rules and the gate.
 - Every empty state explains the next action.
 - Every loading state avoids layout shift.
 - Every error state keeps the user's work and offers a fix.
+- A notice that names a control must show that control inside the notice, on
+  the same row where it fits and under the text at 640 px. Never name an action
+  that lives elsewhere on the screen.
 
 ### Screenshots, review waves, and reject list
 

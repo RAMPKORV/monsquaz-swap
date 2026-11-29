@@ -292,6 +292,25 @@ shot settings-bot-dialog-token-error-dark-1280 "view=settings&dialog=bot&botErro
 shot settings-bot-dialog-test-error-dark-1280 "view=settings&dialog=bot&botError=test" 1280 800
 shot settings-bot-dialog-keychain-dark-1280 "view=settings&dialog=bot&botError=keychain" 1280 800
 shot settings-bot-dialog-confirm-dark-1280 "view=settings&dialog=bot&botError=confirm" 1280 800
+shot settings-bot-dialog-wait-dark-1280 "view=settings&dialog=bot&state=empty&botError=wait" 1280 800
+shot settings-bot-dialog-wait-light-1280 "view=settings&dialog=bot&state=empty&botError=wait&theme=light" 1280 800
+shot settings-bot-dialog-wait-dark-1024 "view=settings&dialog=bot&state=empty&botError=wait" 1024 700
+shot settings-bot-dialog-wait-light-1024 "view=settings&dialog=bot&state=empty&botError=wait&theme=light" 1024 700
+shot settings-bot-dialog-wait-dark-640 "view=settings&dialog=bot&state=empty&botError=wait" 640 900
+shot settings-bot-dialog-wait-light-640 "view=settings&dialog=bot&state=empty&botError=wait&theme=light" 640 900
+shot settings-bot-dialog-joined-dark-1280 "view=settings&dialog=bot&state=empty&botError=joined" 1280 800
+shot settings-bot-dialog-joined-light-1280 "view=settings&dialog=bot&state=empty&botError=joined&theme=light" 1280 800
+shot settings-bot-dialog-joined-dark-1024 "view=settings&dialog=bot&state=empty&botError=joined" 1024 700
+shot settings-bot-dialog-joined-light-1024 "view=settings&dialog=bot&state=empty&botError=joined&theme=light" 1024 700
+shot settings-bot-dialog-joined-dark-640 "view=settings&dialog=bot&state=empty&botError=joined" 640 900
+shot settings-bot-dialog-joined-light-640 "view=settings&dialog=bot&state=empty&botError=joined&theme=light" 640 900
+shot settings-bot-dialog-keychain-light-1280 "view=settings&dialog=bot&botError=keychain&theme=light" 1280 800
+shot settings-bot-dialog-keychain-dark-1024 "view=settings&dialog=bot&botError=keychain" 1024 700
+shot settings-bot-dialog-keychain-light-1024 "view=settings&dialog=bot&botError=keychain&theme=light" 1024 700
+shot settings-bot-dialog-keychain-dark-640 "view=settings&dialog=bot&botError=keychain" 640 900
+shot settings-bot-dialog-keychain-light-640 "view=settings&dialog=bot&botError=keychain&theme=light" 640 900
+shot settings-backups-foreign-light-640 "view=settings&backup=foreign&scroll=backups&theme=light" 640 900
+shot settings-backups-foreign-dark-640 "view=settings&backup=foreign&scroll=backups" 640 900
 shot settings-dirty-dark-1280 "view=settings&dirty=1" 1280 800
 shot settings-dirty-dark-1024 "view=settings&dirty=1" 1024 700
 

@@ -84,6 +84,8 @@ Check:
 
 - the next action is obvious;
 - the host can recover from an error;
+- a notice that names a control shows that control inside the notice (same
+  row where it fits, under the text at 640 px), never elsewhere on the screen;
 - empty states explain what to do;
 - destructive actions confirm consequences;
 - jargon is defined;

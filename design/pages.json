@@ -220,6 +220,46 @@
       "contrast": true
     },
     {
+      "id": "settings-bot-wait",
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=empty&botError=wait",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-wait-light",
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=empty&botError=wait&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-joined",
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=empty&botError=joined",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-joined-light",
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=empty&botError=joined&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-keychain",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botError=keychain",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-keychain-light",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botError=keychain&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-backups-foreign",
+      "query": "demo=1&static=1&view=settings&backup=foreign&scroll=backups&theme=dark",
+      "contrast": true
+    },
+    {
+      "id": "settings-backups-foreign-light",
+      "query": "demo=1&static=1&view=settings&backup=foreign&scroll=backups&theme=light",
+      "contrast": true
+    },
+    {
       "id": "settings-backups",
       "query": "demo=1&static=1&view=settings&scroll=backups&theme=dark",
       "contrast": true,

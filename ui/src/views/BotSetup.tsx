@@ -32,9 +32,15 @@ type BotError = {
 type Notice = {
   tone: "ok" | "warn";
   text: string;
+  /** An action the text names. It sits inside the notice, never elsewhere. */
+  action?: { label: string; onClick: () => void };
 };
 
 const PORTAL_URL = "https://discord.com/developers/applications";
+/** The app asks Discord for new servers this often while the bot has none. */
+const JOIN_POLL_MS = 4_000;
+/** After a refused check, the wait doubles up to this. */
+const JOIN_POLL_MAX_MS = 30_000;
 
 export function BotSetupDialog({
   settings,
@@ -90,19 +96,30 @@ export function BotSetupDialog({
             ? {
               where: "save",
               code: "MSW-BOT-002",
-              message:
-                "This computer does not provide a keychain. Select Use this session only to continue.",
+              message: "This computer does not provide a keychain.",
             }
           : null;
   const demoToken =
     "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc";
+  const demoWaiting = demo && demoErrorKey === "wait";
+  const demoJoined = demo && demoErrorKey === "joined";
   const [token, setToken] = useState(
-    demoErrorKey === "keychain" || demoErrorKey === "token" ? demoToken : "",
+    demoErrorKey === "keychain" ||
+      demoErrorKey === "token" ||
+      demoWaiting ||
+      demoJoined
+      ? demoToken
+      : "",
   );
-  const [validatedToken, setValidatedToken] = useState("");
+  const [validatedToken, setValidatedToken] = useState(
+    demoWaiting || demoJoined ? demoToken : "",
+  );
   const [preview, setPreview] = useState<BotPreview | null>(() => {
     if (demoErrorKey === "token") {
       return null;
+    }
+    if (demoWaiting || demoJoined) {
+      return demoBotPreview;
     }
     if (demo && (settings.botConfigured || demoErrorKey === "keychain")) {
       return demoBotPreview;
@@ -117,31 +134,51 @@ export function BotSetupDialog({
     return null;
   });
   const [guilds, setGuilds] = useState<GuildOption[]>(
-    demo &&
-    (settings.botConfigured || demoErrorKey === "keychain") &&
-    demoErrorKey !== "token"
-      ? demoGuilds
-      : [],
+    demoJoined
+      ? demoGuilds.slice(0, 1)
+      : demo &&
+          (settings.botConfigured || demoErrorKey === "keychain") &&
+          demoErrorKey !== "token"
+        ? demoGuilds
+        : [],
   );
   const [channels, setChannels] = useState<ChannelOption[]>(
-    demo &&
-    (settings.botConfigured || demoErrorKey === "keychain") &&
-    demoErrorKey !== "token"
+    demoJoined
       ? demoChannels
-      : [],
+      : demo &&
+          (settings.botConfigured || demoErrorKey === "keychain") &&
+          demoErrorKey !== "token"
+        ? demoChannels
+        : [],
   );
-  const [guildId, setGuildId] = useState(settings.guildId);
+  const [guildId, setGuildId] = useState(
+    demoJoined ? (demoGuilds[0]?.id ?? "") : settings.guildId,
+  );
   const [announcementId, setAnnouncementId] = useState(
-    settings.announcementChannelId,
+    demoJoined ? (demoChannels[0]?.id ?? "") : settings.announcementChannelId,
   );
-  const [revealId, setRevealId] = useState(settings.revealChannelId);
-  const [hostId, setHostId] = useState(settings.hostChannelId);
+  const [revealId, setRevealId] = useState(
+    demoJoined ? (demoChannels[1]?.id ?? "") : settings.revealChannelId,
+  );
+  const [hostId, setHostId] = useState(
+    demoJoined ? "" : settings.hostChannelId,
+  );
   const [userId, setUserId] = useState(
     demoErrorKey === "test" ? "not-a-user" : "",
   );
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<BotError | null>(demoError);
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(
+    demoJoined
+      ? { tone: "ok", text: `Bot joined ${demoGuilds[0]?.name ?? "a server"}.` }
+      : null,
+  );
+  const [pollDelay, setPollDelay] = useState(JOIN_POLL_MS);
+  const [pollTick, setPollTick] = useState(0);
+  const [discordBusy, setDiscordBusy] = useState(false);
+  const [visible, setVisible] = useState(
+    () => document.visibilityState !== "hidden",
+  );
   const [sessionOnly, setSessionOnly] = useState(false);
   const [keychainBlocked, setKeychainBlocked] = useState(
     demoErrorKey === "keychain",
@@ -197,6 +234,58 @@ export function BotSetupDialog({
     (!keychainBlocked || sessionOnly) &&
     busy === null;
   const showSave = !saved || token.trim().length > 0;
+  // The explicit waiting state: a valid token, no server yet, and no other
+  // path to save. The app checks for the bot on its own.
+  const waitingForJoin =
+    preview !== null && editing && token.trim().length > 0 && guilds.length === 0;
+
+  useEffect(() => {
+    const update = () =>
+      setVisible(document.visibilityState !== "hidden");
+    document.addEventListener("visibilitychange", update);
+    return () => document.removeEventListener("visibilitychange", update);
+  }, []);
+
+  useEffect(() => {
+    if (!waitingForJoin || busy !== null || !visible) {
+      setDiscordBusy(false);
+      setPollDelay(JOIN_POLL_MS);
+      return;
+    }
+    let live = true;
+    const timer = window.setTimeout(() => {
+      loadBotGuilds(token).then(
+        (list) => {
+          if (!live) {
+            return;
+          }
+          void applyGuilds(list).catch((nextError) =>
+            setError(describeError(nextError, "mapping")),
+          );
+          setPollTick((tick) => tick + 1);
+        },
+        (nextError) => {
+          if (!live) {
+            return;
+          }
+          const info = describeError(nextError, "mapping");
+          if (info.where === "token") {
+            setError(info);
+            setPreview(null);
+            setValidatedToken("");
+            return;
+          }
+          setDiscordBusy(true);
+          setPollDelay((delay) => Math.min(delay * 2, JOIN_POLL_MAX_MS));
+          setPollTick((tick) => tick + 1);
+        },
+      );
+    }, pollDelay);
+    return () => {
+      live = false;
+      window.clearTimeout(timer);
+    };
+  }, [waitingForJoin, busy, visible, pollDelay, pollTick, token, settings.guildId]);
 
   const busyLabel =
     busy === "validate"
@@ -211,20 +300,21 @@ export function BotSetupDialog({
               ? "Sending the test message."
               : "";
 
-  const saveHelp =
-    startBlocked
+  const saveHelp = waitingForJoin
+    ? ""
+    : startBlocked
       ? lockHelp
       : token.trim().length === 0
-      ? "Paste and validate the bot token to save the connection."
-      : preview === null
-        ? "Validate the token before you save."
-        : !guildId
-          ? "Choose a server that the bot can join."
-          : !announcementId || !revealId
-            ? "Choose two text channels that the bot can see."
-            : announcementId === revealId
-              ? "Choose two different channels for announcements and the reveal."
-              : "";
+        ? "Paste and validate the bot token to save the connection."
+        : preview === null
+          ? "Validate the token before you save."
+          : !guildId
+            ? "Choose a server that the bot can join."
+            : !announcementId || !revealId
+              ? "Choose two text channels that the bot can see."
+              : announcementId === revealId
+                ? "Choose two different channels for announcements and the reveal."
+                : "";
 
   function keepFocusInDialog() {
     document.getElementById("bot-setup-intro")?.focus();
@@ -262,6 +352,81 @@ export function BotSetupDialog({
     return list;
   }
 
+  async function applyGuilds(list: GuildOption[]) {
+    setPollDelay(JOIN_POLL_MS);
+    setDiscordBusy(false);
+    setGuilds(list);
+    if (list.length === 0) {
+      return;
+    }
+    const only = list.length === 1 ? list[0] : undefined;
+    const next =
+      only ?? list.find((guild) => guild.id === settings.guildId) ?? null;
+    if (!next) {
+      // More than one server: the host picks. Do not guess.
+      setGuildId("");
+      setChannels([]);
+      setAnnouncementId("");
+      setRevealId("");
+      setHostId("");
+      setNotice({
+        tone: "ok",
+        text: "The bot joined more than one server. Choose the server and two channels.",
+      });
+      return;
+    }
+    setGuildId(next.id);
+    const found = await fetchChannels(next.id);
+    setNotice(
+      only
+        ? { tone: "ok", text: `Bot joined ${next.name}.` }
+        : found.length < 2
+          ? channelWarning(found.length, handleRefresh)
+          : { tone: "ok", text: "Choose the server and two channels." },
+    );
+  }
+
+  async function handleCheckNow() {
+    keepFocusInDialog();
+    setBusy("channels");
+    setDiscordBusy(false);
+    try {
+      await applyGuilds(await loadBotGuilds(token));
+    } catch (nextError) {
+      const info = describeError(nextError, "mapping");
+      if (info.where === "token") {
+        setError(info);
+        setPreview(null);
+        setValidatedToken("");
+      } else {
+        setDiscordBusy(true);
+        setPollDelay((delay) => Math.min(delay * 2, JOIN_POLL_MAX_MS));
+      }
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleCopyInvite() {
+    if (!preview?.inviteUrl) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(preview.inviteUrl);
+      setInviteFailed(false);
+      setNotice({ tone: "ok", text: "Invite link copied." });
+    } catch {
+      setInviteFailed(true);
+      setError({
+        where: "mapping",
+        code: "MSW-BOT-010",
+        message:
+          "The app could not copy the invite link. Select the link and copy it.",
+        focusId: "bot-invite-url",
+      });
+    }
+  }
+
   async function handleValidate() {
     keepFocusInDialog();
     setBusy("validate");
@@ -281,10 +446,6 @@ export function BotSetupDialog({
         setAnnouncementId("");
         setRevealId("");
         setHostId("");
-        setNotice({
-          tone: "warn",
-          text: "The bot is in no server yet. Select Open invite, add the bot, then select Refresh servers.",
-        });
         return;
       }
       const nextGuild =
@@ -294,7 +455,7 @@ export function BotSetupDialog({
       const nextChannels = await fetchChannels(nextGuild.id);
       setNotice(
         nextChannels.length < 2
-          ? channelWarning(nextChannels.length)
+          ? channelWarning(nextChannels.length, handleRefresh)
           : {
               tone: "ok",
               text: "Token accepted. Choose the server and two channels.",
@@ -315,7 +476,7 @@ export function BotSetupDialog({
     try {
       const list = await fetchChannels(nextGuildId);
       if (list.length < 2) {
-        setNotice(channelWarning(list.length));
+        setNotice(channelWarning(list.length, handleRefresh));
       }
     } catch (nextError) {
       setChannels([]);
@@ -351,10 +512,6 @@ export function BotSetupDialog({
         setAnnouncementId("");
         setRevealId("");
         setHostId("");
-        setNotice({
-          tone: "warn",
-          text: "The bot is in no server yet. Select Open invite, add the bot, then select Refresh servers.",
-        });
         return;
       }
       const nextGuild =
@@ -363,7 +520,7 @@ export function BotSetupDialog({
       const list = await fetchChannels(nextGuild.id);
       setNotice(
         list.length < 2
-          ? channelWarning(list.length)
+          ? channelWarning(list.length, handleRefresh)
           : { tone: "ok", text: "Server list refreshed." },
       );
     } catch (nextError) {
@@ -559,10 +716,10 @@ export function BotSetupDialog({
         showSave ? (
           <>
             <Button variant="secondary" onClick={onClose}>
-              {saved ? "Done" : "Cancel"}
+              {saved && !waitingForJoin ? "Done" : "Cancel"}
             </Button>
             <Button
-              variant="primary"
+              variant={waitingForJoin ? "secondary" : "primary"}
               icon="check"
               onClick={handleSave}
               disabled={!canSave}
@@ -616,7 +773,36 @@ export function BotSetupDialog({
         </details>
       </div>
 
-      {error?.where === "save" ? <ErrorNote error={error} /> : null}
+      {error?.where === "save" ? (
+        error.code === "MSW-BOT-002" ? (
+          <div className="warning warning--warn" role="alert" id="bot-error-save">
+            <Icon name="alert" size={18} />
+            <div>
+              <p>
+                This computer does not provide a keychain.{" "}
+                <code>{error.code}</code>
+              </p>
+              <label className="bot-fallback">
+                <input
+                  id="bot-fallback"
+                  type="checkbox"
+                  checked={sessionOnly}
+                  onChange={(event) => setSessionOnly(event.target.checked)}
+                />
+                <span>
+                  <strong>Use this session only</strong>
+                  <small>
+                    The token is stored only until you quit the app. The bot
+                    stops then. Add the token again after a restart.
+                  </small>
+                </span>
+              </label>
+            </div>
+          </div>
+        ) : (
+          <ErrorNote error={error} />
+        )
+      ) : null}
 
       <Field
         label="Bot token"
@@ -675,7 +861,7 @@ export function BotSetupDialog({
             <span className="field-label">Bot identity</span>
             <span className="field-help">{preview.identity}</span>
           </div>
-          {preview.inviteUrl ? (
+          {preview.inviteUrl && !waitingForJoin ? (
             <div className="bot-identity__actions">
               <Button variant="secondary" icon="arrow-right" onClick={handleInvite}>
                 Open invite
@@ -703,6 +889,41 @@ export function BotSetupDialog({
         />
       ) : null}
 
+      {waitingForJoin ? (
+        <div className="bot-wait" role="group" aria-labelledby="bot-wait-title">
+          <div className="bot-wait__copy">
+            <h3 className="bot-wait__title" id="bot-wait-title">
+              Waiting for the bot to join
+            </h3>
+            <p className="field-help">
+              Discord does not tell the app when you add it, so the app checks
+              every few seconds.
+            </p>
+            {discordBusy ? (
+              <p className="bot-notice bot-notice--warn" role="status">
+                <Icon name="alert" size={16} />
+                Discord is busy. The app tries again.
+              </p>
+            ) : null}
+          </div>
+          <div className="bot-wait__actions">
+            <Button variant="primary" icon="arrow-right" onClick={handleInvite}>
+              Open invite
+            </Button>
+            <Button variant="secondary" icon="copy" onClick={handleCopyInvite}>
+              Copy invite link
+            </Button>
+            <Button
+              variant="quiet"
+              onClick={handleCheckNow}
+              disabled={busy !== null}
+            >
+              {busy === "channels" ? "Checking…" : "Check now"}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
       {editing && guilds.length > 0 ? (
         <div className="bot-mapping">
           <Field
@@ -723,6 +944,11 @@ export function BotSetupDialog({
               aria-invalid={error?.focusId === "bot-guild" || undefined}
               onChange={(event) => void selectGuild(event.target.value)}
             >
+              {guildId ? null : (
+                <option value="" disabled>
+                  Choose a server
+                </option>
+              )}
               {guilds.map((guild) => (
                 <option key={guild.id} value={guild.id}>
                   {guild.name}
@@ -860,9 +1086,40 @@ export function BotSetupDialog({
         </div>
       ) : null}
 
-      {error?.where === "mapping" ? <ErrorNote error={error} /> : null}
+      {error?.where === "mapping" ? (
+        error.code === "MSW-BOT-004" ? (
+          <div className="warning warning--warn" role="alert" id="bot-error-mapping">
+            <Icon name="alert" size={18} />
+            <div>
+              <p>
+                {error.message} <code>{error.code}</code>
+              </p>
+              <div className="bot-wait__actions">
+                <Button
+                  variant="secondary"
+                  icon="arrow-right"
+                  onClick={handleInvite}
+                >
+                  Open invite
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={handleRefresh}
+                  disabled={busy !== null}
+                >
+                  Refresh servers
+                </Button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <ErrorNote error={error} />
+        )
+      ) : null}
 
-      {keychainBlocked && (!saved || token.trim().length > 0) ? (
+      {keychainBlocked &&
+      error?.where !== "save" &&
+      (!saved || token.trim().length > 0) ? (
         <label className="bot-fallback">
           <input
             id="bot-fallback"
@@ -990,13 +1247,22 @@ export function BotSetupDialog({
       ) : null}
 
       {notice ? (
-        <p
+        <div
           className={`bot-notice bot-notice--${notice.tone}`}
           role="status"
         >
           <Icon name={notice.tone === "warn" ? "alert" : "check"} size={16} />
-          {notice.text}
-        </p>
+          <span>{notice.text}</span>
+          {notice.action ? (
+            <Button
+              variant="secondary"
+              onClick={notice.action.onClick}
+              disabled={busy !== null}
+            >
+              {notice.action.label}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
     </Dialog>
   );
@@ -1015,16 +1281,19 @@ function ErrorNote({ error }: { error: BotError }) {
   );
 }
 
-function channelWarning(count: number): Notice {
+function channelWarning(count: number, onRefresh: () => void): Notice {
+  const action = { label: "Refresh servers", onClick: onRefresh };
   if (count === 0) {
     return {
       tone: "warn",
-      text: "This server has no text channels that the bot can see. Create a text channel, then select Refresh servers.",
+      text: "This server has no text channels that the bot can see. Create a text channel, then refresh.",
+      action,
     };
   }
   return {
     tone: "warn",
-    text: "This server has one text channel. Create a second text channel, then select Refresh servers.",
+    text: "This server has one text channel. Create a second text channel, then refresh.",
+    action,
   };
 }
 
@@ -1045,8 +1314,7 @@ function describeError(error: unknown, where: Where): BotError {
     return {
       where,
       code: "MSW-BOT-002",
-      message:
-        "This computer does not provide a keychain. Select Use this session only to continue.",
+      message: "This computer does not provide a keychain.",
     };
   }
   if (lower.includes("keychain is locked") || lower.includes("keychain refused")) {
@@ -1083,7 +1351,7 @@ function describeError(error: unknown, where: Where): BotError {
       where: "mapping",
       code: "MSW-BOT-004",
       message:
-        "The bot is not in that server. Open the invite, add the bot, then select Refresh servers.",
+        "The bot is not in that server.",
       focusId: "bot-guild",
     };
   }
@@ -1092,7 +1360,7 @@ function describeError(error: unknown, where: Where): BotError {
       where: "mapping",
       code: "MSW-BOT-004",
       message:
-        "The bot is not in that server. Open the invite, add the bot, then select Refresh servers.",
+        "The bot is not in that server.",
       focusId: "bot-guild",
     };
   }

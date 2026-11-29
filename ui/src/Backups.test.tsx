@@ -931,10 +931,18 @@ describe("BackupCard", () => {
         },
       }),
     );
-    const view = renderCard();
-    expect(
-      await screen.findByText(/Restore check waiting.*Choose Reconnect bot to start the check/i),
-    ).toBeInTheDocument();
+    const onEnterToken = vi.fn();
+    const view = renderCard({ onEnterToken });
+    const notice = (
+      await screen.findByText(/Restore check waiting/i)
+    ).closest("#restore-check");
+    expect(notice).not.toBeNull();
+    fireEvent.click(
+      within(notice as HTMLElement).getByRole("button", {
+        name: "Reconnect bot",
+      }),
+    );
+    expect(onEnterToken).toHaveBeenCalled();
     view.unmount();
 
     vi.mocked(loadBackupStatus).mockResolvedValue(
@@ -984,8 +992,14 @@ describe("BackupCard", () => {
     ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Change folder" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
+    const blocked = screen
+      .getByText(/Another computer holds the bot lock and writes the backups/i)
+      .closest("#backup-write-block");
+    expect(blocked).not.toBeNull();
     expect(
-      screen.getByText(/Another computer holds the bot lock and writes the backups/i),
+      within(blocked as HTMLElement).getByRole("button", {
+        name: "Check bot lock",
+      }),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Take over" }));
     const dialog = await screen.findByRole("dialog", {
@@ -1047,10 +1061,6 @@ describe("BackupCard", () => {
       screen.getByText(/Last lock: another computer took over/i),
     ).toBeInTheDocument();
     expect(
-      screen.getAllByText(/Check bot lock to clear the takeover. Then Reconnect bot/i)
-        .length,
-    ).toBeGreaterThan(0);
-    expect(
       screen.queryByRole("button", { name: "Take over" }),
     ).not.toBeInTheDocument();
     expect(
@@ -1058,11 +1068,21 @@ describe("BackupCard", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Change folder" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
+    const blocked = screen
+      .getByText(/Another computer took over\. The bot stopped on this computer/i)
+      .closest("#backup-write-block");
+    expect(blocked).not.toBeNull();
     expect(
-      screen.getByText(/Another computer took over. Check bot lock to clear the takeover/i),
+      within(blocked as HTMLElement).getByRole("button", {
+        name: "Check bot lock",
+      }),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Check bot lock" }));
+    fireEvent.click(
+      within(blocked as HTMLElement).getByRole("button", {
+        name: "Check bot lock",
+      }),
+    );
     expect(await screen.findByText("Bot lock checked.")).toBeInTheDocument();
     expect(
       screen.queryByText(/Last lock: another computer took over/i),

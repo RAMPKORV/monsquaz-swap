@@ -476,23 +476,23 @@ export function BackupCard({
   const writerHelp = loading
     ? "The app checks which computer holds the bot lock."
     : !writer
-      ? "The app could not read the bot lock. Choose Check bot lock."
+      ? "The app could not read the bot lock."
       : foreign
-        ? `Another computer checked in at ${formatDateTime(writer.heartbeatAt ?? 0, timezone)}. The bot stays off on this computer while the other computer checks in. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait.`
+        ? `Another computer checked in at ${formatDateTime(writer.heartbeatAt ?? 0, timezone)}. The bot stays off on this computer while the other computer checks in. If you stopped the other bot, wait 5 minutes. Take over only if you cannot wait.`
         : writerState === "own"
           ? tokenConfigured
             ? botOnline
               ? `This computer holds the bot lock. The bot is online. Checked at ${formatDateTime(status?.checkedAt ?? 0, timezone)}.`
-              : `This computer holds the bot lock. The bot is not online. Choose Reconnect bot to start it. Checked at ${formatDateTime(status?.checkedAt ?? 0, timezone)}.`
+              : `This computer holds the bot lock. The bot is not online. Checked at ${formatDateTime(status?.checkedAt ?? 0, timezone)}.`
             : "This computer holds the bot lock. Add the bot token to start the bot."
           : tokenConfigured
-            ? `No computer holds the bot lock. The bot is not started. Choose Reconnect bot to start it. Checked at ${formatDateTime(status?.checkedAt ?? 0, timezone)}.`
+            ? `No computer holds the bot lock. The bot is not started. Checked at ${formatDateTime(status?.checkedAt ?? 0, timezone)}.`
             : "No computer holds the bot lock. The bot is not started. Add the bot token to start the bot.";
   const writeBlocked = foreign || Boolean(lostLockAt);
   const writeBlockReason = foreign
-    ? "Another computer holds the bot lock and writes the backups. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait."
+    ? "Another computer holds the bot lock and writes the backups. If you stopped the other bot, wait 5 minutes. Take over only if you cannot wait."
     : lostLockAt
-      ? `Another computer took over. Check bot lock to clear the takeover. Then ${tokenConfigured ? "Reconnect bot" : "add the bot token"} to start the bot, or Back up now.`
+      ? "Another computer took over. The bot stopped on this computer."
       : null;
   const statusTone = loading
     ? ("muted" as const)
@@ -605,6 +605,7 @@ export function BackupCard({
           botOnline={botOnline}
           busy={busy}
           onSendToOthers={() => setDialog("send-to-others")}
+          onReconnect={onEnterToken}
         />
       ) : null}
 
@@ -660,8 +661,8 @@ export function BackupCard({
                   {formatDateTime(lostLockAt, timezone)}. The bot stopped on
                   this computer.{" "}
                   {foreign
-                    ? "The other computer still checks in. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait."
-                    : `Check bot lock to clear the takeover. Then ${tokenConfigured ? "Reconnect bot" : "add the bot token"} to start the bot, or Back up now.`}
+                    ? "The other computer still checks in. If you stopped the other bot, wait 5 minutes. Take over only if you cannot wait."
+                    : "The bot stays stopped until the lock is free."}
                 </span>
               </p>
             ) : null}
@@ -793,10 +794,21 @@ export function BackupCard({
       </div>
 
       {writeBlockReason ? (
-        <p className="field-help backup-write-block" id="backup-write-block">
+        <div
+          className="field-help backup-write-block"
+          id="backup-write-block"
+          role="status"
+        >
           <Icon name="lock" size={14} />
-          {writeBlockReason}
-        </p>
+          <span>{writeBlockReason}</span>
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={handleCheckLock}
+          >
+            Check bot lock
+          </Button>
+        </div>
       ) : null}
 
       <div className="backup-history">
@@ -989,12 +1001,14 @@ function RestoreCheckPanel({
   botOnline,
   busy,
   onSendToOthers,
+  onReconnect,
 }: {
   check: RestoreCheck;
   timezone: string;
   botOnline: boolean;
   busy: boolean;
   onSendToOthers: () => void;
+  onReconnect: () => void;
 }) {
   if (check.state === "finished") {
     const summary = check.summary;
@@ -1060,7 +1074,17 @@ function RestoreCheckPanel({
       <p>
         {botOnline
           ? `Restore check running. The bot reads its own DMs to find each track that it sent after the backup. It sends nothing until the check ends.${backup}`
-          : `Restore check waiting. The bot sends nothing until it reads its own DMs.${backup} Choose Reconnect bot to start the check.`}
+          : `Restore check waiting. The bot sends nothing until it reads its own DMs.${backup}`}{" "}
+        {botOnline ? null : (
+          <button
+            type="button"
+            className="link-button"
+            disabled={busy}
+            onClick={onReconnect}
+          >
+            Reconnect bot
+          </button>
+        )}
       </p>
     </div>
   );

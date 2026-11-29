@@ -106,18 +106,17 @@ export function JoinInstructions({
       ) : null}
       <ol className="join-steps" role="list">
         <li>
-          <strong>{messages.join.commandLabel}</strong>
+          <p>{messages.join.commandLabel}</p>
           <code>{messages.join.command}</code>
           <p>{messages.join.retry}</p>
         </li>
         <li>
-          <strong>
-            {joinOptions(zone, mode, exchangeRounds, handoffPolicy)}
-          </strong>
+          <p>{joinOptions(zone, mode, exchangeRounds, handoffPolicy)}</p>
         </li>
         <li>
-          <strong>{messages.join.seedLabel}</strong>
-          <p>{messages.join.seedHelp}</p>
+          <p>
+            {messages.join.seedLabel} {messages.join.seedHelp}
+          </p>
         </li>
       </ol>
       <div className="join-formats">

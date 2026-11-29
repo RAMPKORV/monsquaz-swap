@@ -250,12 +250,12 @@
       },
       "decisions": [
         {
-          "actionLabel": "Review",
+          "actionLabel": "Extend 3 hours",
           "assignmentId": null,
           "canReoffer": false,
           "deadline": "27 Nov, 20:00",
           "decisionId": "evt-1794852000000000015:outage:1795795200",
-          "detail": "1 deadline passed while the bot was offline: track SP6SB8. It is on hold, so nothing expired. Extend by 3 hours to give the time back. Anyone who ran /swap join during the outage must run it again.",
+          "detail": "1 deadline passed while the bot was offline: track SP6SB8. It is on hold, so nothing expired. Extend 3 hours gives the time back, and the bot tells each holder the new deadline. Anyone who ran /swap join during the outage must run it again.",
           "due": "Awaiting host",
           "dueAt": 1795806000,
           "extensionsUsed": null,

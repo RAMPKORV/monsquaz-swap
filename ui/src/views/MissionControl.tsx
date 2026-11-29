@@ -276,7 +276,10 @@ export function MissionControlView({
                     {roundName(1)} is the seed round. Each cell is one track.
                   </p>
                 </div>
-                {event.phase === "exchange-round" ? (
+                {/* A missed-deadline next step owns Extend; the round-level
+                    control waits until no deadline step is open. */}
+                {event.phase === "exchange-round" &&
+                !queue.some((item) => item.kind === "Deadline" || item.kind === "Outage") ? (
                   <div className="header-actions">
                     <Button
                       variant="quiet"

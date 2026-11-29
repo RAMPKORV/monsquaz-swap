@@ -275,7 +275,9 @@ function Actions({
           icon="clock"
           onClick={() => handlers.onDecision(item, "extend")}
         >
-          Extend by the outage length
+          {item.decision?.actionLabel.startsWith("Extend ")
+            ? item.decision.actionLabel
+            : "Extend by the outage length"}
         </Button>
       );
     case "Expiry": {

@@ -3135,6 +3135,7 @@ fn mission_control_with_health(
         let participants =
             ParticipantRepo::list_for_event(db.conn(), &event.id).unwrap_or_default();
         for decision in open {
+            let mut outage_shift = "by the outage length".to_string();
             let assignment = decision
                 .assignment_id
                 .as_deref()
@@ -3192,6 +3193,7 @@ fn mission_control_with_health(
                     .flatten()
                     .map(|hold| outage_length(hold.offline_to - hold.offline_from))
                     .unwrap_or_else(|| "an unknown time".to_string());
+                outage_shift = length.clone();
                 let tracks = swap_engine::outage_held_tracks(db, &event.id, &decision.id)
                     .unwrap_or_default();
                 let held = match tracks.as_slice() {
@@ -3208,7 +3210,7 @@ fn mission_control_with_health(
                     "Outage",
                     format!("The bot was offline for {length}"),
                     format!(
-                        "{held} Extend by {length} to give the time back. Anyone who ran /swap join during the outage must run it again."
+                        "{held} Extend {length} gives the time back, and the bot tells each holder the new deadline. Anyone who ran /swap join during the outage must run it again."
                     ),
                 )
             } else if decision.kind == "expiry" {
@@ -3232,8 +3234,12 @@ fn mission_control_with_health(
                             .map(|participant| participant.display_name.as_str())
                             .unwrap_or("A participant")
                     ),
-                    "The track stays with its holder. Extend, mark missed, or keep waiting."
-                        .to_string(),
+                    if settings_json.mode == Mode::Async {
+                        "The track stays with its holder until you choose. Mark missed: it goes back to the queue."
+                    } else {
+                        "The track stays with its holder until you choose. Mark missed: it moves on unchanged or to a fill-in."
+                    }
+                    .to_string(),
                 )
             };
             // The welcome-back card became due when the bot came back.
@@ -3259,7 +3265,12 @@ fn mission_control_with_health(
                 title,
                 detail,
                 due: "Awaiting host".to_string(),
-                action_label: "Review".to_string(),
+                // The outage card names its one action with the length.
+                action_label: if decision.kind == "outage" {
+                    format!("Extend {outage_shift}")
+                } else {
+                    "Review".to_string()
+                },
                 assignment_id: decision.assignment_id.clone(),
                 decision_id: Some(decision.id),
                 requested_hours: decision.requested_hours,

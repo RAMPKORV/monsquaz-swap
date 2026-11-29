@@ -287,7 +287,7 @@
           "canReoffer": false,
           "deadline": "27 Nov, 18:00",
           "decisionId": "af44e766fe9c5d86d:overdue:1795806000",
-          "detail": "The track stays with its holder. Extend, mark missed, or keep waiting.",
+          "detail": "The track stays with its holder until you choose. Mark missed: it moves on unchanged or to a fill-in.",
           "due": "Awaiting host",
           "dueAt": 1795798800,
           "extensionsUsed": 0,

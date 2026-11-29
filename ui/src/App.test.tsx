@@ -739,6 +739,24 @@ describe("App", () => {
     expect(screen.getByText("Draft preview")).toBeInTheDocument();
   });
 
+  it("leaves Extend to the deadline next step while one is open", async () => {
+    setUrl("?demo=1&view=mission");
+    const { unmount } = render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const rounds = screen.getByRole("region", { name: "Rounds" });
+    expect(within(rounds).queryByRole("button", { name: "Extend deadline" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Extend 6 hours" })).toBeInTheDocument();
+    unmount();
+    setUrl("?demo=1&view=mission&state=quiet");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    expect(
+      within(screen.getByRole("region", { name: "Rounds" })).getByRole("button", {
+        name: "Extend deadline",
+      }),
+    ).toBeInTheDocument();
+  });
+
   it("keeps the view title on an error state", async () => {
     setUrl("?demo=1&view=people&state=error");
     render(<App />);

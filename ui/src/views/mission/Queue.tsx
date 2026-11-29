@@ -472,10 +472,10 @@ function Row({
       <button
         type="button"
         className="link-button queue-row__summary"
-        aria-label={`Open: ${item.title}`}
         onClick={onOpen}
       >
-        {item.summary}
+        {/* The name keeps the visible text (WCAG 2.5.3). */}
+        <span className="visually-hidden">Open:</span> {item.summary}
       </button>
       <span className="queue-row__time">{time ?? ""}</span>
       <StatusChip tone="warn">Needs a call</StatusChip>

@@ -4379,7 +4379,6 @@ select.input {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  justify-content: flex-end;
   gap: var(--space-1) var(--space-3);
 }
 
@@ -5600,4 +5599,13 @@ select.input {
   color: var(--muted);
   font-size: var(--text-sm);
   white-space: nowrap;
+}
+
+/* Narrow: the list header stacks, so the batch link and its consequence
+   start at the left edge under the title. */
+@media (max-width: 900px) {
+  .queue__more-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }

@@ -325,7 +325,7 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     fireEvent.click(
-      screen.getByRole("button", { name: /Open: Track SV76T6 needs a fill-in/ }),
+      screen.getByRole("button", { name: /Open: No one is editing SV76T6 in Round 3/ }),
     );
     fireEvent.click(
       screen.getByRole("button", { name: "Appoint a fill-in" }),

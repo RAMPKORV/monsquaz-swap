@@ -13,7 +13,7 @@ function expiry(
     id,
     kind: "Expiry",
     title: `${name} did not claim track T${id}`,
-    summary: "Offer expired",
+    summary: `${name} did not claim track T${id}`,
     consequence: "Choose what happens next.",
     at: 0,
     trackCode: `T${id}`,

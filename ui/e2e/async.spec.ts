@@ -101,6 +101,19 @@ test("the host runs an async queue from intake to the reveal", async ({
       await releaseCard.screenshot({
         path: `../target/e2e/screens/async-release-card-${theme}-${width}.png`,
       });
+
+      await page.goto(`${bridge.url}?theme=${theme}&view=plan`);
+      await expect(
+        page.getByRole("button", { name: "3 Queue" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Queue" }),
+      ).toBeVisible();
+      await expect(page.getByText("The queue runs in waves")).toBeVisible();
+      await page.screenshot({
+        path: `../target/e2e/screens/async-queue-page-${theme}-${width}.png`,
+        fullPage: true,
+      });
     }
   }
   await page.setViewportSize({ width: 1280, height: 800 });

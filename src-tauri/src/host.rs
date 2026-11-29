@@ -2685,12 +2685,7 @@ pub(crate) fn action_error(error: EngineError) -> String {
 /// A pending assignment that blocks the reveal. Assignment rounds are
 /// zero-based exchange indexes, so Round = index + 2. The host can see
 /// titles, so a titled track reads "Title (CODE)".
-fn blocked_label(
-    mode: &Mode,
-    track_code: &str,
-    title: Option<&str>,
-    round_index: u32,
-) -> String {
+fn blocked_label(mode: &Mode, track_code: &str, title: Option<&str>, round_index: u32) -> String {
     let cycle = match mode {
         Mode::Classic => format!("Round {}", round_index + 2),
         Mode::Async => format!("Wave {}", round_index + 1),

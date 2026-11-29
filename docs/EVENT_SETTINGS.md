@@ -39,7 +39,7 @@ time windows today.
 | Classic round deadline | 24 hours; final exchange 48 hours | 12–336 hours; final can differ | Yes |
 | Classic reveal projection | Recomputed at every round open or deadline move | Host sees `Reveal about <weekday date>` as an estimate | No |
 | Participation | Strict full exposure | Strict; Flexible earliest rounds with gaps | Yes |
-| Schedule visibility | Own assignments only | Own assignments only; Open schedule (assignments only, D-045; decided, building in MSW-120) | Yes |
+| Schedule visibility | Own assignments only | Own assignments only; Open schedule (assignments only, D-045) | Yes |
 | Away ranges | None | Host-recorded UTC ranges; planner skips overlapping rounds | No |
 | Round/phase dates | Host-set | Calendar windows; host can shift | No |
 
@@ -47,16 +47,17 @@ Rules:
 
 - Classic `N` total rounds means every participant can touch every other track:
   R1 seed and N-1 exchanges.
-- Strict participation requires every active handoff cap to cover every
-  exchange round. Flexible participation gives each person the earliest rounds
+- The `rounds` settings key stores the exchange rounds only, `N-1`. The total
+  is the exchange rounds plus the R1 seed round. The planner, the strict
+  check, and the join buttons use the exchange rounds.
+- Strict participation requires every active claim cap to cover every
+  exchange round. The join buttons start at the exchange rounds. Flexible participation gives each person the earliest rounds
   up to the cap and leaves coverage gaps. The host fills the gaps.
 - An away range removes the overlapping projected rounds. Strict participation
   refuses the plan and asks for flexible participation.
 - Open schedule shows which participant edits which track code in each round.
   It must never show seed owners, titles, or comments before the reveal
-  (D-045). Decided, building in MSW-120: the open mode currently exposes the
-  seed owners, the titles, and the comments. The join card discloses this
-  rule.
+  (D-045). `/swap status` and the join card follow this rule.
 - Above 12 participants, each track can have many contributors. The planner
   must show the contributor count and the event duration.
 - The host can cap the length. A capped event does not touch every track with

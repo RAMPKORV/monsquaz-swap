@@ -2722,6 +2722,27 @@ def build_scenarios(world: World) -> list[Scenario]:
             pending=True,
         )
     )
+    # D-086: the join buttons start at the exchange count in a strict event,
+    # so a claim cap from the bot never triggers the strict refusal.
+    scenarios.append(
+        Scenario(
+            id="S-JOIN-CLAIM-CAP",
+            name="The join DM asks for the claim cap and the timezone with buttons",
+            feature="specs/features/join_and_seed.feature",
+            precondition=z3.And(
+                world.participation_mode == Participation.STRICT,
+                world.exchange_rounds == 4,
+            ),
+            action=world.max_handoffs[0] >= world.exchange_rounds,
+            postcondition=z3.Not(
+                z3.And(
+                    world.participation_mode == Participation.STRICT,
+                    world.max_handoffs[0] < world.exchange_rounds,
+                )
+            ),
+            rules=("R-STRICT-REFUSAL",),
+        )
+    )
     # Async expiry protection, re-offer, reminder, and release (MSW-084..087).
     scenarios.append(
         Scenario(

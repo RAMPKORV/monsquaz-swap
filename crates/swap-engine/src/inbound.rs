@@ -35,7 +35,7 @@ use crate::leave::{
 };
 use crate::preferences::{
     TITLE_FIELD, ZoneChoice, extend_buttons, minimum_tracks, parse_extend_token, picks_tracks,
-    region_buttons, set_participant_timezone, set_participant_tracks, status_buttons,
+    region_buttons, set_participant_timezone, set_participant_tracks, split_owner, status_buttons,
     title_buttons, title_modal, track_buttons, zone_buttons, zone_for_token,
 };
 use crate::prepare::DeliveryPreparer;
@@ -942,12 +942,12 @@ impl InboundService {
         let (step, buttons) = if picks_tracks(&settings) {
             (
                 "Pick how many tracks you will edit.",
-                track_buttons(&event.id, minimum_tracks(&settings), max_handoffs),
+                track_buttons(&event.id, user_id, minimum_tracks(&settings), max_handoffs),
             )
         } else {
             (
                 "Pick your region for quiet hours, or press Skip.",
-                region_buttons(&event.id),
+                region_buttons(&event.id, user_id),
             )
         };
         let content = format!(
@@ -1096,22 +1096,58 @@ impl InboundService {
             .unwrap_or_default())
     }
 
-    /// The track count step. A count sets it and moves to the region step.
-    /// The same count twice is one change.
+    /// The value of a choice token when the presser owns it. Otherwise the
+    /// bot answers and nothing changes.
+    async fn owned_value<'a>(
+        &self,
+        interaction: &InteractionRef,
+        user_id: &str,
+        token: Option<&'a str>,
+    ) -> Option<&'a str> {
+        match token.and_then(split_owner) {
+            Some((owner, value)) if owner == user_id => Some(value),
+            Some(_) => {
+                self.reply(interaction, NOT_YOURS, Vec::new()).await;
+                None
+            }
+            None => {
+                self.reply(interaction, CHOICE_FAILED, Vec::new()).await;
+                None
+            }
+        }
+    }
+
+    /// The claim cap step. A cap sets it and moves to the region step. The
+    /// same cap twice is one change. After the signups close nothing changes.
     async fn tracks_choice(
         &self,
         interaction: &InteractionRef,
         user_id: &str,
         event_id: &str,
-        token: Option<&str>,
+        value: &str,
     ) -> Result<(), String> {
-        let Some(count) = token.and_then(|token| token.parse::<u32>().ok()) else {
+        let open = {
+            let db = self.lock();
+            EventRepo::get(db.conn(), event_id)
+                .map_err(|error| error.to_string())?
+                .is_some_and(|event| {
+                    matches!(
+                        event.state,
+                        swap_core::EventState::Draft | swap_core::EventState::Signup
+                    )
+                })
+        };
+        if !open {
+            self.reply(interaction, SIGNUPS_CLOSED, Vec::new()).await;
+            return Ok(());
+        }
+        let Ok(count) = value.parse::<u32>() else {
             let settings = self.event_settings(event_id)?;
             let current = self
                 .participant_record(event_id, user_id)?
                 .map(|participant| participant.max_handoffs)
                 .unwrap_or(crate::preferences::MAX_TRACKS);
-            let buttons = track_buttons(event_id, minimum_tracks(&settings), current);
+            let buttons = track_buttons(event_id, user_id, minimum_tracks(&settings), current);
             self.reply(interaction, "Pick how many tracks you will edit.", buttons)
                 .await;
             return Ok(());
@@ -1127,20 +1163,15 @@ impl InboundService {
                     &format!(
                         "You will edit up to {count} tracks. Now pick your region for quiet hours, or press Skip."
                     ),
-                    region_buttons(event_id),
+                    region_buttons(event_id, user_id),
                 )
                 .await
             }
             Err(EngineError::WrongEventState { .. }) => {
-                self.reply(
-                    interaction,
-                    "Signups are closed, so your track count stays as it is.",
-                    Vec::new(),
-                )
-                .await
+                self.reply(interaction, SIGNUPS_CLOSED, Vec::new()).await
             }
             Err(error) => {
-                eprintln!("track count failed: {error}");
+                eprintln!("claim cap failed: {error}");
                 self.reply(interaction, CHOICE_FAILED, Vec::new()).await
             }
         }
@@ -1151,38 +1182,38 @@ impl InboundService {
     async fn region_choice(
         &self,
         interaction: &InteractionRef,
+        user_id: &str,
         event_id: &str,
-        token: Option<&str>,
+        value: &str,
     ) -> Result<(), String> {
-        match token {
-            None => {
-                self.reply(
-                    interaction,
-                    "Pick your region for quiet hours, or press Skip.",
-                    region_buttons(event_id),
-                )
-                .await
+        if value.is_empty() {
+            self.reply(
+                interaction,
+                "Pick your region for quiet hours, or press Skip.",
+                region_buttons(event_id, user_id),
+            )
+            .await;
+            return Ok(());
+        }
+        match zone_buttons(event_id, user_id, value) {
+            Some(buttons) => {
+                self.reply(interaction, "Pick your timezone.", buttons)
+                    .await
             }
-            Some(region) => match zone_buttons(event_id, region) {
-                Some(buttons) => {
-                    self.reply(interaction, "Pick your timezone.", buttons)
-                        .await
-                }
-                None => self.reply(interaction, CHOICE_FAILED, Vec::new()).await,
-            },
+            None => self.reply(interaction, CHOICE_FAILED, Vec::new()).await,
         }
         Ok(())
     }
 
-    /// The zone step. Skip keeps the current zone.
+    /// The zone step. Skip keeps the current zone and names it.
     async fn zone_choice(
         &self,
         interaction: &InteractionRef,
         user_id: &str,
         event_id: &str,
-        token: Option<&str>,
+        value: &str,
     ) -> Result<(), String> {
-        let content = match token.and_then(zone_for_token) {
+        let content = match zone_for_token(value) {
             Some(ZoneChoice::Zone(zone)) => {
                 let outcome = {
                     let db = self.lock();
@@ -1203,7 +1234,7 @@ impl InboundService {
                     .unwrap_or_else(|| "UTC".to_string());
                 format!("Skipped. Quiet hours follow {zone}.")
             }
-            _ => CHOICE_FAILED.to_string(),
+            None => CHOICE_FAILED.to_string(),
         };
         self.reply(interaction, &content, Vec::new()).await;
         Ok(())
@@ -1275,9 +1306,19 @@ impl InboundService {
         token: Option<&str>,
     ) -> Result<(), String> {
         let Some((hours, assignment_id, due_at)) = token.and_then(parse_extend_token) else {
-            // An older DM: its Extend button asks for 6 hours.
-            self.reply(interaction, ACK_TEXT, Vec::new()).await;
-            return self.handle_extension(event_id, user_id, 6).await;
+            // An older button names no hours. Ask instead of guessing.
+            let (content, buttons) = match self.held_turn(event_id, user_id)? {
+                Some((turn, due)) => (
+                    format!(
+                        "Pick how much more time you need for track {}.",
+                        turn.track_code
+                    ),
+                    extend_buttons(event_id, &turn.id, due),
+                ),
+                None => (NO_CLAIMED_TRACK.to_string(), Vec::new()),
+            };
+            self.reply(interaction, &content, buttons).await;
+            return Ok(());
         };
         let turn = {
             let db = self.lock();
@@ -1305,20 +1346,27 @@ impl InboundService {
         self.handle_extension(event_id, user_id, hours).await
     }
 
-    /// `/swap extend`: the extension buttons for the held track.
-    async fn extend_command(&self, event_id: &str, user_id: &str) -> Result<(), String> {
+    /// The claimed or overdue turn of a participant and its deadline.
+    fn held_turn(
+        &self,
+        event_id: &str,
+        user_id: &str,
+    ) -> Result<Option<(swap_db::AssignmentRecord, i64)>, String> {
         let held = [
             swap_core::AssignmentStatus::Claimed,
             swap_core::AssignmentStatus::Overdue,
         ];
-        let turn = {
-            let db = self.lock();
-            AssignmentRepo::list_for_event(db.conn(), event_id)
-                .map_err(|error| error.to_string())?
-                .into_iter()
-                .find(|turn| turn.participant_id == user_id && held.contains(&turn.status))
-        };
-        match turn.and_then(|turn| turn.due_at.map(|due| (turn, due))) {
+        let db = self.lock();
+        Ok(AssignmentRepo::list_for_event(db.conn(), event_id)
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .find(|turn| turn.participant_id == user_id && held.contains(&turn.status))
+            .and_then(|turn| turn.due_at.map(|due| (turn, due))))
+    }
+
+    /// `/swap extend`: the extension buttons for the held track.
+    async fn extend_command(&self, event_id: &str, user_id: &str) -> Result<(), String> {
+        match self.held_turn(event_id, user_id)? {
             Some((turn, due)) => {
                 self.notify_with(
                     user_id,
@@ -1330,13 +1378,7 @@ impl InboundService {
                 )
                 .await
             }
-            None => {
-                self.notify(
-                    user_id,
-                    "You have no claimed track to extend. Claim an offer first.",
-                )
-                .await
-            }
+            None => self.notify(user_id, NO_CLAIMED_TRACK).await,
         }
         Ok(())
     }
@@ -1395,7 +1437,7 @@ impl InboundService {
         self.notify_with(
             user_id,
             &status_text(&view),
-            status_buttons(&event.id, event.state, &settings),
+            status_buttons(&event.id, user_id, event.state, &settings),
         )
         .await;
         Ok(())
@@ -1692,6 +1734,12 @@ const NO_OPEN_OFFER: &str = "You have no open offer.";
 
 const CHOICE_FAILED: &str = "That choice did not work. Run /swap status to start again.";
 
+const NO_CLAIMED_TRACK: &str = "You have no claimed track to extend. Claim an offer first.";
+
+const NOT_YOURS: &str = "These buttons belong to another participant. Nothing changed.";
+
+const SIGNUPS_CLOSED: &str = "Signups are closed, so your claim cap stays as it is.";
+
 impl InboundService {
     pub async fn process(&self, event: InboundEvent) -> Result<(), String> {
         if !self.wait_for_backfill(&event.user_id().0).await {
@@ -1767,27 +1815,28 @@ impl InboundService {
                     )
                     .await
                 }
-                Action::Tracks => {
-                    self.tracks_choice(
-                        &interaction,
-                        &user_id.0,
-                        custom_id.event_id(),
-                        custom_id.token(),
-                    )
-                    .await
-                }
-                Action::Region => {
-                    self.region_choice(&interaction, custom_id.event_id(), custom_id.token())
+                Action::Tracks | Action::Region | Action::Zone => {
+                    let Some(value) = self
+                        .owned_value(&interaction, &user_id.0, custom_id.token())
                         .await
-                }
-                Action::Zone => {
-                    self.zone_choice(
-                        &interaction,
-                        &user_id.0,
-                        custom_id.event_id(),
-                        custom_id.token(),
-                    )
-                    .await
+                    else {
+                        return Ok(());
+                    };
+                    let event_id = custom_id.event_id();
+                    match custom_id.action() {
+                        Action::Tracks => {
+                            self.tracks_choice(&interaction, &user_id.0, event_id, value)
+                                .await
+                        }
+                        Action::Region => {
+                            self.region_choice(&interaction, &user_id.0, event_id, value)
+                                .await
+                        }
+                        _ => {
+                            self.zone_choice(&interaction, &user_id.0, event_id, value)
+                                .await
+                        }
+                    }
                 }
                 Action::Title => self.title_button(&interaction, &custom_id).await,
                 _ => Ok(()),

@@ -68,3 +68,20 @@ Feature: Participation, availability, and schedule visibility
     And the participant uses the status command
     Then the bot shows the track as working with its due time
     And the bot does not show the open offer
+
+  Scenario: The status command offers to change the choices
+    Given a participant in a classic event that is open for signups
+    When the participant uses the status command
+    Then the DM has a "Change tracks" button and a "Change timezone" button
+
+  Scenario: The status command offers only the timezone after the signups close
+    Given a participant in an event after the signups close
+    When the participant uses the status command
+    Then the DM has only the "Change timezone" button
+    And an async event that fixes the claim cap shows only the "Change timezone" button
+
+  Scenario: An old Change tracks button does nothing after the signups close
+    Given a participant with a "Change tracks" button from before the signups closed
+    When the participant presses that button or a claim cap button after the signups close
+    Then the app does not change the claim cap
+    And the bot tells the participant that the signups are closed

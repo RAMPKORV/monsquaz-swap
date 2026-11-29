@@ -94,9 +94,9 @@ Feature: Claim and submit delivery
     Then the bot answers the command once with an ephemeral message
     And the bot sends the answer by DM
 
-  Scenario: A Claim, Skip, or Extend button gets one ephemeral answer before the DM
+  Scenario: A Claim, Skip, or extension button gets one ephemeral answer before the DM
     Given an active participant with an offer or a claimed track
-    When the participant presses a Claim, Skip, or Extend button
+    When the participant presses a Claim, Skip, or extension button
     Then the bot answers the press once with an ephemeral message
     And the bot sends the answer by DM
 

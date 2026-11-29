@@ -907,7 +907,7 @@ file. A later issue can add an explicit DACL if a security review requires it.
 **Decision:** no `/swap` subcommand has an option. A participant never types a
 parameter. The bot shows every choice as buttons, one step at a time. Free
 text uses a button that opens a Discord modal with one field. The join DM asks
-for the track count and then the timezone. A title prompt has a "Name the
+for the claim cap and then the timezone. A title prompt has a "Name the
 track" button. A deadline prompt has 1, 6, and 12 hour buttons. A button binds
 to the person and to the turn, so a double press is one action.
 **Consequences:** a registration test fails when a subcommand has an option.

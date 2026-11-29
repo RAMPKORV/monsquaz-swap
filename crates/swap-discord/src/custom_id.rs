@@ -23,7 +23,7 @@ pub enum Action {
     Status,
     Schedule,
     Help,
-    /// Set the track count. The token is the count; none shows the choice.
+    /// Set the claim cap. The token is the cap; none shows the choice.
     Tracks,
     /// Show the zones of one region. The token is the region; none shows
     /// the regions.

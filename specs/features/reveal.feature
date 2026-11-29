@@ -140,8 +140,23 @@ Feature: Reveal and album
     Given a final track without a title
     When the final holder does not provide a title
     Then the bot asks the previous submitter for the title with the track code
-    And the previous submitter can use /swap title without the track code when exactly one track waits for a title from that person
-    And the previous submitter can use /swap title with the track code
+    And the DM has a "Name the track" button
+    And the title command shows one button for each track that waits for a title from that person
     And the app records the fallback in the audit log
     And the host can set the title before the reveal
     And the app keeps the track code until a title is set
+
+  Scenario: The title button opens a form with one field
+    Given a final holder who submitted the final edit
+    When the participant presses "Name the track"
+    Then the bot shows a form with one title field
+    When the participant sends the form two times with the same title
+    Then the app records one title
+    And the bot answers each send once
+    And the app refuses the form from another member
+
+  Scenario: An empty or too long title is refused
+    Given a participant who sees the title form
+    When the participant sends an empty title or a title longer than 80 characters
+    Then the app does not record the title
+    And the bot refuses with one sentence that names the limit

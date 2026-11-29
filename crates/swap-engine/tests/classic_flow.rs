@@ -3964,7 +3964,7 @@ fn the_reveal_zip_carries_the_tracks_and_credits() {
 /// within three seconds. Every participant command and button must get exactly
 /// one private answer, even when the real answer is a DM.
 // scenario: A swap command gets one ephemeral answer before the DM
-// scenario: A Claim, Skip, or Extend button gets one ephemeral answer before the DM
+// scenario: A Claim, Skip, or extension button gets one ephemeral answer before the DM
 #[tokio::test]
 async fn every_participant_interaction_gets_one_private_answer() {
     use std::sync::{Arc, Mutex};

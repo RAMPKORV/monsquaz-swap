@@ -36,10 +36,31 @@ Feature: Joining and seeding
   @pending
   Scenario: Signup collects scheduling inputs
     Given a guild member who joins
-    Then the app records the member's timezone
-    And the app records the maximum handoff budget
-    And the app records optional away dates
+    Then the app records optional away dates
     And the app records notification preferences
+
+  Scenario: The join DM asks for the claim cap and the timezone with buttons
+    Given a classic event that is open for signups
+    When a guild member uses the join command
+    Then the bot sends a DM with one button for each claim cap from the minimum to 20
+    And the current claim cap is the primary button
+    When the member presses the same claim cap two times
+    Then the app records the claim cap one time
+    And the bot shows one button for each region and a Skip button
+
+  Scenario: The member picks a timezone by region and zone
+    Given a member who sees the region buttons
+    When the member presses Skip
+    Then the app keeps the host timezone for the member
+    And the bot names that timezone
+    When the member presses a region and then a zone
+    Then the app records the timezone
+
+  Scenario: An async join skips the claim cap step
+    Given an async event that is open for signups
+    When a guild member uses the join command
+    Then the bot sends a DM with the region buttons and a Skip button
+    And the DM has no claim cap button
 
   @pending
   Scenario: The host opens Round 1 with the pack

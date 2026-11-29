@@ -2,16 +2,16 @@
 //!
 //! No slash command takes an option. The bot offers every choice as buttons,
 //! one step at a time, and free text as a modal with one field. This module
-//! builds those buttons and stores the track count and the timezone.
+//! builds those buttons and stores the claim cap and the timezone.
 
 use swap_core::{EventState, Membership};
-use swap_db::{Db, EventRepo, ParticipantRepo};
+use swap_db::{AuditRepo, Db, EventRepo, ParticipantRepo};
 use swap_discord::{Action, Button, ButtonStyle, CustomId, ModalRequest};
 
 use crate::engine::EngineError;
 use crate::settings::{EventSettings, Mode};
 
-/// The largest track count a participant can pick.
+/// The largest claim cap a participant can pick.
 pub const MAX_TRACKS: u32 = 20;
 
 /// Regions for the timezone step: token and label.
@@ -96,7 +96,21 @@ const ZONES: &[(&str, &str, &str)] = &[
 /// The token of the Skip button in the timezone step.
 const SKIP: &str = "skip";
 
-/// The smallest track count. A strict event needs one track per round.
+/// A choice token names its participant: `<user>_<value>`. An empty value
+/// shows the choice. A press by another member changes nothing, also in a
+/// private-thread fallback that other members can see.
+fn owned(user_id: &str, value: &str) -> String {
+    format!("{user_id}_{value}")
+}
+
+/// The participant and the value of a choice token.
+pub fn split_owner(token: &str) -> Option<(&str, &str)> {
+    token
+        .rsplit_once('_')
+        .filter(|(owner, _)| !owner.is_empty())
+}
+
+/// The smallest claim cap. A strict event needs one track per round.
 pub fn minimum_tracks(settings: &EventSettings) -> u32 {
     let strict = settings.handoff_policy.as_deref() != Some("Flexible");
     match settings.rounds {
@@ -105,7 +119,7 @@ pub fn minimum_tracks(settings: &EventSettings) -> u32 {
     }
 }
 
-/// True when the participant picks a track count. In async mode the host
+/// True when the participant picks a claim cap. In async mode the host
 /// sets it.
 pub fn picks_tracks(settings: &EventSettings) -> bool {
     settings.mode != Mode::Async
@@ -127,8 +141,8 @@ fn button(
         })
 }
 
-/// One button per track count. The current count is the primary button.
-pub fn track_buttons(event_id: &str, minimum: u32, current: u32) -> Vec<Button> {
+/// One button per claim cap. The current cap is the primary button.
+pub fn track_buttons(event_id: &str, user_id: &str, minimum: u32, current: u32) -> Vec<Button> {
     (minimum..=MAX_TRACKS)
         .filter_map(|count| {
             let style = if count == current {
@@ -139,7 +153,7 @@ pub fn track_buttons(event_id: &str, minimum: u32, current: u32) -> Vec<Button> 
             button(
                 event_id,
                 Action::Tracks,
-                Some(count.to_string()),
+                Some(owned(user_id, &count.to_string())),
                 &count.to_string(),
                 style,
             )
@@ -148,14 +162,14 @@ pub fn track_buttons(event_id: &str, minimum: u32, current: u32) -> Vec<Button> 
 }
 
 /// The region step: one button per region, and Skip.
-pub fn region_buttons(event_id: &str) -> Vec<Button> {
+pub fn region_buttons(event_id: &str, user_id: &str) -> Vec<Button> {
     REGIONS
         .iter()
         .filter_map(|(token, label)| {
             button(
                 event_id,
                 Action::Region,
-                Some((*token).to_string()),
+                Some(owned(user_id, token)),
                 label,
                 ButtonStyle::Secondary,
             )
@@ -163,7 +177,7 @@ pub fn region_buttons(event_id: &str) -> Vec<Button> {
         .chain(button(
             event_id,
             Action::Zone,
-            Some(SKIP.to_string()),
+            Some(owned(user_id, SKIP)),
             "Skip",
             ButtonStyle::Secondary,
         ))
@@ -171,7 +185,7 @@ pub fn region_buttons(event_id: &str) -> Vec<Button> {
 }
 
 /// The zone step for one region. `None` for an unknown region.
-pub fn zone_buttons(event_id: &str, region: &str) -> Option<Vec<Button>> {
+pub fn zone_buttons(event_id: &str, user_id: &str, region: &str) -> Option<Vec<Button>> {
     REGIONS.iter().any(|(token, _)| *token == region).then(|| {
         ZONES
             .iter()
@@ -181,7 +195,7 @@ pub fn zone_buttons(event_id: &str, region: &str) -> Option<Vec<Button>> {
                 button(
                     event_id,
                     Action::Zone,
-                    Some(index.to_string()),
+                    Some(owned(user_id, &index.to_string())),
                     label,
                     ButtonStyle::Secondary,
                 )
@@ -209,16 +223,21 @@ pub fn zone_for_token(token: &str) -> Option<ZoneChoice> {
         .map(|(_, zone, _)| ZoneChoice::Zone(zone))
 }
 
-/// The buttons under `/swap status`. The track count can change only before
+/// The buttons under `/swap status`. The claim cap can change only before
 /// the signups close.
-pub fn status_buttons(event_id: &str, state: EventState, settings: &EventSettings) -> Vec<Button> {
+pub fn status_buttons(
+    event_id: &str,
+    user_id: &str,
+    state: EventState,
+    settings: &EventSettings,
+) -> Vec<Button> {
     let open = matches!(state, EventState::Draft | EventState::Signup);
     let tracks = (open && picks_tracks(settings))
         .then(|| {
             button(
                 event_id,
                 Action::Tracks,
-                None,
+                Some(owned(user_id, "")),
                 "Change tracks",
                 ButtonStyle::Secondary,
             )
@@ -229,7 +248,7 @@ pub fn status_buttons(event_id: &str, state: EventState, settings: &EventSetting
         .chain(button(
             event_id,
             Action::Region,
-            None,
+            Some(owned(user_id, "")),
             "Change timezone",
             ButtonStyle::Secondary,
         ))
@@ -317,7 +336,7 @@ fn member(
     Ok(participant)
 }
 
-/// Set the track count. It is allowed only before the signups close. The
+/// Set the claim cap. It is allowed only before the signups close. The
 /// same count again changes nothing.
 pub fn set_participant_tracks(
     db: &Db,
@@ -330,7 +349,7 @@ pub fn set_participant_tracks(
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
     if !matches!(event.state, EventState::Draft | EventState::Signup) {
         return Err(EngineError::WrongEventState {
-            action: "track count",
+            action: "claim cap",
             state: event.state,
             expected: "draft or signup",
         });
@@ -342,6 +361,15 @@ pub fn set_participant_tracks(
         participant.max_handoffs = count;
         participant.updated_at = now;
         ParticipantRepo::upsert(db.conn(), &participant)?;
+        AuditRepo::insert(
+            db.conn(),
+            event_id,
+            now,
+            "Participant",
+            "Claim cap set",
+            None,
+            &serde_json::json!({ "claimCap": count }).to_string(),
+        )?;
     }
     Ok(count)
 }
@@ -370,7 +398,7 @@ mod tests {
     #[test]
     fn every_region_has_at_most_25_zones_and_every_zone_parses() {
         for (region, _) in REGIONS {
-            let buttons = zone_buttons("evt-1", region).unwrap();
+            let buttons = zone_buttons("evt-1", "u1", region).unwrap();
             assert!(!buttons.is_empty() && buttons.len() <= 25, "{region}");
         }
         for (_, zone, _) in ZONES {
@@ -378,6 +406,9 @@ mod tests {
         }
         assert_eq!(zone_for_token("skip"), Some(ZoneChoice::Skip));
         assert_eq!(zone_for_token("999"), None);
+        assert_eq!(split_owner("user-09_eu"), Some(("user-09", "eu")));
+        assert_eq!(split_owner("123_"), Some(("123", "")));
+        assert_eq!(split_owner("_eu"), None);
     }
 
     #[test]

@@ -165,12 +165,7 @@ mod tests {
     #[test]
     fn a_bot_token_is_removed() {
         // Built at run time so no token-shaped literal lives in the tree.
-        let token = format!(
-            "{}.{}.{}",
-            "MTA1".repeat(5),
-            "Gx4Yz9".to_string(),
-            "abc".repeat(14)
-        );
+        let token = format!("{}.{}.{}", "MTA1".repeat(5), "Gx4Yz9", "abc".repeat(14));
         let text = redact(&format!("connect with {token} failed"));
         assert!(!text.contains("Gx4Yz9"));
         assert!(text.contains("[redacted token]"));

@@ -288,6 +288,20 @@ export function SettingsView({
                     : "Not selected"}
                 </span>
               </div>
+              <div className="channel-map__row">
+                <div>
+                  <span className="field-label">Host channel</span>
+                  <span className="field-help">
+                    Private channel for host alerts. Optional; the bot lock
+                    message goes here.
+                  </span>
+                </div>
+                <span className="channel-map__value">
+                  {settings.hostChannelName
+                    ? `#${settings.hostChannelName}`
+                    : "Same as the announcement channel"}
+                </span>
+              </div>
             </div>
           </section>
 

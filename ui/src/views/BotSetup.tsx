@@ -135,6 +135,7 @@ export function BotSetupDialog({
     settings.announcementChannelId,
   );
   const [revealId, setRevealId] = useState(settings.revealChannelId);
+  const [hostId, setHostId] = useState(settings.hostChannelId);
   const [userId, setUserId] = useState(
     demoErrorKey === "test" ? "not-a-user" : "",
   );
@@ -237,6 +238,10 @@ export function BotSetupDialog({
   const revealName =
     channels.find((channel) => channel.id === revealId)?.name ??
     settings.revealChannelName;
+  const hostName = hostId
+    ? (channels.find((channel) => channel.id === hostId)?.name ??
+      settings.hostChannelName)
+    : "";
 
   async function fetchChannels(nextGuildId: string) {
     const list = await loadBotChannels(token, nextGuildId);
@@ -249,6 +254,11 @@ export function BotSetupDialog({
       list.find((channel) => channel.id !== announcement?.id);
     setAnnouncementId(announcement?.id ?? "");
     setRevealId(reveal?.id ?? "");
+    setHostId(
+      list.some((channel) => channel.id === settings.hostChannelId)
+        ? settings.hostChannelId
+        : "",
+    );
     return list;
   }
 
@@ -270,6 +280,7 @@ export function BotSetupDialog({
         setChannels([]);
         setAnnouncementId("");
         setRevealId("");
+        setHostId("");
         setNotice({
           tone: "warn",
           text: "The bot is in no server yet. Select Open invite, add the bot, then select Refresh servers.",
@@ -310,6 +321,7 @@ export function BotSetupDialog({
       setChannels([]);
       setAnnouncementId("");
       setRevealId("");
+      setHostId("");
       setError(describeError(nextError, "mapping"));
     } finally {
       setBusy(null);
@@ -338,6 +350,7 @@ export function BotSetupDialog({
         setChannels([]);
         setAnnouncementId("");
         setRevealId("");
+        setHostId("");
         setNotice({
           tone: "warn",
           text: "The bot is in no server yet. Select Open invite, add the bot, then select Refresh servers.",
@@ -374,6 +387,7 @@ export function BotSetupDialog({
         guildId,
         announcementChannelId: announcementId,
         revealChannelId: revealId,
+        hostChannelId: hostId,
         allowSessionOnly: sessionOnly,
       });
       setSaved(true);
@@ -483,6 +497,7 @@ export function BotSetupDialog({
     setGuildId("");
     setAnnouncementId("");
     setRevealId("");
+    setHostId("");
     setToken("");
     setUserId("");
     setConfirmClear(false);
@@ -634,6 +649,7 @@ export function BotSetupDialog({
                 setGuildId("");
                 setAnnouncementId("");
                 setRevealId("");
+                setHostId("");
                 setNotice(null);
                 setError(null);
               }
@@ -782,6 +798,29 @@ export function BotSetupDialog({
             </select>
           </Field>
 
+          <Field
+            label="Host channel"
+            htmlFor="bot-host"
+            helpId="bot-host-help"
+            help="Private channel for host alerts. Optional; the bot lock message goes here."
+          >
+            <select
+              id="bot-host"
+              className="input"
+              value={hostId}
+              aria-describedby="bot-host-help"
+              disabled={busy === "channels" || channels.length < 2}
+              onChange={(event) => setHostId(event.target.value)}
+            >
+              <option value="">Same as announcements</option>
+              {channels.map((channel) => (
+                <option key={channel.id} value={channel.id}>
+                  #{channel.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+
           {announcementId && announcementId === revealId ? (
             <p className="field-error" id="bot-channel-error" role="alert">
               Choose two different channels for announcements and the reveal.
@@ -806,6 +845,12 @@ export function BotSetupDialog({
             <span className="field-label">Reveal channel</span>
             <span className="field-help">
               {revealName ? `#${revealName}` : "Not selected"}
+            </span>
+          </div>
+          <div>
+            <span className="field-label">Host channel</span>
+            <span className="field-help">
+              {hostName ? `#${hostName}` : "Same as the announcement channel"}
             </span>
           </div>
           <p className="field-help">

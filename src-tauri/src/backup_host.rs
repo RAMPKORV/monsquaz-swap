@@ -565,11 +565,22 @@ pub(crate) async fn claim_writer_with_lease(
     let config = read_config(data);
     let root = config.root();
     let me = machine_id(data)?;
-    let (epoch, written) = writer_lease::acquire(discord, channel, &me, now, |lease| {
-        let db = Db::open(data.join(DB_FILE))?;
-        writer::record_discord_lease(db.conn(), lease)?;
-        writer::claim(db.conn(), root.as_deref(), &me, now)
-    })
+    let (previous, next) =
+        lease_tokens(data, &me).map_err(|error| redact(error, data, config.folder.as_deref()))?;
+    let (epoch, written) = writer_lease::acquire(
+        discord,
+        channel,
+        &me,
+        (previous.as_deref(), &next),
+        now,
+        |lease| {
+            let db = Db::open(data.join(DB_FILE))?;
+            writer::record_discord_lease(db.conn(), lease)?;
+            let epoch = writer::claim(db.conn(), root.as_deref(), &me, now)?;
+            writer::store_lease_token(db.conn(), &me, &next)?;
+            Ok(epoch)
+        },
+    )
     .await
     .map_err(|error| match error {
         LeaseError::Writer(error) => start_message(error, data, config.folder.as_deref()),
@@ -579,6 +590,16 @@ pub(crate) async fn claim_writer_with_lease(
     })?;
     record_lease(data, &written);
     Ok(WriterFence::new(&me, root, epoch))
+}
+
+/// The lease id of the last claim of this machine, and a new random lease id
+/// for the next claim.
+fn lease_tokens(data: &Path, me: &str) -> Result<(Option<String>, String), writer::WriterError> {
+    let db = Db::open(data.join(DB_FILE))?;
+    Ok((
+        writer::read_lease_token(db.conn(), me)?,
+        writer::new_lease_token()?,
+    ))
 }
 
 /// Keep the lease that the app just wrote or read. The fence reads it.
@@ -657,17 +678,25 @@ pub(crate) fn open_as_writer(
         .map_err(|error| redact(error, data, None))
 }
 
-/// The channel for the Discord lease: the host-only alert channel when one is
-/// mapped, otherwise the announcement channel.
+/// The channel for the Discord lease and host alerts: the private host channel
+/// when one is mapped, otherwise the announcement channel.
 pub(crate) fn lease_channel(settings: &crate::host::SettingsDto) -> Option<DiscordChannelId> {
-    [
-        &settings.alert_channel_id,
-        &settings.announcement_channel_id,
-    ]
-    .into_iter()
-    .map(|channel| channel.trim())
-    .find(|channel| !channel.is_empty())
-    .map(DiscordChannelId::new)
+    [&settings.host_channel_id, &settings.announcement_channel_id]
+        .into_iter()
+        .map(|channel| channel.trim())
+        .find(|channel| !channel.is_empty())
+        .map(DiscordChannelId::new)
+}
+
+/// The channel for host alerts: the host channel when one is mapped,
+/// otherwise `fallback` (the announcement channel).
+#[cfg(feature = "live")]
+pub(crate) fn host_alert_channel(app: &AppHandle, fallback: Option<String>) -> Option<String> {
+    crate::host::read_settings(app)
+        .ok()
+        .and_then(|settings| lease_channel(&settings))
+        .map(|channel| channel.0)
+        .or(fallback)
 }
 
 /// The port and channel for the Discord lease: the token in the keychain and
@@ -705,7 +734,16 @@ pub(crate) async fn renew_lease(
     let Ok(me) = machine_id(data) else {
         return LeaseTick::Stop;
     };
-    let renewal = writer_lease::renew(discord, channel, &me, fence.epoch(), now).await;
+    let token = Db::open(data.join(DB_FILE))
+        .map_err(writer::WriterError::from)
+        .and_then(|db| writer::read_lease_token(db.conn(), &me));
+    let renewal = match token {
+        Ok(Some(token)) => {
+            writer_lease::renew(discord, channel, &me, &token, fence.epoch(), now).await
+        }
+        // The claim stored no lease id: the lease is not this machine's.
+        _ => return LeaseTick::Stop,
+    };
     let mut renewed_at = runtime
         .lease_renewed_at
         .lock()
@@ -745,23 +783,32 @@ pub(crate) async fn take_over_writer(
     let config = read_config(data);
     let root = config.root();
     let me = machine_id(data).map_err(HostError::bot_lock)?;
-    let local = |lease: Option<&writer::WriterLock>| {
-        let db = Db::open(data.join(DB_FILE))?;
-        if lease.is_some() {
-            writer::record_discord_lease(db.conn(), lease)?;
-        }
-        writer::take_over(db.conn(), root.as_deref(), &me, now, confirmation)
-    };
+    let map_error = |error| map_writer_error(error, data, config.folder.as_deref());
     let Some((discord, channel)) = lease else {
-        return local(None)
-            .map_err(|error| map_writer_error(error, data, config.folder.as_deref()));
+        let db = Db::open(data.join(DB_FILE)).map_err(|error| map_error(error.into()))?;
+        return writer::take_over(db.conn(), root.as_deref(), &me, now, confirmation)
+            .map_err(map_error);
     };
-    let (epoch, written) = writer_lease::acquire(discord, channel, &me, now, local)
-        .await
-        .map_err(|error| match error {
-            LeaseError::Writer(error) => map_writer_error(error, data, config.folder.as_deref()),
-            LeaseError::Discord(error) => HostError::bot_lock(error.to_string()),
-        })?;
+    let (previous, next) = lease_tokens(data, &me).map_err(map_error)?;
+    let (epoch, written) = writer_lease::acquire(
+        discord,
+        channel,
+        &me,
+        (previous.as_deref(), &next),
+        now,
+        |lease| {
+            let db = Db::open(data.join(DB_FILE))?;
+            writer::record_discord_lease(db.conn(), lease)?;
+            let epoch = writer::take_over(db.conn(), root.as_deref(), &me, now, confirmation)?;
+            writer::store_lease_token(db.conn(), &me, &next)?;
+            Ok(epoch)
+        },
+    )
+    .await
+    .map_err(|error| match error {
+        LeaseError::Writer(error) => map_error(error),
+        LeaseError::Discord(error) => HostError::bot_lock(error.to_string()),
+    })?;
     record_lease(data, &written);
     Ok(epoch)
 }
@@ -1784,7 +1831,7 @@ mod tests {
         ));
     }
 
-    // scenario: A failed bot lock check stops the bot
+    // scenario: A failed bot lock check in the backup folder stops the bot
     #[test]
     fn a_failed_heartbeat_stops_the_bot() {
         let dir = tempfile::tempdir().unwrap();
@@ -1808,7 +1855,7 @@ mod tests {
         assert!(!tick(&data, None, T0 + 120, &sink).is_ok_and(|outcome| outcome.stop_bot));
     }
 
-    // scenario: A fresh bot lock in Discord blocks the bot
+    // scenario: A recent bot lock in Discord blocks the bot without a shared backup folder
     #[tokio::test]
     async fn a_fresh_discord_lease_refuses_the_start_and_shows_the_foreign_lock() {
         let dir = tempfile::tempdir().unwrap();
@@ -1818,7 +1865,7 @@ mod tests {
         discord
             .send_channel_message(
                 &channel,
-                writer_lease::render("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", 4, T0 - 10),
+                writer_lease::render("0123456789abcdef", 4, T0 - 10),
             )
             .await
             .unwrap();
@@ -1835,7 +1882,7 @@ mod tests {
         ));
     }
 
-    // scenario: The host takes over the bot lock in Discord
+    // scenario: The host takes over the bot lock
     #[tokio::test]
     async fn the_takeover_takes_the_discord_lease() {
         let dir = tempfile::tempdir().unwrap();
@@ -1845,7 +1892,7 @@ mod tests {
         discord
             .send_channel_message(
                 &channel,
-                writer_lease::render("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", 4, T0 - 10),
+                writer_lease::render("0123456789abcdef", 4, T0 - 10),
             )
             .await
             .unwrap();
@@ -1863,7 +1910,10 @@ mod tests {
         .unwrap();
         assert_eq!(epoch, 5);
         let me = machine_id(&data).unwrap();
-        let lease = writer_lease::read(&discord, &channel, &me)
+        let token = writer::read_lease_token(Db::open(data.join(DB_FILE)).unwrap().conn(), &me)
+            .unwrap()
+            .unwrap();
+        let lease = writer_lease::read(&discord, &channel, &me, &[&token])
             .await
             .unwrap()
             .unwrap();
@@ -1876,6 +1926,7 @@ mod tests {
         assert_eq!(fence.epoch(), 6);
     }
 
+    // scenario: A failed bot lock check in Discord stops the bot after 3 minutes
     #[tokio::test]
     async fn a_failing_discord_lease_stops_the_bot_only_after_the_grace_time() {
         let dir = tempfile::tempdir().unwrap();
@@ -1890,12 +1941,15 @@ mod tests {
             renew_lease(&data, &fence, &discord, &channel, T0 + 60, &runtime).await,
             LeaseTick::Held
         );
-        discord.fail_next_fetch(swap_discord::DiscordError::RateLimited);
-        assert_eq!(
-            renew_lease(&data, &fence, &discord, &channel, T0 + 120, &runtime).await,
-            LeaseTick::Held,
-            "one failed write inside the grace time keeps the bot"
-        );
+        assert_eq!(LEASE_GRACE_SECS, 180, "3 minutes");
+        for at in [T0 + 120, T0 + 60 + LEASE_GRACE_SECS - 1] {
+            discord.fail_next_fetch(swap_discord::DiscordError::RateLimited);
+            assert_eq!(
+                renew_lease(&data, &fence, &discord, &channel, at, &runtime).await,
+                LeaseTick::Held,
+                "a failed write inside 3 minutes keeps the bot running"
+            );
+        }
         discord.fail_next_fetch(swap_discord::DiscordError::RateLimited);
         assert_eq!(
             renew_lease(
@@ -1927,9 +1981,9 @@ mod tests {
         assert!(!fence.still_writer(db.conn()));
     }
 
-    // Owner decision: the lease goes to the host-only alert channel.
+    // scenario: The bot lock message goes to the host channel
     #[test]
-    fn the_lease_uses_the_alert_channel_when_one_is_mapped() {
+    fn the_lease_uses_the_host_channel_when_one_is_mapped() {
         let mut settings = crate::host::SettingsDto::default();
         assert_eq!(lease_channel(&settings), None);
         settings.announcement_channel_id = "announce".to_string();
@@ -1937,7 +1991,7 @@ mod tests {
             lease_channel(&settings),
             Some(DiscordChannelId::new("announce"))
         );
-        settings.alert_channel_id = " alerts ".to_string();
+        settings.host_channel_id = " alerts ".to_string();
         assert_eq!(
             lease_channel(&settings),
             Some(DiscordChannelId::new("alerts"))

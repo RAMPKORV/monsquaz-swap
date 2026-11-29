@@ -100,7 +100,11 @@ impl LiveRuntime {
         };
         let service = Arc::new(
             InboundService::new(db, store, preparer, discord, fetcher, Arc::new(SystemClock))
-                .with_alert_channel(alert_channel_id)
+                // Host alerts go to the private host channel when one is mapped.
+                .with_alert_channel(crate::backup_host::host_alert_channel(
+                    app,
+                    alert_channel_id,
+                ))
                 .with_fallback_channel(fallback_channel),
         );
         service.mark_backfill_pending();

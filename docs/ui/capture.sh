@@ -130,6 +130,10 @@ shot mission-bot-offline-dark-1280 "view=mission&state=offline" 1280 800
 shot mission-populated-light-1280 "view=mission&theme=light" 1280 800
 shot mission-populated-dark-1024 "view=mission" 1024 700
 shot mission-first-run-dark-1024 "view=mission&state=empty" 1024 700
+shot mission-first-run-light-1280 "view=mission&state=empty&theme=light" 1280 800
+shot mission-first-run-light-1024 "view=mission&state=empty&theme=light" 1024 700
+shot mission-first-run-dark-640 "view=mission&state=empty" 640 400
+shot mission-first-run-light-640 "view=mission&state=empty&theme=light" 640 400
 shot mission-loading-dark-1024 "view=mission&state=loading" 1024 700
 shot mission-error-dark-1024 "view=mission&state=error" 1024 700
 shot mission-long-dark-1024 "view=mission&state=long" 1024 700
@@ -172,6 +176,12 @@ shot setup-async-basics-dark-640 "view=setup&state=async" 640 900
 shot plan-dense-dark-640 "view=plan&state=dense" 640 900
 shot plan-populated-dark-640 "view=plan" 640 900
 shot shell-command-palette-dark-1280 "view=mission&palette=1" 1280 800
+shot shell-command-palette-first-run-dark-1280 "view=mission&state=empty&palette=1" 1280 800
+shot shell-command-palette-first-run-dark-1024 "view=mission&state=empty&palette=1" 1024 700
+shot shell-command-palette-first-run-dark-640 "view=mission&state=empty&palette=1" 640 400
+shot shell-command-palette-first-run-light-1280 "view=mission&state=empty&palette=1&theme=light" 1280 800
+shot shell-command-palette-first-run-light-1024 "view=mission&state=empty&palette=1&theme=light" 1024 700
+shot shell-command-palette-first-run-light-640 "view=mission&state=empty&palette=1&theme=light" 640 400
 
 shot setup-first-run-dark-1280 "view=setup&state=empty" 1280 800
 shot setup-loading-dark-1280 "view=setup&state=loading" 1280 800

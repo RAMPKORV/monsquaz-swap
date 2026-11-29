@@ -169,7 +169,10 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     expect(screen.getByText("2 groups of 7")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Edit Allowed types" }));
+    // One Edit per section, and the file types are listed, not counted.
+    expect(screen.getAllByRole("button", { name: /^Edit / })).toHaveLength(3);
+    expect(screen.getByText(/^\.it, /)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Pack and files" }));
     expect(await screen.findByRole("heading", { level: 2, name: /Pack and files/ })).toBeInTheDocument();
   });
 
@@ -1028,12 +1031,15 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows the fill-in flow and both fill-in windows", async () => {
+  it("shows the fill-in windows only for the chain and the list", async () => {
     setUrl("?demo=1&view=setup");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     expect(screen.getAllByLabelText("Fill-in flow")).toHaveLength(1);
     expect(screen.getByLabelText("Fill-in flow")).toHaveValue("host_appoints");
+    // An appointment sets its own due time: no windows to set.
+    expect(screen.queryByLabelText("Fill-in claim window")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Fill-in flow"), { target: { value: "host_list" } });
     expect(screen.getByLabelText("Fill-in claim window")).toHaveValue(6);
     expect(screen.getByLabelText("Fill-in edit window")).toHaveValue(24);
   });
@@ -1693,9 +1699,10 @@ describe("async queue", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(
-      await screen.findByText(/Automatic chain · 12 h to claim, 48 h to edit/),
-    ).toBeInTheDocument();
+    const basics = await screen.findByRole("region", { name: "Basics" });
+    expect(within(basics).getByText("Automatic chain")).toBeInTheDocument();
+    expect(within(basics).getByText("12 hours")).toBeInTheDocument();
+    expect(within(basics).getByText("48 hours")).toBeInTheDocument();
   });
 
   it("appoints the top eligible person in one click", async () => {

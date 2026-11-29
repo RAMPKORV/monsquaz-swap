@@ -2724,16 +2724,25 @@ select.input {
   font-size: var(--text-xs);
 }
 
-.review-term {
+.review-section + .review-section {
+  margin-top: var(--space-4);
+}
+
+.review-section__head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--space-2);
+  margin-bottom: var(--space-2);
 }
 
-.review-term .link-button {
+.review-section__head h3 {
+  font-size: var(--text-md);
+}
+
+.review-section__head .link-button {
+  gap: var(--space-1);
   margin-left: 0;
-  font-size: var(--text-xs);
 }
 
 .review-grid dd {

@@ -493,10 +493,18 @@ fn map_interaction(
                 CommandOptionValue::SubCommand(options) => flatten_options(options),
                 _ => BTreeMap::new(),
             };
+            // The same name as a DM attachment: the global display name,
+            // else the user name (MSW-151).
+            let author_name = interaction.author().map(|user| {
+                user.global_name
+                    .clone()
+                    .unwrap_or_else(|| user.name.clone())
+            });
             vec![InboundEvent::SlashCommand {
                 interaction: interaction_ref,
                 user_id,
                 guild_id,
+                author_name,
                 command,
                 options,
             }]

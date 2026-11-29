@@ -52,6 +52,8 @@ pub enum InboundEvent {
         interaction: InteractionRef,
         user_id: DiscordUserId,
         guild_id: Option<DiscordGuildId>,
+        /// The Discord display name of the author, or the user name.
+        author_name: Option<String>,
         command: SlashCommand,
         options: BTreeMap<String, String>,
     },
@@ -100,6 +102,7 @@ impl fmt::Debug for InboundEvent {
                 interaction,
                 user_id,
                 guild_id,
+                author_name,
                 command,
                 options,
             } => formatter
@@ -107,6 +110,7 @@ impl fmt::Debug for InboundEvent {
                 .field("interaction", interaction)
                 .field("user_id", user_id)
                 .field("guild_id", guild_id)
+                .field("author_name", &author_name.as_ref().map(|_| "[redacted]"))
                 .field("command", command)
                 .field("option_count", &options.len())
                 .finish(),
@@ -204,6 +208,7 @@ mod tests {
             interaction: InteractionRef::new("i1", "super-secret"),
             user_id: DiscordUserId::new("u1"),
             guild_id: None,
+            author_name: None,
             command: SlashCommand::Title,
             options,
         };

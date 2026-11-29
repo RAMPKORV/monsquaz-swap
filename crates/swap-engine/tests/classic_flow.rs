@@ -1097,6 +1097,7 @@ async fn a_claim_command_delivers_the_claimed_file_from_the_outbox() {
             interaction: InteractionRef::new("i-1", "token"),
             user_id: DiscordUserId::new(user_id),
             guild_id: None,
+            author_name: None,
             command: SlashCommand::Claim,
             options: Default::default(),
         })
@@ -1483,6 +1484,7 @@ async fn an_active_assignment_wins_over_a_new_signup_event() {
             interaction: InteractionRef::new("i-join", "token"),
             user_id: DiscordUserId::new(user_id.clone()),
             guild_id: None,
+            author_name: None,
             command: SlashCommand::Join,
             options: Default::default(),
         })
@@ -1539,6 +1541,7 @@ async fn a_join_is_refused_while_another_event_is_not_started() {
             interaction: InteractionRef::new("i-join", "token"),
             user_id: DiscordUserId::new(user(0)),
             guild_id: None,
+            author_name: None,
             command: SlashCommand::Join,
             options: Default::default(),
         })
@@ -1567,6 +1570,53 @@ async fn a_join_is_refused_while_another_event_is_not_started() {
             .iter()
             .any(|dm| dm.message.content.contains("has not started"))
     );
+}
+
+// MSW-151: a seedless join stores the Discord name, never the user ID.
+#[tokio::test]
+async fn a_seedless_join_stores_the_discord_name_not_the_user_id() {
+    use std::sync::{Arc, Mutex};
+
+    use swap_discord::{
+        DiscordUserId, FakeAttachmentFetcher, InboundEvent, InteractionRef, SlashCommand,
+    };
+    use swap_engine::{FixedClock, InboundService};
+
+    let fixture = Fixture::new(0, 0);
+    let discord = Arc::new(swap_discord::FakeDiscord::new());
+    let db = Arc::new(Mutex::new(fixture.db));
+    let service = InboundService::new(
+        db.clone(),
+        fixture.store.clone(),
+        Arc::new(PassthroughPreparer),
+        discord,
+        Arc::new(FakeAttachmentFetcher::new()),
+        Arc::new(FixedClock(T1)),
+    );
+    let join = |user_id: &str, author_name: Option<&str>| InboundEvent::SlashCommand {
+        interaction: InteractionRef::new("i-join", "token"),
+        user_id: DiscordUserId::new(user_id),
+        guild_id: None,
+        author_name: author_name.map(str::to_string),
+        command: SlashCommand::Join,
+        options: Default::default(),
+    };
+    service
+        .process(join("111111111111111111", Some("Mira")))
+        .await
+        .unwrap();
+    service
+        .process(join("222222222222222222", None))
+        .await
+        .unwrap();
+    let name = |user_id: &str| {
+        ParticipantRepo::get(db.lock().unwrap().conn(), EVENT, user_id)
+            .unwrap()
+            .expect("the join must store the participant")
+            .display_name
+    };
+    assert_eq!(name("111111111111111111"), "Mira");
+    assert_eq!(name("222222222222222222"), "Unnamed participant");
 }
 
 // scenario: A soft deadline does not move a track
@@ -3049,6 +3099,7 @@ async fn a_join_command_creates_a_signed_up_participant() {
             interaction: InteractionRef::new("i-join", "token"),
             user_id: DiscordUserId::new("user-join"),
             guild_id: None,
+            author_name: None,
             command: SlashCommand::Join,
             // D-086: an option from an old client is ignored. Buttons set
             // the track count and the timezone after the join.
@@ -3080,6 +3131,7 @@ async fn a_join_command_creates_a_signed_up_participant() {
             interaction: InteractionRef::new("i-join-2", "token"),
             user_id: DiscordUserId::new("user-join"),
             guild_id: None,
+            author_name: None,
             command: SlashCommand::Join,
             options: Default::default(),
         })
@@ -4018,6 +4070,7 @@ async fn every_participant_interaction_gets_one_private_answer() {
                 interaction: InteractionRef::new(format!("cmd-{index}"), "token"),
                 user_id: DiscordUserId::new(user_id.clone()),
                 guild_id: None,
+                author_name: None,
                 command,
                 options: Default::default(),
             })

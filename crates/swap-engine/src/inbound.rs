@@ -490,16 +490,7 @@ impl InboundService {
             swap_db::ParticipantRepo::get(db.conn(), &event.id, user_id)
                 .map_err(|error| error.to_string())?
         };
-        let display_name = author_name
-            .map(str::trim)
-            .filter(|name| !name.is_empty())
-            .map(str::to_string)
-            .unwrap_or_else(|| {
-                participant
-                    .as_ref()
-                    .map(|participant| participant.display_name.clone())
-                    .unwrap_or_else(|| user_id.to_string())
-            });
+        let display_name = display_name(author_name, participant.as_ref());
         let timezone = participant
             .as_ref()
             .map(|participant| participant.timezone.clone())
@@ -854,7 +845,11 @@ impl InboundService {
 
     /// `/swap join` takes no option (D-086). The join DM asks for the track
     /// count and the timezone with buttons, one step at a time.
-    async fn handle_join(&self, user_id: &str) -> Result<(), String> {
+    async fn handle_join(
+        &self,
+        user_id: &str,
+        author_name: Option<&str>,
+    ) -> Result<(), String> {
         let event = {
             let db = self.lock();
             EventRepo::signup_event(db.conn()).map_err(|error| error.to_string())?
@@ -920,12 +915,13 @@ impl InboundService {
         if participant.is_none() {
             // Until the person picks a zone, quiet hours use the host zone.
             let timezone = settings.host_timezone.as_deref().unwrap_or("UTC");
+            let display_name = display_name(author_name, participant.as_ref());
             let db = self.lock();
             signup(
                 &db,
                 &event.id,
                 user_id,
-                user_id,
+                &display_name,
                 timezone,
                 max_handoffs,
                 self.now(),
@@ -1865,6 +1861,7 @@ impl InboundService {
             InboundEvent::SlashCommand {
                 interaction,
                 user_id,
+                author_name,
                 command,
                 ..
             } => {
@@ -1922,7 +1919,9 @@ impl InboundService {
                         };
                         self.title_command(&event_id, &user_id.0).await
                     }
-                    swap_discord::SlashCommand::Join => self.handle_join(&user_id.0).await,
+                    swap_discord::SlashCommand::Join => {
+                        self.handle_join(&user_id.0, author_name.as_deref()).await
+                    },
                     swap_discord::SlashCommand::Status => self.handle_status(&user_id.0).await,
                     swap_discord::SlashCommand::StepIn => {
                         self.notify(&user_id.0, STEP_IN_TEXT).await;
@@ -2029,6 +2028,27 @@ pub(crate) fn message_sent_at(message_id: &str) -> Option<i64> {
     let id = message_id.parse::<u64>().ok()?;
     Some(((id >> 22) as i64 + DISCORD_EPOCH_MS) / 1000)
 }
+
+/// The name a join stores. The Discord user ID is the identity key and never a
+/// name (MSW-151): without a Discord name, a stored real name stays, else the
+/// host sees a neutral placeholder.
+fn display_name(
+    author_name: Option<&str>,
+    participant: Option<&swap_db::ParticipantRecord>,
+) -> String {
+    author_name
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .or_else(|| {
+            participant
+                .filter(|participant| participant.display_name != participant.user_id)
+                .map(|participant| participant.display_name.as_str())
+        })
+        .unwrap_or(UNNAMED_PARTICIPANT)
+        .to_string()
+}
+
+const UNNAMED_PARTICIPANT: &str = "Unnamed participant";
 
 fn terminal_join(error: &EngineError) -> bool {
     matches!(

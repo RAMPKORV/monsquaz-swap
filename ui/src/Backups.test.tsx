@@ -362,7 +362,7 @@ describe("BackupCard", () => {
     await waitFor(() => expect(previewHeading).toHaveFocus());
     expect(
       within(dialog).getByText(
-        /The check passed for the event data and 31 files/i,
+        /^Check passed: the event data and 31 files\./i,
       ),
     ).toBeInTheDocument();
     const warning = document.getElementById("restore-preview-warning");
@@ -599,7 +599,7 @@ describe("BackupCard", () => {
       within(dialog).getByRole("button", { name: "Add bot token" }),
     ).toBeInTheDocument();
     expect(
-      within(dialog).queryByText(/find Bot runs on in this card/i),
+      within(dialog).queryByText(/Take over are in the Bot runs on row/i),
     ).not.toBeInTheDocument();
     expect(
       within(dialog).getByText(/app can start the bot after the token is added/i),

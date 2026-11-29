@@ -12,6 +12,7 @@ import {
   Dialog,
   Eyebrow,
   Field,
+  ZonedDateTimeInput,
   PageHeader,
   Skeleton,
   StatusChip,
@@ -22,8 +23,8 @@ import {
   formatInstant,
   formatWeekdayDay,
   nowSecs,
-  parseZonedInput,
-  toZonedInput,
+  formatZonedField,
+  zonedEpoch,
 } from "../format";
 import { JoinInstructions } from "./JoinInstructions";
 import { Queue, type QueueHandlers } from "./mission/Queue";
@@ -130,7 +131,7 @@ export function MissionControlView({
   const queue = buildQueue(data);
   const zone = timezone;
   const moveDeadlineAt = moveDeadline
-    ? parseZonedInput(moveDeadline, zone)
+    ? zonedEpoch(moveDeadline, zone)
     : Number.NaN;
   const moveDeadlineValid =
     Number.isFinite(moveDeadlineAt) &&
@@ -299,7 +300,7 @@ export function MissionControlView({
                       icon="clock"
                       onClick={() => {
                         setMoveDeadline(
-                          toZonedInput(
+                          formatZonedField(
                             (event.roundDeadlineAt ?? nowSecs() + 24 * 3600) +
                               3600,
                             zone,
@@ -555,22 +556,19 @@ export function MissionControlView({
             label="New deadline"
             htmlFor="move-round-deadline"
             helpId="move-round-deadline-help"
-            help="The time uses the event timezone. The bot sends the new time to every holder."
+            help="The bot sends the new time to every holder."
           >
-            <input
+            <ZonedDateTimeInput
               id="move-round-deadline"
-              className="input"
-              type="datetime-local"
-              aria-describedby={
+              zone={zone}
+              describedBy={
                 moveDeadlineValid
                   ? "move-round-deadline-help"
                   : "move-round-deadline-help move-round-deadline-error"
               }
-              aria-invalid={!moveDeadlineValid || undefined}
-              min={toZonedInput((event.roundDeadlineAt ?? nowSecs()) + 60, zone)}
-              max={toZonedInput(nowSecs() + 365 * 86_400, zone)}
+              invalid={!moveDeadlineValid}
               value={moveDeadline}
-              onChange={(event) => setMoveDeadline(event.target.value)}
+              onChange={setMoveDeadline}
             />
           </Field>
           {!moveDeadlineValid ? (
@@ -979,7 +977,7 @@ function SeedRoundCard({
 }) {
   const [pack, setPack] = useState<PackInfo | null>(null);
   const [deadline, setDeadline] = useState(() =>
-    toZonedInput(event.seedDeadlineAt ?? defaultSeedDeadline(), zone),
+    formatZonedField(event.seedDeadlineAt ?? defaultSeedDeadline(), zone),
   );
   const [busy, setBusy] = useState(false);
   const [extending, setExtending] = useState(false);
@@ -992,7 +990,7 @@ function SeedRoundCard({
   const [deadlineError, setDeadlineError] = useState<string | null>(null);
   // The field says it is invalid only after the host changes it.
   const [deadlineTouched, setDeadlineTouched] = useState(false);
-  const seedDeadlineAt = parseZonedInput(deadline, zone);
+  const seedDeadlineAt = zonedEpoch(deadline, zone);
   const seedDeadlineValid =
     Number.isFinite(seedDeadlineAt) &&
     seedDeadlineAt > nowSecs() + 60 &&
@@ -1061,7 +1059,7 @@ function SeedRoundCard({
   }
 
   async function openRound() {
-    const deadlineAt = parseZonedInput(deadline, zone);
+    const deadlineAt = zonedEpoch(deadline, zone);
     if (!seedDeadlineValid) {
       setDeadlineError(
         "Choose a future seed deadline within the next year.",
@@ -1090,7 +1088,7 @@ function SeedRoundCard({
   }
 
   async function extend() {
-    const deadlineAt = parseZonedInput(deadline, zone);
+    const deadlineAt = zonedEpoch(deadline, zone);
     if (!Number.isFinite(deadlineAt)) {
       setDeadlineError("Choose a date and a time for the seed deadline.");
       return;
@@ -1205,22 +1203,19 @@ function SeedRoundCard({
               helpId="seed-deadline-help"
               help="The default is 7 days after you open Round 1. A late seed does not count until you accept it."
             >
-              <input
+              <ZonedDateTimeInput
                 id="seed-deadline"
-                className="input"
-                type="datetime-local"
-                aria-describedby={
+                zone={zone}
+                describedBy={
                   shownDeadlineError
                     ? "seed-deadline-help seed-deadline-error"
                     : "seed-deadline-help"
                 }
-                aria-invalid={shownDeadlineError ? true : undefined}
-                min={toZonedInput(nowSecs() + 60, zone)}
-                max={toZonedInput(nowSecs() + 365 * 86_400, zone)}
+                invalid={Boolean(shownDeadlineError)}
                 value={deadline}
-                onChange={(event) => {
+                onChange={(value) => {
                   setDeadlineTouched(true);
-                  setDeadline(event.target.value);
+                  setDeadline(value);
                 }}
               />
             </Field>
@@ -1267,13 +1262,12 @@ function SeedRoundCard({
                 helpId="seed-deadline-move-help"
                 help="The new deadline applies to late seeds and the roster close."
               >
-                <input
+                <ZonedDateTimeInput
                   id="seed-deadline-move"
-                  className="input"
-                  type="datetime-local"
-                  aria-describedby="seed-deadline-move-help"
+                  zone={zone}
+                  describedBy="seed-deadline-move-help"
                   value={deadline}
-                  onChange={(event) => setDeadline(event.target.value)}
+                  onChange={setDeadline}
                 />
               </Field>
               <div className="header-actions">

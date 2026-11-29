@@ -120,9 +120,9 @@ export function JoinInstructions({
       <ol className="join-steps" role="list">
         {/* Plain steps: the numbers carry the order, no bold needed. */}
         <li>
-          <p>{messages.join.commandLabel}</p>
+          <p>{messages.join.commandLead}</p>
           <code>{messages.join.command}</code>
-          <p>{messages.join.retry}</p>
+          <p>{messages.join.retryShort}</p>
         </li>
         <li>
           <p>{joinOptions(zone, mode, exchangeRounds, handoffPolicy)}</p>

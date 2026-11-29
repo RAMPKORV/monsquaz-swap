@@ -281,7 +281,7 @@ function BasicsStep({
           aria-describedby="event-name-help"
           className="input"
           value={draft.name}
-          placeholder="For example, Winter Swap"
+          placeholder="For example, Spring Swap 2027"
           onChange={(event) => update("name", event.target.value)}
         />
       </Field>
@@ -326,7 +326,7 @@ function BasicsStep({
             helpId="rounds-help"
             help={
               draft.handoffPolicy === "Strict"
-                ? "Classic events have one seed round plus one editing round for each other track. Leave empty to use the seeded track count. Full coverage allows at most 20 editing rounds."
+                ? "Classic events have one seed round plus one editing round for each other track. Leave empty to use the seeded track count. When everyone edits every round, the limit is 20."
                 : "Classic events have one seed round plus one editing round for each other track. Leave empty to use the seeded track count. Enter 1 to 40."
             }
           >
@@ -355,8 +355,8 @@ function BasicsStep({
             helpId="handoff-policy-help"
             help={
               draft.handoffPolicy === "Strict"
-                ? "Everyone edits every round. A claim cap below the round count blocks the schedule."
-                : "Each person edits up to their claim cap. Missing turns become gaps."
+                ? "A claim cap below the round count blocks the schedule."
+                : "Missing turns become gaps in the schedule."
             }
           >
             <select
@@ -1157,7 +1157,7 @@ function ReviewStep({
             value={
               (draft.rounds
                 ? `${draft.rounds} after the seed round`
-                : "1 per seed, set when the roster locks") +
+                : "Automatic: one per seeded track, set when the roster locks") +
               (draft.rounds && draft.rounds > 20 && draft.handoffPolicy === "Strict"
                 ? ". When everyone edits every round, the limit is 20. Let each person edit up to their claim cap for a longer event."
                 : "")

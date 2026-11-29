@@ -192,7 +192,7 @@ export function buildQueue(mission: MissionControl): QueueItem[] {
         id: `fill-in-${code}-${current.round}`,
         kind: "Fill-in",
         title: `Track ${code} needs a fill-in`,
-        summary: `Track ${code} has no holder in Round ${current.round}`,
+        summary: `No one is editing ${code} in Round ${current.round}`,
         consequence:
           "Appoint a fill-in to edit the track in this round. Without one, the track passes on unchanged when the round closes.",
         at: current.deadlineAt,
@@ -212,7 +212,7 @@ export function buildQueue(mission: MissionControl): QueueItem[] {
 
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { Button, Eyebrow } from "../../components";
+import { Button, Eyebrow, StatusChip } from "../../components";
 import { Icon, type IconName } from "../../icons";
 import { formatInstant, formatRelative, nowSecs } from "../../format";
 
@@ -467,15 +467,18 @@ function Row({
         <Icon name={kindIcon[item.kind] ?? "alert"} size={14} />
         {item.kind}
       </span>
-      <span className="queue-row__summary">{item.summary}</span>
-      <span className="queue-row__time">{time ?? ""}</span>
-      <Button
-        variant="quiet"
-        ariaLabel={`Open: ${item.title}`}
+      {/* The summary opens the item; the badge says its state, so "Open"
+          never reads like an open round. */}
+      <button
+        type="button"
+        className="link-button queue-row__summary"
         onClick={onOpen}
       >
-        Open
-      </Button>
+        {/* The name keeps the visible text (WCAG 2.5.3). */}
+        <span className="visually-hidden">Open:</span> {item.summary}
+      </button>
+      <span className="queue-row__time">{time ?? ""}</span>
+      <StatusChip tone="warn">Needs a call</StatusChip>
     </li>
   );
 }
@@ -544,29 +547,37 @@ export function Queue({
         </div>
         <div className="queue__actions">
           <Actions item={expanded} handlers={handlers} primary={primary} timezone={timezone} />
-          {expanded.kind === "Expiry" && expiries.length > 1 ? (
-            <div className="queue__batch">
-              <Button
-                variant="quiet"
-                describedBy="dismiss-all-help"
-                onClick={() => {
-                  // One Dismiss per expired offer, so the audit has each one.
-                  for (const expiry of expiries) {
-                    handlers.onDecision(expiry, "ignore");
-                  }
-                }}
-              >
-                Dismiss all {expiries.length} expiries
-              </Button>
-              <span className="field-help" id="dismiss-all-help">
-                Close these alerts. Tracks stay in the queue. Strikes stay.
-              </span>
-            </div>
-          ) : null}
+
         </div>
       </section>
       {rows.length > 0 ? (
-        <section className="card queue__more" aria-label="Also waiting">
+        <section className="card queue__more" aria-labelledby="queue-more-title">
+          <div className="queue__more-head">
+            <h3 id="queue-more-title">Also waiting</h3>
+            {/* The batch action belongs to the list, not to the four
+                decision choices on the Next step card. */}
+            {expanded.kind === "Expiry" && expiries.length > 1 ? (
+              <span className="queue__batch">
+                <button
+                  type="button"
+                  className="link-button"
+                  aria-describedby="dismiss-all-help"
+                  onClick={() => {
+                    // One Dismiss per expired offer, so the audit has each one.
+                    for (const expiry of expiries) {
+                      handlers.onDecision(expiry, "ignore");
+                    }
+                  }}
+                >
+                  Dismiss all {expiries.length} expired offers
+                </button>
+                <span className="field-help" id="dismiss-all-help">
+                  Close these alerts. The tracks stay in the queue. Each
+                  expired offer still counts for that person.
+                </span>
+              </span>
+            ) : null}
+          </div>
           <ol className="queue__rows">{rows}</ol>
         </section>
       ) : null}

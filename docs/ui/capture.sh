@@ -203,7 +203,6 @@ shot mission-join-dark-1024 "view=mission&state=join-phase" 1024 700
 shot mission-join-light-1280 "view=mission&state=join-phase&theme=light" 1280 800
 shot mission-join-light-1024 "view=mission&state=join-phase&theme=light" 1024 700
 shot mission-join-dark-zoom200 "view=mission&state=join-phase" 640 400
-shot mission-join-long-zone-dark-1280 "view=mission&state=join-phase&joinTimezone=America/Argentina/Buenos_Aires" 1280 800
 shot mission-join-late-dark-1280 "view=mission&state=join-late" 1280 800
 shot mission-join-late-dark-1024 "view=mission&state=join-late" 1024 700
 shot mission-join-late-light-1280 "view=mission&state=join-late&theme=light" 1280 800
@@ -544,7 +543,7 @@ assert_text() {
 }
 
 assert_text mission-expiry "view=mission&state=expiry" "Dismiss all"
-assert_text people-menu "view=people&menu=first" "Away dates"
+assert_text people-menu "view=people&menu=first" "Away dates (auto-resume)"
 assert_text plan-infeasible "view=plan&state=infeasible" "claim cap in Participants"
 assert_text reveal-redact "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" "Redact this comment?"
 assert_text setup-async-basics "view=setup&state=async" "Claim reminder"

@@ -5,8 +5,8 @@ import type {
   FillInIneligible,
   FillInReview,
 } from "./types";
-import { Button, Dialog } from "./components";
-import { formatInstant, nowSecs, parseZonedInput, toZonedInput } from "./format";
+import { Button, Dialog, ZonedDateTimeInput } from "./components";
+import { formatInstant, formatZonedField, nowSecs, zonedEpoch } from "./format";
 import { Icon } from "./icons";
 
 /**
@@ -432,9 +432,9 @@ export function TimeChoice({
 }) {
   const valid =
     !custom ||
-    (Number.isFinite(parseZonedInput(value, timezone)) &&
-      parseZonedInput(value, timezone) > minSeconds &&
-      parseZonedInput(value, timezone) <= maxSeconds);
+    (Number.isFinite(zonedEpoch(value, timezone)) &&
+      zonedEpoch(value, timezone) > minSeconds &&
+      zonedEpoch(value, timezone) <= maxSeconds);
   return (
     <fieldset className="time-choice">
       <legend className="field-label">Due time</legend>
@@ -462,21 +462,19 @@ export function TimeChoice({
         <span>
           <strong>Custom time</strong>
           <span className="field-help">
-            Your local time. This replaces the edit window for this offer.
+            This replaces the edit window for this offer.
           </span>
         </span>
       </label>
       {custom ? (
-        <input
-          className="input"
-          type="datetime-local"
-          aria-label="Custom due time"
-          aria-invalid={!valid}
-          aria-describedby={!valid ? "custom-due-error" : undefined}
-          min={toZonedInput(minSeconds, timezone)}
-          max={toZonedInput(maxSeconds, timezone)}
+        <ZonedDateTimeInput
+          id="custom-due"
+          ariaLabel="Custom due time"
+          zone={timezone}
+          invalid={!valid}
+          describedBy={!valid ? "custom-due-error" : undefined}
           value={value}
-          onChange={(event) => onValueChange(event.target.value)}
+          onChange={onValueChange}
         />
       ) : null}
       {!valid ? (
@@ -520,7 +518,7 @@ export function FillInLauncher({
       nowSecs() + editWindowHours * 3_600,
     ),
   );
-  const [dueInput, setDueInput] = useState(() => toZonedInput(defaultDue, timezone));
+  const [dueInput, setDueInput] = useState(() => formatZonedField(defaultDue, timezone));
   const loadReviewRef = useRef(onLoadReview);
   loadReviewRef.current = onLoadReview;
 
@@ -601,7 +599,7 @@ export function FillInLauncher({
       if (flow === "host_list") {
         await onStartList(ordered);
       } else if (offerCandidate) {
-        const dueAt = customDue ? parseZonedInput(dueInput, timezone) : undefined;
+        const dueAt = customDue ? zonedEpoch(dueInput, timezone) : undefined;
         if (customDue && !dueValid) {
           throw new Error("Choose a future due time within 30 days.");
         }
@@ -618,9 +616,9 @@ export function FillInLauncher({
   const empty = !loading && !loadError && candidates.length === 0;
   const dueValid =
     !customDue ||
-    (Number.isFinite(parseZonedInput(dueInput, timezone)) &&
-      parseZonedInput(dueInput, timezone) > nowSecs() &&
-      parseZonedInput(dueInput, timezone) <= nowSecs() + 30 * 86_400);
+    (Number.isFinite(zonedEpoch(dueInput, timezone)) &&
+      zonedEpoch(dueInput, timezone) > nowSecs() &&
+      zonedEpoch(dueInput, timezone) <= nowSecs() + 30 * 86_400);
   const primaryLabel =
     flow === "host_list"
       ? `Start list${ordered.length > 0 ? ` (${ordered.length})` : ""}`

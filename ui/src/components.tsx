@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { reportProblem } from "./report";
+import { localZone, parseZonedField } from "./format";
 
 type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
 
@@ -552,5 +553,68 @@ export function Field({
         </p>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * One date and time field for every screen (MSW-184): the app format, typed
+ * on the keyboard, read in the event zone, which shows next to the field. A
+ * value that cannot be read, or a time a spring clock change skips, says so
+ * after the host leaves the field. The parent checks the allowed range.
+ */
+export function ZonedDateTimeInput({
+  id,
+  value,
+  zone,
+  onChange,
+  describedBy,
+  invalid = false,
+  ariaLabel,
+}: {
+  id: string;
+  value: string;
+  zone?: string;
+  onChange: (value: string) => void;
+  describedBy?: string;
+  invalid?: boolean;
+  ariaLabel?: string;
+}) {
+  const [left, setLeft] = useState(false);
+  const zoneName = zone || localZone();
+  const result = parseZonedField(value, zoneName);
+  const problem = left && !result.ok ? result.reason : null;
+  const describe = [describedBy, `${id}-zone`, problem ? `${id}-format-error` : null]
+    .filter(Boolean)
+    .join(" ");
+  return (
+    <span className="zoned-input">
+      <span className="zoned-input__row">
+        <input
+          id={id}
+          className="input"
+          type="text"
+          inputMode="text"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="27 Nov 2026 · 19:35"
+          aria-label={ariaLabel}
+          aria-describedby={describe}
+          aria-invalid={invalid || problem !== null || undefined}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          onBlur={() => setLeft(true)}
+        />
+        <span className="zoned-input__zone" id={`${id}-zone`}>
+          {zoneName}
+        </span>
+      </span>
+      {problem ? (
+        <span className="field-help field-help--danger" id={`${id}-format-error`} role="alert">
+          {problem === "gap"
+            ? `${value.trim()} does not exist in ${zoneName}: the clocks move forward. Choose a later time.`
+            : "Type the date and time like 27 Nov 2026 19:35."}
+        </span>
+      ) : null}
+    </span>
   );
 }

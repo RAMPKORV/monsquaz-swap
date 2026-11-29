@@ -39,7 +39,7 @@ Feature: Host interface
   Scenario: The host dismisses all expired offers at once
     Given an async event with two or more expired offers
     And no participant has two or more expiry strikes
-    When the host selects Dismiss all expiries
+    When the host selects Dismiss all expired offers
     Then the app records one Dismiss for each expired offer
     And the Next step card shows no expired offer
     And each participant keeps their expiry strikes
@@ -49,13 +49,20 @@ Feature: Host interface
     Given an async event with two or more expired offers
     And one participant has two or more expiry strikes
     When the host opens mission control
-    Then Dismiss all expiries does not include the offer of that participant
+    Then Dismiss all expired offers does not include the offer of that participant
     And the app shows that offer as a single row
 
   Scenario: A new expiry after a dismiss opens a new alert
     Given the host dismissed an expired offer
     When a new offer to the same participant expires
     Then the app opens a new expiry alert
+
+  Scenario: The host types a date and time in the event time zone
+    Given an event with the time zone Europe/Stockholm
+    When the host types a date and time in a date field
+    Then the app shows the time zone next to the field
+    And the app reads the date and time in that time zone
+    And the app refuses a time that a clock change skips
 
   Scenario: The bot row agrees with the gateway
     Given this computer runs the bot

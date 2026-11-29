@@ -282,5 +282,5 @@ jobs:
             gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
               -F draft=false -F prerelease=false -f make_latest=true
           fi
-          gh release view "$TAG" --json tagName,isDraft,isPrerelease,assets \
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease,assets \
             --jq '{tag: .tagName, draft: .isDraft, prerelease: .isPrerelease, assets: [.assets[].name]}'

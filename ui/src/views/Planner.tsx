@@ -9,6 +9,7 @@ import { Button, Dialog, EmptyState, PageHeader, Skeleton, StatusChip } from "..
 import { FillInLauncher, type FillInTarget } from "../FillInLauncher";
 import { Icon } from "../icons";
 import { plural } from "../i18n";
+import { formatInstant } from "../format";
 
 
 export function PlannerView({
@@ -25,6 +26,7 @@ export function PlannerView({
   onRepairGroups,
   onStartEvent,
   onRedactionChange,
+  release,
 }: {
   data: PlanData;
   timezone?: string;
@@ -59,6 +61,7 @@ export function PlannerView({
   onRepairGroups: () => void;
   onStartEvent: () => void;
   onRedactionChange: (active: boolean) => void;
+  release?: { wave: number; at: number } | null;
 }) {
   const [viewAsParticipant, setViewAsParticipant] = useState(
     () => new URLSearchParams(window.location.search).get("participant") === "1",
@@ -254,16 +257,19 @@ export function PlannerView({
   }
 
   if (data.event?.mode === "Async") {
+    const releaseLine = release
+      ? `Wave ${release.wave} releases ${formatInstant(release.at, timezone)}.`
+      : "The bot sends offers in daily waves.";
     return (
       <div className="view">
         <PageHeader
-          title="Async queue"
-          description="Async events have one queue. People claim a track when they are ready, so there is no schedule to plan."
+          title="Queue"
+          description="Async events have one queue. People claim a track when they are ready."
         />
         <EmptyState
           icon="shuffle"
-          title="No schedule to plan"
-          detail="The bot sends offers in daily waves. Mission control shows the queue and sends the next wave."
+          title="The queue runs in waves"
+          detail={`${releaseLine} Mission control shows the queue and can send a wave now.`}
         />
       </div>
     );

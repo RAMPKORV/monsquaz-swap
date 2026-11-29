@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { IconName } from "./icons";
 import { Icon } from "./icons";
-import type { ViewKey } from "./types";
+import type { EventSummary, ViewKey } from "./types";
 
 type Command = {
   id: string;
@@ -18,12 +18,14 @@ export function CommandPalette({
   onNavigate,
   onAction,
   onToggleTheme,
+  mode,
 }: {
   open: boolean;
   onClose: () => void;
   onNavigate: (view: ViewKey) => void;
   onAction: (label: string) => void;
   onToggleTheme: () => void;
+  mode?: EventSummary["mode"];
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const paletteRef = useRef<HTMLDivElement | null>(null);
@@ -35,7 +37,17 @@ export function CommandPalette({
       { id: "mission", label: "Go to mission control", hint: "Overview", icon: "compass", run: () => onNavigate("mission") },
       { id: "setup", label: "Go to event setup", hint: "Event tools", icon: "plus", run: () => onNavigate("setup") },
       { id: "people", label: "Go to participants", hint: "Event tools", icon: "users", aliases: ["people", "roster"], run: () => onNavigate("people") },
-      { id: "plan", label: "Go to schedule planner", hint: "Event tools", icon: "shuffle", run: () => onNavigate("plan") },
+      {
+        id: "plan",
+        label: mode === "Async" ? "Go to queue" : "Go to schedule planner",
+        hint: "Event tools",
+        icon: "shuffle",
+        aliases:
+          mode === "Async"
+            ? ["queue", "waves", "release"]
+            : ["schedule", "planner", "matrix"],
+        run: () => onNavigate("plan"),
+      },
       { id: "reveal", label: "Go to reveal show", hint: "Show", icon: "sparkles", aliases: ["reveal", "presenter", "publish"], run: () => onNavigate("reveal") },
       { id: "audit", label: "Go to audit log", hint: "Records", icon: "audit", run: () => onNavigate("audit") },
       { id: "settings", label: "Go to settings", hint: "Connection and storage", icon: "settings", aliases: ["notifications", "appearance", "theme", "retention"], run: () => onNavigate("settings") },

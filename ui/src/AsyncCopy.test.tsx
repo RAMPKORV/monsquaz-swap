@@ -2,7 +2,7 @@
 // classic event keeps round numbers. The scanner lists every string it reads
 // so a view that renders nothing cannot make the test pass.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import App from "./App";
 import { resetDemoPlan, resetDemoReveal } from "./data/client";
 
@@ -109,8 +109,8 @@ describe("async copy", () => {
   it("keeps the async plan view in queue language", async () => {
     setUrl("?demo=1&state=async&view=plan");
     render(<App />);
-    await screen.findByRole("heading", { name: "No schedule to plan" });
-    expectNoRound("plan", "No schedule to plan");
+    await screen.findByRole("heading", { name: "The queue runs in waves" });
+    expectNoRound("plan", "The queue runs in waves");
   });
 
   it("keeps the async reveal in wave language", async () => {
@@ -135,5 +135,36 @@ describe("async copy", () => {
     const strings = pageStrings();
     expect(strings.some((value) => /\bR0\d\b/.test(value))).toBe(true);
     expect(strings.some((value) => BANNED.test(value))).toBe(true);
+  });
+
+  it("names the async queue step Queue in the nav, the page, and the palette", async () => {
+    setUrl("?demo=1&state=async&view=mission");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Async Autumn Queue" });
+    fireEvent.click(screen.getByRole("button", { name: "3 Queue" }));
+    await screen.findByRole("heading", { level: 1, name: "Queue" });
+    expect(screen.getByText("The queue runs in waves")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Wave \d releases/),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(
+      await screen.findByRole("option", { name: /go to queue/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the Schedule step and planner for a classic event", async () => {
+    setUrl("?demo=1&view=mission");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "3 Schedule" }));
+    await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(
+      await screen.findByRole("option", { name: /go to schedule planner/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("option", { name: /go to queue/i }),
+    ).not.toBeInTheDocument();
   });
 });

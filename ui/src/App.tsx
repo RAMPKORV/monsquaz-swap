@@ -1068,6 +1068,14 @@ export default function App() {
         onRepairGroups={handleRepairGroups}
         onStartEvent={handleStartEvent}
         onRedactionChange={setRedactionPreview}
+        release={
+          mission?.asyncOverview
+            ? {
+                wave: mission.asyncOverview.nextWave,
+                at: mission.asyncOverview.nextReleaseAt,
+              }
+            : null
+        }
       />
     ) : view === "reveal" && revealPackage ? (
       <RevealView
@@ -1287,6 +1295,7 @@ export default function App() {
         onNavigate={(next) => setView(next)}
         onAction={notify}
         onToggleTheme={toggleTheme}
+        mode={mission?.event?.mode}
       />
 
       {/* Both live regions stay in the page, empty until a message comes, so
@@ -1470,12 +1479,16 @@ function Sidebar({
           </Eyebrow>
           {lifecycleItems.map((entry, index) => {
             const state = states[index];
+            const label =
+              entry.view === "plan" && mission?.event?.mode === "Async"
+                ? "Queue"
+                : entry.label;
             return (
               <button
                 key={entry.view}
                 type="button"
                 {...item(entry.view)}
-                aria-label={`${entry.step} ${entry.label}`}
+                aria-label={`${entry.step} ${label}`}
                 aria-description={
                   state === "done"
                     ? "Step done"
@@ -1488,7 +1501,7 @@ function Sidebar({
                 <span className="nav-item__index" aria-hidden="true">
                   {entry.step}
                 </span>{" "}
-                <span className="nav-item__label">{entry.label}</span>
+                <span className="nav-item__label">{label}</span>
                 {state !== "next" ? (
                   <span
                     className={`nav-item__marker nav-item__marker--${state}`}

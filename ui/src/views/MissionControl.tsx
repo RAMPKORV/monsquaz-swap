@@ -866,7 +866,7 @@ function FirstRun({
           <p>
             {botConfigured
               ? "Choose the event shape next. Nothing is sent until you open a round."
-              : "The bot is the only step that needs Discord. Event setup stays local."}
+              : "The bot is the only step that needs Discord. Event setup stays on this computer."}
           </p>
         </div>
       </div>
@@ -1158,8 +1158,8 @@ function SeedRoundCard({
           ) : null}
           {!ready ? (
             <p className="field-help" id="seed-open-help">
-              Upload the starter pack to open Round 1. The pack is stored locally
-              and sent by DM. It never travels through the app window.
+              Upload the starter pack to open Round 1. The app keeps the pack on
+              this computer and sends it to each participant by direct message.
             </p>
           ) : null}
         </>

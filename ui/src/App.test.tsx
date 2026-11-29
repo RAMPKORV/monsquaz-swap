@@ -510,6 +510,20 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  // TODO(first-launch) map after Gherkin approval: The host sees why Continue is off without an event name
+  it("does not show sample data as the event name on the first run", async () => {
+    setUrl("?demo=1&state=empty&view=setup");
+    render(<App />);
+    const name = await screen.findByLabelText("Event name");
+    expect(name).toHaveValue("");
+    expect(name).not.toHaveAttribute("placeholder", "Night Shift Vol. 2");
+    const next = screen.getByRole("button", { name: "Continue" });
+    expect(next).toBeDisabled();
+    expect(next).toHaveAccessibleDescription("Name the event to continue.");
+    fireEvent.change(name, { target: { value: "Winter Swap" } });
+    expect(next).toBeEnabled();
+  });
+
   it("filters the audit log", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });

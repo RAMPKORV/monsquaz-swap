@@ -4076,7 +4076,7 @@ select.input {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
 }
 
 .queue--quiet {
@@ -4162,6 +4162,10 @@ select.input {
   border-top: 1px solid var(--line);
 }
 
+.queue-row:first-child {
+  border-top: 0;
+}
+
 .queue-row__index {
   color: var(--faint);
   font-size: var(--text-xs);
@@ -4210,8 +4214,17 @@ select.input {
   gap: 4px 12px;
 }
 
+/* "Also waiting" hangs under its Next call as one block. */
+.queue .next-call:not(:last-child) {
+  border-bottom-right-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
 .queue .queue__more {
   padding: 8px 16px;
+  border-top: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 
 /* ------------------------------------------------------ round patterns */

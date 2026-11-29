@@ -462,8 +462,8 @@ export default function App() {
     if (round) {
       const roundNo = Number(round[1]);
       if (roundNo < 2) {
-        setToast("Round 1 is the seed round. Open it from event setup.");
-        setView("setup");
+        setToast("Open Round 1 from Mission control.");
+        setView("mission");
         return;
       }
       try {

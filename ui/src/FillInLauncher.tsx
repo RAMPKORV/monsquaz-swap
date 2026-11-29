@@ -441,10 +441,9 @@ export function TimeChoice({
           onChange={() => onCustomChange(false)}
         />
         <span>
-          <strong>Default</strong>
+          <strong>{formatInstant(defaultDueAt, timezone)}</strong>
           <span className="field-help">
-            {formatInstant(defaultDueAt, timezone)}. The later of the round
-            deadline and the fill-in edit window.
+            Round deadline or edit window, whichever is later.
           </span>
         </span>
       </label>

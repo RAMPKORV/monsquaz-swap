@@ -186,10 +186,11 @@ describe("App", () => {
     expect(
       await within(dialog).findByRole("button", { name: "Offer to Tove" }),
     ).toBeInTheDocument();
-    expect(within(dialog).getByText("Default")).toBeInTheDocument();
+    // The default due time is the label itself; no "Default" word.
+    expect(within(dialog).queryByText("Default")).not.toBeInTheDocument();
     expect(
       within(dialog).getByText(
-        /The later of the round deadline and the fill-in edit window/,
+        "Round deadline or edit window, whichever is later.",
       ),
     ).toBeInTheDocument();
   });

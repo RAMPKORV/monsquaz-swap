@@ -381,18 +381,6 @@ for (const pageDef of pages.pages) {
         renderedViewport,
         await page.evaluate(collectRhythmPairsInPage, rhythmRule),
       );
-      // 1024 stacks columns that sit side by side at 1280. Resize the loaded
-      // page instead of a second navigation; the page-specific checks below
-      // run after the page is back at the rendered viewport.
-      for (const viewport of pages.contrastViewports) {
-        if (viewport === renderedViewport) continue;
-        const [w, h] = viewport.split("x").map(Number);
-        await page.setViewportSize({ width: w, height: h });
-        await page.waitForTimeout(150);
-        emitRhythm(pageDef.id, viewport, await page.evaluate(collectRhythmPairsInPage, rhythmRule));
-      }
-      await page.setViewportSize({ width, height });
-      await page.waitForTimeout(150);
     }
     for (const item of audit.typeFloor) {
       emit(
@@ -535,6 +523,17 @@ for (const pageDef of pages.pages) {
           `${pageDef.id}|matrix-aside`,
           `${pageDef.id} matrix ${overlap.table} overlaps the Groups rail ${overlap.aside}`,
         );
+      }
+    }
+    // 1024 stacks columns that sit side by side at 1280. Resize the loaded
+    // page instead of a second navigation, after the page-specific checks.
+    if (rhythmRule) {
+      for (const viewport of pages.contrastViewports) {
+        if (viewport === renderedViewport) continue;
+        const [w, h] = viewport.split("x").map(Number);
+        await page.setViewportSize({ width: w, height: h });
+        await page.waitForTimeout(150);
+        emitRhythm(pageDef.id, viewport, await page.evaluate(collectRhythmPairsInPage, rhythmRule));
       }
     }
     await context.close();

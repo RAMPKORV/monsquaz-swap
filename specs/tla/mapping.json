@@ -267,6 +267,14 @@
           "functions": ["host_extend_after_outage"]
         },
         {
+          "path": "crates/swap-db/src/repos.rs",
+          "functions": ["OutageHoldRepo::insert", "OutageHoldRepo::get", "OutageHoldRepo::list_open"]
+        },
+        {
+          "path": "crates/swap-db/src/migrations.rs",
+          "functions": ["outage_holds table"]
+        },
+        {
           "path": "crates/swap-discord/src/gateway.rs",
           "functions": ["Supervisor::run", "InboundHandler::reconnected", "InboundHandler::disconnected"]
         },

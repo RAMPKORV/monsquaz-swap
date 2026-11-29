@@ -11,11 +11,11 @@ use swap_db::{
     AssignmentRecord, AssignmentRepo, AuditRepo, AvailabilityRecord, AvailabilityRepo, Connection,
     Db, DbError, DeadlineRepo, EventRecord, EventRepo, EventRoundRecord, ExpiredPairRecord,
     ExpiredPairRepo, ExpiryStateRecord, ExpiryStateRepo, FileRecord, FileRepo, FillInChainRepo,
-    HostDecisionRecord, HostDecisionRepo, LateSeedRecord, LateSeedRepo, MetaRepo, PackRecord,
-    PackRepo, ParticipantRecord, ParticipantRepo, PlanAssignmentRecord, PlanRecord, PlanRepo,
-    ProcessedAttachmentRepo, RoundRepo, SeedOwnerRepo, SeenRepo, TrackCommentRecord,
-    TrackCommentRepo, TrackRecord, TrackRepo, TrackTitleRecord, TrackTitleRepo, Transaction,
-    TransactionBehavior,
+    HostDecisionRecord, HostDecisionRepo, LateSeedRecord, LateSeedRepo, MetaRepo, OutageHoldRecord,
+    OutageHoldRepo, PackRecord, PackRepo, ParticipantRecord, ParticipantRepo, PlanAssignmentRecord,
+    PlanRecord, PlanRepo, ProcessedAttachmentRepo, RoundRepo, SeedOwnerRepo, SeenRepo,
+    TrackCommentRecord, TrackCommentRepo, TrackRecord, TrackRepo, TrackTitleRecord, TrackTitleRepo,
+    Transaction, TransactionBehavior,
 };
 use swap_files::{BlobStore, FileError, StoredBlob, ValidatedFile};
 use thiserror::Error;
@@ -5714,10 +5714,10 @@ pub(crate) const OUTAGE_MIN_SECS: i64 = 60;
 const OUTAGE_DECISION: &str = "outage";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct OutageReport {
-    pub(crate) from: i64,
-    pub(crate) to: i64,
-    pub(crate) tracks: Vec<String>,
+pub struct OutageReport {
+    pub from: i64,
+    pub to: i64,
+    pub tracks: Vec<String>,
 }
 
 /// The deadline that an outage can hold: the claim deadline of an offer, or
@@ -5731,15 +5731,11 @@ fn held_deadline(assignment: &AssignmentRecord) -> Option<i64> {
 }
 
 /// The outage windows `(from, to]` of the open welcome-back cards of an
-/// event. The card stores the outage start in `reason`; it opened at the end.
+/// event.
 fn outage_holds(conn: &Connection, event_id: &str) -> Result<Vec<(String, i64, i64)>, EngineError> {
-    Ok(HostDecisionRepo::list_open(conn, event_id)?
+    Ok(OutageHoldRepo::list_open(conn, event_id)?
         .into_iter()
-        .filter(|decision| decision.kind == OUTAGE_DECISION)
-        .filter_map(|decision| {
-            let from = decision.reason.as_deref()?.parse::<i64>().ok()?;
-            Some((decision.id, from, decision.created_at))
-        })
+        .map(|hold| (hold.decision_id, hold.offline_from, hold.offline_to))
         .collect())
 }
 
@@ -5751,7 +5747,7 @@ fn is_held(holds: &[(String, i64, i64)], at: Option<i64>) -> bool {
 /// records no expiry and no overdue mark for a held deadline. The host gets
 /// one welcome-back card per event; only the host moves a deadline, with
 /// [`extend_after_outage`]. Returns `None` when there was no outage.
-pub(crate) fn recover_outage(db: &Db, now: i64) -> Result<Option<OutageReport>, EngineError> {
+pub fn recover_outage(db: &Db, now: i64) -> Result<Option<OutageReport>, EngineError> {
     let from = MetaRepo::get(db.conn(), LAST_ONLINE_KEY)?
         .and_then(|value| value.parse::<i64>().ok())
         .filter(|from| now - from > OUTAGE_MIN_SECS);
@@ -5770,10 +5766,11 @@ pub(crate) fn recover_outage(db: &Db, now: i64) -> Result<Option<OutageReport>, 
         if held.is_empty() {
             continue;
         }
+        let decision_id = format!("{}:outage:{from}", event.id);
         HostDecisionRepo::insert(
             &transaction,
             &HostDecisionRecord {
-                id: format!("{}:outage:{from}", event.id),
+                id: decision_id.clone(),
                 event_id: event.id.clone(),
                 assignment_id: None,
                 kind: OUTAGE_DECISION.to_string(),
@@ -5781,7 +5778,16 @@ pub(crate) fn recover_outage(db: &Db, now: i64) -> Result<Option<OutageReport>, 
                 requested_hours: None,
                 created_at: now,
                 decided_at: None,
-                reason: Some(from.to_string()),
+                reason: None,
+            },
+        )?;
+        OutageHoldRepo::insert(
+            &transaction,
+            &OutageHoldRecord {
+                decision_id,
+                event_id: event.id.clone(),
+                offline_from: from,
+                offline_to: now,
             },
         )?;
         AuditRepo::insert(
@@ -5835,12 +5841,9 @@ pub fn extend_after_outage(db: &Db, decision_id: &str, now: i64) -> Result<usize
     if decision.status != "open" {
         return Err(EngineError::DecisionNotOpen);
     }
-    let from = decision
-        .reason
-        .as_deref()
-        .and_then(|value| value.parse::<i64>().ok())
+    let hold = OutageHoldRepo::get(&transaction, decision_id)?
         .ok_or_else(|| EngineError::DecisionNotFound(decision_id.to_string()))?;
-    let to = decision.created_at;
+    let (from, to) = (hold.offline_from, hold.offline_to);
     let shift = to - from;
     let offline = format!("The bot was offline from <t:{from}:f> to <t:{to}:f>.");
     let mut tracks = Vec::new();

@@ -3445,7 +3445,7 @@ select.input {
 .reveal-album__title {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
   flex: 1;
 }
@@ -4875,7 +4875,7 @@ select.input {
 
 .person-expiry {
   display: block;
-  margin-top: 2px;
+  margin-top: 4px;
 }
 
 /* ------------------------------------------- backups, bot lock, restore */
@@ -4894,7 +4894,7 @@ select.input {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
 .channel-map__value--path {
@@ -4939,8 +4939,8 @@ select.input {
 .bot-lock__history {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
-  margin-top: 6px;
+  gap: 8px;
+  margin-top: 8px;
   color: var(--warn);
   font-size: var(--text-xs);
   line-height: 1.45;
@@ -4963,14 +4963,14 @@ select.input {
 .backup-write-block {
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  gap: 8px;
   margin-top: 4px;
   color: var(--warn);
 }
 
 .backup-write-block svg {
   flex: none;
-  margin-top: 2px;
+  margin-top: 4px;
 }
 
 .backup-card .card__subtitle,
@@ -5026,7 +5026,7 @@ select.input {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
 .backup-history__time {
@@ -5058,7 +5058,7 @@ select.input {
 .restore-options {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
   padding: 0;
   border: 0;
@@ -5092,7 +5092,7 @@ select.input {
   width: 14px;
   height: 14px;
   flex: none;
-  margin-top: 2px;
+  margin-top: 4px;
   appearance: none;
   border: 2px solid var(--field-line);
   border-radius: 50%;
@@ -5215,7 +5215,7 @@ select.input {
 @media (max-width: 640px) {
   .backup-history__row {
     grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
+    gap: 4px;
   }
   .backup-history__time {
     text-align: left;
@@ -5226,4 +5226,14 @@ select.input {
 [tabindex="-1"]:focus,
 [tabindex="-1"]:focus-visible {
   outline: none;
+}
+
+.infeasible-panel__reasons {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding-left: 16px;
+  color: var(--muted);
+  font-size: var(--text-sm);
 }

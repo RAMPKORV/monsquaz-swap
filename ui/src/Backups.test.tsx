@@ -494,7 +494,8 @@ describe("BackupCard", () => {
         first,
       ),
     );
-    expect(live).toHaveTextContent("Backup written.");
+    // announce() clears the text and sets it again on the next tick.
+    await waitFor(() => expect(live).toHaveTextContent("Backup written."));
   });
 
   it("does not reload the status on a plain cancel and returns focus to the trigger", async () => {

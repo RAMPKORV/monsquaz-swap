@@ -34,7 +34,7 @@ describe("i18n", () => {
     const text = joinInstructions("Europe/Stockholm", ["it"], 20, "Async");
     expect(text).toContain("the host sets how many tracks you claim.");
     expect(text).toContain("opens the queue.");
-    expect(text).not.toContain("max_handoffs to the number");
+    expect(text).not.toContain("Set tracks to");
     expect(text).not.toContain("locks the roster, and opens the exchange rounds");
   });
 });

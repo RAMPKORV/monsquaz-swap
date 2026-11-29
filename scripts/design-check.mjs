@@ -265,6 +265,47 @@ const renderedViewport = pages.renderedViewport ?? "1280x800";
 const typeFloor = policy.rules["type-floor"]?.minPx ?? 12;
 const copySources = copyPatterns.map(({ id, pattern }) => [id, pattern.source, pattern.flags]);
 
+
+// ------------------------------------------------------- unstyled classes
+// A class used in a TSX className with no CSS rule is a lost style. This is
+// how the backup and restore screens lost their layout in a merge.
+{
+  const allow = policy.rules["unstyled-class"]?.allow ?? {};
+  const css = (
+    await Promise.all(cssFiles.map((file) => fs.readFile(file, "utf8")))
+  ).join("\n");
+  const defined = new Set([...css.matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1]));
+  const tsxFiles = [];
+  async function walkTsx(directory) {
+    for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
+      const full = path.join(directory, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== "node_modules" && entry.name !== "dist") {
+          await walkTsx(full);
+        }
+      } else if (entry.name.endsWith(".tsx") && !entry.name.includes(".test.")) {
+        tsxFiles.push(full);
+      }
+    }
+  }
+  await walkTsx(path.join(root, "ui/src"));
+  for (const file of tsxFiles) {
+    const text = await fs.readFile(file, "utf8");
+    for (const match of text.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\})/g)) {
+      const value = (match[1] ?? match[2] ?? "").replace(/\$\{[^}]*\}/g, " ");
+      for (const name of value.split(/\s+/)) {
+        if (!/^[a-z][\w-]*$/.test(name) || name.endsWith("--")) continue;
+        if (defined.has(name) || name in allow) continue;
+        emit(
+          "unstyled-class",
+          `${path.relative(root, file)}|${name}`,
+          `${path.relative(root, file)} uses .${name}, which has no CSS rule`,
+        );
+      }
+    }
+  }
+}
+
 const contrastTotals = { pages: 0, withText: 0, skipped: 0 };
 for (const pageDef of pages.pages) {
   const url = `${baseUrl}/?${pageDef.query}`;
@@ -462,6 +503,16 @@ for (const pageDef of pages.pages) {
       await page.addInitScript({ content: contrastHelperSource });
       await ready(page, url);
       if (viewport === "1280x800") {
+        const placeholders = await page.evaluate(() =>
+          [...document.body.innerText.matchAll(/\{[a-z]\w*\}/g)].map((m) => m[0]),
+        );
+        for (const placeholder of new Set(placeholders)) {
+          emit(
+            "unrendered-placeholder",
+            `${pageDef.id}|${placeholder}`,
+            `${pageDef.id} shows the literal text ${placeholder}`,
+          );
+        }
         const axe = await new AxeBuilder({ page })
           .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
           .analyze();

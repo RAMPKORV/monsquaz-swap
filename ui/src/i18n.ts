@@ -13,11 +13,11 @@ export const messages = {
     commandLabel: "In the server, run /swap join.",
     command: "/swap join",
     options:
-      "Set timezone (for example {timezone}). Set max_handoffs to the number of other tracks you will edit, from {minimum} to 20. Your seed does not count.",
+      "Set timezone (for example {timezone}). Set tracks to how many other tracks you will edit, from {minimum} to 20. Your seed does not count.",
     strictOptions:
-      "Set timezone (for example {timezone}). Set max_handoffs to the number of other tracks you will edit, from {minimum} to 20. A lower number blocks the schedule.",
+      "Set timezone (for example {timezone}). Set tracks to how many other tracks you will edit, from {minimum} to 20. A lower number blocks the schedule.",
     asyncOptions:
-      "Set timezone (for example {timezone}). Leave max_handoffs empty: the host sets how many tracks you claim.",
+      "Set timezone (for example {timezone}). Leave tracks empty: the host sets how many tracks you claim.",
     seedLabel:
       "Make one track from the starter pack and send it to the bot in a direct message before the seed deadline.",
     seedHelp: "A seed is a track you made. Round 1 is the seed round.",

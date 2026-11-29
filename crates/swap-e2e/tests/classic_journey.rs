@@ -512,3 +512,136 @@ async fn a_restore_in_the_middle_of_an_event_gives_no_track_twice() {
 
     app.shutdown().await;
 }
+
+// MSW-201: a participant cannot send a file, so the host adds it. The turn
+// counts, the true time is recorded, and the round can continue.
+// Proposed scenario (MSW-201, not mapped until the Gherkin is approved):
+// The host adds a file for a participant after the deadline
+#[tokio::test(flavor = "multi_thread")]
+async fn the_host_adds_a_file_for_a_participant_after_the_deadline() {
+    let app = HeadlessApp::start().await.expect("the app must start");
+    let event = app
+        .create_event("Spring swap")
+        .expect("the event must be created");
+    let pack = pack_zip(&[
+        ("01-pack.mod", &mod_track("Pack one", 0, 0)),
+        ("02-pack.mod", &mod_track("Pack two", 4, 0)),
+    ]);
+    app.upload_pack(&event, "pack.zip", &pack)
+        .expect("the pack must upload");
+    app.open_seed_round(&event, BASE_TIME + 7 * day())
+        .expect("Round 1 must open");
+
+    let mira = app.sim.participant("mira").unwrap();
+    let jonas = app.sim.participant("jonas").unwrap();
+    let selma = app.sim.participant("selma").unwrap();
+    let theo = app.sim.participant("theo").unwrap();
+    for (user, title) in [
+        (mira, "Mira seed"),
+        (jonas, "Jonas seed"),
+        (selma, "Selma seed"),
+        (theo, "Theo seed"),
+    ] {
+        app.join(user).expect("the join must send");
+        app.send_file(user, "seed.mod", &mod_track(title, 0, 0), "my seed")
+            .expect("the seed must send");
+        app.wait_for_participant(&event, user, timeout())
+            .await
+            .expect("the participant must exist");
+    }
+    app.lock_roster(&event).expect("the roster must lock");
+    app.generate_schedule(&event)
+        .expect("the plan must generate");
+    app.verify_commitment(&event).expect("the plan must verify");
+    app.start_event(&event).expect("the event must start");
+    app.open_round(&event, 0)
+        .expect("the first exchange must open");
+    app.wait_for_dm(mira, "is available", timeout())
+        .await
+        .expect("the offer must arrive");
+
+    app.claim(mira).expect("the claim must send");
+    let track = app
+        .wait_for_assignment(&event, mira, AssignmentStatus::Claimed, timeout())
+        .await
+        .expect("the claim must land");
+    let due_at = app
+        .with_db(|db| {
+            swap_db::AssignmentRepo::latest_for_participant(db.conn(), &event, mira)
+                .unwrap()
+                .unwrap()
+                .due_at
+        })
+        .expect("the turn has a deadline");
+
+    // The deadline passes and the overdue card opens.
+    app.advance(due_at - app.now() + 60);
+    app.tick().expect("the deadline tick must run");
+    assert!(
+        app.with_db(|db| {
+            let assignment =
+                swap_db::AssignmentRepo::latest_for_participant(db.conn(), &event, mira)
+                    .unwrap()
+                    .unwrap();
+            swap_db::HostDecisionRepo::open_for_assignment(db.conn(), &assignment.id, "overdue")
+                .unwrap()
+                .is_some()
+        }),
+        "the overdue decision is open"
+    );
+
+    // The host adds the file that mira sent in a chat message.
+    app.host_add_file(&event, mira, "mira-late.mod", &mod_track("Mira late", 5, 2))
+        .expect("the host add must land");
+    app.drain().await.expect("the outbox must drain");
+
+    app.wait_for_assignment(&event, mira, AssignmentStatus::Submitted, timeout())
+        .await
+        .expect("the turn must count as submitted");
+    let assignment = app.with_db(|db| {
+        swap_db::AssignmentRepo::latest_for_participant(db.conn(), &event, mira)
+            .unwrap()
+            .unwrap()
+    });
+    assert!(assignment.late_by_host, "the turn is marked late by host");
+    assert_eq!(assignment.due_at, Some(due_at), "the deadline stays");
+    assert!(
+        app.with_db(|db| swap_db::SeenRepo::has(db.conn(), &event, &track, mira).unwrap()),
+        "the pair stays seen"
+    );
+    assert!(
+        app.with_db(|db| {
+            swap_db::HostDecisionRepo::open_for_assignment(db.conn(), &assignment.id, "overdue")
+                .unwrap()
+                .is_none()
+        }),
+        "the overdue decision is closed"
+    );
+    let dm = app
+        .wait_for_dm(mira, "The host added a file", timeout())
+        .await
+        .expect("the participant hears about the file");
+    assert!(dm.contains(&track), "{dm}");
+    assert!(
+        dm.contains("You can still send a newer file"),
+        "the deadline sentence is there: {dm}"
+    );
+    assert!(
+        app.with_db(|db| {
+            swap_db::AuditRepo::list_for_event(db.conn(), &event)
+                .unwrap()
+                .iter()
+                .any(|entry| entry.action == "File added by host")
+        }),
+        "the audit records the host add"
+    );
+    assert!(
+        !app.sim
+            .all_bot_messages()
+            .iter()
+            .any(|text| text.contains("mira-late.mod")),
+        "no DM names the file"
+    );
+
+    app.shutdown().await;
+}

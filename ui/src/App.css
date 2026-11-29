@@ -1549,8 +1549,8 @@ select.input {
 
 
 .bot-identity {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   padding: 8px;
@@ -1559,11 +1559,19 @@ select.input {
   background: var(--surface-2);
 }
 
+/* The value keeps a readable track. A value wider than the space left by the
+   action buttons wraps below them instead of into a narrow column. */
+.bot-identity .connection-row__copy {
+  flex: 1 1 auto;
+}
+
 .bot-identity__actions {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
+  margin-left: auto;
 }
 
 .bot-mapping {
@@ -1884,6 +1892,14 @@ select.input {
   font-size: var(--text-sm);
 }
 
+/* A subject or a reason can hold a title, a name, or an id with no break
+   opportunity. The value wraps in its own cell instead of widening the table
+   or painting over the next column. */
+.cell-subject,
+.cell-reason {
+  overflow-wrap: anywhere;
+}
+
 .cell-reason {
   max-width: 360px;
   color: var(--muted);
@@ -1961,6 +1977,7 @@ select.input {
   display: flex;
   align-items: center;
   gap: 4px;
+  overflow-wrap: anywhere;
 }
 
 .risk-mark {
@@ -3261,6 +3278,7 @@ select.input {
   gap: 8px;
   width: 100%;
   min-height: 32px;
+  overflow-wrap: anywhere;
   padding: 0 8px;
   border: 0;
   border-radius: var(--radius-sm);
@@ -3278,6 +3296,7 @@ select.input {
 
 .palette__item small {
   margin-left: auto;
+  flex: none;
   color: var(--faint);
   font-size: var(--text-xs);
 }
@@ -3488,10 +3507,15 @@ select.input {
   gap: 24px;
 }
 
+.reveal-track-head > div:first-child {
+  min-width: 0;
+}
+
 .reveal-track-head h2 {
   margin: 4px 0 4px;
   font-size: var(--text-2xl);
   line-height: 1.15;
+  overflow-wrap: anywhere;
 }
 
 .reveal-track-code {
@@ -3608,6 +3632,7 @@ select.input {
   padding: 8px 0;
   border-top: 1px solid var(--line);
   font-size: var(--text-md);
+  overflow-wrap: anywhere;
 }
 
 .reveal-credits li > span:first-child {
@@ -4899,6 +4924,14 @@ select.input {
   min-width: 0;
   flex-direction: column;
   gap: 4px;
+}
+
+/* A value can be a bot name, an id, or a url with no break opportunity. It
+   wraps inside its own track instead of painting under the action buttons
+   (design overlap rule). */
+.connection-row__copy > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .channel-map__value--path {

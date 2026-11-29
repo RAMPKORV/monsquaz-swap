@@ -20,18 +20,7 @@
       "firstRun": true,
       "join": {
         "formats": [
-          "it",
-          "mptm",
-          "xm",
-          "mod",
-          "s3m",
-          "mtm",
-          "669",
-          "wav",
-          "flac",
-          "mp3",
-          "ogg",
-          "zip"
+          "it"
         ],
         "maxFileMib": 20
       },
@@ -100,20 +89,6 @@
     },
     "setup": {
       "draft": {
-        "allowlist": [
-          "it",
-          "mptm",
-          "xm",
-          "mod",
-          "s3m",
-          "mtm",
-          "669",
-          "wav",
-          "flac",
-          "mp3",
-          "ogg",
-          "zip"
-        ],
         "asyncClaimsPerParticipant": null,
         "asyncExpectedSongs": null,
         "asyncLateSeeds": false,
@@ -140,7 +115,9 @@
         "roundWindowHours": 24,
         "rounds": null,
         "scheduleVisibility": "Hidden",
-        "swapCadence": "K rounds"
+        "seedFormats": "one",
+        "swapCadence": "K rounds",
+        "trackFormat": "it"
       },
       "event": null,
       "firstRun": true,

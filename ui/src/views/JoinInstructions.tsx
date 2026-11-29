@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../components";
-import { format, joinInstructions, joinOptions, messages } from "../i18n";
+import {
+  format,
+  formatsLine,
+  joinInstructions,
+  joinOptions,
+  messages,
+} from "../i18n";
 import { localZone } from "../format";
 
 export function JoinInstructions({
@@ -137,14 +143,20 @@ export function JoinInstructions({
         </li>
       </ol>
       <div className="join-formats">
-        <span>{messages.join.formats}</span>
-        <ul role="list">
-          {formats.map((item) => (
-            <li key={item}>
-              <code>.{item}</code>
-            </li>
-          ))}
-        </ul>
+        {formats.length > 1 ? (
+          <>
+            <span>{messages.join.formats}</span>
+            <ul role="list">
+              {formats.map((item) => (
+                <li key={item}>
+                  <code>.{item}</code>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <span>{formatsLine(formats) || messages.join.templateFormat}</span>
+        )}
         <span>{format(messages.join.size, { size: maxMib })}</span>
       </div>
       {/* The copied text keeps the "what happens next" line; the host knows it. */}

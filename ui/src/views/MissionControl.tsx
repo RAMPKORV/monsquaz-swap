@@ -1078,6 +1078,7 @@ function SeedRoundCard({
   }
 
   const ready = pack !== null || event.packId !== null;
+  const templateFormat = pack ? pack.trackFormat : event.templateFormat;
   const asyncMode = event.mode === "Async";
   const openLabel = asyncMode ? "open seed intake" : "open Round 1";
   // A disabled Open says why, next to the button.
@@ -1141,6 +1142,11 @@ function SeedRoundCard({
                     ? "Starter pack uploaded"
                     : "No pack uploaded yet"}
               </p>
+              {templateFormat ? (
+                <p className="field-help">
+                  Track format: .{templateFormat}, from your starter file.
+                </p>
+              ) : null}
             </div>
             {/* Until a pack exists, the next step carries the upload. */}
             {ready ? (

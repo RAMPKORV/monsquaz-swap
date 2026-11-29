@@ -388,13 +388,14 @@ impl E2eHost {
                     .ok_or_else(|| "the pack file has no name".to_string())?;
                 let bytes = fs::read(source).map_err(|error| error.to_string())?;
                 let outcome = upload_pack(db, &store, &event.id, filename, &bytes, now_secs())
-                    .map_err(|error| error.to_string())?;
+                    .map_err(|error| super::pack_error(&error))?;
                 Ok(json!({
                     "id": outcome.id,
                     "filename": filename,
                     "sha256": outcome.sha256,
                     "size": outcome.size,
-                    "locked": false
+                    "locked": false,
+                    "trackFormat": outcome.track_format
                 }))
             }
             "host_open_seed_round" => {

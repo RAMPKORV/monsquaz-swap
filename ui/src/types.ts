@@ -117,6 +117,8 @@ export type EventSummary = {
   seedDeadlineAt: number | null;
   lateSeedCount: number;
   packId: string | null;
+  /** The format the uploaded module template sets (D-087). */
+  templateFormat?: string | null;
   openSchedule: boolean;
   handoffPolicy: "Strict" | "Flexible";
   fillInFlow: "host_appoints" | "auto_chain" | "host_list";
@@ -132,6 +134,8 @@ export type PackInfo = {
   sha256: string;
   size: number;
   locked: boolean;
+  /** The format a module template starter file sets (D-087). */
+  trackFormat?: string | null;
 };
 
 export type LateSeed = {
@@ -352,7 +356,10 @@ export type EventDraft = {
   roundWindowHours: number;
   quietHoursStart: number;
   quietHoursEnd: number;
-  allowlist: string[];
+  /** D-087: the one track format without a module template. */
+  trackFormat: string;
+  /** Advanced: several seed formats; each track keeps its seed format. */
+  seedFormats: "one" | "modules" | "modules_audio";
   packType: "Module template + samples" | "Samples only" | "Reference track" | "None";
   packRequired: boolean;
   groupMode: "Lookup" | "Single group" | "Manual";

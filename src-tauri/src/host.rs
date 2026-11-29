@@ -127,6 +127,9 @@ pub struct EventSummaryDto {
     seed_deadline_at: Option<i64>,
     late_seed_count: usize,
     pack_id: Option<String>,
+    /// The format the uploaded module template sets (D-087). `None` without a
+    /// template upload.
+    template_format: Option<String>,
     open_schedule: bool,
     handoff_policy: String,
     fill_in_flow: String,
@@ -165,6 +168,8 @@ pub struct PackDto {
     sha256: String,
     size: u64,
     locked: bool,
+    /// The format a module template starter file sets (D-087).
+    track_format: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -488,7 +493,14 @@ pub struct EventDraftDto {
     round_window_hours: i64,
     quiet_hours_start: u8,
     quiet_hours_end: u8,
-    allowlist: Vec<String>,
+    /// The one track format of an event without a module template (D-087).
+    /// A template starter file replaces it at upload.
+    #[serde(default = "default_track_format")]
+    track_format: String,
+    /// Advanced: `one` (default), `modules`, or `modules_audio`. With several
+    /// formats, each track keeps the format of its seed.
+    #[serde(default = "default_seed_formats")]
+    seed_formats: String,
     pack_type: String,
     pack_required: bool,
     group_mode: String,
@@ -719,10 +731,8 @@ fn default_draft() -> EventDraftDto {
         round_window_hours: 24,
         quiet_hours_start: 22,
         quiet_hours_end: 8,
-        allowlist: swap_files::DEFAULT_EXTENSIONS
-            .iter()
-            .map(|extension| (*extension).to_string())
-            .collect(),
+        track_format: default_track_format(),
+        seed_formats: default_seed_formats(),
         pack_type: "Module template + samples".to_string(),
         pack_required: true,
         group_mode: "Lookup".to_string(),
@@ -746,6 +756,40 @@ fn default_draft() -> EventDraftDto {
     }
 }
 
+fn default_track_format() -> String {
+    swap_files::MODULE_EXTENSIONS[0].to_string()
+}
+
+fn default_seed_formats() -> String {
+    "one".to_string()
+}
+
+/// The advanced seed format choice of saved settings. An event from before
+/// D-087 has no track format; audio in its allowlist maps to `modules_audio`.
+fn seed_formats_of(settings: &EventSettings) -> String {
+    if settings.track_format.is_some() {
+        return default_seed_formats();
+    }
+    let audio = settings
+        .track_extensions()
+        .iter()
+        .any(|extension| swap_files::AUDIO_EXTENSIONS.contains(&extension.as_str()));
+    if audio { "modules_audio" } else { "modules" }.to_string()
+}
+
+fn seed_extensions(seed_formats: &str, track_format: &str) -> Vec<String> {
+    let audio: &[&str] = match seed_formats {
+        "one" => return vec![track_format.to_string()],
+        "modules_audio" => swap_files::AUDIO_EXTENSIONS,
+        _ => &[],
+    };
+    swap_files::MODULE_EXTENSIONS
+        .iter()
+        .chain(audio)
+        .map(|extension| (*extension).to_string())
+        .collect()
+}
+
 fn draft_from(event: &EventRecord, settings: &EventSettings) -> EventDraftDto {
     let settings = settings.clone().normalized();
     EventDraftDto {
@@ -759,7 +803,11 @@ fn draft_from(event: &EventRecord, settings: &EventSettings) -> EventDraftDto {
         round_window_hours: settings.round_window_secs / 3600,
         quiet_hours_start: settings.quiet_hours_start,
         quiet_hours_end: settings.quiet_hours_end,
-        allowlist: settings.allowed_extensions.clone(),
+        track_format: settings
+            .track_format
+            .clone()
+            .unwrap_or_else(default_track_format),
+        seed_formats: seed_formats_of(&settings),
         pack_type: settings
             .pack_type
             .clone()
@@ -1006,6 +1054,10 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
         seed_round_open,
         seed_deadline_at,
         late_seed_count,
+        template_format: settings
+            .track_format
+            .clone()
+            .filter(|_| pack_id.is_some() && settings.template_pack()),
         pack_id,
         open_schedule: settings.schedule_visibility.as_deref() == Some("Open"),
         handoff_policy: settings
@@ -1884,7 +1936,8 @@ fn create_host_event_with_secret(
         claim_window_secs: (draft.claim_window_hours.max(1)) * 3600,
         round_window_secs: (draft.round_window_hours.max(1)) * 3600,
         max_file_bytes: swap_files::DEFAULT_MAX_SIZE,
-        allowed_extensions: draft.allowlist,
+        track_format: (draft.seed_formats == "one").then(|| draft.track_format.clone()),
+        allowed_extensions: seed_extensions(&draft.seed_formats, &draft.track_format),
         pack_type: Some(draft.pack_type),
         pack_required: Some(draft.pack_required),
         group_mode: Some(draft.group_mode),
@@ -2194,6 +2247,34 @@ pub fn host_export_reveal_zip(app: AppHandle, path: String) -> Result<String, St
     Ok(path)
 }
 
+/// A host sentence for a refused template starter pack (D-087).
+pub(crate) fn pack_error(error: &swap_engine::EngineError) -> String {
+    use swap_engine::EngineError::File;
+    use swap_files::FileError;
+    match error {
+        File(FileError::NoTemplate) => format!(
+            "Add one module file as the template: {}.",
+            swap_files::MODULE_EXTENSIONS
+                .iter()
+                .map(|extension| format!(".{extension}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        File(FileError::SeveralTemplateFormats(formats)) => format!(
+            "The pack has templates in more than one format ({}). Keep the templates in one format.",
+            formats
+                .iter()
+                .map(|extension| format!(".{extension}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        File(FileError::UnknownType | FileError::TypeMismatch { .. }) => {
+            "The template is not a valid module file.".to_string()
+        }
+        _ => error.to_string(),
+    }
+}
+
 #[tauri::command]
 pub fn host_upload_pack(app: AppHandle, path: String) -> Result<PackDto, String> {
     let db = open_db(&app)?;
@@ -2206,13 +2287,14 @@ pub fn host_upload_pack(app: AppHandle, path: String) -> Result<PackDto, String>
         .ok_or_else(|| "the pack file has no name".to_string())?;
     let bytes = fs::read(source).map_err(|error| error.to_string())?;
     let outcome = upload_pack(&db, &store, &event.id, filename, &bytes, now_secs())
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| pack_error(&error))?;
     Ok(PackDto {
         id: outcome.id,
         filename: filename.to_string(),
         sha256: outcome.sha256,
         size: outcome.size,
         locked: false,
+        track_format: outcome.track_format,
     })
 }
 
@@ -2888,10 +2970,7 @@ fn mission_control_with_health(
             timeline: Vec::new(),
             facts: Vec::new(),
             join: JoinInfoDto {
-                formats: swap_files::DEFAULT_EXTENSIONS
-                    .iter()
-                    .map(|extension| (*extension).to_string())
-                    .collect(),
+                formats: vec![default_track_format()],
                 max_file_mib: swap_files::DEFAULT_MAX_SIZE / (1024 * 1024),
             },
             late_seeds: Vec::new(),
@@ -3487,7 +3566,7 @@ fn mission_control_with_health(
         timeline,
         facts,
         join: JoinInfoDto {
-            formats: settings_json.allowed_extensions.clone(),
+            formats: settings_json.track_extensions(),
             max_file_mib: settings_json.max_file_bytes / (1024 * 1024),
         },
         late_seeds,
@@ -4257,6 +4336,79 @@ mod tests {
             entries
                 .iter()
                 .any(|entry| entry.action == "Participant left")
+        );
+    }
+
+    // TODO(scenario, after approval): Setup asks for one track format without a template
+    #[test]
+    fn the_draft_sets_one_track_format_or_the_advanced_seed_formats() {
+        let draft = default_draft();
+        assert_eq!(draft.track_format, "it");
+        assert_eq!(draft.seed_formats, "one");
+        for (seed_formats, track_format, extensions) in [
+            ("one", Some("xm"), vec!["xm"]),
+            ("modules", None, swap_files::MODULE_EXTENSIONS.to_vec()),
+            (
+                "modules_audio",
+                None,
+                [swap_files::MODULE_EXTENSIONS, swap_files::AUDIO_EXTENSIONS].concat(),
+            ),
+        ] {
+            let (db, _directory) = test_db(seed_formats);
+            let created = create_host_event(
+                &db,
+                EventDraftDto {
+                    name: "Formats".to_string(),
+                    track_format: "xm".to_string(),
+                    seed_formats: seed_formats.to_string(),
+                    ..default_draft()
+                },
+            )
+            .unwrap();
+            let event = EventRepo::get(db.conn(), &created.id).unwrap().unwrap();
+            let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap();
+            assert_eq!(settings.track_format.as_deref(), track_format);
+            assert_eq!(settings.track_extensions(), extensions);
+            assert!(!settings.track_extensions().contains(&"zip".to_string()));
+            assert_eq!(draft_from(&event, &settings).seed_formats, seed_formats);
+        }
+    }
+
+    #[test]
+    fn an_old_event_maps_its_allowlist_to_the_advanced_choice() {
+        let old: EventSettings =
+            serde_json::from_str(r#"{"allowed_extensions": ["it", "wav"]}"#).unwrap();
+        assert_eq!(seed_formats_of(&old), "modules_audio");
+        let old: EventSettings =
+            serde_json::from_str(r#"{"allowed_extensions": ["it", "xm"]}"#).unwrap();
+        assert_eq!(seed_formats_of(&old), "modules");
+        let draft: EventDraftDto = serde_json::from_value(serde_json::json!({
+            "name": "Old", "mode": "Classic", "rounds": null, "claimWindowHours": 24,
+            "roundWindowHours": 24, "quietHoursStart": 22, "quietHoursEnd": 8,
+            "allowlist": ["it", "zip"], "packType": "Samples only", "packRequired": true,
+            "groupMode": "Lookup", "groupCount": 1, "groupSize": 5, "rotation": "Participants",
+            "swapCadence": "K rounds", "scheduleVisibility": "Hidden", "handoffPolicy": "Strict",
+            "asyncExpectedSongs": null, "asyncClaimsPerParticipant": null,
+            "asyncReleaseTime": "18:00", "asyncLateSeeds": false
+        }))
+        .unwrap();
+        assert_eq!(
+            (draft.track_format.as_str(), draft.seed_formats.as_str()),
+            ("it", "one")
+        );
+    }
+
+    #[test]
+    fn a_refused_template_names_the_fix() {
+        use swap_engine::EngineError::File;
+        use swap_files::FileError;
+        assert!(pack_error(&File(FileError::NoTemplate)).starts_with("Add one module file"));
+        assert!(
+            pack_error(&File(FileError::SeveralTemplateFormats(vec![
+                "it".to_string(),
+                "xm".to_string()
+            ])))
+            .contains("(.it, .xm)")
         );
     }
 

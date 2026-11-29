@@ -59,6 +59,7 @@
         "seedRoundOpen": false,
         "seeded": 0,
         "stage": "Setup",
+        "templateFormat": null,
         "totalRounds": 0,
         "tracks": 0
       },
@@ -91,12 +92,7 @@
       "firstRun": false,
       "join": {
         "formats": [
-          "it",
-          "xm",
-          "mod",
-          "s3m",
-          "mptm",
-          "zip"
+          "it"
         ],
         "maxFileMib": 20
       },
@@ -169,6 +165,7 @@
         "seedRoundOpen": false,
         "seeded": 0,
         "stage": "Setup",
+        "templateFormat": null,
         "totalRounds": 0,
         "tracks": 0
       },
@@ -202,6 +199,7 @@
         "seedRoundOpen": false,
         "seeded": 0,
         "stage": "Setup",
+        "templateFormat": null,
         "totalRounds": 0,
         "tracks": 0
       },
@@ -257,14 +255,6 @@
     },
     "setup": {
       "draft": {
-        "allowlist": [
-          "it",
-          "xm",
-          "mod",
-          "s3m",
-          "mptm",
-          "zip"
-        ],
         "asyncClaimsPerParticipant": null,
         "asyncExpectedSongs": null,
         "asyncLateSeeds": false,
@@ -291,7 +281,9 @@
         "roundWindowHours": 48,
         "rounds": null,
         "scheduleVisibility": "Hidden",
-        "swapCadence": "K rounds"
+        "seedFormats": "one",
+        "swapCadence": "K rounds",
+        "trackFormat": "it"
       },
       "event": {
         "exchangeCap": null,
@@ -318,6 +310,7 @@
         "seedRoundOpen": false,
         "seeded": 0,
         "stage": "Setup",
+        "templateFormat": null,
         "totalRounds": 0,
         "tracks": 0
       },

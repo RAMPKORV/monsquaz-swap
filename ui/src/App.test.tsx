@@ -676,7 +676,7 @@ describe("App", () => {
       await screen.findByText("Join instructions copied."),
     ).toBeInTheDocument();
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
-      expect.stringContaining(".mptm"),
+      expect.stringContaining("Send every seed and edit as an .it file."),
     );
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
       expect.stringContaining("20 MiB"),
@@ -960,6 +960,38 @@ describe("App", () => {
     expect(
       await screen.findByText(/Preview: Night Shift Vol. 2 is ready/i),
     ).toBeInTheDocument();
+  });
+
+  // TODO(scenario, after approval): Setup asks for one track format without a template
+  it("asks for no file types and derives the track format from the template", async () => {
+    setUrl("?demo=1&view=setup&step=1");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(screen.queryByText("Allowed file types")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: ".zip" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Track format")).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Your starter file sets the track format/),
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Starter pack type"), {
+      target: { value: "Samples only" },
+    });
+    const format = screen.getByLabelText("Track format");
+    expect(format).toHaveValue("it");
+    expect(
+      Array.from((format as HTMLSelectElement).options).map((o) => o.value),
+    ).toEqual(["it", "xm", "mod", "s3m", "mptm", "mtm", "669"]);
+    fireEvent.change(format, { target: { value: "xm" } });
+
+    const advanced = screen.getByText("Advanced file options").closest("details");
+    expect(advanced).not.toHaveAttribute("open");
+    expect(screen.getByLabelText("Seed formats")).toHaveValue("one");
+
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByText(".xm files only")).toBeInTheDocument();
+    expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
   });
 
   it("shows the async expiry, re-offer, reminder, and zoned release settings", async () => {
@@ -1605,6 +1637,10 @@ describe("classic seed round", () => {
     fireEvent.click(screen.getByRole("button", { name: "Upload the starter pack…" }));
     expect(
       await screen.findByText("demo-pack.zip · 11.8 MiB"),
+    ).toBeInTheDocument();
+    // TODO(scenario, after approval): The template starter file sets the track format
+    expect(
+      screen.getByText("Track format: .it, from your starter file."),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Open Round 1" }));
     expect(

@@ -254,7 +254,6 @@ impl World {
             "roundWindowHours": 48,
             "quietHoursStart": 22,
             "quietHoursEnd": 8,
-            "allowlist": ["it", "xm", "mod", "s3m", "mptm", "zip"],
             "packType": "Module template + samples",
             "packRequired": true,
             "groupMode": if shape.groups > 1 { "Manual" } else { "Single group" },
@@ -287,8 +286,8 @@ impl World {
             &self.db,
             &self.store,
             &self.event,
-            "night-shift-pack.zip",
-            b"PK\x03\x04night shift samples and a module template",
+            "night-shift-template.it",
+            b"IMPMnight shift module template",
             now,
         )
         .map_err(err)?;

@@ -173,7 +173,7 @@
         "code": "A-0002",
         "id": "audit-2",
         "reason": "",
-        "subject": "Starter pack"
+        "subject": "pcef9a9ef7e2fb7ee"
       },
       {
         "action": "Event created",
@@ -253,7 +253,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "pcef9a9ef7e2fb7ee",
         "participants": 14,
         "phase": "exchange-round",
         "revealEstimateAt": 1797354000,
@@ -264,6 +264,7 @@
         "seedRoundOpen": false,
         "seeded": 12,
         "stage": "Active",
+        "templateFormat": "it",
         "totalRounds": 12,
         "tracks": 12
       },
@@ -294,18 +295,17 @@
         },
         {
           "label": "Next round waits on",
-          "value": "SCZ7MH (Remy, due 28 Nov, 13:00); SV76T6 (Ada, due 28 Nov, 13:00)"
+          "value": "Track SCZ7MH with Remy, due 28 Nov, 13:00"
+        },
+        {
+          "label": "Next round waits on",
+          "value": "Track SV76T6 with Ada, due 28 Nov, 13:00"
         }
       ],
       "firstRun": false,
       "join": {
         "formats": [
-          "it",
-          "xm",
-          "mod",
-          "s3m",
-          "mptm",
-          "zip"
+          "it"
         ],
         "maxFileMib": 20
       },
@@ -769,7 +769,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "pcef9a9ef7e2fb7ee",
         "participants": 14,
         "phase": "exchange-round",
         "revealEstimateAt": 1797354000,
@@ -780,6 +780,7 @@
         "seedRoundOpen": false,
         "seeded": 12,
         "stage": "Active",
+        "templateFormat": "it",
         "totalRounds": 12,
         "tracks": 12
       },
@@ -791,10 +792,8 @@
           "displayName": "Noor",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
-          "holding": null,
           "id": "284019376512385024",
           "joinedAt": 1794859200,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -809,10 +808,8 @@
           "displayName": "Mateus",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
-          "holding": null,
           "id": "284019376520304155",
           "joinedAt": 1794877200,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -827,10 +824,8 @@
           "displayName": "Aiko",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
-          "holding": null,
           "id": "284019376528223286",
           "joinedAt": 1794895200,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -845,10 +840,8 @@
           "displayName": "Lena K",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
-          "holding": null,
           "id": "284019376536142417",
           "joinedAt": 1794913200,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -863,10 +856,8 @@
           "displayName": "Kwame",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
-          "holding": null,
           "id": "284019376544061548",
           "joinedAt": 1794931200,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -881,10 +872,8 @@
           "displayName": "Sofía",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
-          "holding": null,
           "id": "284019376551980679",
           "joinedAt": 1794949200,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -899,10 +888,8 @@
           "displayName": "Ilya",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
-          "holding": null,
           "id": "284019376559899810",
           "joinedAt": 1794967200,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -917,10 +904,8 @@
           "displayName": "Priya",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
-          "holding": null,
           "id": "284019376567818941",
           "joinedAt": 1794985200,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -935,10 +920,8 @@
           "displayName": "Jonas",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
-          "holding": null,
           "id": "284019376575738072",
           "joinedAt": 1795003200,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -953,10 +936,8 @@
           "displayName": "Zeynep",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
-          "holding": null,
           "id": "284019376583657203",
           "joinedAt": 1795021200,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -971,10 +952,8 @@
           "displayName": "Tomáš",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
-          "holding": null,
           "id": "284019376591576334",
           "joinedAt": 1795039200,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -989,10 +968,8 @@
           "displayName": "Hana",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
-          "holding": null,
           "id": "284019376599495465",
           "joinedAt": 1795057200,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -1007,13 +984,8 @@
           "displayName": "Remy",
           "expiryStrikes": 0,
           "handoffsUsed": 0,
-          "holding": {
-            "roundNo": 3,
-            "trackCode": "SCZ7MH"
-          },
           "id": "284019376607414596",
           "joinedAt": 1795111200,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Fill-in",
@@ -1028,13 +1000,8 @@
           "displayName": "Ada",
           "expiryStrikes": 0,
           "handoffsUsed": 0,
-          "holding": {
-            "roundNo": 3,
-            "trackCode": "SV76T6"
-          },
           "id": "284019376615333727",
           "joinedAt": 1795111800,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Fill-in",
@@ -1061,7 +1028,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "pcef9a9ef7e2fb7ee",
         "participants": 14,
         "phase": "exchange-round",
         "revealEstimateAt": 1797354000,
@@ -1072,6 +1039,7 @@
         "seedRoundOpen": false,
         "seeded": 12,
         "stage": "Active",
+        "templateFormat": "it",
         "totalRounds": 12,
         "tracks": 12
       },
@@ -3223,11 +3191,6 @@
       ],
       "eventName": "Night Shift Vol. 2",
       "eventState": "Active",
-      "publishBlockers": [
-        "Round 3 has no final file for Low Tide Loader (SCZ7MH).",
-        "Round 3 has no final file for Sawtooth Sunrise (SV76T6).",
-        "Rounds 4 to 12 have not opened yet."
-      ],
       "published": false
     },
     "settings": {
@@ -3256,14 +3219,6 @@
     },
     "setup": {
       "draft": {
-        "allowlist": [
-          "it",
-          "xm",
-          "mod",
-          "s3m",
-          "mptm",
-          "zip"
-        ],
         "asyncClaimsPerParticipant": null,
         "asyncExpectedSongs": null,
         "asyncLateSeeds": false,
@@ -3290,7 +3245,9 @@
         "roundWindowHours": 48,
         "rounds": null,
         "scheduleVisibility": "Hidden",
-        "swapCadence": "K rounds"
+        "seedFormats": "one",
+        "swapCadence": "K rounds",
+        "trackFormat": "it"
       },
       "event": {
         "exchangeCap": null,
@@ -3306,7 +3263,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "pcef9a9ef7e2fb7ee",
         "participants": 14,
         "phase": "exchange-round",
         "revealEstimateAt": 1797354000,
@@ -3317,6 +3274,7 @@
         "seedRoundOpen": false,
         "seeded": 12,
         "stage": "Active",
+        "templateFormat": "it",
         "totalRounds": 12,
         "tracks": 12
       },

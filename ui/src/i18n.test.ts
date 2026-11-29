@@ -34,6 +34,15 @@ describe("i18n", () => {
     expect(text).toContain("20 MiB");
   });
 
+  // TODO(scenario, after approval): Participant copy names the track format
+  it("names the one track format in the join instructions", () => {
+    const text = joinInstructions("Europe/Stockholm", ["it"], 20);
+    expect(text).toContain("Send every seed and edit as an .it file.");
+    expect(text).not.toContain("Allowed formats");
+    expect(joinInstructions("UTC", ["mod"], 20)).toContain("as a .mod file.");
+    expect(joinInstructions("UTC", [], 20)).not.toContain("Allowed formats");
+  });
+
   it("uses mode-specific copy in async", () => {
     const text = joinInstructions("Europe/Stockholm", ["it"], 20, "Async");
     expect(text).toContain("3. Leave tracks empty. The host sets how many tracks you can claim.");

@@ -28,6 +28,8 @@ export const messages = {
       "Make one track from the starter pack and send it to the bot in a direct message before the seed deadline.",
     seedHelp: "A seed is a track you made. Round 1 is the seed round.",
     formats: "Allowed formats:",
+    oneFormat: "Send every seed and edit as {format}.",
+    templateFormat: "Your starter file sets the track format.",
     size: "Maximum size: {size} MiB.",
     next: "The host closes the seed round, locks the roster, and opens the exchange rounds.",
     asyncNext:
@@ -73,6 +75,26 @@ export function plural(
   return new Intl.PluralRules(locale).select(count) === "one" ? one : other;
 }
 
+/** "an .it file" or "a .mod file" (D-087). The engine has the same rule. */
+export function formatPhrase(extension: string): string {
+  const vowelSound =
+    extension !== "mod" &&
+    extension !== "669" &&
+    "aefhilmnorsx".includes(extension.charAt(0));
+  return `${vowelSound ? "an" : "a"} .${extension} file`;
+}
+
+/** The format line of the join card: one format, a list, or nothing. */
+export function formatsLine(formats: string[]): string {
+  if (formats.length === 1) {
+    return format(messages.join.oneFormat, { format: formatPhrase(formats[0]) });
+  }
+  if (formats.length === 0) {
+    return "";
+  }
+  return `${messages.join.formats} ${formats.map((item) => `.${item}`).join(", ")}`;
+}
+
 export function joinInstructions(
   exampleTimezone: string,
   formats: string[],
@@ -88,10 +110,12 @@ export function joinInstructions(
     `2. ${format(messages.join.timezone, { timezone: exampleTimezone })}`,
     `3. ${joinOptions(mode, exchangeRounds, handoffPolicy)}`,
     `4. ${messages.join.seedLabel} ${messages.join.seedHelp}`,
-    `${messages.join.formats} ${formats.map((item) => `.${item}`).join(", ")}`,
+    formatsLine(formats),
     format(messages.join.size, { size: maxMib }),
     asyncMode ? messages.join.asyncNext : messages.join.next,
-  ].join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 /** Step 3 of the join card. The screen and the copied text share it. */

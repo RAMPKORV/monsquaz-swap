@@ -1160,6 +1160,7 @@ export async function uploadPack(path: string): Promise<PackInfo> {
       sha256: "e3b0c44298fc1c149afbf4c8996fb924",
       size: 12_400_000,
       locked: false,
+      trackFormat: "it",
     };
   }
   return invoke<PackInfo>("host_upload_pack", { path });

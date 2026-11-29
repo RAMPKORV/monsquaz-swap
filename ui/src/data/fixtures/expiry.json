@@ -7,7 +7,7 @@
     "audit": [
       {
         "action": "Offer expired",
-        "actor": "Bot",
+        "actor": "worker",
         "at": "25 Nov, 21:00",
         "atSeconds": 1795636800,
         "code": "A-0037",
@@ -17,7 +17,7 @@
       },
       {
         "action": "Offer expired",
-        "actor": "Bot",
+        "actor": "worker",
         "at": "25 Nov, 21:00",
         "atSeconds": 1795636800,
         "code": "A-0036",
@@ -27,7 +27,7 @@
       },
       {
         "action": "Offer expired",
-        "actor": "Bot",
+        "actor": "worker",
         "at": "25 Nov, 21:00",
         "atSeconds": 1795636800,
         "code": "A-0035",
@@ -37,7 +37,7 @@
       },
       {
         "action": "Offer expired",
-        "actor": "Bot",
+        "actor": "worker",
         "at": "25 Nov, 21:00",
         "atSeconds": 1795636800,
         "code": "A-0034",
@@ -47,7 +47,7 @@
       },
       {
         "action": "Offer expired",
-        "actor": "Bot",
+        "actor": "worker",
         "at": "25 Nov, 21:00",
         "atSeconds": 1795636800,
         "code": "A-0033",
@@ -57,7 +57,7 @@
       },
       {
         "action": "Offer expired",
-        "actor": "Bot",
+        "actor": "worker",
         "at": "25 Nov, 21:00",
         "atSeconds": 1795636800,
         "code": "A-0032",
@@ -67,7 +67,7 @@
       },
       {
         "action": "Offer expired",
-        "actor": "Bot",
+        "actor": "worker",
         "at": "25 Nov, 21:00",
         "atSeconds": 1795636800,
         "code": "A-0031",
@@ -77,7 +77,7 @@
       },
       {
         "action": "Offer expired",
-        "actor": "Bot",
+        "actor": "worker",
         "at": "25 Nov, 21:00",
         "atSeconds": 1795636800,
         "code": "A-0030",
@@ -87,7 +87,7 @@
       },
       {
         "action": "Offer expired",
-        "actor": "Bot",
+        "actor": "worker",
         "at": "25 Nov, 21:00",
         "atSeconds": 1795636800,
         "code": "A-0029",
@@ -97,7 +97,7 @@
       },
       {
         "action": "Offer expired",
-        "actor": "Bot",
+        "actor": "worker",
         "at": "25 Nov, 21:00",
         "atSeconds": 1795636800,
         "code": "A-0028",
@@ -107,7 +107,7 @@
       },
       {
         "action": "Async release wave",
-        "actor": "Bot",
+        "actor": "worker",
         "at": "25 Nov, 21:00",
         "atSeconds": 1795636800,
         "code": "A-0027",
@@ -117,7 +117,7 @@
       },
       {
         "action": "Async wave dispatched",
-        "actor": "Bot",
+        "actor": "worker",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
         "code": "A-0026",
@@ -127,7 +127,7 @@
       },
       {
         "action": "Async offer",
-        "actor": "Bot",
+        "actor": "worker",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
         "code": "A-0025",
@@ -137,7 +137,7 @@
       },
       {
         "action": "Async offer",
-        "actor": "Bot",
+        "actor": "worker",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
         "code": "A-0024",
@@ -147,7 +147,7 @@
       },
       {
         "action": "Async offer",
-        "actor": "Bot",
+        "actor": "worker",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
         "code": "A-0023",
@@ -157,7 +157,7 @@
       },
       {
         "action": "Async offer",
-        "actor": "Bot",
+        "actor": "worker",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
         "code": "A-0022",
@@ -167,7 +167,7 @@
       },
       {
         "action": "Async offer",
-        "actor": "Bot",
+        "actor": "worker",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
         "code": "A-0021",
@@ -177,7 +177,7 @@
       },
       {
         "action": "Async offer",
-        "actor": "Bot",
+        "actor": "worker",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
         "code": "A-0020",
@@ -187,7 +187,7 @@
       },
       {
         "action": "Async offer",
-        "actor": "Bot",
+        "actor": "worker",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
         "code": "A-0019",
@@ -197,7 +197,7 @@
       },
       {
         "action": "Async offer",
-        "actor": "Bot",
+        "actor": "worker",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
         "code": "A-0018",
@@ -207,7 +207,7 @@
       },
       {
         "action": "Async offer",
-        "actor": "Bot",
+        "actor": "worker",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
         "code": "A-0017",
@@ -217,7 +217,7 @@
       },
       {
         "action": "Async offer",
-        "actor": "Bot",
+        "actor": "worker",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
         "code": "A-0016",
@@ -233,7 +233,7 @@
         "code": "A-0015",
         "id": "audit-15",
         "reason": "",
-        "subject": "Zeynep"
+        "subject": "284019376583657203"
       },
       {
         "action": "Participant ready",
@@ -243,7 +243,7 @@
         "code": "A-0014",
         "id": "audit-14",
         "reason": "",
-        "subject": "Jonas"
+        "subject": "284019376575738072"
       },
       {
         "action": "Participant ready",
@@ -253,7 +253,7 @@
         "code": "A-0013",
         "id": "audit-13",
         "reason": "",
-        "subject": "Priya"
+        "subject": "284019376567818941"
       },
       {
         "action": "Participant ready",
@@ -263,7 +263,7 @@
         "code": "A-0012",
         "id": "audit-12",
         "reason": "",
-        "subject": "Ilya"
+        "subject": "284019376559899810"
       },
       {
         "action": "Participant ready",
@@ -273,7 +273,7 @@
         "code": "A-0011",
         "id": "audit-11",
         "reason": "",
-        "subject": "Sofía"
+        "subject": "284019376551980679"
       },
       {
         "action": "Participant ready",
@@ -283,7 +283,7 @@
         "code": "A-0010",
         "id": "audit-10",
         "reason": "",
-        "subject": "Kwame"
+        "subject": "284019376544061548"
       },
       {
         "action": "Participant ready",
@@ -293,7 +293,7 @@
         "code": "A-0009",
         "id": "audit-9",
         "reason": "",
-        "subject": "Lena K"
+        "subject": "284019376536142417"
       },
       {
         "action": "Participant ready",
@@ -303,7 +303,7 @@
         "code": "A-0008",
         "id": "audit-8",
         "reason": "",
-        "subject": "Aiko"
+        "subject": "284019376528223286"
       },
       {
         "action": "Participant ready",
@@ -313,7 +313,7 @@
         "code": "A-0007",
         "id": "audit-7",
         "reason": "",
-        "subject": "Mateus"
+        "subject": "284019376520304155"
       },
       {
         "action": "Participant ready",
@@ -323,7 +323,7 @@
         "code": "A-0006",
         "id": "audit-6",
         "reason": "",
-        "subject": "Noor"
+        "subject": "284019376512385024"
       },
       {
         "action": "Event started",
@@ -363,7 +363,7 @@
         "code": "A-0002",
         "id": "audit-2",
         "reason": "",
-        "subject": "Starter pack"
+        "subject": "pcef9a9ef7e2fb7ee"
       },
       {
         "action": "Event created",
@@ -713,10 +713,8 @@
           "due": "Awaiting host",
           "dueAt": 1795629600,
           "extensionsUsed": null,
-          "holderId": "284019376544061548",
           "holderName": "Kwame",
           "holderState": "offer expired",
-          "holderStrikes": 1,
           "id": "host-a04f423b475b45411:expiry",
           "kind": "Expiry",
           "newDeadline": "26 Nov, 03:00",
@@ -735,10 +733,8 @@
           "due": "Awaiting host",
           "dueAt": 1795629600,
           "extensionsUsed": null,
-          "holderId": "284019376583657203",
           "holderName": "Zeynep",
           "holderState": "offer expired",
-          "holderStrikes": 1,
           "id": "host-a103e198470c0308a:expiry",
           "kind": "Expiry",
           "newDeadline": "26 Nov, 03:00",
@@ -757,10 +753,8 @@
           "due": "Awaiting host",
           "dueAt": 1795629600,
           "extensionsUsed": null,
-          "holderId": "284019376551980679",
           "holderName": "Sofía",
           "holderState": "offer expired",
-          "holderStrikes": 1,
           "id": "host-a52598c6df64852c5:expiry",
           "kind": "Expiry",
           "newDeadline": "26 Nov, 03:00",
@@ -779,10 +773,8 @@
           "due": "Awaiting host",
           "dueAt": 1795629600,
           "extensionsUsed": null,
-          "holderId": "284019376567818941",
           "holderName": "Priya",
           "holderState": "offer expired",
-          "holderStrikes": 1,
           "id": "host-a6051ac586a13d38a:expiry",
           "kind": "Expiry",
           "newDeadline": "26 Nov, 03:00",
@@ -801,10 +793,8 @@
           "due": "Awaiting host",
           "dueAt": 1795629600,
           "extensionsUsed": null,
-          "holderId": "284019376559899810",
           "holderName": "Ilya",
           "holderState": "offer expired",
-          "holderStrikes": 1,
           "id": "host-a664bc8e2da81cb52:expiry",
           "kind": "Expiry",
           "newDeadline": "26 Nov, 03:00",
@@ -823,10 +813,8 @@
           "due": "Awaiting host",
           "dueAt": 1795629600,
           "extensionsUsed": null,
-          "holderId": "284019376528223286",
           "holderName": "Aiko",
           "holderState": "offer expired",
-          "holderStrikes": 1,
           "id": "host-a815d8874ce907706:expiry",
           "kind": "Expiry",
           "newDeadline": "26 Nov, 03:00",
@@ -845,10 +833,8 @@
           "due": "Awaiting host",
           "dueAt": 1795629600,
           "extensionsUsed": null,
-          "holderId": "284019376512385024",
           "holderName": "Noor",
           "holderState": "offer expired",
-          "holderStrikes": 1,
           "id": "host-a98e128114197487b:expiry",
           "kind": "Expiry",
           "newDeadline": "26 Nov, 03:00",
@@ -867,10 +853,8 @@
           "due": "Awaiting host",
           "dueAt": 1795629600,
           "extensionsUsed": null,
-          "holderId": "284019376536142417",
           "holderName": "Lena K",
           "holderState": "offer expired",
-          "holderStrikes": 1,
           "id": "host-abde48bb06159004b:expiry",
           "kind": "Expiry",
           "newDeadline": "26 Nov, 03:00",
@@ -889,10 +873,8 @@
           "due": "Awaiting host",
           "dueAt": 1795629600,
           "extensionsUsed": null,
-          "holderId": "284019376520304155",
           "holderName": "Mateus",
           "holderState": "offer expired",
-          "holderStrikes": 1,
           "id": "host-ad1d6142854dfaf31:expiry",
           "kind": "Expiry",
           "newDeadline": "26 Nov, 03:00",
@@ -911,10 +893,8 @@
           "due": "Awaiting host",
           "dueAt": 1795629600,
           "extensionsUsed": null,
-          "holderId": "284019376575738072",
           "holderName": "Jonas",
           "holderState": "offer expired",
-          "holderStrikes": 1,
           "id": "host-aeec2875224a8be73:expiry",
           "kind": "Expiry",
           "newDeadline": "26 Nov, 03:00",
@@ -938,7 +918,7 @@
         "name": "Async Autumn Queue",
         "nextRound": 3,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "pcef9a9ef7e2fb7ee",
         "participants": 10,
         "phase": "between-rounds",
         "revealEstimateAt": 1797019200,
@@ -949,6 +929,7 @@
         "seedRoundOpen": false,
         "seeded": 10,
         "stage": "Active",
+        "templateFormat": "it",
         "totalRounds": 10,
         "tracks": 10
       },
@@ -985,12 +966,7 @@
       "firstRun": false,
       "join": {
         "formats": [
-          "it",
-          "xm",
-          "mod",
-          "s3m",
-          "mptm",
-          "zip"
+          "it"
         ],
         "maxFileMib": 20
       },
@@ -1052,7 +1028,7 @@
         "name": "Async Autumn Queue",
         "nextRound": 3,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "pcef9a9ef7e2fb7ee",
         "participants": 10,
         "phase": "between-rounds",
         "revealEstimateAt": 1797019200,
@@ -1063,6 +1039,7 @@
         "seedRoundOpen": false,
         "seeded": 10,
         "stage": "Active",
+        "templateFormat": "it",
         "totalRounds": 10,
         "tracks": 10
       },
@@ -1074,10 +1051,8 @@
           "displayName": "Noor",
           "expiryStrikes": 1,
           "handoffsUsed": 0,
-          "holding": null,
           "id": "284019376512385024",
           "joinedAt": 1794859200,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -1092,10 +1067,8 @@
           "displayName": "Mateus",
           "expiryStrikes": 1,
           "handoffsUsed": 0,
-          "holding": null,
           "id": "284019376520304155",
           "joinedAt": 1794873600,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -1110,10 +1083,8 @@
           "displayName": "Aiko",
           "expiryStrikes": 1,
           "handoffsUsed": 0,
-          "holding": null,
           "id": "284019376528223286",
           "joinedAt": 1794888000,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -1128,10 +1099,8 @@
           "displayName": "Lena K",
           "expiryStrikes": 1,
           "handoffsUsed": 0,
-          "holding": null,
           "id": "284019376536142417",
           "joinedAt": 1794902400,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -1146,10 +1115,8 @@
           "displayName": "Kwame",
           "expiryStrikes": 1,
           "handoffsUsed": 0,
-          "holding": null,
           "id": "284019376544061548",
           "joinedAt": 1794916800,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -1164,10 +1131,8 @@
           "displayName": "Sofía",
           "expiryStrikes": 1,
           "handoffsUsed": 0,
-          "holding": null,
           "id": "284019376551980679",
           "joinedAt": 1794931200,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -1182,10 +1147,8 @@
           "displayName": "Ilya",
           "expiryStrikes": 1,
           "handoffsUsed": 0,
-          "holding": null,
           "id": "284019376559899810",
           "joinedAt": 1794945600,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -1200,10 +1163,8 @@
           "displayName": "Priya",
           "expiryStrikes": 1,
           "handoffsUsed": 0,
-          "holding": null,
           "id": "284019376567818941",
           "joinedAt": 1794960000,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -1218,10 +1179,8 @@
           "displayName": "Jonas",
           "expiryStrikes": 1,
           "handoffsUsed": 0,
-          "holding": null,
           "id": "284019376575738072",
           "joinedAt": 1794974400,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -1236,10 +1195,8 @@
           "displayName": "Zeynep",
           "expiryStrikes": 1,
           "handoffsUsed": 0,
-          "holding": null,
           "id": "284019376583657203",
           "joinedAt": 1794988800,
-          "late": false,
           "maxHandoffs": 20,
           "restorePending": false,
           "role": "Participant",
@@ -1266,7 +1223,7 @@
         "name": "Async Autumn Queue",
         "nextRound": 3,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "pcef9a9ef7e2fb7ee",
         "participants": 10,
         "phase": "between-rounds",
         "revealEstimateAt": 1797019200,
@@ -1277,6 +1234,7 @@
         "seedRoundOpen": false,
         "seeded": 10,
         "stage": "Active",
+        "templateFormat": "it",
         "totalRounds": 10,
         "tracks": 10
       },
@@ -1594,7 +1552,6 @@
       ],
       "eventName": "Async Autumn Queue",
       "eventState": "Active",
-      "publishBlockers": [],
       "published": false
     },
     "settings": {
@@ -1623,14 +1580,6 @@
     },
     "setup": {
       "draft": {
-        "allowlist": [
-          "it",
-          "xm",
-          "mod",
-          "s3m",
-          "mptm",
-          "zip"
-        ],
         "asyncClaimsPerParticipant": 4,
         "asyncExpectedSongs": 10,
         "asyncLateSeeds": false,
@@ -1657,7 +1606,9 @@
         "roundWindowHours": 48,
         "rounds": null,
         "scheduleVisibility": "Hidden",
-        "swapCadence": "K rounds"
+        "seedFormats": "one",
+        "swapCadence": "K rounds",
+        "trackFormat": "it"
       },
       "event": {
         "exchangeCap": null,
@@ -1673,7 +1624,7 @@
         "name": "Async Autumn Queue",
         "nextRound": 3,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "pcef9a9ef7e2fb7ee",
         "participants": 10,
         "phase": "between-rounds",
         "revealEstimateAt": 1797019200,
@@ -1684,6 +1635,7 @@
         "seedRoundOpen": false,
         "seeded": 10,
         "stage": "Active",
+        "templateFormat": "it",
         "totalRounds": 10,
         "tracks": 10
       },

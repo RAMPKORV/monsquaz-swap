@@ -6,19 +6,35 @@ import { JoinInstructions } from "./JoinInstructions";
 
 const steps = [
   { id: "basics", label: "Basics", detail: "Name, mode, windows" },
-  { id: "files", label: "Pack and files", detail: "Allowlist and review" },
+  { id: "files", label: "Starter pack", detail: "Pack type and track format" },
   { id: "groups", label: "Groups", detail: "Rotation and cadence" },
   { id: "review", label: "Review", detail: "Check and create" },
 ];
 
 const intros = [
   "Set the name, mode, and deadline windows.",
-  "Choose what people can submit and how the pack is reviewed.",
+  "Choose the starter pack. Every seed and edit uses one track format.",
   "Decide how people rotate for a large classic event.",
   "Check the shape, then create the event.",
 ];
 
-const extensions = ["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "wav", "flac", "mp3", "ogg", "zip"];
+/** D-087: the module formats, in the engine order. The first is the default. */
+const trackFormats = ["it", "xm", "mod", "s3m", "mptm", "mtm", "669"];
+
+/** A module template starter file sets the track format (D-087). */
+function templatePack(draft: EventDraft): boolean {
+  return draft.packType === "Module template + samples";
+}
+
+/** The review row and the join preview formats. */
+function draftFormats(draft: EventDraft): string[] {
+  if (draft.seedFormats === "one" || templatePack(draft)) {
+    return templatePack(draft) ? [] : [draft.trackFormat];
+  }
+  return draft.seedFormats === "modules_audio"
+    ? [...trackFormats, "wav", "flac", "mp3", "ogg"]
+    : trackFormats;
+}
 
 function claimReminderInvalid(draft: EventDraft): boolean {
   return (
@@ -803,15 +819,6 @@ function FilesStep({
   draft: EventDraft;
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
 }) {
-  function toggleExtension(extension: string) {
-    update(
-      "allowlist",
-      draft.allowlist.includes(extension)
-        ? draft.allowlist.filter((value) => value !== extension)
-        : [...draft.allowlist, extension],
-    );
-  }
-
   return (
     <div className="wizard-grid">
       <div className="form-grid">
@@ -842,29 +849,63 @@ function FilesStep({
         </div>
       </div>
 
-      <fieldset className="allowlist-field">
-        <legend className="field-label">Allowed file types</legend>
-        <div className="chip-row">
-          {extensions.map((extension) => {
-            const active = draft.allowlist.includes(extension);
-            return (
-              <button
-                key={extension}
-                type="button"
-                className={`chip ${active ? "chip--active" : ""}`}
-                aria-pressed={active}
-                onClick={() => toggleExtension(extension)}
-              >
-                .{extension}
-              </button>
-            );
-          })}
-        </div>
+      {templatePack(draft) ? (
         <p className="field-help">
-          Default is modules, audio, and zip. Format changes are refused; the
-          original format must stay.
+          Your starter file sets the track format. Every seed and edit must use
+          it. You upload the starter pack before Round 1 opens.
         </p>
-      </fieldset>
+      ) : (
+        <>
+          <div className="form-grid">
+            <Field
+              label="Track format"
+              htmlFor="track-format"
+              help="Every seed and edit must use this format."
+              helpId="track-format-help"
+            >
+              <select
+                id="track-format"
+                aria-describedby="track-format-help"
+                className="input"
+                value={draft.trackFormat}
+                disabled={draft.seedFormats !== "one"}
+                onChange={(event) => update("trackFormat", event.target.value)}
+              >
+                {trackFormats.map((extension) => (
+                  <option key={extension} value={extension}>
+                    .{extension}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <details className="advanced-settings">
+            <summary>
+              <Icon name="chevron-down" size={16} /> Advanced file options
+            </summary>
+            <Field
+              label="Seed formats"
+              htmlFor="seed-formats"
+              help="With more than one format, each track keeps the format of its seed."
+              helpId="seed-formats-help"
+            >
+              <select
+                id="seed-formats"
+                aria-describedby="seed-formats-help"
+                className="input"
+                value={draft.seedFormats}
+                onChange={(event) =>
+                  update("seedFormats", event.target.value as EventDraft["seedFormats"])
+                }
+              >
+                <option value="one">One track format (recommended)</option>
+                <option value="modules">Any module format</option>
+                <option value="modules_audio">Any module or audio format</option>
+              </select>
+            </Field>
+          </details>
+        </>
+      )}
 
       <div className="fact-row">
         <span>
@@ -1219,11 +1260,19 @@ function ReviewStep({
           }
         />
       </ReviewSection>
-      <ReviewSection title="Pack and files" step={1} onEdit={onEdit}>
+      <ReviewSection title="Starter pack" step={1} onEdit={onEdit}>
         <ReviewRow label="Starter pack type" value={draft.packType} />
         <ReviewRow
-          label="Allowed file types"
-          value={draft.allowlist.map((item) => `.${item}`).join(", ") || "None"}
+          label="Track format"
+          value={
+            templatePack(draft)
+              ? "From your starter file"
+              : draft.seedFormats === "one"
+                ? `.${draft.trackFormat} files only`
+                : draft.seedFormats === "modules_audio"
+                  ? "Any module or audio format"
+                  : "Any module format"
+          }
         />
       </ReviewSection>
       {draft.mode !== "Async" ? (
@@ -1272,7 +1321,7 @@ function ReviewStep({
       <details className="advanced-settings review-preview">
         <summary>Preview the join message</summary>
         <JoinInstructions
-          formats={draft.allowlist}
+          formats={draftFormats(draft)}
           maxMib={20}
           exampleTimezone={timezone}
           preview

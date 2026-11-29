@@ -256,3 +256,10 @@ Feature: Joining and seeding
     Then the app flags the seed in the pack report
     And the app does not reject the seed automatically
     And the host can accept or reject the seed
+
+  Scenario: A seed in another format is refused
+    Given an event whose track format is IT
+    When a participant sends an XM seed to the bot
+    Then the app rejects the seed
+    And the bot tells the participant "This swap uses .it files. Send your track as an .it file."
+    And the app does not store the seed

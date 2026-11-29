@@ -2,7 +2,7 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 295 scenarios. Mapped: 187. Pending: 108. Exempt: 0.
+Total: 300 scenarios. Mapped: 193. Pending: 107. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
@@ -11,11 +11,11 @@ Total: 295 scenarios. Mapped: 187. Pending: 108. Exempt: 0.
 | `core_invariants.feature` (cucumber) | 6 | 6 | 0 | 0 |
 | `deadlines_and_extensions.feature` | 19 | 9 | 10 | 0 |
 | `delivery.feature` | 14 | 7 | 7 | 0 |
-| `files.feature` | 10 | 1 | 9 | 0 |
+| `files.feature` | 17 | 9 | 8 | 0 |
 | `fill_ins.feature` | 28 | 27 | 1 | 0 |
 | `groups.feature` | 12 | 5 | 7 | 0 |
-| `host_ui.feature` | 12 | 12 | 0 | 0 |
-| `join_and_seed.feature` | 33 | 21 | 12 | 0 |
+| `host_ui.feature` | 9 | 9 | 0 | 0 |
+| `join_and_seed.feature` | 34 | 22 | 12 | 0 |
 | `ops.feature` | 52 | 43 | 9 | 0 |
 | `participation.feature` | 7 | 3 | 4 | 0 |
 | `privacy.feature` | 8 | 2 | 6 | 0 |
@@ -75,7 +75,6 @@ Total: 295 scenarios. Mapped: 187. Pending: 108. Exempt: 0.
 
 ### `files.feature`
 
-- The allowlist blocks a forbidden type (pending)
 - A format change is refused (pending)
 - The pack check reports an unknown sample (pending)
 - Added instruments and altered pack samples are allowed (pending)

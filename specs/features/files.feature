@@ -3,13 +3,60 @@ Feature: Files, packs, and metadata
   The app must accept only allowed files.
   The app must not trust a file name or its metadata.
 
-  @pending
-  Scenario: The allowlist blocks a forbidden type
-    Given an event whose allowlist contains modules, audio, and zip
-    When a participant submits an executable file
-    Then the app rejects the file
-    And the bot explains the allowed types
-    And the app does not store the file as a track version
+  Scenario: The template starter file sets the track format
+    Given a draft event whose starter pack type is module template
+    When the host adds an IT template as the starter pack
+    Then the track format of the event is IT
+    And the app shows the track format to the host
+
+  Scenario: A starter pack without a module file is refused
+    Given a draft event whose starter pack type is module template
+    When the host adds a starter pack without a module file
+    Then the app refuses the starter pack
+    And the app tells the host to add one module file
+    And the track format of the event does not change
+
+  Scenario: A starter pack with templates in two formats is refused
+    Given a draft event whose starter pack type is module template
+    When the host adds a starter pack with an IT template and an XM template
+    Then the app refuses the starter pack
+    And the app names the two formats
+    And the app tells the host to keep one format
+    And the track format of the event does not change
+
+  Scenario: A broken template is refused
+    Given a draft event whose starter pack type is module template
+    When the host adds a template with a module extension and no module data
+    Then the app refuses the starter pack
+    And the app tells the host to export the template again from the tracker
+    And the track format of the event does not change
+
+  Scenario: Setup asks for one track format without a template
+    Given the host sets up an event with a samples-only starter pack
+    When the host opens the starter pack step
+    Then setup asks for one track format
+    And the default track format is IT
+    And setup does not ask for file types
+    And the seed formats choice is in a collapsed advanced section
+
+  Scenario: A changed pack type keeps the template track format
+    Given a draft event whose IT template set the track format
+    When the host changes the starter pack type to samples only
+    Then setup shows the track format as a choice with IT selected
+    And the app tells the host that the old template is not part of the pack
+
+  Scenario: Participant messages name the track format
+    Given an event whose track format is IT
+    When the bot sends the Round 1 post, a signup message, the help, and a claim message
+    Then the Round 1 post names the IT format
+    And the signup message names the IT format
+    And the help names the IT format
+    And the claim message names the IT format
+
+  Scenario: An old event keeps its saved file types
+    Given an event that was saved before the track format existed
+    When the host opens the event and saves it with no change
+    Then the event accepts the same file types as before
 
   @pending
   Scenario: A format change is refused

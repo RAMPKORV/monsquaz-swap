@@ -900,3 +900,20 @@ control list of the app-data directory, and the app sets no explicit DACL.
 **Consequences:** on Windows the operating system ACL is the only protection
 for the preview secret. A local administrator or SYSTEM process can read the
 file. A later issue can add an explicit DACL if a security review requires it.
+
+## D-087 — The starter file sets the track format; no file-type setting
+
+**Date:** 2026-11-29. **Decided by:** owner.
+**Decision:** event setup does not ask for file types. With a module template
+starter file, its format is the track format. Every seed and edit must use it.
+Without a template, setup asks for one track format; the default is IT. A
+collapsed advanced option accepts any module format, or any module or audio
+format, for a seed; each track then keeps the format of its seed. A zip is for
+the starter pack only. A format change stays refused (D-015).
+**Consequences:** setup loses the allowlist field (REMOVE, D-077); the track
+format is DERIVE or DEFAULT. The app refuses a template starter pack without
+one module format and tells the host how to fix it. The bot refuses a file in
+another format and names the track format. The join card, signup DM, help,
+claim message, and Round 1 post name the format. An event from before D-087
+keeps its saved file types. This replaces the per-event allowlist part of
+D-015.

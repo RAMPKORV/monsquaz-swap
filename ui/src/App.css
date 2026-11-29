@@ -883,6 +883,14 @@ button.status-chip:hover {
   margin-top: var(--space-4);
 }
 
+/* Cards that own their layout: the matrix and graph pad their own header,
+   and the reveal track head is a row. */
+.matrix-card > *,
+.graph-card > *,
+.reveal-track-head > * {
+  margin-top: 0;
+}
+
 /* A note that belongs to the action row above it. */
 .card > :is(.header-actions, .settings-header-actions) + .field-help {
   margin-top: var(--space-2);
@@ -1538,6 +1546,10 @@ select.input {
   gap: 4px 8px;
 }
 
+.bot-test .bot-links {
+  align-items: center;
+}
+
 .bot-guide {
   width: 100%;
   color: var(--muted);
@@ -1698,6 +1710,17 @@ select.input {
   gap: 16px;
   padding: var(--space-3) 0;
   border-top: 1px solid var(--line);
+}
+
+/* The card padding is the space at a list's open ends. */
+.toggle-row:first-child {
+  padding-top: 0;
+}
+
+.toggle-row:last-child,
+.channel-map__row:last-child,
+.backup-history__row:last-child {
+  padding-bottom: 0;
 }
 
 .toggle {

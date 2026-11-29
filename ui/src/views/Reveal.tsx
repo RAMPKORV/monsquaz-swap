@@ -348,7 +348,7 @@ export function RevealView({
         <p className="reveal-safe-note" role="status">
           <Icon name="shield" size={16} />
           {data.published
-            ? " Stream-safe hides the public credits. Turn it off to show the reveal."
+            ? " Names are hidden, so the public credits are hidden too. Choose Show names to show the reveal."
             : " Name labels and the host editing tools are hidden. Comment text is shown as written. Publishing stays available."}
         </p>
       ) : (
@@ -356,7 +356,7 @@ export function RevealView({
           <span>
             {data.published
               ? "The reveal is public. This window shows the credits for the stream."
-              : "Participant names and the host tools are visible. Turn stream-safe back on before you share your screen."}
+              : "Participant names and the host tools are visible. Choose Hide names before you share your screen."}
           </span>
         </p>
       )}
@@ -703,7 +703,7 @@ export function RevealView({
 
       {confirmStreamOff ? (
         <Dialog
-          title="Turn off stream-safe mode?"
+          title="Show names on screen?"
           initialFocusId="stream-off-cancel"
           onClose={() => setConfirmStreamOff(false)}
           footer={
@@ -723,7 +723,7 @@ export function RevealView({
                   setConfirmStreamOff(false);
                 }}
               >
-                Turn off stream-safe
+                Show names
               </Button>
             </>
           }
@@ -731,7 +731,7 @@ export function RevealView({
           <p>
             {data.published
               ? "Participant names, titles, credits, and comments become visible to the stream. This is the published reveal."
-              : "Participant names and the host editing tools become visible. Only turn this off when the screen is not shared."}
+              : "Participant names and the host editing tools become visible. Show them only when the screen is not shared."}
           </p>
         </Dialog>
       ) : null}
@@ -766,8 +766,8 @@ export function RevealView({
             channel. This ends anonymity and cannot be undone.
           </p>
           <p className="dialog__meta">
-            The album has {data.album.length} tracks. Check stream-safe and every
-            comment before you publish.
+            The album has {data.album.length} tracks. Check every comment
+            before you publish. Hide names if the screen is shared.
           </p>
           {publishBlocked.length > 0 ? (
             <div className="dialog__blocked" role="alert">

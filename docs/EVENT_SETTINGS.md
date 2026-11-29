@@ -148,7 +148,7 @@ Rules:
 | Public progress | Status + countdown | Status + countdown; exact counts; coarse buckets; nothing | No |
 | Exact counts after deadline | Allowed | Allowed, suppressed | No |
 | Participant progress | Personal season view | Personal season; current offer only; global dashboard | No |
-| Skip visibility | Host-only | Host-only; anonymous aggregate; public named | Yes |
+| Skip visibility at reveal | Anonymous aggregate | Host-only; anonymous aggregate; public named | Yes |
 | Comments/questionnaire visibility | Host + reveal | Host + reveal; host only; public at reveal | Yes |
 | Host participation | Allowed with disclosure | Allowed, no, co-host plays | Yes |
 | Stream-safe mode | On when the presenter opens | On, off | No |

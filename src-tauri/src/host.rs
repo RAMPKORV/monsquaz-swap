@@ -1876,6 +1876,8 @@ fn create_host_event_with_secret(
         fill_in_window_secs: draft.fill_in_window_hours.unwrap_or(24) * 3600,
         fill_in_claim_window_secs: draft.fill_in_claim_window_hours.unwrap_or(6) * 3600,
         fill_in_flow: draft.fill_in_flow.unwrap_or_default(),
+        // shortcut: the setup UI has no skip visibility control, add one when setup gains reveal options
+        skip_visibility: Default::default(),
     };
     settings.validate().map_err(|error| error.to_string())?;
     let now = now_secs();

@@ -72,4 +72,5 @@ pub use prepare::{
 };
 pub use settings::{
     EventSettings, ExpiryProtection, FillInFlow, Mode, ReofferAfterExpiry, SettingsError,
+    SkipVisibility,
 };

@@ -59,6 +59,20 @@ pub enum ReofferAfterExpiry {
     HostDecides,
 }
 
+/// How the public reveal post shows skipped turns (REQ-ANON-006). During the
+/// event, skips are host-only in every mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum SkipVisibility {
+    /// The post does not mention skips.
+    HostOnly,
+    /// The post counts the skipped turns of each track without names.
+    #[default]
+    AnonymousAggregate,
+    /// The post names who skipped each track.
+    PublicNamed,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EventSettings {
@@ -103,6 +117,7 @@ pub struct EventSettings {
     /// (D-069).
     pub fill_in_claim_window_secs: i64,
     pub fill_in_flow: FillInFlow,
+    pub skip_visibility: SkipVisibility,
 }
 
 impl Default for EventSettings {
@@ -144,6 +159,7 @@ impl Default for EventSettings {
             fill_in_window_secs: 24 * 60 * 60,
             fill_in_claim_window_secs: 6 * 60 * 60,
             fill_in_flow: FillInFlow::HostAppoints,
+            skip_visibility: SkipVisibility::AnonymousAggregate,
         }
     }
 }

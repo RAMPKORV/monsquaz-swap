@@ -28,7 +28,9 @@ use crate::ids::{
     random_hex_128, track_code, track_code_from_secret,
 };
 use crate::prepare::{DeliveryPreparer, PreparedBytes};
-use crate::settings::{EventSettings, ExpiryProtection, Mode, ReofferAfterExpiry, SettingsError};
+use crate::settings::{
+    EventSettings, ExpiryProtection, Mode, ReofferAfterExpiry, SettingsError, SkipVisibility,
+};
 
 #[derive(Debug, Error)]
 pub enum EngineError {
@@ -4224,10 +4226,11 @@ pub fn reveal_with_channel(
             .position(|code| code == &track.track_code)
             .unwrap_or(usize::MAX)
     });
+    let skip_visibility = parse_settings(&event)?.skip_visibility;
     let effects = reveal_channel_id
         .filter(|channel_id| !channel_id.trim().is_empty())
         .map(|channel_id| {
-            reveal_messages(&event.name, &tracks)
+            reveal_messages(&event.name, &tracks, skip_visibility)
                 .into_iter()
                 .map(|content| Effect::Channel {
                     channel_id: channel_id.to_string(),
@@ -4246,7 +4249,11 @@ pub fn reveal_with_channel(
     Ok(RevealOutcome { tracks, effects })
 }
 
-fn reveal_messages(event_name: &str, tracks: &[TrackCredits]) -> Vec<String> {
+fn reveal_messages(
+    event_name: &str,
+    tracks: &[TrackCredits],
+    skips: SkipVisibility,
+) -> Vec<String> {
     const LIMIT: usize = 1_800;
     let event_name = safe_reveal_text(event_name);
     let mut messages = Vec::new();
@@ -4277,12 +4284,36 @@ fn reveal_messages(event_name: &str, tracks: &[TrackCredits]) -> Vec<String> {
             .as_deref()
             .map(safe_reveal_text)
             .unwrap_or_else(|| track.track_code.clone());
+        let skipped = track
+            .entries
+            .iter()
+            .filter(|entry| {
+                matches!(
+                    entry.status,
+                    AssignmentStatus::SkippedBeforeClaim | AssignmentStatus::SkippedAfterClaim
+                )
+            })
+            .collect::<Vec<_>>();
+        let skip_text = match (skips, skipped.len()) {
+            (SkipVisibility::HostOnly, _) | (_, 0) => String::new(),
+            (SkipVisibility::AnonymousAggregate, 1) => " · 1 skipped turn".to_string(),
+            (SkipVisibility::AnonymousAggregate, count) => format!(" · {count} skipped turns"),
+            (SkipVisibility::PublicNamed, _) => format!(
+                " · skipped by {}",
+                skipped
+                    .iter()
+                    .map(|entry| safe_reveal_text(&entry.display_name))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        };
         let mut line = format!(
-            "\n**{}** ({})\nStarted by {}{}",
+            "\n**{}** ({})\nStarted by {}{}{}",
             title,
             track.track_code,
             safe_reveal_text(&track.seed_owner_name),
             editors,
+            skip_text,
         );
         for comment in &track.comments {
             line.push_str(&format!(
@@ -6672,7 +6703,7 @@ mod reveal_tests {
             }],
             comments: Vec::new(),
         };
-        let messages = reveal_messages("Long reveal", &[track]);
+        let messages = reveal_messages("Long reveal", &[track], SkipVisibility::default());
         assert!(messages.len() > 1);
         assert!(
             messages
@@ -6714,14 +6745,69 @@ mod reveal_tests {
                 created_at: 10,
             }],
         };
-        let messages = reveal_messages("Reveal", &[track]);
+        let messages = reveal_messages("Reveal", &[track], SkipVisibility::default());
         let text = messages.join("\n");
         assert!(text.contains(
-            "**Midnight Draft** (SAAAA)\nStarted by Seed · edited by Editor (stepped in)"
+            "**Midnight Draft** (SAAAA)\nStarted by Seed · edited by Editor (stepped in) · 1 skipped turn"
         ));
-        assert!(!text.contains("gaps"));
         assert!(text.contains("Editor: A great bassline."));
         assert!(!text.contains("No edit"));
+    }
+
+    fn skipped_track(skips: usize) -> TrackCredits {
+        let mut entries = vec![CreditEntry {
+            round: 0,
+            participant_id: "u2".to_string(),
+            display_name: "Editor".to_string(),
+            status: AssignmentStatus::Submitted,
+            fill_in: false,
+        }];
+        for index in 0..skips {
+            entries.push(CreditEntry {
+                round: 1 + index as u32,
+                participant_id: format!("s{index}"),
+                display_name: format!("Skipper {index}"),
+                status: AssignmentStatus::SkippedBeforeClaim,
+                fill_in: false,
+            });
+        }
+        TrackCredits {
+            track_code: "SAAAA".to_string(),
+            title: None,
+            seed_owner: "u1".to_string(),
+            seed_owner_name: "Seed".to_string(),
+            entries,
+            comments: Vec::new(),
+        }
+    }
+
+    // The default reveal shows skips as an anonymous count (REQ-ANON-006).
+    #[test]
+    fn the_default_reveal_post_counts_skips_without_names() {
+        let post = |skips| {
+            reveal_messages("R", &[skipped_track(skips)], SkipVisibility::default()).join("\n")
+        };
+        assert!(post(0).ends_with("Started by Seed · edited by Editor"));
+        assert!(post(1).ends_with("Started by Seed · edited by Editor · 1 skipped turn"));
+        let two = post(2);
+        assert!(two.ends_with("Started by Seed · edited by Editor · 2 skipped turns"));
+        assert!(!two.contains("Skipper"));
+    }
+
+    #[test]
+    fn a_host_only_reveal_post_has_no_skip_text() {
+        let text = reveal_messages("R", &[skipped_track(2)], SkipVisibility::HostOnly).join("\n");
+        assert!(text.ends_with("Started by Seed · edited by Editor"));
+        assert!(!text.contains("skip"));
+    }
+
+    #[test]
+    fn a_public_named_reveal_post_names_who_skipped() {
+        let text =
+            reveal_messages("R", &[skipped_track(2)], SkipVisibility::PublicNamed).join("\n");
+        assert!(
+            text.ends_with("Started by Seed · edited by Editor · skipped by Skipper 0, Skipper 1")
+        );
     }
 
     #[test]
@@ -6747,7 +6833,8 @@ mod reveal_tests {
                 created_at: 10,
             }],
         };
-        let text = reveal_messages("Event @everyone", &[track]).join("\n");
+        let text =
+            reveal_messages("Event @everyone", &[track], SkipVisibility::default()).join("\n");
         assert!(!text.contains("@everyone"));
         assert!(!text.contains("@here"));
         assert!(!text.contains("<@123>"));

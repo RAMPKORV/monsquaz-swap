@@ -58,7 +58,7 @@ export function RoundRows({
   const firstPlanned = planned[0];
   const lastPlanned = planned[planned.length - 1];
   return (
-    <div className="rounds">
+    <div>
       <ol className="rounds__list">
         {visible.map((row) => (
           <li

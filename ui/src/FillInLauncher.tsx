@@ -778,8 +778,11 @@ export function FillInLauncher({
             </details>
           ) : (
             <>
-              <p className="field-label">Offer to</p>
-              <CandidateSummary candidate={offerCandidate ?? candidates[0]!} />
+              {/* The label sits with its candidate, not between groups. */}
+              <div className="field">
+                <p className="field-label">Offer to</p>
+                <CandidateSummary candidate={offerCandidate ?? candidates[0]!} />
+              </div>
               <details className="fill-in-override">
                 <summary>Choose another person</summary>
                 <EligiblePersonPicker

@@ -554,17 +554,30 @@ kbd,
   background: var(--bg);
 }
 
+/* One rule for every label + control + help stack. A merge once dropped
+   .field from here; the unstyled-class and text-rhythm gates now catch it. */
 .nav,
+.field,
+.bot-storage > div,
+.channel-map__row > div,
+.bot-remove > div,
+.bot-saved-map > div,
+.plan-actionbar__copy,
+.next-call__copy,
+.connection-row__copy,
+.backup-history__copy,
 .bot-fallback span,
 .toggle-row__copy,
 .theme-option span,
 .choice-card > span,
 .reveal-stats div,
 .reveal-audio__head,
-.reveal-lineage li > div {
+.reveal-lineage li > div,
+.reveal-tool > label {
   display: flex;
+  min-width: 0;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-1);
 }
 
 .nav--footer {
@@ -861,6 +874,20 @@ button.status-chip:hover {
   background: var(--surface);
 }
 
+/* Card body rhythm: 12 px between groups, 16 px before an action row. */
+.card > * + * {
+  margin-top: var(--space-3);
+}
+
+.card > :is(.header-actions, .settings-header-actions, .join-actions, .queue__actions, .button) {
+  margin-top: var(--space-4);
+}
+
+/* A note that belongs to the action row above it. */
+.card > :is(.header-actions, .settings-header-actions) + .field-help {
+  margin-top: var(--space-2);
+}
+
 .card__header {
   display: flex;
   align-items: flex-start;
@@ -1018,7 +1045,6 @@ button.status-chip:hover {
 .toggle-stack {
   display: flex;
   flex-direction: column;
-  margin-top: 8px;
 }
 
 .decision {
@@ -1122,9 +1148,6 @@ button.status-chip:hover {
 
 
 
-.facts {
-  margin: 8px 0;
-}
 
 .facts__row {
   display: grid;
@@ -1261,6 +1284,12 @@ button.status-chip:hover {
   color: var(--danger);
 }
 
+.error-code {
+  margin-top: var(--space-2);
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
 .error-code code {
   padding: 4px 4px;
   border: 1px solid var(--line);
@@ -1324,8 +1353,7 @@ button.status-chip:hover {
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 16px;
-  margin-top: 12px;
+  gap: var(--space-4);
 }
 
 /* A lone last field takes the whole row instead of leaving a hole. */
@@ -1416,7 +1444,6 @@ select.input {
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 8px;
   align-items: center;
-  margin-top: 12px;
   padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -1435,6 +1462,16 @@ select.input {
   color: var(--faint);
 }
 
+/* The fallback is its own setting row under Token storage and Server. */
+.connection-fallback {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.connection-fallback .toggle-row {
+  padding: 0;
+}
+
 .connection-fallback .toggle-row__copy {
   max-width: 620px;
 }
@@ -1443,7 +1480,6 @@ select.input {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px 16px;
-  margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
@@ -1456,15 +1492,15 @@ select.input {
 .channel-map {
   display: flex;
   flex-direction: column;
-  margin-top: 4px;
 }
 
+/* Setting rows: 12 px. Dense data rows keep 8 px. */
 .channel-map__row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 16px;
-  align-items: center;
-  padding: 8px 0;
+  align-items: baseline;
+  padding: var(--space-3) 0;
   border-top: 1px solid var(--line);
 }
 
@@ -1660,7 +1696,7 @@ select.input {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 8px 0;
+  padding: var(--space-3) 0;
   border-top: 1px solid var(--line);
 }
 
@@ -1700,7 +1736,6 @@ select.input {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  margin-top: 12px;
 }
 
 .theme-option,
@@ -2338,7 +2373,6 @@ select.input {
 .group-list {
   display: flex;
   flex-direction: column;
-  margin: 8px 0;
 }
 
 .group-list li {
@@ -2439,7 +2473,6 @@ select.input {
 }
 
 .phase-list {
-  margin-top: 12px;
   padding-top: 8px;
   border-top: 1px solid var(--line);
 }
@@ -2652,6 +2685,11 @@ select.input {
   border-left: 1px solid var(--line);
 }
 
+.review-grid dt {
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
 .review-grid dd {
   overflow-wrap: anywhere;
   color: var(--text);
@@ -2681,7 +2719,6 @@ select.input {
 
 .warning p {
   max-width: 72ch;
-  margin-top: 0;
 }
 
 .warning--info {
@@ -2910,7 +2947,7 @@ select.input {
 .fill-in-override,
 .eligible-ineligible {
   border-top: 1px solid var(--line);
-  padding-top: 8px;
+  padding-top: var(--space-3);
 }
 
 .fill-in-override summary,
@@ -3031,7 +3068,7 @@ select.input {
 
 .fill-in-empty {
   display: grid;
-  gap: 8px;
+  gap: var(--space-3);
 }
 
 .dialog__error {
@@ -3059,6 +3096,8 @@ select.input {
 }
 
 .dialog__blocked span {
+  display: block;
+  margin-bottom: 8px;
   color: var(--muted);
 }
 
@@ -3075,7 +3114,7 @@ select.input {
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-3);
   overflow-y: auto;
   padding: 0 16px 12px;
   color: var(--muted);
@@ -3328,7 +3367,7 @@ select.input {
   line-height: 1.1;
 }
 
-.reveal-header .lede {
+.lede {
   max-width: 620px;
   margin: 0;
 }
@@ -3747,9 +3786,7 @@ select.input {
   color: var(--muted);
 }
 
-.join-card > p,
-.join-next {
-  margin: 8px 0 0;
+.join-card > p {
   color: var(--muted);
   font-size: var(--text-md);
 }
@@ -3758,7 +3795,6 @@ select.input {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin: 12px 0 0;
   padding: 0;
   list-style: none;
   counter-reset: join-step;
@@ -3789,7 +3825,7 @@ select.input {
 .join-steps code {
   display: block;
   overflow-wrap: anywhere;
-  margin-top: 8px;
+  margin-top: var(--space-1);
   padding: 8px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -3811,7 +3847,6 @@ select.input {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-top: 12px;
   color: var(--muted);
   font-size: var(--text-md);
 }
@@ -3840,7 +3875,6 @@ select.input {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 16px;
 }
 
 .join-copied {
@@ -3926,9 +3960,40 @@ select.input {
   color: var(--danger);
 }
 
+/* Two notes in a row read as one note. */
+.field-help + .field-help {
+  margin-top: var(--space-1);
+}
+
+/* A legend or summary keeps its help close. */
+.choice-field > legend + * {
+  margin-top: var(--space-1);
+}
+
+.advanced-settings > summary + * {
+  margin-top: var(--space-2);
+}
+
+/* A fieldset body follows the card rhythm. */
+.choice-field > :not(legend) + * {
+  margin-top: var(--space-3);
+}
+
+.queue--quiet > div:not(.queue__empty-mark) {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.bot-guide ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
 
 .seed-round-actions {
-  padding-top: 8px;
   flex-wrap: wrap;
 }
 
@@ -4054,14 +4119,15 @@ select.input {
     padding-top: 12px;
   }
 
+  /* Short windows tighten the frame, never the label rhythm: a group gap
+     stays 12 px (text-rhythm). */
   .wizard-grid {
-    gap: 8px;
-    margin-top: 8px;
+    gap: 12px;
+    margin-top: 12px;
   }
 
   .form-grid {
-    gap: 8px 16px;
-    margin-top: 8px;
+    gap: 12px 16px;
   }
 
   .wizard-actions {
@@ -4229,10 +4295,6 @@ select.input {
 
 /* ------------------------------------------------------ round patterns */
 
-.rounds {
-  margin-top: 8px;
-}
-
 /* One column set for every row, so each round's cells have the same width. */
 .rounds__list {
   display: grid;
@@ -4336,7 +4398,6 @@ select.input {
   display: flex;
   align-items: center;
   gap: 4px;
-  margin: 8px 0;
   color: var(--faint);
   font-size: var(--text-xs);
 }
@@ -4924,13 +4985,6 @@ select.input {
 }
 
 
-.connection-row__copy {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 4px;
-}
-
 .channel-map__value--path {
   display: block;
   max-width: 38ch;
@@ -4959,7 +5013,7 @@ select.input {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 4px;
+  gap: var(--space-2);
 }
 
 .bot-lock__actions {
@@ -4989,16 +5043,11 @@ select.input {
   margin-left: 0;
 }
 
-.backup-card__actions {
-  margin-top: 12px;
-  margin-bottom: 4px;
-}
 
 .backup-write-block {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  margin-top: 4px;
   color: var(--warn);
 }
 
@@ -5014,9 +5063,6 @@ select.input {
   max-width: 78ch;
 }
 
-.backup-history {
-  margin-top: 12px;
-}
 
 .backup-history__head {
   display: flex;
@@ -5048,20 +5094,13 @@ select.input {
 
 .backup-history__row {
   display: grid;
-  min-height: 51px;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 16px;
   align-items: baseline;
-  padding: 8px 0;
+  padding: var(--space-3) 0;
   border-top: 1px solid var(--line);
 }
 
-.backup-history__copy {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 4px;
-}
 
 .backup-history__time {
   color: var(--muted);
@@ -5070,6 +5109,10 @@ select.input {
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
+}
+
+.backup-history__note {
+  margin-bottom: var(--space-3);
 }
 
 .backup-history__empty,
@@ -5081,7 +5124,7 @@ select.input {
 }
 
 .problem-detail {
-  margin-top: 4px;
+  margin-top: var(--space-2);
   color: var(--faint);
   font-family: var(--font-mono);
   font-size: var(--text-xs);

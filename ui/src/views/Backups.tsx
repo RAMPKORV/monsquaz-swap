@@ -772,7 +772,7 @@ export function BackupCard({
         </p>
       ) : null}
 
-      <div className="backup-history">
+      <div>
         <div className="backup-history__head">
           <h3 id="backup-history-title">Backup history</h3>
           {loading ? (

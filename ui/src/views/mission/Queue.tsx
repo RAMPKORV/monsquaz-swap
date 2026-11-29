@@ -390,14 +390,16 @@ export function Queue({
   return (
     <div className="queue">
       <section className="card next-call" aria-labelledby="next-call-title">
-        <div className="next-call__head">
-          <Eyebrow as="span">Next call</Eyebrow>
-          <Meta item={expanded} />
+        <div className="next-call__copy">
+          <div className="next-call__head">
+            <Eyebrow as="span">Next call</Eyebrow>
+            <Meta item={expanded} />
+          </div>
+          <h2 className="queue__title" id="next-call-title" tabIndex={-1}>
+            {expanded.title}
+          </h2>
+          <p className="queue__consequence">{expanded.consequence}</p>
         </div>
-        <h2 className="queue__title" id="next-call-title" tabIndex={-1}>
-          {expanded.title}
-        </h2>
-        <p className="queue__consequence">{expanded.consequence}</p>
         <div className="queue__actions">
           <Actions item={expanded} handlers={handlers} primary={primary} />
         </div>

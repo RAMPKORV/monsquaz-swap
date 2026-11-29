@@ -85,7 +85,7 @@ function lastFailureFixFor(failure: { message: string; detail: string | null }) 
 const restoreFolderError =
   "The app could not read the restore folder. The app did not change your event data. Choose Retry to read the same folder, or choose another folder.";
 const statusLoadError =
-  "The app could not read the backup and bot lock status. The app did not change your event data. Choose Retry.";
+  "The app could not read the backups or check where the bot runs. The app did not change your event data. Choose Retry.";
 
 function eventsText(item: { events: { name: string; state: string }[] }) {
   if (item.events.length === 0) {
@@ -420,13 +420,13 @@ export function BackupCard({
     if (!next) {
       return;
     }
-    setNotice("Bot lock checked.");
+    setNotice("Checked again.");
     announce(
       next.writer.state === "foreign"
-        ? "Bot lock checked. Another computer holds the bot lock."
+        ? "Checked again. Another computer runs the bot."
         : next.writer.state === "own"
-          ? "Bot lock checked. This computer holds the bot lock."
-          : "Bot lock checked. No computer holds the bot lock.",
+          ? "Checked again. This computer runs the bot."
+          : "Checked again. No computer runs the bot.",
     );
   }
 
@@ -469,9 +469,9 @@ export function BackupCard({
           ? ("warn" as const)
           : ("muted" as const);
   const writerHelp = loading
-    ? "The app checks which computer holds the bot lock."
+    ? "The app checks which computer runs the bot."
     : !writer
-      ? "The app could not read the bot lock. Choose Check again."
+      ? "The app could not check where the bot runs. Choose Check again."
       : foreign
         ? `Another computer checked in at ${formatInstant(writer.heartbeatAt ?? 0, timezone)}. The bot stays off on this computer while the other computer checks in. If you stopped the other bot, wait 5 minutes, then choose Check again. Take over only if you cannot wait.`
         : writerState === "own"
@@ -479,10 +479,10 @@ export function BackupCard({
             ? botOnline
               ? `This computer runs the bot. Checked ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
               : `This computer can run the bot, but it is not online. Choose Reconnect bot to start it. Checked ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
-            : "This computer holds the bot lock. Add the bot token to start the bot."
+            : "This computer can run the bot. Add the bot token to start the bot."
           : tokenConfigured
-            ? `No computer holds the bot lock. The bot is not started. Choose Reconnect bot to start it. Checked at ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
-            : "No computer holds the bot lock. The bot is not started. Add the bot token to start the bot.";
+            ? `No computer runs the bot. Choose Reconnect bot to start it. Checked at ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
+            : "No computer runs the bot. Add the bot token to start the bot.";
   const writeBlocked = foreign || Boolean(lostLockAt);
   // The Bot runs on row explains the lock; this note only says why the
   // buttons above are off.
@@ -635,7 +635,7 @@ export function BackupCard({
               <p className="bot-lock__history">
                 <Icon name="alert" size={14} />
                 <span>
-                  Last lock: another computer took over at{" "}
+                  Another computer took over the bot at{" "}
                   {formatInstant(lostLockAt, timezone)}. The bot stopped on
                   this computer.{" "}
                   {foreign
@@ -907,15 +907,15 @@ export function BackupCard({
       ) : null}
       {dialog === "takeover" ? (
         <TypedConfirm
-          title="Take over the bot lock?"
+          title="Run the bot on this computer?"
           word="TAKE OVER"
           action="Take over"
-          busyText="The app takes over the bot lock. Wait."
+          busyText="The app moves the bot to this computer. Wait."
           returnFocusId="backups-title"
           onClose={() => setDialog(null)}
           onSuccess={() => {
-            setNotice("This computer now holds the bot lock.");
-            announce("This computer now holds the bot lock.");
+            setNotice("This computer now runs the bot.");
+            announce("This computer now runs the bot.");
             onBotStopped();
           }}
           onConfirm={async (word) => {
@@ -1822,9 +1822,9 @@ function RestoreWizard({
                 The bot token stays in the operating system keychain.
               </p>
               <p>
-                If the bot does not start, find Bot lock in this card. If you
-                stopped the other bot, wait 5 minutes, then choose Check bot
-                lock. Take over only if you cannot wait.
+                If the bot does not start, find Bot runs on in this card. If
+                you stopped the other bot, wait 5 minutes, then choose Check
+                again. Take over only if you cannot wait.
               </p>
             </>
           ) : (

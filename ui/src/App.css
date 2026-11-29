@@ -5093,7 +5093,7 @@ select.input {
   margin-top: 4px;
 }
 
-/* ------------------------------------------- backups, bot lock, restore */
+/* ---------------------------------------- backups, bot status, restore */
 /* Restored from #64: the #80 merge dropped these rules. */
 
 .link-button--danger {

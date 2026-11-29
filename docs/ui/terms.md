@@ -8,6 +8,8 @@ One term per concept. The copy gate fails on a banned synonym in host copy.
 | Two tracks that edit each other | Pair | pairing |
 | A fill-in offer of any flow | an offer | chain or list offer |
 | Tracks one person worked on (People column) | Tracks | Handoffs |
+| Which computer runs the bot (Settings row) | Bot runs on | bot lock |
+| Read where the bot runs again | Check again | Check bot lock |
 | Hours to claim an offer | claim window | claim period, claim deadline |
 | Hours to edit after a claim | edit window | edit period, submit window, edit deadline |
 | The one instant a single offer is due | due time | due date |

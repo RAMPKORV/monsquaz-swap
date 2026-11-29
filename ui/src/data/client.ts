@@ -1311,7 +1311,7 @@ export async function loadBackupStatus(): Promise<BackupStatus> {
     }
     if (state === "status-error") {
       throw new HostError(
-        "The app could not read the backup and bot lock status. The app did not change your event data. Choose Retry.",
+        "The app could not read the backups or check where the bot runs. The app did not change your event data. Choose Retry.",
         "MSW-UI-001",
         "The local service did not answer.",
       );

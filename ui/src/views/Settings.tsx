@@ -289,7 +289,7 @@ export function SettingsView({
                 <div>
                   <span className="field-label">Host channel</span>
                   <span className="field-help">
-                    Private channel for host alerts. Optional; the bot lock
+                    Private channel for host alerts. Optional; the bot status
                     message goes here.
                   </span>
                 </div>

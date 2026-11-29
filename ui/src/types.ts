@@ -176,7 +176,7 @@ export type BotHealth = {
   label: string;
   detail: string;
   lastSeen: string | null;
-  /** Set by the app from the bot lock: the bot does not run on this computer. */
+  /** Set by the app from the bot status: the bot does not run on this computer. */
   lock?: "foreign" | "lost" | "free" | "unknown";
 };
 
@@ -278,7 +278,7 @@ export type HostSettings = {
   announcementChannelName: string;
   revealChannelId: string;
   revealChannelName: string;
-  /** Empty: host alerts and the bot lock use the announcement channel. */
+  /** Empty: host alerts and the bot status use the announcement channel. */
   hostChannelId: string;
   hostChannelName: string;
   dmFallback: boolean;

@@ -405,7 +405,7 @@ pub struct SettingsDto {
     pub(crate) announcement_channel_name: String,
     pub(crate) reveal_channel_id: String,
     pub(crate) reveal_channel_name: String,
-    /// The private host channel for host alerts and the bot lock message.
+    /// The private host channel for host alerts and the bot status message.
     /// Empty: the app uses the announcement channel.
     pub(crate) host_channel_id: String,
     pub(crate) host_channel_name: String,

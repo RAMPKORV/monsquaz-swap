@@ -59,11 +59,11 @@ export function BotSetupDialog({
   const saveBlocked = lockReason === "foreign" || lockReason === "lost";
   const lockHelp =
     lockReason === "foreign"
-      ? "Another computer holds the bot lock. Close this window, then choose Check bot lock or Take over in Backups and restore."
+      ? "Another computer runs the bot. Close this window, then choose Check again or Take over in Backups and restore."
       : lockReason === "lost"
-        ? "Another computer took over. Close this window, choose Check bot lock, then reconnect after the lock is free."
+        ? "Another computer took over the bot. Close this window, choose Check again, then reconnect when no other computer runs the bot."
         : lockReason === "unknown"
-          ? "The app could not read the bot lock status. Close this window, then choose Check bot lock."
+          ? "The app could not check where the bot runs. Close this window, then choose Check again."
           : null;
   const demo = isDemoMode();
   const demoErrorKey = demo
@@ -827,7 +827,7 @@ export function BotSetupDialog({
             label="Host channel"
             htmlFor="bot-host"
             helpId="bot-host-help"
-            help="Private channel for host alerts. Optional; the bot lock message goes here."
+            help="Private channel for host alerts. Optional; the bot posts its status message here."
           >
             <select
               id="bot-host"

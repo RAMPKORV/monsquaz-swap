@@ -133,7 +133,7 @@ impl HostError {
     fn bot_lock(detail: impl Into<String>) -> Self {
         Self {
             code: CODE_BOT_LOCK.to_string(),
-            message: "The app could not use the bot lock. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait.".to_string(),
+            message: "The app could not check where the bot runs. If you stopped the other bot, wait 5 minutes, then choose Check again. Take over only if you cannot wait.".to_string(),
             detail: Some(detail.into()),
         }
     }
@@ -585,7 +585,7 @@ pub(crate) async fn claim_writer_with_lease(
     .map_err(|error| match error {
         LeaseError::Writer(error) => start_message(error, data, config.folder.as_deref()),
         LeaseError::Discord(error) => format!(
-            "{CODE_BOT_LOCK}: The app cannot read the bot lock in Discord ({error}). Check the connection, then choose Reconnect bot."
+            "{CODE_BOT_LOCK}: The app cannot read from Discord which computer runs the bot ({error}). Check the connection, then choose Reconnect bot."
         ),
     })?;
     record_lease(data, &written);
@@ -609,7 +609,7 @@ fn record_lease(data: &Path, lease: &writer::WriterLock) {
         .and_then(|db| writer::record_discord_lease(db.conn(), Some(lease)))
     {
         eprintln!(
-            "the bot lock copy was not saved: {}",
+            "the bot status copy was not saved: {}",
             redact(error, data, None)
         );
     }
@@ -631,7 +631,7 @@ fn block_on_helper<T: Send>(
                     .map_err(|error| error.to_string())
             })
             .join()
-            .map_err(|_| "the bot lock check stopped".to_string())?
+            .map_err(|_| "the check of where the bot runs stopped".to_string())?
     })
 }
 
@@ -830,7 +830,7 @@ fn ensure_writer_free(data: &Path, now: i64) -> Result<(), HostError> {
 
 fn foreign_message() -> String {
     format!(
-        "{CODE_BOT_LOCK}: Another computer holds the bot lock. The app keeps the bot off on this computer. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait. Then choose Reconnect bot to start the bot."
+        "{CODE_BOT_LOCK}: Another computer runs the bot. The app keeps the bot off on this computer. If you stopped the other bot, wait 5 minutes, then choose Check again. Take over only if you cannot wait. Then choose Reconnect bot to start the bot."
     )
 }
 
@@ -1554,7 +1554,7 @@ mod tests {
         .unwrap();
         let error = ensure_writer_free(&data, T0 + 31).unwrap_err();
         assert_eq!(error.code, CODE_BOT_LOCK);
-        assert!(error.message.contains("Check bot lock"));
+        assert!(error.message.contains("Check again"));
     }
 
     fn select_file_as_folder(data: &Path, folder: &Path) {

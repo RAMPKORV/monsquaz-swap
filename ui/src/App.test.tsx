@@ -1206,7 +1206,7 @@ describe("App", () => {
     // DEFAULT: empty means the announcement channel.
     expect(host).toHaveValue("");
     expect(host).toHaveAccessibleDescription(
-      "Private channel for host alerts. Optional; the bot lock message goes here.",
+      "Private channel for host alerts. Optional; the bot posts its status message here.",
     );
     fireEvent.change(host, { target: { value: "1184276040004" } });
     fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
@@ -1758,7 +1758,7 @@ describe("async queue", () => {
     setUrl("?demo=1&dialog=fillin&fillinFlow=host_appoints");
     render(<App />);
     const dialog = await screen.findByRole("dialog", { name: "Assign a fill-in" });
-    expect(dialog.contains(document.activeElement)).toBe(true);
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
   });
 
   it("keeps boundary host-list controls focusable and announces the move", async () => {

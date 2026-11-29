@@ -259,7 +259,7 @@ describe("BackupCard", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(
-      "could not read the backup and bot lock status",
+      "could not read the backups or check where the bot runs",
     );
     expect(screen.getByText("Backup status unavailable")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
@@ -582,7 +582,7 @@ describe("BackupCard", () => {
       within(dialog).getByRole("button", { name: "Add bot token" }),
     ).toBeInTheDocument();
     expect(
-      within(dialog).queryByText(/find Bot lock in this card/i),
+      within(dialog).queryByText(/find Bot runs on in this card/i),
     ).not.toBeInTheDocument();
     expect(
       within(dialog).getByText(/app can start the bot after the token is added/i),
@@ -828,7 +828,7 @@ describe("BackupCard", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Take over" }));
     const dialog = await screen.findByRole("dialog", {
-      name: "Take over the bot lock?",
+      name: "Run the bot on this computer?",
     });
     expect(
       within(dialog).getByText(/for every event on this computer/i),
@@ -846,7 +846,7 @@ describe("BackupCard", () => {
     fireEvent.click(confirm);
 
     expect(
-      (await screen.findAllByText("This computer now holds the bot lock."))
+      (await screen.findAllByText("This computer now runs the bot."))
         .length,
     ).toBeGreaterThan(0);
     expect(takeOverWriter).toHaveBeenCalledWith("TAKE OVER");
@@ -883,7 +883,7 @@ describe("BackupCard", () => {
     expect(await screen.findByText("No computer")).toBeInTheDocument();
     expect(screen.queryByText("Another computer took over")).not.toBeInTheDocument();
     expect(
-      screen.getByText(/Last lock: another computer took over/i),
+      screen.getByText(/Another computer took over the bot at/i),
     ).toBeInTheDocument();
     expect(
       screen.getAllByText(/Choose Check again to clear the takeover. Then Reconnect bot/i)
@@ -903,12 +903,12 @@ describe("BackupCard", () => {
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));
-    expect(await screen.findByText("Bot lock checked.")).toBeInTheDocument();
+    expect(await screen.findByText("Checked again.")).toBeInTheDocument();
     expect(
-      screen.queryByText(/Last lock: another computer took over/i),
+      screen.queryByText(/Another computer took over the bot at/i),
     ).not.toBeInTheDocument();
     expect(screen.getByTestId("backup-live")).toHaveTextContent(
-      "No computer holds the bot lock.",
+      "No computer runs the bot.",
     );
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Back up now" })).toBeEnabled(),

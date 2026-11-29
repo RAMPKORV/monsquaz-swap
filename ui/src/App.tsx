@@ -184,7 +184,7 @@ export default function App() {
   function handleBotLock(writer: WriterStatus | "unknown") {
     setBotLock(writer);
   }
-  // Every view needs the bot lock, not only Settings: Mission control and the
+  // Every view needs the bot status, not only Settings: Mission control and the
   // status pill say when another computer runs the bot.
   useEffect(() => {
     let live = true;

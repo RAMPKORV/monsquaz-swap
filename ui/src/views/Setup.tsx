@@ -877,6 +877,26 @@ function FilesStep({
   );
 }
 
+/**
+ * The rounds between group rotations, as swap-core `default_cadence` computes
+ * it: about a quarter of the rounds, kept to 3..5 phases.
+ */
+export function defaultCadence(rounds: number): number {
+  const MIN_PHASES = 3;
+  const MAX_PHASES = 5;
+  if (rounds <= 1) {
+    return 1;
+  }
+  let cadence = Math.min(Math.max(Math.floor((rounds + 2) / 4), 1), rounds);
+  if (Math.ceil(rounds / cadence) > MAX_PHASES) {
+    cadence = Math.max(Math.ceil(rounds / MAX_PHASES), 1);
+  }
+  if (Math.ceil(rounds / cadence) < MIN_PHASES) {
+    cadence = 1;
+  }
+  return cadence;
+}
+
 function GroupsStep({
   draft,
   update,
@@ -884,6 +904,7 @@ function GroupsStep({
   draft: EventDraft;
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
 }) {
+  const cadenceRounds = draft.rounds ? defaultCadence(draft.rounds) : null;
   return (
     <div className="wizard-grid">
       <div className="form-grid">
@@ -989,7 +1010,11 @@ function GroupsStep({
           label="Swap cadence"
           htmlFor="cadence"
         helpId="cadence-help"
-          help="When groups rotate. Every K rounds is the default."
+          help={
+            cadenceRounds === null
+              ? "When groups rotate. The default rotates every few rounds; the round count sets how many."
+              : `When groups rotate. The default rotates every ${cadenceRounds === 1 ? "round" : `${cadenceRounds} rounds`}, from ${draft.rounds} editing rounds.`
+          }
         >
           <select
             id="cadence"
@@ -1000,7 +1025,11 @@ function GroupsStep({
               update("swapCadence", event.target.value as EventDraft["swapCadence"])
             }
           >
-            <option value="K rounds">Every K rounds</option>
+            <option value="K rounds">
+              {cadenceRounds === null
+                ? "Every few rounds, set when the roster locks"
+                : `Every ${cadenceRounds === 1 ? "round" : `${cadenceRounds} rounds`}`}
+            </option>
             <option value="Calendar">On a calendar date</option>
             <option value="Host-triggered">When the host triggers it</option>
             <option value="Exhausted">When a group exhausts</option>

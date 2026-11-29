@@ -152,6 +152,18 @@ describe("App", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("names the real swap cadence, never a literal K", async () => {
+    setUrl("?demo=1&view=setup&step=2");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    const cadence = screen.getByLabelText("Swap cadence");
+    expect(document.body.textContent).not.toMatch(/\bK rounds\b|Every K\b/);
+    // The option names a number the engine uses, or says it waits for the roster.
+    expect(within(cadence).getAllByRole("option")[0]!.textContent).toMatch(
+      /^Every \d+ rounds?$|^Every few rounds, set when the roster locks$/,
+    );
+  });
+
   it("explains a blocked Continue and offers Edit on each review row", async () => {
     setUrl("?demo=1&view=setup");
     const { unmount } = render(<App />);

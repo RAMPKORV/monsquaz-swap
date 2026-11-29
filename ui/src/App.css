@@ -2750,6 +2750,10 @@ select.input {
   font-size: var(--text-xs);
 }
 
+.review-section {
+  min-width: 0;
+}
+
 .review-section + .review-section {
   margin-top: var(--space-4);
 }
@@ -3176,6 +3180,15 @@ select.input {
 
 .dialog__danger-action {
   margin-right: 12px;
+}
+
+.dialog__blocked {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+  font-size: var(--text-md);
 }
 
 .publish-blockers {

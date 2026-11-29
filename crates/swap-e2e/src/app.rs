@@ -7,10 +7,12 @@ use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use swap_core::{AssignmentStatus, EventState};
+use swap_db::writer::{self, WriterState};
 use swap_db::{AssignmentRepo, Db, EventRepo, ParticipantRepo};
 use swap_discord::{
-    DiscordGuildId, GatewayError, GatewayHealth, HttpAttachmentFetcher, HttpDiscordPort,
-    SharedHealth, Supervisor, TwilightConfig, connector_with_proxy,
+    DiscordGuildId, GatewayConnector, GatewayError, GatewayHealth, GatewayState, HealthSink,
+    HttpAttachmentFetcher, HttpDiscordPort, SharedHealth, Supervisor, TwilightConfig,
+    connector_with_proxy,
 };
 use swap_engine::{Clock, EventSettings, InboundService, Mode, OpenMptPreparer};
 
@@ -18,10 +20,27 @@ use crate::clock::FileClock;
 use crate::sim::{DiscordSim, InjectMessageRequest};
 use crate::workspace::TempWorkspace;
 
+/// The single-writer state that the host can see and act on.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WriterStatus {
+    /// `free`, `own`, or `foreign`.
+    pub state: String,
+    /// The short label of the machine that holds the lock.
+    pub machine: Option<String>,
+    pub epoch: u64,
+}
+
 pub const BASE_TIME: i64 = 1_760_000_000;
 
 /// A fixed event secret makes track codes and the plan reproducible.
 pub const E2E_SECRET: &str = "000102030405060708090a0b0c0d0e0f";
+
+/// The live gateway task: its stop switch and its join handle.
+type GatewayTask = (
+    tokio::sync::watch::Sender<bool>,
+    tokio::task::JoinHandle<Result<(), GatewayError>>,
+);
 
 /// The live stack without the Tauri window.
 pub struct HeadlessApp {
@@ -31,8 +50,9 @@ pub struct HeadlessApp {
     pub db: Arc<Mutex<Db>>,
     pub service: Arc<InboundService>,
     health: Arc<SharedHealth>,
+    connector: Arc<dyn GatewayConnector>,
+    gateway: Mutex<Option<GatewayTask>>,
     stop: tokio::sync::watch::Sender<bool>,
-    gateway: tokio::task::JoinHandle<Result<(), GatewayError>>,
     dispatch: tokio::task::JoinHandle<()>,
 }
 
@@ -77,14 +97,7 @@ impl HeadlessApp {
         )
         .map_err(|error| error.to_string())?;
         let health = Arc::new(SharedHealth::new());
-        let supervisor = Supervisor::new(connector, service.clone()).with_health(health.clone());
-        let (stop, _) = tokio::sync::watch::channel(false);
-        let gateway_stop = stop.subscribe();
-        let dispatch_stop = stop.subscribe();
-        let gateway = tokio::spawn(async move {
-            let stop_rx = gateway_stop;
-            supervisor.run(stop_rx).await
-        });
+        let gateway_task = Self::spawn_gateway(connector.clone(), service.clone(), health.clone());
 
         if !sim.wait_ready(Duration::from_secs(10)).await {
             return Err("the gateway did not become ready".to_string());
@@ -93,6 +106,8 @@ impl HeadlessApp {
             return Err("the bot did not register its commands".to_string());
         }
 
+        let (stop, _) = tokio::sync::watch::channel(false);
+        let dispatch_stop = stop.subscribe();
         let task_service = service.clone();
         let wake = service.wake_notifier();
         let dispatch = tokio::spawn(async move {
@@ -119,10 +134,73 @@ impl HeadlessApp {
             db,
             service,
             health,
+            connector,
+            gateway: Mutex::new(Some(gateway_task)),
             stop,
-            gateway,
             dispatch,
         })
+    }
+
+    fn spawn_gateway(
+        connector: Arc<dyn GatewayConnector>,
+        service: Arc<InboundService>,
+        health: Arc<SharedHealth>,
+    ) -> GatewayTask {
+        let supervisor = Supervisor::new(connector, service).with_health(health);
+        let (stop, stop_rx) = tokio::sync::watch::channel(false);
+        let handle = tokio::spawn(async move { supervisor.run(stop_rx).await });
+        (stop, handle)
+    }
+
+    /// Stop the gateway as the host's shutdown does.
+    pub async fn stop_gateway(&self) {
+        let taken = {
+            let mut slot = self
+                .gateway
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            slot.take()
+        };
+        let Some((stop, handle)) = taken else {
+            return;
+        };
+        let _ = stop.send(true);
+        let mut handle = handle;
+        if tokio::time::timeout(Duration::from_secs(2), &mut handle)
+            .await
+            .is_err()
+        {
+            // The WebSocket close handshake can wait for the peer. The task is
+            // stopped for the host either way, so publish the state it owes.
+            handle.abort();
+        }
+        let mut health = self.health.snapshot();
+        if !matches!(health.state, GatewayState::Stopped | GatewayState::Failed) {
+            health.state = GatewayState::Stopped;
+            health.last_error = Some("the gateway did not close in time".to_string());
+            HealthSink::publish(self.health.as_ref(), health);
+        }
+    }
+
+    /// Start the gateway again, as Reconnect bot does.
+    pub async fn reconnect_gateway(&self) -> Result<(), String> {
+        self.stop_gateway().await;
+        let gateway = Self::spawn_gateway(
+            self.connector.clone(),
+            self.service.clone(),
+            self.health.clone(),
+        );
+        {
+            let mut slot = self
+                .gateway
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            *slot = Some(gateway);
+        }
+        if !self.sim.wait_ready(Duration::from_secs(10)).await {
+            return Err("the gateway did not become ready again".to_string());
+        }
+        Ok(())
     }
 
     pub fn now(&self) -> i64 {
@@ -544,10 +622,70 @@ impl HeadlessApp {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    /// This computer's writer id, as the production host persists it.
+    pub fn machine_id(&self) -> String {
+        writer::load_or_create_machine_id(&self.workspace.root().join("machine-id"))
+            .unwrap_or_else(|_| "host-computer".to_string())
+    }
+
+    /// The writer state from every lock copy: the database, the backup folder,
+    /// and the Discord lease.
+    pub fn writer_status(&self) -> Result<WriterStatus, String> {
+        let db = self.db();
+        let root = self.backup_root();
+        let me = self.machine_id();
+        let state = writer::check(db.conn(), Some(&root), &me, self.now())
+            .map_err(|error| error.to_string())?;
+        let epoch = writer::top_epoch(
+            &writer::read_locks(db.conn(), Some(&root)).map_err(|error| error.to_string())?,
+        );
+        Ok(match state {
+            WriterState::Free => WriterStatus {
+                state: "free".to_string(),
+                machine: None,
+                epoch,
+            },
+            WriterState::Own => WriterStatus {
+                state: "own".to_string(),
+                machine: Some(me.chars().take(8).collect()),
+                epoch,
+            },
+            WriterState::Foreign(lock) => WriterStatus {
+                state: "foreign".to_string(),
+                machine: Some(lock.machine_label()),
+                epoch,
+            },
+        })
+    }
+
+    /// Make a second computer the writer, as that computer's claim does.
+    pub fn hold_writer_lock(&self, machine: &str) -> Result<WriterStatus, String> {
+        let db = self.db();
+        writer::claim(db.conn(), Some(&self.backup_root()), machine, self.now())
+            .map_err(|error| error.to_string())?;
+        drop(db);
+        self.writer_status()
+    }
+
+    /// Take the writer role back after the host confirms the takeover.
+    pub fn take_over_writer(&self) -> Result<WriterStatus, String> {
+        let db = self.db();
+        writer::take_over(
+            db.conn(),
+            Some(&self.backup_root()),
+            &self.machine_id(),
+            self.now(),
+            writer::TAKEOVER_CONFIRMATION,
+        )
+        .map_err(|error| error.to_string())?;
+        drop(db);
+        self.writer_status()
+    }
+
     pub async fn shutdown(self) {
         let _ = self.stop.send(true);
+        self.stop_gateway().await;
         self.service.stop_queues().await;
         let _ = tokio::time::timeout(Duration::from_secs(2), self.dispatch).await;
-        let _ = tokio::time::timeout(Duration::from_secs(2), self.gateway).await;
     }
 }

@@ -106,7 +106,7 @@ pub fn attachment_json(attachment: &SimAttachment, base_url: &str) -> Value {
     json!({
         "id": attachment.id,
         "filename": attachment.filename,
-        "size": 0,
+        "size": attachment.size,
         "url": url,
         "proxy_url": url,
         "content_type": attachment.content_type,
@@ -374,6 +374,7 @@ mod tests {
                 id: "930000000000000002".to_string(),
                 filename: "seed.mod".to_string(),
                 content_type: Some("application/octet-stream".to_string()),
+                size: 2236,
             }],
             timestamp: 1_760_000_000,
             components: Vec::new(),

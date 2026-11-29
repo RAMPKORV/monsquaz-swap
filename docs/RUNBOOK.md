@@ -139,11 +139,11 @@ The app stores the token in the OS keychain. It never shows the token again.
 14. The bot token stays in the operating system keychain. Choose "Reconnect bot" to start the bot.
 15. An older backup removes claims and submissions after the backup. Restore only if you must.
 16. After a restore of an active or paused event, the bot sends nothing until the restore check ends. The check starts when the bot starts.
-17. The bot reads its own DMs and private delivery threads. It marks each track that it sent after the backup as seen. It sends nothing during the check.
+17. The bot reads its own DMs and private delivery threads back to the backup time. It marks each track that it sent after the backup as seen. It sends nothing during the check. A button or a command gets the answer "The bot is checking its messages. Try again in a few minutes."
 18. A participant file from after the backup stays in the DM. The bot reads it again when the turn is open. Otherwise the host decides.
 19. The Backups card shows the result. The host channel gets one summary.
-20. If the bot cannot read Discord, the card shows why. Fix the cause. The app tries again every 30 seconds.
-21. If the check cannot pass, choose "Send without a full check" and type `SEND WITHOUT CHECK`. A participant whose DMs the bot cannot read can then get a track again.
+20. If the bot cannot read Discord, the card shows why. Check the bot connection, or send to the others. If the card says that the bot is not the bot from the backup, use the bot token from the backup.
+21. Choose "Send to the others" and confirm to let the bot send to every participant whose DMs it read. Each other participant stays paused until a read succeeds, or until you remove that participant in People. The audit log records the choice.
 22. Choose "Delete all backups" and type `DELETE` to delete backups for every event.
 23. The bot lock stops two computers from running the bot for the same data folder.
 24. If the app shows "Another computer", stop the bot on that computer. Choose "Take over" and type `TAKE OVER`.

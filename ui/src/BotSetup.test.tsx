@@ -25,6 +25,8 @@ function settings(owner: string): HostSettings {
     announcementChannelName: "swap-announcements",
     revealChannelId: "12",
     revealChannelName: "swap-reveal",
+    hostChannelId: "",
+    hostChannelName: "",
     dmFallback: true,
     timezone: "Europe/Stockholm",
     retentionDays: 90,

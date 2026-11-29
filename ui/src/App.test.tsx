@@ -267,21 +267,22 @@ describe("App", () => {
     setUrl("?demo=1&state=default");
     render(<App />);
     fireEvent.click(
-      await screen.findByRole("button", { name: "Mark turn missed" }),
+      await screen.findByRole("button", { name: "Mark missed" }),
     );
     const confirm = await screen.findByRole("dialog", {
       name: "Mark the turn missed?",
     });
     expect(document.activeElement).toHaveTextContent("Keep waiting");
+    expect(confirm).not.toHaveTextContent(/pair|seen/i);
     fireEvent.click(
       within(confirm).getByRole("button", { name: "Keep waiting" }),
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Mark turn missed" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mark missed" }));
     fireEvent.click(
       within(
         await screen.findByRole("dialog", { name: "Mark the turn missed?" }),
-      ).getByRole("button", { name: "Mark turn missed" }),
+      ).getByRole("button", { name: "Mark missed" }),
     );
     expect(
       await screen.findByText(/host action “missed”/i),

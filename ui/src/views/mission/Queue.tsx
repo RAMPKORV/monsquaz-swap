@@ -50,10 +50,12 @@ function fromDecision(decision: Decision, mode: "Classic" | "Async"): QueueItem 
   const kind = (decision.kind in priority ? decision.kind : "Schedule") as QueueKind;
   let consequence = decision.detail;
   if (kind === "Deadline") {
+    // One line: each button verb, then what it does.
+    const name = decision.holderName ?? "the holder";
     consequence =
       mode === "Classic"
-        ? "Extend gives the holder 6 more hours. Mark turn missed: this person never gets this track again. The track passes on unchanged or goes to a fill-in. Keep waiting leaves this open."
-        : "Extend gives the holder 6 more hours. Mark turn missed: this person never gets this track again. The track goes back to the queue. Keep waiting leaves this open.";
+        ? `Extend: 6 more hours. Mark missed: the track moves on without ${name}. Keep waiting: nothing changes.`
+        : `Extend: 6 more hours. Mark missed: the track goes back to the queue without ${name}. Keep waiting: nothing changes.`;
   } else if (kind === "Extension") {
     consequence = `${decision.detail} Approve moves the deadline${
       decision.newDeadline ? ` to ${decision.newDeadline}` : ""
@@ -206,7 +208,7 @@ function Actions({
             {limit ? "Extension limit reached" : "Extend 6 hours"}
           </Button>
           <Button variant="danger" onClick={() => handlers.onMarkMissed(item)}>
-            Mark turn missed
+            Mark missed
           </Button>
           <Button variant="quiet" onClick={() => handlers.onDecision(item, "wait")}>
             Keep waiting

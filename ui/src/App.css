@@ -4215,10 +4215,11 @@ select.input {
   margin-top: 8px;
 }
 
+/* One column set for every row, so each round's cells have the same width. */
 .rounds__list {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) auto;
+  column-gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -4226,8 +4227,8 @@ select.input {
 
 .round-row {
   display: grid;
-  grid-template-columns: 88px minmax(0, 1fr) minmax(110px, auto);
-  gap: 12px;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
   min-height: 30px;
   padding: 4px 0;
@@ -4705,9 +4706,13 @@ select.input {
     white-space: normal;
   }
 
-  .round-row {
+  .rounds__list {
     grid-template-columns: 72px minmax(0, 1fr);
-    gap: 4px 8px;
+    column-gap: 8px;
+  }
+
+  .round-row {
+    row-gap: 4px;
   }
 
   .round-row__counts {

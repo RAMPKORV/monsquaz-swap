@@ -269,7 +269,7 @@ export function MissionControlView({
 
                       }}
                     >
-                      Move deadline
+                      Extend deadline
                     </Button>
                   </div>
                 ) : null}
@@ -308,7 +308,11 @@ export function MissionControlView({
                 <div className="facts__row">
                   <dt>Reveal estimate</dt>
                   <dd>
-                    About {formatWeekdayDay(event.revealEstimateAt, zone)}
+                    About{" "}
+                    {formatWeekdayDay(event.revealEstimateAt, zone).replace(
+                      / /g,
+                      "\u00a0",
+                    )}
                   </dd>
                 </div>
               ) : null}
@@ -344,17 +348,18 @@ export function MissionControlView({
                   setConfirmMiss(null);
                 }}
               >
-                Mark turn missed
+                Mark missed
               </Button>
             </>
           }
         >
           <p>
-            The pair counts as seen. The track passes on unchanged or goes to a
-            fill-in when the round closes. This cannot be undone.
-          </p>
-          <p className="dialog__meta">
-            Keep waiting leaves the decision open and changes nothing.
+            Missed turn: {confirmMiss.decision?.holderName ?? "this person"}{" "}
+            never gets this track again;{" "}
+            {event.mode === "Async"
+              ? "it goes back to the queue."
+              : "it moves on unchanged or to a fill-in."}{" "}
+            This cannot be undone.
           </p>
         </Dialog>
       ) : null}
@@ -503,7 +508,7 @@ export function MissionControlView({
 
       {moveDeadline ? (
         <Dialog
-          title={`Move the ${roundName(event.round)} deadline`}
+          title={`Extend the ${roundName(event.round)} deadline`}
           onClose={() => setMoveDeadline(null)}
           footer={
             <>
@@ -525,7 +530,7 @@ export function MissionControlView({
                   setMoveDeadline(null);
                 }}
               >
-                Move deadline
+                Extend deadline
               </Button>
             </>
           }

@@ -121,11 +121,11 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   await page.getByRole("button", { name: "Open Round 2" }).click();
   await expect(page.locator(".toast")).toContainText("Round 2 opened");
 
-  // Move the open deadline through the dialog.
-  await page.getByRole("button", { name: "Move deadline" }).click();
+  // Extend the open deadline through the dialog.
+  await page.getByRole("button", { name: "Extend deadline" }).click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Move deadline" })
+    .getByRole("button", { name: "Extend deadline" })
     .click();
   await expect(page.locator(".toast")).toContainText("deadline moved");
   let skippedTrack = "";

@@ -3189,7 +3189,7 @@ fn mission_control_with_health(
             value: format!("{} days (Round 1)", settings_json.seed_window_secs / 86_400),
         },
         EventFactDto {
-            label: "Exchange round".to_string(),
+            label: "Round length".to_string(),
             value: if settings_json.round_window_secs == settings_json.final_round_window_secs {
                 format!("{} hours", settings_json.round_window_secs / 3600)
             } else {
@@ -3221,14 +3221,15 @@ fn mission_control_with_health(
                     waiting.track_code,
                     waiting
                         .due_at
-                        .map(|at| format_local_time(at, &settings.timezone))
+                        // A narrow card must not break the date in two.
+                        .map(|at| format_local_time(at, &settings.timezone).replace(' ', "\u{a0}"))
                         .unwrap_or_else(|| "with the round".to_string())
                 ),
             });
         }
     }
     if settings_json.mode == Mode::Async {
-        facts.retain(|fact| fact.label != "Seed round" && fact.label != "Exchange round");
+        facts.retain(|fact| fact.label != "Seed round" && fact.label != "Round length");
         facts.insert(
             3,
             EventFactDto {

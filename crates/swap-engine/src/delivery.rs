@@ -229,10 +229,9 @@ impl PendingDelivery {
             | Self::ActionPrompt { user_id, .. }
             | Self::ButtonDm { user_id, .. }
             | Self::ClaimReminder { user_id, .. }
-            | Self::Restore { user_id, .. } => Some(user_id),
+            | Self::Restore { user_id, .. }
+            | Self::Left { user_id, .. } => Some(user_id),
             Self::Channel { .. } | Self::ChannelFile { .. } | Self::HostAlert { .. } => None,
-            Self::Restore { user_id, .. } | Self::Left { user_id, .. } => Some(user_id),
-            Self::Channel { .. } | Self::HostAlert { .. } => None,
         }
     }
 
@@ -1257,14 +1256,11 @@ fn user_of(delivery: &PendingDelivery) -> Option<&str> {
         | PendingDelivery::ActionPrompt { user_id, .. }
         | PendingDelivery::ButtonDm { user_id, .. }
         | PendingDelivery::ClaimReminder { user_id, .. }
-        | PendingDelivery::Restore { user_id, .. } => Some(user_id),
+        | PendingDelivery::Restore { user_id, .. }
+        | PendingDelivery::Left { user_id, .. } => Some(user_id),
         PendingDelivery::Channel { .. }
         | PendingDelivery::ChannelFile { .. }
         | PendingDelivery::HostAlert { .. } => None,
-        PendingDelivery::Restore { user_id, .. } | PendingDelivery::Left { user_id, .. } => {
-            Some(user_id)
-        }
-        PendingDelivery::Channel { .. } | PendingDelivery::HostAlert { .. } => None,
     }
 }
 

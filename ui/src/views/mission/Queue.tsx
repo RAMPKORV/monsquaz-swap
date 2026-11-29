@@ -165,7 +165,9 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import { Button, Eyebrow } from "../../components";
 import { Icon, type IconName } from "../../icons";
-import { formatRelative } from "../../format";
+import { formatInstant, formatRelative, nowSecs } from "../../format";
+
+type ExpiryAction = "pause" | "cooldown" | "reoffer" | "ignore";
 
 export type QueueHandlers = {
   onDecision: (
@@ -182,7 +184,6 @@ export type QueueHandlers = {
   ) => void;
   onMarkMissed: (item: QueueItem) => void;
   onAppointFillIn: (item: QueueItem) => void;
-  onReviewExpiry: (item: QueueItem) => void;
   onLateSeed: (item: QueueItem, accept: boolean) => void;
   onOpenSettings: () => void;
   onOpenPlanner: () => void;
@@ -216,10 +217,12 @@ function Actions({
   item,
   handlers,
   primary,
+  timezone,
 }: {
   item: QueueItem;
   handlers: QueueHandlers;
   primary: boolean;
+  timezone?: string;
 }) {
   const main = primary ? "primary" : "secondary";
   switch (item.kind) {
@@ -254,16 +257,37 @@ function Actions({
           Extend by the outage length
         </Button>
       );
-    case "Expiry":
+    case "Expiry": {
+      // Four equal choices, each with what it does (owner decision: no
+      // primary). The choices sit on the card: no extra dialog step.
+      const name = item.decision?.holderName ?? "this person";
+      const choices: Array<[ExpiryAction, string, string]> = [
+        ["pause", `Pause ${name}`, "No offers until you resume them on Participants."],
+        [
+          "cooldown",
+          "Pause 24 h",
+          `Offers to ${name} start again on ${formatInstant(nowSecs() + 24 * 3600, timezone)}.`,
+        ],
+        ...(item.decision?.canReoffer
+          ? ([["reoffer", "Offer again", `${name} gets ${item.trackCode} again now.`]] as Array<
+              [ExpiryAction, string, string]
+            >)
+          : []),
+        ["ignore", "Dismiss", "Close this alert. The track stays in the queue."],
+      ];
       return (
-        <Button
-          variant={main}
-          icon="alert"
-          onClick={() => handlers.onReviewExpiry(item)}
-        >
-          Review expiry
-        </Button>
+        <ul className="queue__choices" role="list">
+          {choices.map(([action, label, consequence]) => (
+            <li key={action}>
+              <Button variant="secondary" onClick={() => handlers.onDecision(item, action)}>
+                {label}
+              </Button>
+              <span className="field-help">{consequence}</span>
+            </li>
+          ))}
+        </ul>
       );
+    }
     case "Extension":
       return (
         <>
@@ -393,10 +417,12 @@ export function Queue({
   handlers,
   empty,
   primary = true,
+  timezone,
 }: {
   items: QueueItem[];
   handlers: QueueHandlers;
   empty: ReactNode;
+  timezone?: string;
   /** False while another card owns the page's single primary action. */
   primary?: boolean;
 }) {
@@ -405,6 +431,7 @@ export function Queue({
     return <>{empty}</>;
   }
   const expanded = items.find((item) => item.id === openId) ?? items[0]!;
+  const expiries = items.filter((item) => item.kind === "Expiry");
   const rest = items.filter((item) => item !== expanded);
   const rows = rest.map((item) => (
     <Row
@@ -429,7 +456,19 @@ export function Queue({
           <p className="queue__consequence">{expanded.consequence}</p>
         </div>
         <div className="queue__actions">
-          <Actions item={expanded} handlers={handlers} primary={primary} />
+          <Actions item={expanded} handlers={handlers} primary={primary} timezone={timezone} />
+          {expanded.kind === "Expiry" && expiries.length > 1 ? (
+            <Button
+              variant="quiet"
+              onClick={() => {
+                for (const expiry of expiries) {
+                  handlers.onDecision(expiry, "ignore");
+                }
+              }}
+            >
+              Dismiss all {expiries.length} expiries
+            </Button>
+          ) : null}
         </div>
       </section>
       {rows.length > 0 ? (

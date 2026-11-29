@@ -201,9 +201,6 @@ shot mission-outage-dark-1280 "view=mission&state=outage" 1280 800
 shot mission-outage-dark-1024 "view=mission&state=outage" 1024 700
 shot mission-outage-light-1280 "view=mission&state=outage&theme=light" 1280 800
 shot mission-outage-light-1024 "view=mission&state=outage&theme=light" 1024 700
-shot mission-expiry-decision-dark-1280 "view=mission&state=expiry&dialog=expiry" 1280 800
-shot mission-expiry-decision-dark-1024 "view=mission&state=expiry&dialog=expiry" 1024 700
-shot mission-expiry-decision-light-1280 "view=mission&state=expiry&dialog=expiry&theme=light" 1280 800
 shot mission-seed-error-dark-1280 "view=mission&state=seed-setup&seedError=1" 1280 800
 
 shot people-empty-dark-1280 "view=people&state=empty" 1280 800
@@ -501,7 +498,7 @@ assert_text() {
   echo "verified $name"
 }
 
-assert_text mission-expiry-decision "view=mission&state=expiry&dialog=expiry" "Expiry decision"
+assert_text mission-expiry "view=mission&state=expiry" "Dismiss all"
 assert_text people-menu "view=people&menu=first" "Away dates"
 assert_text plan-infeasible "view=plan&state=infeasible" "claim cap in Participants"
 assert_text reveal-redact "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" "Redact this comment?"

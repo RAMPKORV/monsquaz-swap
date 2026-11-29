@@ -1608,34 +1608,33 @@ describe("async queue", () => {
     setUrl("?demo=1&state=expiry&view=mission");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Async Autumn Queue" });
-    expect(
-      screen.getByText("Expiry", { selector: ".queue__meta span" }),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Review expiry" }));
-    const dialog = await screen.findByRole("dialog", {
-      name: "Expiry decision",
-    });
-    expect(
-      within(dialog).getByText(
-        "Kwame did not claim SV76T6 in time. They can still get this track later.",
-      ),
-    ).toBeInTheDocument();
-    expect(within(dialog).queryByText(/not seen/)).not.toBeInTheDocument();
-    const actions = ["Pause Kwame", "Pause 24 h", "Offer again", "Dismiss"].map(
-      (name) => within(dialog).getByRole("button", { name }),
-    );
-    // Four equal choices: one weight, no primary, no Cancel.
-    for (const action of actions) {
-      expect(action).toHaveClass("button--secondary");
+    const card = screen.getByRole("region", { name: "Kwame did not claim track SV76T6" });
+    // The choices sit on the card; no extra dialog step.
+    expect(within(card).queryByRole("button", { name: "Review expiry" })).toBeNull();
+    const choices = [
+      ["Pause Kwame", "No offers until you resume them on Participants."],
+      ["Pause 24 h", /^Offers to Kwame start again on /],
+      ["Offer again", "Kwame gets SV76T6 again now."],
+      ["Dismiss", "Close this alert. The track stays in the queue."],
+    ] as const;
+    for (const [name, consequence] of choices) {
+      const button = within(card).getByRole("button", { name });
+      // Four equal choices: one weight, no primary.
+      expect(button).toHaveClass("button--secondary");
+      expect(within(card).getByText(consequence)).toBeInTheDocument();
     }
-    expect(
-      within(dialog).queryByRole("button", { name: "Cancel" }),
-    ).not.toBeInTheDocument();
-    expect(dialog.querySelector(".button--primary")).toBeNull();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Close dialog" }));
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-    );
+    expect(card.querySelector(".button--primary")).toBeNull();
+    expect(within(card).queryByText(/not seen/)).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Dismiss" }));
+    expect(await screen.findByText(/host action “ignore”/i)).toBeInTheDocument();
+  });
+
+  it("dismisses every expiry in one step", async () => {
+    setUrl("?demo=1&state=expiry&view=mission");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Async Autumn Queue" });
+    fireEvent.click(screen.getByRole("button", { name: /^Dismiss all \d+ expiries$/ }));
+    expect(await screen.findByText(/host action “ignore”/i)).toBeInTheDocument();
   });
 
   it("keeps the participant menu in the viewport and returns focus on escape", async () => {

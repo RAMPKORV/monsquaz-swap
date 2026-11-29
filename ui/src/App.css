@@ -4247,6 +4247,27 @@ select.input {
   margin-top: 12px;
 }
 
+/* Expiry choices: equal buttons in one column, each with its consequence. */
+.queue__choices {
+  display: grid;
+  flex-basis: 100%;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.queue__choices > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+
+.queue__choices .button {
+  width: 100%;
+}
+
 .queue__rows {
   display: flex;
   flex-direction: column;

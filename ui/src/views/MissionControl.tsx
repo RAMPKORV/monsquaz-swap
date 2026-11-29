@@ -91,11 +91,6 @@ export function MissionControlView({
   const [confirmLock, setConfirmLock] = useState(query.get("dialog") === "lock");
   const [confirmMiss, setConfirmMiss] = useState<QueueItem | null>(null);
   const [moveDeadline, setMoveDeadline] = useState<string | null>(null);
-  const [expiryDecision, setExpiryDecision] = useState<QueueItem | null>(() =>
-    query.get("dialog") === "expiry"
-      ? (buildQueue(data).find((entry) => entry.kind === "Expiry") ?? null)
-      : null,
-  );
   const [fillInTarget, setFillInTarget] = useState<FillInTarget | null>(() => {
     if (query.get("dialog") !== "fillin") {
       return null;
@@ -148,7 +143,6 @@ export function MissionControlView({
       }
     },
     onMarkMissed: (item) => setConfirmMiss(item),
-    onReviewExpiry: (item) => setExpiryDecision(item),
     onAppointFillIn: (item) => {
       const roundNo = item.roundNo ?? 2;
       setFillInTarget({
@@ -191,6 +185,7 @@ export function MissionControlView({
       {/* The Next call comes first on every phase. */}
       <Queue
         items={queue}
+        timezone={zone}
         handlers={handlers}
         primary={queuePrimary}
         empty={
@@ -433,41 +428,6 @@ export function MissionControlView({
         </Dialog>
       ) : null}
 
-      {expiryDecision?.decision ? (
-        <Dialog
-          title="Expiry decision"
-          initialFocusId="expiry-pause"
-          onClose={() => setExpiryDecision(null)}
-          footer={(
-            [
-              ["pause", `Pause ${expiryDecision.decision.holderName ?? "them"}`],
-              ["cooldown", "Pause 24 h"],
-              ...(expiryDecision.decision.canReoffer
-                ? [["reoffer", "Offer again"]]
-                : []),
-              ["ignore", "Dismiss"],
-            ] as const
-          ).map(([action, label]) => (
-            <Button
-              key={action}
-              id={action === "pause" ? "expiry-pause" : undefined}
-              variant="secondary"
-              onClick={() => {
-                onDecision(expiryDecision.decision!, action);
-                setExpiryDecision(null);
-              }}
-            >
-              {label}
-            </Button>
-          ))}
-        >
-          <p>
-            {expiryDecision.decision.holderName ?? "The participant"} did not
-            claim {expiryDecision.decision.trackCode} in time. They can still
-            get this track later.
-          </p>
-        </Dialog>
-      ) : null}
 
       {fillInTarget ? (
         <FillInLauncher

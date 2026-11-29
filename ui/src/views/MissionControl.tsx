@@ -795,7 +795,7 @@ function FirstRun({
               <p>
                 {botConfigured
                   ? "The bot token is in secure system storage. Map the server and channels next."
-                  : "Add your own Discord bot token. It stays in secure system storage and never appears in this window."}
+                  : "Add your own Discord bot token. It stays in secure system storage."}
               </p>
             </div>
           </li>

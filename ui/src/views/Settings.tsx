@@ -53,7 +53,7 @@ export function SettingsView({
   onRestored: () => void;
   onBotStopped: () => void;
   onBotLock: (writer: WriterStatus | "unknown") => void;
-  botOffReason: "stopped" | "foreign" | "lost" | "free" | "unknown" | null;
+  botOffReason: "foreign" | "lost" | "free" | "unknown" | null;
   backupRefresh: number;
 }) {
   const [backupDialogOpen, setBackupDialogOpen] = useState(false);
@@ -96,7 +96,7 @@ export function SettingsView({
       >
         <PageHeader
           title="Settings"
-          description="Connection, channels, schedule defaults, and retention. The app never shows the bot token again after you save it."
+          description="Bot, channels, defaults, and backups."
           actions={
             dirty ? (
               <div className="settings-header-actions">
@@ -145,8 +145,7 @@ export function SettingsView({
               <div>
                 <h2 id="connection-title">Discord connection</h2>
                 <p className="card__subtitle">
-                  The bot runs with your own token. The app never shows it
-                  again after you save it.
+                  The bot runs with your own token.
                 </p>
               </div>
               <StatusChip tone={connectionTone}>{connectionLabel}</StatusChip>
@@ -215,7 +214,7 @@ export function SettingsView({
                 <span className="field-label">Token storage</span>
                 <span className="field-help">
                   {settings.tokenStorage === "keychain"
-                    ? "Saved in the operating system keychain. The app never shows it again."
+                    ? "Saved in the operating system keychain."
                     : settings.tokenStorage === "session"
                       ? "The token is stored only until you quit the app. The bot stops then. Add the token again after a restart."
                       : "Not stored."}
@@ -407,7 +406,7 @@ export function SettingsView({
                   })
                 }
                 label="Round releases"
-                description="Tell me when the next offer batch opens."
+                description="Tell me when new tracks go out."
               />
             </div>
             <Button

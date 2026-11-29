@@ -476,8 +476,8 @@ export function BackupCard({
         : writerState === "own"
           ? tokenConfigured
             ? botOnline
-              ? `This computer holds the bot lock. The bot is online. Checked at ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
-              : `This computer holds the bot lock. The bot is not online. Choose Reconnect bot to start it. Checked at ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
+              ? `This computer runs the bot. Checked ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
+              : `This computer can run the bot, but it is not online. Choose Reconnect bot to start it. Checked ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
             : "This computer holds the bot lock. Add the bot token to start the bot."
           : tokenConfigured
             ? `No computer holds the bot lock. The bot is not started. Choose Reconnect bot to start it. Checked at ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
@@ -635,7 +635,7 @@ export function BackupCard({
         </div>
         <div className="channel-map__row">
           <div>
-            <span className="field-label">Bot lock</span>
+            <span className="field-label">Bot runs on</span>
             <span className="field-help">{writerHelp}</span>
             {lostLockAt ? (
               <p className="bot-lock__history">
@@ -675,16 +675,6 @@ export function BackupCard({
                     onClick={() => setDialog("takeover")}
                   >
                     Take over
-                  </button>
-                ) : writer && tokenConfigured ? (
-                  <button
-                    id="reconnect-bot"
-                    type="button"
-                    className="link-button"
-                    disabled={busy}
-                    onClick={onEnterToken}
-                  >
-                    Reconnect bot
                   </button>
                 ) : null}
               </div>

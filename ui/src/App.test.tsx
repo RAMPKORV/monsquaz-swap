@@ -60,6 +60,19 @@ beforeEach(() => {
 });
 
 describe("App", () => {
+  it("agrees with the gateway when this computer runs the bot", async () => {
+    setUrl("?demo=1&view=settings");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    expect(await screen.findByText("Bot runs on")).toBeInTheDocument();
+    expect(
+      await screen.findByText(/^This computer runs the bot\. Checked /),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/not online/i)).not.toBeInTheDocument();
+    // The header button reconnects; the row repeats no link.
+    expect(screen.getAllByRole("button", { name: "Reconnect bot" })).toHaveLength(1);
+  });
+
   it("loads the demo reveal package", async () => {
     setUrl("?demo=1");
     const packageData = await loadRevealPackage("default");

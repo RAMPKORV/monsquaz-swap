@@ -238,7 +238,7 @@ describe("BackupCard", () => {
     expect(screen.getByText("Unavailable")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
-    expect(screen.getByText("Bot lock")).toBeInTheDocument();
+    expect(screen.getByText("Bot runs on")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Restore from a backup" }),
     ).toBeEnabled();
@@ -860,7 +860,7 @@ describe("BackupCard", () => {
     );
   });
 
-  it("shows a stale takeover as a free lock with Reconnect bot", async () => {
+  it("shows a stale takeover as a free lock", async () => {
     const locked = status({
       writer: {
         state: "free",
@@ -893,9 +893,10 @@ describe("BackupCard", () => {
     expect(
       screen.queryByRole("button", { name: "Take over" }),
     ).not.toBeInTheDocument();
+    // The Settings header owns Reconnect bot; the card repeats no link.
     expect(
-      screen.getByRole("button", { name: "Reconnect bot" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("button", { name: "Reconnect bot" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Change folder" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
     expect(

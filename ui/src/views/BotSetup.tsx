@@ -45,7 +45,7 @@ export function BotSetupDialog({
   onSaved,
 }: {
   settings: HostSettings;
-  lockReason: "stopped" | "foreign" | "lost" | "free" | "unknown" | null;
+  lockReason: "foreign" | "lost" | "free" | "unknown" | null;
   onClose: () => void;
   onSaved: (settings: HostSettings) => void;
 }) {
@@ -607,7 +607,6 @@ export function BotSetupDialog({
         tabIndex={-1}
       >
         Create a bot in the Discord Developer Portal, then paste its token here.
-        The app never shows the token again after you save it.
       </p>
       <p className="visually-hidden" role="status">
         {busyLabel}
@@ -641,7 +640,7 @@ export function BotSetupDialog({
         label="Bot token"
         htmlFor="bot-token"
         helpId="bot-token-help"
-        help="The token stays on this computer. It never enters the event database or the audit log."
+        help="The token stays on this computer. The app never shows it again after you save it."
       >
         <div className="bot-token-row">
           <input

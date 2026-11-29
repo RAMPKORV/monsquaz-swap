@@ -153,8 +153,8 @@ export default function App() {
     !foreignLock &&
     !lostLock &&
     botLock?.state === "free";
+  // An own lock is not a reason: the gateway state says whether the bot runs.
   const botOffReason:
-    | "stopped"
     | "foreign"
     | "lost"
     | "free"
@@ -167,9 +167,7 @@ export default function App() {
         ? "free"
         : unknownLock
           ? "unknown"
-          : botLock
-            ? "stopped"
-            : null;
+          : null;
   function handleBotStopped() {
     setBackupRefresh((count) => count + 1);
   }

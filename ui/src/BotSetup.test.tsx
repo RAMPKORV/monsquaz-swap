@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   BotSetupDialog,
@@ -155,6 +162,7 @@ describe("BotSetupDialog test message", () => {
     ).toBeInTheDocument();
   });
 
+  // scenario: The test message goes to the bot owner without the intent
   it("explains the intent instead of a picker when the intent is off", async () => {
     vi.mocked(validateBotToken)
       .mockReset()
@@ -176,6 +184,7 @@ describe("BotSetupDialog test message", () => {
       "https://discord.com/developers/applications/500/bot",
     );
     expect(loadBotMembers).not.toHaveBeenCalled();
+    expect(within(dialog).queryByRole("combobox")).toBeNull();
   });
 });
 
@@ -197,6 +206,15 @@ describe("BotSetupDialog steps", () => {
       ]);
   });
 
+  function pickChannels(dialog: HTMLElement) {
+    fireEvent.change(within(dialog).getByLabelText("Announcement channel"), {
+      target: { value: "11" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Reveal channel"), {
+      target: { value: "12" },
+    });
+  }
+
   async function paste(dialog: HTMLElement, value: string) {
     fireEvent.change(within(dialog).getByLabelText("Bot token"), {
       target: { value },
@@ -206,6 +224,7 @@ describe("BotSetupDialog steps", () => {
     });
   }
 
+  // scenario: The app checks a pasted token straight away
   it("checks a pasted token without a Validate click", async () => {
     const dialog = open("", false);
     expect(
@@ -223,6 +242,7 @@ describe("BotSetupDialog steps", () => {
     ).toBeInTheDocument();
   });
 
+  // scenario: The app finds the server without a refresh
   it("finds the server by itself and picks the only one", async () => {
     const dialog = open("", false);
     await paste(dialog, TOKEN);
@@ -243,20 +263,120 @@ describe("BotSetupDialog steps", () => {
       within(dialog).queryByRole("combobox", { name: "Server" }),
     ).toBeNull();
     expect(loadBotChannels).toHaveBeenCalledWith(TOKEN, "10");
+    // PICK: the app does not choose the channels for the host.
+    expect(
+      within(dialog).getByRole("button", { name: "Save connection" }),
+    ).toBeDisabled();
+    expect(
+      within(dialog).getByText(
+        "The bot is in Night Shift. Choose two channels, then select Save connection.",
+      ),
+    ).toBeInTheDocument();
+    pickChannels(dialog);
     expect(
       within(dialog).getByRole("button", { name: "Save connection" }),
     ).toBeEnabled();
   });
 
+  // scenario: The app stops and slows the server search
+  it("slows the server search when Discord is busy and stops after a server", async () => {
+    const dialog = open("", false);
+    await paste(dialog, TOKEN);
+    await within(dialog).findByText(/Waiting for the bot to join a server/);
+    expect(loadBotGuilds).toHaveBeenCalledTimes(1);
+    vi.mocked(loadBotGuilds).mockRejectedValueOnce(
+      new Error("Discord rate-limited the request"),
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4100);
+    });
+    expect(loadBotGuilds).toHaveBeenCalledTimes(2);
+    expect(
+      within(dialog).getByText("Discord is busy. The app tries again."),
+    ).toBeInTheDocument();
+    // The next search waits twice as long.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4100);
+    });
+    expect(loadBotGuilds).toHaveBeenCalledTimes(2);
+    vi.mocked(loadBotGuilds).mockResolvedValue([
+      { id: "10", name: "Night Shift" },
+    ]);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4100);
+    });
+    expect(loadBotGuilds).toHaveBeenCalledTimes(3);
+    expect(await within(dialog).findByText("Night Shift")).toBeInTheDocument();
+    expect(
+      within(dialog).queryByText("Discord is busy. The app tries again."),
+    ).toBeNull();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30000);
+    });
+    expect(loadBotGuilds).toHaveBeenCalledTimes(3);
+  });
+
+  it("names Manage Server up front and under Add to server", async () => {
+    const dialog = open("", false);
+    expect(
+      within(dialog).getByText(/you need Manage Server on your Discord server/),
+    ).toBeInTheDocument();
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole("button", { name: "Open the Developer Portal" }),
+    );
+    await paste(dialog, TOKEN);
+    const hint = await within(dialog).findByText(
+      "Your server is not in Discord's list? You need Manage Server. Select Copy link and send the link to an admin.",
+    );
+    const waiting = within(dialog).getByText(
+      /Waiting for the bot to join a server/,
+    );
+    expect(
+      hint.compareDocumentPosition(waiting) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("copies a permission error for an admin", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    vi.mocked(loadBotGuilds).mockResolvedValue([
+      { id: "10", name: "Night Shift" },
+    ]);
+    const refusal =
+      "The bot cannot post in #swap-reveal. Select the gear (Edit Channel) next to #swap-reveal → Permissions. Add Monsquaz Bot (Add members or roles, or + under Advanced permissions). Allow View Channel and Send Messages.";
+    vi.mocked(saveBotSetup).mockReset().mockRejectedValue(refusal);
+    const dialog = open("", false);
+    await paste(dialog, TOKEN);
+    await within(dialog).findByText(/Choose two channels/);
+    pickChannels(dialog);
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Save connection" }),
+    );
+    expect(
+      await within(dialog).findByText(
+        "No permission to change the channel? Send this message to an admin.",
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Copy message" }),
+    );
+    expect(writeText).toHaveBeenCalledWith(refusal);
+  });
+
+  // scenario: The app names a value that is not the bot token
   it("names the Client Secret without a call to Discord", async () => {
     const dialog = open("", false);
     await paste(dialog, "kxbsDRU5aQ1x7cR8mZ2pV4tN9wE3yH6b");
     expect(
-      await within(dialog).findByText(/This looks like the Client Secret/),
+      await within(dialog).findByText(
+        "This looks like the Client Secret. Copy the token from the Bot page, under Token.",
+      ),
     ).toBeInTheDocument();
     expect(validateBotToken).not.toHaveBeenCalled();
+    expect(loadBotGuilds).not.toHaveBeenCalled();
   });
 
+  // scenario: The code grant setting stops the invite
   it("stops at the code grant and links to the Bot page", async () => {
     vi.mocked(validateBotToken).mockResolvedValue(
       preview({ requiresCodeGrant: true }),
@@ -268,6 +388,9 @@ describe("BotSetupDialog steps", () => {
     ).toBeInTheDocument();
     expect(
       within(dialog).queryByRole("button", { name: "Add to server" }),
+    ).toBeNull();
+    expect(
+      within(dialog).queryByRole("textbox", { name: "Bot invite link" }),
     ).toBeNull();
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Open the Bot page" }),
@@ -282,6 +405,9 @@ describe("BotSetupDialog steps", () => {
     expect(
       await within(dialog).findByRole("button", { name: "Add to server" }),
     ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("textbox", { name: "Bot invite link" }),
+    ).toHaveValue(preview().inviteUrl);
   });
 
   it("says where the token goes before the host pastes it", () => {
@@ -290,7 +416,9 @@ describe("BotSetupDialog steps", () => {
       within(dialog).getByText(/The app sends the token only to Discord\./),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText(/No switches are needed on the Bot page\./),
+      within(dialog).getByText(
+        /Leave the switches on the Bot page as they are\./,
+      ),
     ).toBeInTheDocument();
   });
 
@@ -332,9 +460,11 @@ describe("BotSetupDialog steps", () => {
     ]);
     const dialog = open("", false);
     await paste(dialog, TOKEN);
+    await within(dialog).findByText(/Choose two channels/);
+    pickChannels(dialog);
     expect(
       await within(dialog).findByText(
-        /#swap-reveal is private\. Before you save, open the channel settings → Permissions → Add members or roles → choose Monsquaz Bot/,
+        /#swap-reveal is private\. Before you save, select the gear \(Edit Channel\) next to #swap-reveal → Permissions\. Add Monsquaz Bot/,
       ),
     ).toBeInTheDocument();
   });
@@ -347,14 +477,21 @@ describe("BotSetupDialog steps", () => {
     vi.mocked(saveBotSetup)
       .mockReset()
       .mockRejectedValueOnce(
-        "The bot cannot post in #swap-reveal. Open the channel settings → Permissions → Add members or roles → choose Monsquaz Bot → allow View Channel and Send Messages.",
+        "The bot cannot post in #swap-reveal. Select the gear (Edit Channel) next to #swap-reveal → Permissions. Add Monsquaz Bot (Add members or roles, or + under Advanced permissions). Allow View Channel and Send Messages.",
       )
       .mockResolvedValueOnce({ ...settings("Robin") });
     const dialog = open("", false);
     await paste(dialog, TOKEN);
+    await within(dialog).findByText(/Choose two channels/);
+    pickChannels(dialog);
     fireEvent.click(
-      await within(dialog).findByRole("button", { name: "Save connection" }),
+      within(dialog).getByRole("button", { name: "Save connection" }),
     );
+    expect(
+      await within(dialog).findByText(
+        /^The bot cannot post in #swap-reveal\..*Allow View Channel and Send Messages\./,
+      ),
+    ).toBeInTheDocument();
     fireEvent.click(
       await within(dialog).findByRole("button", { name: "Check again" }),
     );
@@ -377,12 +514,16 @@ describe("BotSetupDialog steps", () => {
     const onSetUpEvent = vi.fn();
     const dialog = open("", false, onSetUpEvent);
     await paste(dialog, TOKEN);
+    await within(dialog).findByText(/Choose two channels/);
+    pickChannels(dialog);
     fireEvent.click(
-      await within(dialog).findByRole("button", { name: "Save connection" }),
+      within(dialog).getByRole("button", { name: "Save connection" }),
     );
-    fireEvent.click(
-      await within(dialog).findByRole("button", { name: "Set up the event" }),
-    );
+    const next = await within(dialog).findByRole("button", {
+      name: "Set up the event",
+    });
+    await waitFor(() => expect(document.activeElement).toBe(next));
+    fireEvent.click(next);
     expect(onSetUpEvent).toHaveBeenCalled();
     expect(
       within(dialog).getByText(
@@ -396,6 +537,7 @@ describe("BotSetupDialog steps", () => {
     ).toBeInTheDocument();
   });
 
+  // scenario: The host changes the server or channels without the token
   it("changes the server of a saved connection without the token", async () => {
     vi.mocked(loadBotGuilds).mockResolvedValue([
       { id: "10", name: "Night Shift" },
@@ -413,11 +555,19 @@ describe("BotSetupDialog steps", () => {
 });
 
 describe("bot setup helpers", () => {
+  // scenario: The app names a value that is not the bot token
   it("names the value that people copy by mistake", () => {
     expect(tokenShapeProblem(TOKEN)).toBeNull();
-    expect(tokenShapeProblem("1184276038192123456")).toMatch(/Application ID/);
-    expect(tokenShapeProblem("a".repeat(64))).toMatch(/Public Key/);
-    expect(tokenShapeProblem("x".repeat(32))).toMatch(/Client Secret/);
+    const where = "Copy the token from the Bot page, under Token.";
+    expect(tokenShapeProblem("1184276038192123456")).toBe(
+      `This is the Application ID, not the token. ${where}`,
+    );
+    expect(tokenShapeProblem("a".repeat(64))).toBe(
+      `This is the Public Key, not the token. ${where}`,
+    );
+    expect(tokenShapeProblem("x".repeat(32))).toBe(
+      `This looks like the Client Secret. ${where}`,
+    );
     expect(tokenShapeProblem("abc.def")).toMatch(/not a bot token/);
   });
 

@@ -21,8 +21,11 @@ Feature: Security boundaries
   Scenario: Linux without a secret service
     Given a Linux host without a secret service
     When the host saves a token
-    Then the app refuses to store plaintext without consent
-    And the app offers a re-entry option or an explicit less-secure fallback
+    Then the app does not store a plaintext copy
+    And the app offers Use this session only
+    When the host selects Use this session only
+    Then the app keeps the token only in the memory of the app process
+    And the host pastes the token again after a restart
 
   @pending
   Scenario: File bytes never cross the IPC boundary

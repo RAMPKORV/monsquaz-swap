@@ -505,3 +505,126 @@ async fn a_nonce_is_sent_with_enforce_nonce() {
     assert!(file_body.contains("Track S7F3A. Your turn."));
     assert!(file_body.contains("swap:evt-1:leave:"));
 }
+
+// scenario: An error message does not contain the token
+#[tokio::test]
+async fn a_refused_token_is_not_in_the_error() {
+    install_crypto();
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/v10/users/@me"))
+        .respond_with(ResponseTemplate::new(401).set_body_raw(
+            r#"{"message": "401: Unauthorized", "code": 0}"#,
+            "application/json",
+        ))
+        .mount(&server)
+        .await;
+    let setup = TwilightSetup::with_proxy(proxy_host(&server));
+    let token = "zzzzzzzzzzzzzzzzzzzzzzzz.yyyyyy.xxxxxxxxxxxxxxxxxxxxxxxxx";
+    let error = setup.validate_token(token).await.unwrap_err();
+    for text in [error.to_string(), format!("{error:?}")] {
+        assert!(!text.contains(token), "the error leaks the token: {text}");
+        assert!(
+            !text.contains("zzzzzzzz"),
+            "the error leaks part of the token: {text}"
+        );
+    }
+}
+
+// Real-shaped Discord JSON for the permission calculation: the everyone role,
+// the managed bot role, a category with a synced child, private channels, a
+// member overwrite, and an administrator role.
+const SHAPED_ROLES: &str = r#"[
+  {"id": "10", "name": "@everyone", "color": 0, "colors": {"primary_color": 0, "secondary_color": null, "tertiary_color": null}, "hoist": false, "managed": false, "mentionable": false, "permissions": "1071698660929", "position": 0, "flags": 0},
+  {"id": "20", "name": "Monsquaz Bot", "color": 0, "colors": {"primary_color": 0, "secondary_color": null, "tertiary_color": null}, "hoist": false, "managed": true, "mentionable": false, "permissions": "343597501440", "position": 3, "flags": 0, "tags": {"bot_id": "900"}},
+  {"id": "30", "name": "Moderators", "color": 0, "colors": {"primary_color": 0, "secondary_color": null, "tertiary_color": null}, "hoist": true, "managed": false, "mentionable": true, "permissions": "8", "position": 2, "flags": 0}
+]"#;
+
+const SHAPED_CHANNELS: &str = r#"[
+  {"id": "40", "type": 4, "name": "Swap", "position": 0, "permission_overwrites": [
+    {"id": "10", "type": 0, "allow": "0", "deny": "1024"},
+    {"id": "20", "type": 0, "allow": "1024", "deny": "0"}
+  ]},
+  {"id": "41", "type": 0, "name": "swap-news", "parent_id": "40", "position": 1, "permission_overwrites": [
+    {"id": "10", "type": 0, "allow": "0", "deny": "1024"},
+    {"id": "20", "type": 0, "allow": "1024", "deny": "0"}
+  ]},
+  {"id": "42", "type": 0, "name": "swap-reveal", "position": 2, "permission_overwrites": [
+    {"id": "10", "type": 0, "allow": "0", "deny": "1024"}
+  ]},
+  {"id": "43", "type": 0, "name": "swap-help", "position": 3, "permission_overwrites": [
+    {"id": "10", "type": 0, "allow": "0", "deny": "1024"},
+    {"id": "20", "type": 0, "allow": "1024", "deny": "0"},
+    {"id": "900", "type": 1, "allow": "0", "deny": "32768"}
+  ]},
+  {"id": "44", "type": 5, "name": "updates", "position": 4, "permission_overwrites": []}
+]"#;
+
+fn shaped_member(roles: &str) -> String {
+    format!(
+        r#"{{
+  "user": {{"id": "900", "username": "Monsquaz Bot", "discriminator": "0", "avatar": null, "bot": true}},
+  "nick": null,
+  "roles": {roles},
+  "joined_at": "2025-01-01T00:00:00.000000+00:00",
+  "deaf": false,
+  "mute": false,
+  "flags": 0
+}}"#
+    )
+}
+
+async fn shaped_access(roles: &str) -> std::collections::BTreeMap<String, (u64, bool)> {
+    install_crypto();
+    let server = MockServer::start().await;
+    mount_json(&server, "GET", "/api/v10/users/@me", CURRENT_USER).await;
+    mount_json(&server, "GET", "/api/v10/guilds/10/roles", SHAPED_ROLES).await;
+    mount_json(
+        &server,
+        "GET",
+        "/api/v10/guilds/10/members/900",
+        &shaped_member(roles),
+    )
+    .await;
+    mount_json(
+        &server,
+        "GET",
+        "/api/v10/guilds/10/channels",
+        SHAPED_CHANNELS,
+    )
+    .await;
+    let setup = TwilightSetup::with_proxy(proxy_host(&server));
+    let token = "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc";
+    setup
+        .channel_access(token, "10")
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|entry| (entry.id, (entry.permissions, entry.private_threads)))
+        .collect()
+}
+
+// scenario: The host tries the save again after a permission fix
+#[tokio::test]
+async fn real_shaped_discord_json_gives_the_bot_permissions_per_channel() {
+    let post = swap_discord::POST_PERMISSIONS;
+    let all = swap_discord::RECOMMENDED_PERMISSIONS;
+    let access = shaped_access(r#"["20"]"#).await;
+    // The category is not a text channel, so the app does not offer it.
+    assert!(!access.contains_key("40"));
+    // A synced child: the bot role overwrite gives View Channel back.
+    assert_eq!(access["41"].0 & all, all);
+    assert!(access["41"].1);
+    // The everyone role hides the channel; no bot role or member allows it.
+    assert_eq!(access["42"].0, 0);
+    // A member overwrite on the bot denies Attach Files over the role allow.
+    assert_eq!(access["43"].0 & post, post & !(1 << 15));
+    // An announcement channel cannot hold private threads.
+    assert!(!access["44"].1);
+
+    // An administrator role gives every permission, past every deny.
+    let admin = shaped_access(r#"["20", "30"]"#).await;
+    for id in ["41", "42", "43", "44"] {
+        assert_eq!(admin[id].0 & all, all, "channel {id}");
+    }
+}

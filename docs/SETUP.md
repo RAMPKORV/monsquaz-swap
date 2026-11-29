@@ -11,21 +11,27 @@ Monsquaz Swap uses a bot that you own. You make it once on Discord. It
 takes about 5 minutes.
 
 - You need a Discord account.
-- You need the **Manage Server** permission on the server for the event.
-  Discord shows only these servers in the invite list. Without it, copy the
-  invite link and send it to the server owner or an admin.
+- To add the bot, you need **Manage Server** on your Discord server. If you
+  do not have it, an admin can add the bot for you. Discord shows only these
+  servers in the invite list.
 - You need two text channels, for example `#swap-news` and `#swap-reveal`.
-  Make them in Discord first if you do not have them.
+  Make them in Discord first.
+
+The dialog intro says both things before step 1.
 
 ## Steps
 
 Open **Settings** and select **Add bot token**. The dialog shows three
-steps. All steps are open. No step is folded.
+steps. All steps are open. Only the optional **Public Bot** note is folded.
+The first focus is on **Open the Developer Portal**, so the dialog opens at
+the top.
 
 ### 1. Make a bot on Discord
 
-1. Select **Open the Developer Portal**.
-2. Select **New Application**. Type a name. Server members see this name.
+1. Select **Open the Developer Portal**. The button is directly under the
+   step heading. Log in with your Discord account if the browser asks.
+2. In the Developer Portal, select **New Application**. Type a name. Server
+   members see this name.
 3. Tick the box to accept the terms. Select **Create**.
 4. In the left menu, select **Bot**.
 5. Under **Token**, select **Reset Token**. Your bot is new, so **Reset
@@ -34,12 +40,15 @@ steps. All steps are open. No step is folded.
 7. Select **Copy**. Paste the token in the app straight away. If you lose
    it, select **Reset Token** again.
 
-No switches are needed on the **Bot** page. **Server Members Intent** is
-optional. It only lets you send the test message to someone else.
+Leave the switches on the **Bot** page as they are. The dialog mentions
+**Server Members Intent** only next to the test message. See
+[Test direct message](#test-direct-message).
 
-Optional: turn off **Public Bot** so only you can add the bot. If Discord
-shows an error, open **Installation**, set **Install Link** to **None**, and
-save first. Discord refuses a private bot with **Discord Provided Link**.
+The folded note **Optional: stop other people adding your bot** says: "You
+can skip this. To stop other people adding your bot, turn off **Public Bot**
+on the Bot page. If Discord shows an error, open **Installation**, set
+**Install Link** to **None**, and save first." Discord refuses a private bot
+with **Discord Provided Link**.
 
 Copy the token from the **Bot** page. The **Client Secret** on the
 **OAuth2** page and the **Public Key** on the **General Information** page
@@ -68,35 +77,45 @@ Changes**, and select **Check the Bot page again**.
 
 ### 3. Add the bot to your server
 
-Select **Add to server** and choose your server. Discord shows the
-permissions and can ask you to prove you are human. Select **Authorize**.
-The app builds the invite link. Use this button. Discord's own **Install
-Link** can leave the bot out. You do not use the **Installation** page or the
-**OAuth2 URL Generator**.
+Select **Add to server**. Choose your server and select **Continue**. Check
+the permissions and select **Authorize**. Discord can ask you to prove you
+are human. The app builds the invite link. You do not use the
+**Installation** page or the **OAuth2 URL Generator**.
+
+Directly under **Add to server**, above the waiting line, the dialog says:
+"Your server is not in Discord's list? You need Manage Server. Select Copy
+link and send the link to an admin."
 
 The bot can read and post messages, attach files, and use private threads.
 It cannot ban, kick, or change the server.
 
-The dialog always shows the invite link with **Copy link**. Without
-**Manage Server**, copy the link and send it to the server owner or an admin.
-The dialog updates when the bot joins.
+The dialog always shows the invite link with **Copy link**. The dialog
+updates when the bot joins.
 
 The app asks Discord for the bot servers every 4 seconds while the step is
-open. You do not select a refresh button. After one minute, the dialog shows
-"Still waiting? Use Add to server above, or send the link to an admin." With
-one server, the app picks it. With more servers, choose one in **Server**.
+open. You do not select a refresh button. The app stops asking when it finds
+a server. When Discord refuses a request, for example with HTTP 429, the
+dialog shows "Discord is busy. The app tries again." The app then doubles
+the wait, up to one minute. After one minute without a server, the dialog
+shows "Still waiting? If you used the install link in the Discord Portal,
+use Add to server here instead. Or send the link to an admin." With one
+server, the app picks it. With more servers, choose one in **Server**.
 
-Choose the announcement channel and the reveal channel. When a chosen
-channel is private, the dialog warns before the save. It shows the
-permission path in Discord. Select **Save connection**. The app then checks
-the channel permissions. See [Channel checks](#channel-checks).
+Choose the announcement channel and the reveal channel. The app does not
+choose them for you. **Save connection** stays disabled until you choose
+two different channels. **Host channel** is optional: "A private channel
+where the bot sends alerts to you." When a chosen channel is private, the
+dialog warns before the save. It shows the permission path in Discord.
+Select **Save connection**. The app then checks the channel permissions.
+See [Channel checks](#channel-checks).
 
 ### After the save
 
 The dialog shows "Connection saved. The bot is online but posts nothing until
 you open an event. Next, set up your event."
 
-- **Set up the event** closes the dialog and opens **Setup**.
+- **Set up the event** closes the dialog and opens **Setup**. The focus is
+  on this button.
 - **Send a test message (optional)** sends a direct message to you. The app
   sends it to the owner of the bot application, because you made the bot.
 - **Change server or channels** uses the stored token. You do not paste it
@@ -147,20 +166,22 @@ The bot uses only `GUILDS` and `DIRECT_MESSAGES`. Both are not privileged.
 
 On **Save connection**, the app reads the server roles, the bot roles, and
 the channel overwrites. It calculates the bot permissions in each chosen
-channel. It refuses the save and names the missing permission when:
+channel. It refuses the save, names the missing permission and the channel,
+and stores no token when:
 
 - The bot cannot view, post, or attach files in a chosen channel.
 - **Private-thread fallback** is on and the bot cannot open private threads
   in the announcement channel.
 - **Private-thread fallback** is on and the announcement channel is an
-  announcement-type channel. Discord allows private threads only in text
-  channels.
+  announcement-type channel. Private threads work only in text channels.
 
 The invite gives the bot a role with the name of the bot. A private channel
 hides itself from that role. The error names the role and the path:
-**Open the channel settings → Permissions → Add members or roles → choose
-{bot name} → allow View Channel and Send Messages.** Then select **Check
-again**. The app tries the save again.
+"Select the gear (Edit Channel) next to #channel → Permissions. Add {bot
+name} (Add members or roles, or + under Advanced permissions). Allow View
+Channel and Send Messages." Then select **Check again**. The app tries the
+save again. Under the error, the dialog says "No permission to change the
+channel? Send this message to an admin." **Copy message** copies the error.
 
 **Private-thread fallback**: if a person blocks direct messages, the bot
 opens a private thread that only that person and the moderators can see. To
@@ -259,7 +280,8 @@ server where you have Manage Server, and two text channels.
 | "Turn off Requires OAuth2 Code Grant" (`MSW-BOT-013`) | The setting is on, and the invite fails. | Select **Open the Bot page**, turn it off, select **Save Changes**, then **Check the Bot page again**. |
 | Your server is not in the Discord invite list | You do not have **Manage Server** there. | Select **Copy link** and send the link to the server owner or an admin. |
 | "Waiting for the bot to join a server" stays | The invite was not completed. | Select **Add to server** again and select **Authorize**. |
-| "The bot cannot post in #channel" (`MSW-BOT-014`) | A channel overwrite hides the channel from the bot role. | Open the channel settings → Permissions → Add members or roles → choose the bot → allow the named permissions. Then select **Check again**. |
+| "The bot cannot post in #channel" (`MSW-BOT-014`) | A channel overwrite hides the channel from the bot role. | Select the gear (Edit Channel) next to the channel → Permissions. Add the bot and allow the named permissions. Then select **Check again**. Without that permission, select **Copy message** and send it to an admin. |
+| "Discord is busy. The app tries again." | Discord refused the server search, for example with HTTP 429. | Wait. The app tries again with a longer wait. |
 | "The bot cannot make private threads" (`MSW-BOT-014`) | The fallback needs thread permissions. | Allow **Create Private Threads** and **Send Messages in Threads**, or turn off **Private-thread fallback**. |
 | "The person blocks direct messages" (`MSW-BOT-006`, Discord 50007) | The person turned off direct messages from server members. | In Discord, open **Privacy Settings** for the server and turn on **Direct Messages**. |
 | The bot goes offline with close code 4014 | The app asked for an intent that is off. The app asks for no privileged intent, so report this as a bug. | Send the audit log to the maintainers. |

@@ -201,40 +201,40 @@
     },
     {
       "id": "settings-bot-token",
-      "query": "demo=1&static=1&view=settings&dialog=bot&botError=token"
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=empty&botError=token"
     },
     {
       "id": "settings-bot-secret",
-      "query": "demo=1&static=1&view=settings&dialog=bot&botError=secret"
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=empty&botError=secret"
     },
     {
       "id": "settings-bot-grant",
-      "query": "demo=1&static=1&view=settings&dialog=bot&botError=grant"
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=empty&botError=grant"
     },
     {
       "id": "settings-bot-wait",
-      "query": "demo=1&static=1&view=settings&dialog=bot&botError=wait"
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=empty&botError=wait"
     },
     {
       "id": "settings-bot-waitlong",
-      "query": "demo=1&static=1&view=settings&dialog=bot&botError=waitlong"
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=empty&botError=waitlong"
     },
     {
       "id": "settings-bot-map",
-      "query": "demo=1&static=1&view=settings&dialog=bot&botError=map"
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=empty&botError=map"
     },
     {
       "id": "settings-bot-private",
-      "query": "demo=1&static=1&view=settings&dialog=bot&botError=private",
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=empty&botError=private",
       "contrast": true
     },
     {
       "id": "settings-bot-perm",
-      "query": "demo=1&static=1&view=settings&dialog=bot&botError=perm"
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=empty&botError=perm"
     },
     {
       "id": "settings-bot-keychain",
-      "query": "demo=1&static=1&view=settings&dialog=bot&botError=keychain"
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=empty&botError=keychain"
     },
     {
       "id": "settings-bot-test",

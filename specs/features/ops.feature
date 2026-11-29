@@ -10,7 +10,7 @@ Feature: Host operations and recovery
     Then the app validates the bot token
     And the app shows the bot identity
     And the host invites the bot to the server
-    And the host maps the channels and roles
+    And the host maps the channels
     And the bot sends a test direct message to the bot owner
     And the app creates a sample event
 
@@ -29,7 +29,7 @@ Feature: Host operations and recovery
     And the app refuses a channel that the bot cannot see
 
   Scenario: The host sends the test message to a server member
-    Given a saved bot connection
+    Given a saved bot connection with the server members intent on
     When the host selects a member of the server as the test recipient
     And the host sends the test message
     Then the bot sends a test direct message to that member
@@ -58,11 +58,89 @@ Feature: Host operations and recovery
     Then the app shows the Discord permission path for the bot before the save
 
   Scenario: The host tries the save again after a permission fix
-    Given a channel that the bot cannot post in
+    Given a channel where the everyone role cannot view the channel
+    And no bot role or bot member is allowed to view the channel
     When the host saves the bot connection
-    Then the app refuses the save and names the missing permission
+    Then the app refuses the save and names the missing permission and the channel
+    And the app shows Check again
     When the host fixes the permission in Discord and selects Check again
     Then the app saves the connection
+
+  Scenario: The private-thread fallback needs private threads in the announcement channel
+    Given the private-thread fallback is on
+    When the bot cannot make private threads in the announcement channel
+    Then the app refuses the save and names the missing thread permission
+    When the announcement channel is a Discord announcement channel
+    Then the app refuses the save and tells the host that private threads work only in text channels
+
+  Scenario: The app checks a pasted token straight away
+    Given the setup dialog for a new bot
+    When the host pastes a bot token
+    Then the app validates the token
+    And the app shows the bot identity
+    And the app shows no validate button
+
+  Scenario: The app names a value that is not the bot token
+    Given the setup dialog for a new bot
+    When the host pastes the client secret, the public key, or the application id
+    Then the app names the pasted value
+    And the app tells the host where to find the bot token
+    And the app does not send the value to Discord
+
+  Scenario: The code grant setting stops the invite
+    Given a bot with Requires OAuth2 Code Grant on
+    When the host pastes the bot token
+    Then the app stops before the invite
+    And the app links to the Bot page
+    When the host turns off the setting and selects Check the Bot page again
+    Then the app shows the invite
+
+  Scenario: The app builds the invite for the bot
+    Given a valid bot token
+    When the app makes the invite
+    Then the invite names the application id of the bot
+    And the invite asks for the bot scope and the applications.commands scope
+    And the invite asks for only the permissions that the bot uses
+
+  Scenario: The app finds the server without a refresh
+    Given a valid bot token
+    And the bot is in no server
+    When a server manager adds the bot to one server from the copied invite link
+    Then the app finds the server while the setup dialog stays open
+    And the app selects the only server
+
+  Scenario: The app stops and slows the server search
+    Given a valid bot token
+    And the bot is in no server
+    When Discord refuses a server search
+    Then the app tells the host that Discord is busy
+    And the app waits longer before the next search
+    When the app finds a server
+    Then the app stops the server search
+
+  Scenario: The host changes the server or channels without the token
+    Given a saved bot connection
+    When the host selects Change server or channels
+    Then the app reads the servers with the stored token
+    And the app does not ask for the token again
+
+  Scenario: The test message goes to the bot owner without the intent
+    Given a saved bot connection with the server members intent off
+    When the host opens the bot connection
+    Then the app offers the test message to the bot owner
+    And the app does not show the member picker
+    And the app links to the Bot page to turn on the intent
+
+  Scenario: A refused save does not store the token
+    Given a bot connection that the app refuses to save
+    When the host saves the bot connection
+    Then the app does not store the token
+    And the connection stays unconfigured
+
+  Scenario: An error message does not contain the token
+    Given a bot token that Discord refuses
+    When the app checks the token
+    Then the error message does not contain the token
 
   Scenario: The saved connection leads to the event setup
     Given a new bot connection
@@ -76,7 +154,6 @@ Feature: Host operations and recovery
     When the bot connects to Discord
     Then the app registers the swap command in that guild
     And the command contains the participant subcommands
-    And the command contains the host subcommands
     And the app reports the bot as online after Discord sends ready
 
   @pending

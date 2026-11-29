@@ -372,7 +372,7 @@ fn check_channel(
     let missing = missing_permissions(bits, POST_PERMISSIONS);
     if !missing.is_empty() {
         return Err(format!(
-            "The bot cannot post in #{name}. Open the channel settings → Permissions → Add members or roles → choose {bot} → allow {}.",
+            "The bot cannot post in #{name}. Select the gear (Edit Channel) next to #{name} → Permissions. Add {bot} (Add members or roles, or + under Advanced permissions). Allow {}.",
             join_and(&missing)
         ));
     }
@@ -381,13 +381,13 @@ fn check_channel(
     }
     if !found.is_some_and(|entry| entry.private_threads) {
         return Err(format!(
-            "#{name} is an announcement channel. Discord allows private threads only in text channels. Choose a text channel for announcements, or turn off Private-thread fallback in Settings → Discord connection."
+            "#{name} is an announcement channel. Private threads work only in text channels. Choose a text channel for announcements, or turn off Private-thread fallback in Settings → Discord connection."
         ));
     }
     let missing = missing_permissions(bits, THREAD_PERMISSIONS);
     if !missing.is_empty() {
         return Err(format!(
-            "The bot cannot make private threads in #{name}. Open the channel settings → Permissions → Add members or roles → choose {bot} → allow {}. Or turn off Private-thread fallback in Settings → Discord connection.",
+            "The bot cannot make private threads in #{name}. Select the gear (Edit Channel) next to #{name} → Permissions. Add {bot} (Add members or roles, or + under Advanced permissions). Allow {}. Or turn off Private-thread fallback in Settings → Discord connection.",
             join_and(&missing)
         ));
     }
@@ -1067,6 +1067,7 @@ mod tests {
         SettingsDto::default()
     }
 
+    // scenario: The app builds the invite for the bot
     #[tokio::test]
     async fn validation_returns_the_identity_and_invite_url() {
         let directory = FakeDirectory::valid();
@@ -1086,14 +1087,14 @@ mod tests {
         );
     }
 
+    // scenario: An error message does not contain the token
     #[tokio::test]
     async fn a_rejected_token_is_reported() {
         let mut directory = FakeDirectory::valid();
         directory.fail_validation = true;
-        assert_eq!(
-            preview(&directory, &token()).await.unwrap_err(),
-            "the bot token is not valid".to_string()
-        );
+        let error = preview(&directory, &token()).await.unwrap_err();
+        assert!(!error.contains(&token()));
+        assert_eq!(error, "the bot token is not valid".to_string());
     }
 
     // scenario: The bot token is never shown again
@@ -1285,30 +1286,36 @@ mod tests {
         result
     }
 
+    // scenario: The host maps the announcement and reveal channels
+    // scenario: The host tries the save again after a permission fix
+    // scenario: A refused save does not store the token
     #[tokio::test]
     async fn a_channel_the_bot_cannot_post_in_is_refused_with_the_fix() {
         let mut directory = FakeDirectory::valid();
         directory.access[1].permissions = POST_PERMISSIONS & !(1 << 15);
         assert_eq!(
             save_with(&directory, true).await.unwrap_err(),
-            "The bot cannot post in #swap-reveal. Open the channel settings → Permissions → Add members or roles → choose Monsquaz Bot → allow Attach Files."
+            "The bot cannot post in #swap-reveal. Select the gear (Edit Channel) next to #swap-reveal → Permissions. Add Monsquaz Bot (Add members or roles, or + under Advanced permissions). Allow Attach Files."
         );
         directory.access.remove(1);
         assert!(save_with(&directory, true).await.unwrap_err().contains(
-            "allow View Channel, Send Messages, Embed Links, Attach Files and Read Message History."
+            "Allow View Channel, Send Messages, Embed Links, Attach Files and Read Message History."
         ));
     }
 
+    // scenario: The private-thread fallback needs private threads in the announcement channel
+    // scenario: A refused save does not store the token
     #[tokio::test]
     async fn the_thread_fallback_needs_thread_permissions_in_the_announcement_channel() {
         let mut directory = FakeDirectory::valid();
         directory.access[0].permissions = POST_PERMISSIONS;
         let error = save_with(&directory, true).await.unwrap_err();
         assert!(error.starts_with("The bot cannot make private threads in #swap-announcements."));
-        assert!(error.contains("allow Create Private Threads and Send Messages in Threads"));
+        assert!(error.contains("Allow Create Private Threads and Send Messages in Threads"));
         assert_eq!(save_with(&directory, false).await, Ok(()));
     }
 
+    // scenario: The private-thread fallback needs private threads in the announcement channel
     #[tokio::test]
     async fn an_announcement_type_channel_cannot_hold_private_threads() {
         let mut directory = FakeDirectory::valid();
@@ -1317,7 +1324,7 @@ mod tests {
             save_with(&directory, true)
                 .await
                 .unwrap_err()
-                .contains("only in text channels")
+                .contains("Private threads work only in text channels.")
         );
         assert_eq!(save_with(&directory, false).await, Ok(()));
     }

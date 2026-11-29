@@ -39,6 +39,8 @@ type Notice = {
 const PORTAL_URL = "https://discord.com/developers/applications";
 /** The app asks Discord for new servers this often while step 3 is open. */
 const POLL_MS = 4000;
+/** After refused searches, the app waits at most this long. */
+const MAX_POLL_MS = 60000;
 
 /** The Bot page of one application in the Discord Developer Portal. */
 export function botPageUrl(applicationId: string | undefined): string {
@@ -110,7 +112,7 @@ const DEMO_ERRORS: Record<string, BotError> = {
     where: "mapping",
     code: "MSW-BOT-014",
     message:
-      "The bot cannot post in #swap-reveal. Open the channel settings → Permissions → Add members or roles → choose Monsquaz Bot → allow View Channel and Send Messages.",
+      "The bot cannot post in #swap-reveal. Select the gear (Edit Channel) next to #swap-reveal → Permissions. Add Monsquaz Bot (Add members or roles, or + under Advanced permissions). Allow View Channel and Send Messages.",
     focusId: "bot-reveal",
   },
   test: {
@@ -232,11 +234,13 @@ export function BotSetupDialog({
   const [guildId, setGuildId] = useState(
     settings.guildId || (demoMapped ? demoGuilds[0].id : ""),
   );
+  // The demo picks the channels only for the states that warn about them.
+  const demoPicked = demoKey === "private" || demoKey === "perm";
   const [announcementId, setAnnouncementId] = useState(
-    settings.announcementChannelId || (demoMapped ? demoChannels[0].id : ""),
+    settings.announcementChannelId || (demoPicked ? demoChannels[0].id : ""),
   );
   const [revealId, setRevealId] = useState(
-    settings.revealChannelId || (demoMapped ? demoChannels[1].id : ""),
+    settings.revealChannelId || (demoPicked ? demoChannels[1].id : ""),
   );
   const [hostId, setHostId] = useState(settings.hostChannelId);
   const [ownerName, setOwnerName] = useState(settings.botOwnerName ?? "");
@@ -250,7 +254,14 @@ export function BotSetupDialog({
     demoKey ? (DEMO_ERRORS[demoKey] ?? null) : null,
   );
   const [notice, setNotice] = useState<Notice | null>(
-    demoKey === "saved" ? savedNotice("keychain") : null,
+    demoKey === "saved"
+      ? savedNotice("keychain")
+      : demoKey === "map"
+        ? {
+            tone: "ok",
+            text: "Choose the server and two channels, then select Save connection.",
+          }
+        : null,
   );
   const [sessionOnly, setSessionOnly] = useState(false);
   const [keychainBlocked, setKeychainBlocked] = useState(
@@ -347,12 +358,13 @@ export function BotSetupDialog({
     async (nextGuildId: string, source: string | undefined) => {
       const list = await loadBotChannels(source, nextGuildId);
       setChannels(list);
-      const announcement =
-        list.find((channel) => channel.id === settings.announcementChannelId) ??
-        list[0];
-      const reveal =
-        list.find((channel) => channel.id === settings.revealChannelId) ??
-        list.find((channel) => channel.id !== announcement?.id);
+      // PICK: only a stored choice comes back. The host picks new channels.
+      const announcement = list.find(
+        (channel) => channel.id === settings.announcementChannelId,
+      );
+      const reveal = list.find(
+        (channel) => channel.id === settings.revealChannelId,
+      );
       setAnnouncementId(announcement?.id ?? "");
       setRevealId(reveal?.id ?? "");
       setHostId(
@@ -471,28 +483,46 @@ export function BotSetupDialog({
     return () => window.clearTimeout(timer);
   }, [token, pasted, validatedToken, handleValidate]);
 
-  // Step 3 waits for the bot to join a server. No Refresh click.
-  const polling = connected && editing && busy === null && !demo;
+  // Step 3 waits for the bot to join a server. No Refresh click. The search
+  // stops when a server is found, and waits longer after a refused search.
+  const [pollDelay, setPollDelay] = useState(POLL_MS);
+  const [pollRound, setPollRound] = useState(0);
+  const [discordBusy, setDiscordBusy] = useState(false);
+  const polling =
+    connected && editing && busy === null && !demo && guilds.length === 0;
   useEffect(() => {
     if (!polling) {
+      setDiscordBusy(false);
+      setPollDelay(POLL_MS);
       return;
     }
     let live = true;
-    const timer = window.setInterval(() => {
+    const timer = window.setTimeout(() => {
       loadBotGuilds(tokenArg).then(
         (list) => {
-          if (live) {
-            void applyGuilds(list, tokenArg).catch(() => undefined);
+          if (!live) {
+            return;
           }
+          setDiscordBusy(false);
+          setPollDelay(POLL_MS);
+          setPollRound((round) => round + 1);
+          void applyGuilds(list, tokenArg).catch(() => undefined);
         },
-        () => undefined,
+        () => {
+          if (!live) {
+            return;
+          }
+          setDiscordBusy(true);
+          setPollDelay((delay) => Math.min(delay * 2, MAX_POLL_MS));
+          setPollRound((round) => round + 1);
+        },
       );
-    }, POLL_MS);
+    }, pollDelay);
     return () => {
       live = false;
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
     };
-  }, [polling, tokenArg, applyGuilds]);
+  }, [polling, pollDelay, pollRound, tokenArg, applyGuilds]);
 
   // After a minute without a server, show the admin route.
   const waiting = connected && editing && guilds.length === 0;
@@ -781,6 +811,14 @@ export function BotSetupDialog({
     }
   }
 
+  async function copyText(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // The text stays on screen for a manual copy.
+    }
+  }
+
   async function copyInvite() {
     if (!preview?.inviteUrl) {
       return;
@@ -804,6 +842,275 @@ export function BotSetupDialog({
     .map((id) => channels.find((channel) => channel.id === id))
     .filter((channel) => channel?.private);
   const tokenChecked = preview !== null && pasted === validatedToken;
+  // Step 3 shows its own notices next to the server and channels.
+  const stepThree = editing && (connected || changing);
+
+  const mappingError =
+    error?.where === "mapping" ? (
+      <>
+        <ErrorNote error={error} />
+        {error.code === "MSW-BOT-014" ? (
+          <>
+            <div className="bot-links">
+              <Button
+                variant="secondary"
+                onClick={() => void handleSave()}
+                disabled={!canSave}
+              >
+                Check again
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => void copyText(error.message)}
+              >
+                Copy message
+              </Button>
+            </div>
+            <p className="field-help">
+              No permission to change the channel? Send this message to an
+              admin.
+            </p>
+          </>
+        ) : null}
+      </>
+    ) : null;
+  // Step 3: the invite first; once the bot is in a server, the channels first.
+  const invitePart = (
+    <>
+      <p className="field-help" id="bot-invite-help">
+        Select Add to server. Choose your server and select Continue. Check the
+        permissions and select Authorize. Discord can ask you to prove you are
+        human.
+      </p>
+      <p className="field-help">
+        The bot can read and post messages, attach files, and use private
+        threads. It cannot ban, kick, or change the server.
+      </p>
+      {preview?.inviteUrl ? (
+        <>
+          <div className="bot-links">
+            <Button
+              variant={guilds.length === 0 ? "primary" : "secondary"}
+              icon="arrow-right"
+              describedBy="bot-invite-help"
+              onClick={handleInvite}
+            >
+              {guilds.length === 0 ? "Add to server" : "Add to another server"}
+            </Button>
+          </div>
+          <p className="field-help">
+            Your server is not in Discord's list? You need Manage Server. Select
+            Copy link and send the link to an admin.
+          </p>
+          {guilds.length === 0 && busy !== "validate" ? (
+            <p className="bot-notice bot-notice--warn" role="status">
+              <Icon name="clock" size={16} />
+              {discordBusy
+                ? "Discord is busy. The app tries again."
+                : stillWaiting
+                  ? "Still waiting? If you used the install link in the Discord Portal, use Add to server here instead. Or send the link to an admin."
+                  : "Waiting for the bot to join a server. This window updates by itself."}
+            </p>
+          ) : null}
+          <Field
+            label="Bot invite link"
+            htmlFor="bot-invite-url"
+            helpId="bot-invite-url-help"
+            help="This window updates when the bot joins."
+          >
+            <div className="bot-token-row">
+              <input
+                id="bot-invite-url"
+                className="input bot-invite-url"
+                readOnly
+                value={preview.inviteUrl}
+                aria-describedby="bot-invite-url-help"
+                onFocus={(event) => event.currentTarget.select()}
+              />
+              <Button variant="secondary" onClick={() => void copyInvite()}>
+                Copy link
+              </Button>
+            </div>
+          </Field>
+          {linkCopied ? (
+            <p className="field-help" role="status">
+              Link copied.
+            </p>
+          ) : null}
+        </>
+      ) : null}
+    </>
+  );
+  const mappingPart = (
+    <>
+      {notice ? <NoticeLine notice={notice} /> : null}
+
+      {guilds.length > 0 ? (
+        <div className="bot-mapping">
+          {guilds.length === 1 ? (
+            <div className="field">
+              <span className="field-label">Server</span>
+              <span className="field-help" id="bot-guild">
+                {guilds[0].name}
+              </span>
+            </div>
+          ) : (
+            <Field
+              label="Server"
+              htmlFor="bot-guild"
+              helpId="bot-guild-help"
+              help="The bot is in each of these servers."
+            >
+              <select
+                id="bot-guild"
+                className="input"
+                value={guildId}
+                aria-describedby={
+                  error?.where === "mapping"
+                    ? "bot-guild-help bot-error-mapping"
+                    : "bot-guild-help"
+                }
+                aria-invalid={error?.focusId === "bot-guild" || undefined}
+                onChange={(event) => void selectGuild(event.target.value)}
+              >
+                {guilds.map((guild) => (
+                  <option key={guild.id} value={guild.id}>
+                    {guild.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+
+          <Field
+            label="Announcement channel"
+            htmlFor="bot-announcement"
+            helpId="bot-announcement-help"
+            help="Round openings, deadlines, and a note when the schedule stays the same."
+          >
+            <select
+              id="bot-announcement"
+              className="input"
+              value={announcementId}
+              aria-describedby={
+                announcementId === revealId
+                  ? "bot-announcement-help bot-channel-error"
+                  : error?.focusId === "bot-announcement"
+                    ? "bot-announcement-help bot-error-mapping"
+                    : "bot-announcement-help"
+              }
+              aria-invalid={
+                error?.focusId === "bot-announcement" ||
+                (announcementId.length > 0 && announcementId === revealId) ||
+                undefined
+              }
+              disabled={busy === "channels" || channels.length < 2}
+              onChange={(event) => setAnnouncementId(event.target.value)}
+            >
+              <option value="" disabled>
+                Choose a channel
+              </option>
+              {channels.map((channel) => (
+                <option key={channel.id} value={channel.id}>
+                  #{channel.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+
+          <Field
+            label="Reveal channel"
+            htmlFor="bot-reveal"
+            helpId="bot-reveal-help"
+            help="The album, credits, comments, and downloads to keep."
+          >
+            <select
+              id="bot-reveal"
+              className="input"
+              value={revealId}
+              aria-describedby={
+                announcementId === revealId
+                  ? "bot-reveal-help bot-channel-error"
+                  : error?.focusId === "bot-reveal"
+                    ? "bot-reveal-help bot-error-mapping"
+                    : "bot-reveal-help"
+              }
+              aria-invalid={
+                error?.focusId === "bot-reveal" ||
+                (revealId.length > 0 && announcementId === revealId) ||
+                undefined
+              }
+              disabled={busy === "channels" || channels.length < 2}
+              onChange={(event) => setRevealId(event.target.value)}
+            >
+              <option value="" disabled>
+                Choose a channel
+              </option>
+              {channels.map((channel) => (
+                <option key={channel.id} value={channel.id}>
+                  #{channel.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+
+          <Field
+            label="Host channel"
+            htmlFor="bot-host"
+            helpId="bot-host-help"
+            help="Optional. A private channel where the bot sends alerts to you."
+          >
+            <select
+              id="bot-host"
+              className="input"
+              value={hostId}
+              aria-describedby="bot-host-help"
+              disabled={busy === "channels" || channels.length < 2}
+              onChange={(event) => setHostId(event.target.value)}
+            >
+              <option value="">Same as announcements</option>
+              {channels.map((channel) => (
+                <option key={channel.id} value={channel.id}>
+                  #{channel.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+
+          {announcementId && announcementId === revealId ? (
+            <p className="field-error" id="bot-channel-error" role="alert">
+              Choose two different channels for announcements and the reveal.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {privateChannels.map((channel) => (
+        <p
+          key={channel?.id}
+          className="bot-notice bot-notice--warn"
+          role="status"
+        >
+          <Icon name="alert" size={16} />#{channel?.name} is private. Before you
+          save, select the gear (Edit Channel) next to #{channel?.name} →
+          Permissions. Add {bot} (Add members or roles, or + under Advanced
+          permissions). Allow View Channel and Send Messages.
+        </p>
+      ))}
+      {mappingError}
+      {guilds.length > 0 ? (
+        <p className="field-help">
+          When you save, the app checks that the bot can post in both channels.
+        </p>
+      ) : null}
+      {guilds.length > 0 && settings.dmFallback ? (
+        <p className="field-help">
+          If a person blocks direct messages, the bot opens a private thread
+          that only that person and the moderators can see. To turn this off,
+          open Settings → Discord connection.
+        </p>
+      ) : null}
+    </>
+  );
 
   return (
     <Dialog
@@ -813,9 +1120,15 @@ export function BotSetupDialog({
         // The private-channel demo opens at the channel that it warns about.
         demoKey === "private"
           ? "bot-reveal"
-          : error?.where === "token" || !saved
-            ? "bot-token"
-            : "bot-test-user"
+          : savedNow
+            ? "bot-set-up-event"
+            : error?.where === "token" || (saved && replacing)
+              ? "bot-token"
+              : !saved
+                ? demoUnsaved
+                  ? "bot-token"
+                  : "bot-open-portal"
+                : "bot-test-user"
       }
       onClose={onClose}
       footer={
@@ -875,11 +1188,19 @@ export function BotSetupDialog({
     >
       <p className="dialog__copy" id="bot-setup-intro" tabIndex={-1}>
         {savedNow
-          ? "Your bot is connected."
+          ? "Your bot is connected. Next, set up your event."
           : saved
             ? "Your bot is connected. Send a test message to check that it can reach you."
             : "Monsquaz Swap uses a bot that you own. You make it once on Discord. It takes about 5 minutes."}
       </p>
+      {saved ? null : (
+        <p className="field-help">
+          To add the bot, you need Manage Server on your Discord server. If you
+          do not have it, an admin can add the bot for you. You also need two
+          text channels, for example #swap-news and #swap-reveal. Make them in
+          Discord first.
+        </p>
+      )}
       <p className="visually-hidden" role="status">
         {busyLabel}
       </p>
@@ -903,9 +1224,22 @@ export function BotSetupDialog({
             <p className="field-help">Done.</p>
           ) : (
             <>
+              <div className="bot-links">
+                <Button
+                  id="bot-open-portal"
+                  variant="secondary"
+                  icon="arrow-right"
+                  onClick={() => void openLink(PORTAL_URL, "token")}
+                >
+                  Open the Developer Portal
+                </Button>
+              </div>
+              <p className="field-help">
+                Log in with your Discord account if the browser asks.
+              </p>
               <ol className="bot-guide">
                 <li>
-                  Open the Developer Portal and select{" "}
+                  In the Developer Portal, select{" "}
                   <strong>New Application</strong>. Type a name. Server members
                   see this name.
                 </li>
@@ -935,25 +1269,18 @@ export function BotSetupDialog({
                 Public Key do not work.
               </p>
               <p className="field-help">
-                No switches are needed on the Bot page. Server Members Intent is
-                optional. It only lets you send the test message to someone
-                else.
+                Leave the switches on the Bot page as they are.
               </p>
-              <p className="field-help">
-                Optional: turn off <strong>Public Bot</strong> so only you can
-                add the bot. If Discord shows an error, open{" "}
-                <strong>Installation</strong>, set <strong>Install Link</strong>{" "}
-                to <strong>None</strong>, and save first.
-              </p>
-              <div className="bot-links">
-                <Button
-                  variant="secondary"
-                  icon="arrow-right"
-                  onClick={() => void openLink(PORTAL_URL, "token")}
-                >
-                  Open the Developer Portal
-                </Button>
-              </div>
+              <details className="bot-optional">
+                <summary>Optional: stop other people adding your bot</summary>
+                <p className="field-help">
+                  You can skip this. To stop other people adding your bot, turn
+                  off <strong>Public Bot</strong> on the Bot page. If Discord
+                  shows an error, open <strong>Installation</strong>, set{" "}
+                  <strong>Install Link</strong> to <strong>None</strong>, and
+                  save first.
+                </p>
+              </details>
             </>
           )}
         </section>
@@ -1100,256 +1427,26 @@ export function BotSetupDialog({
         </div>
       ) : null}
 
-      {editing && (connected || changing) ? (
+      {stepThree ? (
         <section className="bot-step" aria-labelledby="bot-step-3">
           <h3 className="field-label" id="bot-step-3">
             {changing ? "Server and channels" : "3. Add the bot to your server"}
           </h3>
-          <p className="field-help" id="bot-invite-help">
-            Select Add to server and choose your server. Discord shows the
-            permissions and can ask you to prove you are human. Select
-            Authorize.
-          </p>
-          <p className="field-help">
-            The bot can read and post messages, attach files, and use private
-            threads. It cannot ban, kick, or change the server.
-          </p>
-          {preview?.inviteUrl ? (
+          {guilds.length > 0 ? (
             <>
-              <div className="bot-links">
-                <Button
-                  variant={guilds.length === 0 ? "primary" : "secondary"}
-                  icon="arrow-right"
-                  describedBy="bot-invite-help"
-                  onClick={handleInvite}
-                >
-                  {guilds.length === 0
-                    ? "Add to server"
-                    : "Add to another server"}
-                </Button>
-              </div>
-              <p className="field-help">
-                Use this button. Discord's own Install Link can leave the bot
-                out.
-              </p>
-              {guilds.length === 0 && busy !== "validate" ? (
-                <p className="bot-notice bot-notice--warn" role="status">
-                  <Icon name="clock" size={16} />
-                  {stillWaiting
-                    ? "Still waiting? Use Add to server above, or send the link to an admin."
-                    : "Waiting for the bot to join a server. This window updates by itself."}
-                </p>
-              ) : null}
-              <Field
-                label="Bot invite link"
-                htmlFor="bot-invite-url"
-                helpId="bot-invite-url-help"
-                help="No Manage Server? Copy this link and send it to the server owner or an admin. This window updates when the bot joins."
-              >
-                <div className="bot-token-row">
-                  <input
-                    id="bot-invite-url"
-                    className="input bot-invite-url"
-                    readOnly
-                    value={preview.inviteUrl}
-                    aria-describedby="bot-invite-url-help"
-                    onFocus={(event) => event.currentTarget.select()}
-                  />
-                  <Button variant="secondary" onClick={() => void copyInvite()}>
-                    Copy link
-                  </Button>
-                </div>
-              </Field>
-              {linkCopied ? (
-                <p className="field-help" role="status">
-                  Link copied.
-                </p>
-              ) : null}
+              {mappingPart}
+              {invitePart}
             </>
-          ) : null}
-          <p className="field-help">
-            You need two text channels, for example #swap-news and #swap-reveal.
-            Make them in Discord first if you do not have them.
-          </p>
-
-          {guilds.length > 0 ? (
-            <div className="bot-mapping">
-              {guilds.length === 1 ? (
-                <div className="field">
-                  <span className="field-label">Server</span>
-                  <span className="field-help" id="bot-guild">
-                    {guilds[0].name}
-                  </span>
-                </div>
-              ) : (
-                <Field
-                  label="Server"
-                  htmlFor="bot-guild"
-                  helpId="bot-guild-help"
-                  help="The bot is in each of these servers."
-                >
-                  <select
-                    id="bot-guild"
-                    className="input"
-                    value={guildId}
-                    aria-describedby={
-                      error?.where === "mapping"
-                        ? "bot-guild-help bot-error-mapping"
-                        : "bot-guild-help"
-                    }
-                    aria-invalid={error?.focusId === "bot-guild" || undefined}
-                    onChange={(event) => void selectGuild(event.target.value)}
-                  >
-                    {guilds.map((guild) => (
-                      <option key={guild.id} value={guild.id}>
-                        {guild.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              )}
-
-              <Field
-                label="Announcement channel"
-                htmlFor="bot-announcement"
-                helpId="bot-announcement-help"
-                help="Round openings, deadlines, and a note when the schedule stays the same."
-              >
-                <select
-                  id="bot-announcement"
-                  className="input"
-                  value={announcementId}
-                  aria-describedby={
-                    announcementId === revealId
-                      ? "bot-announcement-help bot-channel-error"
-                      : error?.focusId === "bot-announcement"
-                        ? "bot-announcement-help bot-error-mapping"
-                        : "bot-announcement-help"
-                  }
-                  aria-invalid={
-                    error?.focusId === "bot-announcement" ||
-                    (announcementId.length > 0 &&
-                      announcementId === revealId) ||
-                    undefined
-                  }
-                  disabled={busy === "channels" || channels.length < 2}
-                  onChange={(event) => setAnnouncementId(event.target.value)}
-                >
-                  {channels.map((channel) => (
-                    <option key={channel.id} value={channel.id}>
-                      #{channel.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-
-              <Field
-                label="Reveal channel"
-                htmlFor="bot-reveal"
-                helpId="bot-reveal-help"
-                help="The album, credits, comments, and downloads to keep."
-              >
-                <select
-                  id="bot-reveal"
-                  className="input"
-                  value={revealId}
-                  aria-describedby={
-                    announcementId === revealId
-                      ? "bot-reveal-help bot-channel-error"
-                      : error?.focusId === "bot-reveal"
-                        ? "bot-reveal-help bot-error-mapping"
-                        : "bot-reveal-help"
-                  }
-                  aria-invalid={
-                    error?.focusId === "bot-reveal" ||
-                    (revealId.length > 0 && announcementId === revealId) ||
-                    undefined
-                  }
-                  disabled={busy === "channels" || channels.length < 2}
-                  onChange={(event) => setRevealId(event.target.value)}
-                >
-                  {channels.map((channel) => (
-                    <option key={channel.id} value={channel.id}>
-                      #{channel.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-
-              <Field
-                label="Host channel"
-                htmlFor="bot-host"
-                helpId="bot-host-help"
-                help="Private channel for host alerts. Optional; the bot lock message goes here."
-              >
-                <select
-                  id="bot-host"
-                  className="input"
-                  value={hostId}
-                  aria-describedby="bot-host-help"
-                  disabled={busy === "channels" || channels.length < 2}
-                  onChange={(event) => setHostId(event.target.value)}
-                >
-                  <option value="">Same as announcements</option>
-                  {channels.map((channel) => (
-                    <option key={channel.id} value={channel.id}>
-                      #{channel.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-
-              {announcementId && announcementId === revealId ? (
-                <p className="field-error" id="bot-channel-error" role="alert">
-                  Choose two different channels for announcements and the
-                  reveal.
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-          {privateChannels.map((channel) => (
-            <p
-              key={channel?.id}
-              className="bot-notice bot-notice--warn"
-              role="status"
-            >
-              <Icon name="alert" size={16} />#{channel?.name} is private. Before
-              you save, open the channel settings → Permissions → Add members or
-              roles → choose {bot} → allow View Channel and Send Messages.
-            </p>
-          ))}
-          {guilds.length > 0 ? (
-            <p className="field-help">
-              When you save, the app checks that the bot can post in both
-              channels.
-            </p>
-          ) : null}
-          {guilds.length > 0 && settings.dmFallback ? (
-            <p className="field-help">
-              If a person blocks direct messages, the bot opens a private thread
-              that only that person and the moderators can see. To turn this
-              off, open Settings → Discord connection.
-            </p>
-          ) : null}
+          ) : (
+            <>
+              {invitePart}
+              {mappingPart}
+            </>
+          )}
         </section>
       ) : null}
 
-      {error?.where === "mapping" ? (
-        <>
-          <ErrorNote error={error} />
-          {error.code === "MSW-BOT-014" ? (
-            <div className="bot-links">
-              <Button
-                variant="secondary"
-                onClick={() => void handleSave()}
-                disabled={!canSave}
-              >
-                Check again
-              </Button>
-            </div>
-          ) : null}
-        </>
-      ) : null}
+      {stepThree ? null : mappingError}
 
       {keychainBlocked && editing ? (
         <label className="bot-fallback">
@@ -1466,7 +1563,7 @@ export function BotSetupDialog({
                   </p>
                   <div className="bot-links">
                     <Button
-                      variant="quiet"
+                      variant="secondary"
                       icon="arrow-right"
                       describedBy="bot-intent-help"
                       onClick={() => void openLink(botPage, "test")}
@@ -1474,7 +1571,7 @@ export function BotSetupDialog({
                       Open the Bot page
                     </Button>
                     <Button
-                      variant="quiet"
+                      variant="secondary"
                       onClick={() => void refreshSaved()}
                       disabled={busy !== null}
                     >
@@ -1565,12 +1662,7 @@ export function BotSetupDialog({
         </p>
       ) : null}
 
-      {notice ? (
-        <p className={`bot-notice bot-notice--${notice.tone}`} role="status">
-          <Icon name={notice.tone === "warn" ? "alert" : "check"} size={16} />
-          {notice.text}
-        </p>
-      ) : null}
+      {notice && !stepThree ? <NoticeLine notice={notice} /> : null}
     </Dialog>
   );
 }
@@ -1578,6 +1670,15 @@ export function BotSetupDialog({
 /** The identity label ends with the bot id; people need only the name. */
 function botName(identity: string): string {
   return identity.replace(/ \(\d+\)$/, "");
+}
+
+function NoticeLine({ notice }: { notice: Notice }) {
+  return (
+    <p className={`bot-notice bot-notice--${notice.tone}`} role="status">
+      <Icon name={notice.tone === "warn" ? "alert" : "check"} size={16} />
+      {notice.text}
+    </p>
+  );
 }
 
 function ErrorNote({ error }: { error: BotError }) {

@@ -1583,6 +1583,21 @@ select.input {
   list-style: decimal;
 }
 
+/* An optional, folded note starts its own group. */
+.bot-optional {
+  margin-top: var(--space-1);
+}
+
+.bot-optional summary {
+  color: var(--text);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.bot-optional > .field-help {
+  margin: var(--space-1) 0 0;
+}
+
 .bot-step .bot-guide li + li {
   margin-top: var(--space-1);
 }

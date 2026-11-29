@@ -15,7 +15,13 @@ test("the host runs an async queue from intake to the reveal", async ({
   await page.locator("#bot-token").fill(token);
   await expect(page.getByText("Monsquaz Test Bot")).toBeVisible();
   await expect(page.locator("#bot-guild")).toHaveText("Monsquaz Swap Test Guild");
-  await expect(page.locator("#bot-announcement option")).toHaveCount(3);
+  // PICK: the app does not choose the channels. The list starts on the prompt.
+  await expect(page.locator("#bot-announcement option")).toContainText([
+    "Choose a channel",
+    "announcements",
+    "reveal",
+    "general",
+  ]);
   await page.locator("#bot-announcement").selectOption("900000000000000011");
   await page.locator("#bot-reveal").selectOption("900000000000000012");
   await page.getByRole("button", { name: "Save connection" }).click();

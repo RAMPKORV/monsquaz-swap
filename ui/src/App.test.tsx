@@ -1014,7 +1014,7 @@ describe("App", () => {
     // DEFAULT: empty means the announcement channel.
     expect(host).toHaveValue("");
     expect(host).toHaveAccessibleDescription(
-      "Private channel for host alerts. Optional; the bot lock message goes here.",
+      "Optional. A private channel where the bot sends alerts to you.",
     );
     await waitFor(
       () =>

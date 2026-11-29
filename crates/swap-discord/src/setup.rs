@@ -272,14 +272,23 @@ mod tests {
         );
     }
 
+    // scenario: The app builds the invite for the bot
     #[test]
     fn the_invite_url_has_the_required_scopes() {
         let url = invite_url("123456789", RECOMMENDED_PERMISSIONS);
         assert!(url.contains("client_id=123456789"));
         assert!(url.contains("scope=bot%20applications.commands"));
         assert!(url.contains("permissions=343597501440"));
+        // Only the permissions that a channel check names: no administrator,
+        // no kick, no ban, no role or server management.
+        let named = PERMISSION_NAMES
+            .iter()
+            .fold(0_u64, |sum, (bit, _)| sum | bit);
+        assert_eq!(RECOMMENDED_PERMISSIONS, named);
+        assert_eq!(RECOMMENDED_PERMISSIONS & ADMINISTRATOR, 0);
     }
 
+    // scenario: The app builds the invite for the bot
     #[test]
     fn the_invite_permissions_cover_posts_files_and_private_threads() {
         let bits = [10, 11, 14, 15, 16, 36, 38];

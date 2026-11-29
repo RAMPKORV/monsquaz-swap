@@ -2220,6 +2220,12 @@ select.input {
   z-index: 4;
 }
 
+/* The table lines up with the card header text, not the card edge. */
+.matrix thead th:first-child,
+.matrix tbody th:first-child {
+  padding-left: var(--space-4);
+}
+
 .matrix thead th {
   position: sticky;
   top: 0;

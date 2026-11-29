@@ -261,16 +261,22 @@ export function PlannerView({
   const selectedGroupCount = selectedGroup
     ? data.matrix.filter((track) => track.ownerGroup === selectedGroup).length
     : 0;
-  const fallback = data.phases.some((phase) => phase.globalPool);
   const roundLabel = (round: number) => `R${String(round).padStart(2, "0")}`;
-  const phaseRanges = data.phases
+  // Phases in plain words: which rounds keep a track inside its seed group,
+  // and from which round a track can go to anyone.
+  const groupPhases = data.phases.filter((phase) => !phase.globalPool);
+  const firstOpen = data.phases.find((phase) => phase.globalPool);
+  const phaseRanges = groupPhases
     .map((phase) => {
       const start = phase.startRound + 2;
-      return phase.rounds <= 1
-        ? roundLabel(start)
-        : `${roundLabel(start)}–${roundLabel(start + phase.rounds - 1)}`;
+      return phase.rounds <= 1 ? `${start}` : `${start}–${start + phase.rounds - 1}`;
     })
-    .join(" · ");
+    .join(", ");
+  const phaseSummary =
+    groupPhases.length === 0
+      ? ""
+      : `In rounds ${phaseRanges}, a track stays inside the group that seeded it.` +
+        (firstOpen ? ` From Round ${firstOpen.startRound + 2}, a track can go to anyone.` : "");
 
   // One roving tab stop over every interactive cell: edits, gaps, and
   // fill-ins. Arrows skip read-only cells in their direction.
@@ -586,7 +592,7 @@ export function PlannerView({
                   <p className="card__subtitle">
                     {viewAsParticipant
                       ? "Only the sample participant's assignments are visible."
-                      : "Each cell shows who works on the track in that round. The group label marks the owner group. A participant never gets their own track and never gets the same track twice."}
+                      : "Each cell shows who edits the track in that round. The group next to a track is the group that seeded it. A person never gets their own track or the same track twice."}
                   </p>
                   {canEdit ? (
                     <p className="field-help matrix-edit-help">
@@ -621,13 +627,8 @@ export function PlannerView({
                           </button>
                         ))}
                       </div>
-                      {data.phases.length > 0 ? (
-                        <p className="field-help group-rotation-summary">
-                          {data.phases.length} phases: {phaseRanges}.{" "}
-                          {fallback
-                            ? "Later phases can pull from both groups."
-                            : "All phases run in groups."}
-                        </p>
+                      {phaseSummary ? (
+                        <p className="field-help group-rotation-summary">{phaseSummary}</p>
                       ) : null}
                     </>
                   ) : null}
@@ -960,16 +961,17 @@ export function PlannerView({
                             }
                           >
                             {phase.globalPool
-                              ? "Global pool (fallback)"
-                              : "In groups"}
+                              ? "Any group"
+                              : "Inside the seed group"}
                           </span>
                         </li>
                       ))}
                     </ol>
                     <p className="field-help">
-                      Phase 1 stays in the base group. Later phases move each
-                      person one group forward. No one receives the same track
-                      twice.
+                      A phase is a run of rounds with one rule for where a
+                      track can go. In phase 1, a track stays inside the group
+                      that seeded it. Each later phase moves each person one
+                      group forward. No one gets the same track twice.
                     </p>
                   </section>
                 ) : null}

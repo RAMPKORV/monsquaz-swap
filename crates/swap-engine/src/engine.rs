@@ -192,6 +192,8 @@ pub enum EngineError {
     TitleTooLong,
     #[error("only the latest holder or the host can name this track")]
     NotTitleHolder,
+    #[error("more than one track waits for a title: {0:?}")]
+    TitleTrackChoice(Vec<String>),
     #[error("the host has already named this track")]
     TitleAlreadySet,
     #[error("the comment is empty")]
@@ -4715,30 +4717,38 @@ pub fn set_track_title_for_user_on_track(
             .map(|assignment| assignment.track_code.clone())
             .collect::<Vec<_>>()
     };
-    // The final holder names their own track. Without one, the previous
-    // submitter names a finished track that has no title yet.
+    // A track waits for a title from this person when they hold its final
+    // edit, or when they edited it before and its final edit is in. With
+    // more than one waiting track, the person picks one with the track code.
     let own = submitted(&|round| round == final_round);
-    let track_code = match own.first() {
-        Some(code) => code.clone(),
-        None => {
-            let mut fallback = None;
-            for code in submitted(&|round| round < final_round) {
-                let finished = assignments.iter().any(|assignment| {
-                    assignment.track_code == code
-                        && assignment.round == final_round
-                        && assignment.status == AssignmentStatus::Submitted
-                });
-                if finished
-                    && title_fallback_holder(db.conn(), event_id, &code, final_round)?
-                        .is_some_and(|(holder, _)| holder == user_id)
-                    && TrackTitleRepo::get(db.conn(), event_id, &code)?.is_none()
-                {
-                    fallback = Some(code);
-                    break;
-                }
-            }
-            fallback.ok_or(EngineError::NotTitleHolder)?
+    let mut waiting = Vec::new();
+    for code in own
+        .iter()
+        .cloned()
+        .chain(submitted(&|round| round < final_round))
+    {
+        let fallback = !own.contains(&code);
+        let finished = assignments.iter().any(|assignment| {
+            assignment.track_code == code
+                && assignment.round == final_round
+                && assignment.status == AssignmentStatus::Submitted
+        });
+        let may_name = !fallback
+            || (finished
+                && title_fallback_holder(db.conn(), event_id, &code, final_round)?
+                    .is_some_and(|(holder, _)| holder == user_id));
+        if may_name
+            && !waiting.contains(&code)
+            && TrackTitleRepo::get(db.conn(), event_id, &code)?.is_none()
+        {
+            waiting.push(code);
         }
+    }
+    let track_code = match waiting.len() {
+        0 if !own.is_empty() => return Err(EngineError::TitleAlreadySet),
+        0 => return Err(EngineError::NotTitleHolder),
+        1 => waiting.remove(0),
+        _ => return Err(EngineError::TitleTrackChoice(waiting)),
     };
     set_track_title(db, event_id, &track_code, title, user_id, now)
 }

@@ -214,6 +214,7 @@ async fn help_and_step_in_use_participant_words() {
     assert!(!step_in.to_lowercase().contains("fill-in"), "{step_in}");
 }
 
+// scenario: The previous submitter names the final track when the final holder does not
 #[test]
 fn the_previous_submitter_names_the_track_without_a_track_code() {
     let fixture = started();
@@ -289,4 +290,90 @@ fn the_previous_submitter_names_the_track_without_a_track_code() {
         set_track_title_for_user_on_track(&fixture.db, EVENT, &previous, None, "Fallback", T7)
             .unwrap();
     assert_eq!(record.track_code, final_track);
+}
+
+fn edit(fixture: &Fixture, user_id: &str, assignment_id: &str, tag: u8) {
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        assignment_id,
+        user_id,
+        T5,
+    )
+    .unwrap();
+    submit(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id,
+            filename: "edit.it",
+            bytes: &seed_bytes(tag),
+        },
+        T6,
+    )
+    .unwrap();
+}
+
+// scenario: The previous submitter names the final track when the final holder does not
+/// Every final holder submits, so each person has two tracks that wait for a
+/// title: their own final track and the track they edited before.
+#[tokio::test]
+async fn title_without_a_code_lists_two_waiting_tracks_and_picks_none() {
+    let fixture = started();
+    for (index, (user_id, assignment_id, _)) in open(&fixture.db, 0).iter().enumerate() {
+        edit(&fixture, user_id, assignment_id, 120 + index as u8);
+    }
+    let final_offers = open(&fixture.db, 1);
+    for (index, (user_id, assignment_id, _)) in final_offers.iter().enumerate() {
+        edit(&fixture, user_id, assignment_id, 200 + index as u8);
+    }
+    let (user_id, _, own_track) = final_offers[0].clone();
+    let waiting = match set_track_title_for_user_on_track(
+        &fixture.db,
+        EVENT,
+        &user_id,
+        None,
+        "Ambiguous",
+        T7,
+    ) {
+        Err(swap_engine::EngineError::TitleTrackChoice(codes)) => codes,
+        other => panic!("expected a track choice, got {other:?}"),
+    };
+    assert_eq!(waiting.len(), 2);
+    assert!(waiting.contains(&own_track));
+
+    let (service, discord, db) = service(fixture);
+    let mut options = std::collections::BTreeMap::new();
+    options.insert("title".to_string(), "Ambiguous".to_string());
+    service
+        .process(InboundEvent::SlashCommand {
+            interaction: InteractionRef::new("i-2", "token"),
+            user_id: DiscordUserId::new(user_id.clone()),
+            guild_id: None,
+            command: SlashCommand::Title,
+            options,
+        })
+        .await
+        .unwrap();
+    let text = last_dm(&discord, &user_id);
+    for code in &waiting {
+        assert!(text.contains(code.as_str()), "{text}");
+    }
+    assert!(text.contains("track option"), "{text}");
+    {
+        let db = db.lock().unwrap();
+        assert!(
+            swap_db::TrackTitleRepo::list_for_event(db.conn(), EVENT)
+                .unwrap()
+                .is_empty()
+        );
+    }
+    let db = db.lock().unwrap();
+    let record =
+        set_track_title_for_user_on_track(&db, EVENT, &user_id, Some(&own_track), "Picked", T7)
+            .unwrap();
+    assert_eq!(record.track_code, own_track);
 }

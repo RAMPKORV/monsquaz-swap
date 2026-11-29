@@ -32,9 +32,9 @@ Feature: Reveal and album
     Given a track with a seed and three edits
     When the reveal publishes the credits
     Then the credits show the seed owner
-    And the credits show each editor in order
-    And the credits mark each fill-in
+    And the credits mark each fill-in turn with "stepped in"
     And the credits show the round for each edit
+    And the public reveal post lists the editors in round order without round numbers
 
   Scenario: Comments are published with attribution
     Given comments and questionnaire answers for a track
@@ -139,7 +139,8 @@ Feature: Reveal and album
   Scenario: The previous submitter names the final track when the final holder does not
     Given a final track without a title
     When the final holder does not provide a title
-    Then the bot asks the previous submitter for the title with the track code and the round
+    Then the bot asks the previous submitter for the title with the track code
+    And the previous submitter can use /swap title without the track code when exactly one track waits for a title from that person
     And the previous submitter can use /swap title with the track code
     And the app records the fallback in the audit log
     And the host can set the title before the reveal

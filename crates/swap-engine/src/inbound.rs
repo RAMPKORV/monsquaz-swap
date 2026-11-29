@@ -1726,6 +1726,10 @@ fn title_message(error: &EngineError) -> String {
             "Only the final holder, the previous submitter, or the host can name the track."
                 .to_string()
         }
+        EngineError::TitleTrackChoice(codes) => format!(
+            "These tracks wait for a title from you: {}. Run /swap title again and pick one with the track option.",
+            codes.join(", ")
+        ),
         EngineError::TitleAlreadySet => {
             "The track already has a title. Ask the host to change it.".to_string()
         }

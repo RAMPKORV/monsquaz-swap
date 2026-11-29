@@ -3779,8 +3779,14 @@ fn submit_inner(
     ) {
         return Err(EngineError::NoActiveAssignment);
     }
+    // Judge lateness by the time the participant sent the file. The bot can
+    // read a file after the deadline when it was offline.
+    let sent_at = source
+        .as_ref()
+        .and_then(|source| crate::inbound::message_sent_at(source.message_id))
+        .map_or(now, |sent_at| sent_at.min(now));
     if EventRepo::round_model(db.conn(), request.event_id)? == 1
-        && assignment.due_at.is_some_and(|due_at| now > due_at)
+        && assignment.due_at.is_some_and(|due_at| sent_at > due_at)
     {
         return Err(EngineError::DeadlinePassed);
     }
@@ -5680,6 +5686,148 @@ pub(crate) fn apply_expiry_policy(
         )?;
     }
     Ok(())
+}
+
+/// The meta key for the last time the app ran the bot loop, in UTC seconds.
+const LAST_ONLINE_KEY: &str = "bot.last_online_at";
+
+/// Record that the bot loop runs now. A later start reads this time as the
+/// start of an outage.
+pub fn record_online(db: &Db, now: i64) -> Result<(), EngineError> {
+    MetaRepo::set(db.conn(), LAST_ONLINE_KEY, &now.to_string())?;
+    Ok(())
+}
+
+/// A gap since the last recorded run that is this long or shorter is a
+/// restart, not an outage.
+pub(crate) const OUTAGE_MIN_SECS: i64 = 60;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct OutageReport {
+    pub(crate) from: i64,
+    pub(crate) to: i64,
+    pub(crate) moved: usize,
+}
+
+/// Move every open deadline that fell inside the outage forward by the outage
+/// length, with no penalty. Each affected participant gets one DM, the host
+/// gets one alert per event, and the audit log records the shift. Nothing
+/// expires and no round advances here. Returns `None` when there was no
+/// outage.
+pub(crate) fn recover_outage(db: &Db, now: i64) -> Result<Option<OutageReport>, EngineError> {
+    let from = MetaRepo::get(db.conn(), LAST_ONLINE_KEY)?
+        .and_then(|value| value.parse::<i64>().ok())
+        .filter(|from| now - from > OUTAGE_MIN_SECS);
+    let Some(from) = from else {
+        record_online(db, now)?;
+        return Ok(None);
+    };
+    let shift = now - from;
+    let in_outage = |at: i64| at > from && at <= now;
+    let offline = format!("The bot was offline from <t:{from}:f> to <t:{now}:f>.");
+    let mut moved = 0;
+    let transaction = begin(db)?;
+    for event in EventRepo::list_active(&transaction)? {
+        let mut tracks = Vec::new();
+        let mut lines: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for assignment in AssignmentRepo::list_active(&transaction, &event.id)? {
+            let Some(due_at) = assignment.due_at else {
+                continue;
+            };
+            let claim_at = assignment.claim_deadline_at.unwrap_or(due_at);
+            let code = &assignment.track_code;
+            let (new_due, new_claim, line) = match assignment.status {
+                AssignmentStatus::Offered if in_outage(claim_at) => {
+                    let new_claim = claim_at + shift;
+                    let new_due = if in_outage(due_at) {
+                        due_at + shift
+                    } else {
+                        due_at
+                    }
+                    .max(new_claim);
+                    let line = format!(
+                        "Your offer for track {code} is still open until <t:{new_claim}:f> (<t:{new_claim}:R>)."
+                    );
+                    (new_due, new_claim, line)
+                }
+                AssignmentStatus::Claimed if in_outage(due_at) => {
+                    let new_due = due_at + shift;
+                    let line = format!(
+                        "Your edit deadline for track {code} moved to <t:{new_due}:f> (<t:{new_due}:R>)."
+                    );
+                    (new_due, claim_at, line)
+                }
+                _ => continue,
+            };
+            AssignmentRepo::set_due_and_claim(
+                &transaction,
+                &assignment.id,
+                new_due,
+                assignment.extension_secs,
+                new_claim,
+                now,
+            )?;
+            tracks.push(code.clone());
+            lines
+                .entry(assignment.participant_id.clone())
+                .or_default()
+                .push(line);
+        }
+        if tracks.is_empty() {
+            continue;
+        }
+        moved += tracks.len();
+        for (user_id, lines) in lines {
+            enqueue_effect(
+                &transaction,
+                &event.id,
+                &Effect::Dm {
+                    user_id,
+                    content: format!("{offline} {}", lines.join(" ")),
+                },
+                now,
+            )?;
+        }
+        enqueue_effect(
+            &transaction,
+            &event.id,
+            &Effect::HostAlert {
+                key: format!(
+                    "{}outage:{}:{from}",
+                    crate::delivery::NOTICE_PREFIX,
+                    event.id
+                ),
+                content: format!(
+                    "{offline} Deadlines inside the outage moved forward by {} with no penalty. Tracks: {}.",
+                    human_duration(shift),
+                    tracks.join(", ")
+                ),
+            },
+            now,
+        )?;
+        AuditRepo::insert(
+            &transaction,
+            &event.id,
+            now,
+            "worker",
+            "Deadlines moved after an outage",
+            None,
+            &serde_json::json!({
+                "offlineFrom": from,
+                "offlineTo": now,
+                "shiftSecs": shift,
+                "tracks": tracks,
+            })
+            .to_string(),
+        )?;
+    }
+    MetaRepo::set(&transaction, LAST_ONLINE_KEY, &now.to_string())?;
+    commit(transaction)?;
+    Ok(Some(OutageReport {
+        from,
+        to: now,
+        moved,
+    }))
 }
 
 pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> {

@@ -212,6 +212,15 @@ pub trait GatewayConnector: Send + Sync {
 #[async_trait]
 pub trait InboundHandler: Send + Sync {
     async fn handle(&self, event: InboundEvent) -> Result<(), String>;
+
+    /// A new session is ready after an earlier one closed. Discord does not
+    /// replay the events of the gap, so the handler must recover them before
+    /// the supervisor passes on new events.
+    async fn reconnected(&self) {}
+
+    /// A ready session closed. The handler must hold work that depends on
+    /// events from the gap until `reconnected` and its recovery finish.
+    async fn disconnected(&self) {}
 }
 
 pub struct Supervisor {
@@ -271,6 +280,7 @@ impl Supervisor {
         let mut handler_errors = 0u32;
         let mut last_connected_at: Option<i64> = None;
         let mut last_event_at: Option<i64> = None;
+        let mut was_ready = false;
         self.publish(GatewayHealth {
             state: GatewayState::Starting,
             ..GatewayHealth::default()
@@ -430,6 +440,10 @@ impl Supervisor {
                 last_event_at: None,
                 handler_errors,
             });
+            if was_ready {
+                self.handler.reconnected().await;
+            }
+            was_ready = true;
 
             let disconnect = loop {
                 tokio::select! {
@@ -500,6 +514,7 @@ impl Supervisor {
                 });
                 return Ok(());
             }
+            self.handler.disconnected().await;
             if self.clock.now_unix().saturating_sub(connected_at) >= self.stable_after_secs {
                 attempt = 0;
             }
@@ -920,6 +935,70 @@ mod tests {
             Err(GatewayError::Authentication)
         );
         assert_eq!(health.snapshot().state, GatewayState::Failed);
+    }
+
+    // scenario: A reconnect recovers direct messages sent during the gap
+    #[tokio::test]
+    async fn a_reconnect_tells_the_handler_before_new_events() {
+        struct ReconnectHandler {
+            log: Mutex<Vec<String>>,
+            stop: watch::Sender<bool>,
+        }
+
+        #[async_trait]
+        impl InboundHandler for ReconnectHandler {
+            async fn handle(&self, event: InboundEvent) -> Result<(), String> {
+                self.log
+                    .lock()
+                    .unwrap()
+                    .push(format!("event:{}", event.user_id().0));
+                self.stop.send(true).unwrap();
+                Ok(())
+            }
+
+            async fn reconnected(&self) {
+                self.log.lock().unwrap().push("reconnected".to_string());
+            }
+
+            async fn disconnected(&self) {
+                self.log.lock().unwrap().push("disconnected".to_string());
+            }
+        }
+
+        let (stop_tx, stop_rx) = watch::channel(false);
+        let handler = Arc::new(ReconnectHandler {
+            log: Mutex::new(Vec::new()),
+            stop: stop_tx,
+        });
+        let connector = Arc::new(FakeConnector {
+            sessions: Mutex::new(VecDeque::from(vec![
+                Box::new(FakeSession {
+                    events: VecDeque::from(vec![Ok(None)]),
+                    block_after: false,
+                }) as Box<dyn GatewaySession>,
+                Box::new(FakeSession {
+                    events: VecDeque::from(vec![Ok(Some(event("u2")))]),
+                    block_after: true,
+                }) as Box<dyn GatewaySession>,
+            ])),
+            connect_errors: Mutex::new(VecDeque::new()),
+            registration_errors: Mutex::new(VecDeque::new()),
+            connects: AtomicUsize::new(0),
+            registrations: AtomicUsize::new(0),
+        });
+        let supervisor = Supervisor::new(connector, handler.clone())
+            .with_clock(Arc::new(FakeClock(AtomicI64::new(0))))
+            .with_timer(Arc::new(FakeTimer(Mutex::new(Vec::new()))));
+
+        supervisor.run(stop_rx).await.unwrap();
+        assert_eq!(
+            handler.log.lock().unwrap().as_slice(),
+            &[
+                "disconnected".to_string(),
+                "reconnected".to_string(),
+                "event:u2".to_string()
+            ]
+        );
     }
 
     #[test]

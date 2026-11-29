@@ -93,6 +93,9 @@ import { RevealSkeleton, RevealView } from "./views/Reveal";
 
 type LoadStatus = "loading" | "ready" | "error";
 
+/** Waits between start-up load attempts: about 7.5 seconds in total. */
+const START_RETRY_MS = [250, 500, 1000, 2000, 4000];
+
 const lifecycleItems: Array<{ view: ViewKey; label: string; step: number }> = [
   { view: "setup", label: "Setup", step: 1 },
   { view: "people", label: "Participants", step: 2 },
@@ -243,8 +246,10 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
+    let retryTimer: number | undefined;
     setStatus("loading");
     const queryTheme = new URLSearchParams(window.location.search).get("theme");
+    const load = (attempt: number) =>
     Promise.all([
       loadMissionControl(scenario),
       loadSettings(scenario),
@@ -292,6 +297,15 @@ export default function App() {
         if (cancelled) {
           return;
         }
+        // The backend can still be starting (the first launch creates the
+        // database). Keep the loading state and retry before an error.
+        if (scenario !== "error" && attempt < START_RETRY_MS.length) {
+          retryTimer = window.setTimeout(
+            () => load(attempt + 1),
+            START_RETRY_MS[attempt],
+          );
+          return;
+        }
         setErrorCode(error instanceof HostError ? error.code : "MSW-UI-002");
         setStatus("error");
         if (reloadFocus.current) {
@@ -299,8 +313,10 @@ export default function App() {
           focusMainHeading();
         }
       });
+    load(0);
     return () => {
       cancelled = true;
+      window.clearTimeout(retryTimer);
     };
   }, [reloadToken, scenario]);
 
@@ -916,13 +932,13 @@ export default function App() {
     status === "loading"
       ? "Loading"
       : status === "error"
-        ? "Connection problem"
+        ? "Not started"
         : mission?.event
           ? "Event"
           : "No event yet";
   const topbarTitle =
     status === "error"
-      ? "Local service unavailable"
+      ? "Couldn't start"
       : mission?.event?.name ??
         (status === "loading" ? "Loading event…" : "Create one in Setup");
 
@@ -1471,7 +1487,7 @@ function StatusMenu({
     status === "loading"
       ? "Checking"
       : status === "error"
-        ? "Service down"
+        ? "Not started"
         : !botConfigured
           ? "No bot"
           : bot?.status === "Online"
@@ -1519,8 +1535,8 @@ function StatusMenu({
           </div>
           <p className="popover__detail">
             {status === "error"
-              ? "The local service did not answer. The bot state is unknown."
-              : bot?.detail ?? "Checking the local service."}
+              ? "The app did not start. The bot state is unknown."
+              : bot?.detail ?? "Checking the bot."}
           </p>
           <dl className="popover__facts">
             <dt>Bot</dt>

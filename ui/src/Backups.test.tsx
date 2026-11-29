@@ -251,7 +251,7 @@ describe("BackupCard", () => {
     vi.mocked(loadBackupStatus)
       .mockRejectedValueOnce({
         code: "MSW-UI-001",
-        message: "The local service did not answer.",
+        message: "The app did not answer.",
         detail: null,
       })
       .mockResolvedValue(status());
@@ -274,7 +274,7 @@ describe("BackupCard", () => {
   it("keeps focus on Retry when the status still fails", async () => {
     const failure = {
       code: "MSW-UI-001",
-      message: "The local service did not answer.",
+      message: "The app did not answer.",
       detail: null,
     };
     vi.mocked(loadBackupStatus)

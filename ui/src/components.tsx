@@ -253,8 +253,8 @@ export function EmptyState({
 }
 
 export function ErrorState({
-  title = "The local service did not answer",
-  detail = "Your event data is safe. Retry the request. If it fails again, restart the app. Then copy the error code.",
+  title = "Couldn't start",
+  detail = "The app could not load your event data. Your data is safe. Select Retry. If that does not help, restart the app. If it happens again, copy the error code and report the problem.",
   code = "MSW-UI-001",
   onRetry,
 }: {

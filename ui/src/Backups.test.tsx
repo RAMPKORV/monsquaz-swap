@@ -485,6 +485,9 @@ describe("BackupCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Back up now" }));
     await waitFor(() => expect(live).toHaveTextContent("Backup written."));
     const first = Number(live.getAttribute("data-live-revision"));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Back up now" })).toBeEnabled(),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Back up now" }));
     await waitFor(() =>
       expect(Number(live.getAttribute("data-live-revision"))).toBeGreaterThan(

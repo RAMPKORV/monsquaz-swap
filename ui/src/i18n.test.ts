@@ -22,7 +22,9 @@ describe("i18n", () => {
   it("builds the copyable join instructions", () => {
     const text = joinInstructions("Europe/Stockholm", ["it", "xm"], 20);
     expect(text).toContain("1. In the server, run /swap join.");
-    expect(text).toContain("2. Choose your timezone");
+    expect(text).toContain("2. Set timezone");
+    expect(text).toContain("from 1 to 20");
+    expect(text).not.toContain("{minimum}");
     expect(text).toContain("3. Make one track from the starter pack");
     expect(text).toContain(".it, .xm");
     expect(text).toContain("20 MiB");
@@ -30,9 +32,9 @@ describe("i18n", () => {
 
   it("uses mode-specific copy in async", () => {
     const text = joinInstructions("Europe/Stockholm", ["it"], 20, "Async");
-    expect(text).toContain("The host sets the number of tracks you claim.");
+    expect(text).toContain("the host sets how many tracks you claim.");
     expect(text).toContain("opens the queue.");
-    expect(text).not.toContain("Choose how many exchange tracks");
+    expect(text).not.toContain("max_handoffs to the number");
     expect(text).not.toContain("locks the roster, and opens the exchange rounds");
   });
 });

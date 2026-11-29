@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../components";
-import { format, joinInstructions, messages } from "../i18n";
+import { format, joinInstructions, joinOptions, messages } from "../i18n";
 import { localZone } from "../format";
 
 export function JoinInstructions({
@@ -111,7 +111,7 @@ export function JoinInstructions({
         </li>
         <li>
           <strong>
-            {format(messages.join.options, { timezone: zone })}
+            {joinOptions(zone, mode, exchangeRounds, handoffPolicy)}
           </strong>
         </li>
         <li>
@@ -130,7 +130,9 @@ export function JoinInstructions({
         </ul>
         <span>{format(messages.join.size, { size: maxMib })}</span>
       </div>
-      <p className="join-next">{messages.join.next}</p>
+      <p className="join-next">
+        {mode === "Async" ? messages.join.asyncNext : messages.join.next}
+      </p>
       <div className="join-actions">
         <Button
           variant={primary ? "primary" : "secondary"}

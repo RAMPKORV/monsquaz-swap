@@ -13,11 +13,11 @@ export const messages = {
     commandLabel: "In the server, run /swap join.",
     command: "/swap join",
     options:
-      "Choose your timezone (for example {timezone}). Choose between {minimum} and 20 exchange tracks. The seed is not an edit.",
+      "Set timezone (for example {timezone}). Set max_handoffs to the number of other tracks you will edit, from {minimum} to 20. Your seed does not count.",
     strictOptions:
-      "Choose your timezone (for example {timezone}). Choose between {minimum} and 20 exchange tracks. A lower number blocks the strict schedule.",
+      "Set timezone (for example {timezone}). Set max_handoffs to the number of other tracks you will edit, from {minimum} to 20. A lower number blocks the schedule.",
     asyncOptions:
-      "Choose your timezone (for example {timezone}). The host sets the number of tracks you claim. You do not choose a handoff cap. The seed is not an edit.",
+      "Set timezone (for example {timezone}). Leave max_handoffs empty: the host sets how many tracks you claim.",
     seedLabel:
       "Make one track from the starter pack and send it to the bot in a direct message before the seed deadline.",
     seedHelp: "A seed is a track you made. Round 1 is the seed round.",
@@ -76,19 +76,30 @@ export function joinInstructions(
   handoffPolicy: "Strict" | "Flexible" = "Strict",
 ): string {
   const asyncMode = mode === "Async";
-  const minimum = Math.max(1, exchangeRounds);
-  const options = asyncMode
-    ? messages.join.asyncOptions
-    : handoffPolicy === "Strict" && exchangeRounds > 0
-      ? messages.join.strictOptions
-      : messages.join.options;
   return [
     messages.join.intro,
     `1. ${messages.join.commandLabel}`,
-    `2. ${format(options, { timezone: exampleTimezone, minimum })}`,
+    `2. ${joinOptions(exampleTimezone, mode, exchangeRounds, handoffPolicy)}`,
     `3. ${messages.join.seedLabel} ${messages.join.seedHelp}`,
     `${messages.join.formats} ${formats.map((item) => `.${item}`).join(", ")}`,
     format(messages.join.size, { size: maxMib }),
     asyncMode ? messages.join.asyncNext : messages.join.next,
   ].join("\n");
+}
+
+/** Step 2 of the join card. The screen and the copied text share it. */
+export function joinOptions(
+  exampleTimezone: string,
+  mode: "Classic" | "Async" = "Classic",
+  exchangeRounds = 0,
+  handoffPolicy: "Strict" | "Flexible" = "Strict",
+): string {
+  const minimum = Math.max(1, exchangeRounds);
+  const options =
+    mode === "Async"
+      ? messages.join.asyncOptions
+      : handoffPolicy === "Strict" && exchangeRounds > 0
+        ? messages.join.strictOptions
+        : messages.join.options;
+  return format(options, { timezone: exampleTimezone, minimum });
 }

@@ -28,7 +28,9 @@ use crate::ids::{
     random_hex_128, track_code, track_code_from_secret,
 };
 use crate::prepare::{DeliveryPreparer, PreparedBytes};
-use crate::settings::{EventSettings, ExpiryProtection, Mode, ReofferAfterExpiry, SettingsError};
+use crate::settings::{
+    EventSettings, ExpiryProtection, Mode, ReofferAfterExpiry, SettingsError, format_phrase,
+};
 
 #[derive(Debug, Error)]
 pub enum EngineError {
@@ -160,6 +162,8 @@ pub enum EngineError {
     NoActiveAssignment,
     #[error("the file format changed from .{current} to .{submitted}")]
     FormatChange { current: String, submitted: String },
+    #[error("the event uses .{required} files, not .{submitted}")]
+    WrongTrackFormat { required: String, submitted: String },
     #[error("the reveal is blocked by {count} active assignments")]
     PendingAssignments { count: usize, ids: Vec<String> },
     #[error("the reveal package could not be built: {0}")]
@@ -605,6 +609,8 @@ pub struct PackOutcome {
     pub id: String,
     pub sha256: String,
     pub size: u64,
+    /// The format of a module template starter file (D-087).
+    pub track_format: Option<String>,
 }
 
 /// Upload or replace the starter pack before Round 1 opens. The bytes stay in the
@@ -632,10 +638,25 @@ pub fn upload_pack(
     if PackRepo::get_for_event(db.conn(), event_id)?.is_some_and(|pack| pack.locked_at.is_some()) {
         return Err(EngineError::PackLocked);
     }
+    let mut settings = parse_settings(&event)?;
+    let track_format = if settings.template_pack() {
+        Some(swap_files::template_format(filename, bytes)?)
+    } else {
+        None
+    };
     let blob = store.store(bytes)?;
     let id = format!("p{}", &blob.sha256[..16]);
     let transaction = begin(db)?;
     PackRepo::delete_for_event(&transaction, event_id)?;
+    if let Some(format) = &track_format {
+        settings.track_format = Some(format.clone());
+        EventRepo::set_settings_json(
+            &transaction,
+            event_id,
+            &serde_json::to_string(&settings)?,
+            now,
+        )?;
+    }
     PackRepo::insert(
         &transaction,
         &PackRecord {
@@ -656,14 +677,20 @@ pub fn upload_pack(
         "Host",
         "Pack uploaded",
         Some(&id),
-        &serde_json::json!({ "filename": filename, "sha256": blob.sha256, "size": blob.size })
-            .to_string(),
+        &serde_json::json!({
+            "filename": filename,
+            "sha256": blob.sha256,
+            "size": blob.size,
+            "trackFormat": track_format,
+        })
+        .to_string(),
     )?;
     commit(transaction)?;
     Ok(PackOutcome {
         id,
         sha256: blob.sha256,
         size: blob.size,
+        track_format,
     })
 }
 
@@ -772,11 +799,17 @@ pub fn open_seed_round(
             .as_ref()
             .map(|pack| format!(" Pack: {}.", pack.filename))
             .unwrap_or_default();
-        let instruction = if pack.is_some() {
-            "Make one track from the starter pack and send it to the bot in a direct message"
+        let source = if pack.is_some() {
+            " from the starter pack"
         } else {
-            "Make one track and send it to the bot in a direct message"
+            ""
         };
+        let format = match settings.track_extensions().as_slice() {
+            [format] => format!(" as {}", format_phrase(format)),
+            _ => String::new(),
+        };
+        let instruction =
+            format!("Make one track{source} and send it to the bot{format} in a direct message");
         let opening = if settings.mode == Mode::Async {
             "Seed intake is open."
         } else {
@@ -908,6 +941,7 @@ pub fn join_with_seed(
     let event = load_event(db, request.event_id)?;
     require_state(&event, EventState::Signup, "joining", "signup")?;
     let settings = parse_settings(&event)?;
+    require_track_format(&settings, request.filename)?;
     let validated = settings
         .file_policy()
         .validate(request.filename, request.bytes)?;
@@ -3686,8 +3720,9 @@ pub fn claim(
     let current = latest_file(db, event_id, &assignment.track_code)?;
     let filename = format!("{}.{}", assignment.track_code, current.extension);
     let caption = format!(
-        "Track {}. Your turn: edit it and send the file back here before <t:{next_due}:f> (<t:{next_due}:R>).",
-        assignment.track_code
+        "Track {}. Your turn: edit it and send the file back here as {} before <t:{next_due}:f> (<t:{next_due}:R>).",
+        assignment.track_code,
+        format_phrase(&current.extension)
     );
     let bytes = store.read(&current.sha256)?;
     let pending = PendingDelivery::File {
@@ -3799,6 +3834,7 @@ fn submit_inner(
         return Err(EngineError::DeadlinePassed);
     }
     let current = latest_file(db, request.event_id, &assignment.track_code)?;
+    require_track_format(&settings, request.filename)?;
     let validated = settings
         .file_policy()
         .validate(request.filename, request.bytes)?;
@@ -6439,6 +6475,26 @@ pub(crate) fn commit(transaction: Transaction<'_>) -> Result<(), EngineError> {
 pub(crate) fn load_event(db: &Db, event_id: &str) -> Result<EventRecord, EngineError> {
     EventRepo::get(db.conn(), event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))
+}
+
+/// Refuse a file that is not in the one track format before any other check,
+/// so the participant gets a message that names the format (D-087).
+fn require_track_format(settings: &EventSettings, filename: &str) -> Result<(), EngineError> {
+    let Some(required) = &settings.track_format else {
+        return Ok(());
+    };
+    let submitted = std::path::Path::new(filename)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    if &submitted == required {
+        return Ok(());
+    }
+    Err(EngineError::WrongTrackFormat {
+        required: required.clone(),
+        submitted,
+    })
 }
 
 pub(crate) fn parse_settings(event: &EventRecord) -> Result<EventSettings, EngineError> {

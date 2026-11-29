@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
-use swap_files::{DEFAULT_EXTENSIONS, DEFAULT_MAX_SIZE, FilePolicy};
+use swap_files::{DEFAULT_EXTENSIONS, DEFAULT_MAX_SIZE, FilePolicy, MODULE_EXTENSIONS};
 use thiserror::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -70,6 +70,10 @@ pub struct EventSettings {
     pub claim_window_secs: i64,
     pub round_window_secs: i64,
     pub max_file_bytes: u64,
+    /// The one format of every seed and edit (D-087). A module template
+    /// starter file sets it. `None` keeps `allowed_extensions`: the advanced
+    /// option for several seed formats, or an event from before D-087.
+    pub track_format: Option<String>,
     pub allowed_extensions: Vec<String>,
     pub pack_type: Option<String>,
     pub pack_required: Option<bool>,
@@ -116,6 +120,7 @@ impl Default for EventSettings {
             claim_window_secs: 24 * 60 * 60,
             round_window_secs: 24 * 60 * 60,
             max_file_bytes: DEFAULT_MAX_SIZE,
+            track_format: None,
             allowed_extensions: DEFAULT_EXTENSIONS
                 .iter()
                 .map(|extension| (*extension).to_string())
@@ -166,6 +171,8 @@ pub enum SettingsError {
     EmptyAllowlist,
     #[error("invalid extension: {0}")]
     InvalidExtension(String),
+    #[error("the track format must be a supported module format, not {0:?}")]
+    TrackFormat(String),
     #[error("the group count must be between 1 and 4")]
     GroupCount,
     #[error("the group size must be between 2 and 20")]
@@ -228,7 +235,12 @@ impl EventSettings {
         if self.max_file_bytes == 0 || self.max_file_bytes > DEFAULT_MAX_SIZE {
             return Err(SettingsError::FileSize);
         }
-        if self.allowed_extensions.is_empty() {
+        if let Some(format) = &self.track_format
+            && !MODULE_EXTENSIONS.contains(&format.as_str())
+        {
+            return Err(SettingsError::TrackFormat(format.clone()));
+        }
+        if self.track_format.is_none() && self.allowed_extensions.is_empty() {
             return Err(SettingsError::EmptyAllowlist);
         }
         if let Some(count) = self.group_count
@@ -313,16 +325,43 @@ impl EventSettings {
     }
 
     pub fn file_policy(&self) -> FilePolicy {
-        FilePolicy::from_extensions(self.allowed_extensions.iter().map(String::as_str))
-            .with_max_size(self.max_file_bytes)
+        FilePolicy::from_extensions(self.track_extensions()).with_max_size(self.max_file_bytes)
     }
 
-    pub fn normalized_extensions(&self) -> Vec<String> {
-        self.allowed_extensions
-            .iter()
-            .map(|extension| normalize_extension(extension))
-            .collect()
+    /// The formats a seed or an edit can use: the one track format, or the
+    /// allowlist of an advanced or older event.
+    pub fn track_extensions(&self) -> Vec<String> {
+        match &self.track_format {
+            Some(format) => vec![format.clone()],
+            None => self
+                .allowed_extensions
+                .iter()
+                .map(|extension| normalize_extension(extension))
+                .collect(),
+        }
     }
+
+    /// True when the starter file is a module template, so its format is the
+    /// track format (D-087). The second name is the pack type key on the
+    /// ports branch.
+    pub fn template_pack(&self) -> bool {
+        matches!(
+            self.pack_type.as_deref(),
+            Some("Module template + samples" | "template_samples")
+        )
+    }
+}
+
+/// "an .it file" or "a .mod file", for participant copy (D-087). Read a
+/// format letter by letter, except the formats people say as a word.
+pub fn format_phrase(extension: &str) -> String {
+    let vowel_sound = !matches!(extension, "mod" | "669")
+        && extension
+            .chars()
+            .next()
+            .is_some_and(|first| "aefhilmnorsx".contains(first));
+    let article = if vowel_sound { "an" } else { "a" };
+    format!("{article} .{extension} file")
 }
 
 fn normalize_extension(extension: &str) -> String {
@@ -375,6 +414,70 @@ mod tests {
     }
 
     #[test]
+    fn the_track_format_is_the_only_allowed_format() {
+        let settings = EventSettings {
+            track_format: Some("it".to_string()),
+            allowed_extensions: vec!["xm".to_string(), "wav".to_string()],
+            ..EventSettings::default()
+        };
+        settings.validate().unwrap();
+        assert_eq!(settings.track_extensions(), vec!["it"]);
+        let policy = settings.file_policy();
+        assert!(policy.is_extension_allowed("it"));
+        assert!(!policy.is_extension_allowed("xm"));
+        assert!(!policy.is_extension_allowed("wav"));
+    }
+
+    #[test]
+    fn the_track_format_must_be_a_module_format() {
+        for format in ["wav", "zip", "../it", ""] {
+            let settings = EventSettings {
+                track_format: Some(format.to_string()),
+                ..EventSettings::default()
+            };
+            assert_eq!(
+                settings.validate(),
+                Err(SettingsError::TrackFormat(format.to_string())),
+                "{format}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_old_event_without_a_track_format_keeps_its_allowlist() {
+        let settings: EventSettings =
+            serde_json::from_str(r#"{"allowed_extensions": ["it", "wav"]}"#).unwrap();
+        assert_eq!(settings.track_format, None);
+        assert_eq!(settings.track_extensions(), vec!["it", "wav"]);
+    }
+
+    #[test]
+    fn only_a_module_template_pack_sets_the_format() {
+        for (pack_type, template) in [
+            (Some("Module template + samples"), true),
+            (Some("template_samples"), true),
+            (Some("Samples only"), false),
+            (Some("Reference track"), false),
+            (Some("None"), false),
+            (None, false),
+        ] {
+            let settings = EventSettings {
+                pack_type: pack_type.map(str::to_string),
+                ..EventSettings::default()
+            };
+            assert_eq!(settings.template_pack(), template, "{pack_type:?}");
+        }
+    }
+
+    #[test]
+    fn a_format_phrase_reads_naturally() {
+        assert_eq!(format_phrase("it"), "an .it file");
+        assert_eq!(format_phrase("xm"), "an .xm file");
+        assert_eq!(format_phrase("mod"), "a .mod file");
+        assert_eq!(format_phrase("669"), "a .669 file");
+    }
+
+    #[test]
     fn an_unknown_scheduler_is_refused() {
         let settings = EventSettings {
             scheduler: Some("predictable".to_string()),
@@ -393,7 +496,7 @@ mod tests {
         let json = serde_json::to_string(&settings).unwrap();
         let restored: EventSettings = serde_json::from_str(&json).unwrap();
         assert_eq!(restored, settings);
-        assert_eq!(restored.normalized_extensions(), vec!["it", "xm"]);
+        assert_eq!(restored.track_extensions(), vec!["it", "xm"]);
     }
 
     #[test]

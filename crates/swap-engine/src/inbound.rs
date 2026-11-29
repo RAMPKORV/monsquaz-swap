@@ -35,7 +35,7 @@ use crate::leave::{
 };
 use crate::prepare::DeliveryPreparer;
 use crate::queues::QueueRegistry;
-use crate::settings::EventSettings;
+use crate::settings::{EventSettings, format_phrase};
 
 type InboundQueue = (
     mpsc::UnboundedSender<InboundEvent>,
@@ -966,16 +966,7 @@ impl InboundService {
         }
         let settings: EventSettings =
             serde_json::from_str(&event.settings_json).unwrap_or_default();
-        let formats = settings
-            .allowed_extensions
-            .iter()
-            .map(|extension| format!(".{extension}"))
-            .collect::<Vec<_>>()
-            .join(", ");
-        let max_mib = settings.max_file_bytes / (1024 * 1024);
-        let content = format!(
-            "You are signed up. Send one seed file ({formats}) no larger than {max_mib} MiB to this direct message. A seed is a track you made. The host starts the event after the roster locks."
-        );
+        let content = signup_message(&settings);
         if let Ok(message_id) = self
             .discord
             .send_dm(
@@ -1663,11 +1654,16 @@ impl InboundService {
                         }
                     }
                     swap_discord::SlashCommand::Help => {
-                        self.notify(
-                        &user_id.0,
-                        "Everything happens in this direct message. When a track is offered, press Claim or Skip. Send your edited file here before the deadline. Need more time? Use /swap extend. Need a break? Use /swap pause, then /swap resume. To quit, use /swap leave. The last editor names the track with /swap title.",
-                    )
-                    .await;
+                        let settings = {
+                            let db = self.lock();
+                            EventRepo::open_for_user(db.conn(), &user_id.0)
+                                .map_err(|error| error.to_string())?
+                                .and_then(|event| {
+                                    serde_json::from_str::<EventSettings>(&event.settings_json).ok()
+                                })
+                        };
+                        self.notify(&user_id.0, &help_message(settings.as_ref()))
+                            .await;
                         Ok(())
                     }
                     _ => Ok(()),
@@ -1729,9 +1725,44 @@ fn terminal_join(error: &EngineError) -> bool {
             | EngineError::ParticipantLeft
             | EngineError::WrongEventState { .. }
             | EngineError::File(_)
+            | EngineError::WrongTrackFormat { .. }
             | EngineError::Prepare(_)
             | EngineError::Settings(_)
     )
+}
+
+/// The one track format sentence (D-087).
+fn wrong_format_message(required: &str) -> String {
+    format!(
+        "This swap uses .{required} files. Send your track as {}.",
+        format_phrase(required)
+    )
+}
+
+fn signup_message(settings: &EventSettings) -> String {
+    let max_mib = settings.max_file_bytes / (1024 * 1024);
+    let seed = match settings.track_extensions().as_slice() {
+        [format] => format!("Send one seed as {}", format_phrase(format)),
+        formats => format!(
+            "Send one seed file ({})",
+            formats
+                .iter()
+                .map(|extension| format!(".{extension}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    };
+    format!(
+        "You are signed up. {seed} no larger than {max_mib} MiB to this direct message. A seed is a track you made. The host starts the event after the roster locks."
+    )
+}
+
+fn help_message(settings: Option<&EventSettings>) -> String {
+    let help = "Everything happens in this direct message. When a track is offered, press Claim or Skip. Send your edited file here before the deadline. Need more time? Use /swap extend. Need a break? Use /swap pause, then /swap resume. To quit, use /swap leave. The last editor names the track with /swap title.";
+    match settings.and_then(|settings| settings.track_format.as_deref()) {
+        Some(format) => format!("This swap uses .{format} files. {help}"),
+        None => help.to_string(),
+    }
 }
 
 fn join_message(error: &EngineError) -> String {
@@ -1743,6 +1774,7 @@ fn join_message(error: &EngineError) -> String {
         EngineError::WrongEventState { .. } => {
             "Seed intake is closed. Ask the host about the fill-in path.".to_string()
         }
+        EngineError::WrongTrackFormat { required, .. } => wrong_format_message(required),
         EngineError::File(_) | EngineError::Prepare(_) => {
             "That seed file is not allowed. Check the format and size.".to_string()
         }
@@ -1765,6 +1797,7 @@ fn terminal_submit(error: &EngineError) -> bool {
         error,
         EngineError::NoActiveAssignment
             | EngineError::FormatChange { .. }
+            | EngineError::WrongTrackFormat { .. }
             | EngineError::File(_)
             | EngineError::Prepare(_)
             | EngineError::OfferExpired
@@ -1822,6 +1855,7 @@ fn submit_message(error: &EngineError) -> String {
         EngineError::FormatChange { current, submitted } => {
             format!("Keep the same file format. This track uses .{current}, not .{submitted}.")
         }
+        EngineError::WrongTrackFormat { required, .. } => wrong_format_message(required),
         EngineError::OfferExpired => "The offer expired. Wait for the next offer.".to_string(),
         EngineError::DeadlinePassed => {
             "You sent this file after the edit deadline. The file was not stored. Ask the host for more time."
@@ -1866,6 +1900,43 @@ mod tests {
         ));
         assert!(message_is_current(&snowflake(claimed_at), claimed_at));
         assert!(message_is_current(&snowflake(claimed_at + 100), claimed_at));
+    }
+
+    fn one_format(format: &str) -> EventSettings {
+        EventSettings {
+            track_format: Some(format.to_string()),
+            ..EventSettings::default()
+        }
+    }
+
+    // TODO(scenario, after approval): A seed in another format is refused with the track format
+    #[test]
+    fn a_wrong_format_names_the_track_format() {
+        let error = EngineError::WrongTrackFormat {
+            required: "it".to_string(),
+            submitted: "xm".to_string(),
+        };
+        let expected = "This swap uses .it files. Send your track as an .it file.";
+        assert!(terminal_join(&error));
+        assert!(terminal_submit(&error));
+        assert_eq!(join_message(&error), expected);
+        assert_eq!(submit_message(&error), expected);
+    }
+
+    // TODO(scenario, after approval): Participant copy names the track format
+    #[test]
+    fn the_signup_and_help_messages_name_the_track_format() {
+        let signup = signup_message(&one_format("it"));
+        assert!(signup.contains("Send one seed as an .it file"), "{signup}");
+        assert!(!signup.contains(".xm"), "{signup}");
+        assert!(help_message(Some(&one_format("mod"))).starts_with("This swap uses .mod files."));
+        let several = EventSettings {
+            allowed_extensions: vec!["it".to_string(), "xm".to_string()],
+            ..EventSettings::default()
+        };
+        assert!(signup_message(&several).contains("(.it, .xm)"));
+        assert!(help_message(Some(&several)).starts_with("Everything happens"));
+        assert!(help_message(None).starts_with("Everything happens"));
     }
 
     #[test]

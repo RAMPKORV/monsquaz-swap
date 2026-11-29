@@ -187,6 +187,21 @@ impl EventRepo {
         Ok(changed > 0)
     }
 
+    /// Replace the settings of a draft event. The template upload uses it to
+    /// store the derived track format (D-087).
+    pub fn set_settings_json(
+        conn: &Connection,
+        id: &str,
+        settings_json: &str,
+        updated_at: i64,
+    ) -> Result<(), DbError> {
+        conn.execute(
+            "UPDATE events SET settings_json = ?2, updated_at = ?3 WHERE id = ?1",
+            params![id, settings_json, updated_at],
+        )?;
+        Ok(())
+    }
+
     pub fn round_model(conn: &Connection, id: &str) -> Result<u32, DbError> {
         Ok(conn.query_row(
             "SELECT round_model FROM events WHERE id = ?1",

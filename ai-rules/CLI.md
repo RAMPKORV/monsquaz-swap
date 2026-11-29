@@ -44,6 +44,11 @@ pnpm build
 Run `pnpm build` before `cargo test` on a clean checkout. `src-tauri` embeds
 `ui/dist` at compile time through `tauri::generate_context!`.
 
+`scripts/app-smoke.sh` drives the built app (`pnpm tauri build --debug
+--no-bundle`) with tauri-driver from empty data folders. It runs on Linux and
+needs `webkit2gtk-driver`, `xvfb`, `xdotool`, `dbus-x11`, and the pinned
+tauri-driver. The script header lists the install commands.
+
 ## Tracker and worktrees
 
 ```bash

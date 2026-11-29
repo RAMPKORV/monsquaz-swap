@@ -382,7 +382,11 @@ export function EligiblePersonPicker({
                       id={`fill-in-add-${candidate.participantId}`}
                       variant="secondary"
                       ariaDisabled={inList}
-                      ariaLabel={`Add ${candidate.displayName} to the list`}
+                      ariaLabel={
+                        inList
+                          ? `Added: ${candidate.displayName} is in the list`
+                          : `Add ${candidate.displayName} to the list`
+                      }
                       onClick={() => add(candidate)}
                     >
                       {inList ? "Added" : "Add"}

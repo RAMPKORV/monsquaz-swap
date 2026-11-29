@@ -593,7 +593,7 @@ describe("App", () => {
   it("walks the event setup and creates a preview event", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: "Setup" }));
+    fireEvent.click(screen.getByRole("button", { name: /Setup/ }));
     expect(
       await screen.findByRole("heading", { level: 1, name: "Event setup" }),
     ).toBeInTheDocument();
@@ -609,7 +609,7 @@ describe("App", () => {
   it("shows the async expiry, re-offer, reminder, and zoned release settings", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: "Setup" }));
+    fireEvent.click(screen.getByRole("button", { name: /Setup/ }));
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     fireEvent.click(screen.getByRole("radio", { name: /Async/ }));
     expect(screen.getByLabelText("Expiry protection")).toHaveValue(
@@ -633,7 +633,7 @@ describe("App", () => {
   it("refuses a claim reminder at the end of the claim window", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: "Setup" }));
+    fireEvent.click(screen.getByRole("button", { name: /Setup/ }));
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     fireEvent.click(screen.getByRole("radio", { name: /Async/ }));
     fireEvent.change(screen.getByLabelText("Claim window"), {
@@ -659,7 +659,7 @@ describe("App", () => {
   it("creates a classic event after an invalid async reminder", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: "Setup" }));
+    fireEvent.click(screen.getByRole("button", { name: /Setup/ }));
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     fireEvent.click(screen.getByRole("radio", { name: /Async/ }));
     fireEvent.change(screen.getByLabelText("Claim window"), {
@@ -694,7 +694,7 @@ describe("App", () => {
   it("uses roster lookup groups and disables the manual fields", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: "Setup" }));
+    fireEvent.click(screen.getByRole("button", { name: /Setup/ }));
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
@@ -709,9 +709,9 @@ describe("App", () => {
   it("filters the participant roster", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: "Participants" }));
+    fireEvent.click(screen.getByRole("button", { name: /Participants/ }));
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Participants" }),
+      await screen.findByRole("heading", { level: 1, name: /Participants/ }),
     ).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Search participants"), {
       target: { value: "Noor" },
@@ -722,8 +722,8 @@ describe("App", () => {
   it("pauses a participant from the roster", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: "Participants" }));
-    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    fireEvent.click(screen.getByRole("button", { name: /Participants/ }));
+    await screen.findByRole("heading", { level: 1, name: /Participants/ });
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Pause" }));
     expect(
@@ -735,8 +735,8 @@ describe("App", () => {
     setUrl("?demo=1&state=expiry");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Async Autumn Queue" });
-    fireEvent.click(screen.getByRole("button", { name: "Participants" }));
-    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    fireEvent.click(screen.getByRole("button", { name: /Participants/ }));
+    await screen.findByRole("heading", { level: 1, name: /Participants/ });
     expect(screen.getByText("2 expired offers")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Resume" }));
@@ -749,8 +749,8 @@ describe("App", () => {
   it("marks a participant as left only after two confirmations", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: "Participants" }));
-    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    fireEvent.click(screen.getByRole("button", { name: /Participants/ }));
+    await screen.findByRole("heading", { level: 1, name: /Participants/ });
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left" }));
     expect(
@@ -767,8 +767,8 @@ describe("App", () => {
   it("cancels a leave without a change", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: "Participants" }));
-    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    fireEvent.click(screen.getByRole("button", { name: /Participants/ }));
+    await screen.findByRole("heading", { level: 1, name: /Participants/ });
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -784,8 +784,8 @@ describe("App", () => {
     setUrl("?demo=1&state=leave");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: "Participants" }));
-    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    fireEvent.click(screen.getByRole("button", { name: /Participants/ }));
+    await screen.findByRole("heading", { level: 1, name: /Participants/ });
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Restore" }));
     expect(screen.getByText(/the bot sends one DM/i)).toBeInTheDocument();
@@ -799,7 +799,7 @@ describe("App", () => {
   it("hides host-only planner data in participant view", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+    fireEvent.click(screen.getByRole("button", { name: /Schedule/ }));
     expect(
       await screen.findByRole("heading", { level: 1, name: "Schedule planner" }),
     ).toBeInTheDocument();
@@ -824,7 +824,7 @@ describe("App", () => {
   it("filters the planner by group and shows the rotation phases", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+    fireEvent.click(screen.getByRole("button", { name: /Schedule/ }));
     await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
     expect(screen.getByText(/Phase 1 · R/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Group A" }));
@@ -846,7 +846,7 @@ describe("App", () => {
     setUrl("?demo=1&state=not-started");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+    fireEvent.click(screen.getByRole("button", { name: /Schedule/ }));
     await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
     fireEvent.click(screen.getByRole("button", { name: "Lock schedule" }));
     expect(
@@ -866,7 +866,7 @@ describe("App", () => {
     setUrl("?demo=1&state=not-started");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+    fireEvent.click(screen.getByRole("button", { name: /Schedule/ }));
     await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
     fireEvent.click(screen.getByRole("button", { name: "Replace draft…" }));
     fireEvent.click(screen.getByRole("button", { name: "Replace draft" }));
@@ -1167,7 +1167,7 @@ describe("async queue", () => {
   it("sets the fill-in flow and both fill-in windows", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: "Setup" }));
+    fireEvent.click(screen.getByRole("button", { name: /Setup/ }));
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     const flow = screen.getByLabelText("Fill-in flow");
     expect(flow).toHaveValue("host_appoints");
@@ -1384,7 +1384,7 @@ describe("async queue", () => {
   it("keeps the participant menu in the viewport and returns focus on escape", async () => {
     setUrl("?demo=1&state=dense&view=people");
     render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    await screen.findByRole("heading", { level: 1, name: /Participants/ });
     const triggers = screen.getAllByRole("button", { name: /Actions for/ });
     const last = triggers[triggers.length - 1]!;
     fireEvent.click(last);

@@ -136,6 +136,14 @@
       "status": "locked",
       "description": "A contrast page must measure most of its text. Text skipped because of a background image is unmeasured.",
       "maxSkippedShare": 0.1
+    },
+    "axe": {
+      "status": "locked",
+      "description": "Every matrix page must pass the axe accessibility rules on the page, with no serious or critical violation.",
+      "impact": [
+        "serious",
+        "critical"
+      ]
     }
   }
 }

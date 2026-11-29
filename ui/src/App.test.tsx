@@ -1518,6 +1518,30 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps the active command in view, the page inert, and one status region", async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    setUrl("?demo=1&view=mission");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const palette = screen.getByRole("dialog", { name: "Command palette" });
+    // The page behind the palette takes no focus or clicks.
+    expect(document.querySelector(".app")).toHaveAttribute("inert");
+    const status = within(palette).getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+    scroll.mockClear();
+    fireEvent.keyDown(document, { key: "ArrowDown" });
+    await waitFor(() => expect(scroll).toHaveBeenCalled());
+    fireEvent.change(within(palette).getByRole("combobox"), { target: { value: "zzzz" } });
+    expect(within(palette).getByRole("status")).toBe(status);
+    expect(status).toHaveTextContent("No commands match");
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() =>
+      expect(document.querySelector(".app")).not.toHaveAttribute("inert"),
+    );
+  });
+
   it("keeps the toast live regions in the page and takes the tone from the caller", async () => {
     setUrl("?demo=1&view=mission");
     render(<App />);

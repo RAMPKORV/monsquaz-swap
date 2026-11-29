@@ -58,13 +58,38 @@ export function CommandPalette({
     );
   }, [commands, query]);
 
+  // The page behind the palette takes no focus or clicks while it is open.
   useEffect(() => {
     if (!open) {
       return;
     }
     const previous = document.activeElement as HTMLElement | null;
-    return () => previous?.focus();
+    const backdrop = paletteRef.current?.parentElement;
+    const siblings = [...(backdrop?.parentElement?.children ?? [])].filter(
+      (node): node is HTMLElement =>
+        node !== backdrop && node instanceof HTMLElement && !node.hasAttribute("inert"),
+    );
+    for (const node of siblings) {
+      node.setAttribute("inert", "");
+    }
+    return () => {
+      for (const node of siblings) {
+        node.removeAttribute("inert");
+      }
+      previous?.focus();
+    };
   }, [open]);
+
+  // Arrow keys move the active option; keep it in view in a long list.
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const id = filtered[active]?.id;
+    if (id) {
+      document.getElementById(`palette-option-${id}`)?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [active, filtered, open]);
 
   useEffect(() => {
     if (!open) {
@@ -177,11 +202,14 @@ export function CommandPalette({
             </li>
           ))}
         </ul>
-        {filtered.length === 0 ? (
-          <p className="palette__empty" role="status">
-            No commands match “{query}”.
-          </p>
-        ) : null}
+        {/* One status region stays in the palette; it speaks only when no
+            command matches. */}
+        <p
+          className={filtered.length === 0 ? "palette__empty" : "visually-hidden"}
+          role="status"
+        >
+          {filtered.length === 0 ? `No commands match “${query}”.` : ""}
+        </p>
       </div>
     </div>
   );

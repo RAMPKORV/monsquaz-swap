@@ -107,6 +107,13 @@ export function SetupView({
   const canContinue =
     (step !== 0 || draft.name.trim().length > 0) && !reminderInvalid;
   const isLast = step === activeSteps.length - 1;
+  // A disabled Continue or Create says why, next to the button.
+  const blocker =
+    (step === 0 || isLast) && draft.name.trim().length === 0
+      ? "Add an event name to continue."
+      : reminderInvalid
+        ? "Set the claim reminder before the end of the claim window to continue."
+        : null;
 
   return (
     <div className="view">
@@ -197,23 +204,30 @@ export function SetupView({
           )
         ) : null}
         {step === 3 ? (
-          <ReviewStep data={data} draft={draft} timezone={timezone} />
+          <ReviewStep data={data} draft={draft} timezone={timezone} onEdit={setStep} />
         ) : null}
 
+        {blocker ? (
+          <p className="field-help" id="wizard-blocker">
+            {blocker}
+          </p>
+        ) : null}
         <div className="wizard-actions">
-          <Button
-            variant="secondary"
-            onClick={() => setStep(Math.max(0, step - 1))}
-            disabled={step === 0}
-          >
-            Back
-          </Button>
+          {/* Step 1 has nothing to go back to. */}
+          {step === 0 ? (
+            <span />
+          ) : (
+            <Button variant="secondary" onClick={() => setStep(step - 1)}>
+              Back
+            </Button>
+          )}
           {isLast ? (
             <Button
               variant="primary"
               icon="check"
               onClick={create}
               disabled={draft.name.trim().length === 0 || reminderInvalid}
+              describedBy={blocker ? "wizard-blocker" : undefined}
             >
               Create event
             </Button>
@@ -223,6 +237,7 @@ export function SetupView({
               icon="arrow-right"
               onClick={() => setStep(step + 1)}
               disabled={!canContinue}
+              describedBy={blocker ? "wizard-blocker" : undefined}
             >
               Continue
             </Button>
@@ -340,8 +355,8 @@ function BasicsStep({
             helpId="handoff-policy-help"
             help={
               draft.handoffPolicy === "Strict"
-                ? "Full coverage. Every active person must set a claim cap at least equal to the editing rounds. A lower cap blocks the schedule."
-                : "Cap-limited. Each person edits their earliest editing rounds up to their cap. Empty cells become coverage gaps."
+                ? "Everyone edits every round. A claim cap below the round count blocks the schedule."
+                : "Each person edits up to their claim cap. Missing turns become gaps."
             }
           >
             <select
@@ -431,7 +446,7 @@ function BasicsStep({
               label="Fill-in claim window"
               htmlFor="fill-in-claim-window"
               helpId="fill-in-claim-window-help"
-              help="Hours to claim an offer before the bot moves to the next person. A host appointment uses its due time as the claim deadline."
+              help="Hours to claim an offer before the bot moves to the next person. A host appointment uses its due time instead."
             >
               <div className="number-control">
                 <input
@@ -1012,30 +1027,57 @@ function GroupsStep({
   );
 }
 
+/** A review term with an Edit link that jumps to the step that sets it. */
+function ReviewTerm({
+  label,
+  step,
+  onEdit,
+}: {
+  label: string;
+  step: number;
+  onEdit: (step: number) => void;
+}) {
+  return (
+    <span className="review-term">
+      {label}
+      <button
+        type="button"
+        className="link-button"
+        aria-label={`Edit ${label}`}
+        onClick={() => onEdit(step)}
+      >
+        Edit
+      </button>
+    </span>
+  );
+}
+
 function ReviewStep({
   data,
   draft,
   timezone,
+  onEdit,
 }: {
   data: SetupData;
   draft: EventDraft;
   timezone?: string;
+  onEdit: (step: number) => void;
 }) {
   const reminderInvalid = claimReminderInvalid(draft);
   return (
     <div className="wizard-grid">
       <dl className="review-grid">
         <div>
-          <dt>Name</dt>
+          <dt><ReviewTerm label="Name" step={0} onEdit={onEdit} /></dt>
           <dd>{draft.name || "No name yet"}</dd>
         </div>
         <div>
-          <dt>Mode</dt>
+          <dt><ReviewTerm label="Mode" step={0} onEdit={onEdit} /></dt>
           <dd>{draft.mode}</dd>
         </div>
         {draft.mode !== "Async" ? (
           <div>
-            <dt>Rounds</dt>
+            <dt><ReviewTerm label="Rounds" step={0} onEdit={onEdit} /></dt>
             <dd>
               {draft.rounds
                 ? `${draft.rounds + 1}: the seed round and ${draft.rounds} editing rounds`
@@ -1047,7 +1089,7 @@ function ReviewStep({
           </div>
         ) : null}
         <div>
-          <dt>{draft.mode === "Async" ? "Claim window" : "Round deadline"}</dt>
+          <dt><ReviewTerm label={draft.mode === "Async" ? "Claim window" : "Round deadline"} step={0} onEdit={onEdit} /></dt>
           <dd>
             {draft.mode === "Async"
               ? `${draft.claimWindowHours} hours`
@@ -1056,13 +1098,13 @@ function ReviewStep({
         </div>
         {draft.mode === "Async" ? (
           <div>
-            <dt>Edit window</dt>
+            <dt><ReviewTerm label="Edit window" step={0} onEdit={onEdit} /></dt>
             <dd>{draft.roundWindowHours} hours</dd>
           </div>
         ) : null}
         {draft.mode !== "Async" ? (
           <div>
-            <dt>Fill-ins</dt>
+            <dt><ReviewTerm label="Fill-ins" step={0} onEdit={onEdit} /></dt>
             <dd>
               {draft.fillInFlow === "host_appoints"
                 ? "You appoint"
@@ -1077,26 +1119,26 @@ function ReviewStep({
         ) : null}
         {draft.mode !== "Async" ? (
           <div>
-            <dt>Groups</dt>
+            <dt><ReviewTerm label="Groups" step={2} onEdit={onEdit} /></dt>
             <dd>
               {draft.groupMode === "Lookup"
                 ? "From the locked roster"
                 : draft.groupMode === "Single group"
                   ? "Single group"
-                  : `${draft.groupCount} × ${draft.groupSize}`}
+                  : `${draft.groupCount} groups of ${draft.groupSize}`}
             </dd>
           </div>
         ) : null}
         {draft.mode === "Async" ? (
           <>
             <div>
-              <dt>Expected songs</dt>
+              <dt><ReviewTerm label="Expected songs" step={0} onEdit={onEdit} /></dt>
               <dd>
                 {draft.asyncExpectedSongs ?? "From the seeded roster"}
               </dd>
             </div>
             <div>
-              <dt>Claim cap</dt>
+              <dt><ReviewTerm label="Claim cap" step={0} onEdit={onEdit} /></dt>
               <dd>
                 {draft.asyncClaimsPerParticipant
                   ? `${draft.asyncClaimsPerParticipant} per person · ${draft.asyncClaimsPerParticipant} editors per track`
@@ -1104,14 +1146,14 @@ function ReviewStep({
               </dd>
             </div>
             <div>
-              <dt>Release</dt>
+              <dt><ReviewTerm label="Release" step={0} onEdit={onEdit} /></dt>
               <dd>
                 {draft.asyncReleaseTime} {timezone || draft.hostTimezone}, two
                 waves
               </dd>
             </div>
             <div>
-              <dt>Expiry protection</dt>
+              <dt><ReviewTerm label="Expiry protection" step={0} onEdit={onEdit} /></dt>
               <dd>
                 {draft.expiryProtection === "strike_cooldown"
                   ? "Strike and cooldown"
@@ -1123,7 +1165,7 @@ function ReviewStep({
               </dd>
             </div>
             <div>
-              <dt>Re-offer after expiry</dt>
+              <dt><ReviewTerm label="Re-offer after expiry" step={0} onEdit={onEdit} /></dt>
               <dd>
                 {draft.reofferAfterExpiry === "never"
                   ? "Never"
@@ -1135,7 +1177,7 @@ function ReviewStep({
               </dd>
             </div>
             <div>
-              <dt>Claim reminder</dt>
+              <dt><ReviewTerm label="Claim reminder" step={0} onEdit={onEdit} /></dt>
               <dd>
                 {draft.claimReminderHours === null
                   ? "No reminder"
@@ -1149,7 +1191,7 @@ function ReviewStep({
               </div>
             ) : null}
             <div>
-              <dt>Late seeds</dt>
+              <dt><ReviewTerm label="Late seeds" step={0} onEdit={onEdit} /></dt>
               <dd>{draft.asyncLateSeeds ? "Accepted with review" : "Off"}</dd>
             </div>
           </>
@@ -1157,7 +1199,7 @@ function ReviewStep({
         {draft.mode !== "Async" ? (
           <>
             <div>
-              <dt>Participation</dt>
+              <dt><ReviewTerm label="Participation" step={0} onEdit={onEdit} /></dt>
               <dd>
                 {draft.handoffPolicy === "Strict"
                   ? "Full coverage (strict)"
@@ -1167,7 +1209,7 @@ function ReviewStep({
           </>
         ) : null}
         <div>
-          <dt>Schedule</dt>
+          <dt><ReviewTerm label="Schedule" step={0} onEdit={onEdit} /></dt>
           <dd>
             {draft.scheduleVisibility === "Open"
               ? "Open (no anonymity)"
@@ -1175,11 +1217,11 @@ function ReviewStep({
           </dd>
         </div>
         <div>
-          <dt>Pack</dt>
+          <dt><ReviewTerm label="Pack" step={1} onEdit={onEdit} /></dt>
           <dd>{draft.packType}</dd>
         </div>
         <div>
-          <dt>Allowed types</dt>
+          <dt><ReviewTerm label="Allowed types" step={1} onEdit={onEdit} /></dt>
           <dd>{draft.allowlist.length} selected</dd>
         </div>
       </dl>

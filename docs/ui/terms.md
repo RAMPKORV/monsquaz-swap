@@ -8,6 +8,10 @@ One term per concept. The copy gate fails on a banned synonym in host copy.
 | Two tracks that edit each other | Pair | pairing |
 | A fill-in offer of any flow | an offer | chain or list offer |
 | Tracks one person worked on (People column) | Tracks | Handoffs |
+| Hours to claim an offer | claim window | claim period, claim deadline |
+| Hours to edit after a claim | edit window | edit period, submit window, edit deadline |
+| The one instant a single offer is due | due time | due date |
+| The instant a round closes | round deadline | round due time |
 
 Review terms. These stay a review judgement because the banned word is also
 a domain word or a DTO value:

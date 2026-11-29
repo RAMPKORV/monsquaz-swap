@@ -2624,9 +2624,12 @@ select.input {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 24px;
-  padding: 12px 0;
+  /* A solid footer across the card's full width, so a scrolled field never
+     shows through at the edges. */
+  margin: 24px -16px -16px;
+  padding: 12px 16px;
   border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
   background: var(--surface);
 }
 
@@ -2712,6 +2715,18 @@ select.input {
 
 .review-grid dt {
   color: var(--faint);
+  font-size: var(--text-xs);
+}
+
+.review-term {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.review-term .link-button {
+  margin-left: 0;
   font-size: var(--text-xs);
 }
 

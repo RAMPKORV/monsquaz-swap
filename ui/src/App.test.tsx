@@ -138,6 +138,27 @@ describe("App", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("explains a blocked Continue and offers Edit on each review row", async () => {
+    setUrl("?demo=1&view=setup");
+    const { unmount } = render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    // Step 1 has no Back.
+    expect(screen.queryByRole("button", { name: "Back" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Event name"), { target: { value: "" } });
+    const next = screen.getByRole("button", { name: "Continue" });
+    expect(next).toBeDisabled();
+    expect(document.getElementById(next.getAttribute("aria-describedby") ?? "")).toHaveTextContent(
+      "Add an event name to continue.",
+    );
+    unmount();
+    setUrl("?demo=1&view=setup&step=review");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(screen.getByText("2 groups of 7")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Allowed types" }));
+    expect(await screen.findByRole("heading", { level: 2, name: /Pack and files/ })).toBeInTheDocument();
+  });
+
   it("shows the status that matters and the claim cap column", async () => {
     setUrl("?demo=1&view=people");
     const { unmount } = render(<App />);

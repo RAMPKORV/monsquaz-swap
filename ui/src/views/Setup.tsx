@@ -8,7 +8,7 @@ const steps = [
   { id: "basics", label: "Basics", detail: "Name, mode, windows" },
   { id: "files", label: "Pack and files", detail: "Allowlist and review" },
   { id: "groups", label: "Groups", detail: "Rotation and cadence" },
-  { id: "review", label: "Review", detail: "Warnings and create" },
+  { id: "review", label: "Review", detail: "Check and create" },
 ];
 
 const intros = [
@@ -259,7 +259,7 @@ function BasicsStep({
         label="Event name"
         htmlFor="event-name"
         helpId="event-name-help"
-        help="The name the host sees. Participants see track codes, not this name."
+        help="Participants see this name in the announcement and reveal posts."
       >
         <input
           id="event-name"
@@ -303,7 +303,7 @@ function BasicsStep({
         </div>
       </fieldset>
 
-      <div className="form-grid">
+      <div className="form-grid form-grid--pairs">
         {draft.mode !== "Async" ? (
           <Field
             label="Editing rounds"
@@ -333,32 +333,6 @@ function BasicsStep({
             />
           </Field>
         ) : null}
-        <Field
-          label="Schedule visibility"
-          htmlFor="visibility"
-          helpId="visibility-help"
-          help={
-            draft.scheduleVisibility === "Hidden"
-              ? "Participants see only their own assignments. Group names and the seed band stay hidden."
-              : "Warning: the open schedule shows the full matrix, seed owners, editor names, titles, and comments. The event has no anonymity."
-          }
-        >
-          <select
-            id="visibility"
-            aria-describedby="visibility-help"
-            className="input"
-            value={draft.scheduleVisibility}
-            onChange={(event) =>
-              update(
-                "scheduleVisibility",
-                event.target.value as EventDraft["scheduleVisibility"],
-              )
-            }
-          >
-            <option value="Hidden">Own assignments only (recommended)</option>
-            <option value="Open">Open schedule (no anonymity)</option>
-          </select>
-        </Field>
         {draft.mode !== "Async" ? (
           <Field
             label="Participation"
@@ -387,6 +361,32 @@ function BasicsStep({
             </select>
           </Field>
         ) : null}
+        <Field
+          label="Schedule visibility"
+          htmlFor="visibility"
+          helpId="visibility-help"
+          help={
+            draft.scheduleVisibility === "Hidden"
+              ? "Participants see only their own assignments. Group names and the seed band stay hidden."
+              : "Warning: the open schedule shows the full matrix, seed owners, editor names, titles, and comments. The event has no anonymity."
+          }
+        >
+          <select
+            id="visibility"
+            aria-describedby="visibility-help"
+            className="input"
+            value={draft.scheduleVisibility}
+            onChange={(event) =>
+              update(
+                "scheduleVisibility",
+                event.target.value as EventDraft["scheduleVisibility"],
+              )
+            }
+          >
+            <option value="Hidden">Own assignments only (recommended)</option>
+            <option value="Open">Open schedule (no anonymity)</option>
+          </select>
+        </Field>
       </div>
       {draft.mode !== "Async" ? (
         <fieldset className="choice-field">
@@ -395,35 +395,60 @@ function BasicsStep({
             A fill-in covers a stranded track. The bot checks eligibility again
             before each offer.
           </p>
-          <div className="form-grid">
-            <Field
-              label="Fill-in flow"
-              htmlFor="fill-in-flow"
-              helpId="fill-in-flow-help"
-              help={
-                draft.fillInFlow === "host_appoints"
-                  ? "You appoint one eligible person. A decline or an expiry opens a host decision."
-                  : draft.fillInFlow === "auto_chain"
-                    ? "The bot offers the track to ranked people, one at a time, for up to 3 offers. Tier 1 comes before tier 2."
-                    : "You order a list. The bot offers the track down the list, one person at a time. The list has no size limit. Tier 1 still comes first; your order applies inside each tier."
+          <Field
+            label="Fill-in flow"
+            htmlFor="fill-in-flow"
+            helpId="fill-in-flow-help"
+            help={
+              draft.fillInFlow === "host_appoints"
+                ? "You appoint one eligible person. A decline or an expiry opens a host decision."
+                : draft.fillInFlow === "auto_chain"
+                  ? "The bot offers the track to ranked people, one at a time, for up to 3 offers. Tier 1 comes before tier 2."
+                  : "You order a list. The bot offers the track down the list, one person at a time. The list has no size limit. Tier 1 still comes first; your order applies inside each tier."
+            }
+          >
+            <select
+              id="fill-in-flow"
+              aria-describedby="fill-in-flow-help"
+              className="input"
+              value={draft.fillInFlow}
+              onChange={(event) =>
+                update(
+                  "fillInFlow",
+                  event.target.value as EventDraft["fillInFlow"],
+                )
               }
             >
-              <select
-                id="fill-in-flow"
-                aria-describedby="fill-in-flow-help"
-                className="input"
-                value={draft.fillInFlow}
-                onChange={(event) =>
-                  update(
-                    "fillInFlow",
-                    event.target.value as EventDraft["fillInFlow"],
-                  )
-                }
-              >
-                <option value="host_appoints">You appoint a person</option>
-                <option value="auto_chain">Automatic chain</option>
-                <option value="host_list">You order a list</option>
-              </select>
+              <option value="host_appoints">You appoint a person</option>
+              <option value="auto_chain">Automatic chain</option>
+              <option value="host_list">You order a list</option>
+            </select>
+          </Field>
+          <div className="form-grid">
+            <Field
+              label="Fill-in claim window"
+              htmlFor="fill-in-claim-window"
+              helpId="fill-in-claim-window-help"
+              help="Hours to claim an offer before the bot moves to the next person. A host appointment uses its due time as the claim deadline."
+            >
+              <div className="number-control">
+                <input
+                  id="fill-in-claim-window"
+                  aria-describedby="fill-in-claim-window-help"
+                  className="input"
+                  type="number"
+                  min={1}
+                  max={48}
+                  value={draft.fillInClaimWindowHours}
+                  onChange={(event) =>
+                    update(
+                      "fillInClaimWindowHours",
+                      Number(event.target.value) || 6,
+                    )
+                  }
+                />
+                <span>hours</span>
+              </div>
             </Field>
             <Field
               label="Fill-in edit window"
@@ -444,31 +469,6 @@ function BasicsStep({
                     update(
                       "fillInWindowHours",
                       Number(event.target.value) || 24,
-                    )
-                  }
-                />
-                <span>hours</span>
-              </div>
-            </Field>
-            <Field
-              label="Fill-in claim window"
-              htmlFor="fill-in-claim-window"
-              helpId="fill-in-claim-window-help"
-              help="Hours to claim an offer before the bot moves to the next person. A host appointment uses its due time as the claim deadline."
-            >
-              <div className="number-control">
-                <input
-                  id="fill-in-claim-window"
-                  aria-describedby="fill-in-claim-window-help"
-                  className="input"
-                  type="number"
-                  min={1}
-                  max={48}
-                  value={draft.fillInClaimWindowHours}
-                  onChange={(event) =>
-                    update(
-                      "fillInClaimWindowHours",
-                      Number(event.target.value) || 6,
                     )
                   }
                 />
@@ -1036,8 +1036,8 @@ function ReviewStep({
             <dt>Rounds</dt>
             <dd>
               {draft.rounds
-                ? `R1 seed + ${draft.rounds} exchanges = ${draft.rounds + 1} total`
-                : "Automatic: R1 seed + N-1 exchanges = N total"}
+                ? `${draft.rounds + 1}: the seed round and ${draft.rounds} editing rounds`
+                : "1 per seed (set when signups close)"}
               {draft.rounds && draft.rounds > 20 && draft.handoffPolicy === "Strict"
                 ? " Full coverage allows at most 20. Use cap-limited participation for a longer event."
                 : ""}
@@ -1162,23 +1162,6 @@ function ReviewStep({
                   : "Cap-limited (flexible)"}
               </dd>
             </div>
-            <div>
-              <dt>Fill-in flow</dt>
-              <dd>
-                {draft.fillInFlow === "auto_chain"
-                  ? "Auto-chain, 3 offers"
-                  : draft.fillInFlow === "host_list"
-                    ? "Host orders a list"
-                    : "Host appoints"}
-              </dd>
-            </div>
-            <div>
-              <dt>Fill-in windows</dt>
-              <dd>
-                {draft.fillInClaimWindowHours} h to claim ·{" "}
-                {draft.fillInWindowHours} h to edit
-              </dd>
-            </div>
           </>
         ) : null}
         <div>
@@ -1186,7 +1169,7 @@ function ReviewStep({
           <dd>
             {draft.scheduleVisibility === "Open"
               ? "Open (no anonymity)"
-              : "Private (own assignments)"}
+              : "Own assignments only"}
           </dd>
         </div>
         <div>
@@ -1228,7 +1211,7 @@ function ReviewStep({
       </div>
 
       <details className="advanced-settings review-preview">
-        <summary>Join copy preview</summary>
+        <summary>Preview the join message</summary>
         <JoinInstructions
           formats={draft.allowlist}
           maxMib={20}

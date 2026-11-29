@@ -1328,6 +1328,11 @@ button.status-chip:hover {
   margin-top: 12px;
 }
 
+/* A lone last field takes the whole row instead of leaving a hole. */
+.form-grid--pairs > .field:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 .form-grid--schedule {
   grid-template-columns: minmax(0, 1.6fr) minmax(150px, 0.7fr);
 }

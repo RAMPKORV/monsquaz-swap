@@ -1346,11 +1346,12 @@ button.status-chip:hover {
   gap: 8px;
 }
 
+/* Cards side by side share a height. */
 .settings-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .settings-grid > .card:first-child,
@@ -1452,10 +1453,8 @@ select.input {
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 8px;
   align-items: center;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  /* A row in the card, not a card inside the card. */
+  padding: 0;
 }
 
 .connection-row__icon {
@@ -2188,6 +2187,8 @@ select.input {
   max-height: min(72vh, 760px);
   overflow: auto;
   border-top: 1px solid var(--line);
+  /* The right edge fades: more rounds sit off screen. */
+  mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
 }
 
 .matrix {
@@ -2201,7 +2202,7 @@ select.input {
 .matrix th,
 .matrix td {
   overflow: hidden;
-  padding: 8px 0 8px 4px;
+  padding: 8px 8px 8px 4px;
   border-bottom: 1px solid var(--line);
   color: var(--muted);
   text-align: left;
@@ -2212,6 +2213,12 @@ select.input {
 .matrix thead th:first-child,
 .matrix tbody th:first-child {
   width: 112px;
+}
+
+/* The Track column stays put when the rounds scroll. */
+.matrix thead th:first-child {
+  left: 0;
+  z-index: 4;
 }
 
 .matrix thead th {

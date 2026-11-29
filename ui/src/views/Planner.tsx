@@ -403,7 +403,7 @@ export function PlannerView({
         }`}
       >
         <SummaryFact
-          label={`Rounds · 1 seed + ${data.exchangeRounds} exchange`}
+          label={`Rounds: 1 seed and ${data.exchangeRounds} editing`}
           value={String(data.totalRounds)}
         />
         <SummaryFact label="Tracks" value={String(data.tracks)} />
@@ -828,6 +828,7 @@ export function PlannerView({
                                   aria-haspopup="dialog"
                                   {...cellProps(trackIndex, roundIndex)}
                                   aria-label={`Edit ${roundLabel(cell.round + 2)} track ${cell.trackCode}, current holder ${cell.participantName}`}
+                                  title={cell.participantName}
                                   onClick={() =>
                                     setEditCell({
                                       round: cell.round,

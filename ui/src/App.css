@@ -4486,7 +4486,8 @@ select.input {
   min-width: 32px;
   min-height: 32px;
   padding: 0 8px;
-  border: 1px solid transparent;
+  /* An idle trigger still reads as a button. */
+  border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--muted);
@@ -4777,10 +4778,6 @@ select.input {
     display: none;
   }
 
-  .people-table .col-tracks {
-    display: none;
-  }
-
   .infeasible-panel {
     flex-wrap: wrap;
   }
@@ -5004,9 +5001,25 @@ select.input {
     margin-bottom: 4px;
   }
 
-  /* A stacked row puts the actions at the right edge, not 104px in. */
+  /* A stacked row is a two-column card: the person and the menu share the
+     header line, the facts sit in two columns below, Tracks included. */
+  .people-table tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-3);
+  }
+
+  .people-table td:first-child {
+    grid-column: 1 / -1;
+    padding-right: 40px;
+  }
+
   .people-table .col-action {
-    width: 100%;
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: auto;
   }
 
   .theme-options {

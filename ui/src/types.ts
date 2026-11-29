@@ -414,6 +414,8 @@ export type PersonRow = {
   expiryStrikes: number;
   /** The end of the expiry cooldown, in UTC seconds (MSW-084). */
   cooldownUntil: number | null;
+  /** The person holds a track past its deadline. */
+  late?: boolean;
 };
 
 export type AwayRange = {

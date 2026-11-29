@@ -138,6 +138,52 @@ describe("App", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("shows the status that matters and the claim cap column", async () => {
+    setUrl("?demo=1&view=people");
+    const { unmount } = render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    expect(screen.getByRole("columnheader", { name: "Tracks / claim cap" })).toBeInTheDocument();
+    // Hana holds an overdue track in the default demo.
+    const hana = screen.getByRole("row", { name: /Hana/ });
+    expect(within(hana).getByText("Late")).toBeInTheDocument();
+    unmount();
+    setUrl("?demo=1&view=people&state=expiry");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    expect(screen.getAllByText("Offer expired").length).toBeGreaterThan(0);
+  });
+
+  it("drives the row menu from the keyboard", async () => {
+    setUrl("?demo=1&view=people");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    const trigger = screen.getByRole("button", { name: "Actions for Noor" });
+    fireEvent.click(trigger);
+    const menu = screen.getByRole("menu");
+    expect(menu).toHaveAttribute("aria-labelledby", trigger.id);
+    const items = within(menu).getAllByRole("menuitem");
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(items[0]!, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(items[1]!, { key: "ArrowUp" });
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(items[0]!, { key: "End" });
+    expect(document.activeElement).toBe(items[items.length - 1]);
+    expect(items[items.length - 1]).toHaveTextContent("Copy Discord ID (for support)");
+    fireEvent.keyDown(items[0]!, { key: "Tab" });
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
+  });
+
+  it("announces the copied Discord ID", async () => {
+    setUrl("?demo=1&view=people");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Copy Discord ID (for support)" }));
+    expect(await screen.findByText("Noor's Discord ID is copied.")).toBeInTheDocument();
+  });
+
   it("shows fill-ins as a badge and totals on one line", async () => {
     setUrl("?demo=1&view=people");
     render(<App />);
@@ -145,7 +191,7 @@ describe("App", () => {
     expect(
       screen.queryByRole("columnheader", { name: "Role" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "Tracks" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Tracks / claim cap" })).toBeInTheDocument();
     expect(screen.queryByText("All ready")).not.toBeInTheDocument();
     const totals = screen.getByLabelText("Participant totals");
     expect(totals.textContent).not.toMatch(/ready/i);

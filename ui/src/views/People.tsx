@@ -178,6 +178,7 @@ export function PeopleView({
   }
 
   const strictAway = data.event?.handoffPolicy === "Strict";
+  const [copyNote, setCopyNote] = useState<{ ok: boolean; text: string } | null>(null);
 
   if (!data.event) {
     return (
@@ -253,6 +254,15 @@ export function PeopleView({
           >
             Open settings
           </button>
+        </p>
+      ) : null}
+
+      <p className="visually-hidden" role="status" aria-live="polite">
+        {copyNote?.ok ? copyNote.text : ""}
+      </p>
+      {copyNote && !copyNote.ok ? (
+        <p className="field-help field-help--danger" role="alert">
+          {copyNote.text}
         </p>
       ) : null}
 
@@ -363,7 +373,7 @@ export function PeopleView({
                   Timezone
                 </th>
                 <th scope="col" className="col-tracks">
-                  Tracks
+                  Tracks / claim cap
                 </th>
                 <th scope="col" className="col-joined">
                   Joined
@@ -418,14 +428,14 @@ export function PeopleView({
                     <StatusChip
                       plain
                       tone={
-                        row.status === "Ready"
+                        shownStatus(row) === "Ready"
                           ? "ok"
-                          : row.status === "Paused"
-                            ? "warn"
-                            : "muted"
+                          : row.status === "Left" || row.status === "Removed"
+                            ? "muted"
+                            : "warn"
                       }
                     >
-                      {row.status}
+                      {shownStatus(row)}
                     </StatusChip>
                     {row.expiryStrikes > 0 ? (
                       <small className="muted person-expiry">
@@ -455,7 +465,7 @@ export function PeopleView({
                     {row.timezone}
                   </td>
                   <td className="col-tracks">
-                    <span className="cell-label">Tracks</span>
+                    <span className="cell-label">Tracks / claim cap</span>
                     <span className="handoff-count">
                       <strong>{row.handoffsUsed}</strong> / {row.maxHandoffs}
                     </span>
@@ -475,6 +485,7 @@ export function PeopleView({
                       onPause={() => togglePause(row)}
                       onLeave={() => setLeaveFor({ row, leave: true, step: 1 })}
                       onRestore={() => setLeaveFor({ row, leave: false, step: 1 })}
+                      onCopied={setCopyNote}
                     />
                   </td>
                 </tr>
@@ -677,6 +688,7 @@ function RowActions({
   onPause,
   onLeave,
   onRestore,
+  onCopied,
 }: {
   row: PersonRow;
   open: boolean;
@@ -685,6 +697,7 @@ function RowActions({
   onPause: () => void;
   onLeave: () => void;
   onRestore: () => void;
+  onCopied: (note: { ok: boolean; text: string }) => void;
 }) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -713,15 +726,42 @@ function RowActions({
         : below;
     setPosition({ top, left });
     panel.querySelector<HTMLButtonElement>("button")?.focus();
+    // Menu keys: arrows and Home/End move, Escape and Tab close and return
+    // focus to the trigger, and focus leaving the menu closes it.
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" || event.key === "Tab") {
         event.preventDefault();
+        onToggle();
+        return;
+      }
+      const options = [...panel!.querySelectorAll<HTMLButtonElement>("[role=menuitem]")];
+      const index = options.indexOf(document.activeElement as HTMLButtonElement);
+      const next =
+        event.key === "ArrowDown"
+          ? (index + 1) % options.length
+          : event.key === "ArrowUp"
+            ? (index - 1 + options.length) % options.length
+            : event.key === "Home"
+              ? 0
+              : event.key === "End"
+                ? options.length - 1
+                : null;
+      if (next !== null) {
+        event.preventDefault();
+        options[next]?.focus();
+      }
+    }
+    function onFocusOut(event: FocusEvent) {
+      const to = event.relatedTarget as Node | null;
+      if (to && !panel!.contains(to) && to !== trigger) {
         onToggle();
       }
     }
     document.addEventListener("keydown", onKey);
+    panel.addEventListener("focusout", onFocusOut);
     return () => {
       document.removeEventListener("keydown", onKey);
+      panel.removeEventListener("focusout", onFocusOut);
       if (trigger.isConnected) {
         trigger.focus();
       }
@@ -746,10 +786,21 @@ function RowActions({
           },
           { label: "Mark as left", icon: "minus" as const, run: onLeave },
           {
-            label: "Copy user ID",
+            label: "Copy Discord ID (for support)",
             icon: "copy" as const,
             run: () => {
-              void navigator.clipboard?.writeText(row.id);
+              const failed = {
+                ok: false,
+                text: `Could not copy. ${row.displayName}'s Discord ID is ${row.id}.`,
+              };
+              if (!navigator.clipboard) {
+                onCopied(failed);
+                return;
+              }
+              navigator.clipboard.writeText(row.id).then(
+                () => onCopied({ ok: true, text: `${row.displayName}'s Discord ID is copied.` }),
+                () => onCopied(failed),
+              );
             },
           },
         ];
@@ -762,6 +813,7 @@ function RowActions({
     <div className="row-menu">
       <button
         ref={triggerRef}
+        id={`row-menu-${row.id}`}
         type="button"
         className="row-menu__trigger"
         aria-haspopup="menu"
@@ -777,6 +829,7 @@ function RowActions({
               ref={panelRef}
               className="row-menu__panel"
               role="menu"
+              aria-labelledby={`row-menu-${row.id}`}
               style={{ position: "fixed", top: position.top, left: position.left }}
             >
               {items.map((item) => (
@@ -798,6 +851,17 @@ function RowActions({
         : null}
     </div>
   );
+}
+
+/** The status that matters: Late and Offer expired before a plain Ready. */
+function shownStatus(row: PersonRow): string {
+  if (row.status !== "Ready") {
+    return row.status;
+  }
+  if (row.late) {
+    return "Late";
+  }
+  return row.expiryStrikes > 0 ? "Offer expired" : "Ready";
 }
 
 function formatAwayShort(

@@ -38,13 +38,31 @@ const PORTAL_URL = "https://discord.com/developers/applications";
 
 export function BotSetupDialog({
   settings,
+  lockReason,
   onClose,
   onSaved,
 }: {
   settings: HostSettings;
+  lockReason: "stopped" | "foreign" | "lost" | "free" | "unknown" | null;
   onClose: () => void;
   onSaved: (settings: HostSettings) => void;
 }) {
+  const startBlocked =
+    lockReason === "foreign" ||
+    lockReason === "lost" ||
+    lockReason === "unknown";
+  // Only a known foreign or lost lock stops a save. An unreadable lock still
+  // warns, but it must not block setup: saving stores a local keychain token,
+  // and the start path claims the writer anyway.
+  const saveBlocked = lockReason === "foreign" || lockReason === "lost";
+  const lockHelp =
+    lockReason === "foreign"
+      ? "Another computer holds the bot lock. Close this window, then choose Check bot lock or Take over in Backups and restore."
+      : lockReason === "lost"
+        ? "Another computer took over. Close this window, choose Check bot lock, then reconnect after the lock is free."
+        : lockReason === "unknown"
+          ? "The app could not read the bot lock status. Close this window, then choose Check bot lock."
+          : null;
   const demo = isDemoMode();
   const demoErrorKey = demo
     ? new URLSearchParams(window.location.search).get("botError")
@@ -165,6 +183,7 @@ export function BotSetupDialog({
   const editing = !saved || token.trim().length > 0;
   const canValidate = token.trim().length > 0 && busy === null;
   const canSave =
+    !saveBlocked &&
     error?.where !== "token" &&
     token.trim().length > 0 &&
     preview !== null &&
@@ -191,7 +210,9 @@ export function BotSetupDialog({
               : "";
 
   const saveHelp =
-    token.trim().length === 0
+    startBlocked
+      ? lockHelp
+      : token.trim().length === 0
       ? "Paste and validate the bot token to save the connection."
       : preview === null
         ? "Validate the token before you save."
@@ -339,6 +360,9 @@ export function BotSetupDialog({
   }
 
   async function handleSave() {
+    if (saveBlocked || !canSave) {
+      return;
+    }
     keepFocusInDialog();
     setBusy("save");
     setError(null);
@@ -553,6 +577,14 @@ export function BotSetupDialog({
       <p className="visually-hidden" role="status">
         {busyLabel}
       </p>
+      {lockHelp ? (
+        <div className="warning warning--warn" role="status">
+          <Icon name="lock" size={18} />
+          <div>
+            <p>{lockHelp}</p>
+          </div>
+        </div>
+      ) : null}
       <div className="bot-links">
         <Button variant="quiet" icon="arrow-right" onClick={handlePortal}>
           Open the Discord Developer Portal

@@ -40,6 +40,7 @@ import {
   initialView,
   isDemoMode,
   createEvent,
+  saveEventSettings,
   decideDeadline,
   decideExpiry,
   extendAfterOutage,
@@ -122,6 +123,14 @@ export default function App() {
   const [status, setStatus] = useState<LoadStatus>("loading");
   const [mission, setMission] = useState<MissionControl | null>(null);
   const [setup, setSetup] = useState<SetupData | null>(null);
+  // A refusal or a failure from the last setup save (MSW-202). The demo
+  // preview opens this state with ?setupProblem.
+  const [setupProblem, setSetupProblem] = useState<string | null>(() =>
+    isDemoMode() &&
+    new URLSearchParams(window.location.search).has("setupProblem")
+      ? "The event already has 6 exchange rounds. The length cannot go below that."
+      : null,
+  );
   const [people, setPeople] = useState<PeopleData | null>(null);
   const [plan, setPlan] = useState<PlanData | null>(null);
   const [revealPackage, setRevealPackage] = useState<RevealPackage | null>(null);
@@ -356,6 +365,9 @@ export default function App() {
   useEffect(() => {
     if (view !== "plan") {
       setRedactionPreview(false);
+    }
+    if (view !== "setup") {
+      setSetupProblem(null);
     }
   }, [view]);
 
@@ -825,6 +837,20 @@ export default function App() {
     }
   }
 
+  async function handleSaveSetup(draft: EventDraft) {
+    try {
+      const saved = await saveEventSettings(draft);
+      setSetup(saved);
+      setSetupProblem(null);
+      setToast("Settings saved.");
+      reloadView();
+    } catch (error) {
+      const detail = errorDetail(error);
+      setSetupProblem(detail);
+      setToast(`Could not save the settings. ${detail}`);
+    }
+  }
+
   async function handleUploadPack(path: string) {
     return uploadPack(path);
   }
@@ -998,7 +1024,9 @@ export default function App() {
       <SetupView
         data={setup}
         timezone={settings?.timezone}
+        problem={setupProblem}
         onCreate={handleCreateEvent}
+        onSave={handleSaveSetup}
       />
     ) : view === "people" && people ? (
       <PeopleView

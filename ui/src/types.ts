@@ -389,6 +389,14 @@ export type SetupData = {
   event: EventSummary | null;
   draft: EventDraft;
   warnings: SetupWarning[];
+  /** True when the roster lock or the reveal froze most settings (MSW-202). */
+  locked: boolean;
+  /** The plain phrase that says when the settings locked. */
+  lockedWhen: string | null;
+  /** The setting keys that the form can still change. */
+  editable: string[];
+  /** A note from the last save, such as a cleared plan (MSW-202). */
+  notice: string | null;
 };
 
 export type PersonRow = {

@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import App from "./App";
-import { createEvent, saveSettings } from "./data/client";
+import { createEvent, saveEventSettings, saveSettings } from "./data/client";
 
 // The host commands fail in these tests; the rest of the client stays the
 // demo client.
 vi.mock("./data/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./data/client")>()),
   createEvent: vi.fn(),
+  saveEventSettings: vi.fn(),
   saveSettings: vi.fn(),
 }));
 
@@ -52,10 +53,12 @@ describe("host action failures", () => {
   // scenario: A failed audit entry leaves no partial change
   it("tells the host that a failed action did not happen and can run again", async () => {
     vi.mocked(createEvent).mockReset().mockRejectedValue(NOT_RECORDED);
+    window.history.pushState({}, "", "/?demo=1&view=setup&state=empty");
     render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: /Setup/ }));
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    fireEvent.change(screen.getByLabelText("Event name"), {
+      target: { value: "Winter Swap" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
@@ -68,6 +71,20 @@ describe("host action failures", () => {
     expect(retry).toBeEnabled();
     fireEvent.click(retry);
     expect(createEvent).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the values and shows why a setup save failed", async () => {
+    vi.mocked(saveEventSettings).mockReset().mockRejectedValue(NOT_RECORDED);
+    window.history.pushState({}, "", "/?demo=1&view=setup");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    fireEvent.change(screen.getByLabelText("Round window"), {
+      target: { value: "36" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText(NOT_RECORDED)).toBeInTheDocument();
+    expect(screen.getByLabelText("Round window")).toHaveValue(36);
+    expect(saveEventSettings).toHaveBeenCalledTimes(1);
   });
 
   // scenario: A failed settings save keeps the old settings

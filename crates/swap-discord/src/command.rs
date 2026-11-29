@@ -5,15 +5,13 @@ pub enum SlashCommand {
     Join,
     Status,
     Claim,
-    Submit,
     Skip,
     Pause,
     Resume,
     Extend,
     Leave,
     Help,
-    Schedule,
-    FillIn,
+    StepIn,
     Title,
     HostLock,
     HostReveal,
@@ -25,15 +23,13 @@ pub fn parse_swap_subcommand(value: &str) -> Option<SlashCommand> {
         "join" => SlashCommand::Join,
         "status" => SlashCommand::Status,
         "claim" => SlashCommand::Claim,
-        "submit" => SlashCommand::Submit,
         "skip" => SlashCommand::Skip,
         "pause" => SlashCommand::Pause,
         "resume" => SlashCommand::Resume,
         "extend" => SlashCommand::Extend,
         "leave" => SlashCommand::Leave,
         "help" => SlashCommand::Help,
-        "schedule" => SlashCommand::Schedule,
-        "fillin" => SlashCommand::FillIn,
+        "stepin" => SlashCommand::StepIn,
         "title" => SlashCommand::Title,
         "host-lock" => SlashCommand::HostLock,
         "host-reveal" => SlashCommand::HostReveal,
@@ -68,5 +64,13 @@ mod tests {
     #[test]
     fn unknown_commands_are_refused() {
         assert_eq!(parse_swap_subcommand("dance"), None);
+    }
+
+    #[test]
+    fn removed_commands_are_refused_and_step_in_is_recognized() {
+        for removed in ["submit", "schedule", "fillin"] {
+            assert_eq!(parse_swap_subcommand(removed), None, "/swap {removed}");
+        }
+        assert_eq!(parse_swap_subcommand("stepin"), Some(SlashCommand::StepIn));
     }
 }

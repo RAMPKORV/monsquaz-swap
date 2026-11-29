@@ -333,7 +333,7 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
 - Default: authors + titles hidden; track codes opaque; group membership
   hidden; skips host-only; public progress is status + countdown only.
 - Visible-schedule option: full past+future assignment matrix, **assignments
-  only** (no owners/titles). Exposed via `/swap schedule` and a pinned post.
+  only** (no owners/titles). Exposed via `/swap status` and a pinned post.
 - Comments/questionnaire: host sees during the event; published at reveal (all
   attributed, host can redact). Not sent to the next holder.
 - Last holder names the track at final submission; fallback to the previous

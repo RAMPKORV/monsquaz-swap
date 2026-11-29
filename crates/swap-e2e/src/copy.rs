@@ -32,6 +32,45 @@ pub fn copy_defects(text: &str) -> Vec<&'static str> {
     defects
 }
 
+/// Words of the domain model that a participant never needs to learn. The host
+/// app and the host channel can use them; a participant DM and a public post
+/// cannot.
+const INTERNAL_WORDS: &[&str] = &[
+    "handoff",
+    "assignment",
+    "seen",
+    "wave",
+    "release",
+    "cap",
+    "commitment",
+    "roster",
+];
+
+/// The defects in one message that a participant reads: the checks of
+/// [`copy_defects`] and no internal word.
+pub fn participant_copy_defects(text: &str) -> Vec<&'static str> {
+    let mut defects = copy_defects(text);
+    let plain = strip_timestamps(text);
+    let internal = plain
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        // A track code is upper case letters and digits, such as `CAPS7`.
+        .filter(|token| {
+            !token
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+        })
+        .map(str::to_lowercase)
+        .any(|token| {
+            INTERNAL_WORDS
+                .iter()
+                .any(|word| token == *word || token.strip_suffix('s') == Some(word))
+        });
+    if internal || plain.to_lowercase().contains("fill-in") {
+        defects.push("an internal word");
+    }
+    defects
+}
+
 fn strip_timestamps(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -65,7 +104,39 @@ fn has_placeholder(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::copy_defects;
+    use super::{copy_defects, participant_copy_defects};
+
+    #[test]
+    fn an_internal_word_fails_participant_copy() {
+        for text in [
+            "This assignment has used its extensions.",
+            "The next offer can come with the next release.",
+            "The host starts the event after the roster locks.",
+            "Your season: 3 tracks seen.",
+            "Commitment: abc.",
+            "If the host needs a fill-in, the bot sends you an offer.",
+            "You reached your handoff cap.",
+            "Wave 2 is out.",
+        ] {
+            assert_eq!(
+                participant_copy_defects(text),
+                vec!["an internal word"],
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn plain_participant_copy_passes() {
+        assert!(
+            participant_copy_defects(
+                "You skipped track S7F3A. Someone else gets it. Claim before <t:1764412800:f>."
+            )
+            .is_empty()
+        );
+        // A track code is upper case and never one of the words.
+        assert!(participant_copy_defects("Track CAPS7: done").is_empty());
+    }
 
     #[test]
     fn a_discord_timestamp_passes() {

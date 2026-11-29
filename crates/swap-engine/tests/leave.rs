@@ -931,6 +931,6 @@ async fn a_leaver_who_sends_a_file_gets_one_direct_answer() {
         .filter(|dm| dm.user_id == DiscordUserId::new(user(0)))
         .collect();
     assert_eq!(dms.len(), 1);
-    assert!(dms[0].message.content.contains("left this event"));
+    assert!(dms[0].message.content.contains("left this swap"));
     assert!(discord.sent_files().is_empty());
 }

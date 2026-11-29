@@ -141,7 +141,7 @@ Rules:
 | Setting | Default | Options | Lock at commit |
 |---|---|---|---|
 | Schedule visibility | Hidden | Hidden; visible assignments only | Yes |
-| Visible-schedule surface | None | `/swap schedule` + pinned post | No |
+| Visible-schedule surface | None | `/swap status` + pinned post | No |
 | Owner visibility | Hidden | Hidden; host-only | Yes |
 | Track title visibility | Hidden | Hidden until reveal; visible | Yes |
 | Group membership | Hidden | Hidden; visible to members; full | Yes |

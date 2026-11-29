@@ -1043,7 +1043,7 @@ async fn an_attachment_is_downloaded_stored_and_processed_once() {
         discord
             .sent_dms()
             .iter()
-            .any(|sent| { sent.message.content.contains("Received version 2") })
+            .any(|sent| { sent.message.content.contains("Got your edit of track") })
     );
     {
         let db = db.lock().unwrap();
@@ -2687,7 +2687,7 @@ fn the_final_holder_is_asked_for_a_title_once() {
         .effects
         .iter()
         .find_map(|effect| match effect {
-            Effect::Dm { user_id, content } if content.contains("If the final holder") => {
+            Effect::Dm { user_id, content } if content.contains("If nobody names it") => {
                 Some((user_id, content))
             }
             _ => None,
@@ -2695,9 +2695,7 @@ fn the_final_holder_is_asked_for_a_title_once() {
         .expect("the previous submitter gets the fallback prompt");
     assert_ne!(fallback.0, &user_id);
     assert!(fallback.1.contains(&track_code));
-    assert!(fallback.1.contains("track:"));
-    assert!(fallback.1.contains("You submitted track"));
-    assert!(fallback.1.contains("round 1"));
+    assert!(fallback.1.contains("You edited track"));
     assert!(set_track_title_for_user(&fixture.db, EVENT, &user_id, "Final Name", T7).is_ok());
     let early_user = &first_round[0].0;
     assert!(matches!(
@@ -2806,7 +2804,6 @@ fn the_previous_submitter_can_name_the_final_track() {
         })
         .expect("the previous submitter gets the title prompt");
     assert!(prompt.contains(&final_track));
-    assert!(prompt.contains("round 1"));
     assert!(prompt.contains("/swap title"));
 
     let untitled = reveal_package(&fixture.db, EVENT).unwrap();
@@ -3092,12 +3089,11 @@ async fn a_join_command_creates_a_signed_up_participant() {
     };
     assert_eq!(participant.timezone, "Europe/Stockholm");
     assert_eq!(participant.max_handoffs, 6);
-    assert!(
-        discord
-            .sent_dms()
-            .iter()
-            .any(|dm| dm.message.content.contains("signed up"))
-    );
+    assert!(discord.sent_dms().iter().any(|dm| {
+        dm.message
+            .content
+            .starts_with("You're in. Now send your seed here")
+    }));
 }
 
 #[tokio::test]
@@ -4003,9 +3999,7 @@ async fn every_participant_interaction_gets_one_private_answer() {
     let commands = [
         SlashCommand::Status,
         SlashCommand::Help,
-        SlashCommand::Schedule,
-        SlashCommand::Submit,
-        SlashCommand::FillIn,
+        SlashCommand::StepIn,
         SlashCommand::Title,
         SlashCommand::Pause,
         SlashCommand::Resume,

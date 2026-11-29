@@ -1,0 +1,292 @@
+//! Participant slash commands and the plain words the bot answers with.
+
+use std::sync::{Arc, Mutex};
+
+use swap_db::{AssignmentRepo, Db, PackRecord, PackRepo};
+use swap_discord::{
+    DiscordUserId, FakeAttachmentFetcher, FakeDiscord, InboundEvent, InteractionRef, SlashCommand,
+};
+use swap_engine::{
+    Effect, EventSettings, FixedClock, InboundService, JoinRequest, PassthroughPreparer,
+    SubmitRequest, claim, create_event_with_secret, generate_schedule, join_with_seed, lock_roster,
+    open_round, open_seed_round, set_track_title_for_user_on_track, start_event, submit,
+};
+use swap_files::BlobStore;
+
+const EVENT: &str = "evt-1";
+const SECRET: &str = "0000000000000000000000000000002a";
+const T0: i64 = 1_000;
+const T1: i64 = 2_000;
+const T2: i64 = 2_100;
+const T3: i64 = 2_200;
+const T4: i64 = 2_300;
+const T5: i64 = 2_400;
+const T6: i64 = 2_500;
+const T7: i64 = 2_600;
+
+fn user(index: usize) -> String {
+    format!("user-{index:02}")
+}
+
+fn seed_bytes(tag: u8) -> Vec<u8> {
+    let mut bytes = b"IMPM".to_vec();
+    bytes.push(tag);
+    bytes.resize(64, tag);
+    bytes
+}
+
+struct Fixture {
+    db: Db,
+    store: BlobStore,
+    _directory: tempfile::TempDir,
+}
+
+/// A started three-person classic event with no round open.
+fn started() -> Fixture {
+    let directory = tempfile::tempdir().unwrap();
+    let store = BlobStore::new(directory.path().join("blobs"));
+    let db = Db::open_in_memory().unwrap();
+    create_event_with_secret(
+        &db,
+        EVENT,
+        "Test Swap",
+        42,
+        &EventSettings::default(),
+        Some(SECRET),
+        T0,
+    )
+    .unwrap();
+    let blob = store.store(b"IMPMtest-pack").unwrap();
+    PackRepo::insert(
+        db.conn(),
+        &PackRecord {
+            id: "pack-1".to_string(),
+            event_id: EVENT.to_string(),
+            filename: "pack.zip".to_string(),
+            sha256: blob.sha256.clone(),
+            size: blob.size,
+            storage_path: blob.relative_path.clone(),
+            created_at: T0,
+            locked_at: None,
+        },
+    )
+    .unwrap();
+    open_seed_round(&db, EVENT, T0 + 1_000_000, None, T0).unwrap();
+    for index in 0..3 {
+        let user_id = user(index);
+        join_with_seed(
+            &db,
+            &store,
+            &PassthroughPreparer,
+            &JoinRequest {
+                event_id: EVENT,
+                user_id: &user_id,
+                display_name: &format!("User {index}"),
+                timezone: "Europe/Stockholm",
+                max_handoffs: 20,
+                filename: "seed.it",
+                bytes: &seed_bytes(index as u8),
+            },
+            T0,
+        )
+        .unwrap();
+    }
+    lock_roster(&db, EVENT, T1).unwrap();
+    generate_schedule(&db, EVENT, T2).unwrap();
+    start_event(&db, EVENT, T3).unwrap();
+    Fixture {
+        db,
+        store,
+        _directory: directory,
+    }
+}
+
+/// The offers of one round: (user, assignment, track code).
+fn open(db: &Db, round: u32) -> Vec<(String, String, String)> {
+    open_round(db, EVENT, round, T4)
+        .unwrap()
+        .effects
+        .into_iter()
+        .filter_map(|effect| match effect {
+            Effect::Offer {
+                user_id,
+                assignment_id,
+                track_code,
+                ..
+            } => Some((user_id, assignment_id, track_code)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn service(fixture: Fixture) -> (InboundService, Arc<FakeDiscord>, Arc<Mutex<Db>>) {
+    let discord = Arc::new(FakeDiscord::new());
+    let db = Arc::new(Mutex::new(fixture.db));
+    let service = InboundService::new(
+        db.clone(),
+        fixture.store,
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        Arc::new(FakeAttachmentFetcher::new()),
+        Arc::new(FixedClock(T5)),
+    );
+    (service, discord, db)
+}
+
+async fn command(service: &InboundService, user_id: &str, command: SlashCommand) {
+    service
+        .process(InboundEvent::SlashCommand {
+            interaction: InteractionRef::new("i-1", "token"),
+            user_id: DiscordUserId::new(user_id),
+            guild_id: None,
+            command,
+            options: Default::default(),
+        })
+        .await
+        .unwrap();
+}
+
+fn last_dm(discord: &FakeDiscord, user_id: &str) -> String {
+    discord
+        .sent_dms()
+        .into_iter()
+        .rfind(|sent| sent.user_id.0 == user_id)
+        .map(|sent| sent.message.content)
+        .expect("the bot answers in a DM")
+}
+
+#[tokio::test]
+async fn status_shows_the_offer_and_the_turns_in_plain_words() {
+    let fixture = started();
+    let offers = open(&fixture.db, 0);
+    let (user_id, assignment_id, track_code) = offers[0].clone();
+    let (service, discord, db) = service(fixture);
+
+    command(&service, &user_id, SlashCommand::Status).await;
+    let text = last_dm(&discord, &user_id);
+    assert!(text.contains("You have edited 0 tracks."), "{text}");
+    assert!(
+        text.contains(&format!("Open offer: track {track_code}, claim by <t:")),
+        "{text}"
+    );
+    for internal in ["Offered", "season", "seen", "Your assignments", "R1", "R2"] {
+        assert!(!text.contains(internal), "{internal} in: {text}");
+    }
+
+    {
+        let db = db.lock().unwrap();
+        AssignmentRepo::claim(db.conn(), &assignment_id, T5, T5 + 3_600, T5).unwrap();
+    }
+    command(&service, &user_id, SlashCommand::Status).await;
+    let text = last_dm(&discord, &user_id);
+    assert!(
+        text.contains(&format!("Track {track_code}: working, due <t:")),
+        "{text}"
+    );
+    assert!(!text.contains("Open offer"), "{text}");
+}
+
+#[tokio::test]
+async fn claim_and_skip_without_an_offer_say_so() {
+    let fixture = started();
+    let (service, discord, _db) = service(fixture);
+    let user_id = user(0);
+    command(&service, &user_id, SlashCommand::Claim).await;
+    assert_eq!(last_dm(&discord, &user_id), "You have no open offer.");
+    command(&service, &user_id, SlashCommand::Skip).await;
+    assert_eq!(last_dm(&discord, &user_id), "You have no open offer.");
+}
+
+#[tokio::test]
+async fn help_and_step_in_use_participant_words() {
+    let fixture = started();
+    let (service, discord, _db) = service(fixture);
+    let user_id = user(0);
+    command(&service, &user_id, SlashCommand::Help).await;
+    let help = last_dm(&discord, &user_id);
+    assert!(help.contains("Send the file here in this DM."), "{help}");
+    for removed in ["/swap submit", "/swap schedule", "/swap fillin"] {
+        assert!(!help.contains(removed), "{removed} in: {help}");
+    }
+    command(&service, &user_id, SlashCommand::StepIn).await;
+    let step_in = last_dm(&discord, &user_id);
+    assert!(step_in.contains("step in"), "{step_in}");
+    assert!(!step_in.to_lowercase().contains("fill-in"), "{step_in}");
+}
+
+#[test]
+fn the_previous_submitter_names_the_track_without_a_track_code() {
+    let fixture = started();
+    let first_round = open(&fixture.db, 0);
+    for (index, (user_id, assignment_id, _)) in first_round.iter().enumerate() {
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            assignment_id,
+            user_id,
+            T5,
+        )
+        .unwrap();
+        submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &SubmitRequest {
+                event_id: EVENT,
+                user_id,
+                filename: "edit.it",
+                bytes: &seed_bytes(120 + index as u8),
+            },
+            T6,
+        )
+        .unwrap();
+    }
+    let final_offers = open(&fixture.db, 1);
+    let (final_user, final_assignment, final_track) = final_offers[0].clone();
+    let previous = first_round
+        .iter()
+        .find(|(_, _, code)| code == &final_track)
+        .map(|(user_id, _, _)| user_id.clone())
+        .unwrap();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &final_assignment,
+        &final_user,
+        T5,
+    )
+    .unwrap();
+    let outcome = submit(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &final_user,
+            filename: "edit.it",
+            bytes: &seed_bytes(220),
+        },
+        T6,
+    )
+    .unwrap();
+    let prompt = outcome
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Dm { user_id, content } if user_id == &previous => Some(content.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(
+        prompt,
+        format!(
+            "You edited track {final_track}. If nobody names it, run /swap title in the server."
+        )
+    );
+    let record =
+        set_track_title_for_user_on_track(&fixture.db, EVENT, &previous, None, "Fallback", T7)
+            .unwrap();
+    assert_eq!(record.track_code, final_track);
+}

@@ -1326,7 +1326,7 @@ pub fn accept_late_seed(
         &Effect::Dm {
             user_id: seed.user_id.clone(),
             content: format!(
-                "The host approved your late seed for track {}. The seed deadline was extended for you. Send a new file before the host closes Round 1 if you want to replace it.",
+                "The host accepted your late seed for track {}. You're in.",
                 seed.track_code
             ),
         },
@@ -1366,7 +1366,7 @@ pub fn reject_late_seed(
         event_id,
         &Effect::Dm {
             user_id: seed.user_id.clone(),
-            content: "The host did not accept your late seed. If the host needs a fill-in, the bot sends you an offer here.".to_string(),
+            content: crate::copy::SEED_NOT_ADDED.to_string(),
         },
         now,
     )?;
@@ -2481,7 +2481,7 @@ pub fn start_event_with_channel(
         .map(|channel_id| Effect::Channel {
             channel_id: channel_id.to_string(),
             content: format!(
-                "Schedule locked for {}. Commitment: {}. You can verify this after the reveal.",
+                "{} has started. Your first tracks arrive in your DMs. Proof code: {} (check it after the reveal).",
                 event.name, plan.commitment
             ),
         });
@@ -3832,10 +3832,13 @@ fn submit_inner(
     );
     let receipt = Effect::Dm {
         user_id: request.user_id.to_string(),
-        content: format!(
-            "Received version {version} of track {}. To replace it, send a new file here before the deadline.",
-            assignment.track_code
-        ),
+        content: match assignment.due_at {
+            Some(due) => format!(
+                "Got your edit of track {}. You can send a newer file until <t:{due}:f>.",
+                assignment.track_code
+            ),
+            None => format!("Got your edit of track {}.", assignment.track_code),
+        },
     };
     let transaction = begin(db)?;
     let current = EventRepo::get(&transaction, request.event_id)?
@@ -3909,12 +3912,10 @@ fn submit_inner(
             &assignment.track_code,
             assignment.round,
         )?
-        .map(|(user_id, previous_round)| Effect::Dm {
+        .map(|(user_id, _)| Effect::Dm {
             user_id,
             content: format!(
-                "You submitted track {} in round {}. It has no final title yet. If the final holder does not name it, name it with /swap title title:<name> track:{}.",
-                assignment.track_code,
-                previous_round + 1,
+                "You edited track {}. If nobody names it, run /swap title in the server.",
                 assignment.track_code
             ),
         });
@@ -3966,6 +3967,13 @@ fn title_fallback_holder(
         .map(|assignment| (assignment.participant_id, assignment.round)))
 }
 
+/// The DM when an offer expires and the participant has nothing to do.
+fn expired_offer_text(track_code: &str) -> String {
+    format!(
+        "Your offer for track {track_code} expired. Nothing to do. Your next offer arrives here."
+    )
+}
+
 pub fn skip(db: &Db, event_id: &str, user_id: &str, now: i64) -> Result<SkipOutcome, EngineError> {
     let event = load_event(db, event_id)?;
     require_open_event(&event, "skip")?;
@@ -3981,7 +3989,7 @@ pub fn skip(db: &Db, event_id: &str, user_id: &str, now: i64) -> Result<SkipOutc
     let receipt = Effect::Dm {
         user_id: user_id.to_string(),
         content: format!(
-            "You skipped track {}. The track returns to the pool unchanged.",
+            "You skipped track {}. Someone else gets it.",
             assignment.track_code
         ),
     };
@@ -4252,16 +4260,16 @@ fn reveal_messages(event_name: &str, tracks: &[TrackCredits]) -> Vec<String> {
                 .map(|entry| {
                     let name = safe_reveal_text(&entry.display_name);
                     if entry.fill_in {
-                        format!("{name} (fill-in)")
+                        format!("{name} (stepped in)")
                     } else {
                         name
                     }
                 })
                 .collect::<Vec<_>>();
             if names.is_empty() {
-                "no edits".to_string()
+                String::new()
             } else {
-                names.join(", ")
+                format!(" · edited by {}", names.join(", "))
             }
         };
         let title = track
@@ -4269,22 +4277,12 @@ fn reveal_messages(event_name: &str, tracks: &[TrackCredits]) -> Vec<String> {
             .as_deref()
             .map(safe_reveal_text)
             .unwrap_or_else(|| track.track_code.clone());
-        let gaps = track
-            .entries
-            .iter()
-            .filter(|entry| entry.status != AssignmentStatus::Submitted)
-            .count();
         let mut line = format!(
-            "\n{} ({}) — seed: {}; edits: {}{}",
+            "\n**{}** ({})\nStarted by {}{}",
             title,
             track.track_code,
             safe_reveal_text(&track.seed_owner_name),
             editors,
-            if gaps > 0 {
-                format!("; gaps: {gaps}")
-            } else {
-                String::new()
-            }
         );
         for comment in &track.comments {
             line.push_str(&format!(
@@ -4671,16 +4669,47 @@ pub fn set_track_title_for_user_on_track(
     if let Some(track_code) = track_code {
         return set_track_title(db, event_id, track_code, title, user_id, now);
     }
-    let assignment = AssignmentRepo::latest_for_participant(db.conn(), event_id, user_id)?
-        .filter(|assignment| assignment.status == AssignmentStatus::Submitted)
-        .ok_or(EngineError::NotTitleHolder)?;
     let final_round = PlanRepo::latest(db.conn(), event_id)?
         .map(|plan| plan.rounds.saturating_sub(1))
         .ok_or(EngineError::NoPlan)?;
-    if assignment.round != final_round {
-        return Err(EngineError::NotTitleHolder);
-    }
-    set_track_title(db, event_id, &assignment.track_code, title, user_id, now)
+    let assignments = AssignmentRepo::list_for_event(db.conn(), event_id)?;
+    let submitted = |round_ok: &dyn Fn(u32) -> bool| {
+        assignments
+            .iter()
+            .filter(|assignment| {
+                assignment.participant_id == user_id
+                    && assignment.status == AssignmentStatus::Submitted
+                    && round_ok(assignment.round)
+            })
+            .map(|assignment| assignment.track_code.clone())
+            .collect::<Vec<_>>()
+    };
+    // The final holder names their own track. Without one, the previous
+    // submitter names a finished track that has no title yet.
+    let own = submitted(&|round| round == final_round);
+    let track_code = match own.first() {
+        Some(code) => code.clone(),
+        None => {
+            let mut fallback = None;
+            for code in submitted(&|round| round < final_round) {
+                let finished = assignments.iter().any(|assignment| {
+                    assignment.track_code == code
+                        && assignment.round == final_round
+                        && assignment.status == AssignmentStatus::Submitted
+                });
+                if finished
+                    && title_fallback_holder(db.conn(), event_id, &code, final_round)?
+                        .is_some_and(|(holder, _)| holder == user_id)
+                    && TrackTitleRepo::get(db.conn(), event_id, &code)?.is_none()
+                {
+                    fallback = Some(code);
+                    break;
+                }
+            }
+            fallback.ok_or(EngineError::NotTitleHolder)?
+        }
+    };
+    set_track_title(db, event_id, &track_code, title, user_id, now)
 }
 
 pub fn add_track_comment(
@@ -4824,8 +4853,7 @@ pub fn request_extension(
             event_id,
             &Effect::Dm {
                 user_id: user_id.to_string(),
-                content: "This assignment has used its extensions. Submit, skip, or ask the host."
-                    .to_string(),
+                content: crate::copy::no_more_extensions(&assignment.track_code, due_at),
             },
             now,
         )?;
@@ -4942,7 +4970,9 @@ pub fn request_extension(
         event_id,
         &Effect::Dm {
             user_id: user_id.to_string(),
-            content: "The host will review your extension request.".to_string(),
+            content: format!(
+                "You asked for {hours} more hours. You get a message here when the host decides."
+            ),
         },
         now,
     )?;
@@ -5006,9 +5036,7 @@ pub fn decide_extension(
                 &decision.event_id,
                 &Effect::Dm {
                     user_id: assignment.participant_id.clone(),
-                    content:
-                        "The assignment has used its extensions. Submit, skip, or ask the host."
-                            .to_string(),
+                    content: crate::copy::no_more_extensions(&assignment.track_code, due_at),
                 },
                 now,
             )?;
@@ -5074,9 +5102,9 @@ pub fn decide_extension(
         &decision.event_id,
         &Effect::Dm {
             user_id: assignment.participant_id.clone(),
-            content:
-                "The host refused the extension. Submit, skip, or ask the host for a decision."
-                    .to_string(),
+            content: format!(
+                "The host said no to more time. Your deadline stays <t:{due_at}:f> (<t:{due_at}:R>)."
+            ),
         },
         now,
     )?;
@@ -5322,7 +5350,9 @@ pub fn decide_expiry(
                 &assignment.event_id,
                 &Effect::Dm {
                     user_id: assignment.participant_id.clone(),
-                    content: "The host set a 24-hour cooldown on your next offer.".to_string(),
+                    content: format!(
+                        "The host paused offers to you. Next offer earliest <t:{until}:R>."
+                    ),
                 },
                 now,
             )?;
@@ -5678,7 +5708,7 @@ pub(crate) fn apply_expiry_policy(
             event_id,
             &Effect::Dm {
                 user_id: assignment.participant_id.clone(),
-                content: "Your offer expired. The host decides the next step.".to_string(),
+                content: expired_offer_text(&assignment.track_code),
             },
             now,
         )?;
@@ -5688,7 +5718,7 @@ pub(crate) fn apply_expiry_policy(
             event_id,
             &Effect::Dm {
                 user_id: assignment.participant_id.clone(),
-                content: "Your offer expired. The track returns to the pool.".to_string(),
+                content: expired_offer_text(&assignment.track_code),
             },
             now,
         )?;
@@ -6135,7 +6165,7 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
                             user_id: assignment.participant_id.clone(),
                             event_id: event.id.clone(),
                             content: format!(
-                                "The edit deadline for track {} has passed. You can still send your file here, or ask for more time with /swap extend. The host decides the next step.",
+                                "The edit deadline for track {} has passed. You can still send your file here, or ask for more time with /swap extend.",
                                 assignment.track_code
                             ),
                         },
@@ -6185,7 +6215,7 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
                         user_id: assignment.participant_id.clone(),
                         event_id: event.id.clone(),
                         content: format!(
-                            "Track {}: {step} percent of the edit window has passed. Send your edit before the deadline.",
+                            "Track {}: {step}% of your time is gone. Due <t:{due_at}:R>.",
                             assignment.track_code
                         ),
                     },
@@ -6653,7 +6683,7 @@ mod reveal_tests {
 
     // scenario: Comments are published with attribution
     #[test]
-    fn reveal_messages_include_titles_fill_ins_gaps_and_comments() {
+    fn reveal_messages_include_titles_step_ins_and_comments() {
         let track = TrackCredits {
             track_code: "SAAAA".to_string(),
             title: Some("Midnight Draft".to_string()),
@@ -6686,11 +6716,12 @@ mod reveal_tests {
         };
         let messages = reveal_messages("Reveal", &[track]);
         let text = messages.join("\n");
-        assert!(text.contains("Midnight Draft (SAAAA)"));
-        assert!(text.contains("Editor (fill-in)"));
-        assert!(text.contains("gaps: 1"));
+        assert!(text.contains(
+            "**Midnight Draft** (SAAAA)\nStarted by Seed · edited by Editor (stepped in)"
+        ));
+        assert!(!text.contains("gaps"));
         assert!(text.contains("Editor: A great bassline."));
-        assert!(!text.contains("No edit;"));
+        assert!(!text.contains("No edit"));
     }
 
     #[test]

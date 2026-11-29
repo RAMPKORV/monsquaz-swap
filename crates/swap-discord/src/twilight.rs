@@ -694,12 +694,6 @@ fn subcommand_options(name: &str) -> Option<Vec<CommandOption>> {
             CommandOptionType::Boolean,
             false,
         )],
-        "claim" | "skip" => vec![option(
-            "token",
-            "Optional offer token.",
-            CommandOptionType::String,
-            false,
-        )],
         _ => Vec::new(),
     };
     (!options.is_empty()).then_some(options)
@@ -871,6 +865,15 @@ mod tests {
         assert_eq!(track_option.name, "track");
         assert_eq!(track_option.kind, CommandOptionType::String);
         assert_eq!(track_option.required, Some(false));
+        // The Claim and Skip buttons carry the offer, so the commands take no token.
+        for name in ["claim", "skip"] {
+            let subcommand = command
+                .options
+                .iter()
+                .find(|option| option.name == name)
+                .unwrap();
+            assert!(subcommand.options.is_none(), "/swap {name} has options");
+        }
     }
 
     #[test]
@@ -886,18 +889,18 @@ mod tests {
     #[test]
     fn a_slash_command_maps_to_the_contract() {
         let options = [CommandDataOption {
-            name: "claim".to_string(),
+            name: "extend".to_string(),
             value: CommandOptionValue::SubCommand(vec![CommandDataOption {
-                name: "token".to_string(),
-                value: CommandOptionValue::String("a1".to_string()),
+                name: "hours".to_string(),
+                value: CommandOptionValue::Integer(6),
             }]),
         }];
-        assert_eq!(parse_swap_subcommand("claim"), Some(SlashCommand::Claim));
+        assert_eq!(parse_swap_subcommand("extend"), Some(SlashCommand::Extend));
         let nested = match &options[0].value {
             CommandOptionValue::SubCommand(options) => options,
             _ => panic!("expected a subcommand"),
         };
         let fields = flatten_options(nested);
-        assert_eq!(fields.get("token").map(String::as_str), Some("a1"));
+        assert_eq!(fields.get("hours").map(String::as_str), Some("6"));
     }
 }

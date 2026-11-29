@@ -6,6 +6,7 @@
 //! transport and the UI call the same commands.
 
 pub mod clock;
+mod copy;
 pub mod delivery;
 pub mod effects;
 pub mod engine;

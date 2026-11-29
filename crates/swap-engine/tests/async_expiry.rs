@@ -830,3 +830,156 @@ fn a_claim_delivers_the_file_and_starts_the_deadline() {
     assert_eq!(row.due_at, Some(due));
     assert_eq!(window, 24 * 60 * 60, "the default edit window is 24 hours");
 }
+
+// MSW-153: the queue stops at the claim cap (REQ-ASYNC-004, ClaimsWithinCap).
+// scenario: The queue stops offers at the claim cap
+#[test]
+fn the_queue_stops_offers_at_the_claim_cap() {
+    let settings = EventSettings {
+        async_claims_per_participant: Some(1),
+        ..async_settings()
+    };
+    let fixture = Fixture::new(4, settings);
+    let first = fixture.offers(T3);
+    let (person, assignment_id, _) = first[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &person,
+        T3 + 1,
+    )
+    .unwrap();
+    // A skip after a claim counts as seen, so it uses the one claim.
+    skip(&fixture.db, EVENT, &person, T3 + 2).unwrap();
+
+    let next = dispatch_async_wave(&fixture.db, EVENT, T3 + 3).unwrap();
+    assert!(
+        offers(&next.effects)
+            .iter()
+            .all(|(user, _, _)| *user != person),
+        "the queue must not offer more than the claim cap"
+    );
+    assert!(
+        next.skips
+            .iter()
+            .any(|skip| skip.participant_id == person && skip.reason.contains("claim cap"))
+    );
+    // A later wave sends no offer and no second claim cap message.
+    let later = dispatch_async_wave(&fixture.db, EVENT, T3 + 4).unwrap();
+    assert!(
+        offers(&later.effects)
+            .iter()
+            .all(|(user, _, _)| *user != person)
+    );
+    let told = DeliveryRepo::pending(fixture.db.conn(), 1_000)
+        .unwrap()
+        .into_iter()
+        .filter(|row| row.recipient_id.as_deref() == Some(person.as_str()))
+        .filter(|row| String::from_utf8_lossy(&row.payload).contains("no claims left"))
+        .count();
+    assert_eq!(told, 1, "the bot tells the participant once");
+}
+
+// MSW-156: a pause that commits while a wave waits for the write lock
+// stops the offer. The wave reads its inputs inside the write transaction.
+// scenario: A pause during a release wave stops the offer
+#[test]
+fn a_pause_during_a_wave_stops_the_offer() {
+    let fixture = Fixture::new(3, async_settings());
+    let path = fixture._directory.path().join("swap.db");
+    let wave_db = Db::open(&path).unwrap();
+    let host = Db::open(&path).unwrap();
+    host.conn().execute_batch("BEGIN IMMEDIATE").unwrap();
+    let wave = std::thread::spawn(move || dispatch_async_wave(&wave_db, EVENT, T3));
+    // Give the wave time to reach the write lock. A slow start only reads the
+    // pause after the commit, so the test cannot fail on a correct engine.
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    let paused = user(0);
+    let mut participant = ParticipantRepo::get(host.conn(), EVENT, &paused)
+        .unwrap()
+        .unwrap();
+    participant.readiness = Readiness::Paused;
+    ParticipantRepo::upsert(host.conn(), &participant).unwrap();
+    host.conn().execute_batch("COMMIT").unwrap();
+
+    let outcome = wave.join().unwrap().unwrap();
+    assert!(
+        offers(&outcome.effects)
+            .iter()
+            .all(|(user, _, _)| *user != paused),
+        "a paused participant must not get an offer"
+    );
+    assert!(
+        AssignmentRepo::list_active(fixture.db.conn(), EVENT)
+            .unwrap()
+            .iter()
+            .all(|assignment| assignment.participant_id != paused)
+    );
+}
+
+// MSW-147: the tick reports a failed release wave instead of dropping it, and
+// the failed wave leaves no partial write.
+// scenario: A failed release wave sends nothing and runs again
+#[test]
+fn the_tick_reports_a_failed_release_wave() {
+    let fixture = Fixture::new(3, async_settings());
+    fixture
+        .db
+        .conn()
+        .execute_batch(
+            "CREATE TRIGGER inject_offer_failure BEFORE INSERT ON assignments
+             BEGIN SELECT RAISE(ABORT, 'injected offer failure'); END;",
+        )
+        .unwrap();
+    // 20:00 in Stockholm on the first day: the first release wave is due.
+    let now = 19 * 60 * 60;
+    let error = tick_deadlines(&fixture.db, now).unwrap_err();
+    assert!(
+        error.to_string().contains("injected offer failure"),
+        "{error}"
+    );
+    // A second failing check adds no second host log entry.
+    tick_deadlines(&fixture.db, now + 60).unwrap_err();
+    let failed = swap_db::AuditRepo::list_for_event(fixture.db.conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .filter(|entry| entry.action == "Async release wave failed")
+        .collect::<Vec<_>>();
+    assert_eq!(failed.len(), 1, "the host log shows the failed wave once");
+    assert!(failed[0].detail_json.contains("injected offer failure"));
+    assert!(
+        AssignmentRepo::list_active(fixture.db.conn(), EVENT)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        MetaRepo::get(
+            fixture.db.conn(),
+            &format!("async-release:{EVENT}:1970-01-01:1")
+        )
+        .unwrap()
+        .is_none(),
+        "a failed wave must not keep its wave mark"
+    );
+    fixture
+        .db
+        .conn()
+        .execute_batch("DROP TRIGGER inject_offer_failure")
+        .unwrap();
+    tick_deadlines(&fixture.db, now).unwrap();
+    assert_eq!(
+        AssignmentRepo::list_active(fixture.db.conn(), EVENT)
+            .unwrap()
+            .len(),
+        3,
+        "the next tick sends the wave"
+    );
+    assert!(
+        swap_db::AuditRepo::list_for_event(fixture.db.conn(), EVENT)
+            .unwrap()
+            .iter()
+            .any(|entry| entry.action == "Async release wave")
+    );
+}

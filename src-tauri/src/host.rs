@@ -18,7 +18,7 @@ use swap_db::{
 use swap_engine::{
     CreditEntry, EngineError, EventSettings, ExpiryProtection, FillInFlow, LeaveActor, Mode,
     ReofferAfterExpiry, TrackCredits, accept_late_seed, add_availability, add_track_comment,
-    assign_fill_in, async_coverage, create_event_with_secret, decide_expiry, dispatch_async_wave,
+    assign_fill_in, async_coverage, create_event_in, decide_expiry, dispatch_async_wave,
     edit_plan_assignment, extend_seed_deadline, fill_in_available, fill_in_candidates,
     fill_in_review, generate_schedule, leave_event, lock_roster, move_round_deadline,
     next_async_release, open_round, open_seed_round, pass_fill_in_unchanged, pending_late_seeds,
@@ -1128,10 +1128,13 @@ fn reveal_estimate(
 }
 
 #[tauri::command]
-pub fn host_event_setup(app: AppHandle) -> Result<SetupDataDto, String> {
-    let db = open_db(&app)?;
-    let host_settings = read_settings(&app).unwrap_or_default();
-    setup_data(&db, &host_settings.timezone)
+pub async fn host_event_setup(app: AppHandle) -> Result<SetupDataDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let host_settings = read_settings(&app).unwrap_or_default();
+        setup_data(&db, &host_settings.timezone)
+    })
+    .await
 }
 
 fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, String> {
@@ -1157,13 +1160,16 @@ fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, String> {
 }
 
 #[tauri::command]
-pub fn host_set_participant_paused(
+pub async fn host_set_participant_paused(
     app: AppHandle,
     user_id: String,
     paused: bool,
 ) -> Result<PeopleDataDto, String> {
-    let db = open_db(&app)?;
-    set_participant_paused(&db, &user_id, paused)
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        set_participant_paused(&db, &user_id, paused)
+    })
+    .await
 }
 
 fn set_participant_paused(db: &Db, user_id: &str, paused: bool) -> Result<PeopleDataDto, String> {
@@ -1227,15 +1233,18 @@ fn set_participant_paused(db: &Db, user_id: &str, paused: bool) -> Result<People
 
 /// D-051: the host marks a person as left. The UI asks twice first.
 #[tauri::command]
-pub fn host_mark_participant_left(
+pub async fn host_mark_participant_left(
     app: AppHandle,
     user_id: String,
 ) -> Result<PeopleDataDto, String> {
-    let db = open_db(&app)?;
-    let people = mark_participant_left(&db, &user_id)?;
-    #[cfg(feature = "live")]
-    app.state::<crate::live_runtime::LiveRuntime>().wake();
-    Ok(people)
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let people = mark_participant_left(&db, &user_id)?;
+        #[cfg(feature = "live")]
+        app.state::<crate::live_runtime::LiveRuntime>().wake();
+        Ok(people)
+    })
+    .await
 }
 
 fn mark_participant_left(db: &Db, user_id: &str) -> Result<PeopleDataDto, String> {
@@ -1252,12 +1261,18 @@ fn mark_participant_left(db: &Db, user_id: &str) -> Result<PeopleDataDto, String
 /// D-051: the host asks a person who left to come back. The bot sends one DM
 /// with Confirm and Decline. The UI asks twice first.
 #[tauri::command]
-pub fn host_restore_participant(app: AppHandle, user_id: String) -> Result<PeopleDataDto, String> {
-    let db = open_db(&app)?;
-    let people = restore_participant(&db, &user_id)?;
-    #[cfg(feature = "live")]
-    app.state::<crate::live_runtime::LiveRuntime>().wake();
-    Ok(people)
+pub async fn host_restore_participant(
+    app: AppHandle,
+    user_id: String,
+) -> Result<PeopleDataDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let people = restore_participant(&db, &user_id)?;
+        #[cfg(feature = "live")]
+        app.state::<crate::live_runtime::LiveRuntime>().wake();
+        Ok(people)
+    })
+    .await
 }
 
 fn restore_participant(db: &Db, user_id: &str) -> Result<PeopleDataDto, String> {
@@ -1267,40 +1282,49 @@ fn restore_participant(db: &Db, user_id: &str) -> Result<PeopleDataDto, String> 
 }
 
 #[tauri::command]
-pub fn host_add_availability(
+pub async fn host_add_availability(
     app: AppHandle,
     participant_id: String,
     starts_at: i64,
     ends_at: i64,
     note: Option<String>,
 ) -> Result<PeopleDataDto, String> {
-    let db = open_db(&app)?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    add_availability(
-        &db,
-        &event.id,
-        &participant_id,
-        starts_at,
-        ends_at,
-        note.as_deref(),
-        now_secs(),
-    )
-    .map_err(|error| error.to_string())?;
-    people_data(&db)
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        add_availability(
+            &db,
+            &event.id,
+            &participant_id,
+            starts_at,
+            ends_at,
+            note.as_deref(),
+            now_secs(),
+        )
+        .map_err(|error| error.to_string())?;
+        people_data(&db)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn host_remove_availability(app: AppHandle, id: String) -> Result<PeopleDataDto, String> {
-    let db = open_db(&app)?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    remove_availability(&db, &event.id, &id, now_secs()).map_err(|error| error.to_string())?;
-    people_data(&db)
+pub async fn host_remove_availability(app: AppHandle, id: String) -> Result<PeopleDataDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        remove_availability(&db, &event.id, &id, now_secs()).map_err(|error| error.to_string())?;
+        people_data(&db)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn host_people(app: AppHandle) -> Result<PeopleDataDto, String> {
-    let db = open_db(&app)?;
-    people_data(&db)
+pub async fn host_people(app: AppHandle) -> Result<PeopleDataDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        people_data(&db)
+    })
+    .await
 }
 
 fn person_role(role: Role) -> &'static str {
@@ -1393,9 +1417,12 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
 }
 
 #[tauri::command]
-pub fn host_plan(app: AppHandle) -> Result<PlanDataDto, String> {
-    let db = open_db(&app)?;
-    plan_data(&db)
+pub async fn host_plan(app: AppHandle) -> Result<PlanDataDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        plan_data(&db)
+    })
+    .await
 }
 
 fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
@@ -1871,9 +1898,15 @@ fn live_exchange_rounds(seeds: u32, cap: Option<u32>) -> u32 {
 }
 
 #[tauri::command]
-pub fn host_create_event(app: AppHandle, draft: EventDraftDto) -> Result<EventSummaryDto, String> {
-    let db = open_db(&app)?;
-    create_host_event(&db, draft)
+pub async fn host_create_event(
+    app: AppHandle,
+    draft: EventDraftDto,
+) -> Result<EventSummaryDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        create_host_event(&db, draft)
+    })
+    .await
 }
 
 fn create_host_event(db: &Db, draft: EventDraftDto) -> Result<EventSummaryDto, String> {
@@ -1941,10 +1974,24 @@ fn create_host_event_with_secret(
     settings.validate().map_err(|error| error.to_string())?;
     let now = now_secs();
     let id = format!("evt-{}", now_nanos());
-    create_event_with_secret(db, &id, &draft.name, now as u64, &settings, secret_hex, now)
+    // The event, its audit entry, and the current-event mark commit together
+    // (MSW-147).
+    let transaction = db
+        .conn()
+        .unchecked_transaction()
         .map_err(|error| error.to_string())?;
+    create_event_in(
+        &transaction,
+        &id,
+        &draft.name,
+        now as u64,
+        &settings,
+        secret_hex,
+        now,
+    )
+    .map_err(action_error)?;
     AuditRepo::insert(
-        db.conn(),
+        &transaction,
         &id,
         now,
         "Host",
@@ -1952,8 +1999,12 @@ fn create_host_event_with_secret(
         Some(&draft.name),
         &serde_json::to_string(&settings).unwrap_or_else(|_| "{}".to_string()),
     )
-    .map_err(|error| error.to_string())?;
-    MetaRepo::set(db.conn(), "host.current_event", &id).map_err(|error| error.to_string())?;
+    .map_err(|_| ACTION_NOT_RECORDED.to_string())?;
+    MetaRepo::set(&transaction, "host.current_event", &id)
+        .map_err(|_| ACTION_NOT_RECORDED.to_string())?;
+    transaction
+        .commit()
+        .map_err(|_| ACTION_NOT_RECORDED.to_string())?;
     let event = EventRepo::get(db.conn(), &id)
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "the event was not stored".to_string())?;
@@ -1961,15 +2012,21 @@ fn create_host_event_with_secret(
 }
 
 #[tauri::command]
-pub fn host_generate_plan(app: AppHandle) -> Result<PlanDataDto, String> {
-    let db = open_db(&app)?;
-    generate_host_plan(&db)
+pub async fn host_generate_plan(app: AppHandle) -> Result<PlanDataDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        generate_host_plan(&db)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn host_repair_groups(app: AppHandle) -> Result<PlanDataDto, String> {
-    let db = open_db(&app)?;
-    repair_host_groups(&db)
+pub async fn host_repair_groups(app: AppHandle) -> Result<PlanDataDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        repair_host_groups(&db)
+    })
+    .await
 }
 
 #[derive(Debug, Serialize)]
@@ -1979,14 +2036,17 @@ pub struct AsyncWaveDto {
 }
 
 #[tauri::command]
-pub fn host_async_dispatch(app: AppHandle) -> Result<AsyncWaveDto, String> {
-    let db = open_db(&app)?;
-    let result = dispatch_host_async_wave(&db);
-    if result.as_ref().is_ok_and(|wave| wave.offers > 0) {
-        #[cfg(feature = "live")]
-        app.state::<crate::live_runtime::LiveRuntime>().wake();
-    }
-    result
+pub async fn host_async_dispatch(app: AppHandle) -> Result<AsyncWaveDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let result = dispatch_host_async_wave(&db);
+        if result.as_ref().is_ok_and(|wave| wave.offers > 0) {
+            #[cfg(feature = "live")]
+            app.state::<crate::live_runtime::LiveRuntime>().wake();
+        }
+        result
+    })
+    .await
 }
 
 fn dispatch_host_async_wave(db: &Db) -> Result<AsyncWaveDto, String> {
@@ -2001,22 +2061,9 @@ fn dispatch_host_async_wave(db: &Db) -> Result<AsyncWaveDto, String> {
 fn repair_host_groups(db: &Db) -> Result<PlanDataDto, String> {
     let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
     let now = now_secs();
-    let outcome = repair_group_schedule(db, &event.id, now).map_err(|error| error.to_string())?;
-    AuditRepo::insert(
-        db.conn(),
-        &event.id,
-        now,
-        "Host",
-        "Groups repaired",
-        Some(&format!("Plan v{}", outcome.version)),
-        &serde_json::json!({
-            "from": outcome.previous_sizes,
-            "to": outcome.sizes,
-            "commitment": outcome.commitment
-        })
-        .to_string(),
-    )
-    .map_err(|error| error.to_string())?;
+    // The engine writes the plan and the "Groups repaired" audit entry in one
+    // transaction.
+    repair_group_schedule(db, &event.id, now).map_err(action_error)?;
     plan_data(db)
 }
 
@@ -2026,28 +2073,20 @@ fn generate_host_plan(db: &Db) -> Result<PlanDataDto, String> {
     if event.state == EventState::Signup {
         return Err("Lock the roster before you generate the schedule.".to_string());
     }
-    let outcome = generate_schedule(db, &event.id, now).map_err(|error| error.to_string())?;
-    AuditRepo::insert(
-        db.conn(),
-        &event.id,
-        now,
-        "Host",
-        "Schedule generated",
-        Some(&format!("Plan v{}", outcome.version)),
-        &serde_json::json!({ "rounds": outcome.rounds, "commitment": outcome.commitment })
-            .to_string(),
-    )
-    .map_err(|error| error.to_string())?;
+    generate_schedule(db, &event.id, now).map_err(action_error)?;
     plan_data(db)
 }
 
 #[tauri::command]
-pub fn host_start_async_event(app: AppHandle) -> Result<EventSummaryDto, String> {
-    let db = open_db(&app)?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    start_async_event(&db, &event.id, now_secs()).map_err(|error| error.to_string())?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    summary(&db, &event)
+pub async fn host_start_async_event(app: AppHandle) -> Result<EventSummaryDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        start_async_event(&db, &event.id, now_secs()).map_err(|error| error.to_string())?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        summary(&db, &event)
+    })
+    .await
 }
 
 #[derive(Debug, Serialize)]
@@ -2097,65 +2136,78 @@ pub struct FillInReviewDto {
 }
 
 #[tauri::command]
-pub fn host_fill_in_review(
+pub async fn host_fill_in_review(
     app: AppHandle,
     track_code: String,
     round_no: u32,
 ) -> Result<FillInReviewDto, String> {
-    let db = open_db(&app)?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    let review = fill_in_review(&db, &event.id, &track_code, round_no, now_secs())
-        .map_err(|error| error.to_string())?;
-    Ok(FillInReviewDto {
-        candidates: review
-            .candidates
-            .into_iter()
-            .map(FillInCandidateDto::from)
-            .collect(),
-        ineligible: review
-            .ineligible
-            .into_iter()
-            .map(|person| FillInIneligibleDto {
-                participant_id: person.participant_id,
-                display_name: person.display_name,
-                seen: person.seen,
-                cap: person.cap,
-                edits: person.edits,
-                reason: person.reason,
-            })
-            .collect(),
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let review = fill_in_review(&db, &event.id, &track_code, round_no, now_secs())
+            .map_err(|error| error.to_string())?;
+        Ok(FillInReviewDto {
+            candidates: review
+                .candidates
+                .into_iter()
+                .map(FillInCandidateDto::from)
+                .collect(),
+            ineligible: review
+                .ineligible
+                .into_iter()
+                .map(|person| FillInIneligibleDto {
+                    participant_id: person.participant_id,
+                    display_name: person.display_name,
+                    seen: person.seen,
+                    cap: person.cap,
+                    edits: person.edits,
+                    reason: person.reason,
+                })
+                .collect(),
+        })
     })
+    .await
 }
 
 #[tauri::command]
-pub fn host_assign_fill_in(
+pub async fn host_assign_fill_in(
     app: AppHandle,
     track_code: String,
     round_no: u32,
     participant_id: String,
     due_at: Option<i64>,
 ) -> Result<(), String> {
-    let db = open_db(&app)?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    assign_fill_in(
-        &db,
-        &event.id,
-        &track_code,
-        round_no,
-        &participant_id,
-        due_at,
-        now_secs(),
-    )
-    .map_err(|error| error.to_string())?;
-    Ok(())
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        assign_fill_in(
+            &db,
+            &event.id,
+            &track_code,
+            round_no,
+            &participant_id,
+            due_at,
+            now_secs(),
+        )
+        .map_err(|error| error.to_string())?;
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn host_pass_fill_in(app: AppHandle, track_code: String, round_no: u32) -> Result<(), String> {
-    let db = open_db(&app)?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    pass_fill_in_unchanged(&db, &event.id, &track_code, round_no, now_secs())
-        .map_err(|error| error.to_string())
+pub async fn host_pass_fill_in(
+    app: AppHandle,
+    track_code: String,
+    round_no: u32,
+) -> Result<(), String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        pass_fill_in_unchanged(&db, &event.id, &track_code, round_no, now_secs())
+            .map_err(|error| error.to_string())
+    })
+    .await
 }
 
 #[derive(Debug, Serialize)]
@@ -2167,177 +2219,213 @@ pub struct FillInListDto {
 }
 
 #[tauri::command]
-pub fn host_start_fill_in_list(
+pub async fn host_start_fill_in_list(
     app: AppHandle,
     track_code: String,
     round_no: u32,
     participant_ids: Vec<String>,
 ) -> Result<FillInListDto, String> {
-    let db = open_db(&app)?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    let outcome = swap_engine::start_fill_in_list(
-        &db,
-        &event.id,
-        &track_code,
-        round_no,
-        &participant_ids,
-        now_secs(),
-    )
-    .map_err(|error| error.to_string())?;
-    Ok(FillInListDto {
-        offered_to: outcome.offered_to,
-        status: outcome.status,
-        decision_opened: outcome.decision_opened,
-    })
-}
-
-#[tauri::command]
-pub fn host_export_reveal_zip(app: AppHandle, path: String) -> Result<String, String> {
-    let db = open_db(&app)?;
-    let store = open_store(&app)?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    let bytes = reveal_zip(&db, &store, &event.id).map_err(|error| error.to_string())?;
-    fs::write(&path, bytes).map_err(|error| error.to_string())?;
-    Ok(path)
-}
-
-#[tauri::command]
-pub fn host_upload_pack(app: AppHandle, path: String) -> Result<PackDto, String> {
-    let db = open_db(&app)?;
-    let store = open_store(&app)?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    let source = Path::new(&path);
-    let filename = source
-        .file_name()
-        .and_then(|name| name.to_str())
-        .ok_or_else(|| "the pack file has no name".to_string())?;
-    let bytes = fs::read(source).map_err(|error| error.to_string())?;
-    let outcome = upload_pack(&db, &store, &event.id, filename, &bytes, now_secs())
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let outcome = swap_engine::start_fill_in_list(
+            &db,
+            &event.id,
+            &track_code,
+            round_no,
+            &participant_ids,
+            now_secs(),
+        )
         .map_err(|error| error.to_string())?;
-    Ok(PackDto {
-        id: outcome.id,
-        filename: filename.to_string(),
-        sha256: outcome.sha256,
-        size: outcome.size,
-        locked: false,
+        Ok(FillInListDto {
+            offered_to: outcome.offered_to,
+            status: outcome.status,
+            decision_opened: outcome.decision_opened,
+        })
     })
+    .await
 }
 
 #[tauri::command]
-pub fn host_open_seed_round(
+pub async fn host_export_reveal_zip(app: AppHandle, path: String) -> Result<String, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let store = open_store(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let bytes = reveal_zip(&db, &store, &event.id).map_err(|error| error.to_string())?;
+        fs::write(&path, bytes).map_err(|error| error.to_string())?;
+        Ok(path)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn host_upload_pack(app: AppHandle, path: String) -> Result<PackDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let store = open_store(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let source = Path::new(&path);
+        let filename = source
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or_else(|| "the pack file has no name".to_string())?;
+        let bytes = fs::read(source).map_err(|error| error.to_string())?;
+        let outcome = upload_pack(&db, &store, &event.id, filename, &bytes, now_secs())
+            .map_err(|error| error.to_string())?;
+        Ok(PackDto {
+            id: outcome.id,
+            filename: filename.to_string(),
+            sha256: outcome.sha256,
+            size: outcome.size,
+            locked: false,
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn host_open_seed_round(
     app: AppHandle,
     deadline_at: i64,
     channel_id: Option<String>,
 ) -> Result<EventSummaryDto, String> {
-    let db = open_db(&app)?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    open_seed_round(
-        &db,
-        &event.id,
-        deadline_at,
-        channel_id.as_deref(),
-        now_secs(),
-    )
-    .map_err(|error| error.to_string())?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    summary(&db, &event)
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        open_seed_round(
+            &db,
+            &event.id,
+            deadline_at,
+            channel_id.as_deref(),
+            now_secs(),
+        )
+        .map_err(|error| error.to_string())?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        summary(&db, &event)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn host_extend_seed_deadline(
+pub async fn host_extend_seed_deadline(
     app: AppHandle,
     deadline_at: i64,
 ) -> Result<EventSummaryDto, String> {
-    let db = open_db(&app)?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    extend_seed_deadline(&db, &event.id, deadline_at, now_secs())
-        .map_err(|error| error.to_string())?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    summary(&db, &event)
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        extend_seed_deadline(&db, &event.id, deadline_at, now_secs())
+            .map_err(|error| error.to_string())?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        summary(&db, &event)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn host_reopen_seed_round(app: AppHandle, deadline_at: i64) -> Result<EventSummaryDto, String> {
-    let db = open_db(&app)?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    reopen_seed_round(&db, &event.id, deadline_at, now_secs())
-        .map_err(|error| error.to_string())?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    summary(&db, &event)
+pub async fn host_reopen_seed_round(
+    app: AppHandle,
+    deadline_at: i64,
+) -> Result<EventSummaryDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        reopen_seed_round(&db, &event.id, deadline_at, now_secs())
+            .map_err(|error| error.to_string())?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        summary(&db, &event)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn host_pending_late_seeds(app: AppHandle) -> Result<Vec<LateSeedDto>, String> {
-    let db = open_db(&app)?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    Ok(pending_late_seeds(&db, &event.id)
-        .map_err(|error| error.to_string())?
-        .into_iter()
-        .map(|seed| LateSeedDto {
-            id: seed.id,
-            display_name: seed.display_name,
-            track_code: seed.track_code,
-            created_at: seed.created_at,
-        })
-        .collect())
+pub async fn host_pending_late_seeds(app: AppHandle) -> Result<Vec<LateSeedDto>, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        Ok(pending_late_seeds(&db, &event.id)
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .map(|seed| LateSeedDto {
+                id: seed.id,
+                display_name: seed.display_name,
+                track_code: seed.track_code,
+                created_at: seed.created_at,
+            })
+            .collect())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn host_decide_late_seed(
+pub async fn host_decide_late_seed(
     app: AppHandle,
     id: String,
     accept: bool,
     reason: Option<String>,
 ) -> Result<EventSummaryDto, String> {
-    let db = open_db(&app)?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    if accept {
-        accept_late_seed(&db, &event.id, &id, now_secs()).map_err(|error| error.to_string())?;
-    } else {
-        reject_late_seed(
-            &db,
-            &event.id,
-            &id,
-            reason.as_deref().unwrap_or("not a fit for this event"),
-            now_secs(),
-        )
-        .map_err(|error| error.to_string())?;
-    }
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    summary(&db, &event)
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        if accept {
+            accept_late_seed(&db, &event.id, &id, now_secs()).map_err(|error| error.to_string())?;
+        } else {
+            reject_late_seed(
+                &db,
+                &event.id,
+                &id,
+                reason.as_deref().unwrap_or("not a fit for this event"),
+                now_secs(),
+            )
+            .map_err(|error| error.to_string())?;
+        }
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        summary(&db, &event)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn host_move_round_deadline(
+pub async fn host_move_round_deadline(
     app: AppHandle,
     round_no: u32,
     deadline_at: i64,
     reason: String,
 ) -> Result<EventSummaryDto, String> {
-    let db = open_db(&app)?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    move_round_deadline(&db, &event.id, round_no, deadline_at, &reason, now_secs())
-        .map_err(|error| error.to_string())?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    summary(&db, &event)
-}
-
-#[tauri::command]
-pub fn host_verify_commitment(app: AppHandle) -> Result<VerifyDto, String> {
-    let db = open_db(&app)?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    let outcome = verify_commitment(&db, &event.id).map_err(|error| error.to_string())?;
-    Ok(VerifyDto {
-        recipe: outcome.recipe,
-        commitment: outcome.commitment,
-        verified: outcome.verified,
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        move_round_deadline(&db, &event.id, round_no, deadline_at, &reason, now_secs())
+            .map_err(|error| error.to_string())?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        summary(&db, &event)
     })
+    .await
 }
 
 #[tauri::command]
-pub fn host_lock_roster(app: AppHandle) -> Result<RosterLockDto, String> {
-    let db = open_db(&app)?;
-    lock_host_roster(&db)
+pub async fn host_verify_commitment(app: AppHandle) -> Result<VerifyDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let outcome = verify_commitment(&db, &event.id).map_err(|error| error.to_string())?;
+        Ok(VerifyDto {
+            recipe: outcome.recipe,
+            commitment: outcome.commitment,
+            verified: outcome.verified,
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn host_lock_roster(app: AppHandle) -> Result<RosterLockDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        lock_host_roster(&db)
+    })
+    .await
 }
 
 fn lock_host_roster(db: &Db) -> Result<RosterLockDto, String> {
@@ -2351,64 +2439,76 @@ fn lock_host_roster(db: &Db) -> Result<RosterLockDto, String> {
 }
 
 #[tauri::command]
-pub fn host_open_round(app: AppHandle, round: u32) -> Result<RoundOpenDto, String> {
-    let db = open_db(&app)?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    let now = now_secs();
-    let outcome = open_round(&db, &event.id, round, now).map_err(|error| error.to_string())?;
-    #[cfg(feature = "live")]
-    app.state::<crate::live_runtime::LiveRuntime>().wake();
-    Ok(RoundOpenDto {
-        round,
-        offers: outcome.offers,
+pub async fn host_open_round(app: AppHandle, round: u32) -> Result<RoundOpenDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let now = now_secs();
+        let outcome = open_round(&db, &event.id, round, now).map_err(|error| error.to_string())?;
+        #[cfg(feature = "live")]
+        app.state::<crate::live_runtime::LiveRuntime>().wake();
+        Ok(RoundOpenDto {
+            round,
+            offers: outcome.offers,
+        })
     })
+    .await
 }
 
 #[tauri::command]
-pub fn host_reveal(app: AppHandle) -> Result<RevealDto, String> {
-    let db = open_db(&app)?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    let settings = host_settings(app.clone()).unwrap_or_default();
-    let channel = settings.reveal_channel_id.trim();
-    if channel.is_empty() {
-        return Err("Map the reveal channel before you reveal the event.".to_string());
-    }
-    let now = now_secs();
-    match reveal_with_channel(&db, &event.id, Some(channel), now) {
-        Ok(outcome) => {
-            AuditRepo::insert(
-                db.conn(),
-                &event.id,
-                now,
-                "Host",
-                "Event revealed",
-                None,
-                &serde_json::json!({ "tracks": outcome.tracks.len() }).to_string(),
-            )
-            .map_err(|error| error.to_string())?;
-            #[cfg(feature = "live")]
-            app.state::<crate::live_runtime::LiveRuntime>().wake();
-            Ok(RevealDto {
-                published: true,
-                blocked: Vec::new(),
-                tracks: outcome.tracks.into_iter().map(reveal_track_dto).collect(),
-            })
+pub async fn host_reveal(app: AppHandle) -> Result<RevealDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let settings = read_settings(&app).unwrap_or_default();
+        let channel = settings.reveal_channel_id.trim();
+        if channel.is_empty() {
+            return Err("Map the reveal channel before you reveal the event.".to_string());
         }
-        Err(EngineError::PendingAssignments { ids, .. }) => Ok(RevealDto {
-            published: false,
-            blocked: ids
-                .into_iter()
-                .map(|id| {
-                    AssignmentRepo::get(db.conn(), &id)
-                        .ok()
-                        .flatten()
-                        .map(|assignment| blocked_label(&assignment.track_code, assignment.round))
-                        .unwrap_or(id)
+        let now = now_secs();
+        match reveal_with_channel(&db, &event.id, Some(channel), now) {
+            Ok(outcome) => {
+                #[cfg(feature = "live")]
+                app.state::<crate::live_runtime::LiveRuntime>().wake();
+                Ok(RevealDto {
+                    published: true,
+                    blocked: Vec::new(),
+                    tracks: outcome.tracks.into_iter().map(reveal_track_dto).collect(),
                 })
-                .collect(),
-            tracks: Vec::new(),
-        }),
-        Err(error) => Err(error.to_string()),
+            }
+            Err(EngineError::PendingAssignments { ids, .. }) => Ok(RevealDto {
+                published: false,
+                blocked: ids
+                    .into_iter()
+                    .map(|id| {
+                        AssignmentRepo::get(db.conn(), &id)
+                            .ok()
+                            .flatten()
+                            .map(|assignment| {
+                                blocked_label(&assignment.track_code, assignment.round)
+                            })
+                            .unwrap_or(id)
+                    })
+                    .collect(),
+                tracks: Vec::new(),
+            }),
+            Err(error) => Err(action_error(error)),
+        }
+    })
+    .await
+}
+
+/// The host text when a host action cannot write its change and audit entry.
+/// The transaction rolled back, so nothing changed (MSW-147).
+pub(crate) const ACTION_NOT_RECORDED: &str =
+    "Nothing changed. The app could not record the action. Try again.";
+
+/// A database failure in a host action means the action rolled back. Other
+/// engine errors keep their own text.
+pub(crate) fn action_error(error: EngineError) -> String {
+    match error {
+        EngineError::Db(_) => ACTION_NOT_RECORDED.to_string(),
+        other => other.to_string(),
     }
 }
 
@@ -2517,95 +2617,114 @@ fn reveal_package_dto(secret: &[u8; 32], db: &Db) -> Result<RevealPackageDto, St
 }
 
 #[tauri::command]
-pub fn host_reveal_package(app: AppHandle) -> Result<RevealPackageDto, String> {
-    let db = open_db(&app)?;
-    let secret = crate::preview::secret(&app)?;
-    reveal_package_dto(&secret, &db)
+pub async fn host_reveal_package(app: AppHandle) -> Result<RevealPackageDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let secret = crate::preview::secret(&app)?;
+        reveal_package_dto(&secret, &db)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn host_set_track_title(
+pub async fn host_set_track_title(
     app: AppHandle,
     track_code: String,
     title: String,
 ) -> Result<RevealPackageDto, String> {
-    let db = open_db(&app)?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    set_track_title(&db, &event.id, &track_code, &title, "host", now_secs())
-        .map_err(|error| error.to_string())?;
-    let secret = crate::preview::secret(&app)?;
-    reveal_package_dto(&secret, &db)
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        set_track_title(&db, &event.id, &track_code, &title, "host", now_secs())
+            .map_err(|error| error.to_string())?;
+        let secret = crate::preview::secret(&app)?;
+        reveal_package_dto(&secret, &db)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn host_add_track_comment(
+pub async fn host_add_track_comment(
     app: AppHandle,
     track_code: String,
     participant_id: String,
     kind: String,
     body: String,
 ) -> Result<RevealPackageDto, String> {
-    let db = open_db(&app)?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    add_track_comment(
-        &db,
-        &event.id,
-        &track_code,
-        &participant_id,
-        &kind,
-        &body,
-        now_secs(),
-    )
-    .map_err(|error| error.to_string())?;
-    let secret = crate::preview::secret(&app)?;
-    reveal_package_dto(&secret, &db)
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        add_track_comment(
+            &db,
+            &event.id,
+            &track_code,
+            &participant_id,
+            &kind,
+            &body,
+            now_secs(),
+        )
+        .map_err(|error| error.to_string())?;
+        let secret = crate::preview::secret(&app)?;
+        reveal_package_dto(&secret, &db)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn host_redact_track_comment(
+pub async fn host_redact_track_comment(
     app: AppHandle,
     comment_id: String,
 ) -> Result<RevealPackageDto, String> {
-    let db = open_db(&app)?;
-    redact_track_comment(&db, &comment_id, now_secs()).map_err(|error| error.to_string())?;
-    let secret = crate::preview::secret(&app)?;
-    reveal_package_dto(&secret, &db)
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        redact_track_comment(&db, &comment_id, now_secs()).map_err(|error| error.to_string())?;
+        let secret = crate::preview::secret(&app)?;
+        reveal_package_dto(&secret, &db)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn host_decide_extension(
+pub async fn host_decide_extension(
     app: AppHandle,
     decision_id: String,
     approve: bool,
     reason: String,
 ) -> Result<String, String> {
-    let db = open_db(&app)?;
-    let outcome = swap_engine::decide_extension(&db, &decision_id, approve, &reason, now_secs())
-        .map_err(|error| error.to_string())?;
-    #[cfg(feature = "live")]
-    app.state::<crate::live_runtime::LiveRuntime>().wake();
-    Ok(match outcome.status {
-        swap_engine::ExtensionStatus::Approved => "approved",
-        swap_engine::ExtensionStatus::Refused => "refused",
-        swap_engine::ExtensionStatus::PendingHost => "pending",
-    }
-    .to_string())
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let outcome =
+            swap_engine::decide_extension(&db, &decision_id, approve, &reason, now_secs())
+                .map_err(|error| error.to_string())?;
+        #[cfg(feature = "live")]
+        app.state::<crate::live_runtime::LiveRuntime>().wake();
+        Ok(match outcome.status {
+            swap_engine::ExtensionStatus::Approved => "approved",
+            swap_engine::ExtensionStatus::Refused => "refused",
+            swap_engine::ExtensionStatus::PendingHost => "pending",
+        }
+        .to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn host_decide_deadline(
+pub async fn host_decide_deadline(
     app: AppHandle,
     assignment_id: String,
     action: String,
     hours: i64,
     reason: String,
 ) -> Result<(), String> {
-    let db = open_db(&app)?;
-    swap_engine::decide_deadline(&db, &assignment_id, &action, hours, &reason, now_secs())
-        .map_err(|error| error.to_string())?;
-    #[cfg(feature = "live")]
-    app.state::<crate::live_runtime::LiveRuntime>().wake();
-    Ok(())
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        swap_engine::decide_deadline(&db, &assignment_id, &action, hours, &reason, now_secs())
+            .map_err(|error| error.to_string())?;
+        #[cfg(feature = "live")]
+        app.state::<crate::live_runtime::LiveRuntime>().wake();
+        Ok(())
+    })
+    .await
 }
 
 /// The host accepts the welcome-back card: every deadline that the outage
@@ -2622,71 +2741,86 @@ fn outage_length(seconds: i64) -> String {
 }
 
 #[tauri::command]
-pub fn host_extend_after_outage(app: AppHandle, decision_id: String) -> Result<usize, String> {
-    let db = open_db(&app)?;
-    let moved = swap_engine::extend_after_outage(&db, &decision_id, now_secs())
-        .map_err(|error| error.to_string())?;
-    #[cfg(feature = "live")]
-    app.state::<crate::live_runtime::LiveRuntime>().wake();
-    Ok(moved)
+pub async fn host_extend_after_outage(
+    app: AppHandle,
+    decision_id: String,
+) -> Result<usize, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let moved = swap_engine::extend_after_outage(&db, &decision_id, now_secs())
+            .map_err(|error| error.to_string())?;
+        #[cfg(feature = "live")]
+        app.state::<crate::live_runtime::LiveRuntime>().wake();
+        Ok(moved)
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn host_decide_expiry(
+pub async fn host_decide_expiry(
     app: AppHandle,
     decision_id: String,
     action: String,
 ) -> Result<(), String> {
-    let db = open_db(&app)?;
-    decide_expiry(&db, &decision_id, &action, now_secs()).map_err(|error| error.to_string())?;
-    #[cfg(feature = "live")]
-    app.state::<crate::live_runtime::LiveRuntime>().wake();
-    Ok(())
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        decide_expiry(&db, &decision_id, &action, now_secs()).map_err(|error| error.to_string())?;
+        #[cfg(feature = "live")]
+        app.state::<crate::live_runtime::LiveRuntime>().wake();
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn host_plan_edit_candidates(
+pub async fn host_plan_edit_candidates(
     app: AppHandle,
     round: u32,
     track_code: String,
 ) -> Result<Vec<PlanEditCandidateDto>, String> {
-    let db = open_db(&app)?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    plan_edit_candidates(&db, &event.id, round, &track_code)
-        .map(|candidates| {
-            candidates
-                .into_iter()
-                .map(|candidate| PlanEditCandidateDto {
-                    participant_id: candidate.participant_id,
-                    participant_name: candidate.participant_name,
-                    current_track: candidate.current_track,
-                })
-                .collect()
-        })
-        .map_err(|error| friendly_plan_error(&db, &event.id, error))
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        plan_edit_candidates(&db, &event.id, round, &track_code)
+            .map(|candidates| {
+                candidates
+                    .into_iter()
+                    .map(|candidate| PlanEditCandidateDto {
+                        participant_id: candidate.participant_id,
+                        participant_name: candidate.participant_name,
+                        current_track: candidate.current_track,
+                    })
+                    .collect()
+            })
+            .map_err(|error| friendly_plan_error(&db, &event.id, error))
+    })
+    .await
 }
 
 #[tauri::command]
-pub fn host_edit_plan_assignment(
+pub async fn host_edit_plan_assignment(
     app: AppHandle,
     round: u32,
     track_code: String,
     participant_id: String,
     expected_version: u32,
 ) -> Result<PlanDataDto, String> {
-    let db = open_db(&app)?;
-    let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-    edit_plan_assignment(
-        &db,
-        &event.id,
-        round,
-        &track_code,
-        &participant_id,
-        expected_version,
-        now_secs(),
-    )
-    .map_err(|error| friendly_plan_error(&db, &event.id, error))?;
-    plan_data(&db)
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        edit_plan_assignment(
+            &db,
+            &event.id,
+            round,
+            &track_code,
+            &participant_id,
+            expected_version,
+            now_secs(),
+        )
+        .map_err(|error| friendly_plan_error(&db, &event.id, error))?;
+        plan_data(&db)
+    })
+    .await
 }
 
 fn friendly_plan_error(db: &Db, event_id: &str, error: EngineError) -> String {
@@ -2726,23 +2860,26 @@ fn friendly_plan_error(db: &Db, event_id: &str, error: EngineError) -> String {
 }
 
 #[tauri::command]
-pub fn host_start_event(app: AppHandle) -> Result<PlanDataDto, String> {
-    let db = open_db(&app)?;
-    let settings = host_settings(app.clone()).unwrap_or_default();
-    let channel = settings.announcement_channel_id.trim().to_string();
-    let result = start_host_event_with_channel(
-        &db,
-        if channel.is_empty() {
-            None
-        } else {
-            Some(channel.as_str())
-        },
-    );
-    if result.is_ok() {
-        #[cfg(feature = "live")]
-        app.state::<crate::live_runtime::LiveRuntime>().wake();
-    }
-    result
+pub async fn host_start_event(app: AppHandle) -> Result<PlanDataDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let settings = read_settings(&app).unwrap_or_default();
+        let channel = settings.announcement_channel_id.trim().to_string();
+        let result = start_host_event_with_channel(
+            &db,
+            if channel.is_empty() {
+                None
+            } else {
+                Some(channel.as_str())
+            },
+        );
+        if result.is_ok() {
+            #[cfg(feature = "live")]
+            app.state::<crate::live_runtime::LiveRuntime>().wake();
+        }
+        result
+    })
+    .await
 }
 
 fn start_host_event_with_channel(db: &Db, channel_id: Option<&str>) -> Result<PlanDataDto, String> {
@@ -2750,36 +2887,13 @@ fn start_host_event_with_channel(db: &Db, channel_id: Option<&str>) -> Result<Pl
     let now = now_secs();
     let settings: swap_engine::EventSettings =
         serde_json::from_str(&event.settings_json).unwrap_or_default();
+    // The engine writes the state change and the "Event started" audit entry
+    // in one transaction (MSW-147).
     if settings.mode == swap_engine::Mode::Async {
-        start_async_event(db, &event.id, now).map_err(|error| error.to_string())?;
-        AuditRepo::insert(
-            db.conn(),
-            &event.id,
-            now,
-            "Host",
-            "Event started",
-            None,
-            &serde_json::json!({ "mode": "async" }).to_string(),
-        )
-        .map_err(|error| error.to_string())?;
-        return plan_data(db);
+        start_async_event(db, &event.id, now).map_err(action_error)?;
+    } else {
+        start_event_with_channel(db, &event.id, channel_id, now).map_err(action_error)?;
     }
-    let outcome = start_event_with_channel(db, &event.id, channel_id, now)
-        .map_err(|error| error.to_string())?;
-    AuditRepo::insert(
-        db.conn(),
-        &event.id,
-        now,
-        "Host",
-        "Event started",
-        Some(&format!("Plan v{}", outcome.plan_version)),
-        &serde_json::json!({
-            "commitment": outcome.commitment,
-            "announced": !outcome.effects.is_empty()
-        })
-        .to_string(),
-    )
-    .map_err(|error| error.to_string())?;
     plan_data(db)
 }
 
@@ -2789,7 +2903,7 @@ pub async fn host_mission_control(
     runtime: State<'_, crate::setup_host::BotRuntime>,
 ) -> Result<MissionControlDto, String> {
     let db = open_db(&app)?;
-    let mut settings = host_settings(app.clone()).unwrap_or_default();
+    let mut settings = read_settings(&app).unwrap_or_default();
     if let Ok(status) = crate::setup_host::status(&runtime, &settings.token_storage).await
         && !status.keychain_error
     {
@@ -3560,10 +3674,13 @@ fn bot_health(
 }
 
 #[tauri::command]
-pub fn host_audit_log(app: AppHandle) -> Result<Vec<AuditEntryDto>, String> {
-    let db = open_db(&app)?;
-    let settings = host_settings(app).unwrap_or_default();
-    audit_log(&db, &settings)
+pub async fn host_audit_log(app: AppHandle) -> Result<Vec<AuditEntryDto>, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let settings = read_settings(&app).unwrap_or_default();
+        audit_log(&db, &settings)
+    })
+    .await
 }
 
 fn audit_log(db: &Db, settings: &SettingsDto) -> Result<Vec<AuditEntryDto>, String> {
@@ -3613,8 +3730,11 @@ fn audit_reason(detail_json: &str) -> String {
 }
 
 pub(crate) fn read_settings(app: &AppHandle) -> Result<SettingsDto, String> {
-    let path = settings_path(app)?;
-    match fs::read_to_string(&path) {
+    read_settings_at(&settings_path(app)?)
+}
+
+fn read_settings_at(path: &Path) -> Result<SettingsDto, String> {
+    match fs::read_to_string(path) {
         Ok(contents) => serde_json::from_str(&contents).map_err(|error| error.to_string()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(SettingsDto::default()),
         Err(error) => Err(error.to_string()),
@@ -3622,15 +3742,37 @@ pub(crate) fn read_settings(app: &AppHandle) -> Result<SettingsDto, String> {
 }
 
 pub(crate) fn write_settings(app: &AppHandle, settings: &SettingsDto) -> Result<(), String> {
+    write_settings_at(&settings_path(app)?, settings)
+}
+
+fn write_settings_at(path: &Path, settings: &SettingsDto) -> Result<(), String> {
     validate_settings(settings)?;
-    let path = settings_path(app)?;
     let contents = serde_json::to_string_pretty(settings).map_err(|error| error.to_string())?;
-    fs::write(path, contents).map_err(|error| error.to_string())
+    write_atomic(path, contents.as_bytes()).map_err(|error| error.to_string())
+}
+
+/// Replace a file in one step: write a sibling temporary file, flush it to
+/// disk, then rename it over the target. A crash or a full disk leaves the
+/// old file whole (MSW-147).
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let mut partial = path.as_os_str().to_owned();
+    partial.push(".partial");
+    let partial = PathBuf::from(partial);
+    let result = (|| {
+        let mut file = fs::File::create(&partial)?;
+        std::io::Write::write_all(&mut file, bytes)?;
+        file.sync_all()?;
+        fs::rename(&partial, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&partial);
+    }
+    result
 }
 
 #[tauri::command]
-pub fn host_settings(app: AppHandle) -> Result<SettingsDto, String> {
-    read_settings(&app)
+pub async fn host_settings(app: AppHandle) -> Result<SettingsDto, String> {
+    crate::off_main_thread(move || read_settings(&app)).await
 }
 
 pub(crate) fn save_settings_values(
@@ -4535,6 +4677,212 @@ mod tests {
 
         drop(db);
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// Make the next audit entry with this action fail, to prove that the
+    /// change and its audit entry commit together (MSW-147).
+    fn fail_audit(db: &Db, action: &str) {
+        db.conn()
+            .execute_batch(&format!(
+                "DROP TRIGGER IF EXISTS inject_audit_failure;
+                 CREATE TRIGGER inject_audit_failure BEFORE INSERT ON audit_log
+                 WHEN NEW.action = '{action}'
+                 BEGIN SELECT RAISE(ABORT, 'injected audit failure'); END;"
+            ))
+            .unwrap();
+    }
+
+    fn heal_audit(db: &Db) {
+        db.conn()
+            .execute_batch("DROP TRIGGER inject_audit_failure")
+            .unwrap();
+    }
+
+    // scenario: A failed audit entry leaves no partial change
+    #[test]
+    fn a_failed_audit_entry_leaves_no_partial_host_write() {
+        let (db, directory) = test_db("partial-writes");
+
+        fail_audit(&db, "Event created");
+        let draft = EventDraftDto {
+            name: "Atomic Create".to_string(),
+            ..default_draft()
+        };
+        assert_eq!(
+            create_host_event(&db, draft).unwrap_err(),
+            ACTION_NOT_RECORDED
+        );
+        let events: i64 = db
+            .conn()
+            .query_row("SELECT COUNT(*) FROM events", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(events, 0);
+        assert!(
+            MetaRepo::get(db.conn(), "host.current_event")
+                .unwrap()
+                .is_none()
+        );
+        heal_audit(&db);
+
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Atomic Groups".to_string(),
+                rounds: Some(4),
+                group_mode: "Manual".to_string(),
+                group_count: 2,
+                group_size: 4,
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        for index in 0..10 {
+            let id = format!("u-{index:02}");
+            seed_person(&db, &created.id, &id, &format!("Person {index:02}"));
+            seed_track(&db, &created.id, &format!("T{index:02}"), &id);
+        }
+        lock_host_roster(&db).unwrap();
+
+        fail_audit(&db, "Schedule generated");
+        assert_eq!(generate_host_plan(&db).unwrap_err(), ACTION_NOT_RECORDED);
+        assert!(PlanRepo::latest(db.conn(), &created.id).unwrap().is_none());
+        heal_audit(&db);
+        generate_host_plan(&db).unwrap();
+
+        fail_audit(&db, "Groups repaired");
+        assert_eq!(repair_host_groups(&db).unwrap_err(), ACTION_NOT_RECORDED);
+        assert_eq!(
+            PlanRepo::latest(db.conn(), &created.id)
+                .unwrap()
+                .unwrap()
+                .version,
+            1
+        );
+        heal_audit(&db);
+
+        fail_audit(&db, "Event started");
+        assert_eq!(
+            start_host_event_with_channel(&db, None).unwrap_err(),
+            ACTION_NOT_RECORDED
+        );
+        assert_eq!(
+            EventRepo::get(db.conn(), &created.id)
+                .unwrap()
+                .unwrap()
+                .state,
+            EventState::ScheduleReview
+        );
+        heal_audit(&db);
+        start_host_event_with_channel(&db, None).unwrap();
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // scenario: A failed audit entry leaves no partial change
+    #[test]
+    fn a_failed_audit_entry_leaves_an_async_event_unstarted() {
+        let (db, directory) = test_db("partial-async-start");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Atomic Async".to_string(),
+                mode: "Async".to_string(),
+                rounds: Some(3),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        for index in 0..4 {
+            let id = format!("u-{index:02}");
+            seed_person(&db, &created.id, &id, &format!("Person {index:02}"));
+            seed_track(&db, &created.id, &format!("T{index:02}"), &id);
+        }
+        lock_host_roster(&db).unwrap();
+        fail_audit(&db, "Event started");
+        assert_eq!(
+            start_host_event_with_channel(&db, None).unwrap_err(),
+            ACTION_NOT_RECORDED
+        );
+        assert_eq!(
+            EventRepo::get(db.conn(), &created.id)
+                .unwrap()
+                .unwrap()
+                .state,
+            EventState::ScheduleReview
+        );
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // MSW-147: a settings save replaces the file instead of rewriting it in
+    // place, so a crash mid-write cannot leave a truncated file. A hard link
+    // to the old file keeps the old bytes only after a replace.
+    #[cfg(unix)]
+    #[test]
+    fn a_settings_save_replaces_the_file_in_one_step() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("host-settings.json");
+        let old = SettingsDto::default();
+        write_settings_at(&path, &old).unwrap();
+        let before = fs::read_to_string(&path).unwrap();
+        let link = directory.path().join("old-settings.json");
+        fs::hard_link(&path, &link).unwrap();
+
+        let new = SettingsDto {
+            retention_days: old.retention_days + 1,
+            ..SettingsDto::default()
+        };
+        write_settings_at(&path, &new).unwrap();
+        assert_eq!(fs::read_to_string(&link).unwrap(), before);
+        let saved: SettingsDto = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(saved.retention_days, new.retention_days);
+        assert!(!directory.path().join("host-settings.json.partial").exists());
+    }
+
+    // scenario: A failed settings save keeps the old settings
+    #[test]
+    fn a_stop_during_a_settings_save_keeps_the_old_settings_after_a_restart() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("host-settings.json");
+        let old = SettingsDto {
+            retention_days: 30,
+            ..SettingsDto::default()
+        };
+        write_settings_at(&path, &old).unwrap();
+        // The app stopped after it wrote part of the new file.
+        fs::write(
+            directory.path().join("host-settings.json.partial"),
+            b"{\"retentionDays\": 9",
+        )
+        .unwrap();
+        let restarted = read_settings_at(&path).unwrap();
+        assert_eq!(restarted.retention_days, 30);
+        // The next save replaces the leftover partial file.
+        let new = SettingsDto {
+            retention_days: 60,
+            ..SettingsDto::default()
+        };
+        write_settings_at(&path, &new).unwrap();
+        assert_eq!(read_settings_at(&path).unwrap().retention_days, 60);
+    }
+
+    // scenario: A failed settings save keeps the old settings
+    #[test]
+    fn a_failed_settings_save_keeps_the_old_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("host-settings.json");
+        write_settings_at(&path, &SettingsDto::default()).unwrap();
+        let before = fs::read_to_string(&path).unwrap();
+        // A directory in the place of the temporary file makes the write fail.
+        fs::create_dir(directory.path().join("host-settings.json.partial")).unwrap();
+        let new = SettingsDto {
+            retention_days: 7,
+            ..SettingsDto::default()
+        };
+        assert!(write_settings_at(&path, &new).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), before);
     }
 
     #[test]

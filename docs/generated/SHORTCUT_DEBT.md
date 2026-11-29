@@ -9,5 +9,5 @@ Found 4 shortcut comment(s).
 |---|---|---|
 | `crates/swap-engine/src/plan_check.rs:130` | a plan above 16 people, tracks, or rounds skips the independent check, upgrade when an event above 16 people is supported. | — |
 | `crates/swap-engine/src/writer_lease.rs:17` | scan only the newest 500 channel messages for the lease, upgrade to a pinned lease when the alert channel gets more traffic. | — |
-| `src-tauri/src/backup_host.rs:507` | the lock stays until the process exits, upgrade when one process must hand the bot to another process on the same computer. | — |
-| `src-tauri/src/host.rs:1938` | the setup UI has no skip visibility control, add one when setup gains reveal options | — |
+| `src-tauri/src/backup_host.rs:505` | the lock stays until the process exits, upgrade when one process must hand the bot to another process on the same computer. | — |
+| `src-tauri/src/host.rs:1971` | the setup UI has no skip visibility control, add one when setup gains reveal options | — |

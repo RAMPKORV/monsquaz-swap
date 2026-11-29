@@ -368,3 +368,16 @@ Feature: Host operations and recovery
     And the person sent a file to the bot
     When the bot reads the same message a second time
     Then the bot answers the person one time
+
+  Scenario: A failed audit entry leaves no partial change
+    Given a host action that writes an audit entry
+    When the app cannot record the audit entry
+    Then the app refuses the action
+    And the event data keeps its previous state
+    And the app shows the host that the action did not happen and that the host can try again
+
+  Scenario: A failed settings save keeps the old settings
+    Given saved host settings
+    When the app stops during a new settings save
+    Then the app starts with the old settings after a restart
+    And the app shows the host that the new settings were not saved

@@ -502,6 +502,7 @@ fn leave_command(user_id: &str) -> InboundEvent {
         interaction: InteractionRef::new("i-1", "token"),
         user_id: DiscordUserId::new(user_id),
         guild_id: None,
+        author_name: None,
         command: SlashCommand::Leave,
         options: Default::default(),
     }
@@ -650,6 +651,7 @@ async fn a_leaver_gets_an_ephemeral_answer_and_no_dm_for_other_commands() {
             interaction: InteractionRef::new("i-3", "token"),
             user_id: DiscordUserId::new(user(0)),
             guild_id: None,
+            author_name: None,
             command: SlashCommand::Claim,
             options: Default::default(),
         })

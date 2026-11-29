@@ -27,44 +27,41 @@ struct PreviewRegistry {
     by_file: HashMap<String, String>,
 }
 
-fn registry() -> &'static Mutex<PreviewRegistry> {
+impl PreviewRegistry {
+    fn register(&mut self, file_id: &str, secret: &[u8; 32]) -> String {
+        if let Some(token) = self.by_file.get(file_id) {
+            return token.clone();
+        }
+        let token = token_for(file_id, secret);
+        self.by_token.insert(token.clone(), file_id.to_string());
+        self.by_file.insert(file_id.to_string(), token.clone());
+        token
+    }
+
+    fn resolve(&self, token: &str) -> Option<String> {
+        self.by_token.get(token).cloned()
+    }
+}
+
+/// The registry of the app process. Tests use their own `PreviewRegistry`,
+/// so parallel tests never share or clear tokens (MSW-157).
+fn registry() -> std::sync::MutexGuard<'static, PreviewRegistry> {
     static REGISTRY: OnceLock<Mutex<PreviewRegistry>> = OnceLock::new();
-    REGISTRY.get_or_init(|| Mutex::new(PreviewRegistry::default()))
+    REGISTRY
+        .get_or_init(|| Mutex::new(PreviewRegistry::default()))
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// Register a file for the current app process and return an opaque token.
 /// The token is stable for one file while the secret is unchanged, including
 /// across a restart. It never contains the event, track, or storage path.
 pub fn register(file_id: &str, secret: &[u8; 32]) -> String {
-    let mut registry = registry()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Some(token) = registry.by_file.get(file_id) {
-        return token.clone();
-    }
-    let token = token_for(file_id, secret);
-    registry.by_token.insert(token.clone(), file_id.to_string());
-    registry.by_file.insert(file_id.to_string(), token.clone());
-    token
-}
-
-/// Drop every token. Tests use this to isolate the registry.
-#[cfg(test)]
-fn reset() {
-    let mut registry = registry()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    registry.by_token.clear();
-    registry.by_file.clear();
+    registry().register(file_id, secret)
 }
 
 fn resolve(token: &str) -> Option<String> {
-    registry()
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .by_token
-        .get(token)
-        .cloned()
+    registry().resolve(token)
 }
 
 fn token_for(file_id: &str, secret: &[u8; 32]) -> String {
@@ -410,20 +407,28 @@ mod tests {
     fn preview_tokens_are_opaque_and_stable() {
         let directory = tempfile::tempdir().unwrap();
         let secret = load_or_create_secret(&directory.path().join("preview.secret")).unwrap();
-        let first = register("evt-1:SAAAA:1", &secret);
-        let second = register("evt-2:SBBBB:1", &secret);
-        assert_eq!(first, register("evt-1:SAAAA:1", &secret));
+        let mut registry = PreviewRegistry::default();
+        let first = registry.register("evt-1:SAAAA:1", &secret);
+        let second = registry.register("evt-2:SBBBB:1", &secret);
+        assert_eq!(first, registry.register("evt-1:SAAAA:1", &secret));
         assert_ne!(first, second);
         assert_eq!(first.len(), 32);
         assert!(first.chars().all(|character| character.is_ascii_hexdigit()));
         assert_ne!(first, "evt-1:SAAAA:1");
-        assert_eq!(resolve(&first).as_deref(), Some("evt-1:SAAAA:1"));
-        assert_eq!(resolve("not-a-token"), None);
-        reset();
-        assert_eq!(resolve(&first), None);
-        let next = register("evt-1:SAAAA:1", &secret);
+        assert_eq!(registry.resolve(&first).as_deref(), Some("evt-1:SAAAA:1"));
+        assert_eq!(registry.resolve("not-a-token"), None);
+        let mut restarted = PreviewRegistry::default();
+        assert_eq!(restarted.resolve(&first), None);
+        let next = restarted.register("evt-1:SAAAA:1", &secret);
         assert_eq!(next, first, "the same secret gives the same token");
-        assert_eq!(resolve(&next).as_deref(), Some("evt-1:SAAAA:1"));
+        assert_eq!(restarted.resolve(&next).as_deref(), Some("evt-1:SAAAA:1"));
+    }
+
+    #[test]
+    fn the_process_registry_resolves_a_registered_token() {
+        let secret = [3_u8; 32];
+        let token = register("evt-process:SAAAA:1", &secret);
+        assert_eq!(resolve(&token).as_deref(), Some("evt-process:SAAAA:1"));
     }
 
     #[test]
@@ -431,11 +436,13 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("preview.secret");
         let first_secret = load_or_create_secret(&path).unwrap();
-        let token = register("evt-restart:SAAAA:1", &first_secret);
-        reset();
+        let token = PreviewRegistry::default().register("evt-restart:SAAAA:1", &first_secret);
         let second_secret = load_or_create_secret(&path).unwrap();
         assert_eq!(first_secret, second_secret);
-        assert_eq!(register("evt-restart:SAAAA:1", &second_secret), token);
+        assert_eq!(
+            PreviewRegistry::default().register("evt-restart:SAAAA:1", &second_secret),
+            token
+        );
     }
 
     #[test]
@@ -444,9 +451,8 @@ mod tests {
         let second = tempfile::tempdir().unwrap();
         let left = load_or_create_secret(&first.path().join("preview.secret")).unwrap();
         let right = load_or_create_secret(&second.path().join("preview.secret")).unwrap();
-        let left_token = register("evt-different:SAAAA:1", &left);
-        reset();
-        let right_token = register("evt-different:SAAAA:1", &right);
+        let left_token = PreviewRegistry::default().register("evt-different:SAAAA:1", &left);
+        let right_token = PreviewRegistry::default().register("evt-different:SAAAA:1", &right);
         assert_ne!(left_token, right_token);
     }
 

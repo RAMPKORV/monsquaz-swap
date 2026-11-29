@@ -76,8 +76,8 @@ NewOffers(f) ==
 \* The engine's base candidate rule: an active, ready person who is not in
 \* cooldown, holds no active assignment, does not own the track, and has not
 \* seen or expired the pair. A fill-in is not a candidate because the async
-\* queue admits role Participant only. The rule does not apply the claim
-\* target; `ClaimsWithinCap` records that separate known code gap.
+\* queue admits role Participant only. A person at the claim target is not a
+\* candidate (MSW-153).
 OtherCanTake(t, p) ==
     \E q \in Participants :
         /\ q /= p
@@ -85,6 +85,7 @@ OtherCanTake(t, p) ==
         /\ q \notin FillIns
         /\ readiness[q] = "ready"
         /\ cooldown[q] <= now
+        /\ Claims(q) < ClaimsPerParticipant
         /\ \A u \in Tracks : <<u, q>> \notin offered /\ <<u, q>> \notin claimed
         /\ Owner[t] /= q
         /\ <<t, q>> \notin seen
@@ -289,8 +290,7 @@ AtMostOneClaimPerTrack ==
         Cardinality({p \in Participants : <<t, p>> \in claimed}) <= 1
 
 \* REQ-ASYNC-004: a capped event exposes at most the claim target to each
-\* participant. The engine dispatch does not enforce this target yet; see the
-\* known code gap in docs/FORMAL_METHODS.md.
+\* participant. The engine dispatch skips a participant at the cap (MSW-153).
 ClaimsWithinCap ==
     \A p \in Participants : Claims(p) <= ClaimsPerParticipant
 

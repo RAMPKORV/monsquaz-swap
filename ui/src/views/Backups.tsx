@@ -210,7 +210,13 @@ export function BackupCard({
   refreshToken?: number;
   botOnline?: boolean;
 }) {
-  const [status, setStatus] = useState<BackupStatus | null>(null);
+  const [status, setStatusState] = useState<BackupStatus | null>(null);
+  // Report the writer in the same step that stores the status, not in a later
+  // effect, so the shell never lags behind the card (MSW-172).
+  function setStatus(next: BackupStatus) {
+    setStatusState(next);
+    onBotLock(next.writer);
+  }
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
   const [restored, setRestored] = useState(false);
@@ -271,12 +277,6 @@ export function BackupCard({
       cancelled = true;
     };
   }, [reload, refreshToken]);
-
-  useEffect(() => {
-    if (status) {
-      onBotLock(status.writer);
-    }
-  }, [status, onBotLock]);
 
   useEffect(() => {
     onDialogChange?.(dialog !== null);
@@ -346,10 +346,11 @@ export function BackupCard({
     return () => window.cancelAnimationFrame(frame);
   }, [focusTarget, busy, loading]);
 
+  // A new revision remounts the live text, so a repeated message is a fresh
+  // live-region change without a timer (MSW-172).
   function announce(message: string) {
-    setLive("");
+    setLive(message);
     setLiveRevision((value) => value + 1);
-    window.setTimeout(() => setLive(message), 0);
   }
 
   async function apply(action: () => Promise<BackupStatus>): Promise<BackupStatus> {
@@ -566,7 +567,7 @@ export function BackupCard({
         data-testid="backup-live"
         data-live-revision={liveRevision}
       >
-        {live}
+        <span key={liveRevision}>{live}</span>
       </p>
 
       {notice ? (

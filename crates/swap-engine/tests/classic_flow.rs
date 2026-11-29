@@ -409,8 +409,37 @@ async fn the_classic_loop_reaches_a_reveal() {
         .map(|track| track.code)
         .collect::<Vec<_>>();
     let expected_order = album_order(&original_codes, 42);
+    // MSW-147: the reveal and its audit entry commit together.
+    fixture
+        .db
+        .conn()
+        .execute_batch(
+            "CREATE TRIGGER inject_audit_failure BEFORE INSERT ON audit_log
+             WHEN NEW.action = 'Event revealed'
+             BEGIN SELECT RAISE(ABORT, 'injected audit failure'); END;",
+        )
+        .unwrap();
+    assert!(reveal_with_channel(&fixture.db, EVENT, Some("reveal-channel"), T6).is_err());
+    assert_eq!(
+        EventRepo::get(fixture.db.conn(), EVENT)
+            .unwrap()
+            .unwrap()
+            .state,
+        EventState::Active
+    );
+    fixture
+        .db
+        .conn()
+        .execute_batch("DROP TRIGGER inject_audit_failure")
+        .unwrap();
     let revealed = reveal_with_channel(&fixture.db, EVENT, Some("reveal-channel"), T6).unwrap();
     assert_eq!(revealed.tracks.len(), 4);
+    assert!(
+        AuditRepo::list_for_event(fixture.db.conn(), EVENT)
+            .unwrap()
+            .iter()
+            .any(|entry| entry.action == "Event revealed")
+    );
     assert_eq!(
         revealed
             .tracks
@@ -1097,6 +1126,7 @@ async fn a_claim_command_delivers_the_claimed_file_from_the_outbox() {
             interaction: InteractionRef::new("i-1", "token"),
             user_id: DiscordUserId::new(user_id),
             guild_id: None,
+            author_name: None,
             command: SlashCommand::Claim,
             options: Default::default(),
         })
@@ -1483,6 +1513,7 @@ async fn an_active_assignment_wins_over_a_new_signup_event() {
             interaction: InteractionRef::new("i-join", "token"),
             user_id: DiscordUserId::new(user_id.clone()),
             guild_id: None,
+            author_name: None,
             command: SlashCommand::Join,
             options: Default::default(),
         })
@@ -1539,6 +1570,7 @@ async fn a_join_is_refused_while_another_event_is_not_started() {
             interaction: InteractionRef::new("i-join", "token"),
             user_id: DiscordUserId::new(user(0)),
             guild_id: None,
+            author_name: None,
             command: SlashCommand::Join,
             options: Default::default(),
         })
@@ -1567,6 +1599,67 @@ async fn a_join_is_refused_while_another_event_is_not_started() {
             .iter()
             .any(|dm| dm.message.content.contains("has not started"))
     );
+}
+
+// MSW-151: a seedless join stores the Discord name, not the user ID.
+// scenario: A signup without a seed stores the Discord name
+// scenario: A signup without a Discord name gets a unique neutral name
+#[tokio::test]
+async fn a_seedless_join_stores_the_discord_name_not_the_user_id() {
+    use std::sync::{Arc, Mutex};
+
+    use swap_discord::{
+        DiscordUserId, FakeAttachmentFetcher, InboundEvent, InteractionRef, SlashCommand,
+    };
+    use swap_engine::{FixedClock, InboundService};
+
+    let fixture = Fixture::new(0, 0);
+    let discord = Arc::new(swap_discord::FakeDiscord::new());
+    let db = Arc::new(Mutex::new(fixture.db));
+    let service = InboundService::new(
+        db.clone(),
+        fixture.store.clone(),
+        Arc::new(PassthroughPreparer),
+        discord,
+        Arc::new(FakeAttachmentFetcher::new()),
+        Arc::new(FixedClock(T1)),
+    );
+    let join = |user_id: &str, author_name: Option<&str>| InboundEvent::SlashCommand {
+        interaction: InteractionRef::new("i-join", "token"),
+        user_id: DiscordUserId::new(user_id),
+        guild_id: None,
+        author_name: author_name.map(str::to_string),
+        command: SlashCommand::Join,
+        options: Default::default(),
+    };
+    service
+        .process(join("111111111111111111", Some("Mira")))
+        .await
+        .unwrap();
+    service
+        .process(join("222222222222222222", None))
+        .await
+        .unwrap();
+    service
+        .process(join("333333333333333333", None))
+        .await
+        .unwrap();
+    let name = |user_id: &str| {
+        ParticipantRepo::get(db.lock().unwrap().conn(), EVENT, user_id)
+            .unwrap()
+            .expect("the join must store the participant")
+            .display_name
+    };
+    assert_eq!(name("111111111111111111"), "Mira");
+    assert_eq!(name("222222222222222222"), "Unnamed participant 1");
+    assert_eq!(name("333333333333333333"), "Unnamed participant 2");
+    for user_id in [
+        "111111111111111111",
+        "222222222222222222",
+        "333333333333333333",
+    ] {
+        assert!(!name(user_id).contains(user_id));
+    }
 }
 
 // scenario: A soft deadline does not move a track
@@ -2910,6 +3003,16 @@ fn a_missed_deadline_decision_records_seen_and_returns_the_track() {
     );
     assert!(SeenRepo::has(fixture.db.conn(), EVENT, &track_code, &user_id).unwrap());
     assert!(open_decisions(&fixture.db, EVENT).unwrap().is_empty());
+    // MSW-121: in classic the track goes on unchanged or to a fill-in; the DM
+    // must not say that it returns to a pool.
+    let missed = DeliveryRepo::pending(fixture.db.conn(), 1_000)
+        .unwrap()
+        .into_iter()
+        .map(|row| String::from_utf8_lossy(&row.payload).into_owned())
+        .find(|payload| payload.contains("as missed"))
+        .expect("the missed-turn DM is queued");
+    assert!(!missed.contains("pool"), "{missed}");
+    assert!(missed.contains("goes on to the next person"), "{missed}");
 }
 
 #[test]
@@ -3049,6 +3152,7 @@ async fn a_join_command_creates_a_signed_up_participant() {
             interaction: InteractionRef::new("i-join", "token"),
             user_id: DiscordUserId::new("user-join"),
             guild_id: None,
+            author_name: None,
             command: SlashCommand::Join,
             // D-086: an option from an old client is ignored. Buttons set
             // the track count and the timezone after the join.
@@ -3080,6 +3184,7 @@ async fn a_join_command_creates_a_signed_up_participant() {
             interaction: InteractionRef::new("i-join-2", "token"),
             user_id: DiscordUserId::new("user-join"),
             guild_id: None,
+            author_name: None,
             command: SlashCommand::Join,
             options: Default::default(),
         })
@@ -4018,6 +4123,7 @@ async fn every_participant_interaction_gets_one_private_answer() {
                 interaction: InteractionRef::new(format!("cmd-{index}"), "token"),
                 user_id: DiscordUserId::new(user_id.clone()),
                 guild_id: None,
+                author_name: None,
                 command,
                 options: Default::default(),
             })

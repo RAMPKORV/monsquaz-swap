@@ -43,6 +43,7 @@ import {
   demoAuditLog,
   demoBackupStatus,
   demoBotPreview,
+  demoBotPreviewFor,
   demoChannels,
   demoGuilds,
   demoMissionControl,
@@ -252,7 +253,7 @@ export async function validateBotToken(token: string): Promise<BotPreview> {
         "MSW-BOT-001",
       );
     }
-    return demoBotPreview;
+    return demoBotPreviewFor(initialScenario());
   }
   return invoke<BotPreview>("host_bot_validate", { token });
 }

@@ -1025,6 +1025,8 @@ describe("App", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
     await screen.findByText(/token accepted/i, {}, { timeout: 3_000 });
+    expect(within(dialog).getByText("Monsquaz Bot")).toBeInTheDocument();
+    expect(within(dialog).queryByText(/1184276038192/)).not.toBeInTheDocument();
     fireEvent.change(token, {
       target: {
         value:
@@ -1032,7 +1034,7 @@ describe("App", () => {
       },
     });
     expect(
-      within(dialog).queryByText(/Monsquaz Bot \(1184\)/),
+      within(dialog).queryByText(/Monsquaz Bot/),
     ).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Save connection" }),

@@ -306,10 +306,22 @@ export async function demoFillInCandidates(
 
 export const demoBotPreview: BotPreview = {
   botId: "1184276038192",
-  identity: "Monsquaz Bot (1184276038192)",
+  identity: "Monsquaz Bot",
   inviteUrl:
     "https://discord.com/oauth2/authorize?client_id=1184276038192&scope=bot%20applications.commands&permissions=117760",
 };
+
+// Bot names can be long and have no spaces. The identity row must wrap such a
+// name, not paint it under the action buttons.
+export function demoBotPreviewFor(scenario: Scenario): BotPreview {
+  if (scenario !== "long") {
+    return demoBotPreview;
+  }
+  return {
+    ...demoBotPreview,
+    identity: "MonsquazBotWithAVeryLongUnbrokenDisplayName1576631372657983781",
+  };
+}
 
 export const demoGuilds: GuildOption[] = [
   { id: "1184276038192", name: "The Night Shift" },

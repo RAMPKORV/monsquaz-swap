@@ -723,6 +723,37 @@ run_guidance_mutation "the reveal card skips the channel step" "HostNoDeadEnd" \
   'reveal_map |-> [task |-> "reveal", actions |-> {"map_channel"}' \
   'reveal_map |-> [task |-> "reveal", actions |-> {"reveal"}'
 
+run_restore_mutation() {
+  run_named_mutation "$1" "$2" \
+    specs/tla/SwapRestore.tla \
+    specs/tla/SwapRestorePR.cfg \
+    specs/tla/SwapRestorePR.tla \
+    "$3" "$4"
+}
+
+echo "TLA+ restore check PR model (D-090)"
+run_tlc specs/tla/SwapRestorePR.cfg specs/tla/SwapRestorePR.tla
+echo "TLA+ restore check mutations"
+run_restore_mutation "a restore skips the restore check" "NoRepeat" \
+  "    /\\ pending' = TRUE" \
+  "    /\\ pending' = FALSE"
+run_restore_mutation "the check does not add the DM tracks" "NoRepeat" \
+  "    /\\ seen' = seen \\cup got" \
+  "    /\\ seen' = seen"
+run_restore_mutation "a claim runs during the check" "NoRepeat" \
+  "    /\\ ~pending
+    /\\ p /= Owner[t]" \
+  "    /\\ TRUE
+    /\\ p /= Owner[t]"
+run_restore_mutation "a send runs during the check" "NoDuplicateFile" \
+  "    /\\ ~pending
+    /\\ <<p, t>> \\in outbox" \
+  "    /\\ TRUE
+    /\\ <<p, t>> \\in outbox"
+run_restore_mutation "the check keeps a queued file that is in the DM" "NoDuplicateFile" \
+  "    /\\ outbox' = outbox \\ got" \
+  "    /\\ outbox' = outbox"
+
 if [ "$MODE" = "nightly" ]; then
   echo "TLA+ claim nightly model"
   run_tlc specs/tla/SwapClaimNightly.cfg specs/tla/SwapClaimNightly.tla

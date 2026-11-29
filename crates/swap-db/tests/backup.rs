@@ -499,8 +499,8 @@ fn a_restored_copy_with_a_fresh_foreign_heartbeat_refuses_until_takeover() {
     fixture.add_event("evt-1", b"pack bytes");
     // Machine OTHER runs the event and writes a heartbeat into the database.
     assert_eq!(
-        writer::heartbeat(fixture.db.conn(), Some(&fixture.root), OTHER, T0).unwrap(),
-        WriterState::Free
+        writer::claim(fixture.db.conn(), Some(&fixture.root), OTHER, T0).unwrap(),
+        1
     );
     let outcome = fixture.backup(BackupKind::Manual, T0 + 10);
     backup::restore_backup(
@@ -523,7 +523,7 @@ fn a_restored_copy_with_a_fresh_foreign_heartbeat_refuses_until_takeover() {
     );
     // A heartbeat does not overwrite a fresh foreign lock.
     assert!(matches!(
-        writer::heartbeat(restored.conn(), Some(&fixture.root), ME, T0 + 60).unwrap(),
+        writer::heartbeat(restored.conn(), Some(&fixture.root), ME, 1, T0 + 60).unwrap(),
         WriterState::Foreign(_)
     ));
     assert!(matches!(
@@ -561,7 +561,7 @@ fn a_restored_copy_with_a_fresh_foreign_heartbeat_refuses_until_takeover() {
     // The other machine now sees a fresh foreign lock in the shared folder and
     // must stop at its next heartbeat.
     assert!(matches!(
-        writer::heartbeat(fixture.db.conn(), Some(&fixture.root), OTHER, T0 + 70).unwrap(),
+        writer::heartbeat(fixture.db.conn(), Some(&fixture.root), OTHER, 1, T0 + 70).unwrap(),
         WriterState::Foreign(_)
     ));
 }
@@ -570,7 +570,7 @@ fn a_restored_copy_with_a_fresh_foreign_heartbeat_refuses_until_takeover() {
 #[test]
 fn a_stale_foreign_heartbeat_does_not_block() {
     let fixture = Fixture::new();
-    writer::heartbeat(fixture.db.conn(), Some(&fixture.root), OTHER, T0).unwrap();
+    writer::claim(fixture.db.conn(), Some(&fixture.root), OTHER, T0).unwrap();
     assert!(matches!(
         writer::check(
             fixture.db.conn(),
@@ -582,14 +582,14 @@ fn a_stale_foreign_heartbeat_does_not_block() {
         WriterState::Foreign(_)
     ));
     assert_eq!(
-        writer::heartbeat(
+        writer::claim(
             fixture.db.conn(),
             Some(&fixture.root),
             ME,
             T0 + STALE_AFTER_SECS
         )
         .unwrap(),
-        WriterState::Free
+        2
     );
     assert_eq!(
         writer::check(

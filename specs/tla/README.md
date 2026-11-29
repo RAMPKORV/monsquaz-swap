@@ -61,6 +61,11 @@ The models describe the event rules, not the implementation. See
   `PolicySet = {"after_cooldown"}`.
 - `SwapAsyncLastResortMutation.cfg`: the 4 × 4 bound with
   `PolicySet = {"last_resort"}`.
+- `SwapWriter.tla`: the single-writer guard, the fencing epoch, the lease
+  heartbeat, takeover, and fenced sends.
+- `SwapWriterPR.cfg`: 2 machines, epoch 4, 4 ticks.
+- `SwapWriterNightly.cfg`: 3 machines, epoch 5, 5 ticks.
+- `SwapWriterMutation.tla` and `.cfg`: the 2-machine mutation set.
 
 ## Properties
 

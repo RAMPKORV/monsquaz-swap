@@ -291,6 +291,7 @@ export async function saveBotSetup(
       (entry) => entry.id === input.announcementChannelId,
     );
     const reveal = demoChannels.find((entry) => entry.id === input.revealChannelId);
+    const host = demoChannels.find((entry) => entry.id === input.hostChannelId);
     return {
       ...(await demoSettings("default")),
       botConfigured: true,
@@ -302,6 +303,8 @@ export async function saveBotSetup(
       announcementChannelName: announcement?.name ?? "",
       revealChannelId: reveal?.id ?? "",
       revealChannelName: reveal?.name ?? "",
+      hostChannelId: host?.id ?? "",
+      hostChannelName: host?.name ?? "",
     };
   }
   return invoke<HostSettings>("host_bot_save", { input });

@@ -27,8 +27,8 @@ use twilight_model::id::marker::ApplicationMarker;
 
 use crate::inbound::{DmAttachment, InteractionRef};
 use crate::port::{
-    AttachmentError, AttachmentFetcher, Button, ButtonStyle, DiscordError, DiscordPort, InboundDm,
-    InteractionReply, OutboundFile, OutboundMessage,
+    AttachmentError, AttachmentFetcher, Button, ButtonStyle, ChannelMessage, DiscordError,
+    DiscordPort, InboundDm, InteractionReply, OutboundFile, OutboundMessage,
 };
 use crate::setup::validate_bot_token_shape;
 use crate::{DiscordChannelId, DiscordUserId, MessageId};
@@ -294,6 +294,72 @@ impl DiscordPort for HttpDiscordPort {
             })
             .map(Self::map_message)
             .collect())
+    }
+
+    async fn fetch_own_channel_messages(
+        &self,
+        channel_id: &DiscordChannelId,
+        limit: usize,
+    ) -> Result<Vec<ChannelMessage>, DiscordError> {
+        let channel = parse_id::<ChannelMarker>(&channel_id.0)?;
+        let me = self
+            .http
+            .current_user()
+            .await
+            .map_err(map_http_error)?
+            .model()
+            .await
+            .map_err(map_body_error)?
+            .id;
+        let mut before = None;
+        let mut seen = 0;
+        let mut own = Vec::new();
+        while seen < limit {
+            let page_size = (limit - seen).min(100) as u16;
+            let response = match before {
+                Some(message_id) => {
+                    self.http
+                        .channel_messages(channel)
+                        .before(message_id)
+                        .limit(page_size)
+                        .await
+                }
+                None => self.http.channel_messages(channel).limit(page_size).await,
+            }
+            .map_err(map_http_error)?;
+            let page = response.models().await.map_err(map_body_error)?;
+            seen += page.len();
+            let full_page = page.len() == usize::from(page_size);
+            before = page.iter().map(|message| message.id).min();
+            own.extend(
+                page.into_iter()
+                    .filter(|message| message.author.id == me)
+                    .map(|message| ChannelMessage {
+                        message_id: MessageId::new(message.id.get().to_string()),
+                        content: message.content,
+                    }),
+            );
+            if !full_page || before.is_none() {
+                break;
+            }
+        }
+        Ok(own)
+    }
+
+    async fn edit_channel_message(
+        &self,
+        channel_id: &DiscordChannelId,
+        message_id: &MessageId,
+        message: OutboundMessage,
+    ) -> Result<(), DiscordError> {
+        let channel = parse_id::<ChannelMarker>(&channel_id.0)?;
+        let message_id = parse_id::<MessageMarker>(&message_id.0)?;
+        self.http
+            .update_message(channel, message_id)
+            .content(Some(&message.content))
+            .await
+            .map_err(map_http_error)?;
+        Ok(())
     }
 
     async fn reply_ephemeral(

@@ -1245,6 +1245,8 @@ function mergeBotSettings(
     announcementChannelName: next.announcementChannelName,
     revealChannelId: next.revealChannelId,
     revealChannelName: next.revealChannelName,
+    hostChannelId: next.hostChannelId,
+    hostChannelName: next.hostChannelName,
   };
 }
 

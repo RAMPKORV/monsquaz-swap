@@ -211,6 +211,9 @@ pub struct BotSetupInput {
     pub guild_id: String,
     pub announcement_channel_id: String,
     pub reveal_channel_id: String,
+    /// Optional. Empty: host alerts and the bot lock use the announcement channel.
+    #[serde(default)]
+    pub host_channel_id: String,
     pub allow_session_only: bool,
 }
 
@@ -371,6 +374,15 @@ async fn save_setup(
     if announcement.id == reveal.id {
         return Err("Choose two different channels for announcements and the reveal.".to_string());
     }
+    let host = match input.host_channel_id.trim() {
+        "" => None,
+        id => Some(
+            channels
+                .iter()
+                .find(|channel| channel.id == id)
+                .ok_or_else(|| "Choose a host channel in this server.".to_string())?,
+        ),
+    };
 
     if input.allow_session_only {
         session.set(token).map_err(|error| error.message())?;
@@ -390,6 +402,8 @@ async fn save_setup(
     settings.announcement_channel_name = announcement.name.clone();
     settings.reveal_channel_id = reveal.id.clone();
     settings.reveal_channel_name = reveal.name.clone();
+    settings.host_channel_id = host.map(|channel| channel.id.clone()).unwrap_or_default();
+    settings.host_channel_name = host.map(|channel| channel.name.clone()).unwrap_or_default();
     Ok(())
 }
 
@@ -491,6 +505,8 @@ fn clear_bot_fields(settings: &mut SettingsDto) {
     settings.announcement_channel_name.clear();
     settings.reveal_channel_id.clear();
     settings.reveal_channel_name.clear();
+    settings.host_channel_id.clear();
+    settings.host_channel_name.clear();
 }
 
 #[tauri::command]
@@ -777,6 +793,7 @@ mod tests {
             guild_id: "10".to_string(),
             announcement_channel_id: "11".to_string(),
             reveal_channel_id: "12".to_string(),
+            host_channel_id: String::new(),
             allow_session_only: false,
         }
     }
@@ -941,6 +958,41 @@ mod tests {
 
         let result = save_setup(&directory, &keychain, &session, &mut settings, &input).await;
         assert!(result.unwrap_err().contains("two different channels"));
+    }
+
+    // scenario: The bot lock message goes to the host channel
+    #[tokio::test]
+    async fn the_host_channel_is_optional_and_must_belong_to_the_guild() {
+        let directory = FakeDirectory::valid();
+        let keychain = MemoryStore::default();
+        let session = MemoryStore::default();
+        let mut settings = settings();
+        save_setup(&directory, &keychain, &session, &mut settings, &input())
+            .await
+            .unwrap();
+        assert_eq!(
+            settings.host_channel_id, "",
+            "DEFAULT: the announcement channel"
+        );
+        let with_host = BotSetupInput {
+            host_channel_id: "13".to_string(),
+            ..input()
+        };
+        save_setup(&directory, &keychain, &session, &mut settings, &with_host)
+            .await
+            .unwrap();
+        assert_eq!(settings.host_channel_id, "13");
+        assert_eq!(settings.host_channel_name, "swap-chat");
+        let foreign = BotSetupInput {
+            host_channel_id: "99".to_string(),
+            ..input()
+        };
+        assert_eq!(
+            save_setup(&directory, &keychain, &session, &mut settings, &foreign).await,
+            Err("Choose a host channel in this server.".to_string())
+        );
+        clear_bot_fields(&mut settings);
+        assert!(settings.host_channel_id.is_empty() && settings.host_channel_name.is_empty());
     }
 
     #[tokio::test]

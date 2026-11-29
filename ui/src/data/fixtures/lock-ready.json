@@ -1276,6 +1276,8 @@
       "dmFallback": true,
       "guildId": "1184276038192",
       "guildName": "The Night Shift",
+      "hostChannelId": "",
+      "hostChannelName": "",
       "notifications": {
         "botOffline": true,
         "deadlines": true,

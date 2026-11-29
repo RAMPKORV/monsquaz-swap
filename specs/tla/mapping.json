@@ -219,6 +219,34 @@
           "functions": ["the full async journey reaches a reveal"]
         }
       ]
+    },
+    {
+      "name": "SwapWriter",
+      "spec": "specs/tla/SwapWriter.tla",
+      "configs": ["specs/tla/SwapWriterPR.cfg", "specs/tla/SwapWriterNightly.cfg", "specs/tla/SwapWriterMutation.cfg", "specs/tla/SwapWriterMutation.tla"],
+      "actions": ["Start", "Heartbeat", "LoseLease", "Expire", "Takeover", "Send", "Crash"],
+      "covers": [
+        {
+          "path": "crates/swap-db/src/writer.rs",
+          "functions": ["evaluate", "holds", "still_writer", "claim", "heartbeat", "take_over", "top_epoch", "read_locks", "record_discord_lease", "new_lease_token", "read_lease_token", "store_lease_token", "WriterFence::still_writer", "WriterFence::set_epoch"]
+        },
+        {
+          "path": "crates/swap-db/src/db.rs",
+          "functions": ["Db::with_writer_fence", "Db::still_writer (DeliveryWorker::drain calls it before each send)"]
+        },
+        {
+          "path": "crates/swap-engine/src/writer_lease.rs",
+          "functions": ["acquire", "renew", "read", "write", "parse"]
+        },
+        {
+          "path": "src-tauri/src/backup_host.rs",
+          "functions": ["hold_db_lock", "claim_writer", "claim_writer_with_lease", "lease_tokens", "lease_channel", "host_alert_channel", "open_as_writer", "renew_lease", "take_over_writer", "tick", "spawn_timer"]
+        },
+        {
+          "path": "src-tauri/src/live_runtime.rs",
+          "functions": ["LiveRuntime::start (open_as_writer before the gateway)"]
+        }
+      ]
     }
   ]
 }

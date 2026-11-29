@@ -6,7 +6,6 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use swap_db::Db;
 use swap_discord::{GatewayHealth, HttpAttachmentFetcher, HttpDiscordPort};
 use swap_engine::{InboundService, OpenMptPreparer, SystemClock};
 use swap_files::BlobStore;
@@ -79,12 +78,14 @@ impl LiveRuntime {
             .app_data_dir()
             .map_err(|error| error.to_string())?;
         std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-        // Single-writer guard: refuse when another machine has a fresh
-        // heartbeat; otherwise record this machine as the writer.
-        crate::backup_host::claim_writer(&directory, crate::host::now_secs())?;
-        let db = Arc::new(Mutex::new(
-            Db::open(directory.join("monsquaz.db")).map_err(|error| error.to_string())?,
-        ));
+        // Single-writer guard (backup_host::open_as_writer): the OS lock, the
+        // bot lock, and the Discord lease, all before the gateway connects.
+        let db = Arc::new(Mutex::new(crate::backup_host::open_as_writer(
+            app,
+            &directory,
+            &token,
+            alert_channel_id.as_deref(),
+        )?));
         let store = BlobStore::new(directory.join("files"));
         let preparer = Arc::new(
             OpenMptPreparer::discover()
@@ -99,7 +100,11 @@ impl LiveRuntime {
         };
         let service = Arc::new(
             InboundService::new(db, store, preparer, discord, fetcher, Arc::new(SystemClock))
-                .with_alert_channel(alert_channel_id)
+                // Host alerts go to the private host channel when one is mapped.
+                .with_alert_channel(crate::backup_host::host_alert_channel(
+                    app,
+                    alert_channel_id,
+                ))
                 .with_fallback_channel(fallback_channel),
         );
         service.mark_backfill_pending();

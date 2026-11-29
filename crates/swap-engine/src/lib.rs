@@ -21,6 +21,7 @@ mod queues;
 #[doc(hidden)]
 pub mod queues;
 pub mod settings;
+pub mod writer_lease;
 
 pub use clock::{Clock, FixedClock, SystemClock};
 pub use delivery::{

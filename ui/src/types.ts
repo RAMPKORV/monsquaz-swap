@@ -267,6 +267,9 @@ export type HostSettings = {
   announcementChannelName: string;
   revealChannelId: string;
   revealChannelName: string;
+  /** Empty: host alerts and the bot lock use the announcement channel. */
+  hostChannelId: string;
+  hostChannelName: string;
   dmFallback: boolean;
   timezone: string;
   retentionDays: number;
@@ -306,6 +309,7 @@ export type BotSetupInput = {
   guildId: string;
   announcementChannelId: string;
   revealChannelId: string;
+  hostChannelId: string;
   allowSessionOnly: boolean;
 };
 

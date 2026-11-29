@@ -156,6 +156,14 @@ run_fill_in_owner_mutation() {
     "specs/tla/SwapFillInOwner.tla"
 }
 
+run_writer_mutation() {
+  run_named_mutation "$1" "$2" \
+    specs/tla/SwapWriter.tla \
+    specs/tla/SwapWriterMutation.cfg \
+    specs/tla/SwapWriterMutation.tla \
+    "$3" "$4"
+}
+
 run_async_mutation_in() {
   local config="$1"
   shift
@@ -503,6 +511,26 @@ run_async_mutation "own track offered" "NoOwnOffer" \
   '    /\ Owner[t] /= p' \
   '    /\ TRUE'
 
+echo "TLA+ single-writer PR model"
+run_tlc specs/tla/SwapWriterPR.cfg specs/tla/SwapWriter.tla
+run_writer_mutation "send skips the fencing check" "SingleWriterSends" \
+  '    /\ view[m] = lease.epoch
+    /\ sendLog'"'"'' \
+  '    /\ TRUE
+    /\ sendLog'"'"''
+run_writer_mutation "start accepts a fresh foreign lease" "NoPreemptWhileFresh" \
+  '    /\ ~ForeignFresh(m)' \
+  '    /\ TRUE'
+run_writer_mutation "takeover keeps the epoch" "SingleWriterSends" \
+  'Takeover(m) ==
+    /\ lease.epoch < MaxEpoch
+    /\ lease'"'"' = [holder |-> m, epoch |-> lease.epoch + 1, hb |-> now]
+    /\ view'"'"' = [view EXCEPT ![m] = IF view[m] > 0 THEN lease.epoch + 1 ELSE 0]' \
+  'Takeover(m) ==
+    /\ lease.epoch < MaxEpoch
+    /\ lease'"'"' = [holder |-> m, epoch |-> lease.epoch, hb |-> now]
+    /\ view'"'"' = [view EXCEPT ![m] = IF view[m] > 0 THEN lease.epoch ELSE 0]'
+
 if [ "$MODE" = "nightly" ]; then
   echo "TLA+ claim nightly model"
   run_tlc specs/tla/SwapClaimNightly.cfg specs/tla/SwapClaimNightly.tla
@@ -516,4 +544,6 @@ if [ "$MODE" = "nightly" ]; then
   run_tlc specs/tla/SwapFillInNightly.cfg specs/tla/SwapFillInNightly.tla
   echo "TLA+ async nightly model"
   run_tlc specs/tla/SwapAsyncNightly.cfg specs/tla/SwapAsyncNightly.tla
+  echo "TLA+ single-writer nightly model"
+  run_tlc specs/tla/SwapWriterNightly.cfg specs/tla/SwapWriter.tla
 fi

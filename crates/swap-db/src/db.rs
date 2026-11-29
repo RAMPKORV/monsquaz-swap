@@ -5,6 +5,7 @@ use rusqlite::Connection;
 use thiserror::Error;
 
 use crate::migrations;
+use crate::writer::WriterFence;
 
 #[derive(Debug, Error)]
 pub enum DbError {
@@ -30,6 +31,7 @@ pub type TransitionHook = Box<dyn Fn(&Db, &str) -> Result<(), String> + Send + S
 pub struct Db {
     conn: Connection,
     transition_hook: Option<TransitionHook>,
+    writer_fence: Option<WriterFence>,
 }
 
 impl Db {
@@ -52,6 +54,7 @@ impl Db {
         Ok(Self {
             conn,
             transition_hook: None,
+            writer_fence: None,
         })
     }
 
@@ -76,6 +79,20 @@ impl Db {
             Some(hook) => hook(self, event_id).map_err(DbError::BackupFailed),
             None => Ok(()),
         }
+    }
+
+    /// Install the single-writer fence of the running bot.
+    pub fn with_writer_fence(mut self, fence: WriterFence) -> Self {
+        self.writer_fence = Some(fence);
+        self
+    }
+
+    /// The fencing check before each send. A database without a fence (a
+    /// test or a host command) always writes.
+    pub fn still_writer(&self) -> bool {
+        self.writer_fence
+            .as_ref()
+            .is_none_or(|fence| fence.still_writer(&self.conn))
     }
 
     pub fn schema_version(&self) -> Result<i64, DbError> {

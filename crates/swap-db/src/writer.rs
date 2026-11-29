@@ -9,10 +9,18 @@
 //! [`STALE_AFTER_SECS`] old. A heartbeat in the future is fresh, so a clock
 //! skew never lets two machines run. The host can always take over with a
 //! typed confirmation.
+//!
+//! Every claim and takeover writes one more than the highest epoch of every
+//! copy. A third copy is the lease message in Discord; the database keeps the
+//! last lease the app read (`writer.discord_lease`). [`still_writer`] fences a
+//! send: a copy with a newer epoch, or another machine at the same epoch, stops
+//! the old writer before its next heartbeat.
 
 use std::fs::{self, File};
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -30,6 +38,8 @@ pub const TAKEOVER_CONFIRMATION: &str = "TAKE OVER";
 /// The lock file name in the backup root.
 pub const LOCK_FILE: &str = "writer-lock.json";
 const META_KEY: &str = "writer.lock";
+const DISCORD_META_KEY: &str = "writer.discord_lease";
+const LEASE_TOKEN_KEY: &str = "writer.lease_token";
 
 #[derive(Debug, Error)]
 pub enum WriterError {
@@ -41,12 +51,17 @@ pub enum WriterError {
     Io(#[from] io::Error),
     #[error("type {TAKEOVER_CONFIRMATION} to confirm")]
     Confirmation,
+    #[error("another computer holds the bot lock")]
+    Foreign(Box<WriterLock>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WriterLock {
     pub machine_id: String,
     pub heartbeat_at: i64,
+    /// The fencing epoch. A lock from an older app reads as epoch 0.
+    #[serde(default)]
+    pub epoch: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,46 +112,134 @@ pub fn read_folder_lock(root: &Path) -> Option<WriterLock> {
     serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
 
+/// The last Discord lease the app read, kept in the database.
+pub fn read_discord_lease(conn: &Connection) -> Result<Option<WriterLock>, WriterError> {
+    Ok(MetaRepo::get(conn, DISCORD_META_KEY)?.and_then(|value| serde_json::from_str(&value).ok()))
+}
+
+/// Keep the Discord lease the app just read. `None` records that the channel
+/// has no lease message.
+pub fn record_discord_lease(
+    conn: &Connection,
+    lease: Option<&WriterLock>,
+) -> Result<(), WriterError> {
+    let json = serde_json::to_string(&lease).map_err(DbError::from)?;
+    MetaRepo::set(conn, DISCORD_META_KEY, &json)?;
+    Ok(())
+}
+
+/// Every lock copy: the database, the backup folder, and the Discord lease.
+pub fn read_locks(
+    conn: &Connection,
+    root: Option<&Path>,
+) -> Result<[Option<WriterLock>; 3], WriterError> {
+    Ok([
+        read_db_lock(conn)?,
+        root.and_then(read_folder_lock),
+        read_discord_lease(conn)?,
+    ])
+}
+
 pub fn check(
     conn: &Connection,
     root: Option<&Path>,
     me: &str,
     now: i64,
 ) -> Result<WriterState, WriterError> {
-    let locks = [read_db_lock(conn)?, root.and_then(read_folder_lock)];
-    Ok(evaluate(&locks, me, now))
+    Ok(evaluate(&read_locks(conn, root)?, me, now))
 }
 
-/// Write this machine's heartbeat unless another machine has a fresh one.
-/// Returns the state before the write; `Foreign` means this machine must stop.
-pub fn heartbeat(
+/// The highest epoch of every copy.
+pub fn top_epoch(locks: &[Option<WriterLock>]) -> u64 {
+    locks
+        .iter()
+        .flatten()
+        .map(|lock| lock.epoch)
+        .max()
+        .unwrap_or(0)
+}
+
+/// Pure fencing rule: `me` still writes at `epoch` when no copy has a newer
+/// epoch and no other machine has the same epoch. Epoch 0 is never a claim.
+pub fn holds(locks: &[Option<WriterLock>], me: &str, epoch: u64) -> bool {
+    epoch > 0
+        && locks
+            .iter()
+            .flatten()
+            .all(|lock| lock.epoch < epoch || (lock.epoch == epoch && lock.machine_id == me))
+}
+
+/// The cheap check before each send. A read error fails closed.
+pub fn still_writer(conn: &Connection, root: Option<&Path>, me: &str, epoch: u64) -> bool {
+    read_locks(conn, root).is_ok_and(|locks| holds(&locks, me, epoch))
+}
+
+/// Claim the writer role before the bot starts: refuse a fresh foreign copy,
+/// otherwise write one more than the highest epoch. Returns the new epoch.
+pub fn claim(
     conn: &Connection,
     root: Option<&Path>,
     me: &str,
     now: i64,
+) -> Result<u64, WriterError> {
+    let locks = read_locks(conn, root)?;
+    if let WriterState::Foreign(lock) = evaluate(&locks, me, now) {
+        return Err(WriterError::Foreign(Box::new(lock)));
+    }
+    let epoch = top_epoch(&locks) + 1;
+    write_lock(conn, root, me, epoch, now)?;
+    Ok(epoch)
+}
+
+/// Renew this machine's heartbeat at `epoch`. Returns `Foreign` without a
+/// write when another machine has a fresh heartbeat or the fence no longer
+/// holds; this machine must then stop.
+pub fn heartbeat(
+    conn: &Connection,
+    root: Option<&Path>,
+    me: &str,
+    epoch: u64,
+    now: i64,
 ) -> Result<WriterState, WriterError> {
-    let state = check(conn, root, me, now)?;
+    let locks = read_locks(conn, root)?;
+    let state = evaluate(&locks, me, now);
     if matches!(state, WriterState::Foreign(_)) {
         return Ok(state);
     }
-    write_lock(conn, root, me, now)?;
+    if !holds(&locks, me, epoch) {
+        let newest = locks
+            .iter()
+            .flatten()
+            .filter(|lock| lock.machine_id != me || lock.epoch > epoch)
+            .max_by_key(|lock| lock.epoch)
+            .cloned()
+            .unwrap_or_else(|| WriterLock {
+                machine_id: String::new(),
+                heartbeat_at: now,
+                epoch,
+            });
+        return Ok(WriterState::Foreign(newest));
+    }
+    write_lock(conn, root, me, epoch, now)?;
     Ok(state)
 }
 
 /// Record this machine as the writer after a typed confirmation, and write an
-/// audit entry for every event in the database.
+/// audit entry for every event in the database. Returns the new epoch.
 pub fn take_over(
     conn: &Connection,
     root: Option<&Path>,
     me: &str,
     now: i64,
     confirmation: &str,
-) -> Result<(), WriterError> {
+) -> Result<u64, WriterError> {
     if confirmation.trim() != TAKEOVER_CONFIRMATION {
         return Err(WriterError::Confirmation);
     }
-    let previous = check(conn, root, me, now)?;
-    write_lock(conn, root, me, now)?;
+    let locks = read_locks(conn, root)?;
+    let previous = evaluate(&locks, me, now);
+    let epoch = top_epoch(&locks) + 1;
+    write_lock(conn, root, me, epoch, now)?;
     let detail = serde_json::json!({
         "machine": &me[..me.len().min(8)],
         "previousMachine": match &previous {
@@ -152,18 +255,20 @@ pub fn take_over(
     for event in events {
         AuditRepo::insert(conn, &event, now, "Host", "Writer takeover", None, &detail)?;
     }
-    Ok(())
+    Ok(epoch)
 }
 
 fn write_lock(
     conn: &Connection,
     root: Option<&Path>,
     me: &str,
+    epoch: u64,
     now: i64,
 ) -> Result<(), WriterError> {
     let lock = WriterLock {
         machine_id: me.to_string(),
         heartbeat_at: now,
+        epoch,
     };
     let json = serde_json::to_string(&lock).map_err(DbError::from)?;
     MetaRepo::set(conn, META_KEY, &json)?;
@@ -183,6 +288,71 @@ fn write_lock(
         fs::rename(partial, path)?;
     }
     Ok(())
+}
+
+#[derive(Serialize, Deserialize)]
+struct LeaseToken {
+    machine_id: String,
+    token: String,
+}
+
+/// A new random lease id: 16 hex digits. The Discord lease shows it instead
+/// of the machine id, so the message names no person, no host, and no machine.
+pub fn new_lease_token() -> io::Result<String> {
+    let mut bytes = [0u8; 8];
+    getrandom::fill(&mut bytes).map_err(|error| io::Error::other(error.to_string()))?;
+    Ok(hex::encode(bytes))
+}
+
+/// The lease id of this machine's current claim. A lease id that another
+/// machine stored (a restored database) does not count.
+pub fn read_lease_token(conn: &Connection, me: &str) -> Result<Option<String>, WriterError> {
+    Ok(MetaRepo::get(conn, LEASE_TOKEN_KEY)?
+        .and_then(|value| serde_json::from_str::<LeaseToken>(&value).ok())
+        .filter(|stored| stored.machine_id == me)
+        .map(|stored| stored.token))
+}
+
+/// Keep the lease id of a new claim for the life of that claim.
+pub fn store_lease_token(conn: &Connection, me: &str, token: &str) -> Result<(), WriterError> {
+    let json = serde_json::to_string(&LeaseToken {
+        machine_id: me.to_string(),
+        token: token.to_string(),
+    })
+    .map_err(DbError::from)?;
+    MetaRepo::set(conn, LEASE_TOKEN_KEY, &json)?;
+    Ok(())
+}
+
+/// The fence that one running bot holds. Clones share the epoch, so a takeover
+/// on this machine can move a running fence forward.
+#[derive(Debug, Clone)]
+pub struct WriterFence {
+    me: Arc<str>,
+    root: Option<Arc<Path>>,
+    epoch: Arc<AtomicU64>,
+}
+
+impl WriterFence {
+    pub fn new(me: &str, root: Option<PathBuf>, epoch: u64) -> Self {
+        Self {
+            me: Arc::from(me),
+            root: root.map(Arc::from),
+            epoch: Arc::new(AtomicU64::new(epoch)),
+        }
+    }
+
+    pub fn epoch(&self) -> u64 {
+        self.epoch.load(Ordering::SeqCst)
+    }
+
+    pub fn set_epoch(&self, epoch: u64) {
+        self.epoch.store(epoch, Ordering::SeqCst);
+    }
+
+    pub fn still_writer(&self, conn: &Connection) -> bool {
+        still_writer(conn, self.root.as_deref(), &self.me, self.epoch())
+    }
 }
 
 /// Read the machine id from `path`, or create a new random id there. The file
@@ -216,6 +386,7 @@ mod tests {
         Some(WriterLock {
             machine_id: machine.to_string(),
             heartbeat_at: at,
+            epoch: 0,
         })
     }
 
@@ -268,6 +439,94 @@ mod tests {
             WriterState::Foreign(lock) => assert_eq!(lock.heartbeat_at, NOW - 1),
             other => panic!("expected a foreign lock, got {other:?}"),
         }
+    }
+
+    fn epoch_lock(machine: &str, at: i64, epoch: u64) -> Option<WriterLock> {
+        Some(WriterLock {
+            machine_id: machine.to_string(),
+            heartbeat_at: at,
+            epoch,
+        })
+    }
+
+    #[test]
+    fn a_claim_takes_one_more_than_the_highest_epoch_of_every_copy() {
+        let db = crate::Db::open_in_memory().unwrap();
+        record_discord_lease(
+            db.conn(),
+            epoch_lock(OTHER, NOW - STALE_AFTER_SECS, 7).as_ref(),
+        )
+        .unwrap();
+        assert_eq!(claim(db.conn(), None, ME, NOW).unwrap(), 8);
+        assert_eq!(read_db_lock(db.conn()).unwrap(), epoch_lock(ME, NOW, 8));
+        assert!(still_writer(db.conn(), None, ME, 8));
+    }
+
+    #[test]
+    fn a_claim_refuses_a_fresh_foreign_copy() {
+        let db = crate::Db::open_in_memory().unwrap();
+        record_discord_lease(db.conn(), epoch_lock(OTHER, NOW - 1, 3).as_ref()).unwrap();
+        assert!(matches!(
+            claim(db.conn(), None, ME, NOW),
+            Err(WriterError::Foreign(_))
+        ));
+        assert_eq!(read_db_lock(db.conn()).unwrap(), None);
+    }
+
+    #[test]
+    fn a_newer_epoch_or_a_foreign_copy_at_the_same_epoch_fences_the_writer() {
+        assert!(holds(&[epoch_lock(ME, NOW, 4), None], ME, 4));
+        assert!(holds(&[epoch_lock(OTHER, NOW, 3)], ME, 4));
+        assert!(!holds(
+            &[epoch_lock(ME, NOW, 4), epoch_lock(OTHER, NOW - 900, 5)],
+            ME,
+            4
+        ));
+        assert!(!holds(&[epoch_lock(OTHER, NOW, 4)], ME, 4));
+        assert!(!holds(&[], ME, 0), "epoch 0 is never a claim");
+    }
+
+    #[test]
+    fn a_heartbeat_with_an_old_epoch_does_not_write() {
+        let db = crate::Db::open_in_memory().unwrap();
+        let epoch = claim(db.conn(), None, ME, NOW).unwrap();
+        record_discord_lease(db.conn(), epoch_lock(OTHER, NOW - 900, epoch + 1).as_ref()).unwrap();
+        assert!(matches!(
+            heartbeat(db.conn(), None, ME, epoch, NOW + 60).unwrap(),
+            WriterState::Foreign(_)
+        ));
+        assert_eq!(read_db_lock(db.conn()).unwrap(), epoch_lock(ME, NOW, epoch));
+    }
+
+    #[test]
+    fn a_takeover_bumps_the_epoch() {
+        let db = crate::Db::open_in_memory().unwrap();
+        record_discord_lease(db.conn(), epoch_lock(OTHER, NOW - 1, 5).as_ref()).unwrap();
+        let epoch = take_over(db.conn(), None, ME, NOW, TAKEOVER_CONFIRMATION).unwrap();
+        assert_eq!(epoch, 6);
+        assert!(still_writer(db.conn(), None, ME, 6));
+    }
+
+    #[test]
+    fn the_fence_follows_the_lock_copies() {
+        let db = crate::Db::open_in_memory().unwrap();
+        let epoch = claim(db.conn(), None, ME, NOW).unwrap();
+        let fence = WriterFence::new(ME, None, epoch);
+        assert!(fence.still_writer(db.conn()));
+        record_discord_lease(db.conn(), epoch_lock(OTHER, NOW, epoch + 1).as_ref()).unwrap();
+        assert!(!fence.still_writer(db.conn()));
+    }
+
+    #[test]
+    fn a_lease_id_belongs_to_the_machine_that_stored_it() {
+        let db = crate::Db::open_in_memory().unwrap();
+        let token = new_lease_token().unwrap();
+        assert_eq!(token.len(), 16);
+        assert_ne!(token, new_lease_token().unwrap());
+        assert_eq!(read_lease_token(db.conn(), ME).unwrap(), None);
+        store_lease_token(db.conn(), ME, &token).unwrap();
+        assert_eq!(read_lease_token(db.conn(), ME).unwrap(), Some(token));
+        assert_eq!(read_lease_token(db.conn(), OTHER).unwrap(), None);
     }
 
     #[test]

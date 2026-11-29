@@ -909,6 +909,34 @@ describe("App", () => {
     );
   });
 
+  it("maps an optional host channel for the bot lock message", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    expect(screen.getAllByText("Host channel").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    const dialog = screen.getByRole("dialog", { name: "Connect the Discord bot" });
+    fireEvent.change(screen.getByLabelText("Bot token"), {
+      target: {
+        value:
+          "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
+      },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
+    await screen.findByText(/token accepted/i);
+    const host = within(dialog).getByLabelText("Host channel");
+    // DEFAULT: empty means the announcement channel.
+    expect(host).toHaveValue("");
+    expect(host).toHaveAccessibleDescription(
+      "Private channel for host alerts. Optional; the bot lock message goes here.",
+    );
+    fireEvent.change(host, { target: { value: "1184276040004" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
+    await screen.findByText(/connection saved\. send a test direct message/i);
+    expect(within(dialog).getByText("#swap-help")).toBeInTheDocument();
+  });
+
   it("rejects a malformed token before any Discord request", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });

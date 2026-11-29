@@ -158,6 +158,8 @@ export async function demoSettings(scenario: Scenario): Promise<HostSettings> {
       announcementChannelName: "",
       revealChannelId: "",
       revealChannelName: "",
+      hostChannelId: "",
+      hostChannelName: "",
     };
   }
   if (scenario === "offline" || scenario === "reconnecting") {

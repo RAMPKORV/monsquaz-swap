@@ -145,6 +145,7 @@ describes.
 | Classic schedule | `specs/tla/SwapSchedule.tla` | MSW-037 | implemented |
 | Async queue | `specs/tla/SwapAsync.tla` | MSW-038 | implemented |
 | Reveal gate | `specs/tla/SwapReveal.tla` | MSW-041 | implemented |
+| Single-writer guard and fencing | `specs/tla/SwapWriter.tla` | — | implemented |
 | Rust mutation testing | `cargo-mutants` nightly | MSW-097 | planned |
 
 ## Gates
@@ -546,6 +547,28 @@ rule. The async model uses a bounded logical clock. `ReadyGate`,
 records a gate violation at the moment an offer is created. The flags keep the
 model finite and let the mutation set test the guard directly.
 
+The single-writer model (`SwapWriter.tla`) checks:
+
+- `SingleWriterSends`: every send uses the current lease epoch, and one epoch
+  belongs to one machine.
+- `NoSendWithoutLease`: every send comes from the lease holder.
+- `NoPreemptWhileFresh`: only a takeover moves the lease away from a machine
+  with a fresh heartbeat. A start refuses a fresh foreign lease.
+- `ViewsBelowLease`: no running bot holds an epoch newer than the lease.
+- `TypeOK`: every variable has the expected shape.
+
+The actions are `Start`, `Heartbeat`, `LoseLease`, `Expire` (the clock),
+`Takeover`, `Send`, and `Crash`. `Crash` also stands for a failed heartbeat
+write, because the app then stops the bot. One shared lease stands for the
+backup-folder lock and the Discord lease message. The model fences each send
+against the shared lease. The code reads the database copy, the folder copy,
+and the last Discord lease that the app read. Without a backup folder, the app
+reads the Discord lease at each heartbeat (60 seconds), not before each send.
+In that case two computers can send for at most one heartbeat after a
+takeover. The model does not cover that window, the two-start race on the
+Discord message, or the OS lock between two processes on one computer.
+`NoPreemptWhileFresh` uses a boolean history flag, as the async gates do.
+
 ## Model-checking bounds
 
 | Run | Model | Bound | Time budget |
@@ -568,8 +591,12 @@ model finite and let the mutation set test the guard directly.
 | Async PR | 2 participants × 2 tracks | 3 ticks, one claim per participant | 5 minutes |
 | Async nightly | 3 participants × 2 tracks | 6 ticks, one claim per participant | 20 minutes |
 | Async mutation | 4 participants × 4 tracks | 5 ticks, two claims per participant | 5 minutes |
+| Writer PR and mutation | 2 machines | epoch 4, 4 ticks, stale after 2 | 5 minutes |
+| Writer nightly | 3 machines | epoch 5, 5 ticks, stale after 2 | 20 minutes |
 
 The claim PR model has 750 distinct states and the nightly model has 2,338,158.
+The writer PR model has 7,241 distinct states and the nightly model has
+185,046; both finish in a few seconds at 4 workers.
 The delivery PR model has 1,801 distinct states and the nightly model has
 75,330.
 The schedule PR model has 82 distinct states and the grouped PR model has 10.
@@ -606,6 +633,10 @@ delivery `TypeOK`. For the liveness property `EventuallyTerminal`, the script
 removes the fairness condition and requires TLC to report that temporal
 property (`MUTATION_KIND=PROPERTY`). A parse error or an unrelated failure is
 not counted as a detected mutation.
+
+The writer set removes the fencing check in `Send` (`SingleWriterSends`),
+lets `Start` accept a fresh foreign lease (`NoPreemptWhileFresh`), and keeps
+the epoch in `Takeover` (`SingleWriterSends`).
 
 `scripts/formal/check.sh` applies the same rule to the schedule and reveal
 models. The schedule set breaks `TypeOK`, `CompleteRounds` (the seed round and

@@ -13,14 +13,21 @@ use swap_db::backup::{
     self, BackupKind, BackupOutcome, BackupTarget, DAILY_INTERVAL_SECS, Manifest, Retention,
     Staleness,
 };
-use swap_db::writer::{self, WriterState};
+use swap_db::writer::{self, WriterFence, WriterState};
 use swap_db::{AuditRepo, Db, MetaRepo, TransitionHook};
+use swap_discord::{DiscordChannelId, DiscordPort};
+use swap_engine::writer_lease::{self, LeaseError, Renewal};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 const CONFIG_FILE: &str = "backup.json";
 const MACHINE_ID_FILE: &str = "machine-id";
 const DB_FILE: &str = "monsquaz.db";
+/// The OS advisory lock file next to the database.
+const DB_LOCK_FILE: &str = "monsquaz.db.lock";
+/// A Discord lease heartbeat that has failed for this long stops the bot. The
+/// bot stops before another computer can see the lease as stale.
+const LEASE_GRACE_SECS: i64 = writer::STALE_AFTER_SECS - 2 * writer::HEARTBEAT_SECS;
 const BLOB_DIR: &str = "files";
 const PRE_RESTORE_DIR: &str = "pre-restore";
 
@@ -165,6 +172,10 @@ pub struct BackupRuntime {
     restore_source: Mutex<Option<PathBuf>>,
     lost_lock_at: Mutex<Option<i64>>,
     last_failure: FailureSink,
+    /// The fence of the bot that this process started last.
+    fence: Mutex<Option<WriterFence>>,
+    /// The last successful Discord lease write.
+    lease_renewed_at: Mutex<Option<i64>>,
 }
 
 impl BackupRuntime {
@@ -492,19 +503,314 @@ pub(crate) fn transition_hook(data: &Path, failures: FailureSink) -> Option<Tran
     }))
 }
 
+/// OS advisory locks that this process holds, one for each database.
+/// shortcut: the lock stays until the process exits, upgrade when one process must hand the bot to another process on the same computer.
+static DB_LOCKS: Mutex<Vec<(PathBuf, std::fs::File)>> = Mutex::new(Vec::new());
+
+/// Hold an OS advisory lock on a file next to the database, so that a second
+/// app process on this computer cannot run the bot on the same data.
+fn hold_db_lock(data: &Path) -> Result<(), String> {
+    let path = data.join(DB_LOCK_FILE);
+    let mut held = DB_LOCKS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if held.iter().any(|(candidate, _)| candidate == &path) {
+        return Ok(());
+    }
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&path)
+        .map_err(|error| redact(error, data, None))?;
+    match file.try_lock() {
+        Ok(()) => {
+            held.push((path, file));
+            Ok(())
+        }
+        Err(std::fs::TryLockError::WouldBlock) => Err(format!(
+            "{CODE_BOT_LOCK}: Another Monsquaz Swap app on this computer runs the bot for this data. Close the other app, then choose Reconnect bot."
+        )),
+        Err(std::fs::TryLockError::Error(error)) => Err(redact(error, data, None)),
+    }
+}
+
+fn start_message(error: writer::WriterError, data: &Path, folder: Option<&Path>) -> String {
+    match error {
+        writer::WriterError::Foreign(_) => foreign_message(),
+        other => redact(other, data, folder),
+    }
+}
+
 /// Refuse to start the bot when another machine has a fresh heartbeat.
-/// Otherwise record this machine as the writer.
-pub(crate) fn claim_writer(data: &Path, now: i64) -> Result<(), String> {
+/// Otherwise record this machine as the writer with a new epoch.
+pub(crate) fn claim_writer(data: &Path, now: i64) -> Result<WriterFence, String> {
     let config = read_config(data);
     let root = config.root();
     let me = machine_id(data)?;
     let db = Db::open(data.join(DB_FILE)).map_err(|error| redact(error, data, None))?;
-    match writer::heartbeat(db.conn(), root.as_deref(), &me, now)
-        .map_err(|error| redact(error, data, config.folder.as_deref()))?
+    let epoch = writer::claim(db.conn(), root.as_deref(), &me, now)
+        .map_err(|error| start_message(error, data, config.folder.as_deref()))?;
+    Ok(WriterFence::new(&me, root, epoch))
+}
+
+/// [`claim_writer`] that also reads and writes the Discord lease. A fresh
+/// lease from another computer refuses the start.
+pub(crate) async fn claim_writer_with_lease(
+    data: &Path,
+    now: i64,
+    discord: &dyn DiscordPort,
+    channel: &DiscordChannelId,
+) -> Result<WriterFence, String> {
+    let config = read_config(data);
+    let root = config.root();
+    let me = machine_id(data)?;
+    let (previous, next) =
+        lease_tokens(data, &me).map_err(|error| redact(error, data, config.folder.as_deref()))?;
+    let (epoch, written) = writer_lease::acquire(
+        discord,
+        channel,
+        &me,
+        (previous.as_deref(), &next),
+        now,
+        |lease| {
+            let db = Db::open(data.join(DB_FILE))?;
+            writer::record_discord_lease(db.conn(), lease)?;
+            let epoch = writer::claim(db.conn(), root.as_deref(), &me, now)?;
+            writer::store_lease_token(db.conn(), &me, &next)?;
+            Ok(epoch)
+        },
+    )
+    .await
+    .map_err(|error| match error {
+        LeaseError::Writer(error) => start_message(error, data, config.folder.as_deref()),
+        LeaseError::Discord(error) => format!(
+            "{CODE_BOT_LOCK}: The app cannot read the bot lock in Discord ({error}). Check the connection, then choose Reconnect bot."
+        ),
+    })?;
+    record_lease(data, &written);
+    Ok(WriterFence::new(&me, root, epoch))
+}
+
+/// The lease id of the last claim of this machine, and a new random lease id
+/// for the next claim.
+fn lease_tokens(data: &Path, me: &str) -> Result<(Option<String>, String), writer::WriterError> {
+    let db = Db::open(data.join(DB_FILE))?;
+    Ok((
+        writer::read_lease_token(db.conn(), me)?,
+        writer::new_lease_token()?,
+    ))
+}
+
+/// Keep the lease that the app just wrote or read. The fence reads it.
+fn record_lease(data: &Path, lease: &writer::WriterLock) {
+    if let Err(error) = Db::open(data.join(DB_FILE))
+        .map_err(writer::WriterError::from)
+        .and_then(|db| writer::record_discord_lease(db.conn(), Some(lease)))
     {
-        WriterState::Foreign(_) => Err(foreign_message()),
-        WriterState::Free | WriterState::Own => Ok(()),
+        eprintln!(
+            "the bot lock copy was not saved: {}",
+            redact(error, data, None)
+        );
     }
+}
+
+/// Run one future to completion on a helper thread with its own runtime. The
+/// caller can be a plain thread or a runtime worker.
+#[cfg(feature = "live")]
+fn block_on_helper<T: Send>(
+    future: impl std::future::Future<Output = T> + Send,
+) -> Result<T, String> {
+    std::thread::scope(|scope| {
+        scope
+            .spawn(|| {
+                tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                    .map(|runtime| runtime.block_on(future))
+                    .map_err(|error| error.to_string())
+            })
+            .join()
+            .map_err(|_| "the bot lock check stopped".to_string())?
+    })
+}
+
+/// The single-writer guard before the gateway connects: the OS lock on the
+/// database, the bot lock copies, and the Discord lease in the alert channel.
+/// Returns the database for the bot, with the fence installed.
+#[cfg(feature = "live")]
+pub(crate) fn open_as_writer(
+    app: &AppHandle,
+    data: &Path,
+    token: &str,
+    alert_channel: Option<&str>,
+) -> Result<Db, String> {
+    hold_db_lock(data)?;
+    let now = crate::host::now_secs();
+    let channel = crate::host::read_settings(app)
+        .ok()
+        .and_then(|settings| lease_channel(&settings))
+        .or_else(|| {
+            alert_channel
+                .map(str::trim)
+                .filter(|channel| !channel.is_empty())
+                .map(DiscordChannelId::new)
+        });
+    let fence = match channel {
+        Some(channel) => block_on_helper(async {
+            let discord =
+                swap_discord::HttpDiscordPort::new(token).map_err(|error| error.to_string())?;
+            claim_writer_with_lease(data, now, &discord, &channel).await
+        })??,
+        None => claim_writer(data, now)?,
+    };
+    let runtime = app.state::<BackupRuntime>();
+    *runtime
+        .fence
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(fence.clone());
+    *runtime
+        .lease_renewed_at
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(now);
+    Db::open(data.join(DB_FILE))
+        .map(|db| db.with_writer_fence(fence))
+        .map_err(|error| redact(error, data, None))
+}
+
+/// The channel for the Discord lease and host alerts: the private host channel
+/// when one is mapped, otherwise the announcement channel.
+pub(crate) fn lease_channel(settings: &crate::host::SettingsDto) -> Option<DiscordChannelId> {
+    [&settings.host_channel_id, &settings.announcement_channel_id]
+        .into_iter()
+        .map(|channel| channel.trim())
+        .find(|channel| !channel.is_empty())
+        .map(DiscordChannelId::new)
+}
+
+/// The channel for host alerts: the host channel when one is mapped,
+/// otherwise `fallback` (the announcement channel).
+#[cfg(feature = "live")]
+pub(crate) fn host_alert_channel(app: &AppHandle, fallback: Option<String>) -> Option<String> {
+    crate::host::read_settings(app)
+        .ok()
+        .and_then(|settings| lease_channel(&settings))
+        .map(|channel| channel.0)
+        .or(fallback)
+}
+
+/// The port and channel for the Discord lease: the token in the keychain and
+/// the lease channel. `None` when either is missing.
+#[cfg(feature = "live")]
+fn live_lease_port(app: &AppHandle) -> Option<(swap_discord::HttpDiscordPort, DiscordChannelId)> {
+    let channel = lease_channel(&crate::host::read_settings(app).ok()?)?;
+    let token = app
+        .state::<crate::setup_host::BotRuntime>()
+        .current_token()
+        .ok()??;
+    let port = swap_discord::HttpDiscordPort::new(&token).ok()?;
+    Some((port, channel))
+}
+
+/// What one Discord lease heartbeat decided.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum LeaseTick {
+    Held,
+    /// Another computer holds the lease.
+    Lost,
+    /// The lease write failed for [`LEASE_GRACE_SECS`].
+    Stop,
+}
+
+/// Renew the Discord lease at the fence epoch and keep the lease as read.
+pub(crate) async fn renew_lease(
+    data: &Path,
+    fence: &WriterFence,
+    discord: &dyn DiscordPort,
+    channel: &DiscordChannelId,
+    now: i64,
+    runtime: &BackupRuntime,
+) -> LeaseTick {
+    let Ok(me) = machine_id(data) else {
+        return LeaseTick::Stop;
+    };
+    let token = Db::open(data.join(DB_FILE))
+        .map_err(writer::WriterError::from)
+        .and_then(|db| writer::read_lease_token(db.conn(), &me));
+    let renewal = match token {
+        Ok(Some(token)) => {
+            writer_lease::renew(discord, channel, &me, &token, fence.epoch(), now).await
+        }
+        // The claim stored no lease id: the lease is not this machine's.
+        _ => return LeaseTick::Stop,
+    };
+    let mut renewed_at = runtime
+        .lease_renewed_at
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    match renewal {
+        Ok(Renewal::Held(lease)) => {
+            record_lease(data, &lease);
+            *renewed_at = Some(now);
+            LeaseTick::Held
+        }
+        Ok(Renewal::Lost(lease)) => {
+            record_lease(data, &lease);
+            LeaseTick::Lost
+        }
+        Err(error) => {
+            eprintln!("the bot lock in Discord was not renewed: {error}");
+            if now - renewed_at.unwrap_or(now) >= LEASE_GRACE_SECS {
+                LeaseTick::Stop
+            } else {
+                LeaseTick::Held
+            }
+        }
+    }
+}
+
+/// Take over the bot lock after a typed confirmation, and the Discord lease
+/// too when the app has a port. Returns the new epoch.
+pub(crate) async fn take_over_writer(
+    data: &Path,
+    now: i64,
+    confirmation: &str,
+    lease: Option<(&dyn DiscordPort, &DiscordChannelId)>,
+) -> Result<u64, HostError> {
+    if confirmation.trim() != writer::TAKEOVER_CONFIRMATION {
+        return Err(HostError::confirmation(writer::TAKEOVER_CONFIRMATION));
+    }
+    let config = read_config(data);
+    let root = config.root();
+    let me = machine_id(data).map_err(HostError::bot_lock)?;
+    let map_error = |error| map_writer_error(error, data, config.folder.as_deref());
+    let Some((discord, channel)) = lease else {
+        let db = Db::open(data.join(DB_FILE)).map_err(|error| map_error(error.into()))?;
+        return writer::take_over(db.conn(), root.as_deref(), &me, now, confirmation)
+            .map_err(map_error);
+    };
+    let (previous, next) = lease_tokens(data, &me).map_err(map_error)?;
+    let (epoch, written) = writer_lease::acquire(
+        discord,
+        channel,
+        &me,
+        (previous.as_deref(), &next),
+        now,
+        |lease| {
+            let db = Db::open(data.join(DB_FILE))?;
+            writer::record_discord_lease(db.conn(), lease)?;
+            let epoch = writer::take_over(db.conn(), root.as_deref(), &me, now, confirmation)?;
+            writer::store_lease_token(db.conn(), &me, &next)?;
+            Ok(epoch)
+        },
+    )
+    .await
+    .map_err(|error| match error {
+        LeaseError::Writer(error) => map_error(error),
+        LeaseError::Discord(error) => HostError::bot_lock(error.to_string()),
+    })?;
+    record_lease(data, &written);
+    Ok(epoch)
 }
 
 /// Refuse a write when another computer holds the lock. This runs again at
@@ -533,16 +839,20 @@ fn foreign_message() -> String {
 pub(crate) struct TickOutcome {
     pub daily: bool,
     pub lost_lock_at: Option<i64>,
+    /// The heartbeat could not write: stop the bot.
+    pub stop_bot: bool,
 }
 
-/// One timer tick: write the heartbeat while the bot runs, and take the daily
-/// backup when the newest daily backup is 24 hours old or older.
+/// One timer tick: write the heartbeat while the bot runs (`fence` is the
+/// running bot's fence), and take the daily backup when the newest daily
+/// backup is 24 hours old or older.
 pub(crate) fn tick(
     data: &Path,
-    bot_running: bool,
+    fence: Option<&WriterFence>,
     now: i64,
     failures: &FailureSink,
 ) -> Result<TickOutcome, HostError> {
+    let bot_running = fence.is_some();
     let mut outcome = TickOutcome::default();
     let config = read_config(data);
     let db_path = data.join(DB_FILE);
@@ -552,12 +862,21 @@ pub(crate) fn tick(
     let db = Db::open(&db_path).map_err(|error| HostError::write(redact(error, data, None)))?;
     let me = machine_id(data).map_err(HostError::bot_lock)?;
     let root = config.root();
-    let writer_state = if bot_running {
-        writer::heartbeat(db.conn(), root.as_deref(), &me, now)
-    } else {
-        writer::check(db.conn(), root.as_deref(), &me, now)
-    }
-    .map_err(|error| map_writer_error(error, data, config.folder.as_deref()))?;
+    let writer_state = match fence {
+        Some(fence) => match writer::heartbeat(db.conn(), root.as_deref(), &me, fence.epoch(), now)
+        {
+            Ok(state) => state,
+            Err(error) => {
+                // Another computer may soon see this lock as stale: stop the bot.
+                let error = map_writer_error(error, data, config.folder.as_deref());
+                record_failure(failures, now, &error);
+                outcome.stop_bot = true;
+                return Ok(outcome);
+            }
+        },
+        None => writer::check(db.conn(), root.as_deref(), &me, now)
+            .map_err(|error| map_writer_error(error, data, config.folder.as_deref()))?,
+    };
     if let WriterState::Foreign(_) = writer_state {
         if bot_running {
             outcome.lost_lock_at = Some(now);
@@ -604,21 +923,46 @@ pub fn spawn_timer(app: AppHandle) {
             let running = app.state::<crate::live_runtime::LiveRuntime>().is_running();
             #[cfg(not(feature = "live"))]
             let running = false;
+            let fence = running
+                .then(|| {
+                    app.state::<BackupRuntime>()
+                        .fence
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner())
+                        .clone()
+                })
+                .flatten();
             let now = crate::host::now_secs();
             let failures = app.state::<BackupRuntime>().failure_sink();
-            let result =
-                tauri::async_runtime::spawn_blocking(move || tick(&data, running, now, &failures))
-                    .await;
+            let tick_data = data.clone();
+            let tick_fence = fence.clone();
+            let result = tauri::async_runtime::spawn_blocking(move || {
+                tick(&tick_data, tick_fence.as_ref(), now, &failures)
+            })
+            .await;
             match result {
-                Ok(Ok(outcome)) => {
-                    if let Some(at) = outcome.lost_lock_at {
-                        #[cfg(feature = "live")]
-                        {
-                            let live = app.state::<crate::live_runtime::LiveRuntime>();
-                            if let Err(error) = live.stop().await {
-                                eprintln!("the bot did not stop after a takeover: {error}");
-                            }
+                Ok(Ok(mut outcome)) => {
+                    #[cfg(feature = "live")]
+                    if let Some(fence) = &fence
+                        && !outcome.stop_bot
+                        && outcome.lost_lock_at.is_none()
+                        && let Some((discord, channel)) = live_lease_port(&app)
+                    {
+                        let runtime = app.state::<BackupRuntime>();
+                        match renew_lease(&data, fence, &discord, &channel, now, &runtime).await {
+                            LeaseTick::Held => {}
+                            LeaseTick::Lost => outcome.lost_lock_at = Some(now),
+                            LeaseTick::Stop => outcome.stop_bot = true,
                         }
+                    }
+                    #[cfg(feature = "live")]
+                    if outcome.stop_bot || outcome.lost_lock_at.is_some() {
+                        let live = app.state::<crate::live_runtime::LiveRuntime>();
+                        if let Err(error) = live.stop().await {
+                            eprintln!("the bot did not stop after it lost the bot lock: {error}");
+                        }
+                    }
+                    if let Some(at) = outcome.lost_lock_at {
                         *app.state::<BackupRuntime>()
                             .lost_lock_at
                             .lock()
@@ -854,24 +1198,31 @@ pub fn host_backup_purge(
 }
 
 #[tauri::command]
-pub fn host_writer_takeover(
+pub async fn host_writer_takeover(
     app: AppHandle,
     runtime: State<'_, BackupRuntime>,
     confirmation: String,
 ) -> Result<BackupStatusDto, HostError> {
     let data = data_dir(&app).map_err(HostError::write)?;
-    let config = read_config(&data);
-    let me = machine_id(&data).map_err(HostError::bot_lock)?;
-    let db = Db::open(data.join(DB_FILE))
-        .map_err(|error| HostError::bot_lock(redact(error, &data, None)))?;
-    writer::take_over(
-        db.conn(),
-        config.root().as_deref(),
-        &me,
-        crate::host::now_secs(),
-        &confirmation,
-    )
-    .map_err(|error| map_writer_error(error, &data, config.folder.as_deref()))?;
+    let now = crate::host::now_secs();
+    #[cfg(feature = "live")]
+    let port = live_lease_port(&app);
+    #[cfg(feature = "live")]
+    let lease = port
+        .as_ref()
+        .map(|(discord, channel)| (discord as &dyn DiscordPort, channel));
+    #[cfg(not(feature = "live"))]
+    let lease = None;
+    let epoch = take_over_writer(&data, now, &confirmation, lease).await?;
+    // A bot that runs on this computer keeps running at the new epoch.
+    if let Some(fence) = runtime
+        .fence
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .as_ref()
+    {
+        fence.set_epoch(epoch);
+    }
     *runtime
         .lost_lock_at
         .lock()
@@ -1133,14 +1484,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let data = data_with_event(dir.path());
         select_folder(&data, &dir.path().join("usb"));
-        assert!(tick(&data, false, T0, &failure_sink()).unwrap().daily);
+        assert!(tick(&data, None, T0, &failure_sink()).unwrap().daily);
         assert!(
-            !tick(&data, false, T0 + DAILY_INTERVAL_SECS - 1, &failure_sink(),)
+            !tick(&data, None, T0 + DAILY_INTERVAL_SECS - 1, &failure_sink(),)
                 .unwrap()
                 .daily
         );
         assert!(
-            tick(&data, false, T0 + DAILY_INTERVAL_SECS, &failure_sink(),)
+            tick(&data, None, T0 + DAILY_INTERVAL_SECS, &failure_sink(),)
                 .unwrap()
                 .daily
         );
@@ -1153,7 +1504,7 @@ mod tests {
         let data = data_with_event(dir.path());
         let usb = dir.path().join("usb");
         select_folder(&data, &usb);
-        claim_writer(&data, T0).unwrap();
+        let fence = claim_writer(&data, T0).unwrap();
         // Another machine takes over through the shared backup folder.
         let other = tempfile::tempdir().unwrap();
         let other_db = Db::open(other.path().join("other.db")).unwrap();
@@ -1165,7 +1516,7 @@ mod tests {
             writer::TAKEOVER_CONFIRMATION,
         )
         .unwrap();
-        let outcome = tick(&data, true, T0 + 60, &failure_sink()).unwrap();
+        let outcome = tick(&data, Some(&fence), T0 + 60, &failure_sink()).unwrap();
         assert_eq!(outcome.lost_lock_at, Some(T0 + 60));
         assert!(
             !outcome.daily,
@@ -1256,7 +1607,7 @@ mod tests {
         let data = data_with_event(dir.path());
         let sink = failure_sink();
         select_file_as_folder(&data, &dir.path().join("usb"));
-        let error = tick(&data, false, T0, &sink).unwrap_err();
+        let error = tick(&data, None, T0, &sink).unwrap_err();
         assert_eq!(error.code, CODE_WRITE);
         assert_eq!(
             sink.lock()
@@ -1427,11 +1778,16 @@ mod tests {
         run_backup(&data, &db, BackupKind::Manual, T0)
             .unwrap()
             .unwrap();
-        claim_writer(&data, T0).unwrap();
+        let fence = claim_writer(&data, T0).unwrap();
         assert!(
-            tick(&data, true, T0 + DAILY_INTERVAL_SECS, &failure_sink())
-                .unwrap()
-                .daily
+            tick(
+                &data,
+                Some(&fence),
+                T0 + DAILY_INTERVAL_SECS,
+                &failure_sink()
+            )
+            .unwrap()
+            .daily
         );
 
         let files = files_under(&usb);
@@ -1446,5 +1802,199 @@ mod tests {
                 path.display()
             );
         }
+    }
+
+    // scenario: A second app on the same computer cannot run the bot
+    #[test]
+    fn start_refuses_while_the_db_lock_file_is_held() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = data_with_event(dir.path());
+        let other_process = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(data.join(DB_LOCK_FILE))
+            .unwrap();
+        other_process.lock().unwrap();
+        let error = hold_db_lock(&data).unwrap_err();
+        assert!(error.starts_with(CODE_BOT_LOCK), "{error}");
+        assert!(error.contains("Another Monsquaz Swap app on this computer"));
+        assert!(!error.contains(&data.display().to_string()));
+        other_process.unlock().unwrap();
+        hold_db_lock(&data).unwrap();
+        // The process keeps the lock: a second claim in the same process passes.
+        hold_db_lock(&data).unwrap();
+        let probe = std::fs::File::open(data.join(DB_LOCK_FILE)).unwrap();
+        assert!(matches!(
+            probe.try_lock_shared(),
+            Err(std::fs::TryLockError::WouldBlock)
+        ));
+    }
+
+    // scenario: A failed bot lock check in the backup folder stops the bot
+    #[test]
+    fn a_failed_heartbeat_stops_the_bot() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = data_with_event(dir.path());
+        let usb = dir.path().join("usb");
+        select_folder(&data, &usb);
+        let fence = claim_writer(&data, T0).unwrap();
+        // The folder copy turns into a symbolic link: the heartbeat cannot write.
+        let lock = backup::backup_root(&usb).join(writer::LOCK_FILE);
+        std::fs::remove_file(&lock).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(dir.path().join("elsewhere"), &lock).unwrap();
+        #[cfg(windows)]
+        std::os::windows::fs::symlink_file(dir.path().join("elsewhere"), &lock).unwrap();
+        let sink = failure_sink();
+        let outcome = tick(&data, Some(&fence), T0 + 60, &sink).unwrap();
+        assert!(outcome.stop_bot);
+        assert_eq!(outcome.lost_lock_at, None);
+        assert_eq!(sink.lock().unwrap().as_ref().unwrap().code, CODE_BOT_LOCK);
+        // A tick without a running bot does not ask for a stop.
+        assert!(!tick(&data, None, T0 + 120, &sink).is_ok_and(|outcome| outcome.stop_bot));
+    }
+
+    // scenario: A recent bot lock in Discord blocks the bot without a shared backup folder
+    #[tokio::test]
+    async fn a_fresh_discord_lease_refuses_the_start_and_shows_the_foreign_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = data_with_event(dir.path());
+        let discord = swap_discord::FakeDiscord::new();
+        let channel = DiscordChannelId::new("alerts");
+        discord
+            .send_channel_message(
+                &channel,
+                writer_lease::render("0123456789abcdef", 4, T0 - 10),
+            )
+            .await
+            .unwrap();
+        let error = claim_writer_with_lease(&data, T0, &discord, &channel)
+            .await
+            .unwrap_err();
+        assert_eq!(error, foreign_message());
+        // The status card reads the same foreign lock without a new request.
+        let db = Db::open(data.join(DB_FILE)).unwrap();
+        let me = machine_id(&data).unwrap();
+        assert!(matches!(
+            writer::check(db.conn(), None, &me, T0 + 1).unwrap(),
+            WriterState::Foreign(_)
+        ));
+    }
+
+    // scenario: The host takes over the bot lock
+    #[tokio::test]
+    async fn the_takeover_takes_the_discord_lease() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = data_with_event(dir.path());
+        let discord = swap_discord::FakeDiscord::new();
+        let channel = DiscordChannelId::new("alerts");
+        discord
+            .send_channel_message(
+                &channel,
+                writer_lease::render("0123456789abcdef", 4, T0 - 10),
+            )
+            .await
+            .unwrap();
+        let error = take_over_writer(&data, T0, "take over", Some((&discord, &channel)))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, CODE_CONFIRM);
+        let epoch = take_over_writer(
+            &data,
+            T0,
+            writer::TAKEOVER_CONFIRMATION,
+            Some((&discord, &channel)),
+        )
+        .await
+        .unwrap();
+        assert_eq!(epoch, 5);
+        let me = machine_id(&data).unwrap();
+        let token = writer::read_lease_token(Db::open(data.join(DB_FILE)).unwrap().conn(), &me)
+            .unwrap()
+            .unwrap();
+        let lease = writer_lease::read(&discord, &channel, &me, &[&token])
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(lease.lock.machine_id, me);
+        assert_eq!(lease.lock.epoch, 5);
+        // The bot can start after the takeover, with a newer epoch.
+        let fence = claim_writer_with_lease(&data, T0 + 1, &discord, &channel)
+            .await
+            .unwrap();
+        assert_eq!(fence.epoch(), 6);
+    }
+
+    // scenario: A failed bot lock check in Discord stops the bot after 3 minutes
+    #[tokio::test]
+    async fn a_failing_discord_lease_stops_the_bot_only_after_the_grace_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = data_with_event(dir.path());
+        let discord = swap_discord::FakeDiscord::new();
+        let channel = DiscordChannelId::new("alerts");
+        let fence = claim_writer_with_lease(&data, T0, &discord, &channel)
+            .await
+            .unwrap();
+        let runtime = BackupRuntime::new();
+        assert_eq!(
+            renew_lease(&data, &fence, &discord, &channel, T0 + 60, &runtime).await,
+            LeaseTick::Held
+        );
+        assert_eq!(LEASE_GRACE_SECS, 180, "3 minutes");
+        for at in [T0 + 120, T0 + 60 + LEASE_GRACE_SECS - 1] {
+            discord.fail_next_fetch(swap_discord::DiscordError::RateLimited);
+            assert_eq!(
+                renew_lease(&data, &fence, &discord, &channel, at, &runtime).await,
+                LeaseTick::Held,
+                "a failed write inside 3 minutes keeps the bot running"
+            );
+        }
+        discord.fail_next_fetch(swap_discord::DiscordError::RateLimited);
+        assert_eq!(
+            renew_lease(
+                &data,
+                &fence,
+                &discord,
+                &channel,
+                T0 + 60 + LEASE_GRACE_SECS,
+                &runtime
+            )
+            .await,
+            LeaseTick::Stop
+        );
+        // Another computer takes the lease: the next renewal reports the loss.
+        let other = tempfile::tempdir().unwrap();
+        take_over_writer(
+            &data_with_event(other.path()),
+            T0 + 400,
+            writer::TAKEOVER_CONFIRMATION,
+            Some((&discord, &channel)),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            renew_lease(&data, &fence, &discord, &channel, T0 + 460, &runtime).await,
+            LeaseTick::Lost
+        );
+        let db = Db::open(data.join(DB_FILE)).unwrap();
+        assert!(!fence.still_writer(db.conn()));
+    }
+
+    // scenario: The bot lock message goes to the host channel
+    #[test]
+    fn the_lease_uses_the_host_channel_when_one_is_mapped() {
+        let mut settings = crate::host::SettingsDto::default();
+        assert_eq!(lease_channel(&settings), None);
+        settings.announcement_channel_id = "announce".to_string();
+        assert_eq!(
+            lease_channel(&settings),
+            Some(DiscordChannelId::new("announce"))
+        );
+        settings.host_channel_id = " alerts ".to_string();
+        assert_eq!(
+            lease_channel(&settings),
+            Some(DiscordChannelId::new("alerts"))
+        );
     }
 }

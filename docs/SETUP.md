@@ -39,6 +39,11 @@ The setup service reads the guild channels from Discord. It accepts text and
 announcement channels only. It stores the channel id and the channel name.
 Discord is the source of the name.
 
+The host channel is optional. Host alerts and the bot lock message go to the
+host channel. Without a host channel, they go to the announcement channel.
+Make the host channel private. Private threads for blocked direct messages
+stay in the announcement channel.
+
 ## Roles
 
 This slice does not map Discord roles. The bot does not need a role. Event

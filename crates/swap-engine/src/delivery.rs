@@ -534,6 +534,11 @@ impl DeliveryWorker {
         let rows = DeliveryRepo::due(db_guard(self).conn(), now, limit)?;
         let mut report = DeliveryReport::default();
         for row in rows {
+            // Single-writer fence (writer::still_writer): a takeover stops this send.
+            if !db_guard(self).still_writer() {
+                break;
+            }
+
             let delivery = match PendingDelivery::decode(&row.payload) {
                 Ok(delivery) => delivery,
                 Err(error) => {

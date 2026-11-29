@@ -548,7 +548,10 @@ describe("App", () => {
     setUrl("?demo=1&view=plan&state=infeasible");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
-    const alert = screen.getByRole("alert");
+    // The toast live regions are always present and empty; pick the filled one.
+    const alert = screen
+      .getAllByRole("alert")
+      .find((node) => node.textContent?.includes("claim cap"));
     expect(alert).toHaveTextContent("Raise Kwame's claim cap in Participants");
     expect(document.body.textContent).not.toMatch(/host_generate_plan|handoffs|engine refused/i);
     expect(screen.queryByRole("table", { name: /assignment matrix/i })).not.toBeInTheDocument();
@@ -1515,10 +1518,25 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  it("keeps the toast live regions in the page and takes the tone from the caller", async () => {
+    setUrl("?demo=1&view=mission");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const regions = document.querySelectorAll(".toast-region");
+    expect(regions).toHaveLength(2);
+    expect(regions[0]).toHaveAttribute("role", "status");
+    expect(regions[0]).toBeEmptyDOMElement();
+    expect(regions[1]).toHaveAttribute("role", "alert");
+    expect(regions[1]).toBeEmptyDOMElement();
+  });
+
   it("shows a recoverable error state", async () => {
     setUrl("?demo=1&state=error");
     render(<App />);
-    const alert = await screen.findByRole("alert");
+    await screen.findByText("MSW-UI-001");
+    const alert = screen
+      .getAllByRole("alert")
+      .find((node) => node.textContent?.includes("MSW-UI-001"));
     expect(alert).toHaveTextContent("MSW-UI-001");
     expect(
       screen.getByRole("button", { name: "Retry" }),

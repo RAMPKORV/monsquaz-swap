@@ -212,7 +212,14 @@ export default function App() {
     return value === "light" || value === "dark" ? value : "system";
   });
   const [systemTheme, setSystemTheme] = useState<Theme>("dark");
-  const [toast, setToast] = useState<string | null>(null);
+  // The tone comes from the caller, not from the words: an error is an
+  // alert with the alert icon, anything else a polite status.
+  const [toast, setToastState] = useState<{ text: string; tone: "ok" | "error" } | null>(
+    null,
+  );
+  const setToast = (text: string | null) =>
+    setToastState(text === null ? null : { text, tone: "ok" });
+  const showError = (text: string) => setToastState({ text, tone: "error" });
   const [botDialogOpen, setBotDialogOpen] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "bot",
   );
@@ -458,7 +465,7 @@ export default function App() {
         setToast("The async queue is open. Dispatch the first wave when ready.");
         reloadView();
       } catch (error) {
-        setToast(`Could not start the queue. ${errorDetail(error)}`);
+        showError(`Could not start the queue. ${errorDetail(error)}`);
       }
       return;
     }
@@ -468,7 +475,7 @@ export default function App() {
         setToast(`Wave dispatched. ${result.offers} offers queued.`);
         reloadView();
       } catch (error) {
-        setToast(`Could not dispatch the wave. ${errorDetail(error)}`);
+        showError(`Could not dispatch the wave. ${errorDetail(error)}`);
       }
       return;
     }
@@ -480,7 +487,7 @@ export default function App() {
         );
         reloadView();
       } catch (error) {
-        setToast(`Could not lock the roster. ${errorDetail(error)}`);
+        showError(`Could not lock the roster. ${errorDetail(error)}`);
       }
       return;
     }
@@ -497,7 +504,7 @@ export default function App() {
         setToast(`Round ${roundNo} opened. ${opened.offers} offers queued.`);
         reloadView();
       } catch (error) {
-        setToast(`Could not open the round. ${errorDetail(error)}`);
+        showError(`Could not open the round. ${errorDetail(error)}`);
       }
       return;
     }
@@ -505,7 +512,7 @@ export default function App() {
       try {
         const revealed = await revealEvent();
         if (!revealed.published) {
-          setToast(
+          showError(
             `Reveal blocked by ${revealed.blocked.length} active assignment(s). Resolve them first.`,
           );
         } else {
@@ -516,7 +523,7 @@ export default function App() {
         }
         reloadView();
       } catch (error) {
-        setToast(`Could not reveal the event. ${errorDetail(error)}`);
+        showError(`Could not reveal the event. ${errorDetail(error)}`);
       }
       return;
     }
@@ -551,7 +558,7 @@ export default function App() {
           : error instanceof Error
             ? error.message
             : "Check the roster and seeds.";
-      setToast(`Could not generate the schedule. ${detail}`);
+      showError(`Could not generate the schedule. ${detail}`);
     }
   }
 
@@ -565,7 +572,7 @@ export default function App() {
       setPlan(next);
       setToast(`Groups repaired. Plan v${next.version}.`);
     } catch (error) {
-      setToast(`Could not repair groups. ${errorDetail(error)}`);
+      showError(`Could not repair groups. ${errorDetail(error)}`);
     }
   }
 
@@ -605,7 +612,7 @@ export default function App() {
           : error instanceof Error
             ? error.message
             : "The participant was not changed.";
-      setToast(`Could not update the participant. ${detail}`);
+      showError(`Could not update the participant. ${detail}`);
       reloadView();
     }
   }
@@ -629,7 +636,7 @@ export default function App() {
       }
       reloadView();
     } catch (error) {
-      setToast(`Could not update the participant. ${errorDetail(error)}`);
+      showError(`Could not update the participant. ${errorDetail(error)}`);
       reloadView();
     }
   }
@@ -647,7 +654,7 @@ export default function App() {
       );
       reloadView();
     } catch (error) {
-      setToast(`Could not save the away range. ${errorDetail(error)}`);
+      showError(`Could not save the away range. ${errorDetail(error)}`);
     }
   }
 
@@ -657,7 +664,7 @@ export default function App() {
       setToast("Away range removed.");
       reloadView();
     } catch (error) {
-      setToast(`Could not remove the away range. ${errorDetail(error)}`);
+      showError(`Could not remove the away range. ${errorDetail(error)}`);
     }
   }
 
@@ -676,7 +683,7 @@ export default function App() {
       setToast("Fill-in assigned. The offer is queued.");
       reloadView();
     } catch (error) {
-      setToast(`Could not assign the fill-in. ${errorDetail(error)}`);
+      showError(`Could not assign the fill-in. ${errorDetail(error)}`);
       throw error;
     }
   }
@@ -687,7 +694,7 @@ export default function App() {
       setToast("Track passed unchanged. The next round opens normally.");
       reloadView();
     } catch (error) {
-      setToast(`Could not pass the track. ${errorDetail(error)}`);
+      showError(`Could not pass the track. ${errorDetail(error)}`);
       throw error;
     }
   }
@@ -710,7 +717,7 @@ export default function App() {
       );
       reloadView();
     } catch (error) {
-      setToast(`Could not save the fill-in list. ${errorDetail(error)}`);
+      showError(`Could not save the fill-in list. ${errorDetail(error)}`);
       throw error;
     }
   }
@@ -768,7 +775,7 @@ export default function App() {
       }
       reloadView();
     } catch (error) {
-      setToast(`Could not apply the decision. ${errorDetail(error)}`);
+      showError(`Could not apply the decision. ${errorDetail(error)}`);
       reloadView();
     }
   }
@@ -789,7 +796,7 @@ export default function App() {
           : error instanceof Error
             ? error.message
             : "Check the roster and schedule.";
-      setToast(`Could not start the event. ${detail}`);
+      showError(`Could not start the event. ${detail}`);
     }
   }
 
@@ -805,7 +812,7 @@ export default function App() {
       await exportRevealZip(path);
       setToast(`Reveal ZIP saved to ${path}.`);
     } catch (error) {
-      setToast(`Could not export the reveal. ${errorDetail(error)}`);
+      showError(`Could not export the reveal. ${errorDetail(error)}`);
     }
   }
 
@@ -820,7 +827,7 @@ export default function App() {
       setView("mission");
       reloadView();
     } catch (error) {
-      setToast(`Could not create the event. ${errorDetail(error)}`);
+      showError(`Could not create the event. ${errorDetail(error)}`);
     }
   }
 
@@ -834,7 +841,7 @@ export default function App() {
       setToast("Round 1 is open. The pack is queued for delivery.");
       reloadView();
     } catch (error) {
-      setToast(`Could not open Round 1. ${errorDetail(error)}`);
+      showError(`Could not open Round 1. ${errorDetail(error)}`);
     }
   }
 
@@ -846,7 +853,7 @@ export default function App() {
       );
       reloadView();
     } catch (error) {
-      setToast(`Could not close the seed round. ${errorDetail(error)}`);
+      showError(`Could not close the seed round. ${errorDetail(error)}`);
     }
   }
 
@@ -856,7 +863,7 @@ export default function App() {
       setToast("Seed deadline moved. The new time is in the audit log.");
       reloadView();
     } catch (error) {
-      setToast(`Could not move the seed deadline. ${errorDetail(error)}`);
+      showError(`Could not move the seed deadline. ${errorDetail(error)}`);
     }
   }
 
@@ -866,7 +873,7 @@ export default function App() {
       setToast(accept ? "Late seed accepted." : "Late seed declined.");
       reloadView();
     } catch (error) {
-      setToast(`Could not decide the late seed. ${errorDetail(error)}`);
+      showError(`Could not decide the late seed. ${errorDetail(error)}`);
     }
   }
 
@@ -880,7 +887,7 @@ export default function App() {
       setToast(`Round ${roundNo} deadline moved. Holders were notified.`);
       reloadView();
     } catch (error) {
-      setToast(`Could not move the deadline. ${errorDetail(error)}`);
+      showError(`Could not move the deadline. ${errorDetail(error)}`);
     }
   }
 
@@ -910,7 +917,7 @@ export default function App() {
       setToast("Settings saved on this computer.");
       focusMainHeading();
     } catch {
-      setToast("Could not save settings. Your changes are still here. Retry.");
+      showError("Could not save settings. Your changes are still here. Retry.");
     } finally {
       setSaving(false);
     }
@@ -1049,7 +1056,7 @@ export default function App() {
           try {
             setRevealPackage(await setTrackTitle(trackCode, title));
           } catch (error) {
-            setToast(`Could not save the title. ${errorDetail(error)}`);
+            showError(`Could not save the title. ${errorDetail(error)}`);
             throw error;
           }
         }}
@@ -1059,7 +1066,7 @@ export default function App() {
               await addTrackComment(trackCode, participantId, kind, body),
             );
           } catch (error) {
-            setToast(`Could not add the comment. ${errorDetail(error)}`);
+            showError(`Could not add the comment. ${errorDetail(error)}`);
             throw error;
           }
         }}
@@ -1067,7 +1074,7 @@ export default function App() {
           try {
             setRevealPackage(await redactTrackComment(commentId));
           } catch (error) {
-            setToast(`Could not redact the comment. ${errorDetail(error)}`);
+            showError(`Could not redact the comment. ${errorDetail(error)}`);
             throw error;
           }
         }}
@@ -1084,7 +1091,7 @@ export default function App() {
             setView("reveal");
             return { published: true, blocked: [] };
           } catch (error) {
-            setToast(`Could not reveal the event. ${errorDetail(error)}`);
+            showError(`Could not reveal the event. ${errorDetail(error)}`);
             throw error;
           }
         }}
@@ -1104,8 +1111,12 @@ export default function App() {
         onTestNotification={async () => {
           try {
             setToast(await sendTestNotification());
-          } catch {
-            setToast("Could not send the test notification.");
+          } catch (error) {
+            showError(
+              error instanceof Error && error.message.startsWith("Notifications")
+                ? error.message
+                : "Could not send the test notification.",
+            );
           }
         }}
         onRestored={() => {
@@ -1134,6 +1145,24 @@ export default function App() {
         <ErrorState code={errorCode} onRetry={retry} />
       </div>
     );
+
+  const toastBody = toast ? (
+    <div className={`toast toast--${toast.tone}`}>
+      <Icon name={toast.tone === "error" ? "alert" : "check"} size={18} />
+      <span>{toast.text}</span>
+      <button
+        type="button"
+        className="toast__close"
+        aria-label="Dismiss message"
+        onClick={() => {
+          setToast(null);
+          focusMainHeading();
+        }}
+      >
+        <Icon name="x" size={16} />
+      </button>
+    </div>
+  ) : null;
 
   return (
     <>
@@ -1219,31 +1248,14 @@ export default function App() {
         onToggleTheme={toggleTheme}
       />
 
-      {toast ? (
-        <div
-          className="toast"
-          role={
-            toast.startsWith("Could not") ||
-            toast.startsWith("Notifications are blocked")
-              ? "alert"
-              : "status"
-          }
-        >
-          <Icon name="check" size={18} />
-          <span>{toast}</span>
-          <button
-            type="button"
-            className="toast__close"
-            aria-label="Dismiss message"
-            onClick={() => {
-              setToast(null);
-              focusMainHeading();
-            }}
-          >
-            <Icon name="x" size={16} />
-          </button>
-        </div>
-      ) : null}
+      {/* Both live regions stay in the page, empty until a message comes, so
+          a screen reader announces the first message too. */}
+      <div role="status" aria-live="polite" className="toast-region">
+        {toast?.tone === "ok" ? toastBody : null}
+      </div>
+      <div role="alert" className="toast-region">
+        {toast?.tone === "error" ? toastBody : null}
+      </div>
 
       {botDialogOpen && settings ? (
         <BotSetupDialog

@@ -381,7 +381,9 @@ export async function sendTestNotification(): Promise<string> {
     granted = (await requestPermission()) === "granted";
   }
   if (!granted) {
-    return "Notifications are blocked. Allow them in the operating system settings.";
+    throw new Error(
+      "Notifications are blocked. Allow them in the operating system settings.",
+    );
   }
   sendNotification({
     title: "Monsquaz Swap",

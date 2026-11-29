@@ -47,7 +47,9 @@ Also capture:
 Run `scripts/design-check.sh` before the review waves. It renders the page
 matrix at 1280×800, 1024×700, and 640×400, checks overflow and clipping with
 Refract, checks text contrast and keyboard focus with Playwright, and checks
-the CSS policy in `design/policy.json`. Existing accepted debt lives in
+the CSS policy in `design/policy.json`. It also checks overlap: a text box must
+not paint over a button or an input. The `overlap-fixture-fail` and
+`overlap-fixture-pass` pages prove that rule on every run. Existing accepted debt lives in
 `design/baseline.json`. The rules and the change process are in
 `ai-rules/DESIGN.md`. Use `scripts/design-check.sh --only <page>` to run one
 page while you work.
@@ -218,6 +220,8 @@ request. Prose is not a fix.
 | Contrast measured without composed opacity | the contrast gate |
 | The same decision offered twice, or two primaries | the hierarchy review; no count linter, because a second primary is legitimate on some screens |
 | Evidence is stale, duplicated, or the wrong size | `scripts/evidence-check.mjs` |
+| A long value escapes its track and paints under a control | the overlap rule in `scripts/design-check.mjs`, with the `overlap-fixture-*` self-test pages |
+| A raw Discord id, url, or path appears on screen | the D-077 pass in the review waves; the id stays internal |
 
 ## Review rounds
 

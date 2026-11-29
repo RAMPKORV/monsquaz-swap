@@ -65,6 +65,33 @@ and a re-run of the gate.
 15. Visible copy has no snake_case outside `code` and `kbd`, no placeholder
     data, and no `should`, `etc.`, `e.g.`, `i.e.`, or `and/or`.
 16. Brand pink belongs to the mark and the reveal. Green is the action color.
+17. Text never paints over a control. A value track gives way, and the text
+    wraps. See "Overlap" below.
+
+## Overlap
+
+An unbreakable value escapes its grid or flex track and paints over the
+neighbour. A Discord id, an invite url, a folder path, or a bot name with no
+space is the usual cause. The overlap rule catches the class, not one row.
+
+- A text box that is not inside an interactive control must not intersect a
+  visible button, link, input, select, textarea, or summary. The finding names
+  the page, the text selector, the control selector, and both rects.
+- Only the same paint layer counts. A dialog, a popover, or a raised sticky
+  header above the page may cover text legally.
+- Text that is clipped out of its scroll container or hidden by a closed
+  `details` is not painted, so it cannot collide.
+- The gate measures the painted extent of the text with a range, not the box.
+  An overflowing token keeps the box narrow and paints wide.
+- Copy containers take `min-width: 0`. A value that can be an id, a url, or a
+  path wraps with `overflow-wrap: anywhere`, or truncates with an ellipsis when
+  one line is the design. An action group never squeezes a value track below
+  readability; it wraps below the value instead.
+- Two fixture pages prove the rule on every run. `overlap-fixture-fail` must
+  report a collision and `overlap-fixture-pass` must report none. A rule that
+  stops working fails the gate as `rule-self-test`.
+- The UI never prints a raw Discord id (D-077). Show the name, keep the id
+  internal.
 
 ## Identity
 
@@ -115,6 +142,7 @@ The baseline is reviewed debt, not a mute button.
   regression pass.
 - Review the baseline diff like code. A large unexplained baseline increase is
   a design regression.
+- Do not baseline an overlap finding. The layout is wrong, so fix the container.
 
 ## Changing a rule
 

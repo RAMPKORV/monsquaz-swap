@@ -246,11 +246,12 @@ scripts/kani.sh --mutations          # D-075: one broken variant per harness
 
 ## CI split
 
-This list matches `.github/workflows/` on 2026-11-28. Update it in the same PR
+This list matches `.github/workflows/` on 2026-11-29. Update it in the same PR
 when a workflow changes.
 
 - **PR and push to `main` (`ci.yml`):**
-  - tracker: rebuild from the ledger, `doctor`, smoke tests;
+  - tracker: rebuild from the ledger, `export --check`, `doctor --ci`
+    (stale exports and open reviews fail the job), smoke tests;
   - spec gates: gate script tests, `scripts/ste-lint.mjs`,
     `scripts/trace-scenarios.mjs --check`,
     `scripts/shortcut-debt.mjs --check`, and
@@ -267,7 +268,10 @@ when a workflow changes.
     only); otherwise the job is skipped and counts as success;
   - assurance (`assurance.yml`, called from `ci.yml` and part of `ci-gate`):
     Miri, Kani, the fuzz target build, and Loom when the matching path
-    changes; otherwise the job is skipped and counts as success.
+    changes; otherwise the job is skipped and counts as success;
+  - audit (`audit.yml`): `cargo audit` weekly and on a pull request
+    that changes a manifest or lockfile; only a dated entry in `audit.toml`
+    can allow an advisory.
 - **Nightly (`formal.yml`):** the TLA+ nightly models, the Apalache
   inductive checks with the wider roster, and the Verus proof set.
 - **Nightly (`assurance.yml`):** Miri `--all`, all Kani harnesses, 120
@@ -278,10 +282,12 @@ when a workflow changes.
   `swap-sim`. The job runs sizes 2, 3, 5, 8, 12, 20, and 40, and uploads the
   JSON and Markdown reports. The pull-request job runs the same shapes at sizes
   2, 3, 5, and 8 through `crates/swap-sim/tests/matrix.rs`.
-- **Release (`release.yml`):** the E2E gate, the Windows and Linux installers,
-  attestations, and `SHA256SUMS`.
+- **Release (`release.yml`):** a CI gate that refuses unless `ci.yml`
+  succeeded on the exact tagged commit (MSW-191), the E2E gate, the Windows
+  and Linux installers, attestations, and `SHA256SUMS`. A `workflow_dispatch`
+  dry run prints the gate decision without publishing.
 
-Not in CI yet: a secret scan, a dependency audit, long random simulation seed
+Not in CI yet: a secret scan, long random simulation seed
 runs, the chaos and DST matrices, the restore drill, packaged smoke on clean
 VMs, and a live test-guild run.
 

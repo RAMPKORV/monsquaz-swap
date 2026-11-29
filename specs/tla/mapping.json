@@ -247,6 +247,34 @@
           "functions": ["LiveRuntime::start (open_as_writer before the gateway)"]
         }
       ]
+    },
+    {
+      "name": "SwapInbound",
+      "spec": "specs/tla/SwapInbound.tla",
+      "configs": ["specs/tla/SwapInboundPR.cfg", "specs/tla/SwapInboundNightly.cfg", "specs/tla/SwapInboundMutation.cfg"],
+      "actions": ["Tick", "Send", "LiveEvent", "BackfillFetch", "BackfillProcess", "BackfillDone", "Disconnect", "Reconnect", "Crash", "Restart", "OutageShift", "Expire"],
+      "covers": [
+        {
+          "path": "crates/swap-engine/src/inbound.rs",
+          "functions": ["InboundService::reconnected", "InboundService::disconnected", "InboundService::tick_deadlines", "InboundService::startup_recovery", "InboundService::record_online", "InboundService::mark_backfill_pending", "InboundService::backfill_users", "InboundService::retry_backfill", "InboundService::wait_for_backfill", "InboundService::attachment", "terminal_submit", "message_sent_at", "message_is_current"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine.rs",
+          "functions": ["submit_inner", "record_online", "recover_outage", "tick_deadlines"]
+        },
+        {
+          "path": "crates/swap-discord/src/gateway.rs",
+          "functions": ["Supervisor::run", "InboundHandler::reconnected", "InboundHandler::disconnected"]
+        },
+        {
+          "path": "src-tauri/src/live_runtime.rs",
+          "functions": ["LiveRuntime::start", "LiveRuntime::stop"]
+        },
+        {
+          "path": "crates/swap-engine/tests/inbound_recovery.rs",
+          "functions": ["inbound recovery tests"]
+        }
+      ]
     }
   ]
 }

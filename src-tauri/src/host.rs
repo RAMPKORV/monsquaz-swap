@@ -327,6 +327,10 @@ struct DecisionDto {
     holder_name: Option<String>,
     /// The live state of that holder's assignment.
     holder_state: Option<String>,
+    /// The holder's participant ID, so the UI can group a batch by person.
+    holder_id: Option<String>,
+    /// The holder's expiry strikes; Dismiss all leaves out repeat offenders.
+    holder_strikes: u32,
 }
 
 #[derive(Debug, Serialize)]
@@ -3103,9 +3107,12 @@ fn mission_control_with_health(
             can_reoffer: false,
             holder_name: None,
             holder_state: None,
+            holder_id: None,
+            holder_strikes: 0,
         });
     }
     if let Ok(open) = swap_db::HostDecisionRepo::list_open(db.conn(), &event.id) {
+        let strikes = ExpiryStateRepo::list_for_event(db.conn(), &event.id).unwrap_or_default();
         let assignments = AssignmentRepo::list_for_event(db.conn(), &event.id).unwrap_or_default();
         let participants =
             ParticipantRepo::list_for_event(db.conn(), &event.id).unwrap_or_default();
@@ -3248,6 +3255,15 @@ fn mission_control_with_health(
                     && settings_json.reoffer_after_expiry == ReofferAfterExpiry::HostDecides,
                 holder_name,
                 holder_state,
+                holder_id: participant.map(|person| person.user_id.clone()),
+                holder_strikes: participant
+                    .and_then(|person| {
+                        strikes
+                            .iter()
+                            .find(|state| state.participant_id == person.user_id)
+                    })
+                    .map(|state| state.strikes)
+                    .unwrap_or(0),
             });
         }
     }

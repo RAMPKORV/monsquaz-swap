@@ -286,7 +286,7 @@ function Actions({
         ["pause", `Pause ${name}`, "No offers until you resume them on Participants."],
         [
           "cooldown",
-          "Pause 24 h",
+          `Pause ${name} 24 h`,
           `Offers to ${name} start again on ${formatInstant(nowSecs() + 24 * 3600, timezone)}.`,
         ],
         ...(item.decision?.canReoffer
@@ -444,6 +444,25 @@ function Row({
   );
 }
 
+/**
+ * The expiries that Dismiss all can close: a person with two or more strikes,
+ * or with more than one expiry in the batch, stays a single row for the host
+ * to decide.
+ */
+export function batchDismissable(items: QueueItem[]): QueueItem[] {
+  const expiries = items.filter((item) => item.kind === "Expiry");
+  const count = new Map<string, number>();
+  for (const item of expiries) {
+    const holder = item.decision?.holderId ?? item.id;
+    count.set(holder, (count.get(holder) ?? 0) + 1);
+  }
+  return expiries.filter(
+    (item) =>
+      (item.decision?.holderStrikes ?? 0) < 2 &&
+      count.get(item.decision?.holderId ?? item.id) === 1,
+  );
+}
+
 export function Queue({
   items,
   handlers,
@@ -463,7 +482,7 @@ export function Queue({
     return <>{empty}</>;
   }
   const expanded = items.find((item) => item.id === openId) ?? items[0]!;
-  const expiries = items.filter((item) => item.kind === "Expiry");
+  const expiries = batchDismissable(items);
   const rest = items.filter((item) => item !== expanded);
   const rows = rest.map((item) => (
     <Row
@@ -490,16 +509,23 @@ export function Queue({
         <div className="queue__actions">
           <Actions item={expanded} handlers={handlers} primary={primary} timezone={timezone} />
           {expanded.kind === "Expiry" && expiries.length > 1 ? (
-            <Button
-              variant="quiet"
-              onClick={() => {
-                for (const expiry of expiries) {
-                  handlers.onDecision(expiry, "ignore");
-                }
-              }}
-            >
-              Dismiss all {expiries.length} expiries
-            </Button>
+            <div className="queue__batch">
+              <Button
+                variant="quiet"
+                describedBy="dismiss-all-help"
+                onClick={() => {
+                  // One Dismiss per expired offer, so the audit has each one.
+                  for (const expiry of expiries) {
+                    handlers.onDecision(expiry, "ignore");
+                  }
+                }}
+              >
+                Dismiss all {expiries.length} expiries
+              </Button>
+              <span className="field-help" id="dismiss-all-help">
+                Close these alerts. Tracks stay in the queue. Strikes stay.
+              </span>
+            </div>
           ) : null}
         </div>
       </section>

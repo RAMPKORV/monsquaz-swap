@@ -218,6 +218,10 @@ export type Decision = {
   canReoffer?: boolean;
   holderName?: string | null;
   holderState?: string | null;
+  /** The holder's participant ID. */
+  holderId?: string | null;
+  /** The holder's expiry strikes. */
+  holderStrikes?: number;
 };
 
 export type ActivityEntry = {

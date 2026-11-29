@@ -798,7 +798,7 @@ describe("BackupCard", () => {
     const onBotLock = vi.fn();
     renderCard({ onBotLock });
     await screen.findByText("Swap backups");
-    expect(onBotLock).toHaveBeenCalledWith(status().writer);
+    await waitFor(() => expect(onBotLock).toHaveBeenCalledWith(status().writer));
   });
 
   it("shows another computer and restores focus after takeover", async () => {

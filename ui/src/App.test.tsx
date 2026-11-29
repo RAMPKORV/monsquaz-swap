@@ -1707,7 +1707,7 @@ describe("async queue", () => {
     ).not.toBeInTheDocument();
   });
 
-  // scenario: The host decides an expired offer
+  // scenario: The host decides an expired offer on the Next step card
   it("routes an expiry decision to the four host actions", async () => {
     setUrl("?demo=1&state=expiry&view=mission");
     render(<App />);
@@ -1717,7 +1717,7 @@ describe("async queue", () => {
     expect(within(card).queryByRole("button", { name: "Review expiry" })).toBeNull();
     const choices = [
       ["Pause Kwame", "No offers until you resume them on Participants."],
-      ["Pause 24 h", /^Offers to Kwame start again on /],
+      ["Pause Kwame 24 h", /^Offers to Kwame start again on /],
       ["Offer again", "Kwame gets SV76T6 again now."],
       ["Dismiss", "Close this alert. The track stays in the queue."],
     ] as const;

@@ -27,6 +27,29 @@ pub enum DbError {
 /// installs a backup here; an error refuses the transition.
 pub type TransitionHook = Box<dyn Fn(&Db, &str) -> Result<(), String> + Send + Sync>;
 
+/// Switch the database to WAL. SQLite does not call the busy handler for
+/// this change, so a new database that other connections open at the same
+/// time (the first launch) reports "database is locked". Retry for the
+/// length of the busy timeout.
+fn enable_wal(conn: &Connection) -> Result<(), DbError> {
+    let mut attempts = 0;
+    loop {
+        // WAL returns a row; an in-memory database reports "memory".
+        match conn.query_row("PRAGMA journal_mode = WAL", [], |row| {
+            row.get::<_, String>(0)
+        }) {
+            Ok(_mode) => return Ok(()),
+            Err(rusqlite::Error::SqliteFailure(error, _))
+                if error.code == rusqlite::ErrorCode::DatabaseBusy && attempts < 100 =>
+            {
+                attempts += 1;
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(error) => return Err(error.into()),
+        }
+    }
+}
+
 /// A single SQLite connection with the project pragmas and migrations applied.
 pub struct Db {
     conn: Connection,
@@ -48,8 +71,7 @@ impl Db {
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.pragma_update(None, "temp_store", "MEMORY")?;
-        // WAL returns a row; an in-memory database reports "memory".
-        let _mode: String = conn.query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0))?;
+        enable_wal(&conn)?;
         migrations::migrate(&mut conn)?;
         Ok(Self {
             conn,

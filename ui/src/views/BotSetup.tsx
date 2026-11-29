@@ -947,10 +947,10 @@ export function BotSetupDialog({
           ) : (
             <div className="field">
               <span className="field-label">Send a test direct message</span>
-              <div className="bot-token-row">
-                <p className="field-help" id="bot-test-user-help">
-                  The test goes to {ownerName}, the bot owner.
-                </p>
+              <p className="field-help" id="bot-test-user-help">
+                The test goes to {ownerName}, the bot owner.
+              </p>
+              <div className="bot-links">
                 <Button
                   id="bot-test-user"
                   variant="secondary"
@@ -961,10 +961,10 @@ export function BotSetupDialog({
                 >
                   {busy === "test" ? "Sending…" : "Send test"}
                 </Button>
+                <Button variant="quiet" onClick={() => setPicking(true)}>
+                  Send to someone else
+                </Button>
               </div>
-              <Button variant="quiet" onClick={() => setPicking(true)}>
-                Send to someone else
-              </Button>
             </div>
           )}
           {error?.where === "test" ? <ErrorNote error={error} /> : null}

@@ -85,8 +85,8 @@ shot() {
     fi
     case "$name" in
       plan-participant-view-*)
-        if [[ "$dom" != *"Redaction preview</h1>"* ]]; then
-          echo "capture $name did not render the redaction preview" >&2
+        if [[ "$dom" != *"Participant view</h1>"* ]]; then
+          echo "capture $name did not render the participant view" >&2
           exit 1
         fi
         ;;

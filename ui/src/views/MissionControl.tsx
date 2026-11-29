@@ -618,7 +618,8 @@ function QuietState({
   return (
     <section className="queue queue--quiet" aria-labelledby="quiet-title">
       <div className="queue__empty-mark" aria-hidden="true">
-        <Icon name="check" size={18} />
+        {/* Setup still has work: a check would read as done. */}
+        <Icon name={event.phase === "setup" ? "arrow-right" : "check"} size={18} />
       </div>
       <div>
         <Eyebrow>Next call</Eyebrow>
@@ -1075,7 +1076,7 @@ function SeedRoundCard({
             </div>
             <Button
               id="upload-host-pack"
-              variant="secondary"
+              variant={ready ? "secondary" : "primary"}
               icon="file"
               onClick={choosePack}
               disabled={busy}
@@ -1108,7 +1109,7 @@ function SeedRoundCard({
             </Field>
             <Button
               id="open-seed-round"
-              variant="primary"
+              variant={ready ? "primary" : "secondary"}
               icon="play"
               onClick={openRound}
               disabled={busy || !ready || !seedDeadlineValid}

@@ -395,35 +395,37 @@ function BasicsStep({
             A fill-in covers a stranded track. The bot checks eligibility again
             before each offer.
           </p>
-          <Field
-            label="Fill-in flow"
-            htmlFor="fill-in-flow"
-            helpId="fill-in-flow-help"
-            help={
-              draft.fillInFlow === "host_appoints"
-                ? "You appoint one eligible person. A decline or an expiry opens a host decision."
-                : draft.fillInFlow === "auto_chain"
-                  ? "The bot offers the track to ranked people, one at a time, for up to 3 offers. Tier 1 comes before tier 2."
-                  : "You order a list. The bot offers the track down the list, one person at a time. The list has no size limit. Tier 1 still comes first; your order applies inside each tier."
-            }
-          >
-            <select
-              id="fill-in-flow"
-              aria-describedby="fill-in-flow-help"
-              className="input"
-              value={draft.fillInFlow}
-              onChange={(event) =>
-                update(
-                  "fillInFlow",
-                  event.target.value as EventDraft["fillInFlow"],
-                )
+          <div className="form-grid form-grid--pairs">
+            <Field
+              label="Fill-in flow"
+              htmlFor="fill-in-flow"
+              helpId="fill-in-flow-help"
+              help={
+                draft.fillInFlow === "host_appoints"
+                  ? "You appoint one eligible person. A decline or an expiry opens a host decision."
+                  : draft.fillInFlow === "auto_chain"
+                    ? "The bot offers the track to ranked people, one at a time, for up to 3 offers. Tier 1 comes before tier 2."
+                    : "You order a list. The bot offers the track down the list, one person at a time. The list has no size limit. Tier 1 still comes first; your order applies inside each tier."
               }
             >
-              <option value="host_appoints">You appoint a person</option>
-              <option value="auto_chain">Automatic chain</option>
-              <option value="host_list">You order a list</option>
-            </select>
-          </Field>
+              <select
+                id="fill-in-flow"
+                aria-describedby="fill-in-flow-help"
+                className="input"
+                value={draft.fillInFlow}
+                onChange={(event) =>
+                  update(
+                    "fillInFlow",
+                    event.target.value as EventDraft["fillInFlow"],
+                  )
+                }
+              >
+                <option value="host_appoints">You appoint a person</option>
+                <option value="auto_chain">Automatic chain</option>
+                <option value="host_list">You order a list</option>
+              </select>
+            </Field>
+          </div>
           <div className="form-grid">
             <Field
               label="Fill-in claim window"

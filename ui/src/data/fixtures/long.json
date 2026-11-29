@@ -346,7 +346,7 @@
           "value": "7 days (Round 1)"
         },
         {
-          "label": "Exchange round",
+          "label": "Round length",
           "value": "48 hours"
         },
         {
@@ -355,7 +355,7 @@
         },
         {
           "label": "Next round waits on",
-          "value": "Track SCZ7MH with Ada, due 28 Nov, 13:00"
+          "value": "Track SCZ7MH with Ada, due 28 Nov, 13:00"
         }
       ],
       "firstRun": false,

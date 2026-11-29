@@ -8,6 +8,9 @@ import {
   isRetryableRenderError,
   meetsTargetSize,
   pinkScopeViolations,
+  rhythmVerdicts,
+  subjectClasses,
+  tsxClassNames,
 } from "./design-rules.mjs";
 
 const color = (hex) => ({
@@ -118,4 +121,106 @@ test("only the Refract wait timeout is retryable", () => {
     false,
   );
   assert.equal(isRetryableRenderError(new Error("contrast 2.82 below 4.5")), false);
+});
+
+test("unstyled-class counts only the subject compound as styled", () => {
+  const styled = subjectClasses(`
+    .error-code code { color: red; }
+    .bot-mapping > .field:first-child { grid-column: 1 / -1; }
+    .chip:hover, .card > :is(.header-actions, .join-actions) { margin: 0; }
+    :is(.lede, .eyebrow) { color: red; }
+    .row:not(.row--quiet) { padding: 0; }
+    @media (max-width: 640px) { .wide { display: none; } }
+    /* .ghost { color: red; } */
+  `);
+  assert.ok(styled.has("chip"), "a subject with a pseudo-class counts");
+  assert.ok(styled.has("row") && styled.has("wide"));
+  assert.ok(!styled.has("error-code"), "an ancestor-only class is not styled");
+  assert.ok(!styled.has("field"), "a contextual rule is not a base rule");
+  assert.ok(!styled.has("header-actions"), "a contextual :is() is not a base rule");
+  assert.ok(!styled.has("bot-mapping"));
+  assert.ok(!styled.has("row--quiet"), ":not() does not style a class");
+  assert.ok(!styled.has("ghost"), "comments do not count");
+  assert.ok(styled.has("lede") && styled.has("eyebrow"), "a bare :is() list counts");
+});
+
+test("tsx class names skip template holes and modifier stems", () => {
+  const names = tsxClassNames(
+    'className="field error-code" x className={`role role--${kind} ${extra}`}',
+  ).map(({ name }) => name);
+  assert.deepEqual(names, ["field", "error-code", "role"]);
+});
+
+const rhythmRule = {
+  pairMinPx: 2,
+  groupMinPx: 12,
+  dividerSideMinPx: 12,
+  proseMinPx: 8,
+  denseMinPx: 4,
+  proximityRatio: 2,
+};
+
+const pairRecord = (overrides) => ({
+  aControl: false,
+  bControl: false,
+  aTitle: false,
+  bTitle: false,
+  dense: false,
+  prose: false,
+  dividerUp: null,
+  dividerDown: null,
+  ...overrides,
+});
+
+// A label, its help, the next label, and its help. Atoms 0 to 3 stack down.
+function stack({ labelToHelp, helpToNext, divider = null }) {
+  return [
+    pairRecord({ a: 0, b: 1, gap: labelToHelp, aTitle: true }),
+    pairRecord({
+      a: 1,
+      b: 2,
+      gap: helpToNext,
+      bTitle: true,
+      dividerUp: divider?.[0] ?? null,
+      dividerDown: divider?.[1] ?? null,
+    }),
+    pairRecord({ a: 2, b: 3, gap: labelToHelp, aTitle: true }),
+  ];
+}
+
+test("text-rhythm fails a cramped label, help, and next-label stack", () => {
+  // The lost .field rule: help touches its label, and the next label sits
+  // as close as the help.
+  const lost = rhythmVerdicts(stack({ labelToHelp: 0.8, helpToNext: 4 }), rhythmRule);
+  assert.deepEqual(lost.map((failure) => failure.kind), ["pair", "group", "pair"]);
+  // 8 px setting rows: 4 px label to help, 8 px on each side of the divider.
+  const rows = rhythmVerdicts(stack({ labelToHelp: 4, helpToNext: 17, divider: [8, 8] }), rhythmRule);
+  assert.deepEqual(rows.map((failure) => failure.kind), ["divider"]);
+  // An equidistant label: 12 px above it and 8 px below it.
+  const equidistant = rhythmVerdicts(stack({ labelToHelp: 8, helpToNext: 12 }), rhythmRule);
+  assert.deepEqual(equidistant.map((failure) => failure.kind), ["proximity"]);
+});
+
+test("text-rhythm passes the fixed rhythm", () => {
+  assert.deepEqual(rhythmVerdicts(stack({ labelToHelp: 4, helpToNext: 12 }), rhythmRule), []);
+  assert.deepEqual(
+    rhythmVerdicts(stack({ labelToHelp: 4, helpToNext: 25, divider: [12, 12] }), rhythmRule),
+    [],
+  );
+});
+
+test("text-rhythm keeps heading groups tight and relaxes dense lists", () => {
+  // Eyebrow to title to subtitle is one group: 4 px is right.
+  const heading = rhythmVerdicts(
+    [
+      pairRecord({ a: 0, b: 1, gap: 4, aTitle: true, bTitle: true }),
+      pairRecord({ a: 1, b: 2, gap: 4, aTitle: true }),
+    ],
+    rhythmRule,
+  );
+  assert.deepEqual(heading, []);
+  const dense = rhythmVerdicts([pairRecord({ a: 0, b: 1, gap: 4, bTitle: true, dense: true })], rhythmRule);
+  assert.deepEqual(dense, []);
+  const prose = rhythmVerdicts([pairRecord({ a: 0, b: 1, gap: 4, prose: true })], rhythmRule);
+  assert.deepEqual(prose.map((failure) => failure.kind), ["prose"]);
 });

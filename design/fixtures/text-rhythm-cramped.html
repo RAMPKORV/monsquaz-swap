@@ -1,0 +1,22 @@
+<!doctype html>
+<!-- Known-bad text-rhythm fixture. The design gate must flag it. It copies the
+     settings rows after the merge that dropped the .field stack rule: inline
+     labels, help flush under them, and 8 px rows. -->
+<html lang="en">
+<meta name="viewport" content="width=device-width">
+<style>
+  body { margin: 32px; font: 14px/1.5 sans-serif; }
+  .card { width: 480px; padding: 16px; border: 1px solid #888; }
+  .field-label { font-size: 13px; font-weight: 600; }
+  .field-help { display: block; font-size: 12px; }
+  .row { padding: 8px 0; border-top: 1px solid #888; }
+  .row:first-child { border-top: 0; }
+  input { display: block; width: 100%; }
+</style>
+<section class="card">
+  <div class="row"><span class="field-label">Token storage</span><span class="field-help">Saved in the keychain.</span></div>
+  <div class="row"><span class="field-label">Server</span><span class="field-help">The Night Shift</span></div>
+  <div><label class="field-label" for="a">Event name</label><input id="a"><p class="field-help" style="margin:0">Participants see this name.</p></div>
+  <div><label class="field-label" for="b">Timezone</label><input id="b"><p class="field-help" style="margin:0">Dates show in this zone.</p></div>
+</section>
+</html>

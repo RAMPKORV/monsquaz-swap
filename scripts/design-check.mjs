@@ -8,6 +8,8 @@
 // 4. A source pass checks that dates go through ui/src/format.ts.
 // 5. A rendered-page pass checks the type floor, one primary action, copy
 //    hygiene, target size, and the status triple.
+// 6. A text-rhythm pass measures the gaps between labels, controls, and help
+//    at the contrast viewports. It first proves itself on two fixtures.
 //
 // Locked findings fail. Advisory findings print but do not fail. Existing debt
 // lives in design/baseline.json, which must be updated with --update-baseline
@@ -17,6 +19,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { AxeBuilder } from "@axe-core/playwright";
 import {
+  collectRhythmPairsInPage,
   compositeColor,
   contrastRatio,
   contrastWithOpacity,
@@ -25,6 +28,9 @@ import {
   isRetryableRenderError,
   pinkScopeViolations,
   relativeLuminance,
+  rhythmVerdicts,
+  subjectClasses,
+  tsxClassNames,
 } from "./design-rules.mjs";
 
 const root = process.cwd();
@@ -281,14 +287,15 @@ const copySources = copyPatterns.map(({ id, pattern }) => [id, pattern.source, p
 
 
 // ------------------------------------------------------- unstyled classes
-// A class used in a TSX className with no CSS rule is a lost style. This is
-// how the backup and restore screens lost their layout in a merge.
+// A class used in a TSX className needs a rule that styles it as the subject.
+// A class seen only as an ancestor (`.error-code code`) does not count: that
+// is how a merge dropped `.field` and `.error-code` without a finding.
 {
   const allow = policy.rules["unstyled-class"]?.allow ?? {};
   const css = (
     await Promise.all(cssFiles.map((file) => fs.readFile(file, "utf8")))
   ).join("\n");
-  const defined = new Set([...css.matchAll(/\.([a-zA-Z][\w-]*)/g)].map((m) => m[1]));
+  const styled = subjectClasses(css);
   const tsxFiles = [];
   async function walkTsx(directory) {
     for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
@@ -304,20 +311,52 @@ const copySources = copyPatterns.map(({ id, pattern }) => [id, pattern.source, p
   }
   await walkTsx(path.join(root, "ui/src"));
   for (const file of tsxFiles) {
-    const text = await fs.readFile(file, "utf8");
-    for (const match of text.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\})/g)) {
-      const value = (match[1] ?? match[2] ?? "").replace(/\$\{[^}]*\}/g, " ");
-      for (const name of value.split(/\s+/)) {
-        if (!/^[a-z][\w-]*$/.test(name) || name.endsWith("--")) continue;
-        if (defined.has(name) || name in allow) continue;
-        emit(
-          "unstyled-class",
-          `${path.relative(root, file)}|${name}`,
-          `${path.relative(root, file)} uses .${name}, which has no CSS rule`,
-        );
-      }
+    const relative = path.relative(root, file);
+    for (const { name, line } of tsxClassNames(await fs.readFile(file, "utf8"))) {
+      if (styled.has(name) || name in allow) continue;
+      emit(
+        "unstyled-class",
+        `${relative}|${name}`,
+        `${relative}:${line} uses .${name}, which no CSS rule styles as its subject`,
+      );
     }
   }
+}
+
+// ------------------------------------------------------------ text rhythm
+const rhythmRule = policy.rules["text-rhythm"];
+const rhythmAllow = rhythmRule?.allow ?? {};
+function emitRhythm(pageId, viewport, records) {
+  for (const failure of rhythmVerdicts(records, rhythmRule)) {
+    const { record } = failure;
+    const pattern = `${record.common} :: ${record.aDescribe} -> ${record.bDescribe}`;
+    if (pattern in rhythmAllow) continue;
+    emit(
+      "text-rhythm",
+      `${pageId}|${viewport}|${pattern}|${failure.kind}`,
+      `${pageId} ${viewport} ${pattern}: "${record.aText}" -> "${record.bText}" ${failure.reason}`,
+    );
+  }
+}
+if (rhythmRule) {
+  // Self-test: the cramped fixture must fail and the fixed one must pass.
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  for (const [expect, file] of Object.entries(rhythmRule.fixtures)) {
+    await page.setContent(await read(file));
+    const failures = rhythmVerdicts(
+      await page.evaluate(collectRhythmPairsInPage, rhythmRule),
+      rhythmRule,
+    );
+    if ((expect === "fail") !== failures.length > 0) {
+      emit(
+        "text-rhythm",
+        `self-test|${file}`,
+        `text-rhythm self-test: ${file} must ${expect}, but it has ${failures.length} findings`,
+      );
+    }
+  }
+  await context.close();
 }
 
 const contrastTotals = { pages: 0, withText: 0, skipped: 0 };
@@ -336,6 +375,13 @@ for (const pageDef of pages.pages) {
       typeFloor,
       copySources,
     });
+    if (rhythmRule) {
+      emitRhythm(
+        pageDef.id,
+        renderedViewport,
+        await page.evaluate(collectRhythmPairsInPage, rhythmRule),
+      );
+    }
     for (const item of audit.typeFloor) {
       emit(
         "type-floor",
@@ -504,6 +550,20 @@ for (const pageDef of pages.pages) {
       }
       await forced.close();
     }
+  }
+
+  // The text rhythm also runs at the other contrast viewports: 1024 stacks
+  // columns that sit side by side at 1280.
+  for (const viewport of rhythmRule ? pages.contrastViewports : []) {
+    if (viewport === renderedViewport) {
+      continue;
+    }
+    const [width, height] = viewport.split("x").map(Number);
+    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
+    const page = await context.newPage();
+    await ready(page, url);
+    emitRhythm(pageDef.id, viewport, await page.evaluate(collectRhythmPairsInPage, rhythmRule));
+    await context.close();
   }
 
   if (pageDef.contrast) {

@@ -149,3 +149,335 @@ export function isRetryableRenderError(error) {
     text,
   );
 }
+
+// ------------------------------------------------------------ unstyled-class
+
+/** Split a selector on top-level commas or combinators, outside parentheses. */
+function splitTopLevel(text, separators) {
+  const parts = [];
+  let depth = 0;
+  let current = "";
+  for (const character of text) {
+    if (character === "(" || character === "[") depth += 1;
+    if (character === ")" || character === "]") depth -= 1;
+    if (depth === 0 && separators.includes(character)) {
+      parts.push(current);
+      current = "";
+      continue;
+    }
+    current += character;
+  }
+  parts.push(current);
+  return parts.map((part) => part.trim()).filter(Boolean);
+}
+
+/**
+ * The classes that one complex selector styles on its own: the selector is a
+ * single compound (no combinator), such as `.x`, `.x:hover`, `button.x`, or
+ * `.y.x`. A contextual rule (`.p .x`, `.p > .x`) styles .x only in one place,
+ * so it does not prove a base rule exists.
+ */
+function subjectOf(selector) {
+  const compounds = splitTopLevel(selector, [" ", ">", "+", "~"]);
+  if (compounds.length !== 1) return new Set();
+  let subject = compounds[0];
+  // A class inside :not() or :has() does not style the subject.
+  subject = subject.replace(/:(?:not|has)\((?:[^()]|\([^()]*\))*\)/g, "");
+  const classes = new Set();
+  for (const match of subject.matchAll(/:(?:is|where)\(((?:[^()]|\([^()]*\))*)\)/g)) {
+    for (const inner of splitTopLevel(match[1], [","])) {
+      for (const name of subjectOf(inner)) classes.add(name);
+    }
+  }
+  subject = subject.replace(/:(?:is|where)\((?:[^()]|\([^()]*\))*\)/g, "");
+  for (const match of subject.matchAll(/\.([a-zA-Z][\w-]*)/g)) classes.add(match[1]);
+  return classes;
+}
+
+/**
+ * Classes that have a base rule: a selector whose only compound names the
+ * class. A class that appears only as an ancestor (`.error-code code`) or only
+ * in context (`.seed-round-row .field`) is not styled: that is how a merge
+ * lost the base `.field` and `.error-code` rules unseen.
+ */
+export function subjectClasses(css) {
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const styled = new Set();
+  for (const match of clean.matchAll(/([^{};]+)\{/g)) {
+    const prelude = match[1].trim();
+    if (!prelude || prelude.startsWith("@") || /^(from|to|\d+%)/.test(prelude)) continue;
+    for (const selector of splitTopLevel(prelude, [","])) {
+      for (const name of subjectOf(selector)) styled.add(name);
+    }
+  }
+  return styled;
+}
+
+/** Static class names in TSX className attributes. Template holes are skipped. */
+export function tsxClassNames(source) {
+  const names = [];
+  for (const match of source.matchAll(/className=(?:"([^"]*)"|\{`([^`]*)`\})/g)) {
+    const value = (match[1] ?? match[2] ?? "").replace(/\$\{[^}]*\}/g, " ");
+    for (const name of value.split(/\s+/)) {
+      if (/^[a-z][\w-]*$/.test(name) && !name.endsWith("--")) {
+        names.push({ name, line: source.slice(0, match.index).split("\n").length });
+      }
+    }
+  }
+  return names;
+}
+
+// --------------------------------------------------------------- text-rhythm
+
+/**
+ * Collect vertically adjacent text and control pairs in the page. This runs in
+ * the browser through page.evaluate, so it must not use outer variables.
+ * Returns plain records; rhythmVerdicts() decides which ones fail.
+ */
+export function collectRhythmPairsInPage(rule) {
+  const CONTROL =
+    "button, a.button, input:not([type=hidden]), select, textarea, [role=switch], summary";
+  const ignore = rule.ignore.join(", ");
+  const dense = rule.dense.join(", ");
+  const visible = (element) => {
+    if (element.closest("[aria-hidden='true'], .visually-hidden")) return false;
+    const style = getComputedStyle(element);
+    if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) {
+      return false;
+    }
+    const rect = element.getBoundingClientRect();
+    return rect.width > 1 && rect.height > 1;
+  };
+  const isInline = (element) => getComputedStyle(element).display === "inline";
+  const hasOwnText = (element) =>
+    [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim());
+  // An inline atom compares by its line box, so an inline label and a block
+  // paragraph measure the same way.
+  const box = (element) => {
+    const rect = element.getBoundingClientRect();
+    if (!isInline(element)) {
+      return { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right };
+    }
+    const block = element.parentElement;
+    const lineHeight = Number.parseFloat(getComputedStyle(block).lineHeight) || rect.height;
+    const half = Math.max(
+      0,
+      (lineHeight - Number.parseFloat(getComputedStyle(element).fontSize) * 1.2) / 2,
+    );
+    return { top: rect.top - half, bottom: rect.bottom + half, left: rect.left, right: rect.right };
+  };
+  const describe = (element) =>
+    element.tagName.toLowerCase() +
+    [...element.classList]
+      .filter((name) => !/--/.test(name))
+      .slice(0, 2)
+      .map((name) => `.${name}`)
+      .join("");
+  const atoms = new Map();
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (!parent || !node.textContent.trim()) continue;
+    if (parent.closest("script, style, noscript, option") || parent.closest(ignore)) continue;
+    let owner = parent.closest(CONTROL) ?? parent;
+    while (
+      isInline(owner) &&
+      owner.parentElement &&
+      !owner.matches(CONTROL) &&
+      [...owner.parentElement.childNodes].some(
+        (child) => child !== owner && child.nodeType === 3 && child.textContent.trim(),
+      )
+    ) {
+      owner = owner.parentElement;
+    }
+    if (visible(owner)) atoms.set(owner, box(owner));
+  }
+  // Form fields are atoms; a button without visible text is chrome.
+  for (const control of document.querySelectorAll("input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea")) {
+    if (!control.closest(ignore) && visible(control)) atoms.set(control, box(control));
+  }
+  for (const element of [...atoms.keys()]) {
+    if (
+      !element.matches(CONTROL) &&
+      [...atoms.keys()].some((other) => other !== element && element.contains(other))
+    ) {
+      atoms.delete(element);
+    }
+  }
+  // A label, legend, heading, term, or summary starts a group: it needs room
+  // above it. Everything else continues the group above.
+  const startsGroup = (element) =>
+    element.matches(rule.groupStarts.join(", ")) ||
+    (element.matches("strong, b") && getComputedStyle(element).display === "block");
+  const layer = (element) => {
+    const region = element.closest("header, main, aside, nav, footer, [role=dialog], [role=alertdialog]");
+    for (let node = element; node; node = node.parentElement) {
+      if (node === region) return node;
+      const position = getComputedStyle(node).position;
+      if (position === "fixed" || position === "sticky" || node.matches("[role=dialog], [role=alertdialog]")) {
+        return node;
+      }
+    }
+    return document.body;
+  };
+  const clipped = (element, rect) => {
+    for (let node = element.parentElement; node; node = node.parentElement) {
+      if (getComputedStyle(node).overflowY !== "visible") {
+        const clip = node.getBoundingClientRect();
+        if (rect.top < clip.top - 1 || rect.bottom > clip.bottom + 1) return true;
+      }
+    }
+    return false;
+  };
+  for (const [element, rect] of [...atoms]) {
+    if (rect.top < 0 || clipped(element, rect)) atoms.delete(element);
+  }
+  const list = [...atoms].map(([element, rect], index) => ({
+    element,
+    rect,
+    index,
+    layer: layer(element),
+    control: element.matches(CONTROL),
+    title: startsGroup(element),
+  }));
+  const records = [];
+  for (const a of list) {
+    let best = null;
+    for (const b of list) {
+      if (a === b || a.layer !== b.layer) continue;
+      const overlap = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
+      const narrow = Math.min(a.rect.right - a.rect.left, b.rect.right - b.rect.left);
+      if (overlap < Math.min(16, narrow * 0.25)) continue;
+      const gap = b.rect.top - a.rect.bottom;
+      if (gap < -1) continue;
+      if (!best || gap < best.gap) best = { b, gap };
+    }
+    if (!best || best.gap > rule.maxReachPx) continue;
+    const { b, gap } = best;
+    if (a.control && b.control) continue;
+    let common = a.element.parentElement;
+    while (common && !common.contains(b.element)) common = common.parentElement;
+    if (!common) continue;
+    const atomsInCommon = list.filter((item) => common.contains(item.element)).length;
+    let divider = null;
+    const edges = (start, side) => {
+      for (let node = start; node && node !== common; node = node.parentElement) {
+        if (node.matches(CONTROL)) continue;
+        const style = getComputedStyle(node);
+        const rect = node.getBoundingClientRect();
+        const width = Number.parseFloat(side === "top" ? style.borderTopWidth : style.borderBottomWidth);
+        const kind = side === "top" ? style.borderTopStyle : style.borderBottomStyle;
+        const edge = side === "top" ? rect.top : rect.bottom;
+        // A rule line has no side borders. A box edge (a card, a bordered
+        // box) is not a row divider: its padding is the inside space.
+        const boxed =
+          Number.parseFloat(style.borderLeftWidth) > 0 || Number.parseFloat(style.borderRightWidth) > 0;
+        if (!boxed && width > 0 && kind !== "none" && edge >= a.rect.bottom - 1 && edge <= b.rect.top + 1) {
+          divider = edge;
+        }
+      }
+    };
+    edges(b.element.parentElement, "top");
+    edges(a.element.parentElement, "bottom");
+    records.push({
+      a: a.index,
+      b: b.index,
+      aDescribe: describe(a.element),
+      bDescribe: describe(b.element),
+      common: describe(common),
+      gap: Math.round(gap * 10) / 10,
+      atomsInCommon,
+      dividerUp: divider === null ? null : Math.round((divider - a.rect.bottom) * 10) / 10,
+      dividerDown: divider === null ? null : Math.round((b.rect.top - divider - 1) * 10) / 10,
+      aControl: a.control,
+      bControl: b.control,
+      aTitle: a.title,
+      bTitle: b.title,
+      dense: Boolean(common.closest(dense)),
+      prose:
+        a.element.parentElement === b.element.parentElement &&
+        a.element.tagName === b.element.tagName &&
+        a.element.tagName === "P",
+      aText: (a.element.textContent || a.element.getAttribute("aria-label") || "").trim().slice(0, 30),
+      bText: (b.element.textContent || b.element.getAttribute("aria-label") || "").trim().slice(0, 30),
+    });
+  }
+  return records;
+}
+
+/**
+ * Decide which adjacent pairs break the text rhythm.
+ * - pair: B continues A's group (help under a label, a control under its
+ *   label, a subtitle under a heading): gap >= pairMinPx.
+ * - group: B starts a new group (a label, legend, heading, term, or summary)
+ *   and A does not: gap >= groupMinPx (denseMinPx in a dense list), or
+ *   >= dividerSideMinPx on each side of a divider; and at least
+ *   proximityRatio times the pair gap under B, so a label sits closer to its
+ *   own control or help than to the group above.
+ * - prose: <p> after <p> in one parent: gap >= proseMinPx.
+ * Returns [{ kind, reason, record }].
+ */
+export function rhythmVerdicts(records, rule) {
+  const kindOf = (record) => {
+    if (record.bTitle && !record.aTitle) return "group";
+    if (record.prose) return "prose";
+    return "pair";
+  };
+  const next = new Map(records.map((record) => [record.a, record]));
+  const failures = [];
+  for (const record of records) {
+    const kind = kindOf(record);
+    if (kind === "pair") {
+      if (record.gap < rule.pairMinPx) {
+        failures.push({ kind, reason: `pair gap ${record.gap} < ${rule.pairMinPx}`, record });
+      }
+      continue;
+    }
+    if (kind === "prose") {
+      if (record.gap < rule.proseMinPx) {
+        failures.push({ kind, reason: `prose gap ${record.gap} < ${rule.proseMinPx}`, record });
+      }
+      continue;
+    }
+    if (record.dividerUp !== null) {
+      const minimum = record.dense ? rule.denseMinPx : rule.dividerSideMinPx;
+      // A control's own padding is its side of the divider.
+      const sides = [
+        record.aControl ? null : record.dividerUp,
+        record.bControl ? null : record.dividerDown,
+      ].filter((value) => value !== null);
+      if (sides.length > 0 && Math.min(...sides) < minimum) {
+        failures.push({
+          kind: "divider",
+          reason: `divider sides ${record.dividerUp}/${record.dividerDown} < ${minimum}`,
+          record,
+        });
+      }
+      continue;
+    }
+    const minimum = record.dense ? rule.denseMinPx : rule.groupMinPx;
+    if (record.gap < minimum) {
+      failures.push({ kind, reason: `group gap ${record.gap} < ${minimum}`, record });
+      continue;
+    }
+    // Proximity applies to a tight stack under B: B to its own help or
+    // control, closer than a group gap and without a divider.
+    const following = next.get(record.b);
+    if (
+      !record.dense &&
+      following &&
+      kindOf(following) === "pair" &&
+      !following.bTitle &&
+      following.dividerUp === null &&
+      following.gap < rule.groupMinPx &&
+      record.gap < rule.proximityRatio * following.gap
+    ) {
+      failures.push({
+        kind: "proximity",
+        reason: `group gap ${record.gap} < ${rule.proximityRatio} x pair gap ${following.gap}`,
+        record,
+      });
+    }
+  }
+  return failures;
+}

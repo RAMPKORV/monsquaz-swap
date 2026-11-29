@@ -847,8 +847,8 @@ function FirstRun({
             <div>
               <h2>Collect seeds</h2>
               <p>
-                People join by sending one track. Someone who signs up without
-                a track can still edit other tracks.
+                People join by sending one track. Someone who joins without a
+                track can still edit other tracks.
               </p>
             </div>
           </li>

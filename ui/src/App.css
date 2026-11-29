@@ -852,6 +852,8 @@ kbd,
 
 .status-chip--muted {
   border-color: var(--line-strong);
+  /* A badge, not a disabled button: no browser button grey. */
+  background: transparent;
   color: var(--muted);
 }
 

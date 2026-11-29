@@ -598,14 +598,17 @@ run_inbound_mutation "the backfill advances the cursor before processing" "Curso
   "    /\\ cursor' = cursor + 1
 "
 run_inbound_mutation "lateness uses the processing time" "OnTimeAccepted" \
-  'IF sentAt[m] > due THEN "late"' \
-  'IF now > due THEN "late"'
+  'IF sentAt[m] > due /\ ~Held /\ ~expired THEN "late"' \
+  'IF now > due /\ ~Held /\ ~expired THEN "late"'
 run_inbound_mutation "the deadline tick expires before the backfill" "NoPenaltyForOutage" \
   '/\ ~gapPending \* expiry waits for the backfill' \
   '/\ TRUE \* expiry waits for the backfill'
-run_inbound_mutation "the outage shift keeps the deadline" "NoPenaltyForOutage" \
-  'THEN due + (to - from) ELSE due' \
-  'THEN due ELSE due'
+run_inbound_mutation "the deadline tick ignores the outage hold" "NoPenaltyForOutage" \
+  '/\ ~Held \* a held deadline waits for the host' \
+  '/\ TRUE \* a held deadline waits for the host'
+run_inbound_mutation "an outage moves the deadline without the host" "DeadlineOnlyByHost" \
+  "due' = due \\* only a host action moves a deadline" \
+  "due' = IF from < due /\\ due <= to THEN due + (to - from) ELSE due"
 run_inbound_mutation "a second read processes the message again" "ExactlyOnce" \
   'IF processed[m] = 0' \
   'IF TRUE'

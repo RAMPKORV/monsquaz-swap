@@ -7,9 +7,11 @@
 (* The backfill reads the DM channel after the cursor, one message at a    *)
 (* time. A disconnect or a restart holds live events and the deadline tick *)
 (* until the backfill after the next ready session ends. A restart first   *)
-(* moves a deadline that fell inside the outage, then runs the backfill,   *)
-(* and only then lets the deadline tick expire. The app judges lateness by *)
-(* the send time of the message.                                           *)
+(* holds a deadline that fell inside the outage (D-054), then runs the     *)
+(* backfill, and only then lets the deadline tick expire. A held deadline  *)
+(* waits for the host; only the host moves a deadline. The app judges      *)
+(* lateness by the send time of the message. A late file still counts      *)
+(* while the deadline is held or the overdue decision is open.             *)
 (***************************************************************************)
 EXTENDS Naturals, Sequences, FiniteSets
 
@@ -23,7 +25,7 @@ VARIABLES
     up,           \* the app runs
     online,       \* the gateway session is ready
     gapPending,   \* live events wait for the backfill
-    shiftPending, \* a restart has not moved the outage deadlines yet
+    holdPending,  \* a restart has not recorded the outage hold yet
     sentAt,       \* send time of each message, NotSent before the send
     offlineSent,  \* messages sent while the gateway was not online
     live,         \* in-memory live queue, FIFO
@@ -36,19 +38,25 @@ VARIABLES
     expired,      \* the deadline tick expired the assignment
     lastOnline,   \* the last recorded run time
     outages,      \* recorded outages as <<from, to>>
+    holds,        \* outages whose welcome-back card waits for the host
+    granted,      \* total extension that the host granted
     crashes,
     disconnects
 
-vars == << now, up, online, gapPending, shiftPending, sentAt, offlineSent,
+vars == << now, up, online, gapPending, holdPending, sentAt, offlineSent,
            live, cursor, inflight, processed, verdict, submitted, due,
-           expired, lastOnline, outages, crashes, disconnects >>
+           expired, lastOnline, outages, holds, granted, crashes,
+           disconnects >>
+
+\* A welcome-back card holds the current deadline.
+Held == \E h \in holds : h[1] < due /\ due <= h[2]
 
 LastSent == Cardinality({m \in Msgs : sentAt[m] /= NotSent})
 
 TypeOK ==
     /\ now \in 0 .. MaxTime
     /\ up \in BOOLEAN /\ online \in BOOLEAN
-    /\ gapPending \in BOOLEAN /\ shiftPending \in BOOLEAN
+    /\ gapPending \in BOOLEAN /\ holdPending \in BOOLEAN
     /\ sentAt \in [Msgs -> 0 .. NotSent]
     /\ offlineSent \subseteq Msgs
     /\ live \in Seq(Msgs)
@@ -59,12 +67,14 @@ TypeOK ==
     /\ submitted \in BOOLEAN /\ expired \in BOOLEAN
     /\ due \in Nat
     /\ lastOnline \in 0 .. MaxTime
+    /\ holds \subseteq outages
+    /\ granted \in Nat
     /\ crashes \in 0 .. MaxCrashes /\ disconnects \in 0 .. MaxDisconnects
 
 Init ==
     /\ now = 0
     /\ up = TRUE /\ online = TRUE
-    /\ gapPending = FALSE /\ shiftPending = FALSE
+    /\ gapPending = FALSE /\ holdPending = FALSE
     /\ sentAt = [m \in Msgs |-> NotSent]
     /\ offlineSent = {}
     /\ live = << >>
@@ -74,17 +84,19 @@ Init ==
     /\ submitted = FALSE /\ expired = FALSE
     /\ due = Due0
     /\ lastOnline = 0
-    /\ outages = {}
+    /\ outages = {} /\ holds = {} /\ granted = 0
     /\ crashes = 0 /\ disconnects = 0
 
 (* Process one message. The processed-attachment mark makes a second read *)
-(* a no-op. A late file is terminal: it counts as processed.              *)
+(* a no-op. A late file is terminal: it counts as processed. A deadline   *)
+(* is soft: a file after it still counts while the deadline is held or    *)
+(* the overdue decision (Expire) is open.                                  *)
 Process(m) ==
     IF processed[m] = 0
     THEN /\ processed' = [processed EXCEPT ![m] = @ + 1]
          /\ verdict' = [verdict EXCEPT ![m] =
-                IF sentAt[m] > due THEN "late" ELSE "accepted"]
-         /\ submitted' = (submitted \/ sentAt[m] <= due)
+                IF sentAt[m] > due /\ ~Held /\ ~expired THEN "late" ELSE "accepted"]
+         /\ submitted' = (submitted \/ ~(sentAt[m] > due /\ ~Held /\ ~expired))
     ELSE UNCHANGED << processed, verdict, submitted >>
 
 \* The app records its run time at each tick (the dispatcher heartbeat).
@@ -92,9 +104,9 @@ Tick ==
     /\ now < MaxTime
     /\ now' = now + 1
     /\ lastOnline' = IF up THEN now + 1 ELSE lastOnline
-    /\ UNCHANGED << up, online, gapPending, shiftPending, sentAt, offlineSent,
+    /\ UNCHANGED << up, online, gapPending, holdPending, sentAt, offlineSent,
                     live, cursor, inflight, processed, verdict, submitted,
-                    due, expired, outages, crashes, disconnects >>
+                    due, expired, outages, holds, granted, crashes, disconnects >>
 
 \* The participant sends the next file. Only an online gateway sees it.
 Send ==
@@ -103,9 +115,9 @@ Send ==
        /\ sentAt' = [sentAt EXCEPT ![m] = now]
        /\ live' = IF online THEN Append(live, m) ELSE live
        /\ offlineSent' = IF online THEN offlineSent ELSE offlineSent \cup {m}
-    /\ UNCHANGED << now, up, online, gapPending, shiftPending, cursor,
+    /\ UNCHANGED << now, up, online, gapPending, holdPending, cursor,
                     inflight, processed, verdict, submitted, due, expired,
-                    lastOnline, outages, crashes, disconnects >>
+                    lastOnline, outages, holds, granted, crashes, disconnects >>
 
 \* The per-participant queue handles the oldest live event.
 LiveEvent ==
@@ -116,19 +128,19 @@ LiveEvent ==
        /\ Process(m)
        /\ cursor' = IF m > cursor THEN m ELSE cursor
     /\ live' = Tail(live)
-    /\ UNCHANGED << now, up, online, gapPending, shiftPending, sentAt,
-                    offlineSent, inflight, due, expired, lastOnline, outages,
+    /\ UNCHANGED << now, up, online, gapPending, holdPending, sentAt,
+                    offlineSent, inflight, due, expired, lastOnline, outages, holds, granted,
                     crashes, disconnects >>
 
 BackfillFetch ==
-    /\ up /\ online /\ gapPending /\ ~shiftPending
+    /\ up /\ online /\ gapPending /\ ~holdPending
     /\ inflight = 0
     /\ cursor < LastSent
     /\ inflight' = cursor + 1
     /\ cursor' = cursor
-    /\ UNCHANGED << now, up, online, gapPending, shiftPending, sentAt,
+    /\ UNCHANGED << now, up, online, gapPending, holdPending, sentAt,
                     offlineSent, live, processed, verdict, submitted, due,
-                    expired, lastOnline, outages, crashes, disconnects >>
+                    expired, lastOnline, outages, holds, granted, crashes, disconnects >>
 
 BackfillProcess ==
     /\ up /\ online
@@ -136,18 +148,18 @@ BackfillProcess ==
     /\ Process(inflight)
     /\ cursor' = inflight
     /\ inflight' = 0
-    /\ UNCHANGED << now, up, online, gapPending, shiftPending, sentAt,
-                    offlineSent, live, due, expired, lastOnline, outages,
+    /\ UNCHANGED << now, up, online, gapPending, holdPending, sentAt,
+                    offlineSent, live, due, expired, lastOnline, outages, holds, granted,
                     crashes, disconnects >>
 
 BackfillDone ==
-    /\ up /\ online /\ gapPending /\ ~shiftPending
+    /\ up /\ online /\ gapPending /\ ~holdPending
     /\ inflight = 0
     /\ cursor = LastSent
     /\ gapPending' = FALSE
-    /\ UNCHANGED << now, up, online, shiftPending, sentAt, offlineSent, live,
+    /\ UNCHANGED << now, up, online, holdPending, sentAt, offlineSent, live,
                     cursor, inflight, processed, verdict, submitted, due,
-                    expired, lastOnline, outages, crashes, disconnects >>
+                    expired, lastOnline, outages, holds, granted, crashes, disconnects >>
 
 Backfill == BackfillFetch \/ BackfillProcess \/ BackfillDone
 
@@ -158,18 +170,18 @@ Disconnect ==
     /\ online' = FALSE
     /\ gapPending' = TRUE
     /\ disconnects' = disconnects + 1
-    /\ UNCHANGED << now, up, shiftPending, sentAt, offlineSent,
+    /\ UNCHANGED << now, up, holdPending, sentAt, offlineSent,
                     live, cursor, inflight, processed, verdict, submitted,
-                    due, expired, lastOnline, outages, crashes >>
+                    due, expired, lastOnline, outages, holds, granted, crashes >>
 
 \* A new session is ready. Discord does not replay the gap.
 Reconnect ==
     /\ up /\ ~online
     /\ online' = TRUE
     /\ gapPending' = TRUE
-    /\ UNCHANGED << now, up, shiftPending, sentAt, offlineSent, live, cursor,
+    /\ UNCHANGED << now, up, holdPending, sentAt, offlineSent, live, cursor,
                     inflight, processed, verdict, submitted, due, expired,
-                    lastOnline, outages, crashes, disconnects >>
+                    lastOnline, outages, holds, granted, crashes, disconnects >>
 
 \* The app stops. The in-memory queue and the fetched message are lost.
 Crash ==
@@ -179,49 +191,63 @@ Crash ==
     /\ live' = << >>
     /\ inflight' = 0
     /\ crashes' = crashes + 1
-    /\ UNCHANGED << now, gapPending, shiftPending, sentAt, offlineSent, cursor,
+    /\ UNCHANGED << now, gapPending, holdPending, sentAt, offlineSent, cursor,
                     processed, verdict, submitted, due, expired, lastOnline,
-                    outages, disconnects >>
+                    outages, holds, granted, disconnects >>
 
 Restart ==
     /\ ~up
     /\ up' = TRUE /\ online' = TRUE
     /\ gapPending' = TRUE
-    /\ shiftPending' = TRUE
+    /\ holdPending' = TRUE
     /\ UNCHANGED << now, sentAt, offlineSent, live, cursor, inflight,
                     processed, verdict, submitted, due, expired, lastOnline,
-                    outages, crashes, disconnects >>
+                    outages, holds, granted, crashes, disconnects >>
 
-\* A deadline inside the outage moves forward by the outage length.
-OutageShift ==
-    /\ up /\ shiftPending
+\* A deadline inside the outage is held. The deadline does not move.
+OutageHold ==
+    /\ up /\ holdPending
     /\ LET from == lastOnline
            to == now
-       IN /\ due' = IF ~expired /\ ~submitted /\ from < due /\ due <= to
-                    THEN due + (to - from) ELSE due
+       IN /\ due' = due \* only a host action moves a deadline
+          /\ holds' = IF ~expired /\ ~submitted /\ from < due /\ due <= to
+                      THEN holds \cup {<< from, to >>} ELSE holds
           /\ outages' = outages \cup {<< from, to >>}
           /\ lastOnline' = now
-    /\ shiftPending' = FALSE
+    /\ holdPending' = FALSE
     /\ UNCHANGED << now, up, online, gapPending, sentAt, offlineSent, live,
                     cursor, inflight, processed, verdict, submitted, expired,
-                    crashes, disconnects >>
+                    granted, crashes, disconnects >>
+
+\* The host accepts the recommended extension on the welcome-back card.
+HostExtend ==
+    /\ up
+    /\ \E h \in holds :
+        /\ due' = IF h[1] < due /\ due <= h[2] THEN due + (h[2] - h[1]) ELSE due
+        /\ granted' = granted + (due' - due)
+        /\ holds' = holds \ {h}
+    /\ UNCHANGED << now, up, online, gapPending, holdPending, sentAt,
+                    offlineSent, live, cursor, inflight, processed, verdict,
+                    submitted, expired, lastOnline, outages, crashes,
+                    disconnects >>
 
 \* The deadline tick. Expiry stands for the penalty: an offer strike or an
 \* overdue decision. It never advances a round.
 Expire ==
-    /\ up /\ ~shiftPending
+    /\ up /\ ~holdPending
     /\ ~gapPending \* expiry waits for the backfill
+    /\ ~Held \* a held deadline waits for the host
     /\ now > due
     /\ ~submitted /\ ~expired
     /\ expired' = TRUE
-    /\ UNCHANGED << now, up, online, gapPending, shiftPending, sentAt,
+    /\ UNCHANGED << now, up, online, gapPending, holdPending, sentAt,
                     offlineSent, live, cursor, inflight, processed, verdict,
-                    submitted, due, lastOnline, outages, crashes, disconnects >>
+                    submitted, due, lastOnline, outages, holds, granted, crashes, disconnects >>
 
 Next ==
     \/ Tick \/ Send \/ LiveEvent \/ Backfill
     \/ Disconnect \/ Reconnect \/ Crash \/ Restart
-    \/ OutageShift \/ Expire
+    \/ OutageHold \/ HostExtend \/ Expire
 
 Spec ==
     /\ Init /\ [][Next]_vars
@@ -229,7 +255,7 @@ Spec ==
     /\ WF_vars(Backfill)
     /\ WF_vars(Reconnect)
     /\ WF_vars(Restart)
-    /\ WF_vars(OutageShift)
+    /\ WF_vars(OutageHold)
 
 (* Safety *)
 
@@ -247,6 +273,9 @@ NoPenaltyForOutage ==
     expired =>
         /\ \A o \in outages : ~(o[1] < due /\ due <= o[2])
         /\ \A m \in offlineSent : sentAt[m] > due
+
+\* A deadline changes only by a host action.
+DeadlineOnlyByHost == due = Due0 + granted
 
 (* Liveness *)
 

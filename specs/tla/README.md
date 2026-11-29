@@ -67,8 +67,8 @@ The models describe the event rules, not the implementation. See
 - `SwapWriterNightly.cfg`: 3 machines, epoch 5, 5 ticks.
 - `SwapWriterMutation.tla` and `.cfg`: the 2-machine mutation set.
 - `SwapInbound.tla`: inbound DM recovery. It models live events, the cursor
-  backfill, a disconnect, a reconnect, a crash, a restart, the outage deadline
-  shift, and the deadline tick. The configs use `SPECIFICATION Spec`, so TLC
+  backfill, a disconnect, a reconnect, a crash, a restart, the outage hold, the
+  host extension, and the deadline tick. The configs use `SPECIFICATION Spec`, so TLC
   checks the liveness property too.
 - `SwapInboundPR.cfg`: 2 messages, 3 ticks, 1 crash, 1 disconnect.
 - `SwapInboundNightly.cfg`: 3 messages, 4 ticks, 1 crash, 2 disconnects.
@@ -158,7 +158,8 @@ Inbound properties:
 | `ExactlyOnce` | The app processes each message at most once. | PRD REQ-DELIVERY-002 |
 | `OnTimeAccepted` | A message sent before the deadline is never rejected as late. | `deadlines_and_extensions.feature` |
 | `CursorSafe` | The cursor never passes a message that the app did not process. | `ops.feature` |
-| `NoPenaltyForOutage` | No expiry at a deadline inside an outage, and no expiry before the backfill. | `deadlines_and_extensions.feature` |
+| `NoPenaltyForOutage` | No expiry at a deadline inside an outage, also while the welcome-back card waits, and no expiry before the backfill. | `deadlines_and_extensions.feature`, D-054 |
+| `DeadlineOnlyByHost` | Only a host extension moves a deadline. | D-054, AGENTS invariant 5 |
 | `NoLostMessage` | Every sent message is processed at last (liveness). | `ops.feature` |
 | `TypeOK` | Variables have the expected shape. | model hygiene |
 

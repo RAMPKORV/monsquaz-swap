@@ -619,9 +619,9 @@ generated) and finishes in 1 minute 4 seconds. The 29 fill-in mutations and the
 gate, including every model and all 84 mutations, finishes in 3 minutes 48
 seconds at 4 workers. The full nightly gate finishes in 15 minutes 4 seconds
 at 4 workers, under the 30-minute CI job timeout.
-The inbound PR model has 23,290 distinct states and finishes in about one
-second. The inbound nightly model has 524,410 distinct states and finishes in
-about 16 seconds at 4 workers.
+The inbound PR model has 28,484 distinct states and finishes in about one
+second. The inbound nightly model has 640,055 distinct states and finishes in
+about 21 seconds at 4 workers.
 The nightly timeout is a hard ceiling. If a model exceeds its budget, reduce the
 scope or use Apalache. A skipped model must be reported, never silently
 ignored.
@@ -682,12 +682,13 @@ configs make the named invariant the one that fails.
 
 The inbound set breaks `CursorSafe` (the backfill moves the cursor before it
 processes the message), `OnTimeAccepted` (lateness uses the processing time),
-`NoPenaltyForOutage` (the tick expires before the backfill, and the outage
-shift keeps the deadline), and `ExactlyOnce` (a second read processes the
-message again). One temporal mutation removes the backfill gate on a
-reconnect. TLC must then report that `NoLostMessage` is violated. The
-temporary config for a temporal mutation keeps `SPECIFICATION Spec` and
-checks only the named property. The gate detects 87 mutations in total.
+`NoPenaltyForOutage` (the tick expires before the backfill, and the tick
+ignores the outage hold), `DeadlineOnlyByHost` (an outage moves the deadline
+without the host), and `ExactlyOnce` (a second read processes the message
+again). One temporal mutation removes the backfill gate on a reconnect. TLC
+must then report that `NoLostMessage` is violated. The temporary config for a
+temporal mutation keeps `SPECIFICATION Spec` and checks only the named
+property. The gate detects 88 mutations in total.
 
 ## Conformance
 
@@ -773,10 +774,14 @@ re-offer, or the coverage report.
 edit deadline. The gateway gives a live event only while the session is ready.
 Discord does not replay a gap. The backfill reads the DM channel after the
 cursor, one message at a time. A disconnect or a restart holds live events and
-the deadline tick until the backfill after the next ready session ends. A
-restart first moves a deadline inside the outage forward by the outage length.
-Then the backfill runs. Only after that can the tick expire the assignment.
-The app judges lateness by the send time of the message.
+the deadline tick until the backfill after the next ready session ends.
+
+A restart after an outage holds a deadline inside the outage (D-054). The tick
+records no expiry and no overdue mark for a held deadline. The host gets one
+welcome-back card. Only the host action `HostExtend` moves the deadline, by
+the outage length. The app judges lateness by the send time of the message. A
+late file still counts while the deadline is held or the overdue decision is
+open.
 
 The model checks these properties:
 
@@ -785,25 +790,29 @@ The model checks these properties:
   deadline as late.
 - `CursorSafe`: every message at or before the cursor is processed, or the
   backfill holds the message.
-- `NoPenaltyForOutage`: no expiry happens at a deadline inside an app outage.
-  No expiry happens while an on-time file from a gap waits for the backfill.
+- `NoPenaltyForOutage`: no expiry happens at a deadline inside an app outage,
+  also while the welcome-back card waits for the host. No expiry happens while
+  an on-time file from a gap waits for the backfill.
+- `DeadlineOnlyByHost`: the deadline equals the start deadline plus the
+  extensions that the host granted.
 - `NoLostMessage` (liveness, `SPECIFICATION Spec`): every sent message is
   processed at last. The spec has weak fairness on the live queue, the
-  backfill, the reconnect, the restart, and the outage shift. Crashes and
-  disconnects are bounded.
+  backfill, the reconnect, the restart, and the outage hold. The host action
+  has no fairness: the host can wait. Crashes and disconnects are bounded.
 
 The model covers `Supervisor::run` (the `disconnected` and `reconnected`
 calls), `InboundService::reconnected`, `disconnected`, `tick_deadlines`,
 `startup_recovery`, `backfill_users`, `attachment`, `submit_inner` (the
-lateness check), and `recover_outage`. `Expire` stands for an offer strike or
-an overdue decision. It never advances a round.
+lateness check), `recover_outage`, `extend_after_outage`, and the outage hold
+in the engine `tick_deadlines`. `Expire` stands for an offer strike or an
+overdue mark. It never advances a round.
 
 The model does not cover the claim interaction: Discord does not deliver a
-button press from an outage, so the outage shift keeps the offer open instead.
-It does not model the 60-second restart threshold, several participants, a
-failed DM fetch, or the clock skew window of the claim cutoff. A gateway gap
-holds the tick but does not move a deadline. Only an app outage moves a
-deadline.
+button press from an outage, so the hold keeps the offer open. It does not
+model the 60-second restart threshold, several participants, several events, a
+failed DM fetch, the clock skew window of the claim cutoff, or the host
+keep-waiting choice. A gateway gap holds the tick but opens no welcome-back
+card. Only an app outage opens a card.
 
 ## Trace validation
 

@@ -245,6 +245,8 @@ pub(crate) async fn off_main_thread<T: Send + 'static>(
 #[cfg(test)]
 mod tests {
     // MSW-147: only `health`, which does no I/O, may run on the main thread.
+    // A recorded chore check, not a Gherkin scenario: the owner dropped the
+    // "window does not freeze" scenario and kept this guard.
     #[test]
     fn every_command_with_io_is_async() {
         let sources = [

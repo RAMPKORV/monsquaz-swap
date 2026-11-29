@@ -279,3 +279,23 @@ Feature: Async per-person queue
     Then the app gives the late participant an extra handoff quota
     And the app gives the late track a minimum editor quota
     And the planner warns if it cannot meet the quota
+
+  Scenario: The queue stops offers at the claim cap
+    Given an async event with a claim cap of 1
+    And a participant who claimed one track and then skipped it
+    When the release wave runs
+    Then the queue sends no offer to the participant
+    And the queue reports the claim cap as the reason
+    And the bot tells the participant that they have no claims left in this event
+
+  Scenario: A pause during a release wave stops the offer
+    Given an async event with three ready participants
+    When the host pauses one participant while a release wave runs
+    Then the queue sends no offer to the paused participant
+
+  Scenario: A failed release wave sends nothing and runs again
+    Given an async event with a release wave that is due
+    When the release wave fails
+    Then the queue sends no offer for that wave
+    And the host log shows the failed wave
+    And the app runs the wave again at the next check

@@ -1989,7 +1989,7 @@ fn create_host_event_with_secret(
         secret_hex,
         now,
     )
-    .map_err(|error| error.to_string())?;
+    .map_err(action_error)?;
     AuditRepo::insert(
         &transaction,
         &id,
@@ -1999,9 +1999,12 @@ fn create_host_event_with_secret(
         Some(&draft.name),
         &serde_json::to_string(&settings).unwrap_or_else(|_| "{}".to_string()),
     )
-    .map_err(|error| error.to_string())?;
-    MetaRepo::set(&transaction, "host.current_event", &id).map_err(|error| error.to_string())?;
-    transaction.commit().map_err(|error| error.to_string())?;
+    .map_err(|_| ACTION_NOT_RECORDED.to_string())?;
+    MetaRepo::set(&transaction, "host.current_event", &id)
+        .map_err(|_| ACTION_NOT_RECORDED.to_string())?;
+    transaction
+        .commit()
+        .map_err(|_| ACTION_NOT_RECORDED.to_string())?;
     let event = EventRepo::get(db.conn(), &id)
         .map_err(|error| error.to_string())?
         .ok_or_else(|| "the event was not stored".to_string())?;
@@ -2060,7 +2063,7 @@ fn repair_host_groups(db: &Db) -> Result<PlanDataDto, String> {
     let now = now_secs();
     // The engine writes the plan and the "Groups repaired" audit entry in one
     // transaction.
-    repair_group_schedule(db, &event.id, now).map_err(|error| error.to_string())?;
+    repair_group_schedule(db, &event.id, now).map_err(action_error)?;
     plan_data(db)
 }
 
@@ -2070,7 +2073,7 @@ fn generate_host_plan(db: &Db) -> Result<PlanDataDto, String> {
     if event.state == EventState::Signup {
         return Err("Lock the roster before you generate the schedule.".to_string());
     }
-    generate_schedule(db, &event.id, now).map_err(|error| error.to_string())?;
+    generate_schedule(db, &event.id, now).map_err(action_error)?;
     plan_data(db)
 }
 
@@ -2489,10 +2492,24 @@ pub async fn host_reveal(app: AppHandle) -> Result<RevealDto, String> {
                     .collect(),
                 tracks: Vec::new(),
             }),
-            Err(error) => Err(error.to_string()),
+            Err(error) => Err(action_error(error)),
         }
     })
     .await
+}
+
+/// The host text when a host action cannot write its change and audit entry.
+/// The transaction rolled back, so nothing changed (MSW-147).
+pub(crate) const ACTION_NOT_RECORDED: &str =
+    "Nothing changed. The app could not record the action. Try again.";
+
+/// A database failure in a host action means the action rolled back. Other
+/// engine errors keep their own text.
+pub(crate) fn action_error(error: EngineError) -> String {
+    match error {
+        EngineError::Db(_) => ACTION_NOT_RECORDED.to_string(),
+        other => other.to_string(),
+    }
 }
 
 /// A pending assignment that blocks the reveal. Assignment rounds are
@@ -2873,10 +2890,9 @@ fn start_host_event_with_channel(db: &Db, channel_id: Option<&str>) -> Result<Pl
     // The engine writes the state change and the "Event started" audit entry
     // in one transaction (MSW-147).
     if settings.mode == swap_engine::Mode::Async {
-        start_async_event(db, &event.id, now).map_err(|error| error.to_string())?;
+        start_async_event(db, &event.id, now).map_err(action_error)?;
     } else {
-        start_event_with_channel(db, &event.id, channel_id, now)
-            .map_err(|error| error.to_string())?;
+        start_event_with_channel(db, &event.id, channel_id, now).map_err(action_error)?;
     }
     plan_data(db)
 }
@@ -3714,8 +3730,11 @@ fn audit_reason(detail_json: &str) -> String {
 }
 
 pub(crate) fn read_settings(app: &AppHandle) -> Result<SettingsDto, String> {
-    let path = settings_path(app)?;
-    match fs::read_to_string(&path) {
+    read_settings_at(&settings_path(app)?)
+}
+
+fn read_settings_at(path: &Path) -> Result<SettingsDto, String> {
+    match fs::read_to_string(path) {
         Ok(contents) => serde_json::from_str(&contents).map_err(|error| error.to_string()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(SettingsDto::default()),
         Err(error) => Err(error.to_string()),
@@ -4679,6 +4698,7 @@ mod tests {
             .unwrap();
     }
 
+    // scenario: A failed audit entry leaves no partial change
     #[test]
     fn a_failed_audit_entry_leaves_no_partial_host_write() {
         let (db, directory) = test_db("partial-writes");
@@ -4688,7 +4708,10 @@ mod tests {
             name: "Atomic Create".to_string(),
             ..default_draft()
         };
-        assert!(create_host_event(&db, draft).is_err());
+        assert_eq!(
+            create_host_event(&db, draft).unwrap_err(),
+            ACTION_NOT_RECORDED
+        );
         let events: i64 = db
             .conn()
             .query_row("SELECT COUNT(*) FROM events", [], |row| row.get(0))
@@ -4721,13 +4744,13 @@ mod tests {
         lock_host_roster(&db).unwrap();
 
         fail_audit(&db, "Schedule generated");
-        assert!(generate_host_plan(&db).is_err());
+        assert_eq!(generate_host_plan(&db).unwrap_err(), ACTION_NOT_RECORDED);
         assert!(PlanRepo::latest(db.conn(), &created.id).unwrap().is_none());
         heal_audit(&db);
         generate_host_plan(&db).unwrap();
 
         fail_audit(&db, "Groups repaired");
-        assert!(repair_host_groups(&db).is_err());
+        assert_eq!(repair_host_groups(&db).unwrap_err(), ACTION_NOT_RECORDED);
         assert_eq!(
             PlanRepo::latest(db.conn(), &created.id)
                 .unwrap()
@@ -4738,7 +4761,10 @@ mod tests {
         heal_audit(&db);
 
         fail_audit(&db, "Event started");
-        assert!(start_host_event_with_channel(&db, None).is_err());
+        assert_eq!(
+            start_host_event_with_channel(&db, None).unwrap_err(),
+            ACTION_NOT_RECORDED
+        );
         assert_eq!(
             EventRepo::get(db.conn(), &created.id)
                 .unwrap()
@@ -4753,6 +4779,7 @@ mod tests {
         fs::remove_dir_all(directory).unwrap();
     }
 
+    // scenario: A failed audit entry leaves no partial change
     #[test]
     fn a_failed_audit_entry_leaves_an_async_event_unstarted() {
         let (db, directory) = test_db("partial-async-start");
@@ -4773,7 +4800,10 @@ mod tests {
         }
         lock_host_roster(&db).unwrap();
         fail_audit(&db, "Event started");
-        assert!(start_host_event_with_channel(&db, None).is_err());
+        assert_eq!(
+            start_host_event_with_channel(&db, None).unwrap_err(),
+            ACTION_NOT_RECORDED
+        );
         assert_eq!(
             EventRepo::get(db.conn(), &created.id)
                 .unwrap()
@@ -4811,6 +4841,34 @@ mod tests {
         assert!(!directory.path().join("host-settings.json.partial").exists());
     }
 
+    // scenario: A failed settings save keeps the old settings
+    #[test]
+    fn a_stop_during_a_settings_save_keeps_the_old_settings_after_a_restart() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("host-settings.json");
+        let old = SettingsDto {
+            retention_days: 30,
+            ..SettingsDto::default()
+        };
+        write_settings_at(&path, &old).unwrap();
+        // The app stopped after it wrote part of the new file.
+        fs::write(
+            directory.path().join("host-settings.json.partial"),
+            b"{\"retentionDays\": 9",
+        )
+        .unwrap();
+        let restarted = read_settings_at(&path).unwrap();
+        assert_eq!(restarted.retention_days, 30);
+        // The next save replaces the leftover partial file.
+        let new = SettingsDto {
+            retention_days: 60,
+            ..SettingsDto::default()
+        };
+        write_settings_at(&path, &new).unwrap();
+        assert_eq!(read_settings_at(&path).unwrap().retention_days, 60);
+    }
+
+    // scenario: A failed settings save keeps the old settings
     #[test]
     fn a_failed_settings_save_keeps_the_old_file() {
         let directory = tempfile::tempdir().unwrap();

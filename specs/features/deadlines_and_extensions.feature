@@ -104,6 +104,7 @@ Feature: Deadlines, reminders, and extensions
     When the deadline passes and the host marks the turn missed
     Then the app records the pair as seen
     And the track passes unchanged into the next round or a fill-in covers the turn
+    And the bot tells the participant that the track goes on to the next person
     And the app reports the missed edit in the gap report
 
   @pending

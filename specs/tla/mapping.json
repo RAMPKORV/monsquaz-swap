@@ -24,7 +24,7 @@
       "covers": [
         {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["open_round", "dispatch_async_wave", "dispatch_async_wave_in", "dispatch_async_release", "claim", "submit", "submit_attachment", "submit_inner", "skip", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "decide_deadline", "assign_fill_in", "move_track", "apply_expiry_policy", "record_expired_pair", "decide_expiry"]
+          "functions": ["open_round", "dispatch_async_wave", "dispatch_async_wave_in", "dispatch_async_release", "record_failed_wave", "claim", "submit", "submit_attachment", "submit_inner", "skip", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "decide_deadline", "assign_fill_in", "move_track", "apply_expiry_policy", "record_expired_pair", "decide_expiry"]
         },
         {
           "path": "crates/swap-core/src/ledger.rs",
@@ -192,7 +192,7 @@
       "covers": [
         {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["dispatch_async_wave", "dispatch_async_wave_in", "claims_by_person", "dispatch_async_release", "async_coverage", "set_participant_ready", "claim", "submit", "submit_inner", "skip", "skip_in", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "apply_expiry_policy", "decide_expiry"]
+          "functions": ["dispatch_async_wave", "dispatch_async_wave_in", "claims_by_person", "dispatch_async_release", "record_failed_wave", "async_coverage", "set_participant_ready", "claim", "submit", "submit_inner", "skip", "skip_in", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "apply_expiry_policy", "decide_expiry"]
         },
         {
           "path": "crates/swap-core/src/async_queue.rs",

@@ -600,7 +600,7 @@ impl E2eHost {
                 }).collect::<Vec<_>>(),
                 "tracks": []
             })),
-            Err(error) => Err(error.to_string()),
+            Err(error) => Err(super::action_error(error)),
         }
     }
 }

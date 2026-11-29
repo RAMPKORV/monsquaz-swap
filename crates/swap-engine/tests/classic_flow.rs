@@ -1601,7 +1601,9 @@ async fn a_join_is_refused_while_another_event_is_not_started() {
     );
 }
 
-// MSW-151: a seedless join stores the Discord name, never the user ID.
+// MSW-151: a seedless join stores the Discord name, not the user ID.
+// scenario: A signup without a seed stores the Discord name
+// scenario: A signup without a Discord name gets a unique neutral name
 #[tokio::test]
 async fn a_seedless_join_stores_the_discord_name_not_the_user_id() {
     use std::sync::{Arc, Mutex};
@@ -1638,6 +1640,10 @@ async fn a_seedless_join_stores_the_discord_name_not_the_user_id() {
         .process(join("222222222222222222", None))
         .await
         .unwrap();
+    service
+        .process(join("333333333333333333", None))
+        .await
+        .unwrap();
     let name = |user_id: &str| {
         ParticipantRepo::get(db.lock().unwrap().conn(), EVENT, user_id)
             .unwrap()
@@ -1645,7 +1651,15 @@ async fn a_seedless_join_stores_the_discord_name_not_the_user_id() {
             .display_name
     };
     assert_eq!(name("111111111111111111"), "Mira");
-    assert_eq!(name("222222222222222222"), "Unnamed participant");
+    assert_eq!(name("222222222222222222"), "Unnamed participant 1");
+    assert_eq!(name("333333333333333333"), "Unnamed participant 2");
+    for user_id in [
+        "111111111111111111",
+        "222222222222222222",
+        "333333333333333333",
+    ] {
+        assert!(!name(user_id).contains(user_id));
+    }
 }
 
 // scenario: A soft deadline does not move a track

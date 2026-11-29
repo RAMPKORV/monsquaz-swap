@@ -485,12 +485,13 @@ impl InboundService {
                 return Err(error.to_string());
             }
         };
-        let participant = {
+        let (participant, display_name) = {
             let db = self.lock();
-            swap_db::ParticipantRepo::get(db.conn(), &event.id, user_id)
-                .map_err(|error| error.to_string())?
+            let participant = swap_db::ParticipantRepo::get(db.conn(), &event.id, user_id)
+                .map_err(|error| error.to_string())?;
+            let name = display_name(&db, &event.id, author_name, participant.as_ref())?;
+            (participant, name)
         };
-        let display_name = display_name(author_name, participant.as_ref());
         let timezone = participant
             .as_ref()
             .map(|participant| participant.timezone.clone())
@@ -915,8 +916,10 @@ impl InboundService {
         if participant.is_none() {
             // Until the person picks a zone, quiet hours use the host zone.
             let timezone = settings.host_timezone.as_deref().unwrap_or("UTC");
-            let display_name = display_name(author_name, participant.as_ref());
+            // The name and the signup share one lock, so two joins without a
+            // Discord name get different numbers.
             let db = self.lock();
+            let display_name = display_name(&db, &event.id, author_name, participant.as_ref())?;
             signup(
                 &db,
                 &event.id,
@@ -2033,19 +2036,35 @@ pub(crate) fn message_sent_at(message_id: &str) -> Option<i64> {
 /// name (MSW-151): without a Discord name, a stored real name stays, else the
 /// host sees a neutral placeholder.
 fn display_name(
+    db: &swap_db::Db,
+    event_id: &str,
     author_name: Option<&str>,
     participant: Option<&swap_db::ParticipantRecord>,
-) -> String {
-    author_name
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .or_else(|| {
+) -> Result<String, String> {
+    if let Some(name) = author_name.map(str::trim).filter(|name| !name.is_empty()) {
+        return Ok(name.to_string());
+    }
+    if let Some(participant) =
+        participant.filter(|participant| participant.display_name != participant.user_id)
+    {
+        return Ok(participant.display_name.clone());
+    }
+    // A unique neutral name, so the host can tell people apart.
+    let next = swap_db::ParticipantRepo::list_for_event(db.conn(), event_id)
+        .map_err(|error| error.to_string())?
+        .iter()
+        .filter_map(|participant| {
             participant
-                .filter(|participant| participant.display_name != participant.user_id)
-                .map(|participant| participant.display_name.as_str())
+                .display_name
+                .strip_prefix(UNNAMED_PARTICIPANT)?
+                .trim()
+                .parse::<u32>()
+                .ok()
         })
-        .unwrap_or(UNNAMED_PARTICIPANT)
-        .to_string()
+        .max()
+        .unwrap_or(0)
+        + 1;
+    Ok(format!("{UNNAMED_PARTICIPANT} {next}"))
 }
 
 const UNNAMED_PARTICIPANT: &str = "Unnamed participant";

@@ -3013,19 +3013,58 @@ pub fn dispatch_async_release(
             skips: Vec::new(),
         });
     }
-    let outcome = dispatch_async_wave_in(&transaction, event_id, now)?;
-    MetaRepo::set(&transaction, &key, "1")?;
+    let sent = dispatch_async_wave_in(&transaction, event_id, now).and_then(|outcome| {
+        MetaRepo::set(&transaction, &key, "1")?;
+        AuditRepo::insert(
+            &transaction,
+            event_id,
+            now,
+            "worker",
+            "Async release wave",
+            Some(&format!("Wave {wave}")),
+            &serde_json::json!({ "wave": wave, "offers": outcome.offers }).to_string(),
+        )?;
+        Ok(outcome)
+    });
+    match sent {
+        Ok(outcome) => {
+            commit(transaction)?;
+            Ok(outcome)
+        }
+        Err(error) => {
+            // The wave rolls back and runs again at the next tick. The host
+            // log gets one entry for each failed wave (MSW-147).
+            drop(transaction);
+            record_failed_wave(db, event_id, &key, wave, &error, now)?;
+            Err(error)
+        }
+    }
+}
+
+fn record_failed_wave(
+    db: &Db,
+    event_id: &str,
+    key: &str,
+    wave: u32,
+    error: &EngineError,
+    now: i64,
+) -> Result<(), EngineError> {
+    let failed_key = format!("{key}:failed");
+    let transaction = begin(db)?;
+    if MetaRepo::get(&transaction, &failed_key)?.is_some() {
+        return Ok(());
+    }
+    MetaRepo::set(&transaction, &failed_key, "1")?;
     AuditRepo::insert(
         &transaction,
         event_id,
         now,
         "worker",
-        "Async release wave",
+        "Async release wave failed",
         Some(&format!("Wave {wave}")),
-        &serde_json::json!({ "wave": wave, "offers": outcome.offers }).to_string(),
+        &serde_json::json!({ "wave": wave, "error": error.to_string() }).to_string(),
     )?;
-    commit(transaction)?;
-    Ok(outcome)
+    commit(transaction)
 }
 
 pub fn dispatch_async_wave(
@@ -3108,6 +3147,22 @@ fn dispatch_async_wave_in(
                 participant_id: participant.user_id.clone(),
                 reason: format!("the claim cap of {cap} is reached"),
             });
+            // Tell the participant once, not at every wave.
+            let told = format!("claim-cap-dm:{event_id}:{}", participant.user_id);
+            if MetaRepo::get(conn, &told)?.is_none() {
+                MetaRepo::set(conn, &told, "1")?;
+                enqueue_effect(
+                    conn,
+                    event_id,
+                    &Effect::Dm {
+                        user_id: participant.user_id.clone(),
+                        content: format!(
+                            "You have no claims left in this event: you used all {cap} under the claim cap. The queue sends you no more tracks. You do not need to do anything until the reveal."
+                        ),
+                    },
+                    now,
+                )?;
+            }
             continue;
         }
         ready.push(participant);

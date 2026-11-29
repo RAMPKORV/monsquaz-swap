@@ -277,3 +277,15 @@ Feature: Joining and seeding
     Then the app flags the seed in the pack report
     And the app does not reject the seed automatically
     And the host can accept or reject the seed
+
+  Scenario: A signup without a seed stores the Discord name
+    Given an open event in the join phase
+    When a guild member signs up and sends no seed
+    Then the app stores the Discord name of the member
+    And the app does not use the Discord ID of the member as the name
+
+  Scenario: A signup without a Discord name gets a unique neutral name
+    Given an open event in the join phase
+    When two guild members sign up and Discord sends no name
+    Then the app stores the names "Unnamed participant 1" and "Unnamed participant 2"
+    And the app does not use a Discord ID as a name

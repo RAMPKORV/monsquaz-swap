@@ -354,22 +354,14 @@ property for an unbounded roster. It does not model the edit deadline or the
 overdue state, the final or retired track states, the host deadline decisions,
 or the leave transition; a left participant is a constant. The claim window
 and the cooldown are symbolic ticks, not wall-clock durations. It counts a
-claim and a skip after a claim toward the claim target. `OtherCanTake` follows
-the engine's base candidate rule and does not apply the target;
-`ClaimsWithinCap` records the separate target rule.
+claim and a skip after a claim toward the claim target, as the engine's
+`claims_by_person` does. `OtherCanTake` follows the engine's base candidate
+rule, which excludes a person at the claim target. `ClaimsWithinCap` records
+REQ-ASYNC-004; `dispatch_async_wave_in` enforces it (MSW-153).
 
-**Known code gap (MSW-153):** `ClaimsWithinCap` records REQ-ASYNC-004,
-but `dispatch_async_wave` does not stop a participant at
-`async_claims_per_participant`. `async_coverage` reports the pair as a "handoff
-cap" gap. Do not treat the current dispatch as conforming to the target.
-Tracked as MSW-153.
-
-**Known code gap (MSW-156):** `dispatch_async_wave` reads the roster,
-readiness, cooldowns, seen, expired, active assignments, and tracks outside its
-IMMEDIATE transaction, then re-checks only the event state before inserting
-offers. A pause, leave, or expiry committed in that window can produce an offer
-to a paused or left participant, or one in cooldown. The model treats that
-snapshot as atomic. The fix is MSW-156, together with MSW-153.
+The model treats one wave as one atomic step. The engine matches this:
+`dispatch_async_wave_in` reads every input after BEGIN IMMEDIATE, in the
+transaction that inserts the offers (MSW-156).
 
 The model fixes the claim window and claim target to one constant for the
 event. The engine can edit these settings mid-event; a mid-event change is not

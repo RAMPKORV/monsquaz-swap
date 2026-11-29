@@ -170,11 +170,11 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     expect(screen.getByText("2 groups of 7")).toBeInTheDocument();
-    // One Edit per section, and the file types are listed, not counted.
+    // One Edit per section, and the track format is stated, not counted.
     expect(screen.getAllByRole("button", { name: /^Edit / })).toHaveLength(3);
-    expect(screen.getByText(/^\.it, /)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Edit Pack and files" }));
-    expect(await screen.findByRole("heading", { level: 2, name: /Pack and files/ })).toBeInTheDocument();
+    expect(screen.getByText("From your starter file")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Starter pack" }));
+    expect(await screen.findByRole("heading", { level: 2, name: /Starter pack/ })).toBeInTheDocument();
   });
 
   it("shows the status that matters and the claim cap column", async () => {
@@ -1694,9 +1694,13 @@ describe("starter pack picker", () => {
   it("names the accepted files in seed setup", async () => {
     setUrl("?demo=1&state=seed-setup&view=mission");
     render(<App />);
-    expect(
-      await screen.findByText(/Allowed pack files: \.zip, \.it, \.xm/),
-    ).toBeInTheDocument();
+    const label = await screen.findByText("Allowed pack files:");
+    const chips = within(label.parentElement as HTMLElement).getAllByRole(
+      "listitem",
+    );
+    expect(chips.map((item) => item.textContent)).toEqual([
+      ".zip", ".it", ".xm", ".mod", ".s3m", ".mptm", ".mtm", ".669",
+    ]);
     expect(screen.queryByText(/7z|rar/)).not.toBeInTheDocument();
   });
 });

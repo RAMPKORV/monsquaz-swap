@@ -20,7 +20,11 @@ async function refuse(message: string) {
   fireEvent.click(
     await screen.findByRole("button", { name: "Upload the starter pack…" }),
   );
-  return screen.findByRole("alert");
+  // The app has an always-present alert region, so wait for the banner text.
+  const title = await screen.findByText(
+    /The starter pack could not be uploaded/,
+  );
+  return title.closest('[role="alert"]') as HTMLElement;
 }
 
 describe("a refused starter pack", () => {

@@ -14,7 +14,7 @@ what to do, when, and what is private. Clarity wins over cleverness.
 - Never imply perfect anonymity. Say: "Anonymous from other participants until
   the reveal. The host can see the mapping."
 - Do not use ASCII art in critical instructions; it breaks screen readers.
-- Localize dates/times; show UTC when precision matters.
+- Localize dates/times. In Discord, every time is a Discord timestamp (`<t:SECONDS:f>`), so each reader sees their own zone. Never print a raw epoch or a time labelled UTC to a participant.
 
 ## Discord copy patterns
 

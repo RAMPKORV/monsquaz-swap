@@ -607,7 +607,7 @@ pub struct PackOutcome {
     pub size: u64,
 }
 
-/// Upload or replace the host pack before Round 1 opens. The bytes stay in the
+/// Upload or replace the starter pack before Round 1 opens. The bytes stay in the
 /// local content store. The UI receives the opaque pack id and the hash, never
 /// the bytes or an absolute path.
 pub fn upload_pack(
@@ -773,7 +773,7 @@ pub fn open_seed_round(
             .map(|pack| format!(" Pack: {}.", pack.filename))
             .unwrap_or_default();
         let instruction = if pack.is_some() {
-            "Make one track from the host pack and send it to the bot in a direct message"
+            "Make one track from the starter pack and send it to the bot in a direct message"
         } else {
             "Make one track and send it to the bot in a direct message"
         };
@@ -961,8 +961,8 @@ pub fn join_with_seed(
         let receipt = Effect::Dm {
             user_id: request.user_id.to_string(),
             content: format!(
-                "Seed replaced for track {}. SHA-256: {}. Size: {} bytes.",
-                track.code, original_blob.sha256, original_blob.size
+                "Seed replaced for track {}. The newest file before the seed deadline counts.",
+                track.code
             ),
         };
         let transaction = begin(db)?;
@@ -1120,8 +1120,7 @@ pub fn join_with_seed(
     let receipt = Effect::Dm {
         user_id: request.user_id.to_string(),
         content: format!(
-            "Seed received for track {code}. SHA-256: {}. Size: {} bytes.",
-            original_blob.sha256, original_blob.size
+            "Seed received for track {code}. To replace it, send a new file here before the seed deadline."
         ),
     };
     let transaction = begin(db)?;
@@ -3820,8 +3819,8 @@ fn submit_inner(
     let receipt = Effect::Dm {
         user_id: request.user_id.to_string(),
         content: format!(
-            "Received version {version} of track {}. SHA-256: {}. Latest version wins.",
-            assignment.track_code, original_blob.sha256
+            "Received version {version} of track {}. To replace it, send a new file here before the deadline.",
+            assignment.track_code
         ),
     };
     let transaction = begin(db)?;

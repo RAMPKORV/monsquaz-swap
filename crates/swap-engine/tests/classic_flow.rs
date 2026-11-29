@@ -3040,7 +3040,7 @@ async fn a_join_command_creates_a_signed_up_participant() {
             command: SlashCommand::Join,
             options: [
                 ("timezone".to_string(), "Europe/Stockholm".to_string()),
-                ("max_handoffs".to_string(), "6".to_string()),
+                ("tracks".to_string(), "6".to_string()),
             ]
             .into_iter()
             .collect(),
@@ -3949,6 +3949,8 @@ fn the_reveal_zip_carries_the_tracks_and_credits() {
 /// Discord marks an interaction as failed when the bot does not answer it
 /// within three seconds. Every participant command and button must get exactly
 /// one private answer, even when the real answer is a DM.
+// scenario: A swap command gets one ephemeral answer before the DM
+// scenario: A Claim, Skip, or Extend button gets one ephemeral answer before the DM
 #[tokio::test]
 async fn every_participant_interaction_gets_one_private_answer() {
     use std::sync::{Arc, Mutex};

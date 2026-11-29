@@ -509,7 +509,7 @@ impl InboundService {
         }
     }
 
-    /// Send the host pack to a participant who joins while Round 1 is open.
+    /// Send the starter pack to a participant who joins while Round 1 is open.
     ///
     /// The pack is enqueued in the durable outbox. A failed DM stays in the
     /// outbox for the worker and the private-thread fallback.
@@ -871,7 +871,12 @@ impl InboundService {
             }
             Some(swap_core::Membership::SignedUp) | None => {}
         }
-        let has_options = options.contains_key("timezone") || options.contains_key("max_handoffs");
+        // `tracks` replaced `max_handoffs`; a client with a cached command list can
+        // still send the old name for a while.
+        let track_count = options
+            .get("tracks")
+            .or_else(|| options.get("max_handoffs"));
+        let has_options = options.contains_key("timezone") || track_count.is_some();
         if participant.is_none() || has_options {
             let timezone = options
                 .get("timezone")
@@ -889,8 +894,7 @@ impl InboundService {
                 })
                 .unwrap_or("UTC")
                 .to_string();
-            let max_handoffs = options
-                .get("max_handoffs")
+            let max_handoffs = track_count
                 .and_then(|value| value.parse::<u32>().ok())
                 .or_else(|| {
                     participant

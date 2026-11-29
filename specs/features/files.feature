@@ -21,7 +21,7 @@ Feature: Files, packs, and metadata
 
   @pending
   Scenario: The pack check reports an unknown sample
-    Given a host pack with known sample hashes
+    Given a starter pack with known sample hashes
     When a seed contains an unknown sample
     Then the pack report flags the sample
     And the app does not reject the seed automatically

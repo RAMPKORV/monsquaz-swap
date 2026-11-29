@@ -663,6 +663,7 @@ async fn a_leaver_gets_an_ephemeral_answer_and_no_dm_for_other_commands() {
 }
 
 // scenario: A DM with a file or a prompt carries a Leave button
+// scenario: An offer DM carries buttons for that offer
 #[tokio::test]
 async fn an_offer_dm_and_a_track_file_carry_a_leave_button() {
     let fixture = Fixture::started(3, EventSettings::default());
@@ -693,6 +694,8 @@ async fn an_offer_dm_and_a_track_file_carry_a_leave_button() {
         .map(|button| CustomId::parse(&button.custom_id).unwrap().action())
         .collect();
     assert_eq!(actions, vec![Action::Claim, Action::Skip, Action::Leave]);
+    let claim_button = CustomId::parse(&offer.message.buttons[0].custom_id).unwrap();
+    assert_eq!(claim_button.token(), Some(assignment_id.as_str()));
     let leave = CustomId::parse(&offer.message.buttons[2].custom_id).unwrap();
     assert_eq!(leave.event_id(), EVENT);
     let file = discord.sent_files().pop().unwrap();

@@ -2852,7 +2852,7 @@ fn mission_control_with_health(
         Some(NextActionDto {
             eyebrow: "Next action".to_string(),
             title: "Open Round 1".to_string(),
-            detail: "Upload the host pack and set the seed deadline. Round 1 is the seed round."
+            detail: "Upload the starter pack and set the seed deadline. Round 1 is the seed round."
                 .to_string(),
             action_label: "Set up Round 1".to_string(),
             secondary_label: None,

@@ -656,8 +656,8 @@ fn subcommand_options(name: &str) -> Option<Vec<CommandOption>> {
                 false,
             ),
             option(
-                "max_handoffs",
-                "The maximum number of tracks you will edit.",
+                "tracks",
+                "How many other tracks you will edit. Your seed does not count.",
                 CommandOptionType::Integer,
                 false,
             ),

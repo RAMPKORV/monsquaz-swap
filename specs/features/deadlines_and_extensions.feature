@@ -9,7 +9,7 @@ Feature: Deadlines, reminders, and extensions
     When the round opens
     Then every offer in the round expires at the same deadline
     And a claim at any time before the deadline uses the same edit deadline
-    And the bot states the exact local time and the UTC time
+    And the bot states the deadline as a Discord timestamp
 
   Scenario: The final exchange round uses the final duration
     Given the host opens the last exchange round

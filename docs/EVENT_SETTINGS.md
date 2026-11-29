@@ -163,7 +163,7 @@ Rules:
 - The app does not enforce a minimum participant count and does not show a
   small-event anonymity warning. The rules state the limits; the host decides.
 
-## 5. Host pack and samples
+## 5. Starter pack and samples
 
 | Setting | Default | Options | Lock at commit |
 |---|---|---|---|

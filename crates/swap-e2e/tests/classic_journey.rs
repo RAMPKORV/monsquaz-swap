@@ -50,6 +50,7 @@ async fn a_seed_round_collects_seeds_and_sends_the_pack() {
     app.shutdown().await;
 }
 
+// scenario: A participant reads every time in their own timezone
 #[tokio::test(flavor = "multi_thread")]
 async fn the_full_classic_journey_reaches_a_reveal() {
     let app = HeadlessApp::start().await.expect("the app must start");

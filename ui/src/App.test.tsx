@@ -314,6 +314,22 @@ describe("App", () => {
     expect(within(grid).getByText("Status")).toBeInTheDocument();
   });
 
+  it("keeps the utilities outside the scrolling event zone", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const main = screen.getByRole("navigation", { name: "Main" });
+    const event = screen.getByRole("navigation", { name: "Event" });
+    const utilities = screen.getByRole("navigation", { name: "Utilities" });
+    const scrollZone = event.closest(".sidebar__scroll");
+    expect(scrollZone).not.toBeNull();
+    expect(main.closest(".sidebar__top")).not.toBeNull();
+    expect(utilities.closest(".sidebar__scroll")).toBeNull();
+    const bottomZone = utilities.closest(".sidebar__bottom");
+    expect(bottomZone).not.toBeNull();
+    // The footer is a sibling of the scrolling zone, not inside it.
+    expect(scrollZone?.parentElement).toBe(bottomZone?.parentElement);
+  });
+
   it("shows the reveal estimate as an estimate", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });

@@ -1442,67 +1442,73 @@ function Sidebar({
 
   return (
     <aside className="sidebar">
-      <nav className="nav" aria-label="Main">
-        <button type="button" {...item("mission")}>
-          <Icon name="compass" size={18} />
-          <span className="nav-item__label">Mission control</span>
-          {phase ? (
-            <span className="nav-item__detail" aria-hidden="true">
-              {phase}
-            </span>
-          ) : null}
-        </button>
-      </nav>
-
-      <nav className="nav" aria-labelledby="nav-event-label">
-        <Eyebrow as="h2" className="nav__eyebrow" id="nav-event-label">
-          Event
-        </Eyebrow>
-        {lifecycleItems.map((entry, index) => {
-          const state = states[index];
-          return (
-            <button
-              key={entry.view}
-              type="button"
-              {...item(entry.view)}
-              aria-label={`${entry.step} ${entry.label}`}
-              aria-description={
-                state === "done"
-                  ? "Step done"
-                  : state === "current"
-                    ? "Current step"
-                    : undefined
-              }
-              data-step={state}
-            >
-              <span className="nav-item__index" aria-hidden="true">
-                {entry.step}
-              </span>{" "}
-              <span className="nav-item__label">{entry.label}</span>
-              {state !== "next" ? (
-                <span
-                  className={`nav-item__marker nav-item__marker--${state}`}
-                  aria-hidden="true"
-                >
-                  <Icon
-                    name={state === "done" ? "check" : "caret-right"}
-                    size={14}
-                  />
-                </span>
-              ) : null}
-            </button>
-          );
-        })}
-      </nav>
-
-      <nav className="nav nav--footer" aria-label="Utilities">
-        {utilityItems.map((entry) => (
-          <button key={entry.view} type="button" {...item(entry.view)}>
-            <Icon name={entry.icon} size={18} />
-            <span className="nav-item__label">{entry.label}</span>
+      <div className="sidebar__top">
+        <nav className="nav" aria-label="Main">
+          <button type="button" {...item("mission")}>
+            <Icon name="compass" size={18} />
+            <span className="nav-item__label">Mission control</span>
+            {phase ? (
+              <span className="nav-item__detail" aria-hidden="true">
+                {phase}
+              </span>
+            ) : null}
           </button>
-        ))}
-      </nav>
+        </nav>
+      </div>
+
+      <div className="sidebar__scroll">
+        <nav className="nav" aria-labelledby="nav-event-label">
+          <Eyebrow as="h2" className="nav__eyebrow" id="nav-event-label">
+            Event
+          </Eyebrow>
+          {lifecycleItems.map((entry, index) => {
+            const state = states[index];
+            return (
+              <button
+                key={entry.view}
+                type="button"
+                {...item(entry.view)}
+                aria-label={`${entry.step} ${entry.label}`}
+                aria-description={
+                  state === "done"
+                    ? "Step done"
+                    : state === "current"
+                      ? "Current step"
+                      : undefined
+                }
+                data-step={state}
+              >
+                <span className="nav-item__index" aria-hidden="true">
+                  {entry.step}
+                </span>{" "}
+                <span className="nav-item__label">{entry.label}</span>
+                {state !== "next" ? (
+                  <span
+                    className={`nav-item__marker nav-item__marker--${state}`}
+                    aria-hidden="true"
+                  >
+                    <Icon
+                      name={state === "done" ? "check" : "caret-right"}
+                      size={14}
+                    />
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+
+      <div className="sidebar__bottom">
+        <nav className="nav nav--footer" aria-label="Utilities">
+          {utilityItems.map((entry) => (
+            <button key={entry.view} type="button" {...item(entry.view)}>
+              <Icon name={entry.icon} size={18} />
+              <span className="nav-item__label">{entry.label}</span>
+            </button>
+          ))}
+        </nav>
+      </div>
     </aside>
   );
 }

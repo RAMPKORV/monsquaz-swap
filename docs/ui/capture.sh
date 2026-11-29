@@ -183,6 +183,10 @@ shot setup-populated-dark-1024 "view=setup" 1024 700
 shot setup-populated-dark-1280x1200 "view=setup" 1280 1200
 shot setup-populated-dark-1024x1100 "view=setup" 1024 1100
 shot setup-review-dark-1280 "view=setup&step=review" 1280 800
+shot setup-pack-dark-1280 "view=setup&step=1" 1280 800
+shot setup-pack-samples-dark-1280 "view=setup&step=1&packType=Samples%20only" 1280 800
+shot setup-pack-samples-light-1280 "view=setup&step=1&packType=Samples%20only&theme=light" 1280 800
+shot setup-pack-samples-dark-640 "view=setup&step=1&packType=Samples%20only" 640 900
 shot setup-async-review-dark-1280 "view=setup&step=review&state=async" 1280 800
 shot setup-async-review-dark-1024 "view=setup&step=review&state=async" 1024 700
 shot setup-async-review-light-1280 "view=setup&step=review&state=async&theme=light" 1280 800

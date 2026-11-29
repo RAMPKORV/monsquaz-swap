@@ -76,6 +76,11 @@ export function SetupView({
 
   const draftKey = `msw.setup.draft.${data.event?.id ?? "new"}`;
   const [draft, setDraft] = useState<EventDraft>(() => {
+    // The screenshot matrix opens the pack step with another pack type.
+    const packType = new URLSearchParams(window.location.search).get("packType");
+    if (packType) {
+      return { ...data.draft, packType: packType as EventDraft["packType"] };
+    }
     const stored = window.sessionStorage.getItem(draftKey);
     if (stored) {
       try {
@@ -822,7 +827,7 @@ function FilesStep({
   return (
     <div className="wizard-grid">
       <div className="form-grid">
-        <Field label="Starter pack type" htmlFor="pack-type" help="The module template and samples people start from." helpId="pack-help">
+        <Field label="Starter pack type" htmlFor="pack-type" help="What people start from. A module template also sets the track format." helpId="pack-help">
           <select
             id="pack-type"
           aria-describedby="pack-help"

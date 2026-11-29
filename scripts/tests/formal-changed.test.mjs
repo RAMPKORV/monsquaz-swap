@@ -14,7 +14,11 @@ test("a delivery change runs the delivery model only", () => {
 });
 
 test("a copy or next-action change runs the guidance model", () => {
-  assert.deepEqual(touchedModels(mapping, ["crates/swap-engine/src/delivery.rs"]), ["SwapDelivery", "SwapGuidance"]);
+  assert.deepEqual(touchedModels(mapping, ["crates/swap-engine/src/delivery.rs"]), [
+    "SwapDelivery",
+    "SwapGuidance",
+    "SwapRestore",
+  ]);
   assert.deepEqual(touchedModels(mapping, ["ui/src/views/mission/phase.ts"]), ["SwapGuidance"]);
 });
 

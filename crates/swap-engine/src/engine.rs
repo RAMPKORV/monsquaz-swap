@@ -770,12 +770,22 @@ pub fn open_seed_round(
     if let Some(channel_id) = channel_id.filter(|channel| !channel.trim().is_empty()) {
         let pack_line = pack
             .as_ref()
-            .map(|pack| format!(" Pack: {}.", pack.id))
+            .map(|pack| format!(" Pack: {}.", pack.filename))
             .unwrap_or_default();
+        let instruction = if pack.is_some() {
+            "Make one track from the host pack and send it to the bot in a direct message"
+        } else {
+            "Make one track and send it to the bot in a direct message"
+        };
+        let opening = if settings.mode == Mode::Async {
+            "Seed intake is open."
+        } else {
+            "Round 1 is open."
+        };
         effects.push(Effect::Channel {
             channel_id: channel_id.to_string(),
             content: format!(
-                "Round 1 is open. Create one track from the host pack and send it to the bot before {deadline_at} UTC.{pack_line}"
+                "{opening} {instruction} before <t:{deadline_at}:f> (<t:{deadline_at}:R>).{pack_line}"
             ),
         });
         for effect in &effects {
@@ -2681,7 +2691,7 @@ pub fn async_coverage(db: &Db, event_id: &str) -> Result<AsyncCoverage, EngineEr
                         .unwrap_or(0)
                         >= target_claims
                     {
-                        "handoff cap"
+                        "claim cap"
                     } else {
                         "not offered"
                     }

@@ -86,7 +86,7 @@ pub enum PendingDelivery {
 }
 
 /// The text of the restore DM. It names no other participant.
-pub const RESTORE_TEXT: &str = "The host asks you to return to the event. Press Confirm to take planned turns again from the next round. Press Decline to stay out. If you do nothing, you stay out of the event.";
+pub const RESTORE_TEXT: &str = "The host asks you to return to the event. Press Confirm to take planned turns again. Press Decline to stay out. If you do nothing, you stay out of the event.";
 
 /// A host alert key with this prefix is a notice. A notice needs no open host
 /// decision, so the worker always sends it.

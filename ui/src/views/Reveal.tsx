@@ -98,9 +98,11 @@ export function RevealView({
   const [commentBody, setCommentBody] = useState("");
   const [commentKind, setCommentKind] = useState("comment");
   const [commentAuthor, setCommentAuthor] = useState("");
-  const [confirmPublish, setConfirmPublish] = useState(
+  const [confirmPublishRequested, setConfirmPublish] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "publish",
   );
+  // While publishing is blocked, the banner explains; no dialog opens.
+  const confirmPublish = confirmPublishRequested && publishBlocked.length === 0;
   const [redactTarget, setRedactTarget] = useState<RevealComment | null>(() => {
     if (new URLSearchParams(window.location.search).get("dialog") !== "redact") {
       return null;
@@ -366,19 +368,19 @@ export function RevealView({
             ? " Names are hidden, so the public credits are hidden too. Choose Show names to show the reveal."
             : " Name labels and the host editing tools are hidden. Comment text is shown as written. Publishing stays available."}
         </p>
-      ) : (
+      ) : data.published ? null : (
+        // A published reveal says so in the header; no second notice.
         <p className="reveal-names-note" role="status">
           <span>
-            {data.published
-              ? "The reveal is public. This window shows the credits for the stream."
-              : "Participant names and the host tools are visible. Choose Hide names before you share your screen."}
+            Participant names and the host tools are visible. Choose Hide names
+            before you share your screen.
           </span>
         </p>
       )}
 
       <div className="reveal-layout">
         <p className="visually-hidden" role="status">
-          Showing {selected?.title ?? "untitled"} track, position{" "}
+          Showing {selected?.title ?? "Untitled track"}, position{" "}
           {selected?.position ?? 1} of {data.album.length}.
         </p>
         <nav className="card reveal-album" aria-label="Album order">
@@ -399,14 +401,14 @@ export function RevealView({
                   aria-current={
                     track.trackCode === selected?.trackCode ? "true" : undefined
                   }
-                  title={track.title ?? "Untitled"}
+                  title={track.title ?? "Untitled track"}
                   onClick={() => setSelectedCode(track.trackCode)}
                 >
                   <span className="reveal-album__position">
                     {String(track.position).padStart(2, "0")}
                   </span>
                   <span className="reveal-album__title">
-                    <strong>{track.title ?? "Untitled"}</strong>
+                    <strong>{track.title ?? "Untitled track"}</strong>
                     <span>
                       {track.trackCode} · {track.stats.edits}{" "}
                       {track.stats.edits === 1 ? "edit" : "edits"}
@@ -768,62 +770,29 @@ export function RevealView({
           initialFocusId="publish-cancel"
           onClose={() => setConfirmPublish(false)}
           footer={
-            publishBlocked.length > 0 ? (
+            <>
               <Button
                 id="publish-cancel"
                 variant="secondary"
                 onClick={() => setConfirmPublish(false)}
               >
-                Close
+                Cancel
               </Button>
-            ) : (
-              <>
-                <Button
-                  id="publish-cancel"
-                  variant="secondary"
-                  onClick={() => setConfirmPublish(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  variant="danger"
-                  className="dialog__danger-action"
-                  onClick={() => void publish()}
-                >
-                  Publish reveal
-                </Button>
-              </>
-            )
+              <Button
+                variant="danger"
+                className="dialog__danger-action"
+                onClick={() => void publish()}
+              >
+                Publish reveal
+              </Button>
+            </>
           }
         >
-          {publishBlocked.length > 0 ? null : (
-            <>
-              <p>
-                The bot publishes the titles, credits, and comments to the
-                reveal channel. This ends anonymity and cannot be undone.
-              </p>
-              <p className="dialog__meta">Check every comment first.</p>
-            </>
-          )}
-          {publishBlocked.length > 0 ? (
-            <div className="dialog__blocked" role="alert">
-              <strong>You can publish when every round is done.</strong>
-              <ul>
-                {publishBlocked.map((blocked) => (
-                  <li key={blocked}>{blocked}</li>
-                ))}
-              </ul>
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setConfirmPublish(false);
-                  onGoToMission(publishBlocked);
-                }}
-              >
-                Go to mission control
-              </Button>
-            </div>
-          ) : null}
+          <p>
+            The bot publishes the titles, credits, and comments to the reveal
+            channel. This ends anonymity and cannot be undone.
+          </p>
+          <p className="dialog__meta">Check every comment first.</p>
         </Dialog>
       ) : null}
 

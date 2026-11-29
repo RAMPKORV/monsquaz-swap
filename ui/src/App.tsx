@@ -1339,10 +1339,11 @@ export function lifecycleState(
         ? 2
         : stage === "Schedule review"
           ? 3
-          : revealReady
+          : revealReady && stage !== "Reveal"
             ? 4
             : null;
-  const doneThrough = current === null ? 3 : current - 1;
+  // A published reveal finishes every step.
+  const doneThrough = stage === "Reveal" ? 4 : current === null ? 3 : current - 1;
   return lifecycleItems.map((item) =>
     item.step === current
       ? "current"
@@ -1375,8 +1376,9 @@ export function phaseLabel(mission: MissionControl | null): string | null {
       return "Join";
     case "Schedule review":
       return "Plan";
+    // The Reveal stage starts when the host publishes.
     case "Reveal":
-      return "Reveal";
+      return "Revealed";
     default:
       if (event.mode === "Async") {
         return event.stage === "Paused" ? "Paused" : "Queue";

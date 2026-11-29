@@ -3127,15 +3127,6 @@ select.input {
   margin-right: 12px;
 }
 
-.dialog__blocked {
-  margin-top: 12px;
-  padding: 8px 12px;
-  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--danger) 8%, transparent);
-  font-size: var(--text-md);
-}
-
 .publish-blockers {
   display: flex;
   flex-direction: column;
@@ -3143,20 +3134,6 @@ select.input {
   margin: var(--space-1) 0 var(--space-2);
   padding-left: var(--space-4);
   list-style: disc;
-}
-
-.dialog__blocked ul {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin: 8px 0;
-  padding-left: 16px;
-}
-
-.dialog__blocked span {
-  display: block;
-  margin-bottom: 8px;
-  color: var(--muted);
 }
 
 .dialog-list {
@@ -3831,13 +3808,14 @@ select.input {
   gap: 8px;
 }
 
-/* The author name must fit: the Kind select is short, so Author gets the
-   room. */
+/* Author and Kind: each label sits above its select. The author name must
+   fit, so Author gets the room. */
 .reveal-tool__fieldset .reveal-tool__row {
   display: grid;
-  grid-template-columns: auto minmax(12rem, 1fr) auto max-content;
-  align-items: center;
-  gap: 8px;
+  grid-template-columns: minmax(12rem, 1fr) max-content;
+  grid-template-rows: auto auto;
+  grid-auto-flow: column;
+  gap: var(--space-1) var(--space-2);
 }
 
 .reveal-tool__row .input {

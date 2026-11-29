@@ -518,7 +518,7 @@ describe("App", () => {
       within(off).getByRole("button", { name: "Show names" }),
     );
     expect(
-      screen.getByText(/The reveal is public. This window shows the credits/),
+      screen.getByText(/The reveal is published\. This window is the read-only show/),
     ).toBeInTheDocument();
   });
 
@@ -536,15 +536,6 @@ describe("App", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" }),
     ).toBeInTheDocument();
-  });
-
-  it("shows no publish action inside a blocked publish dialog", async () => {
-    setUrl("?demo=1&view=reveal&blocked=1&dialog=publish");
-    render(<App />);
-    const dialog = await screen.findByRole("dialog", { name: "Publish the reveal?" });
-    expect(within(dialog).queryByRole("button", { name: "Publish reveal" })).toBeNull();
-    expect(within(dialog).getByText(/has no final file for/)).toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "Close" })).toBeInTheDocument();
   });
 
   it("explains an infeasible plan in plain words without an empty matrix", async () => {
@@ -1543,6 +1534,27 @@ describe("App", () => {
     await waitFor(() =>
       expect(document.querySelector(".app")).not.toHaveAttribute("inert"),
     );
+  });
+
+  it("shows a published reveal as Revealed with one untitled name and one notice", async () => {
+    setUrl("?demo=1&state=published&view=reveal");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Reveal show" });
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(await within(nav).findByText("Revealed")).toBeInTheDocument();
+    // The header says it is published; no second banner repeats it.
+    expect(screen.queryByText(/The reveal is public\./)).toBeNull();
+  });
+
+  it("does not open the publish dialog while publishing is blocked", async () => {
+    setUrl("?demo=1&view=reveal&stream=0&dialog=publish&blocked=1");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Reveal show" });
+    expect(await screen.findByRole("button", { name: "Publish reveal" })).toBeDisabled();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // One placeholder for a missing title, in the list and the heading.
+    expect(screen.queryByText("Untitled")).toBeNull();
+    expect(screen.getAllByText("Untitled track").length).toBeGreaterThan(1);
   });
 
   it("keeps the toast live regions in the page and takes the tone from the caller", async () => {

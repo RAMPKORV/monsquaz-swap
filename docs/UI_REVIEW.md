@@ -201,3 +201,30 @@ the review. Do not close the issue until the latest wave has no must-fix.
 - Playful styling that hides the next action.
 - A screen that only works at one width.
 - A screenshot from an older build presented as evidence.
+
+## Recurring defect classes
+
+Every finding carries one class from this list. A class that appears in two
+rounds must become a linter, a test, or a workflow step in the same pull
+request. Prose is not a fix.
+
+| Class | Owner artifact |
+|---|---|
+| Copy names a control, mode, or capability that does not exist | the copy catalog and the action registry when it exists |
+| Screenshot shows a state the engine cannot reach | the fixture verifier and engine-generated fixtures |
+| One concept, several names | `docs/ui/terms.md` and `scripts/copy-lint.mjs` |
+| A describedby, label, or name does not resolve | the axe gate in `scripts/design-check.mjs` |
+| Contrast measured without composed opacity | the contrast gate |
+| The same decision offered twice, or two primaries | the hierarchy review; no count linter, because a second primary is legitimate on some screens |
+| Evidence is stale, duplicated, or the wrong size | `scripts/evidence-check.mjs` |
+
+## Review rounds
+
+- A review header names the build SHA and the capture command. Evidence without
+  a build SHA is not evidence.
+- A reviewer gets the running build URL and the scenario id, not only PNGs. Tab
+  the page, read the DOM, and check that the state is reachable.
+- One reviewer per round verifies fixtures only: is this state reachable by the
+  engine, and does the screenshot match the DOM text?
+- Mark a self-review as `Self-review`. It does not count toward the two clean
+  rounds.

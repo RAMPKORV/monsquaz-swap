@@ -39,8 +39,7 @@ export function JoinInstructions({
   const zone =
     exampleOverride?.trim() ||
     exampleTimezone?.trim() ||
-    localZone() ||
-    "Europe/Stockholm";
+    localZone();
   const text = [
     joinInstructions(zone, formats, maxMib, mode, exchangeRounds, handoffPolicy),
     openSchedule

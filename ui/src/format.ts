@@ -50,7 +50,9 @@ function parts(
 
 /** The IANA zone of this computer, for example "Europe/Stockholm". */
 export function localZone(): string {
-  return new Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  // WebKit reports "Etc/UTC"; people know it as "UTC".
+  return zone === "Etc/UTC" ? "UTC" : zone;
 }
 
 /** An instant: "Fri 27 Nov · 18:00". */

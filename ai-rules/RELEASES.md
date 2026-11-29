@@ -144,6 +144,11 @@ Tauri appends the target triple to the file name.
   - [ ] Export reveal ZIP opens a save dialog and writes the file.
   - [ ] Choose a backup folder opens a folder picker.
   - [ ] A restart keeps the event and shows no error.
+- [ ] `scripts/app-smoke.sh` passes on Linux. It drives the built app with
+      tauri-driver from empty data folders: the first launch, every view, the
+      bot dialog, a new event, the starter pack and backup folder pickers, and
+      a restart. CI runs it in the Tauri smoke job. The browser opening, the
+      reveal ZIP export, and Windows stay manual.
 - [ ] `node --test scripts/tests/` passes; it includes the check that every
       native call in the UI has a Tauri capability.
 - [ ] The health check returns `ok`.

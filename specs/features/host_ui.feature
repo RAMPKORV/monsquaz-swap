@@ -63,3 +63,51 @@ Feature: Host interface
     And no reveal channel is mapped
     When the host opens mission control
     Then the primary action opens the channel settings
+
+  Scenario: The app waits on the first start until the event data is ready
+    Given the event data is not ready for the first seconds
+    When the app starts
+    Then the app shows "Loading"
+    And the app does not show an error
+    And the app tries again for at most 8 seconds
+    When the event data becomes ready
+    Then the app shows the event
+
+  Scenario: The app tells the host what to do when it cannot start
+    Given the event data does not become ready during the full wait
+    When the app stops the wait
+    Then the app shows "Couldn't start"
+    And the app tells the host the next step
+    And the app shows the error code with a copy action
+    And the app shows a "Report the problem" button
+    And the app shows a Retry button that starts the wait again
+    And the app does not show the words "local service"
+
+  Scenario: Report the problem sends only the error code and the app version
+    Given any error
+    When the host selects Report the problem
+    Then the new issue contains only the error code, the app version, and a question
+    And the new issue contains no path, name, token, or event data
+    And the app tells the host that the issue is public
+
+  Scenario: The host sees why Continue is not available without an event name
+    Given an event setup with no event name
+    When the host opens event setup
+    Then the event name field is empty and shows no sample event name
+    And Continue is not available
+    And the app shows "Name the event to continue."
+    When the host types an event name
+    Then Continue is available
+
+  Scenario Outline: A new install uses the time zone of the computer
+    Given the computer gives the time zone "<computer>"
+    And the app has no saved settings
+    When the host opens the settings
+    Then the app shows the time zone "<shown>"
+    And the host can select a different time zone
+
+    Examples:
+      | computer         | shown            |
+      | America/New_York | America/New_York |
+      | Etc/UTC          | UTC              |
+      | Not/A_Zone       | UTC              |

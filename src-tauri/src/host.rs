@@ -421,7 +421,7 @@ impl Default for SettingsDto {
             host_channel_id: String::new(),
             host_channel_name: String::new(),
             dm_fallback: true,
-            timezone: "Europe/Stockholm".to_string(),
+            timezone: zone_or_utc(iana_time_zone::get_timezone().ok()),
             retention_days: 90,
             theme: "system".to_string(),
             notifications: NotificationsDto {
@@ -431,6 +431,13 @@ impl Default for SettingsDto {
             },
         }
     }
+}
+
+/// A valid IANA zone name, or "UTC". A new install starts with the zone of
+/// the computer, so the host sees local times without a setting.
+fn zone_or_utc(zone: Option<String>) -> String {
+    zone.filter(|zone| zone != "Etc/UTC" && zone.parse::<chrono_tz::Tz>().is_ok())
+        .unwrap_or_else(|| "UTC".to_string())
 }
 
 static TRAY_READY: AtomicBool = AtomicBool::new(false);
@@ -809,20 +816,76 @@ fn draft_from(event: &EventRecord, settings: &EventSettings) -> EventDraftDto {
     }
 }
 
-fn database_path(app: &AppHandle) -> Result<PathBuf, String> {
+/// The disk of the data folder is full.
+pub(crate) const CODE_DISK_FULL: &str = "MSW-DATA-001";
+/// The data folder is read-only or the user cannot write to it.
+pub(crate) const CODE_FOLDER_LOCKED: &str = "MSW-DATA-002";
+
+/// The host message for a data folder that cannot take writes, or `None` for
+/// another cause. The message names the folder: it shows only on the host's
+/// screen, never in a problem report.
+fn storage_problem(
+    kind: Option<std::io::ErrorKind>,
+    sqlite_full: bool,
+    folder: &Path,
+) -> Option<String> {
+    use std::io::ErrorKind;
+    let folder = folder.display();
+    match (kind, sqlite_full) {
+        (Some(ErrorKind::StorageFull | ErrorKind::QuotaExceeded), _) | (_, true) => Some(format!(
+            "{CODE_DISK_FULL}: The disk is full. The app cannot save its data in {folder}. Free some disk space, then select Retry."
+        )),
+        (Some(ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem), _) => Some(format!(
+            "{CODE_FOLDER_LOCKED}: The app cannot write to its data folder {folder}. Check the folder permissions, then select Retry."
+        )),
+        _ => None,
+    }
+}
+
+/// Try one write in `folder` and return the error kind when it fails.
+fn write_check(folder: &Path) -> Option<std::io::ErrorKind> {
+    let probe = folder.join(".monsquaz-write-check");
+    let result = fs::create_dir_all(folder).and_then(|()| fs::write(&probe, b"ok"));
+    let _ = fs::remove_file(&probe);
+    result.err().map(|error| error.kind())
+}
+
+/// The app data folder, created on the first launch.
+fn data_directory(app: &AppHandle) -> Result<PathBuf, String> {
     let directory = app
         .path()
         .app_data_dir()
         .map_err(|error| error.to_string())?;
-    fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-    Ok(directory.join("monsquaz.db"))
+    fs::create_dir_all(&directory).map_err(|error| {
+        storage_problem(Some(error.kind()), false, &directory).unwrap_or_else(|| error.to_string())
+    })?;
+    Ok(directory)
+}
+
+fn database_path(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(data_directory(app)?.join("monsquaz.db"))
+}
+
+/// Open the event data at `path`. A full disk or a folder without write
+/// access gets its own error code and next step.
+fn open_data_db(path: &Path) -> Result<Db, String> {
+    Db::open(path).map_err(|error| {
+        let sqlite_full = error.is_disk_full();
+        let folder = path.parent().unwrap_or(path);
+        let kind = if sqlite_full {
+            None
+        } else {
+            write_check(folder)
+        };
+        storage_problem(kind, sqlite_full, folder).unwrap_or_else(|| error.to_string())
+    })
 }
 
 /// Open the database for a host command. When the host selected a backup
 /// folder, every event state transition first writes a backup.
 fn open_db(app: &AppHandle) -> Result<Db, String> {
     let path = database_path(app)?;
-    let db = Db::open(&path).map_err(|error| error.to_string())?;
+    let db = open_data_db(&path)?;
     let failures = app
         .state::<crate::backup_host::BackupRuntime>()
         .failure_sink();
@@ -3802,12 +3865,7 @@ impl SettingsDto {
 }
 
 fn settings_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let directory = app
-        .path()
-        .app_data_dir()
-        .map_err(|error| error.to_string())?;
-    fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-    Ok(directory.join("host-settings.json"))
+    Ok(data_directory(app)?.join("host-settings.json"))
 }
 
 fn validate_settings(settings: &SettingsDto) -> Result<(), String> {
@@ -3859,6 +3917,80 @@ fn format_local_time(seconds: i64, timezone: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // scenario: The app gives a next step when it cannot write its data folder
+    #[test]
+    fn a_read_only_data_folder_names_the_folder_and_the_permissions() {
+        let (_, directory) = test_db("read-only-folder");
+        let data = directory.join("data");
+        fs::create_dir_all(&data).unwrap();
+        let mut permissions = fs::metadata(&data).unwrap().permissions();
+        std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o555);
+        fs::set_permissions(&data, permissions).unwrap();
+        if fs::write(data.join("probe"), b"x").is_ok() {
+            // A root user can write anyway; the case does not apply.
+            return;
+        }
+        let error = open_data_db(&data.join("monsquaz.db"))
+            .err()
+            .expect("a read-only folder refuses the database");
+        assert!(error.starts_with(CODE_FOLDER_LOCKED), "{error}");
+        assert!(error.contains("folder permissions"), "{error}");
+        assert!(error.contains(&data.display().to_string()), "{error}");
+    }
+
+    // scenario: The app gives a next step when it cannot write its data folder
+    #[test]
+    fn a_full_disk_names_the_folder_and_asks_for_disk_space() {
+        // /dev/full gives the real "no space left on device" error.
+        let full = fs::write("/dev/full", b"x").unwrap_err();
+        let folder = Path::new("/data/monsquaz");
+        let error = storage_problem(Some(full.kind()), false, folder).unwrap();
+        assert!(error.starts_with(CODE_DISK_FULL), "{error}");
+        assert!(error.contains("Free some disk space"), "{error}");
+        assert!(error.contains("/data/monsquaz"), "{error}");
+        let sqlite = storage_problem(None, true, folder).unwrap();
+        assert!(sqlite.starts_with(CODE_DISK_FULL), "{sqlite}");
+        assert_eq!(storage_problem(None, false, folder), None);
+        assert_ne!(CODE_DISK_FULL, CODE_FOLDER_LOCKED);
+    }
+
+    // scenario: The app keeps the event after a restart
+    #[test]
+    fn the_event_is_there_after_a_restart() {
+        let (db, directory) = test_db("restart");
+        let path = directory.join("test.db");
+        create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Winter Swap".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        drop(db);
+        let reopened = open_data_db(&path).expect("the restart opens the event data");
+        let mission = mission_control(&reopened, &SettingsDto::default()).unwrap();
+        assert!(!mission.first_run);
+        assert_eq!(
+            mission.event.map(|event| event.name),
+            Some("Winter Swap".to_string())
+        );
+    }
+
+    // scenario: A new install uses the time zone of the computer
+    #[test]
+    fn a_new_install_uses_the_computer_time_zone() {
+        assert_eq!(
+            zone_or_utc(Some("America/New_York".into())),
+            "America/New_York"
+        );
+        assert_eq!(zone_or_utc(Some("Not/A_Zone".into())), "UTC");
+        assert_eq!(zone_or_utc(None), "UTC");
+        assert_eq!(zone_or_utc(Some("Etc/UTC".into())), "UTC");
+        let expected = zone_or_utc(iana_time_zone::get_timezone().ok());
+        assert_eq!(SettingsDto::default().timezone, expected);
+    }
 
     #[test]
     fn the_reveal_blocked_label_uses_the_round_number() {

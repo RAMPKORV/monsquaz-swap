@@ -2,6 +2,7 @@ import { createPortal } from "react-dom";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
+import { reportProblem } from "./report";
 
 type ButtonVariant = "primary" | "secondary" | "quiet" | "danger";
 
@@ -253,8 +254,8 @@ export function EmptyState({
 }
 
 export function ErrorState({
-  title = "The local service did not answer",
-  detail = "Your event data is safe. Retry the request. If it fails again, restart the app. Then copy the error code.",
+  title = "Couldn't start",
+  detail = "The app could not load your event data. Your data is safe. Select Retry. If that does not help, restart the app. If it happens again, select Report the problem.",
   code = "MSW-UI-001",
   onRetry,
 }: {
@@ -264,6 +265,7 @@ export function ErrorState({
   onRetry: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const reportHelpId = useId();
 
   async function copyCode() {
     if (!navigator.clipboard) {
@@ -295,7 +297,18 @@ export function ErrorState({
         <Button variant="primary" icon="refresh" onClick={onRetry}>
           Retry
         </Button>
+        <Button
+          variant="secondary"
+          onClick={() => void reportProblem(code)}
+          describedBy={reportHelpId}
+        >
+          Report the problem
+        </Button>
       </div>
+      <p className="field-help" id={reportHelpId}>
+        Report the problem opens a public GitHub issue with only the error code
+        and the app version.
+      </p>
     </div>
   );
 }

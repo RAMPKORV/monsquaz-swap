@@ -186,7 +186,7 @@ function forceLoading<T>(): Promise<T> {
 
 function forceError(): never {
   throw new HostError(
-    "The local service did not answer. The app did not change your event data.",
+    "The app could not load your event data. Your data is safe.",
     "MSW-UI-001",
   );
 }
@@ -925,7 +925,7 @@ export async function loadFillInReview(
   if (isDemoMode()) {
     await pause(200);
     if (new URLSearchParams(window.location.search).get("fillinError") === "1") {
-      throw new Error("The local service did not answer. Retry the request.");
+      throw new Error("The app did not answer. Your data is safe. Select Retry.");
     }
     if (new URLSearchParams(window.location.search).get("fillinEmpty") === "1") {
       return {
@@ -1033,7 +1033,7 @@ export async function passFillIn(
   if (isDemoMode()) {
     await pause(180);
     if (new URLSearchParams(window.location.search).get("fillinFail") === "1") {
-      throw new Error("The local service did not answer. Retry the request.");
+      throw new Error("The app did not answer. Your data is safe. Select Retry.");
     }
     return;
   }
@@ -1296,7 +1296,7 @@ export async function loadBackupStatus(): Promise<BackupStatus> {
       throw new HostError(
         "The app could not read the backup and bot lock status. The app did not change your event data. Choose Retry.",
         "MSW-UI-001",
-        "The local service did not answer.",
+        "The app did not answer.",
       );
     }
     await pause(120);

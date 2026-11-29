@@ -436,7 +436,7 @@ export function BotSetupDialog({
     setError(null);
     setNotice(null);
     try {
-      const messageId = await sendBotTestDm(userId);
+      await sendBotTestDm(userId);
       setNotice(
         demo
           ? {
@@ -445,7 +445,7 @@ export function BotSetupDialog({
             }
           : {
               tone: "ok",
-              text: `Test message sent. Discord message ${messageId}.`,
+              text: "Test message sent. Check the direct messages of that Discord user.",
             },
       );
     } catch (nextError) {

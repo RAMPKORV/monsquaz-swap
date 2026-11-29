@@ -7,6 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import App, { lifecycleState } from "./App";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { demoMissionControl } from "./data/demo";
 import {
   loadRevealPackage,
@@ -508,6 +509,36 @@ describe("App", () => {
     expect(
       await screen.findByRole("heading", { name: "Connect the Discord bot" }),
     ).toBeInTheDocument();
+  });
+
+  // scenario: The host sees why Continue is not available without an event name
+  it("does not show sample data as the event name on the first run", async () => {
+    setUrl("?demo=1&state=empty&view=setup");
+    render(<App />);
+    const name = await screen.findByLabelText("Event name");
+    expect(name).toHaveValue("");
+    expect(name).not.toHaveAttribute("placeholder", "Night Shift Vol. 2");
+    const next = screen.getByRole("button", { name: "Continue" });
+    expect(next).toBeDisabled();
+    expect(next).toHaveAccessibleDescription("Name the event to continue.");
+    expect(screen.getByText("Name the event to continue.")).toBeVisible();
+    fireEvent.change(name, { target: { value: "Winter Swap" } });
+    expect(next).toBeEnabled();
+    expect(screen.queryByText("Name the event to continue.")).not.toBeInTheDocument();
+  });
+
+  it("opens a prefilled issue from the help menu", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Open help" }));
+    fireEvent.click(screen.getByRole("button", { name: "Report a problem" }));
+    await waitFor(() =>
+      expect(vi.mocked(openUrl)).toHaveBeenCalledWith(
+        expect.stringMatching(
+          /^https:\/\/github\.com\/RAMPKORV\/monsquaz-swap\/issues\/new\?/,
+        ),
+      ),
+    );
   });
 
   it("filters the audit log", async () => {

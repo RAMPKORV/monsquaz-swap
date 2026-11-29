@@ -381,3 +381,21 @@ Feature: Host operations and recovery
     When the app stops during a new settings save
     Then the app starts with the old settings after a restart
     And the app shows the host that the new settings were not saved
+
+  Scenario: Many parts of the app open new event data at the same time
+    Given a computer with no event data for the app
+    When many parts of the app open the event data at the same time
+    Then each part opens the event data without an error
+    And the event data is ready for use
+
+  Scenario: The app gives a next step when it cannot write its data folder
+    Given the data folder is read-only or the disk is full
+    When the app starts
+    Then the app shows "Couldn't start" with an error code
+    And the app tells the host to free disk space or to check the folder permissions
+
+  Scenario: The app keeps the event after a restart
+    Given an event in the event data
+    When the host closes the app and opens it again
+    Then the app shows the event
+    And the app does not show an error

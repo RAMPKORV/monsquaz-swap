@@ -104,8 +104,8 @@ export function SetupView({
   }
 
   const reminderInvalid = claimReminderInvalid(draft);
-  const canContinue =
-    (step !== 0 || draft.name.trim().length > 0) && !reminderInvalid;
+  const nameMissing = step === 0 && draft.name.trim().length === 0;
+  const canContinue = !nameMissing && !reminderInvalid;
   const isLast = step === activeSteps.length - 1;
 
   return (
@@ -223,11 +223,17 @@ export function SetupView({
               icon="arrow-right"
               onClick={() => setStep(step + 1)}
               disabled={!canContinue}
+              describedBy={nameMissing ? "setup-continue-help" : undefined}
             >
               Continue
             </Button>
           )}
         </div>
+        {nameMissing ? (
+          <p className="field-help" id="setup-continue-help">
+            Name the event to continue.
+          </p>
+        ) : null}
       </section>
 
     </div>
@@ -266,7 +272,7 @@ function BasicsStep({
           aria-describedby="event-name-help"
           className="input"
           value={draft.name}
-          placeholder="Night Shift Vol. 2"
+          placeholder="For example, Winter Swap"
           onChange={(event) => update("name", event.target.value)}
         />
       </Field>

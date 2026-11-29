@@ -447,7 +447,7 @@ export function Queue({
       <section className="card next-call" aria-labelledby="next-call-title">
         <div className="next-call__copy">
           <div className="next-call__head">
-            <Eyebrow as="span">Next call</Eyebrow>
+            <Eyebrow as="span">Next step</Eyebrow>
             <Meta item={expanded} />
           </div>
           <h2 className="queue__title" id="next-call-title" tabIndex={-1}>

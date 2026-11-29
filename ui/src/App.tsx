@@ -1332,7 +1332,7 @@ export function lifecycleState(
   );
 }
 
-/** The short phase label: "Setup", "Join", "Plan", "R03", or "Reveal". */
+/** The short phase label: "Setup", "Join", "Plan", "Round 3", or "Reveal". */
 export function phaseLabel(mission: MissionControl | null): string | null {
   const event = mission?.event;
   if (!event) {
@@ -1351,7 +1351,7 @@ export function phaseLabel(mission: MissionControl | null): string | null {
       if (event.mode === "Async") {
         return event.stage === "Paused" ? "Paused" : "Queue";
       }
-      return `R${String(event.round).padStart(2, "0")}`;
+      return `Round ${event.round}`;
   }
 }
 

@@ -56,7 +56,7 @@ export function TargetSummary({
     ? target.holderState
       ? `${target.holderName} · ${target.holderState}`
       : target.holderName
-    : target.holderState ?? "nobody";
+    : target.holderState ?? "No one is editing this track";
   return (
     <dl className="target-summary" aria-label="Fill-in target">
       <div>
@@ -92,8 +92,8 @@ function PersonStats({
 }) {
   return (
     <span className="eligible-person__stats">
-      {person.seen} of {person.cap} tracks · {person.edits}{" "}
-      {person.edits === 1 ? "edit" : "edits"}
+      Has edited {person.edits} {person.edits === 1 ? "track" : "tracks"} · claim
+      cap {person.cap}
     </span>
   );
 }
@@ -467,6 +467,7 @@ export function TimeChoice({
           type="datetime-local"
           aria-label="Custom due time"
           aria-invalid={!valid}
+          aria-describedby={!valid ? "custom-due-error" : undefined}
           min={toZonedInput(minSeconds, timezone)}
           max={toZonedInput(maxSeconds, timezone)}
           value={value}
@@ -474,7 +475,7 @@ export function TimeChoice({
         />
       ) : null}
       {!valid ? (
-        <p className="field-help field-help--danger" role="alert">
+        <p className="field-help field-help--danger" id="custom-due-error" role="alert">
           Choose a future due time within 30 days.
         </p>
       ) : null}

@@ -917,9 +917,9 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left" }));
     expect(
-      screen.getByText(/held track is skipped now and returns unchanged/i),
+      screen.getByText(/current track goes back to the queue unchanged/i),
     ).toBeInTheDocument();
-    expect(screen.getByText(/only you can undo this/i)).toBeInTheDocument();
+    expect(screen.getByText(/You can ask them to return; they must accept/i)).toBeInTheDocument();
     const first = screen.getByRole("button", { name: "Mark as left" });
     expect(first).toHaveClass("dialog__danger-action");
     fireEvent.click(first);
@@ -938,7 +938,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(
-      screen.queryByText(/held track is skipped now/i),
+      screen.queryByText(/current track goes back to the queue/i),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByText(/the participant left the event/i),
@@ -1566,7 +1566,7 @@ describe("async queue", () => {
     const dialog = await screen.findByRole("dialog", {
       name: "Assign a fill-in",
     });
-    expect(within(dialog).getByText("nobody")).toBeInTheDocument();
+    expect(within(dialog).getByText("No one is editing this track")).toBeInTheDocument();
     expect(
       within(dialog).queryByLabelText("Track code"),
     ).not.toBeInTheDocument();

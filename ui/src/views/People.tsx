@@ -523,7 +523,7 @@ export function PeopleView({
           {leaveFor.step === 1 ? (
             leaveFor.leave ? (
               <ul className="dialog-list">
-                <li>A held track is skipped now and returns unchanged.</li>
+                <li>Their current track goes back to the queue unchanged.</li>
                 {leaveFor.row.role === "Participant" ? (
                   <li>
                     This person&apos;s seed track stays in the event and keeps
@@ -533,11 +533,7 @@ export function PeopleView({
                   <li>This person has no personal seed track.</li>
                 )}
                 <li>Past credits keep the name.</li>
-                <li>
-                  The bot sends this person no DMs unless you ask them to
-                  return.
-                </li>
-                <li>Only you can undo this, and the person must confirm.</li>
+                <li>You can ask them to return; they must accept.</li>
               </ul>
             ) : (
               <p>

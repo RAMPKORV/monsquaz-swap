@@ -3621,18 +3621,32 @@ fn audit_log(db: &Db, settings: &SettingsDto) -> Result<Vec<AuditEntryDto>, Stri
     };
     let entries =
         AuditRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    let names: std::collections::HashMap<String, String> =
+        ParticipantRepo::list_for_event(db.conn(), &event.id)
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .map(|participant| (participant.user_id, participant.display_name))
+            .collect();
+    let pack_id = PackRepo::get_for_event(db.conn(), &event.id)
+        .ok()
+        .flatten()
+        .map(|pack| pack.id);
     Ok(entries
         .into_iter()
         .map(|entry| AuditEntryDto {
             id: format!("audit-{}", entry.id),
             at: format_local_time(entry.at, &settings.timezone),
             at_seconds: entry.at,
-            actor: entry.actor,
+            actor: audit_actor(&entry.actor),
             action: entry.action,
-            subject: entry
-                .subject
-                .or_else(|| audit_subject(&entry.detail_json))
-                .unwrap_or_default(),
+            subject: readable_subject(
+                &entry
+                    .subject
+                    .or_else(|| audit_subject(&entry.detail_json))
+                    .unwrap_or_default(),
+                &names,
+                pack_id.as_deref(),
+            ),
             reason: audit_reason(&entry.detail_json),
             code: format!("A-{:04}", entry.id),
         })
@@ -3647,6 +3661,30 @@ fn audit_subject(detail_json: &str) -> Option<String> {
         .into_iter()
         .find_map(|key| detail.get(key).and_then(serde_json::Value::as_str))
         .map(str::to_string)
+}
+
+/// The background worker acts as the bot. The host knows "Bot", not "worker".
+fn audit_actor(actor: &str) -> String {
+    match actor {
+        "worker" | "engine" | "system" => "Bot".to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// An audit subject the host can read: a participant name instead of a
+/// Discord ID, "Starter pack" instead of the pack ID.
+fn readable_subject(
+    subject: &str,
+    names: &std::collections::HashMap<String, String>,
+    pack_id: Option<&str>,
+) -> String {
+    if let Some(name) = names.get(subject) {
+        return name.clone();
+    }
+    if pack_id == Some(subject) {
+        return "Starter pack".to_string();
+    }
+    subject.to_string()
 }
 
 fn audit_reason(detail_json: &str) -> String {
@@ -3770,6 +3808,22 @@ fn format_local_time(seconds: i64, timezone: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_audit_log_names_the_bot_and_readable_subjects() {
+        assert_eq!(audit_actor("worker"), "Bot");
+        assert_eq!(audit_actor("Host"), "Host");
+        let names = std::collections::HashMap::from([(
+            "284019376583657203".to_string(),
+            "Mira".to_string(),
+        )]);
+        assert_eq!(readable_subject("284019376583657203", &names, None), "Mira");
+        assert_eq!(
+            readable_subject("p2ca5cdf90a43e080", &names, Some("p2ca5cdf90a43e080")),
+            "Starter pack"
+        );
+        assert_eq!(readable_subject("SCZ7MH", &names, None), "SCZ7MH");
+    }
 
     #[test]
     fn a_low_claim_cap_reads_as_a_plain_next_step() {

@@ -582,7 +582,7 @@ function QuietState({
         <Icon name={event.phase === "setup" ? "arrow-right" : "check"} size={18} />
       </div>
       <div>
-        <Eyebrow>Next call</Eyebrow>
+        <Eyebrow>Next step</Eyebrow>
         <h2 id="quiet-title">{quietLine(event, zone, overview)}</h2>
         {action?.detail && event.phase !== "setup" ? (
           <p className="queue__consequence">{action.detail}</p>
@@ -765,7 +765,7 @@ function FirstRun({
           <li>
             <span className="setup-steps__index">02</span>
             <div>
-              <h2>Open the doors</h2>
+              <h2>Choose the server and channels</h2>
               <p>
                 Pick the server, the announcement channel, and the reveal
                 channel. Invite the bot with the shown permissions.
@@ -777,8 +777,8 @@ function FirstRun({
             <div>
               <h2>Collect seeds</h2>
               <p>
-                People join by sending one track. A signup without a seed
-                becomes a fill-in when signups close.
+                People join by sending one track. Someone who signs up without
+                a track can still edit other tracks.
               </p>
             </div>
           </li>

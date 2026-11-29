@@ -106,7 +106,7 @@
     },
     {
       "id": "plan-edit",
-      "query": "demo=1&static=1&view=plan&state=dense&dialog=edit"
+      "query": "demo=1&static=1&view=plan&state=flexible&dialog=edit"
     },
     {
       "id": "plan-fill-in",
@@ -120,7 +120,7 @@
     },
     {
       "id": "plan-edit-no-swap",
-      "query": "demo=1&static=1&view=plan&state=dense&dialog=edit&nocandidates=1"
+      "query": "demo=1&static=1&view=plan&state=flexible&dialog=edit&nocandidates=1"
     },
     {
       "id": "plan-light",

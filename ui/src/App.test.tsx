@@ -614,7 +614,7 @@ describe("App", () => {
     expect(document.activeElement).toHaveAccessibleName(/Edit R03 track/);
     fireEvent.click(firstCell);
     const dialog = await screen.findByRole("dialog", {
-      name: "Change R02 assignment",
+      name: "Change the Round 2 holder",
     });
     const select = await within(dialog).findByLabelText("New holder");
     expect((select as HTMLSelectElement).value).toBe("");
@@ -632,15 +632,15 @@ describe("App", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("Plan v2")).toBeInTheDocument();
     expect(
-      screen.queryByRole("dialog", { name: "Change R02 assignment" }),
+      screen.queryByRole("dialog", { name: "Change the Round 2 holder" }),
     ).not.toBeInTheDocument();
   });
 
   it("explains when no valid swap exists", async () => {
-    setUrl("?demo=1&view=plan&state=dense&dialog=edit&nocandidates=1");
+    setUrl("?demo=1&view=plan&state=flexible&dialog=edit&nocandidates=1");
     render(<App />);
     const dialog = await screen.findByRole("dialog", {
-      name: "Change R02 assignment",
+      name: "Change the Round 2 holder",
     });
     expect(
       await within(dialog).findByText(
@@ -1977,7 +1977,7 @@ describe("async queue", () => {
     const gaps = await screen.findAllByLabelText(/gap with no holder/);
     fireEvent.click(gaps[0]!);
     expect(
-      await screen.findByRole("dialog", { name: /Change R\d+ assignment/ }),
+      await screen.findByRole("dialog", { name: /Change the Round \d+ holder/ }),
     ).toBeInTheDocument();
   });
 

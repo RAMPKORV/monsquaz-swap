@@ -245,10 +245,10 @@ shot plan-edit-dark-1280 "view=plan&state=flexible&dialog=edit" 1280 800
 shot plan-edit-selected-dark-1280 "view=plan&state=flexible&dialog=edit&candidate=first" 1280 800
 shot plan-cell-focus-dark-1280 "view=plan&state=flexible&focus=cell" 1280 800
 shot plan-edit-dark-1024 "view=plan&state=flexible&dialog=edit" 1024 700
-shot plan-edit-light-1280 "view=plan&state=dense&dialog=edit&theme=light" 1280 800
-shot plan-edit-no-swap-dark-1280 "view=plan&state=dense&dialog=edit&nocandidates=1" 1280 800
-shot plan-edit-no-swap-dark-1024 "view=plan&state=dense&dialog=edit&nocandidates=1" 1024 700
-shot plan-edit-dark-zoom200 "view=plan&state=dense&dialog=edit" 640 400
+shot plan-edit-light-1280 "view=plan&state=flexible&dialog=edit&theme=light" 1280 800
+shot plan-edit-no-swap-dark-1280 "view=plan&state=flexible&dialog=edit&nocandidates=1" 1280 800
+shot plan-edit-no-swap-dark-1024 "view=plan&state=flexible&dialog=edit&nocandidates=1" 1024 700
+shot plan-edit-dark-zoom200 "view=plan&state=flexible&dialog=edit" 640 400
 shot plan-populated-light-1280 "view=plan&theme=light" 1280 800
 shot plan-populated-dark-1024 "view=plan" 1024 700
 shot plan-empty-dark-1024 "view=plan&state=empty" 1024 700

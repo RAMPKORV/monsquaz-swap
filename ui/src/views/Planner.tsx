@@ -71,7 +71,11 @@ export function PlannerView({
     round: number;
     trackCode: string;
   } | null>(() => {
-    if (new URLSearchParams(window.location.search).get("dialog") !== "edit") {
+    // A locked plan has no edit, so the review link cannot open one either.
+    if (
+      new URLSearchParams(window.location.search).get("dialog") !== "edit" ||
+      data.status !== "Draft"
+    ) {
       return null;
     }
     const cell = data.matrix[0]?.cells[0];
@@ -1008,7 +1012,7 @@ export function PlannerView({
 
       {editCell ? (
         <Dialog
-          title={`Change ${roundLabel(editCell.round + 2)} assignment`}
+          title={`Change the Round ${editCell.round + 2} holder`}
           initialFocusId="edit-holder"
           onClose={() => {
             setEditCell(null);

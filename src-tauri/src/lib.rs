@@ -190,6 +190,7 @@ pub fn run() {
             host::host_start_event,
             host::host_start_async_event,
             host::host_create_event,
+            host::host_update_event,
             setup_host::host_bot_validate,
             setup_host::host_bot_guilds,
             setup_host::host_bot_channels,

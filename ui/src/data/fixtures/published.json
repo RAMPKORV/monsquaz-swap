@@ -5460,6 +5460,7 @@
         "scheduleVisibility": "Hidden",
         "swapCadence": "K rounds"
       },
+      "editable": [],
       "event": {
         "exchangeCap": null,
         "exchangeRounds": 11,
@@ -5492,6 +5493,9 @@
         "tracks": 12
       },
       "firstRun": false,
+      "locked": true,
+      "lockedWhen": "after the reveal",
+      "notice": null,
       "warnings": []
     }
   }

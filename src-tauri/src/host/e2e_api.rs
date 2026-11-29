@@ -201,6 +201,15 @@ impl E2eHost {
                 let secret = args.get("secret").and_then(Value::as_str);
                 to_value(create_host_event_with_secret(db, draft, secret)?)
             }
+            "host_update_event" => {
+                let draft: EventDraftDto = serde_json::from_value(
+                    args.get("draft")
+                        .cloned()
+                        .ok_or_else(|| "the event draft is missing".to_string())?,
+                )
+                .map_err(|error| error.to_string())?;
+                to_value(update_host_event(db, draft, &self.settings.timezone)?)
+            }
             "host_people" => to_value(people_data(db)?),
             "host_set_participant_paused" => {
                 let user_id = string(args, "userId")?;

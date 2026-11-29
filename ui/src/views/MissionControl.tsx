@@ -31,6 +31,7 @@ import { RoundRows } from "./mission/RoundRows";
 import { buildQueue, type QueueItem } from "./mission/Queue";
 import { gapLine, missionPhaseLine, quietLine, roundName } from "./mission/phase";
 import { lengthSummary } from "./mission/length";
+import { messages } from "../i18n";
 
 export function MissionControlView({
   data,
@@ -184,7 +185,7 @@ export function MissionControlView({
         <Icon name={event.openSchedule ? "eye-off" : "shield"} size={16} />
         {event.openSchedule
           ? "Open schedule is on. Everyone can see the matrix, owners, names, titles, and comments. The event has no anonymity."
-          : "Participants are anonymous to each other until the reveal. You can see the mapping."}
+          : messages.privacy}
       </p>
 
       {event.stage === "Join phase" ? (
@@ -315,13 +316,6 @@ export function MissionControlView({
               <Icon name="clock" size={14} />
               Times in {zone ?? "UTC"}
             </p>
-            <Button
-              variant="quiet"
-              icon="settings"
-              onClick={() => onNavigate("settings")}
-            >
-              App settings
-            </Button>
           </section>
         </aside>
       </div>

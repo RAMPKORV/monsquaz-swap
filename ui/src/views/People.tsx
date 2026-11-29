@@ -19,6 +19,7 @@ import {
   parseZonedInput,
   toZonedInput,
 } from "../format";
+import { messages } from "../i18n";
 
 export function PeopleView({
   data,
@@ -201,15 +202,10 @@ export function PeopleView({
     <div className="view">
       <PageHeader
         title="Participants"
-        description={`${data.event.name}. ${
+        description={
           data.event.openSchedule
             ? "Open schedule is on. Participants also see the full mapping."
-            : "The host sees the mapping; participants do not."
-        }`}
-        actions={
-          <StatusChip tone={paused > 0 ? "warn" : "ok"}>
-            {paused > 0 ? `${paused} paused` : "All ready"}
-          </StatusChip>
+            : messages.privacy
         }
       />
 
@@ -223,17 +219,19 @@ export function PeopleView({
         </div>
       ) : null}
 
-      <div className="people-summary" aria-label="Participant totals">
-        <Fact label="Active" value={active} icon="users" />
-        <Fact label="Ready" value={ready} icon="check" />
-        <Fact
-          label="Paused"
-          value={paused}
-          icon="pause"
-          tone={paused > 0 ? "warn" : "ok"}
-        />
-        <Fact label="Fill-ins" value={fillIns} icon="shuffle" />
-      </div>
+      <p className="field-help" aria-label="Participant totals">
+        {[
+          `${active} active`,
+          // Ready + Paused = Active: one number while nobody is paused.
+          ready !== active ? `${ready} ready` : null,
+          paused > 0 ? `${paused} paused` : null,
+          fillIns > 0
+            ? `${fillIns} ${fillIns === 1 ? "fill-in" : "fill-ins"}`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
       {gone > 0 ? (
         <p className="field-help">
           {gone} {gone === 1 ? "person is" : "people are"} left or removed. They
@@ -270,21 +268,23 @@ export function PeopleView({
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
-        <div className="select-wrap">
-          <label className="visually-hidden" htmlFor="people-role">
-            Filter by role
-          </label>
-          <select
-            id="people-role"
-            className="input"
-            value={role}
-            onChange={(event) => setRole(event.target.value)}
-          >
-            <option value="all">All roles</option>
-            <option value="Participant">Participants</option>
-            <option value="Fill-in">Fill-ins</option>
-          </select>
-        </div>
+        {fillIns > 0 ? (
+          <div className="select-wrap">
+            <label className="visually-hidden" htmlFor="people-role">
+              Filter by role
+            </label>
+            <select
+              id="people-role"
+              className="input"
+              value={role}
+              onChange={(event) => setRole(event.target.value)}
+            >
+              <option value="all">All roles</option>
+              <option value="Participant">Participants</option>
+              <option value="Fill-in">Fill-ins</option>
+            </select>
+          </div>
+        ) : null}
         <div className="select-wrap">
           <label className="visually-hidden" htmlFor="people-status">
             Filter by status
@@ -349,20 +349,19 @@ export function PeopleView({
         >
           <table className="people-table">
             <caption className="visually-hidden">
-              Participants, role, status, seed track, timezone, handoffs, join
-              date, and actions
+              Participants, status, seed track, timezone, tracks, join date,
+              and actions
             </caption>
             <thead>
               <tr>
                 <th scope="col">Person</th>
-                <th scope="col">Role</th>
                 <th scope="col">Status</th>
                 <th scope="col">Seed track</th>
                 <th scope="col" className="col-timezone">
                   Timezone
                 </th>
                 <th scope="col" className="col-handoffs">
-                  Handoffs
+                  Tracks
                 </th>
                 <th scope="col" className="col-joined">
                   Joined
@@ -381,6 +380,9 @@ export function PeopleView({
                       <span>
                         <span className="person-name">
                           <strong>{row.displayName}</strong>
+                          {row.role === "Fill-in" ? (
+                            <span className="role role--fill">Fill-in</span>
+                          ) : null}
                           {row.deliveryRisk ? (
                             <span
                               className="risk-mark"
@@ -407,16 +409,6 @@ export function PeopleView({
                           </small>
                         ) : null}
                       </span>
-                    </span>
-                  </td>
-                  <td>
-                    <span className="cell-label">Role</span>
-                    <span
-                      className={`role role--${
-                        row.role === "Fill-in" ? "fill" : "seed"
-                      }`}
-                    >
-                      {row.role}
                     </span>
                   </td>
                   <td>
@@ -461,7 +453,7 @@ export function PeopleView({
                     {row.timezone}
                   </td>
                   <td className="col-handoffs">
-                    <span className="cell-label">Handoffs</span>
+                    <span className="cell-label">Tracks</span>
                     <span className="handoff-count">
                       <strong>{row.handoffsUsed}</strong> / {row.maxHandoffs}
                     </span>
@@ -823,28 +815,6 @@ function formatAwayRange(
   )}`;
 }
 
-function Fact({
-  label,
-  value,
-  icon,
-  tone = "ok",
-}: {
-  label: string;
-  value: number;
-  icon: "users" | "shuffle" | "alert" | "check" | "pause";
-  tone?: "ok" | "warn";
-}) {
-  return (
-    <div className={`fact ${tone === "warn" ? "fact--warn" : ""}`}>
-      <Icon name={icon} size={18} />
-      <span>
-        <strong>{value}</strong>
-        <small>{label}</small>
-      </span>
-    </div>
-  );
-}
-
 export function PeopleSkeleton() {
   return (
     <div className="view" role="status" aria-busy="true" aria-label="Loading participants">
@@ -856,11 +826,7 @@ export function PeopleSkeleton() {
           <Skeleton width="min(100%, 560px)" height={16} />
         </div>
       </div>
-      <div className="people-summary">
-        {Array.from({ length: 4 }, (_, index) => (
-          <Skeleton key={index} width="100%" height={76} />
-        ))}
-      </div>
+      <Skeleton width="240px" height={14} />
       <div className="filter-bar">
         <Skeleton width="100%" height={42} />
       </div>

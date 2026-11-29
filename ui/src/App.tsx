@@ -1480,10 +1480,6 @@ function StatusMenu({
               : bot?.status === "Offline"
                 ? "Bot offline"
                 : "No bot";
-  const phase =
-    event && event.mode === "Classic" && /^R\d+$/.test(phaseLabel(mission) ?? "")
-      ? `R${String(event.round).padStart(2, "0")}/${event.totalRounds}`
-      : phaseLabel(mission);
 
   return (
     <div className="menu-anchor" ref={ref}>
@@ -1496,11 +1492,6 @@ function StatusMenu({
         onClick={() => setOpen(!open)}
       >
         <Icon name={tone === "ok" ? "dot" : statusIcon(tone)} size={14} />
-        {phase ? (
-          <span className="topbar-status__phase">
-            <span className="code">{phase}</span> ·{" "}
-          </span>
-        ) : null}
         <span>{botText}</span>
       </button>
       {open ? (

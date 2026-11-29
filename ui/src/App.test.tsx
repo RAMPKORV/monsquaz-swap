@@ -73,6 +73,40 @@ describe("App", () => {
     expect(screen.getAllByRole("button", { name: "Reconnect bot" })).toHaveLength(1);
   });
 
+  it("shows only the bot state in the status pill", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const pill = screen.getByRole("button", { name: /^Bot / });
+    expect(pill).toHaveTextContent(/^Bot ok$/);
+  });
+
+  it("keeps Event facts to facts", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const facts = screen.getByRole("complementary", { name: "Event facts" });
+    expect(
+      within(facts).queryByRole("button", { name: "App settings" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows fill-ins as a badge and totals on one line", async () => {
+    setUrl("?demo=1&view=people");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    expect(
+      screen.queryByRole("columnheader", { name: "Role" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Tracks" })).toBeInTheDocument();
+    expect(screen.queryByText("All ready")).not.toBeInTheDocument();
+    const totals = screen.getByLabelText("Participant totals");
+    expect(totals.textContent).not.toMatch(/ready/i);
+    expect(totals.textContent).toMatch(/^\d+ active/);
+    expect(
+      screen.getAllByText("Fill-in", { selector: ".person-name .role--fill" })
+        .length,
+    ).toBeGreaterThan(0);
+  });
+
   it("loads the demo reveal package", async () => {
     setUrl("?demo=1");
     const packageData = await loadRevealPackage("default");

@@ -5,6 +5,9 @@
 // Do not build sentences by joining translated fragments.
 
 export const messages = {
+  /** The one host privacy line. Every screen uses it. */
+  privacy:
+    "Anonymous to participants until the reveal. You can see who made what.",
   join: {
     title: "Invite participants",
     detail:

@@ -186,10 +186,10 @@ Rules:
 
 | Setting | Default | Options | Lock at commit |
 |---|---|---|---|
-| Allowlist | Modules, audio, zip | Any list of extensions | Yes |
-| Module extensions | `.it`, `.mptm`, `.xm`, `.mod`, `.s3m`, `.mtm`, `.669` | Per-event | Yes |
-| Audio extensions | `.wav`, `.flac`, `.mp3`, `.ogg` | Per-event | Yes |
-| Archive extensions | `.zip` | Per-event | Yes |
+| Track format | The format of the module template starter file. Setup does not show it (D-087) | Derived from the starter file | Yes |
+| Track format without a template | `.it` | One of `.it`, `.xm`, `.mod`, `.s3m`, `.mptm`, `.mtm`, `.669` | Yes |
+| Seed formats (advanced) | One track format | One track format; any module format; any module or audio format (`.wav`, `.flac`, `.mp3`, `.ogg`) | Yes |
+| Starter pack file | One module file or a `.zip` | Module; `.zip`. A `.zip` is for the starter pack only, not for a seed or an edit | Yes |
 | Format change | Forbidden | Forbidden; allowed with warning | Yes |
 | Maximum file size | 20 MiB | 1–20 MiB | Yes |
 | Oversized fallback | Bot downloads link; else host import | Bot download; host import; reject | No |
@@ -199,6 +199,15 @@ Rules:
 
 Rules:
 
+- Setup must not ask for file types (D-087).
+- With a module template starter file, its format is the track format. Every seed and edit must use it.
+- The app must refuse a template starter pack that does not have one module format.
+- The app must show the track format to the host when it receives the starter pack.
+- Without a template, every seed and edit must use the track format that the host picks.
+- With the advanced seed formats, each track keeps the format of its seed.
+- The bot must refuse a file in another format and name the track format in the DM.
+- Participant copy must name the track format when the event has one format.
+- An event from before D-087 keeps its saved allowlist.
 - The bot must download an attachment before the Discord CDN URL expires.
 - The app must never use the participant filename as a storage path.
 - The bot must remove the original holder and version from the outbound name.
@@ -389,7 +398,7 @@ At schedule commit, these settings lock:
 - group count, group sizes, rotation default, group visibility;
 - schedule visibility, owner/title visibility, skip visibility;
 - pack type, pack requirement, new-sample policy;
-- allowlist, format-change policy, metadata scrub;
+- track format, seed formats, format-change policy, metadata scrub;
 - claim-first, claim window, Ready gate, DM fallback, submission channel;
 - deadline type, no-response fallback;
 - fill-in due time, fill-in flow, fill-in offer claim window;

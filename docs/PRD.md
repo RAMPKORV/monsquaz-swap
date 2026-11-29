@@ -126,7 +126,7 @@ named command. IDs are stable.
 
 | ID | Pri | Requirement | Verification |
 |---|---|---|---|
-| REQ-EVENT-001 | must | The host SHALL create an event with mode, length, pack, allowlist, anonymity, deadlines, groups, and reveal settings, using presets and a reset-to-recommended action. | `ops.feature` |
+| REQ-EVENT-001 | must | The host SHALL create an event with mode, length, pack, track format, anonymity, deadlines, groups, and reveal settings, using presets and a reset-to-recommended action. | `ops.feature` |
 | REQ-EVENT-002 | must | The event SHALL move through Draft → Signup/Seed → Schedule review → Active → Paused → Reveal → Archived. The host pause action that enters Paused: decided, building in MSW-113 (D-055). | `ops.feature` |
 | REQ-EVENT-003 | must | When the schedule is committed, the app SHALL lock core rules and allow only operational knobs to change with an audit entry. | `scheduling.feature` |
 | REQ-EVENT-004 | should | The host SHALL clone a past event's settings and archive/export/import event bundles. | `ops.feature` |
@@ -218,7 +218,7 @@ named command. IDs are stable.
 
 | ID | Pri | Requirement | Verification |
 |---|---|---|---|
-| REQ-FILES-001 | must | The pipeline SHALL enforce a per-event allowlist (default modules+audio+zip) and block executables/scripts. | `files.feature` |
+| REQ-FILES-001 | must | The pipeline SHALL enforce the event track format and block executables/scripts. A module template starter file sets the track format; without a template, the host picks one module format. An advanced option accepts any module format, or any module or audio format, for a seed (D-087). A zip is for the starter pack only. | `files.feature` |
 | REQ-FILES-002 | must | The starter pack SHALL be a module template + samples; the app SHALL produce a hash-based sample report and host review, never a false-positive auto-reject. | `files.feature` |
 | REQ-FILES-003 | must | Instruments MAY be added; new samples are disallowed by default; slight derivatives of pack samples are allowed and flagged for review. | `files.feature` |
 | REQ-FILES-004 | must | Format changes SHALL be forbidden by default. | `files.feature` |
@@ -291,7 +291,7 @@ named command. IDs are stable.
 | Scheduler dead-ends after churn | medium | high | matching + Hall certificate, fill-ins, global fallback, never relax invariants |
 | Linux WebKitGTK/packaging issues | medium | medium | test Ubuntu 22.04/24.04, `.deb` primary, simple UI |
 | Discord API/limit change | medium | medium | pin Twilight, adapter boundary, capability probe, fix-it messages |
-| File parser crash/malice | medium | high | sandboxed parser, allowlist, size cap, no auto-open |
+| File parser crash/malice | medium | high | sandboxed parser, track format check, size cap, no auto-open |
 | Data loss/corrupt DB | low | high | WAL, backups, restore drill, integrity check |
 | Scope creep (render, streaming, macOS) | high | medium | milestones, non-goals, defer list |
 | Unsigned Windows SmartScreen | certain | medium | document, offer checksum, pursue free signing later |

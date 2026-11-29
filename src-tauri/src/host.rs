@@ -3110,7 +3110,7 @@ fn mission_control_with_health(
                 "{} people still need a seed",
                 missing_seeds
             ),
-            detail: "A participant without a seed becomes a fill-in when signups close. The host can wait or invite another seed.".to_string(),
+            detail: "A person without a seed becomes a fill-in when the roster locks. You can wait or invite another seed.".to_string(),
             due: "Before roster lock".to_string(),
             action_label: "Review".to_string(),
             assignment_id: None,
@@ -3300,7 +3300,7 @@ fn mission_control_with_health(
         EventFactDto {
             label: "Mode".to_string(),
             value: match settings_json.mode {
-                // The round count is unknown until signups close.
+                // The round count is unknown until the roster locks.
                 Mode::Classic if event_summary.total_rounds == 0 => "Classic".to_string(),
                 Mode::Classic => format!("Classic, {} rounds", event_summary.total_rounds),
                 Mode::Async => "Async queue".to_string(),

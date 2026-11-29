@@ -1582,7 +1582,7 @@ function StatusMenu({
             {event ? (
               <>
                 <dt>Phase</dt>
-                <dd>{event.stage}</dd>
+                <dd>{phaseLabel(mission) ?? event.stage}</dd>
               </>
             ) : null}
             <dt>Time zone</dt>

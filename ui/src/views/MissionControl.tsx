@@ -1061,7 +1061,7 @@ function SeedRoundCard({
           <p className="card__subtitle">
             {asyncMode
               ? "Each participant makes one track from the starter pack. When intake closes, the roster locks and the queue opens."
-              : "Everyone makes one track from the starter pack. Signups without a seed become fill-ins."}
+              : "Everyone makes one track from the starter pack. A person without a seed becomes a fill-in when the roster locks."}
           </p>
         </div>
         <StatusChip tone={event.seedRoundOpen ? "ok" : "info"}>

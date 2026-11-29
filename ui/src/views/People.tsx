@@ -329,7 +329,7 @@ export function PeopleView({
           }
           detail={
             rows.length === 0
-              ? "The doors are open. Share the join instructions. A signup without a seed becomes a fill-in when signups close."
+              ? "Joining is open. Share the join instructions. A person without a seed becomes a fill-in when the roster locks."
               : "Clear the search or choose another role or status."
           }
           action={

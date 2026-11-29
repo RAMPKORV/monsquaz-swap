@@ -1081,7 +1081,7 @@ function ReviewStep({
             <dd>
               {draft.rounds
                 ? `${draft.rounds + 1}: the seed round and ${draft.rounds} editing rounds`
-                : "1 per seed (set when signups close)"}
+                : "1 per seed (set when the roster locks)"}
               {draft.rounds && draft.rounds > 20 && draft.handoffPolicy === "Strict"
                 ? " Full coverage allows at most 20. Use cap-limited participation for a longer event."
                 : ""}

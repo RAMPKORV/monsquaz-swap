@@ -53,7 +53,7 @@ Catalog ==
       fillin     |-> [task |-> "none", actions |-> {}],
       locked     |-> [task |-> "none", actions |-> {}],
       offer      |-> [task |-> "answer_offer", actions |-> {"claim", "skip", "leave"}, via |-> "Offer", src |-> "crates/swap-engine/src/delivery.rs", says |-> "is available. Claim before"],
-      track_file |-> [task |-> "edit", actions |-> {"send_file", "leave"}, via |-> "File", src |-> "crates/swap-engine/src/engine.rs", says |-> "Your turn: edit it and send the file back here before"],
+      track_file |-> [task |-> "edit", actions |-> {"send_file", "leave"}, via |-> "File", src |-> "crates/swap-engine/src/delivery.rs", says |-> "Your turn: edit it and send the file back here before"],
       overdue    |-> [task |-> "edit", actions |-> {"send_file", "extend", "leave"}, via |-> "ActionPrompt", src |-> "crates/swap-engine/src/engine.rs", says |-> "You can still send your file here, or ask for more time."],
       extended   |-> [task |-> "edit", actions |-> {"send_file"}, via |-> "Dm", src |-> "crates/swap-engine/src/engine.rs", says |-> "Send the edited file here before then."],
       submitted  |-> [task |-> "none", actions |-> {}],

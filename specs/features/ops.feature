@@ -203,7 +203,119 @@ Feature: Host operations and recovery
     Given event data with audit entries after the backup time
     When the host chooses the backup
     Then the app warns that the backup is older than the event data
-    And the app says that a participant can receive a track again
+    And the app says that the bot finds each track that it sent after the backup before it sends again
+
+  # D-090: a restore during an event must not give a participant a track
+  # again. The bot reads its own DMs and fallback threads first.
+
+  Scenario: A restore during an event reads the bot DMs before the bot sends
+    Given an active event with a backup
+    And two participants claim tracks after the backup
+    And the bot only offered a track to a third participant
+    When the host restores the backup
+    Then the bot sends nothing until the restore check ends
+    And the app marks each track that the bot sent after a claim as seen for that participant
+    And the app claims each open offer that the DMs show as claimed
+    And the app does not mark the track that the bot only offered as seen
+
+  Scenario: A restore check that cannot read Discord keeps sending paused
+    Given a restore check that cannot read the DMs of a participant
+    Then the bot sends nothing
+    And the app shows why the check stopped
+    And the app shows the action "Check the bot connection, or send to the others"
+    When the bot can read the DMs again
+    Then the restore check ends
+    And the app marks the track in the DMs as seen
+
+  Scenario: The host sends to the others during a restore check
+    Given a restore check that cannot read the DMs of one participant
+    When the host chooses "Send to the others"
+    Then the app records the choice in the audit log
+    And the bot sends again to every other participant
+    And the bot sends no offer and no file to that participant
+    And that participant stays paused until a read succeeds or the host removes the participant
+
+  Scenario: A restore check that reads only part of a DM keeps sending paused
+    Given a restore check that cannot read a DM back to the backup time
+    When the restore check runs
+    Then the restore check does not end
+    And the bot sends nothing
+    And the app tells the host that the bot could not read the DMs back to the backup time
+
+  Scenario: A restore check with a different bot account does not end
+    Given a backup that belongs to another bot account
+    When the restore check runs
+    Then the restore check does not end
+    And the app tells the host to use the bot token from the backup
+
+  Scenario: A restore check finds a claim in a fallback thread
+    Given a participant with closed DMs who claims a track after the backup
+    And the participant left the fallback thread
+    When the restore check runs
+    Then the app finds the thread by its stored id
+    And the app marks the track as seen for that participant
+
+  Scenario: A restore check finds a turn in a round that the backup does not have
+    Given a backup from before a round opens
+    And a participant claims a track in that round after the backup
+    When the restore check ends
+    Then the app marks the track as seen for that participant
+    And the summary says that the turn needs a host decision
+    When the host opens the round again
+    Then the participant does not get that track again
+
+  Scenario: A restore check does not send a queued file a second time
+    Given a track file that waits in the outbox when the host makes a backup
+    And the bot sends the file after the backup
+    When the restore check ends
+    Then the app cancels the queued file
+
+  Scenario: A claim and a skip after the backup stay seen
+    Given a participant who claims a track and then skips it after the backup
+    When the restore check ends
+    Then the app marks the track as seen for that participant
+    And the app records the turn as skipped after the claim
+
+  Scenario: A leave after the backup stays a leave
+    Given a participant who leaves the event after the backup
+    When the restore check ends
+    Then the app records the participant as left
+    And the track that the participant claimed stays seen
+
+  Scenario: A return after a leave stays a return after a restore
+    Given a participant who leaves after the backup
+    And the participant returns after the leave
+    When the host restores the backup
+    And the restore check ends
+    Then the participant is active
+    And the bot sends the return as a DM
+
+  Scenario: A join after a restore reads the DMs first
+    Given a restored event that a person did not join in the backup
+    When the person joins the event
+    Then the bot reads the DMs of the person before it accepts the join
+    And the app marks each track in the DMs as seen for that person
+    And the bot refuses the join for now when it cannot read the DMs
+
+  Scenario: A press during the restore check gets one answer
+    Given a restore check that waits
+    When a participant presses a button or uses a command
+    Then the bot answers "The bot is checking its messages. Try again in a few minutes."
+    And the app does not run the action later
+
+  Scenario: The restore check reads every track message form
+    Given each claim, submission, skip, and leave message that the app has sent
+    When the restore check reads the message
+    Then the app finds the track code or the leave
+
+  Scenario: A restore of an event before the reveal runs the restore check
+    Given a backup from before the roster lock
+    And the bot sends offers and track files after the backup
+    When the host restores the backup
+    Then the restore check reads the DMs of every person in the restored roster
+    And the app marks each track that the bot sent after a claim as seen
+    And no participant gets a track again
+    And the bot does not wait when the DMs show nothing after the backup
 
   Scenario: The host must type a confirmation to restore
     Given a checked backup

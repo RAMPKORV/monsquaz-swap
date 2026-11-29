@@ -112,6 +112,12 @@ pub enum PendingDelivery {
         bytes: Vec<u8>,
         content: String,
     },
+    /// The leave message (D-090): a DM, so a restore check can read it. It
+    /// is the last DM to a person who left.
+    Left {
+        user_id: String,
+        event_id: String,
+    },
 }
 
 /// The text of the restore DM. It names no other participant.
@@ -223,7 +229,8 @@ impl PendingDelivery {
             | Self::ActionPrompt { user_id, .. }
             | Self::ButtonDm { user_id, .. }
             | Self::ClaimReminder { user_id, .. }
-            | Self::Restore { user_id, .. } => Some(user_id),
+            | Self::Restore { user_id, .. }
+            | Self::Left { user_id, .. } => Some(user_id),
             Self::Channel { .. } | Self::ChannelFile { .. } | Self::HostAlert { .. } => None,
         }
     }
@@ -238,6 +245,7 @@ impl PendingDelivery {
             Self::HostAlert { .. } => "host_alert",
             Self::Prompt { .. } | Self::ActionPrompt { .. } => "prompt",
             Self::Restore { .. } => "restore",
+            Self::Left { .. } => "left",
             Self::ClaimReminder { .. } => "claim_reminder",
             Self::ChannelFile { .. } => "channel_file",
         }
@@ -297,6 +305,7 @@ impl PendingDelivery {
                 bytes,
                 ..
             } => format!("channel_file:{channel_id}:{filename}:{}", sha256_hex(bytes)),
+            Self::Left { user_id, event_id } => format!("left:{event_id}:{user_id}:{now}"),
         }
     }
 
@@ -309,7 +318,7 @@ impl PendingDelivery {
         Ok(bytes)
     }
 
-    fn decode(bytes: &[u8]) -> Result<Self, DeliveryError> {
+    pub(crate) fn decode(bytes: &[u8]) -> Result<Self, DeliveryError> {
         let (version, body) = bytes
             .split_first()
             .ok_or_else(|| DeliveryError::Codec("empty payload".to_string()))?;
@@ -384,7 +393,10 @@ fn blocked_for_leaver(
     event_id: &str,
     delivery: &PendingDelivery,
 ) -> Result<bool, DeliveryError> {
-    if matches!(delivery, PendingDelivery::Restore { .. }) {
+    if matches!(
+        delivery,
+        PendingDelivery::Restore { .. } | PendingDelivery::Left { .. }
+    ) {
         return Ok(false);
     }
     let Some(user_id) = delivery.recipient_id() else {
@@ -409,8 +421,33 @@ pub(crate) fn leave_button(event_id: &str) -> Vec<Button> {
 
 /// The offer DM. It uses a Discord timestamp, never a raw epoch second and
 /// never a rounded hour count.
-pub(crate) fn offer_content(track_code: &str, due_at: i64) -> String {
+pub fn offer_content(track_code: &str, due_at: i64) -> String {
     format!("Track {track_code} is available. Claim before <t:{due_at}:f> (<t:{due_at}:R>).")
+}
+
+/// The caption of the track file after a claim. Restore recovery reads it
+/// back as a claim (D-090), so keep the start `Track <code>. Your turn`.
+pub fn track_file_caption(track_code: &str, due_at: i64) -> String {
+    format!(
+        "Track {track_code}. Your turn: edit it and send the file back here before <t:{due_at}:f> (<t:{due_at}:R>)."
+    )
+}
+
+/// The receipt for a skip. Restore recovery reads it back (D-090): a new
+/// form needs a parser case and a row in its caption history test.
+pub fn skip_receipt(track_code: &str) -> String {
+    format!("You skipped track {track_code}. Someone else gets it.")
+}
+
+/// The receipt for a submission. Restore recovery reads it back (D-090): a
+/// new form needs a parser case and a row in its caption history test.
+pub fn receipt_content(track_code: &str, due_at: Option<i64>) -> String {
+    match due_at {
+        Some(due) => format!(
+            "Got your edit of track {track_code}. You can send a newer file until <t:{due}:f>."
+        ),
+        None => format!("Got your edit of track {track_code}."),
+    }
 }
 
 /// The offer DM buttons: Claim this offer, Skip it, or Leave the event. The
@@ -565,6 +602,7 @@ impl DeliveryWorker {
             }
             PendingDelivery::Prompt { content, .. }
             | PendingDelivery::ClaimReminder { content, .. } => content.clone(),
+            PendingDelivery::Left { .. } => crate::restore_recovery::LEFT_TEXT.to_string(),
             PendingDelivery::ButtonDm {
                 content,
                 buttons: stored,
@@ -611,7 +649,7 @@ impl DeliveryWorker {
         now: i64,
         limit: usize,
     ) -> Result<DeliveryReport, DeliveryError> {
-        let rows = DeliveryRepo::due(db_guard(self).conn(), now, limit)?;
+        let rows = due_rows(db_guard(self).conn(), now, limit)?;
         let mut report = DeliveryReport::default();
         for row in rows {
             // Single-writer fence (writer::still_writer): a takeover stops this send.
@@ -905,7 +943,7 @@ pub async fn dispatch_pending(
     now: i64,
     limit: usize,
 ) -> Result<DeliveryReport, DeliveryError> {
-    let rows = DeliveryRepo::due(db.conn(), now, limit)?;
+    let rows = due_rows(db.conn(), now, limit)?;
     let mut report = DeliveryReport::default();
     for row in rows {
         let delivery = match PendingDelivery::decode(&row.payload) {
@@ -1106,6 +1144,17 @@ async fn deliver(
             )
             .await
             .map(Some),
+        PendingDelivery::Left { user_id, .. } => discord
+            .send_dm(
+                &DiscordUserId::new(user_id.clone()),
+                OutboundMessage {
+                    nonce: nonce.clone(),
+                    content: crate::restore_recovery::LEFT_TEXT.to_string(),
+                    buttons: Vec::new(),
+                },
+            )
+            .await
+            .map(Some),
         PendingDelivery::ButtonDm {
             user_id,
             content,
@@ -1138,6 +1187,32 @@ async fn deliver(
             "host alerts must use the delivery worker".to_string(),
         )),
     }
+}
+
+/// The rows the worker may send now (D-090). While a restore check waits,
+/// none. After "Send to the others", every row except those to an unread
+/// person: those rows wait, untouched.
+fn due_rows(
+    conn: &Connection,
+    now: i64,
+    limit: usize,
+) -> Result<Vec<DeliveryRecord>, DeliveryError> {
+    let Some(pending) = swap_db::restore_recovery::pending(conn)? else {
+        return Ok(DeliveryRepo::due(conn, now, limit)?);
+    };
+    if !pending.send_to_others {
+        return Ok(Vec::new());
+    }
+    // Held rows stay due; read past them, so they cannot block the others.
+    Ok(DeliveryRepo::due(conn, now, usize::MAX >> 1)?
+        .into_iter()
+        .filter(|row| {
+            row.recipient_id
+                .as_deref()
+                .is_none_or(|user| !pending.holds(user))
+        })
+        .take(limit)
+        .collect())
 }
 
 /// Cancel one row that a leave raced with. The audit keeps the reason.
@@ -1181,7 +1256,8 @@ fn user_of(delivery: &PendingDelivery) -> Option<&str> {
         | PendingDelivery::ActionPrompt { user_id, .. }
         | PendingDelivery::ButtonDm { user_id, .. }
         | PendingDelivery::ClaimReminder { user_id, .. }
-        | PendingDelivery::Restore { user_id, .. } => Some(user_id),
+        | PendingDelivery::Restore { user_id, .. }
+        | PendingDelivery::Left { user_id, .. } => Some(user_id),
         PendingDelivery::Channel { .. }
         | PendingDelivery::ChannelFile { .. }
         | PendingDelivery::HostAlert { .. } => None,

@@ -30,7 +30,12 @@ use crate::inbound::{DmAttachment, InteractionRef};
 use crate::port::{
     AttachmentError, AttachmentFetcher, Button, ButtonStyle, ChannelMessage, DiscordError,
     DiscordPort, InboundDm, InteractionReply, ModalRequest, OutboundFile, OutboundMessage,
+    OwnHistory, ThreadHistory,
 };
+
+/// A safety stop for one history read: 500 pages of 100 messages. A read
+/// that stops here reports `complete: false`, and the restore check waits.
+const OWN_HISTORY_PAGES: usize = 500;
 use crate::setup::validate_bot_token_shape;
 use crate::{DiscordChannelId, DiscordUserId, MessageId};
 
@@ -144,6 +149,67 @@ impl HttpDiscordPort {
             .await
             .map_err(map_body_error)?;
         Ok(MessageId::new(sent.id.get().to_string()))
+    }
+
+    async fn bot_user_id(&self) -> Result<Id<UserMarker>, DiscordError> {
+        Ok(self
+            .http
+            .current_user()
+            .await
+            .map_err(map_http_error)?
+            .model()
+            .await
+            .map_err(map_body_error)?
+            .id)
+    }
+
+    /// The bot's own messages in one channel, oldest first, back to `since`.
+    /// It pages newest first until a message is older than `since` or the
+    /// channel has no older message.
+    async fn own_history(
+        &self,
+        channel: Id<ChannelMarker>,
+        me: Id<UserMarker>,
+        since: i64,
+    ) -> Result<OwnHistory, DiscordError> {
+        let mut before = None;
+        let mut own = Vec::new();
+        let mut complete = false;
+        for _ in 0..OWN_HISTORY_PAGES {
+            let response = match before {
+                Some(message_id) => {
+                    self.http
+                        .channel_messages(channel)
+                        .before(message_id)
+                        .limit(100)
+                        .await
+                }
+                None => self.http.channel_messages(channel).limit(100).await,
+            }
+            .map_err(map_http_error)?;
+            let page = response.models().await.map_err(map_body_error)?;
+            let full_page = page.len() == 100;
+            before = page.iter().map(|message| message.id).min();
+            let reached = page
+                .iter()
+                .any(|message| message.timestamp.as_secs() < since);
+            own.extend(page.into_iter().filter(|message| message.author.id == me));
+            if reached || !full_page || before.is_none() {
+                complete = true;
+                break;
+            }
+        }
+        own.sort_by_key(|message| message.id.get());
+        Ok(OwnHistory {
+            messages: own
+                .into_iter()
+                .map(|message| ChannelMessage {
+                    message_id: MessageId::new(message.id.get().to_string()),
+                    content: message.content,
+                })
+                .collect(),
+            complete,
+        })
     }
 
     fn map_message(message: Message) -> InboundDm {
@@ -345,6 +411,109 @@ impl DiscordPort for HttpDiscordPort {
             }
         }
         Ok(own)
+    }
+
+    async fn current_user_id(&self) -> Result<DiscordUserId, DiscordError> {
+        Ok(DiscordUserId::new(
+            self.bot_user_id().await?.get().to_string(),
+        ))
+    }
+
+    async fn fetch_own_dms(
+        &self,
+        user_id: &DiscordUserId,
+        since: i64,
+    ) -> Result<OwnHistory, DiscordError> {
+        let channel = self.open_dm(user_id).await?;
+        let me = self.bot_user_id().await?;
+        self.own_history(channel, me, since).await
+    }
+
+    async fn fetch_own_channel_history(
+        &self,
+        channel_id: &DiscordChannelId,
+        since: i64,
+    ) -> Result<OwnHistory, DiscordError> {
+        let channel = parse_id::<ChannelMarker>(&channel_id.0)?;
+        let me = self.bot_user_id().await?;
+        self.own_history(channel, me, since).await
+    }
+
+    async fn fetch_own_threads(
+        &self,
+        channel_id: &DiscordChannelId,
+        since: i64,
+    ) -> Result<Vec<ThreadHistory>, DiscordError> {
+        let parent = parse_id::<ChannelMarker>(&channel_id.0)?;
+        let me = self.bot_user_id().await?;
+        let guild = self
+            .http
+            .channel(parent)
+            .await
+            .map_err(map_http_error)?
+            .model()
+            .await
+            .map_err(map_body_error)?
+            .guild_id
+            .ok_or(DiscordError::MissingAccess)?;
+        let mut threads = self
+            .http
+            .active_threads(guild)
+            .await
+            .map_err(map_http_error)?
+            .model()
+            .await
+            .map_err(map_body_error)?
+            .threads;
+        // The bot made every fallback thread, so it is a member of each.
+        let mut before = None;
+        loop {
+            let request = self.http.joined_private_archived_threads(parent).limit(100);
+            let request = match before {
+                Some(thread) => request.before(thread),
+                None => request,
+            };
+            let listing = request
+                .await
+                .map_err(map_http_error)?
+                .model()
+                .await
+                .map_err(map_body_error)?;
+            before = listing.threads.iter().map(|thread| thread.id).min();
+            let more = listing.has_more == Some(true) && before.is_some();
+            threads.extend(listing.threads);
+            if !more {
+                break;
+            }
+        }
+        let mut histories = Vec::new();
+        for thread in threads {
+            if thread.parent_id != Some(parent)
+                || thread.kind != ChannelType::PrivateThread
+                || thread.owner_id.is_some_and(|owner| owner != me)
+            {
+                continue;
+            }
+            let members = self
+                .http
+                .thread_members(thread.id)
+                .await
+                .map_err(map_http_error)?
+                .models()
+                .await
+                .map_err(map_body_error)?
+                .into_iter()
+                .filter_map(|member| member.user_id)
+                .filter(|user| *user != me)
+                .map(|user| DiscordUserId::new(user.get().to_string()))
+                .collect();
+            histories.push(ThreadHistory {
+                thread_id: DiscordChannelId::new(thread.id.get().to_string()),
+                members,
+                history: self.own_history(thread.id, me, since).await?,
+            });
+        }
+        Ok(histories)
     }
 
     async fn edit_channel_message(

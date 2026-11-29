@@ -161,6 +161,7 @@ describes.
 | Reveal gate | `specs/tla/SwapReveal.tla` | MSW-041 | implemented |
 | Single-writer guard and fencing | `specs/tla/SwapWriter.tla` | — | implemented |
 | Inbound DM recovery and outage deadlines | `specs/tla/SwapInbound.tla` | — | implemented |
+| Restore check after a restore during an event | `specs/tla/SwapRestore.tla` | MSW-183 | implemented |
 | Rust mutation testing | `cargo-mutants` nightly | MSW-097 | planned |
 
 ## Gates
@@ -944,6 +945,38 @@ model the 60-second restart threshold, several participants, several events, a
 failed DM fetch, the clock skew window of the claim cutoff, or the host
 keep-waiting choice. A gateway gap holds the tick but opens no welcome-back
 card. Only an app outage opens a card.
+
+## Restore check
+
+`SwapRestore.tla` models D-090. The database holds the seen ledger and the
+outbox. A restore puts both back to the backup, marks each person as unread,
+and pauses all claims and sends. The bot's DM and thread history (`got`)
+never goes back. The check reads one person at a time. A read adds the
+tracks in that person's DMs to the seen ledger and removes a queued file
+that is already in a DM. The pause ends when each person is read, or when the
+host chooses "Send to the others". After that choice, only the unread people
+wait. A person stays unread until a read succeeds or the host removes the
+person. A failed or partial read is a stutter step.
+
+The model checks these properties:
+
+- `NoRepeat`: no person gets a new turn on a track that they already got,
+  across any number of backups and restores.
+- `NoDuplicateFile`: no track file reaches the same person two times.
+- `SeenCoversDms`: for each person that the bot can reach, the seen ledger
+  holds every DM track of that person.
+
+The mutation set removes the pause, the merge of the DM tracks, the hold on a
+press, the hold on a send, the hold on an unread person after "Send to the
+others", the hold on a removed person, and the outbox cleanup. Each mutation
+breaks `NoRepeat` or `NoDuplicateFile`.
+
+The model covers `restore_backup`, `mark_pending`, `recover`,
+`cancel_delivered_files`, `send_to_others`, the send gate `due_rows`, and the
+pause answer in `InboundService::handle`. It does not model an offer, a skip,
+a submission, a leave, a late join, or a different bot account. Those are
+covered by tests in `crates/swap-engine/tests/restore_recovery.rs` and
+`crates/swap-engine/tests/inbound_recovery.rs`.
 
 ## Trace validation
 

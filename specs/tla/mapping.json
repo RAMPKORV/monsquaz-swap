@@ -355,6 +355,38 @@
           "functions": ["missionPhaseLine", "quietLine"]
         }
       ]
+    },
+    {
+      "name": "SwapRestore",
+      "spec": "specs/tla/SwapRestore.tla",
+      "configs": ["specs/tla/SwapRestorePR.cfg"],
+      "actions": ["Claim", "Send", "Backup", "Restore", "Read", "SendToOthers", "Remove"],
+      "covers": [
+        {
+          "path": "crates/swap-engine/src/restore_recovery.rs",
+          "functions": ["recover", "read_person", "apply", "claim_again", "cancel_delivered_files", "leave_after_backup", "send_to_others", "read_before_join", "apply_after_join", "evidence", "left_evidence"]
+        },
+        {
+          "path": "crates/swap-db/src/restore_recovery.rs",
+          "functions": ["mark_pending", "known_threads", "pending", "holds", "finish", "remember_bot_user"]
+        },
+        {
+          "path": "crates/swap-db/src/backup.rs",
+          "functions": ["restore_backup", "create_backup"]
+        },
+        {
+          "path": "crates/swap-engine/src/delivery.rs",
+          "functions": ["DeliveryWorker::drain", "dispatch_pending", "due_rows", "track_file_caption", "receipt_content", "skip_receipt", "PendingDelivery::Left"]
+        },
+        {
+          "path": "crates/swap-engine/src/inbound.rs",
+          "functions": ["restore_check", "handle (pause answer)", "confirm_leave (leave DM)", "handle_join (read before join)", "mark_backfill_pending", "release_people_without_cursor", "startup_recovery", "retry_backfill", "backfill_users", "tick_deadlines"]
+        },
+        {
+          "path": "crates/swap-engine/tests/restore_recovery.rs",
+          "functions": ["restore check tests"]
+        }
+      ]
     }
   ]
 }

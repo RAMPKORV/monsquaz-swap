@@ -23,6 +23,7 @@ mod queues;
 #[cfg(loom)]
 #[doc(hidden)]
 pub mod queues;
+pub mod restore_recovery;
 pub mod settings;
 pub mod writer_lease;
 

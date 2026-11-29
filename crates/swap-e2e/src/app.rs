@@ -487,6 +487,57 @@ impl HeadlessApp {
         .await
     }
 
+    /// The host's backup folder for this run.
+    fn backup_root(&self) -> std::path::PathBuf {
+        swap_db::backup::backup_root(&self.workspace.path("usb"))
+    }
+
+    /// Write a manual backup, as the host's Back up now does.
+    pub fn backup(&self) -> Result<String, String> {
+        let db = self.db();
+        swap_db::backup::create_backup(
+            &db,
+            &swap_db::backup::BackupTarget {
+                root: &self.backup_root(),
+                blob_root: &self.workspace.files(),
+                app_version: "e2e",
+            },
+            swap_db::backup::BackupKind::Manual,
+            self.now(),
+            swap_db::backup::Retention::default(),
+        )
+        .map(|outcome| outcome.id)
+        .map_err(|error| error.to_string())
+    }
+
+    /// Restore a backup and start the bot loop again, as the host's restore
+    /// and Reconnect bot do.
+    pub async fn restore(&self, id: &str) -> Result<(), String> {
+        {
+            let mut db = self.db();
+            let path = self.workspace.db();
+            let data = path.parent().ok_or("the database has no folder")?;
+            let name = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .ok_or("the database has no file name")?;
+            swap_db::backup::restore_backup(
+                &self.backup_root(),
+                id,
+                swap_db::backup::RESTORE_CONFIRMATION,
+                data,
+                name,
+                &self.workspace.files(),
+                self.now(),
+            )
+            .map_err(|error| error.to_string())?;
+            *db = Db::open(&path).map_err(|error| error.to_string())?;
+        }
+        self.service.mark_backfill_pending();
+        self.service.startup_recovery().await;
+        Ok(())
+    }
+
     fn db(&self) -> std::sync::MutexGuard<'_, Db> {
         self.db
             .lock()

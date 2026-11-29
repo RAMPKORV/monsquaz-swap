@@ -254,6 +254,10 @@ pub enum EngineError {
     RestorePending,
     #[error("there is no pending restore request for this participant")]
     NoPendingRestore,
+    #[error("type {0} to confirm")]
+    Confirmation(&'static str),
+    #[error("no restore check is waiting")]
+    NoRestoreCheck,
 }
 
 #[derive(Debug, Clone)]
@@ -4271,10 +4275,7 @@ pub fn claim(
     };
     let current = latest_file(db, event_id, &assignment.track_code)?;
     let filename = format!("{}.{}", assignment.track_code, current.extension);
-    let caption = format!(
-        "Track {}. Your turn: edit it and send the file back here before <t:{next_due}:f> (<t:{next_due}:R>).",
-        assignment.track_code
-    );
+    let caption = crate::delivery::track_file_caption(&assignment.track_code, next_due);
     let bytes = store.read(&current.sha256)?;
     let pending = PendingDelivery::File {
         user_id: user_id.to_string(),
@@ -4418,13 +4419,7 @@ fn submit_inner(
     );
     let receipt = Effect::Dm {
         user_id: request.user_id.to_string(),
-        content: match assignment.due_at {
-            Some(due) => format!(
-                "Got your edit of track {}. You can send a newer file until <t:{due}:f>.",
-                assignment.track_code
-            ),
-            None => format!("Got your edit of track {}.", assignment.track_code),
-        },
+        content: crate::delivery::receipt_content(&assignment.track_code, assignment.due_at),
     };
     let transaction = begin(db)?;
     let current = EventRepo::get(&transaction, request.event_id)?
@@ -4582,10 +4577,7 @@ pub fn skip(db: &Db, event_id: &str, user_id: &str, now: i64) -> Result<SkipOutc
 
     let receipt = Effect::Dm {
         user_id: user_id.to_string(),
-        content: format!(
-            "You skipped track {}. Someone else gets it.",
-            assignment.track_code
-        ),
+        content: crate::delivery::skip_receipt(&assignment.track_code),
     };
     let transaction = begin(db)?;
     open_event_in(&transaction, event_id, "skip")?;

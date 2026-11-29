@@ -14,7 +14,7 @@ use swap_db::backup::{
     Staleness,
 };
 use swap_db::writer::{self, WriterFence, WriterState};
-use swap_db::{AuditRepo, Db, MetaRepo, TransitionHook};
+use swap_db::{AuditRepo, Db, MetaRepo, TransitionHook, restore_recovery};
 use swap_discord::{DiscordChannelId, DiscordPort};
 use swap_engine::writer_lease::{self, LeaseError, Renewal};
 use tauri::{AppHandle, Manager, State};
@@ -38,6 +38,7 @@ pub(crate) const CODE_CONFIRM: &str = "MSW-BACKUP-004";
 pub(crate) const CODE_BOT_LOCK: &str = "MSW-BACKUP-005";
 pub(crate) const CODE_NEWER_APP: &str = "MSW-BACKUP-007";
 pub(crate) const CODE_RESTORE_AUDIT: &str = "MSW-BACKUP-006";
+pub(crate) const CODE_RESTORE_CHECK: &str = "MSW-BACKUP-008";
 
 /// A command error for the host UI: host copy, a stable code, and technical
 /// detail that stays secondary.
@@ -269,6 +270,51 @@ pub struct BackupStatusDto {
     keep_daily: usize,
     backups: Vec<BackupItemDto>,
     writer: WriterDto,
+    restore_check: Option<RestoreCheckDto>,
+}
+
+/// The restore check after a restore during an event (D-090).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreCheckDto {
+    /// `waiting`, `blocked`, `others` (the host chose "Send to the others"
+    /// and some people still wait), or `finished`.
+    state: &'static str,
+    backup_at: Option<i64>,
+    /// `offline`, `no_access`, `unreadable`, `partial`, or `other_bot`.
+    blocked_reason: Option<String>,
+    /// The people the bot has not read yet.
+    unread_participants: usize,
+    summary: Option<restore_recovery::RecoverySummary>,
+    summary_text: Option<String>,
+}
+
+fn restore_check(conn: &swap_db::Connection) -> Result<Option<RestoreCheckDto>, swap_db::DbError> {
+    if let Some(pending) = restore_recovery::pending(conn)? {
+        let blocked = pending.blocked.as_ref();
+        return Ok(Some(RestoreCheckDto {
+            state: match (pending.send_to_others, blocked.is_some()) {
+                (true, _) => "others",
+                (false, true) => "blocked",
+                (false, false) => "waiting",
+            },
+            backup_at: Some(pending.backup_at),
+            blocked_reason: blocked.map(|block| block.reason.clone()),
+            unread_participants: blocked.map_or(0, |block| block.participants),
+            summary: None,
+            summary_text: None,
+        }));
+    }
+    Ok(restore_recovery::last(conn)?
+        .filter(|last| last.checked)
+        .map(|last| RestoreCheckDto {
+            state: "finished",
+            backup_at: Some(last.backup_at),
+            blocked_reason: None,
+            unread_participants: 0,
+            summary_text: Some(swap_engine::restore_recovery::summary_text(&last.summary)),
+            summary: Some(last.summary),
+        }))
 }
 
 #[derive(Debug, Serialize)]
@@ -297,6 +343,8 @@ pub struct RestorePreviewDto {
 pub struct RestoreDoneDto {
     events: Vec<BackupEventDto>,
     kept_previous: bool,
+    /// The bot sends nothing until it reads its own DMs (D-090).
+    check_pending: bool,
 }
 
 fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -1039,6 +1087,8 @@ fn status(app: &AppHandle, runtime: &BackupRuntime) -> Result<BackupStatusDto, H
         keep_daily: config.keep_daily,
         backups,
         writer,
+        restore_check: restore_check(db.conn())
+            .map_err(|error| HostError::write(redact(error, &data, None)))?,
     })
 }
 
@@ -1404,6 +1454,10 @@ pub async fn host_restore(
     })
     .await
     .map_err(|error| HostError::restore(error.to_string()))??;
+    let check_pending = Db::open(data_dir(&app).map_err(HostError::write)?.join(DB_FILE))
+        .ok()
+        .and_then(|db| restore_recovery::is_pending(db.conn()).ok())
+        .unwrap_or(true);
     *runtime
         .lost_lock_at
         .lock()
@@ -1411,6 +1465,34 @@ pub async fn host_restore(
     Ok(RestoreDoneDto {
         events: events(&report.manifest),
         kept_previous: report.pre_restore_dir.is_some(),
+        check_pending,
+    })
+}
+
+/// "Send to the others" (D-090): the bot sends again to every participant
+/// it has read. The unread people stay paused until a read succeeds or the
+/// host removes them. The audit log records the choice.
+#[tauri::command]
+pub async fn host_restore_send_to_others(app: AppHandle) -> Result<BackupStatusDto, HostError> {
+    crate::off_main_thread(move || {
+        let runtime = app.state::<BackupRuntime>();
+        let data = data_dir(&app).map_err(HostError::write)?;
+        send_to_others(&data, crate::host::now_secs())?;
+        status(&app, &runtime)
+    })
+    .await
+}
+
+fn send_to_others(data: &Path, now: i64) -> Result<(), HostError> {
+    let db = Db::open(data.join(DB_FILE))
+        .map_err(|error| HostError::write(redact(error, data, None)))?;
+    swap_engine::restore_recovery::send_to_others(&db, now).map_err(|error| match error {
+        swap_engine::EngineError::NoRestoreCheck => HostError {
+            code: CODE_RESTORE_CHECK.to_string(),
+            message: "No restore check is waiting. The bot already sends.".to_string(),
+            detail: None,
+        },
+        other => HostError::write(redact(other, data, None)),
     })
 }
 
@@ -1992,6 +2074,45 @@ mod tests {
         );
         let db = Db::open(data.join(DB_FILE)).unwrap();
         assert!(!fence.still_writer(db.conn()));
+    }
+
+    // scenario: The host sends to the others during a restore check
+    #[test]
+    fn the_restore_check_shows_its_state_and_send_to_the_others_is_recorded() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = data_with_event(dir.path());
+        let db = Db::open(data.join(DB_FILE)).unwrap();
+        assert!(restore_check(db.conn()).unwrap().is_none());
+        restore_recovery::set(
+            db.conn(),
+            &restore_recovery::PendingRecovery {
+                events: vec!["evt-1".to_string()],
+                backup_at: T0,
+                restored_at: T0 + 10,
+                blocked: Some(restore_recovery::RecoveryBlock {
+                    reason: "no_access".to_string(),
+                    participants: 1,
+                    at: T0 + 20,
+                }),
+                unread: Some(vec!["u-1".to_string()]),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let check = restore_check(db.conn()).unwrap().unwrap();
+        assert_eq!(check.state, "blocked");
+        assert_eq!(check.blocked_reason.as_deref(), Some("no_access"));
+        assert_eq!(check.unread_participants, 1);
+
+        send_to_others(&data, T0 + 40).unwrap();
+        let check = restore_check(db.conn()).unwrap().unwrap();
+        assert_eq!(check.state, "others");
+        let actions: Vec<String> = AuditRepo::list_for_event(db.conn(), "evt-1")
+            .unwrap()
+            .into_iter()
+            .map(|row| row.action)
+            .collect();
+        assert!(actions.contains(&"Restore check: send to the others".to_string()));
     }
 
     // scenario: The bot lock message goes to the host channel

@@ -723,6 +723,45 @@ run_guidance_mutation "the reveal card skips the channel step" "HostNoDeadEnd" \
   'reveal_map |-> [task |-> "reveal", actions |-> {"map_channel"}' \
   'reveal_map |-> [task |-> "reveal", actions |-> {"reveal"}'
 
+run_restore_mutation() {
+  run_named_mutation "$1" "$2" \
+    specs/tla/SwapRestore.tla \
+    specs/tla/SwapRestorePR.cfg \
+    specs/tla/SwapRestorePR.tla \
+    "$3" "$4"
+}
+
+echo "TLA+ restore check PR model (D-090)"
+run_tlc specs/tla/SwapRestorePR.cfg specs/tla/SwapRestorePR.tla
+echo "TLA+ restore check mutations"
+run_restore_mutation "a restore skips the restore check" "NoRepeat" \
+  "    /\\ paused' = TRUE
+    /\\ unread' = People \\ removed" \
+  "    /\\ paused' = FALSE
+    /\\ unread' = {}"
+run_restore_mutation "the check does not add the DM tracks" "NoRepeat" \
+  "    /\\ seen' = seen \\cup Mine(p, got)" \
+  "    /\\ seen' = seen"
+run_restore_mutation "a press from a held person runs" "NoRepeat" \
+  "    /\\ ~Held(p)
+    /\\ p /= Owner[t]" \
+  "    /\\ TRUE
+    /\\ p /= Owner[t]"
+run_restore_mutation "send to the others reaches an unread person" "NoRepeat" \
+  "Held(p) == paused \\/ p \\in unread \\/ p \\in removed" \
+  "Held(p) == paused \\/ p \\in removed"
+run_restore_mutation "a removed person gets a turn" "NoRepeat" \
+  "Held(p) == paused \\/ p \\in unread \\/ p \\in removed" \
+  "Held(p) == paused \\/ p \\in unread"
+run_restore_mutation "a send runs for a held person" "NoDuplicateFile" \
+  "    /\\ ~Held(p)
+    /\\ <<p, t>> \\in outbox" \
+  "    /\\ TRUE
+    /\\ <<p, t>> \\in outbox"
+run_restore_mutation "the check keeps a queued file that is in the DM" "NoDuplicateFile" \
+  "    /\\ outbox' = outbox \\ Mine(p, got)" \
+  "    /\\ outbox' = outbox"
+
 if [ "$MODE" = "nightly" ]; then
   echo "TLA+ claim nightly model"
   run_tlc specs/tla/SwapClaimNightly.cfg specs/tla/SwapClaimNightly.tla

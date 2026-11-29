@@ -51,6 +51,7 @@ import {
   demoRevealPackage,
   demoSettings,
   demoSetup,
+  type BackupScenario,
 } from "./demo";
 
 export class HostError extends Error {
@@ -1268,27 +1269,25 @@ function demoEventSummary(
 // Backups, the restore wizard, and the single-writer guard. The main process
 // keeps every folder path; the UI receives display names and opaque ids.
 
-function demoBackupScenario():
-  | "default"
-  | "empty"
-  | "long"
-  | "foreign"
-  | "locked"
-  | "lost"
-  | "no-lock"
-  | "last-failure"
-  | "error" {
+const demoBackupScenarios: readonly BackupScenario[] = [
+  "empty",
+  "long",
+  "foreign",
+  "locked",
+  "lost",
+  "no-lock",
+  "last-failure",
+  "error",
+  "restore-waiting",
+  "restore-blocked",
+  "restore-other-bot",
+  "restore-others",
+  "restore-finished",
+];
+
+function demoBackupScenario(): BackupScenario {
   const value = new URLSearchParams(window.location.search).get("backup");
-  return value === "empty" ||
-    value === "long" ||
-    value === "foreign" ||
-    value === "locked" ||
-    value === "lost" ||
-    value === "no-lock" ||
-    value === "last-failure" ||
-    value === "error"
-    ? value
-    : "default";
+  return demoBackupScenarios.find((scenario) => scenario === value) ?? "default";
 }
 
 export async function loadBackupStatus(): Promise<BackupStatus> {
@@ -1498,7 +1497,19 @@ export async function restoreBackup(
     return {
       events: preview.events,
       keptPrevious: state !== "none" && staleness !== "none",
+      checkPending: preview.events.some(
+        (event) => event.state !== "reveal" && event.state !== "archived",
+      ),
     };
   }
   return invoke<RestoreDone>("host_restore", { id, confirmation });
+}
+
+/** "Send to the others" after a restore check that stopped (D-090). */
+export async function sendToOthers(): Promise<BackupStatus> {
+  if (isDemoMode()) {
+    await pause(400);
+    return demoBackupStatus("restore-others");
+  }
+  return invoke<BackupStatus>("host_restore_send_to_others");
 }

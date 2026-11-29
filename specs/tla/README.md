@@ -91,6 +91,13 @@ The models describe the event rules, not the implementation. See
   Apalache inductive-invariant checks. TLC does not run them.
   `scripts/formal/apalache.sh` runs them. The `@type` comments in
   `SwapClaim.tla` and `SwapDelivery.tla` are for Apalache; TLC ignores them.
+- `SwapRestore.tla`: the restore check (D-090). A restore rolls the seen
+  ledger and the outbox back to a backup. The bot's DM and thread history
+  does not roll back. Claims and sends wait until the check reads each
+  person, or only for the unread people after "Send to the others". A person
+  stays unread until a read succeeds or the host removes the person.
+- `SwapRestorePR.cfg` and `SwapRestorePR.tla`: 3 people, 3 tracks, 2 restores.
+  The mutation set uses the same bound.
 
 ## Properties
 

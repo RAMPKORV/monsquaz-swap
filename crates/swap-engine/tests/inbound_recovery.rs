@@ -646,3 +646,170 @@ async fn a_gateway_gap_holds_the_deadline_tick_until_the_backfill_ends() {
     assert_eq!(status, AssignmentStatus::Submitted);
     assert_eq!(open_decisions(&db, "overdue"), 0);
 }
+
+// scenario: A press during the restore check gets one answer
+#[tokio::test]
+async fn a_button_during_the_restore_check_gets_one_answer_and_does_not_run_later() {
+    let setup = started_event();
+    let (user_id, assignment_id, _) = setup.offers[0].clone();
+    swap_db::restore_recovery::set(
+        setup.db.conn(),
+        &swap_db::restore_recovery::PendingRecovery {
+            events: vec![EVENT.to_string()],
+            backup_at: 2_250,
+            restored_at: 2_400,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(DmCursorRepo::list(setup.db.conn()).unwrap().is_empty());
+    let store = setup.store.clone();
+    let db = Arc::new(Mutex::new(setup.db));
+    let discord = Arc::new(FakeDiscord::new());
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    let service = service(db.clone(), store, discord.clone(), fetcher, 2_500);
+    service.mark_backfill_pending();
+
+    discord.fail_next_fetch(swap_discord::DiscordError::Transport("offline".to_string()));
+    service.startup_recovery().await;
+    swap_discord::InboundHandler::handle(
+        &service,
+        InboundEvent::Button {
+            interaction: swap_discord::InteractionRef::new("i-1", "token"),
+            user_id: DiscordUserId::new(user_id.clone()),
+            guild_id: None,
+            custom_id: swap_discord::CustomId::new(
+                EVENT,
+                swap_discord::Action::Claim,
+                Some(assignment_id.clone()),
+            )
+            .unwrap(),
+        },
+    )
+    .await
+    .unwrap();
+    let replies = discord.ephemeral_replies();
+    assert_eq!(replies.len(), 1);
+    assert_eq!(
+        replies[0].reply.content,
+        "The bot is checking its messages. Try again in a few minutes."
+    );
+    let status = |db: &Arc<Mutex<Db>>| {
+        AssignmentRepo::get(db.lock().unwrap().conn(), &assignment_id)
+            .unwrap()
+            .unwrap()
+            .status
+    };
+    // The check ends on the next try. The press does not run later.
+    service.retry_backfill().await.unwrap();
+    assert!(!swap_db::restore_recovery::is_pending(db.lock().unwrap().conn()).unwrap());
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert_eq!(status(&db), AssignmentStatus::Offered);
+    assert_eq!(discord.ephemeral_replies().len(), 1);
+    service.stop_queues().await;
+}
+
+fn join_command(user_id: &str) -> InboundEvent {
+    InboundEvent::SlashCommand {
+        interaction: swap_discord::InteractionRef::new("i-join", "token"),
+        user_id: DiscordUserId::new(user_id),
+        guild_id: None,
+        command: swap_discord::SlashCommand::Join,
+        options: Default::default(),
+        author_name: None,
+    }
+}
+
+// scenario: A join after a restore reads the DMs first
+#[tokio::test]
+async fn a_join_after_a_restore_reads_the_dms_before_it_is_accepted() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = BlobStore::new(directory.path().join("blobs"));
+    let db = Db::open_in_memory().unwrap();
+    create_event_with_secret(
+        &db,
+        EVENT,
+        "Test Swap",
+        42,
+        &EventSettings::default(),
+        Some("0000000000000000000000000000002a"),
+        T0,
+    )
+    .unwrap();
+    swap_db::MetaRepo::set(db.conn(), "host.current_event", EVENT).unwrap();
+    let blob = store.store(b"IMPMtest-pack").unwrap();
+    PackRepo::insert(
+        db.conn(),
+        &PackRecord {
+            id: "pack-1".to_string(),
+            event_id: EVENT.to_string(),
+            filename: "pack.zip".to_string(),
+            sha256: blob.sha256.clone(),
+            size: blob.size,
+            storage_path: blob.relative_path.clone(),
+            created_at: T0,
+            locked_at: None,
+        },
+    )
+    .unwrap();
+    open_seed_round(&db, EVENT, T0 + 1_000_000, None, T0).unwrap();
+    join_with_seed(
+        &db,
+        &store,
+        &PassthroughPreparer,
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: "user-00",
+            display_name: "User 0",
+            timezone: "Europe/Stockholm",
+            max_handoffs: 20,
+            filename: "seed.it",
+            bytes: &seed_bytes(0),
+        },
+        T0,
+    )
+    .unwrap();
+    let code = swap_db::TrackRepo::list_for_event(db.conn(), EVENT).unwrap()[0]
+        .code
+        .clone();
+    // A restore check for this event ended; the person was not in the roster.
+    swap_db::restore_recovery::finish(
+        db.conn(),
+        &swap_db::restore_recovery::FinishedRecovery {
+            events: vec![EVENT.to_string()],
+            backup_at: T0,
+            summary: Default::default(),
+            checked: true,
+        },
+    )
+    .unwrap();
+    let db = Arc::new(Mutex::new(db));
+    let discord = Arc::new(FakeDiscord::new());
+    swap_discord::DiscordPort::send_dm(
+        discord.as_ref(),
+        &DiscordUserId::new("late-1"),
+        swap_discord::OutboundMessage::text(swap_engine::delivery::track_file_caption(&code, T0)),
+    )
+    .await
+    .unwrap();
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    let service = service(db.clone(), store, discord.clone(), fetcher, T0 + 20);
+    let participant = |db: &Arc<Mutex<Db>>| {
+        swap_db::ParticipantRepo::get(db.lock().unwrap().conn(), EVENT, "late-1").unwrap()
+    };
+
+    // The DMs cannot be read: the join waits, and the person is told.
+    discord.fail_next_fetch(swap_discord::DiscordError::Transport("offline".to_string()));
+    service.process(join_command("late-1")).await.unwrap();
+    service.drain_pending().await.unwrap();
+    assert!(participant(&db).is_none());
+    assert_eq!(
+        dms_containing(&discord, "late-1", "The bot is checking its messages"),
+        1
+    );
+
+    // The next join reads the DMs first, then marks the track as seen.
+    service.process(join_command("late-1")).await.unwrap();
+    assert!(participant(&db).is_some());
+    assert!(swap_db::SeenRepo::has(db.lock().unwrap().conn(), EVENT, &code, "late-1").unwrap());
+}

@@ -2,25 +2,25 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 295 scenarios. Mapped: 187. Pending: 108. Exempt: 0.
+Total: 369 scenarios. Mapped: 263. Pending: 106. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
-| `anonymity.feature` | 14 | 4 | 10 | 0 |
-| `async_queue.feature` | 42 | 33 | 9 | 0 |
+| `anonymity.feature` | 15 | 6 | 9 | 0 |
+| `async_queue.feature` | 44 | 37 | 7 | 0 |
 | `core_invariants.feature` (cucumber) | 6 | 6 | 0 | 0 |
-| `deadlines_and_extensions.feature` | 19 | 9 | 10 | 0 |
-| `delivery.feature` | 14 | 7 | 7 | 0 |
+| `deadlines_and_extensions.feature` | 25 | 15 | 10 | 0 |
+| `delivery.feature` | 17 | 10 | 7 | 0 |
 | `files.feature` | 10 | 1 | 9 | 0 |
-| `fill_ins.feature` | 28 | 27 | 1 | 0 |
-| `groups.feature` | 12 | 5 | 7 | 0 |
-| `host_ui.feature` | 12 | 12 | 0 | 0 |
-| `join_and_seed.feature` | 33 | 21 | 12 | 0 |
-| `ops.feature` | 52 | 43 | 9 | 0 |
-| `participation.feature` | 7 | 3 | 4 | 0 |
+| `fill_ins.feature` | 29 | 28 | 1 | 0 |
+| `groups.feature` | 15 | 8 | 7 | 0 |
+| `host_ui.feature` | 20 | 20 | 0 | 0 |
+| `join_and_seed.feature` | 50 | 37 | 13 | 0 |
+| `ops.feature` | 74 | 65 | 9 | 0 |
+| `participation.feature` | 11 | 7 | 4 | 0 |
 | `privacy.feature` | 8 | 2 | 6 | 0 |
-| `reveal.feature` | 18 | 6 | 12 | 0 |
-| `scheduling.feature` | 10 | 5 | 5 | 0 |
+| `reveal.feature` | 20 | 9 | 11 | 0 |
+| `scheduling.feature` | 15 | 9 | 6 | 0 |
 | `security.feature` | 10 | 3 | 7 | 0 |
 
 ## Unmapped scenarios
@@ -30,7 +30,6 @@ Total: 295 scenarios. Mapped: 187. Pending: 108. Exempt: 0.
 - A participant view hides the owner (pending)
 - The host store keeps a readable name (pending)
 - Public progress does not expose a person (pending)
-- An open schedule shows assignments only (pending)
 - The host planner shows the R1 seed band (pending)
 - Comments are host and reveal only (pending)
 - Skips stay private (pending)
@@ -41,14 +40,12 @@ Total: 295 scenarios. Mapped: 187. Pending: 108. Exempt: 0.
 ### `async_queue.feature`
 
 - An offer does not deliver a file (pending)
-- A claim delivers the file and starts the deadline (pending)
 - The host starts and stops the queue explicitly (pending)
 - Exposure completeness is reported, not forced (pending)
 - A small async event uses N-1 rounds (pending)
 - A large async event uses a capped length (pending)
 - An async claimed deadline miss counts as seen (pending)
 - The host deadline prompt does not auto-advance (pending)
-- A late seed can get a minimum editor quota (pending)
 
 ### `deadlines_and_extensions.feature`
 
@@ -112,6 +109,7 @@ Total: 295 scenarios. Mapped: 187. Pending: 108. Exempt: 0.
 - A second seed replaces the first before the deadline (pending)
 - A participant replaces a seed after the deadline (pending)
 - A rejoin with replan needs the event option (pending)
+- A paused or cooling-down participant does not count for the late track (pending)
 - The starter pack is required with a review (pending)
 
 ### `ops.feature`
@@ -155,13 +153,13 @@ Total: 295 scenarios. Mapped: 187. Pending: 108. Exempt: 0.
 - The app exports the album package (pending)
 - A large export uses the host choice (pending)
 - The schedule is disclosed at the reveal (pending)
-- The reveal publishes the verification file (pending)
 
 ### `scheduling.feature`
 
 - A default classic event runs N total rounds (pending)
 - The planner warns about overcrowding (pending)
 - An infeasible schedule is refused (pending)
+- The plan check explains a round that cannot be complete (pending)
 - A replan creates a new commitment (pending)
 - A replan has no cap (pending)
 

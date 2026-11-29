@@ -36,10 +36,31 @@ Feature: Joining and seeding
   @pending
   Scenario: Signup collects scheduling inputs
     Given a guild member who joins
-    Then the app records the member's timezone
-    And the app records the claim cap
-    And the app records optional away dates
+    Then the app records optional away dates
     And the app records notification preferences
+
+  Scenario: The join DM asks for the claim cap and the timezone with buttons
+    Given a classic event that is open for signups
+    When a guild member uses the join command
+    Then the bot sends a DM with one button for each claim cap from the minimum to 20
+    And the current claim cap is the primary button
+    When the member presses the same claim cap two times
+    Then the app records the claim cap one time
+    And the bot shows one button for each region and a Skip button
+
+  Scenario: The member picks a timezone by region and zone
+    Given a member who sees the region buttons
+    When the member presses Skip
+    Then the app keeps the host timezone for the member
+    And the bot names that timezone
+    When the member presses a region and then a zone
+    Then the app records the timezone
+
+  Scenario: An async join skips the claim cap step
+    Given an async event that is open for signups
+    When a guild member uses the join command
+    Then the bot sends a DM with the region buttons and a Skip button
+    And the DM has no claim cap button
 
   @pending
   Scenario: The host opens Round 1 with the pack
@@ -119,11 +140,11 @@ Feature: Joining and seeding
   @leave
   Scenario: The warning states every consequence
     When the bot shows the leave warning
-    Then the warning states that a held track is skipped now and returns unchanged
-    And the warning states what happens to a seed that the participant owns
-    And the warning states that past credits keep the name
-    And the warning states that the bot sends no DMs unless the host asks the participant to return
-    And the warning states that only the host can undo the leave
+    Then the warning states that a held track moves on unchanged
+    And the warning states that the seed and the credits of the participant stay
+    And the warning states that the bot stops messages to the participant
+    And the warning states that only the host can ask the participant back
+    And the warning states the 15-minute confirm window
 
   @leave
   Scenario: A participant leaves while holding a track
@@ -152,6 +173,13 @@ Feature: Joining and seeding
     When the participant presses Confirm
     Then the app does not change the membership
     And the bot answers that the confirmation expired
+
+  @leave
+  Scenario: A confirmed leave ends with one leave DM
+    Given an active participant
+    When the participant confirms the leave
+    Then the bot sends the DM "You left the swap. The bot won't message you again."
+    And the bot sends no other DM to the participant
 
   @leave
   Scenario: A leaver gets no more event DMs
@@ -249,6 +277,80 @@ Feature: Joining and seeding
     And the app re-seals the schedule
     And the app shows the change in the audit log
 
+  Scenario: A no-pack event opens without a pack
+    Given an event draft with the starter pack type none
+    When the host opens the seed round
+    Then the app enters the seed round without a pack file
+    And the bot posts seed instructions without a pack
+    And the app refuses a pack file
+
+  Scenario: The starter pack type controls the seed round
+    Given an event draft
+    When the host sets the starter pack type
+    Then the app accepts template and samples, samples only, reference track, or none
+    And the app refuses any other type
+    And a starter pack is required unless the type is none
+
+  Scenario: A reference track event asks for the style, not the audio
+    Given an event with the starter pack type reference track
+    When the host opens the seed round
+    Then the bot tells participants to make a track in the style of the reference track
+    And the bot tells participants not to use the audio of the reference track
+
+  Scenario: A late async seed waits for host review
+    Given an active async event with late seeds on
+    And the host set a claim cap
+    When a new member sends a seed
+    Then the app holds the seed for host review
+    And the host sees that the seed adds one track and one participant
+    And the host sees the minimum editor quota for the late track
+
+  Scenario: The late track gets a minimum editor quota
+    Given an accepted late seed in an async event with a claim cap
+    When the queue sends offers
+    Then the queue offers the late track before older tracks while it is below the minimum
+    And the late joiner gets one extra claim
+
+  Scenario: Two late seeds never share a track code
+    Given signup is open after the seed deadline
+    When two people send a seed
+    Then the app holds both seeds for host review
+    And each late seed gets a different track code
+
+  Scenario: A late seed is refused when the claim capacity is full
+    Given an async event where every active participant is at the claim cap
+    When the host reviews a late seed
+    Then the app reports that no participant can claim another track
+    And the app refuses to accept the late seed
+    And the host can reject the seed
+    And the bot tells the person that the seed is rejected and that they need to do nothing more
+
+  @pending
+  Scenario: A paused or cooling-down participant does not count for the late track
+    Given an async event with a claim cap, a paused participant, and a participant in cooldown
+    When the host reviews a late seed
+    Then the app counts only the people who can claim
+    And the app refuses the seed when too few people remain
+
+  Scenario: The roster lock waits for late seed decisions
+    Given an event signup with a pending late seed
+    When the host tries to lock the roster
+    Then the app refuses the lock
+    And the app tells the host to accept or reject the late seed first
+
+  Scenario: The reveal waits for late seed decisions
+    Given an active async event with a pending late seed
+    When the host tries to reveal the event
+    Then the app refuses the reveal
+    And the app tells the host to accept or reject the late seed first
+
+  Scenario: Late async seeds can be disabled
+    Given an active async event with late seeds off
+    When a new member sends a seed
+    Then the app refuses the seed
+    And the bot does not hold the seed for review
+    And the bot tells the member that the event takes no new seeds
+
   @pending
   Scenario: The starter pack is required with a review
     Given an event with a starter pack
@@ -256,3 +358,15 @@ Feature: Joining and seeding
     Then the app flags the seed in the pack report
     And the app does not reject the seed automatically
     And the host can accept or reject the seed
+
+  Scenario: A signup without a seed stores the Discord name
+    Given an open event in the join phase
+    When a guild member signs up and sends no seed
+    Then the app stores the Discord name of the member
+    And the app does not use the Discord ID of the member as the name
+
+  Scenario: A signup without a Discord name gets a unique neutral name
+    Given an open event in the join phase
+    When two guild members sign up and Discord sends no name
+    Then the app stores the names "Unnamed participant 1" and "Unnamed participant 2"
+    And the app does not use a Discord ID as a name

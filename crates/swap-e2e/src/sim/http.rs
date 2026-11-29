@@ -37,6 +37,19 @@ pub(crate) fn router(shared: Arc<SimShared>) -> Router {
             "/api/v10/applications/{application_id}/guilds/{guild_id}/commands",
             put(set_guild_commands),
         )
+        .route("/api/v10/channels/{channel_id}", get(get_channel))
+        .route(
+            "/api/v10/guilds/{guild_id}/threads/active",
+            get(list_active_threads),
+        )
+        .route(
+            "/api/v10/channels/{channel_id}/users/@me/threads/archived/private",
+            get(list_joined_archived_threads),
+        )
+        .route(
+            "/api/v10/channels/{channel_id}/thread-members",
+            get(list_thread_members),
+        )
         .route(
             "/api/v10/channels/{channel_id}/messages",
             post(create_message).get(list_messages),
@@ -389,17 +402,44 @@ fn payload_components(payload: &Value) -> Result<Vec<Value>, ApiError> {
     Ok(rows.clone())
 }
 
-/// Record an interaction callback. Only type 4 (a message) is accepted.
+/// Record an interaction callback: type 4 (a message) or type 9 (a modal).
 async fn interaction_callback(
     State(shared): State<Arc<SimShared>>,
     Path((interaction_id, _token)): Path<(String, String)>,
     Json(payload): Json<Value>,
 ) -> Result<axum::http::StatusCode, ApiError> {
     let kind = payload.get("type").and_then(Value::as_u64).unwrap_or(0);
-    if kind != 4 {
-        return Err(ApiError::bad_request("only callback type 4 is simulated"));
+    if kind != 4 && kind != 9 {
+        return Err(ApiError::bad_request(
+            "only callback types 4 and 9 are simulated",
+        ));
     }
     let data = payload.get("data").cloned().unwrap_or(Value::Null);
+    if kind == 9 {
+        // A modal has one label with one text input (D-086).
+        let custom_id = data
+            .get("custom_id")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if custom_id.is_empty() || custom_id.len() > 100 {
+            return Err(ApiError::bad_request("a modal needs a custom id"));
+        }
+        shared
+            .state_mut()
+            .interaction_replies
+            .push(super::state::SimInteractionReply {
+                interaction_id,
+                kind,
+                content: data
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string(),
+                ephemeral: false,
+                button_ids: vec![custom_id.to_string()],
+            });
+        return Ok(axum::http::StatusCode::NO_CONTENT);
+    }
     let components = payload_components(&data)?;
     let button_ids = components
         .iter()
@@ -429,6 +469,7 @@ async fn interaction_callback(
 #[derive(Deserialize)]
 struct MessageQuery {
     after: Option<String>,
+    before: Option<String>,
     limit: Option<usize>,
 }
 
@@ -441,31 +482,105 @@ async fn list_messages(
     if !state.channels.contains_key(&channel_id) {
         return Err(ApiError::unknown_channel());
     }
-    let after = query
-        .after
-        .as_deref()
-        .and_then(|value| value.parse::<u64>().ok())
-        .unwrap_or(0);
     let limit = query.limit.unwrap_or(50).min(100);
-    let messages = state
-        .messages
-        .get(&channel_id)
-        .map(|messages| {
-            messages
-                .iter()
-                .filter(|message| {
-                    message
-                        .id
-                        .parse::<u64>()
-                        .map(|id| id > after)
-                        .unwrap_or(true)
-                })
-                .take(limit)
-                .map(|message| payload::message_json(message, &state, &shared.base_url))
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
+    let id_of = |message: &&crate::sim::state::SimMessage| message.id.parse::<u64>().ok();
+    let all = state.messages.get(&channel_id);
+    let messages: Vec<Value> = match (query.after.as_deref(), query.before.as_deref()) {
+        // After a cursor: the oldest messages after it, oldest first.
+        (Some(after), _) => {
+            let after = after.parse::<u64>().unwrap_or(0);
+            all.map(|messages| {
+                messages
+                    .iter()
+                    .filter(|message| id_of(message).is_none_or(|id| id > after))
+                    .take(limit)
+                    .map(|message| payload::message_json(message, &state, &shared.base_url))
+                    .collect()
+            })
+            .unwrap_or_default()
+        }
+        // Like Discord: no cursor or a before cursor gives the newest
+        // messages first.
+        (None, before) => {
+            let before = before.and_then(|value| value.parse::<u64>().ok());
+            all.map(|messages| {
+                messages
+                    .iter()
+                    .rev()
+                    .filter(|message| {
+                        before.is_none_or(|before| id_of(message).is_some_and(|id| id < before))
+                    })
+                    .take(limit)
+                    .map(|message| payload::message_json(message, &state, &shared.base_url))
+                    .collect()
+            })
+            .unwrap_or_default()
+        }
+    };
     Ok(Json(Value::Array(messages)))
+}
+
+async fn get_channel(
+    State(shared): State<Arc<SimShared>>,
+    Path(channel_id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let state = shared.state();
+    let channel = state
+        .channels
+        .get(&channel_id)
+        .ok_or_else(ApiError::unknown_channel)?;
+    Ok(Json(payload::guild_channel_json(channel)))
+}
+
+/// The sim never archives a thread: every thread is active.
+async fn list_active_threads(
+    State(shared): State<Arc<SimShared>>,
+    Path(guild_id): Path<String>,
+) -> Json<Value> {
+    let state = shared.state();
+    let threads: Vec<Value> = state
+        .channels
+        .values()
+        .filter(|channel| channel.kind == 12 && channel.guild_id.as_deref() == Some(&guild_id))
+        .map(payload::guild_channel_json)
+        .collect();
+    Json(serde_json::json!({ "threads": threads, "members": [] }))
+}
+
+async fn list_joined_archived_threads(
+    State(shared): State<Arc<SimShared>>,
+    Path(channel_id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    if !shared.state().channels.contains_key(&channel_id) {
+        return Err(ApiError::unknown_channel());
+    }
+    Ok(Json(
+        serde_json::json!({ "threads": [], "members": [], "has_more": false }),
+    ))
+}
+
+async fn list_thread_members(
+    State(shared): State<Arc<SimShared>>,
+    Path(channel_id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    let state = shared.state();
+    let channel = state
+        .channels
+        .get(&channel_id)
+        .ok_or_else(ApiError::unknown_channel)?;
+    let members: Vec<Value> = channel
+        .thread_members
+        .iter()
+        .map(|user_id| {
+            serde_json::json!({
+                "id": channel.id,
+                "user_id": user_id,
+                "join_timestamp": "2025-10-09T08:53:20.000000+00:00",
+                "flags": 0
+            })
+        })
+        .collect();
+    Ok(Json(Value::Array(members)))
 }
 
 #[derive(Deserialize)]

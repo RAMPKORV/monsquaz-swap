@@ -62,6 +62,31 @@
       "contrast": true
     },
     {
+      "id": "mission-async-late",
+      "query": "demo=1&static=1&view=mission&state=async-late",
+      "contrast": true
+    },
+    {
+      "id": "mission-async-late-light",
+      "query": "demo=1&static=1&view=mission&state=async-late&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "mission-seed-no-pack",
+      "query": "demo=1&static=1&view=mission&state=seed-setup&packType=None",
+      "contrast": true
+    },
+    {
+      "id": "mission-seed-reference",
+      "query": "demo=1&static=1&view=mission&state=seed-setup&packType=Reference%20track",
+      "contrast": true
+    },
+    {
+      "id": "mission-seed-reference-light",
+      "query": "demo=1&static=1&view=mission&state=seed-setup&packType=Reference%20track&theme=light",
+      "contrast": true
+    },
+    {
       "id": "mission-light",
       "query": "demo=1&static=1&view=mission&theme=light",
       "contrast": true
@@ -237,6 +262,34 @@
       "id": "settings-restore-error",
       "query": "demo=1&static=1&view=settings&dialog=restore&restore=error&theme=dark",
       "contrast": true
+    },
+    {
+      "id": "settings-restore-check-waiting",
+      "query": "demo=1&static=1&view=settings&backup=restore-waiting&scroll=backups&theme=dark"
+    },
+    {
+      "id": "settings-restore-check-blocked",
+      "query": "demo=1&static=1&view=settings&backup=restore-blocked&scroll=backups&theme=dark",
+      "contrast": true
+    },
+    {
+      "id": "settings-restore-check-other-bot",
+      "query": "demo=1&static=1&view=settings&backup=restore-other-bot&scroll=backups&theme=dark"
+    },
+    {
+      "id": "settings-restore-check-others",
+      "query": "demo=1&static=1&view=settings&backup=restore-others&scroll=backups&theme=dark",
+      "contrast": true
+    },
+    {
+      "id": "settings-restore-check-finished",
+      "query": "demo=1&static=1&view=settings&backup=restore-finished&scroll=backups&theme=dark"
+    },
+    {
+      "id": "settings-send-to-others",
+      "query": "demo=1&static=1&view=settings&dialog=send-to-others&backup=restore-blocked&scroll=backups&theme=dark",
+      "contrast": true,
+      "focus": true
     },
     {
       "id": "settings-takeover",

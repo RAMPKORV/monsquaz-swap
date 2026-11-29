@@ -24,6 +24,14 @@ The models describe the event rules, not the implementation. See
   exchange rounds, one round per phase.
 - `SwapScheduleMutation.tla` and `.cfg`: the grouped 6 × 6 bound for the
   schedule mutation set.
+- `SwapRotation.tla`: the three rotation modes on a small finite world
+  (MSW-160). Each round is one phase. It checks no repeat, no own track, one
+  track per person, the group rule, and that a re-split keeps each person
+  with their own track and keeps the group sizes.
+- `SwapRotationPR.tla`: 4 participants × 4 tracks × 3 rounds with 2 groups.
+  `SwapRotationPR.cfg`, `SwapRotationTrackPoolsPR.cfg`, and
+  `SwapRotationMergeResplitPR.cfg` set one rotation value each. All three run
+  in the formal gate with their mutations.
 - `SwapReveal.tla`: the host reveal gate, the event state, active assignments,
   the participant projection, and the stream-safe presenter.
 - `SwapRevealPR.tla`: 2 participants × 2 tracks, hidden schedule.
@@ -73,6 +81,23 @@ The models describe the event rules, not the implementation. See
 - `SwapInboundPR.cfg`: 2 messages, 3 ticks, 1 crash, 1 disconnect.
 - `SwapInboundNightly.cfg`: 3 messages, 4 ticks, 1 crash, 2 disconnects.
 - `SwapInboundMutation.tla` and `.cfg`: the PR bound for the mutation set.
+- `SwapGuidance.tla` (MSW-176): the participant and host flow states, the copy
+  catalog, the decision queue, and the mission-control next action.
+- `SwapGuidancePR.cfg`: 2 people, 2 rounds.
+- `SwapGuidanceNightly.cfg`: 3 people, 2 rounds.
+- `SwapGuidanceMutation.tla` and `.cfg`: the PR bound for the mutation set and
+  the reachability witnesses.
+- `SwapClaimInductive.tla` and `SwapDeliveryInductive.tla` (MSW-108): the
+  Apalache inductive-invariant checks. TLC does not run them.
+  `scripts/formal/apalache.sh` runs them. The `@type` comments in
+  `SwapClaim.tla` and `SwapDelivery.tla` are for Apalache; TLC ignores them.
+- `SwapRestore.tla`: the restore check (D-090). A restore rolls the seen
+  ledger and the outbox back to a backup. The bot's DM and thread history
+  does not roll back. Claims and sends wait until the check reads each
+  person, or only for the unread people after "Send to the others". A person
+  stays unread until a read succeeds or the host removes the person.
+- `SwapRestorePR.cfg` and `SwapRestorePR.tla`: 3 people, 3 tracks, 2 restores.
+  The mutation set uses the same bound.
 
 ## Properties
 
@@ -115,6 +140,17 @@ Schedule properties:
 | `NoOwnTrack` | No exchange round gives a participant the track they seeded. | PRD REQ-SCHED-001 |
 | `GroupContainment` | A participant receives a track from the group one phase step forward. A fallback phase can use the global pool. | PRD REQ-GROUP-002, REQ-GROUP-004 |
 | `SealedPlanComplete` | A locked plan has every exchange round. | PRD REQ-SCHED-004 |
+| `TypeOK` | Variables have the expected shape. | model hygiene |
+
+Rotation properties:
+
+| Property | Meaning | Requirement |
+|---|---|---|
+| `NoRepeat` | A pair seen in an earlier round is not assigned again. | PRD REQ-SCHED-001 |
+| `NoOwnTrack` | The plan never assigns a person their own track. | PRD REQ-SCHED-001 |
+| `AtMostOneTrackPerPerson` | A person holds at most one track in a round. | PRD REQ-SCHED-001 |
+| `GroupRule` | A person gets only a track from the pool in their phase group. | PRD REQ-GROUP-002 |
+| `ResplitKeepsUnits` | A re-split keeps each person with their track and keeps the group sizes. | D-012, D-044 |
 | `TypeOK` | Variables have the expected shape. | model hygiene |
 
 Reveal properties:
@@ -161,6 +197,16 @@ Inbound properties:
 | `NoPenaltyForOutage` | No expiry at a deadline inside an outage, also while the welcome-back card waits, and no expiry before the backfill. | `deadlines_and_extensions.feature`, D-054 |
 | `DeadlineOnlyByHost` | Only a host extension moves a deadline. | D-054, AGENTS invariant 5 |
 | `NoLostMessage` | Every sent message is processed at last (liveness). | `ops.feature` |
+| `TypeOK` | Variables have the expected shape. | model hygiene |
+
+Guidance properties:
+
+| Property | Meaning | Requirement |
+|---|---|---|
+| `TaskAnnounced` | When the state expects a task from a participant, the last message names the task. | MSW-176, `ai-rules/UX.md` |
+| `NoDeadEnd` | That message offers an action that resolves the task, and the engine accepts it. | MSW-176, D-079 |
+| `HostTaskAnnounced` | Every open host decision sent a host alert, and the next-action card names the expected host task. | MSW-176, AGENTS invariant 5 |
+| `HostNoDeadEnd` | Every decision card and the next-action card offer an action that resolves the task, and the engine accepts it. | MSW-176, D-079 |
 | `TypeOK` | Variables have the expected shape. | model hygiene |
 
 Every checked property has a mutation that makes TLC report that same
@@ -267,6 +313,7 @@ table below and `mapping.json` in sync.
 | `GroupOf[p]` | the plan group shape |
 | `PhaseOf(r)`, `Cadence` | the plan phase windows |
 | `FallbackPhases` | phases with `GroupPhase.global_pool = true` |
+| `Rotation` | `EventSettings::rotation` and `GroupRotation` in `SwapRotation.tla` |
 | `RoundKind` | `event_rounds.kind` |
 | `eventState` | `events.state` (`Active`, `Paused`, `Reveal`) |
 | `hostAction`, `hostCommand`, `hostEligible` | the host reveal command; `hostCommand` is the one-shot token, `hostEligible` is the press-time eligibility snapshot, `hostAction` is the successful command history, and the audit row is written only after a successful publish. A blocked press is rejected and consumed; the host must press again. |
@@ -334,22 +381,14 @@ property for an unbounded roster. It does not model the edit deadline or the
 overdue state, the final or retired track states, the host deadline decisions,
 or the leave transition; a left participant is a constant. The claim window
 and the cooldown are symbolic ticks, not wall-clock durations. It counts a
-claim and a skip after a claim toward the claim target. `OtherCanTake` follows
-the engine's base candidate rule and does not apply the target;
-`ClaimsWithinCap` records the separate target rule.
+claim and a skip after a claim toward the claim target, as the engine's
+`claims_by_person` does. `OtherCanTake` follows the engine's base candidate
+rule, which excludes a person at the claim target. `ClaimsWithinCap` records
+REQ-ASYNC-004; `dispatch_async_wave_in` enforces it (MSW-153).
 
-**Known code gap (MSW-153):** `ClaimsWithinCap` records REQ-ASYNC-004,
-but `dispatch_async_wave` does not stop a participant at
-`async_claims_per_participant`. `async_coverage` reports the pair as a "handoff
-cap" gap. Do not treat the current dispatch as conforming to the target.
-Tracked as MSW-153.
-
-**Known code gap (MSW-156):** `dispatch_async_wave` reads the roster,
-readiness, cooldowns, seen, expired, active assignments, and tracks outside its
-IMMEDIATE transaction, then re-checks only the event state before inserting
-offers. A pause, leave, or expiry committed in that window can produce an offer
-to a paused or left participant, or one in cooldown. The model treats that
-snapshot as atomic. The fix is MSW-156, together with MSW-153.
+The model treats one wave as one atomic step. The engine matches this:
+`dispatch_async_wave_in` reads every input after BEGIN IMMEDIATE, in the
+transaction that inserts the offers (MSW-156).
 
 The model fixes the claim window and claim target to one constant for the
 event. The engine can edit these settings mid-event; a mid-event change is not

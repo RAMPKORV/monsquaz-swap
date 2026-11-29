@@ -3,6 +3,7 @@ import type {
   BackupItem,
   BackupStatus,
   HostProblem,
+  RestoreCheck,
   RestoreDone,
   RestorePreview,
   RestoreSource,
@@ -23,9 +24,10 @@ import {
   purgeBackups,
   restoreBackup,
   revealBackupFolder,
+  sendToOthers,
   takeOverWriter,
 } from "../data/client";
-import { formatInstant, formatStamp } from "../format";
+import { formatInstant, formatStamp, nowSecs } from "../format";
 
 const kindLabel: Record<string, string> = {
   transition: "Before a stage change",
@@ -210,7 +212,13 @@ export function BackupCard({
   refreshToken?: number;
   botOnline?: boolean;
 }) {
-  const [status, setStatus] = useState<BackupStatus | null>(null);
+  const [status, setStatusState] = useState<BackupStatus | null>(null);
+  // Report the writer in the same step that stores the status, not in a later
+  // effect, so the shell never lags behind the card (MSW-172).
+  function setStatus(next: BackupStatus) {
+    setStatusState(next);
+    onBotLock(next.writer);
+  }
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
   const [restored, setRestored] = useState(false);
@@ -228,14 +236,17 @@ export function BackupCard({
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
   // A Restore… on a history row carries that backup into the wizard.
   const [restoreFrom, setRestoreFrom] = useState<string | undefined>(undefined);
-  const [dialog, setDialog] = useState<"restore" | "purge" | "takeover" | null>(
-    () => {
-      const value = new URLSearchParams(window.location.search).get("dialog");
-      return value === "restore" || value === "purge" || value === "takeover"
-        ? value
-        : null;
-    },
-  );
+  const [dialog, setDialog] = useState<
+    "restore" | "purge" | "takeover" | "send-to-others" | null
+  >(() => {
+    const value = new URLSearchParams(window.location.search).get("dialog");
+    return value === "restore" ||
+      value === "purge" ||
+      value === "takeover" ||
+      value === "send-to-others"
+      ? value
+      : null;
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -273,12 +284,6 @@ export function BackupCard({
       cancelled = true;
     };
   }, [reload, refreshToken]);
-
-  useEffect(() => {
-    if (status) {
-      onBotLock(status.writer);
-    }
-  }, [status, onBotLock]);
 
   useEffect(() => {
     onDialogChange?.(dialog !== null);
@@ -347,10 +352,11 @@ export function BackupCard({
     return () => window.cancelAnimationFrame(frame);
   }, [focusTarget, busy, loading]);
 
+  // A new revision remounts the live text, so a repeated message is a fresh
+  // live-region change without a timer (MSW-172).
   function announce(message: string) {
-    setLive("");
+    setLive(message);
     setLiveRevision((value) => value + 1);
-    window.setTimeout(() => setLive(message), 0);
   }
 
   async function apply(action: () => Promise<BackupStatus>): Promise<BackupStatus> {
@@ -567,7 +573,7 @@ export function BackupCard({
         data-testid="backup-live"
         data-live-revision={liveRevision}
       >
-        {live}
+        <span key={liveRevision}>{live}</span>
       </p>
 
       {notice ? (
@@ -591,6 +597,15 @@ export function BackupCard({
             detail: lastFailure.detail,
           }}
           tone="warning"
+        />
+      ) : null}
+      {status?.restoreCheck ? (
+        <RestoreCheckPanel
+          check={status.restoreCheck}
+          timezone={timezone}
+          botOnline={botOnline}
+          busy={busy}
+          onSendToOthers={() => setDialog("send-to-others")}
         />
       ) : null}
 
@@ -907,6 +922,17 @@ export function BackupCard({
           </p>
         </TypedConfirm>
       ) : null}
+      {dialog === "send-to-others" ? (
+        <SendToOthersDialog
+          waiting={status?.restoreCheck?.unreadParticipants ?? 0}
+          onClose={() => setDialog(null)}
+          onConfirm={async () => {
+            await apply(sendToOthers);
+            setNotice(sendToOthersDone);
+            announce(sendToOthersDone);
+          }}
+        />
+      ) : null}
       {dialog === "takeover" ? (
         <TypedConfirm
           title="Run the bot on this computer?"
@@ -936,6 +962,175 @@ export function BackupCard({
         </TypedConfirm>
       ) : null}
     </section>
+  );
+}
+
+/** A finished check stays visible for 7 days. */
+const RESTORE_SUMMARY_SECS = 7 * 86_400;
+
+const sendToOthersDone =
+  "The bot sends again to every participant whose DMs it read.";
+
+function people(count: number): string {
+  return count === 1 ? "1 participant" : `${count} participants`;
+}
+
+/** Why the check stopped, and what the host does next. */
+function restoreBlockText(check: RestoreCheck): string {
+  const who = people(check.unreadParticipants);
+  switch (check.blockedReason) {
+    case "other_bot":
+      return "This bot is not the bot from the backup, so it cannot read the DMs. Use the bot token from the backup.";
+    case "offline":
+      return "The bot could not reach Discord, so it could not read its DMs. Check the bot connection, or send to the others.";
+    case "no_access":
+      return `Discord did not let the bot read the DMs of ${who}. Check the bot connection, or send to the others.`;
+    case "partial":
+      return `The bot could not read the DMs of ${who} back to the backup time. Check the bot connection, or send to the others.`;
+    default:
+      return `The bot could not read the DMs of ${who}. Check the bot connection, or send to the others.`;
+  }
+}
+
+function RestoreCheckPanel({
+  check,
+  timezone,
+  botOnline,
+  busy,
+  onSendToOthers,
+}: {
+  check: RestoreCheck;
+  timezone: string;
+  botOnline: boolean;
+  busy: boolean;
+  onSendToOthers: () => void;
+}) {
+  if (check.state === "finished") {
+    const summary = check.summary;
+    if (
+      !summary ||
+      nowSecs() - summary.at > RESTORE_SUMMARY_SECS ||
+      !check.summaryText
+    ) {
+      return null;
+    }
+    return (
+      <p className="save-state" id="restore-check" role="status">
+        <Icon name="check" size={16} />
+        {check.summaryText} Checked at {formatStamp(summary.at, timezone)}.
+      </p>
+    );
+  }
+  const backup = check.backupAt
+    ? ` The backup is from ${formatStamp(check.backupAt, timezone)}.`
+    : "";
+  if (check.state === "blocked") {
+    return (
+      <div id="restore-check">
+        <ProblemView
+          problem={{
+            code: "MSW-BACKUP-008",
+            message: `Restore check stopped. The bot sends nothing until it reads its own DMs.${backup} ${restoreBlockText(check)}`,
+            detail: null,
+          }}
+        />
+        {check.blockedReason !== "other_bot" ? (
+          <div className="settings-header-actions">
+            <Button
+              id="send-to-others-open"
+              variant="secondary"
+              disabled={busy}
+              onClick={onSendToOthers}
+            >
+              Send to the others
+            </Button>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+  if (check.state === "others") {
+    return (
+      <div className="warning warning--warn" role="status" id="restore-check">
+        <Icon name="alert" size={18} />
+        <p>
+          The bot sends again to every participant whose DMs it read.{" "}
+          {people(check.unreadParticipants)} still{" "}
+          {check.unreadParticipants === 1 ? "waits" : "wait"}: the bot sends
+          them no offer, no file, and no DM until it can read their DMs. To
+          stop the wait, remove the participant in People.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="warning warning--warn" role="status" id="restore-check">
+      <Icon name="alert" size={18} />
+      <p>
+        {botOnline
+          ? `Restore check running. The bot reads its own DMs to find each track that it sent after the backup. It sends nothing until the check ends.${backup}`
+          : `Restore check waiting. The bot sends nothing until it reads its own DMs.${backup} Choose Reconnect bot to start the check.`}
+      </p>
+    </div>
+  );
+}
+
+function SendToOthersDialog({
+  waiting,
+  onClose,
+  onConfirm,
+}: {
+  waiting: number;
+  onClose: () => void;
+  onConfirm: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<HostProblem | null>(null);
+
+  async function confirm() {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await onConfirm();
+      onClose();
+    } catch (reason) {
+      setProblem(describeHostError(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      title="Send to the others?"
+      labelledBy="send-to-others-title"
+      onClose={() => {
+        if (!busy) {
+          onClose();
+        }
+      }}
+      closeDisabled={busy}
+      returnFocusId="backups-title"
+      busy={busy}
+      footer={
+        <>
+          <Button variant="secondary" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" disabled={busy} onClick={confirm}>
+            Send to the others
+          </Button>
+        </>
+      }
+    >
+      <p>
+        The bot sends again to every participant whose DMs it read.{" "}
+        {people(waiting)} still {waiting === 1 ? "waits" : "wait"}: the bot
+        sends them no offer, no file, and no DM until it can read their DMs, or
+        until you remove them in People. The audit log records your choice.
+      </p>
+      {problem ? <ProblemView problem={problem} /> : null}
+    </Dialog>
   );
 }
 
@@ -1081,10 +1276,10 @@ const stalenessText: Record<RestorePreview["staleness"], string> = {
   none: "This computer has no event data. The app installs the backup. The bot stops. There is no current data to replace, so the app makes no recovery folder.",
   same: "The backup matches the event data on this computer.",
   older:
-    "This backup is older than the event data on this computer. The restore removes claims and submissions after the backup. A participant can receive a track that they already had. Restore only if you must.",
+    "This backup is older than the event data on this computer. The restore removes claims and submissions after the backup. Before the bot sends again, it reads its own DMs and finds each track that it sent after the backup. Restore only if you must.",
   newer: "This backup has changes that this computer does not have.",
   diverged:
-    "This backup comes from a different history. The record of who had which track can be wrong. A participant can receive a track that they already had. Restore only if you must.",
+    "This backup comes from a different history. Before the bot sends again, it reads its own DMs and finds each track that each person already had. Restore only if you must.",
 };
 
 function RestoreWizard({
@@ -1815,6 +2010,14 @@ function RestoreWizard({
                 backup folder to turn on automatic backups.
               </p>
             </>
+          ) : null}
+          {done.checkPending ? (
+            <p id="restore-check-note">
+              The bot sends nothing until it reads its own DMs. It finds each
+              track that it sent after the backup, so nobody gets a track
+              again. The check starts when the bot starts. This card shows the
+              result.
+            </p>
           ) : null}
           {tokenConfigured ? (
             <>

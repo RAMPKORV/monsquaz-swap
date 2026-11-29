@@ -21,7 +21,7 @@ use swap_discord::{
 use swap_files::{BlobStore, StoreError, sha256_hex};
 use thiserror::Error;
 
-use crate::effects::Effect;
+use crate::effects::{Effect, PromptAction, prompt_buttons};
 
 const BACKOFF_BASE_SECS: i64 = 30;
 const BACKOFF_CAP_SECS: i64 = 900;
@@ -89,6 +89,35 @@ pub enum PendingDelivery {
         assignment_id: String,
         content: String,
     },
+    /// A prompt with action buttons besides Leave (D-086): extension hours
+    /// or the title modal.
+    ActionPrompt {
+        user_id: String,
+        event_id: String,
+        content: String,
+        action: PromptAction,
+    },
+    /// A DM with choice buttons (D-086): the claim cap, the timezone, the
+    /// title, or the extension hours. The buttons are stored as sent.
+    ButtonDm {
+        user_id: String,
+        content: String,
+        buttons: Vec<Button>,
+    },
+    /// A file in a public channel. The payload holds the bytes, so a restart
+    /// sends the same file. The reveal posts `verify.txt` with it.
+    ChannelFile {
+        channel_id: String,
+        filename: String,
+        bytes: Vec<u8>,
+        content: String,
+    },
+    /// The leave message (D-090): a DM, so a restore check can read it. It
+    /// is the last DM to a person who left.
+    Left {
+        user_id: String,
+        event_id: String,
+    },
 }
 
 /// The text of the restore DM. It names no other participant.
@@ -140,6 +169,17 @@ impl PendingDelivery {
                 channel_id: channel_id.clone(),
                 content: content.clone(),
             },
+            Effect::ChannelFile {
+                channel_id,
+                filename,
+                bytes,
+                content,
+            } => Self::ChannelFile {
+                channel_id: channel_id.clone(),
+                filename: filename.clone(),
+                bytes: bytes.clone(),
+                content: content.clone(),
+            },
             Effect::HostAlert { key, content } => Self::HostAlert {
                 key: key.clone(),
                 content: content.clone(),
@@ -148,10 +188,22 @@ impl PendingDelivery {
                 user_id,
                 event_id,
                 content,
+                action: None,
             } => Self::Prompt {
                 user_id: user_id.clone(),
                 event_id: event_id.clone(),
                 content: content.clone(),
+            },
+            Effect::Prompt {
+                user_id,
+                event_id,
+                content,
+                action: Some(action),
+            } => Self::ActionPrompt {
+                user_id: user_id.clone(),
+                event_id: event_id.clone(),
+                content: content.clone(),
+                action: action.clone(),
             },
             Effect::ClaimReminder {
                 user_id,
@@ -174,29 +226,37 @@ impl PendingDelivery {
             | Self::File { user_id, .. }
             | Self::Pack { user_id, .. }
             | Self::Prompt { user_id, .. }
+            | Self::ActionPrompt { user_id, .. }
+            | Self::ButtonDm { user_id, .. }
             | Self::ClaimReminder { user_id, .. }
-            | Self::Restore { user_id, .. } => Some(user_id),
-            Self::Channel { .. } | Self::HostAlert { .. } => None,
+            | Self::Restore { user_id, .. }
+            | Self::Left { user_id, .. } => Some(user_id),
+            Self::Channel { .. } | Self::ChannelFile { .. } | Self::HostAlert { .. } => None,
         }
     }
 
     pub fn kind(&self) -> &'static str {
         match self {
-            Self::Dm { .. } => "dm",
+            Self::Dm { .. } | Self::ButtonDm { .. } => "dm",
             Self::Offer { .. } => "offer",
             Self::File { .. } => "file",
             Self::Pack { .. } => "pack",
             Self::Channel { .. } => "channel",
             Self::HostAlert { .. } => "host_alert",
-            Self::Prompt { .. } => "prompt",
+            Self::Prompt { .. } | Self::ActionPrompt { .. } => "prompt",
             Self::Restore { .. } => "restore",
+            Self::Left { .. } => "left",
             Self::ClaimReminder { .. } => "claim_reminder",
+            Self::ChannelFile { .. } => "channel_file",
         }
     }
 
     pub fn dedupe_key(&self, now: i64) -> String {
         match self {
-            Self::Dm { user_id, content } => {
+            Self::Dm { user_id, content }
+            | Self::ButtonDm {
+                user_id, content, ..
+            } => {
                 format!("dm:{user_id}:{now}:{}", sha256_hex(content.as_bytes()))
             }
             Self::Offer {
@@ -225,6 +285,9 @@ impl PendingDelivery {
             }
             Self::Prompt {
                 user_id, content, ..
+            }
+            | Self::ActionPrompt {
+                user_id, content, ..
             } => format!("prompt:{user_id}:{now}:{}", sha256_hex(content.as_bytes())),
             Self::ClaimReminder {
                 event_id,
@@ -236,6 +299,13 @@ impl PendingDelivery {
                 event_id,
                 issued_at,
             } => format!("restore:{event_id}:{user_id}:{issued_at}"),
+            Self::ChannelFile {
+                channel_id,
+                filename,
+                bytes,
+                ..
+            } => format!("channel_file:{channel_id}:{filename}:{}", sha256_hex(bytes)),
+            Self::Left { user_id, event_id } => format!("left:{event_id}:{user_id}:{now}"),
         }
     }
 
@@ -248,7 +318,7 @@ impl PendingDelivery {
         Ok(bytes)
     }
 
-    fn decode(bytes: &[u8]) -> Result<Self, DeliveryError> {
+    pub(crate) fn decode(bytes: &[u8]) -> Result<Self, DeliveryError> {
         let (version, body) = bytes
             .split_first()
             .ok_or_else(|| DeliveryError::Codec("empty payload".to_string()))?;
@@ -323,7 +393,10 @@ fn blocked_for_leaver(
     event_id: &str,
     delivery: &PendingDelivery,
 ) -> Result<bool, DeliveryError> {
-    if matches!(delivery, PendingDelivery::Restore { .. }) {
+    if matches!(
+        delivery,
+        PendingDelivery::Restore { .. } | PendingDelivery::Left { .. }
+    ) {
         return Ok(false);
     }
     let Some(user_id) = delivery.recipient_id() else {
@@ -348,8 +421,33 @@ pub(crate) fn leave_button(event_id: &str) -> Vec<Button> {
 
 /// The offer DM. It uses a Discord timestamp, never a raw epoch second and
 /// never a rounded hour count.
-pub(crate) fn offer_content(track_code: &str, due_at: i64) -> String {
+pub fn offer_content(track_code: &str, due_at: i64) -> String {
     format!("Track {track_code} is available. Claim before <t:{due_at}:f> (<t:{due_at}:R>).")
+}
+
+/// The caption of the track file after a claim. Restore recovery reads it
+/// back as a claim (D-090), so keep the start `Track <code>. Your turn`.
+pub fn track_file_caption(track_code: &str, due_at: i64) -> String {
+    format!(
+        "Track {track_code}. Your turn: edit it and send the file back here before <t:{due_at}:f> (<t:{due_at}:R>)."
+    )
+}
+
+/// The receipt for a skip. Restore recovery reads it back (D-090): a new
+/// form needs a parser case and a row in its caption history test.
+pub fn skip_receipt(track_code: &str) -> String {
+    format!("You skipped track {track_code}. Someone else gets it.")
+}
+
+/// The receipt for a submission. Restore recovery reads it back (D-090): a
+/// new form needs a parser case and a row in its caption history test.
+pub fn receipt_content(track_code: &str, due_at: Option<i64>) -> String {
+    match due_at {
+        Some(due) => format!(
+            "Got your edit of track {track_code}. You can send a newer file until <t:{due}:f>."
+        ),
+        None => format!("Got your edit of track {track_code}."),
+    }
 }
 
 /// The offer DM buttons: Claim this offer, Skip it, or Leave the event. The
@@ -504,11 +602,31 @@ impl DeliveryWorker {
             }
             PendingDelivery::Prompt { content, .. }
             | PendingDelivery::ClaimReminder { content, .. } => content.clone(),
+            PendingDelivery::Left { .. } => crate::restore_recovery::LEFT_TEXT.to_string(),
+            PendingDelivery::ButtonDm {
+                content,
+                buttons: stored,
+                ..
+            } => {
+                buttons = stored.clone();
+                content.clone()
+            }
+            PendingDelivery::ActionPrompt {
+                event_id,
+                content,
+                action,
+                ..
+            } => {
+                buttons = prompt_buttons(event_id, Some(action));
+                content.clone()
+            }
             PendingDelivery::Restore { event_id, .. } => {
                 buttons = restore_buttons(event_id);
                 RESTORE_TEXT.to_string()
             }
-            PendingDelivery::Channel { .. } | PendingDelivery::HostAlert { .. } => {
+            PendingDelivery::Channel { .. }
+            | PendingDelivery::ChannelFile { .. }
+            | PendingDelivery::HostAlert { .. } => {
                 return Ok(false);
             }
         };
@@ -531,7 +649,7 @@ impl DeliveryWorker {
         now: i64,
         limit: usize,
     ) -> Result<DeliveryReport, DeliveryError> {
-        let rows = DeliveryRepo::due(db_guard(self).conn(), now, limit)?;
+        let rows = due_rows(db_guard(self).conn(), now, limit)?;
         let mut report = DeliveryReport::default();
         for row in rows {
             // Single-writer fence (writer::still_writer): a takeover stops this send.
@@ -825,7 +943,7 @@ pub async fn dispatch_pending(
     now: i64,
     limit: usize,
 ) -> Result<DeliveryReport, DeliveryError> {
-    let rows = DeliveryRepo::due(db.conn(), now, limit)?;
+    let rows = due_rows(db.conn(), now, limit)?;
     let mut report = DeliveryReport::default();
     for row in rows {
         let delivery = match PendingDelivery::decode(&row.payload) {
@@ -971,6 +1089,24 @@ async fn deliver(
             )
             .await
             .map(Some),
+        PendingDelivery::ChannelFile {
+            channel_id,
+            filename,
+            bytes,
+            content,
+        } => discord
+            .send_file_to_channel(
+                &DiscordChannelId::new(channel_id.clone()),
+                OutboundFile {
+                    nonce: nonce.clone(),
+                    buttons: Vec::new(),
+                    filename: filename.clone(),
+                    bytes: bytes.clone(),
+                    caption: content.clone(),
+                },
+            )
+            .await
+            .map(Some),
         PendingDelivery::Prompt {
             user_id,
             event_id,
@@ -992,6 +1128,48 @@ async fn deliver(
             )
             .await
             .map(Some),
+        PendingDelivery::ActionPrompt {
+            user_id,
+            event_id,
+            content,
+            action,
+        } => discord
+            .send_dm(
+                &DiscordUserId::new(user_id.clone()),
+                OutboundMessage {
+                    nonce: nonce.clone(),
+                    content: content.clone(),
+                    buttons: prompt_buttons(event_id, Some(action)),
+                },
+            )
+            .await
+            .map(Some),
+        PendingDelivery::Left { user_id, .. } => discord
+            .send_dm(
+                &DiscordUserId::new(user_id.clone()),
+                OutboundMessage {
+                    nonce: nonce.clone(),
+                    content: crate::restore_recovery::LEFT_TEXT.to_string(),
+                    buttons: Vec::new(),
+                },
+            )
+            .await
+            .map(Some),
+        PendingDelivery::ButtonDm {
+            user_id,
+            content,
+            buttons,
+        } => discord
+            .send_dm(
+                &DiscordUserId::new(user_id.clone()),
+                OutboundMessage {
+                    nonce: nonce.clone(),
+                    content: content.clone(),
+                    buttons: buttons.clone(),
+                },
+            )
+            .await
+            .map(Some),
         PendingDelivery::Restore {
             user_id, event_id, ..
         } => discord
@@ -1009,6 +1187,32 @@ async fn deliver(
             "host alerts must use the delivery worker".to_string(),
         )),
     }
+}
+
+/// The rows the worker may send now (D-090). While a restore check waits,
+/// none. After "Send to the others", every row except those to an unread
+/// person: those rows wait, untouched.
+fn due_rows(
+    conn: &Connection,
+    now: i64,
+    limit: usize,
+) -> Result<Vec<DeliveryRecord>, DeliveryError> {
+    let Some(pending) = swap_db::restore_recovery::pending(conn)? else {
+        return Ok(DeliveryRepo::due(conn, now, limit)?);
+    };
+    if !pending.send_to_others {
+        return Ok(Vec::new());
+    }
+    // Held rows stay due; read past them, so they cannot block the others.
+    Ok(DeliveryRepo::due(conn, now, usize::MAX >> 1)?
+        .into_iter()
+        .filter(|row| {
+            row.recipient_id
+                .as_deref()
+                .is_none_or(|user| !pending.holds(user))
+        })
+        .take(limit)
+        .collect())
 }
 
 /// Cancel one row that a leave raced with. The audit keeps the reason.
@@ -1049,9 +1253,14 @@ fn user_of(delivery: &PendingDelivery) -> Option<&str> {
         | PendingDelivery::File { user_id, .. }
         | PendingDelivery::Pack { user_id, .. }
         | PendingDelivery::Prompt { user_id, .. }
+        | PendingDelivery::ActionPrompt { user_id, .. }
+        | PendingDelivery::ButtonDm { user_id, .. }
         | PendingDelivery::ClaimReminder { user_id, .. }
-        | PendingDelivery::Restore { user_id, .. } => Some(user_id),
-        PendingDelivery::Channel { .. } | PendingDelivery::HostAlert { .. } => None,
+        | PendingDelivery::Restore { user_id, .. }
+        | PendingDelivery::Left { user_id, .. } => Some(user_id),
+        PendingDelivery::Channel { .. }
+        | PendingDelivery::ChannelFile { .. }
+        | PendingDelivery::HostAlert { .. } => None,
     }
 }
 

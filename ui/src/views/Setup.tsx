@@ -104,8 +104,8 @@ export function SetupView({
   }
 
   const reminderInvalid = claimReminderInvalid(draft);
-  const canContinue =
-    (step !== 0 || draft.name.trim().length > 0) && !reminderInvalid;
+  const nameMissing = step === 0 && draft.name.trim().length === 0;
+  const canContinue = !nameMissing && !reminderInvalid;
   const isLast = step === activeSteps.length - 1;
   // A disabled Continue or Create says why, next to the button.
   const blocker =
@@ -281,7 +281,7 @@ function BasicsStep({
           aria-describedby="event-name-help"
           className="input"
           value={draft.name}
-          placeholder="Night Shift Vol. 2"
+          placeholder="For example, Winter Swap"
           onChange={(event) => update("name", event.target.value)}
         />
       </Field>
@@ -383,7 +383,7 @@ function BasicsStep({
           help={
             draft.scheduleVisibility === "Hidden"
               ? "Participants see only their own assignments. Group names and which group seeded a track stay hidden."
-              : "Warning: the open schedule shows the full matrix, seed owners, editor names, titles, and comments. The event has no anonymity."
+              : "Warning: the open schedule shows everyone who edits which track in each round. Seed owners, titles, and comments stay hidden until the reveal."
           }
         >
           <select
@@ -399,7 +399,7 @@ function BasicsStep({
             }
           >
             <option value="Hidden">Own assignments only (recommended)</option>
-            <option value="Open">Open schedule (no anonymity)</option>
+            <option value="Open">Open schedule (names visible)</option>
           </select>
         </Field>
       </div>
@@ -815,7 +815,20 @@ function FilesStep({
   return (
     <div className="wizard-grid">
       <div className="form-grid">
-        <Field label="Starter pack type" htmlFor="pack-type" help="The module template and samples people start from." helpId="pack-help">
+        <Field
+          label="Starter pack type"
+          htmlFor="pack-type"
+          help={
+            draft.packType === "None"
+              ? "No starter pack. People make a seed from scratch, and Round 1 opens without an upload."
+              : draft.packType === "Reference track"
+                ? "One track that sets the style. People must not use its audio."
+                : draft.packType === "Samples only"
+                  ? "Samples only. People use their own module."
+                  : "The module template and samples people start from."
+          }
+          helpId="pack-help"
+        >
           <select
             id="pack-type"
           aria-describedby="pack-help"
@@ -831,15 +844,17 @@ function FilesStep({
             <option>None</option>
           </select>
         </Field>
-        <div className="field">
-          <span className="field-label">Pack review</span>
-          <Toggle
-            checked={draft.packRequired}
-            onChange={(next) => update("packRequired", next)}
-            label="Review unknown samples"
-            description="Flag new samples and instruments for the host. Never reject automatically."
-          />
-        </div>
+        {draft.packType !== "None" ? (
+          <div className="field">
+            <span className="field-label">Pack review</span>
+            <Toggle
+              checked={draft.packRequired}
+              onChange={(next) => update("packRequired", next)}
+              label="Review unknown samples"
+              description="Flag new samples and instruments for the host. Never reject automatically."
+            />
+          </div>
+        ) : null}
       </div>
 
       <fieldset className="allowlist-field">
@@ -1243,7 +1258,7 @@ function ReviewStep({
           label="Schedule visibility"
           value={
             draft.scheduleVisibility === "Open"
-              ? "Open (no anonymity)"
+              ? "Open (names visible)"
               : "Own assignments only"
           }
         />

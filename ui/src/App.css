@@ -1300,6 +1300,10 @@ button.status-chip:hover {
 }
 
 .state-panel__action {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
   margin-top: 4px;
 }
 
@@ -3945,11 +3949,6 @@ select.input {
   font-size: var(--text-md);
 }
 
-.join-steps li > span {
-  display: block;
-  font-size: var(--text-md);
-}
-
 .join-steps code {
   display: block;
   overflow-wrap: anywhere;
@@ -3961,13 +3960,18 @@ select.input {
   color: var(--text);
   font-family: var(--font-mono);
   font-size: var(--text-md);
+  font-weight: 500;
   white-space: pre-wrap;
 }
 
 .join-steps p {
-  margin: 4px 0 0;
-  color: var(--muted);
+  margin: 0;
+  color: var(--text);
   font-size: var(--text-md);
+}
+
+.join-steps code + p {
+  margin-top: 8px;
 }
 
 .join-formats {

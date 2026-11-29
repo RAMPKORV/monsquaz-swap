@@ -25,6 +25,9 @@ function event(overrides: Partial<EventSummary>): EventSummary {
     seedDeadlineAt: null,
     lateSeedCount: 0,
     packId: null,
+    packType: "Module template + samples",
+    packNeeded: true,
+    rotation: "Participants",
     openSchedule: false,
     handoffPolicy: "Strict",
     fillInFlow: "host_appoints",
@@ -73,6 +76,15 @@ describe("mission phase line", () => {
 });
 
 describe("quiet line", () => {
+  it("names the next round as the host task, not as nothing to do", () => {
+    expect(quietLine(event({ phase: "between-rounds", round: 3, nextRound: 4 }))).toBe(
+      "Round 4 is ready. Open it when you are.",
+    );
+    expect(quietLine(event({ phase: "rounds-complete", round: 12, nextRound: null }))).toBe(
+      "Every round is complete. Reveal the event when you are.",
+    );
+  });
+
   it("keeps the current round deadline in one calm sentence", () => {
     expect(quietLine(event({}), "Europe/Stockholm")).toBe(
       "Nothing needs you. Round 3 deadline passed; close the round when the work is in.",

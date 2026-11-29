@@ -15,7 +15,7 @@ jobs:
   tla-pr:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -45,11 +45,21 @@ jobs:
       - name: TLA+ PR model and mutations
         if: steps.changed.outputs.run == 'true'
         run: scripts/formal/check.sh
+      # MSW-108: Apalache 0.63.0, pinned by SHA-256 in the script. The
+      # inductive checks and their mutations take about 2 minutes.
+      - uses: actions/cache@v4
+        if: steps.changed.outputs.run == 'true'
+        with:
+          path: target/apalache
+          key: apalache-${{ runner.os }}-0.63.0-a756e96a
+      - name: Apalache inductive invariants and mutations
+        if: steps.changed.outputs.run == 'true'
+        run: scripts/formal/apalache.sh
 
   tla-nightly:
     if: github.workflow == 'Formal' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v4
@@ -62,6 +72,12 @@ jobs:
           key: tla-${{ runner.os }}-1.8.0-mirror-df7cef5d
       - name: TLA+ nightly model
         run: scripts/formal/check.sh nightly
+      - uses: actions/cache@v4
+        with:
+          path: target/apalache
+          key: apalache-${{ runner.os }}-0.63.0-a756e96a
+      - name: Apalache inductive invariants, wider roster
+        run: scripts/formal/apalache.sh nightly
       - name: Trace replay backstop
         run: scripts/trace-check.sh
 
@@ -137,7 +153,7 @@ jobs:
         env:
           VERUS: verus
         run: crates/swap-plan-check/verus/conformance.sh
-      - name: Four proof mutations
+      - name: Proof mutations and the vacuity probe
         if: steps.changed.outputs.run == 'true'
         env:
           VERUS: verus
@@ -167,7 +183,7 @@ jobs:
         env:
           VERUS: verus
         run: crates/swap-plan-check/verus/conformance.sh
-      - name: Four proof mutations
+      - name: Proof mutations and the vacuity probe
         env:
           VERUS: verus
         run: crates/swap-plan-check/verus/mutations.sh

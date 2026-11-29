@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the pinned Refract CLI, start the demo host, and run the design gate.
-# Usage: scripts/design-check.sh [--update-baseline] [--baseline-issue MSW-###]
+# Usage: scripts/design-check.sh [--only <page>] [--update-baseline] [--baseline-issue MSW-###]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -13,17 +13,19 @@ if ! command -v pnpm >/dev/null 2>&1; then
   exit 1
 fi
 
-node --test scripts/design-rules.test.mjs >/dev/null || {
-  echo "design: the rule unit tests failed. Run node --test scripts/design-rules.test.mjs" >&2
+node --test scripts/design-rules.test.mjs scripts/tests/design-runs.test.mjs >/dev/null || {
+  echo "design: the rule unit tests failed." >&2
+  echo "design: run node --test scripts/design-rules.test.mjs scripts/tests/design-runs.test.mjs" >&2
   exit 1
 }
 
 CACHE="$(scripts/install-refract.sh)"
 BASE_PORT="${DESIGN_PORT:-4199}"
 PORT=""
+# A port probe must never wait for a socket that accepts and never answers.
 for offset in 0 1 2 3 4 5 6 7 8 9; do
   candidate=$((BASE_PORT + offset))
-  if ! curl -s -o /dev/null "http://127.0.0.1:$candidate/"; then
+  if ! curl -s --max-time 2 -o /dev/null "http://127.0.0.1:$candidate/"; then
     PORT="$candidate"
     break
   fi
@@ -32,7 +34,9 @@ if [ -z "$PORT" ]; then
   echo "design: no free port near $BASE_PORT" >&2
   exit 1
 fi
-LOG="${TMPDIR:-/tmp}/monsquaz-design-preview-$PORT.log"
+
+mkdir -p target
+LOG="$PWD/target/design-preview-$PORT.log"
 
 (
   cd ui
@@ -42,17 +46,25 @@ LOG="${TMPDIR:-/tmp}/monsquaz-design-preview-$PORT.log"
     --strictPort
 ) >"$LOG" 2>&1 &
 SERVER_PID=$!
-trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+trap 'kill "$SERVER_PID" 2>/dev/null || true; wait "$SERVER_PID" 2>/dev/null || true' EXIT
 
+ready=""
 for _ in $(seq 1 60); do
-  if curl -s -o /dev/null "http://127.0.0.1:$PORT/"; then
+  if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+    echo "design: the demo server exited during startup. See $LOG" >&2
+    tail -n 20 "$LOG" >&2
+    exit 1
+  fi
+  if curl -s --max-time 2 -o /dev/null "http://127.0.0.1:$PORT/"; then
+    ready=1
     break
   fi
   sleep 0.5
 done
 
-if ! curl -s -o /dev/null "http://127.0.0.1:$PORT/"; then
-  echo "design: the demo server did not start. See $LOG" >&2
+if [ -z "$ready" ]; then
+  echo "design: the demo server did not answer on port $PORT within 30s. See $LOG" >&2
+  tail -n 20 "$LOG" >&2
   exit 1
 fi
 

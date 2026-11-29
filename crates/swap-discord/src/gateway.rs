@@ -10,21 +10,17 @@ use crate::InboundEvent;
 /// Subcommands that every guild-scoped `swap` command contains.
 pub const SWAP_SUBCOMMANDS: &[(&str, &str)] = &[
     ("join", "Join the event with one seed track."),
-    ("status", "Show your current assignment and deadline."),
+    ("status", "Show your tracks and deadlines."),
     ("claim", "Claim the track offered to you."),
-    ("submit", "Submit a new version of the track you hold."),
     ("skip", "Skip the current offer without claiming it."),
-    ("pause", "Pause your own participation."),
-    ("resume", "Resume your own participation."),
+    ("pause", "Stop new offers for now."),
+    ("resume", "Get offers again."),
     ("extend", "Ask the host for more time."),
     ("leave", "Leave the event."),
     ("help", "Show the participant help."),
-    ("schedule", "Show the public schedule summary."),
-    ("fillin", "Ask to join as a fill-in."),
-    ("title", "Set the anonymous track title."),
-    ("host-lock", "Lock the roster or schedule."),
-    ("host-reveal", "Reveal the event."),
-    ("host-status", "Show host diagnostics."),
+    ("stepin", "How stepping in works."),
+    ("title", "Name the track you finished."),
+    ("verify", "Get the schedule check file after the reveal."),
 ];
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
@@ -1141,11 +1137,25 @@ mod tests {
 
     #[test]
     fn the_command_set_covers_every_contract_subcommand() {
-        assert_eq!(SWAP_SUBCOMMANDS.len(), 16);
+        assert_eq!(SWAP_SUBCOMMANDS.len(), 12);
+        let description = |wanted: &str| {
+            SWAP_SUBCOMMANDS
+                .iter()
+                .find(|(name, _)| *name == wanted)
+                .map(|(_, description)| *description)
+        };
+        assert_eq!(description("pause"), Some("Stop new offers for now."));
+        assert_eq!(description("resume"), Some("Get offers again."));
+        assert_eq!(description("title"), Some("Name the track you finished."));
+        assert_eq!(
+            description("status"),
+            Some("Show your tracks and deadlines.")
+        );
+        assert_eq!(description("stepin"), Some("How stepping in works."));
         assert!(
             SWAP_SUBCOMMANDS
                 .iter()
-                .any(|(name, _)| *name == "host-lock")
+                .all(|(name, _)| !name.starts_with("host-"))
         );
         for (name, _) in SWAP_SUBCOMMANDS {
             assert!(

@@ -4,18 +4,11 @@ import { Button, Field, PageHeader, Skeleton, StatusChip, Toggle } from "../comp
 import { Icon } from "../icons";
 import { BackupCard } from "./Backups";
 
-const timezones = [
-  "Europe/Stockholm",
-  "Europe/London",
-  "Europe/Berlin",
-  "America/New_York",
-  "America/Chicago",
-  "America/Los_Angeles",
-  "America/Argentina/Buenos_Aires",
-  "Asia/Tokyo",
-  "Australia/Sydney",
-  "UTC",
-];
+/** Every IANA zone the platform knows, with the saved zone first if missing. */
+export function timezoneOptions(current: string): string[] {
+  const zones = Intl.supportedValuesOf?.("timeZone") ?? ["UTC"];
+  return zones.includes(current) ? zones : [current, ...zones];
+}
 
 const themes: Array<{
   value: HostSettings["theme"];
@@ -327,7 +320,7 @@ export function SettingsView({
                   aria-describedby="timezone-help"
                   onChange={(event) => update("timezone", event.target.value)}
                 >
-                  {timezones.map((zone) => (
+                  {timezoneOptions(settings.timezone).map((zone) => (
                     <option value={zone} key={zone}>
                       {zone}
                     </option>

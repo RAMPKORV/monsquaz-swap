@@ -80,6 +80,8 @@ Rules for messages:
   context into the action.
 - Do not ask for an opaque ID, a track code, or a round number. Use an inline
   action, a picker, or a default.
+- No slash command takes an option (D-086). Show every choice as buttons, one
+  step at a time. Free text uses a button that opens a modal with one field.
 - Classify every field, step, dialog, command, and confirmation: `REMOVE`,
   `DERIVE`, `DEFAULT`, `CARRY`, `PICK`, or `KEEP`.
 - Prefer an action on the object (cell, card, row) over a form that describes

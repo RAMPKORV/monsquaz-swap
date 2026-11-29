@@ -23,6 +23,14 @@ pub enum Action {
     Status,
     Schedule,
     Help,
+    /// Set the claim cap. The token is the cap; none shows the choice.
+    Tracks,
+    /// Show the zones of one region. The token is the region; none shows
+    /// the regions.
+    Region,
+    /// Set the timezone. The token is the zone index, or `skip`.
+    Zone,
+    Verify,
 }
 
 impl Action {
@@ -46,6 +54,10 @@ impl Action {
             Self::Status => "status",
             Self::Schedule => "schedule",
             Self::Help => "help",
+            Self::Tracks => "tracks",
+            Self::Region => "region",
+            Self::Zone => "zone",
+            Self::Verify => "verify",
         }
     }
 
@@ -69,6 +81,10 @@ impl Action {
             "status" => Self::Status,
             "schedule" => Self::Schedule,
             "help" => Self::Help,
+            "tracks" => Self::Tracks,
+            "region" => Self::Region,
+            "zone" => Self::Zone,
+            "verify" => Self::Verify,
             _ => return None,
         })
     }
@@ -292,6 +308,7 @@ mod tests {
                 Action::Status,
                 Action::Schedule,
                 Action::Help,
+                Action::Verify,
             ];
             let id = CustomId::new(event, actions[action_index], token).unwrap();
             let parsed = CustomId::parse(&id.to_string()).unwrap();

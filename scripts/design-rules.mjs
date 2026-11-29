@@ -138,18 +138,6 @@ export function contrastWithOpacity(
   return contrastRatio(renderedForeground, renderedBackground);
 }
 
-/**
- * True when a Refract render failed on the fixed 10 second
- * waitForFunction timeout, not on a real design finding. The caller retries
- * only this class of error.
- */
-export function isRetryableRenderError(error) {
-  const text = `${error?.name ?? ""} ${error?.message ?? ""}`;
-  return /waitForFunction|did not become truthy|TimeoutError|timed out|timeout/i.test(
-    text,
-  );
-}
-
 // ------------------------------------------------------------ unstyled-class
 
 /** Split a selector on top-level commas or combinators, outside parentheses. */

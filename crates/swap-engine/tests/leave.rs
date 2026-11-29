@@ -502,6 +502,7 @@ fn leave_command(user_id: &str) -> InboundEvent {
         interaction: InteractionRef::new("i-1", "token"),
         user_id: DiscordUserId::new(user_id),
         guild_id: None,
+        author_name: None,
         command: SlashCommand::Leave,
         options: Default::default(),
     }
@@ -528,7 +529,7 @@ async fn the_leave_command_shows_a_warning_and_changes_nothing() {
     let replies = discord.ephemeral_replies();
     assert_eq!(replies.len(), 1);
     let reply = &replies[0].reply;
-    assert!(reply.content.contains("returns unchanged"));
+    assert!(reply.content.contains("moves on unchanged"));
     assert!(reply.content.contains("Only the host"));
     let confirm = CustomId::parse(&reply.buttons[0].custom_id).unwrap();
     assert_eq!(confirm.action(), Action::ConfirmLeave);
@@ -562,13 +563,14 @@ async fn the_leave_button_on_a_dm_shows_the_same_warning() {
         replies[0]
             .reply
             .content
-            .contains("A seed that you own stays")
+            .contains("Your seed and credits stay")
     );
     assert!(discord.sent_dms().is_empty());
 }
 
+// scenario: A confirmed leave ends with one leave DM
 #[tokio::test]
-async fn a_confirm_within_15_minutes_leaves_without_a_dm() {
+async fn a_confirm_within_15_minutes_leaves_with_one_leave_dm() {
     let fixture = Fixture::started(3, EventSettings::default());
     let discord = Arc::new(FakeDiscord::new());
     let issued = T4;
@@ -596,12 +598,17 @@ async fn a_confirm_within_15_minutes_leaves_without_a_dm() {
         );
     }
     assert_eq!(discord.ephemeral_replies().len(), 1);
-    assert!(
-        discord
-            .sent_dms()
-            .iter()
-            .all(|dm| dm.user_id != DiscordUserId::new(user(0))),
-        "the leaver gets no DM"
+    // D-090: the leave message is a DM, so a restore check can read it. It
+    // is the only DM to the leaver.
+    let to_leaver: Vec<String> = discord
+        .sent_dms()
+        .iter()
+        .filter(|dm| dm.user_id == DiscordUserId::new(user(0)))
+        .map(|dm| dm.message.content.clone())
+        .collect();
+    assert_eq!(
+        to_leaver,
+        vec!["You left the swap. The bot won't message you again.".to_string()]
     );
     assert!(discord.sent_files().is_empty());
 }
@@ -650,6 +657,7 @@ async fn a_leaver_gets_an_ephemeral_answer_and_no_dm_for_other_commands() {
             interaction: InteractionRef::new("i-3", "token"),
             user_id: DiscordUserId::new(user(0)),
             guild_id: None,
+            author_name: None,
             command: SlashCommand::Claim,
             options: Default::default(),
         })
@@ -707,6 +715,7 @@ async fn an_offer_dm_and_a_track_file_carry_a_leave_button() {
     );
 }
 
+// scenario: A return after a leave stays a return after a restore
 #[tokio::test]
 async fn the_restore_dm_asks_for_consent_and_confirm_restores() {
     let fixture = Fixture::started(3, EventSettings::default());
@@ -743,15 +752,28 @@ async fn the_restore_dm_asks_for_consent_and_confirm_restores() {
         .process(button(&user(0), &dms[0].message.buttons[0].custom_id))
         .await
         .unwrap();
-    let db = db.lock().unwrap();
-    assert_eq!(
-        ParticipantRepo::get(db.conn(), EVENT, &user(0))
-            .unwrap()
-            .unwrap()
-            .membership,
-        Membership::Active
-    );
+    service.drain_pending().await.unwrap();
+    {
+        let db = db.lock().unwrap();
+        assert_eq!(
+            ParticipantRepo::get(db.conn(), EVENT, &user(0))
+                .unwrap()
+                .unwrap()
+                .membership,
+            Membership::Active
+        );
+    }
     assert_eq!(discord.ephemeral_replies().len(), 1);
+    // D-090: the return is a DM, so a restore check can read it.
+    let last = discord
+        .sent_dms()
+        .into_iter()
+        .rfind(|dm| dm.user_id == DiscordUserId::new(user(0)))
+        .unwrap();
+    assert_eq!(
+        last.message.content,
+        "Welcome back. You get your planned turns again from the next round that opens."
+    );
 }
 
 #[test]
@@ -931,6 +953,6 @@ async fn a_leaver_who_sends_a_file_gets_one_direct_answer() {
         .filter(|dm| dm.user_id == DiscordUserId::new(user(0)))
         .collect();
     assert_eq!(dms.len(), 1);
-    assert!(dms[0].message.content.contains("left this event"));
+    assert!(dms[0].message.content.contains("left this swap"));
     assert!(discord.sent_files().is_empty());
 }

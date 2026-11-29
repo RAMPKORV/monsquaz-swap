@@ -19,9 +19,9 @@ pub mod state;
 
 pub use async_queue::{AsyncCandidate, AsyncChoice, choose_async_offers};
 pub use groups::{
-    GroupPhase, GroupSchedule, GroupScheduleError, GroupShape, GroupWarning, MAX_GROUP_COUNT,
-    MAX_GROUP_SIZE, MAX_PHASES, MIN_GROUP_SIZE, MIN_PHASES, default_cadence, group_schedule,
-    group_sizes, group_warnings, phase_count, suggest_groups,
+    GroupPhase, GroupRotation, GroupSchedule, GroupScheduleError, GroupShape, GroupWarning,
+    MAX_GROUP_COUNT, MAX_GROUP_SIZE, MAX_PHASES, MIN_GROUP_SIZE, MIN_PHASES, default_cadence,
+    group_schedule, group_sizes, group_warnings, phase_count, suggest_groups,
 };
 pub use ids::{ParticipantId, TrackCode};
 pub use ledger::{LedgerError, SeenLedger, Touch};

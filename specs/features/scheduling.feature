@@ -66,6 +66,43 @@ Feature: Classic anonymous scheduling
     And the commitment does not include any file hash
     And the schedule cannot change without a new plan version
 
+  Scenario: The plan check refuses a lock with an invalid round
+    Given the host generated the schedule
+    And a round of the plan leaves a person out
+    When the host locks the schedule
+    Then the app refuses the lock
+    And the app names the round
+    And the event stays in schedule review
+    And the app tells the host to generate the schedule again
+
+  @pending
+  Scenario: The plan check explains a round that cannot be complete
+    Given a round has more tracks than people who can take them
+    When the host locks the schedule
+    Then the app refuses the lock
+    And the app names the tracks and every person who can take them
+
+  Scenario: A participant gets the seal file with swap verify
+    Given a revealed event with a committed plan
+    When a participant runs "/swap verify"
+    Then the bot sends the verification file to the participant
+    And the message tells the participant how to check the file
+
+  Scenario: Swap verify sends no seal before the reveal
+    Given an active event with a committed plan
+    And no revealed event for the participant
+    When a participant runs "/swap verify"
+    Then the bot sends no verification file
+    And the bot tells the participant that the seal comes with the reveal
+
+  Scenario: A participant in two revealed events picks the event to verify
+    Given a participant in two revealed events
+    When the participant runs "/swap verify"
+    Then the bot shows one button for each revealed event
+    And the bot sends no verification file yet
+    When the participant presses the button of one event
+    Then the bot sends the verification file of that event
+
   @pending
   Scenario: A replan creates a new commitment
     Given a locked schedule

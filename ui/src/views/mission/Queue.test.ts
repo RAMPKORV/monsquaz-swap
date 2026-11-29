@@ -43,6 +43,9 @@ function mission(
       seedDeadlineAt: null,
       lateSeedCount: 0,
       packId: null,
+      packType: "Module template + samples",
+      packNeeded: true,
+      rotation: "Participants",
       openSchedule: false,
       handoffPolicy: "Strict",
       fillInFlow: "host_appoints",
@@ -69,6 +72,60 @@ function mission(
 }
 
 describe("buildQueue", () => {
+  // scenario: A late async seed waits for host review
+  it("asks the host to review an async late seed with its quotas", () => {
+    const base = mission([]);
+    const asyncMission: MissionControl = {
+      ...base,
+      event: { ...base.event!, mode: "Async" },
+      lateSeeds: [
+        {
+          id: "late-1",
+          displayName: "Lou",
+          trackCode: "SLATE",
+          createdAt: 1,
+          feasibility: {
+            allowed: true,
+            reasonCode: null,
+            reason: null,
+            lateJoinerQuota: 2,
+            trackMinEditors: 1,
+          },
+        },
+        {
+          id: "late-2",
+          displayName: "Kim",
+          trackCode: "SFULL",
+          createdAt: 2,
+          feasibility: {
+            allowed: false,
+            reasonCode: "capacity_full",
+            reason: "No participant can claim another track (claim cap reached).",
+            lateJoinerQuota: 2,
+            trackMinEditors: 1,
+          },
+        },
+      ],
+    };
+    const queue = buildQueue(asyncMission);
+    expect(queue.map((item) => item.kind)).toEqual(["Late seed", "Late seed"]);
+    expect(queue[0].consequence).toContain("Accept adds track SLATE and Lou to the queue.");
+    expect(queue[0].consequence).toContain("Lou gets 2 claims");
+    expect(queue[0].consequence).toContain("needs 1 editor");
+    const refused = buildQueue({
+      ...asyncMission,
+      lateSeeds: asyncMission.lateSeeds.slice(1),
+    });
+    const onLateSeed = vi.fn();
+    const handlers = { onLateSeed } as unknown as QueueHandlers;
+    render(createElement(Queue, { items: refused, handlers, empty: null }));
+    expect(screen.getByRole("button", { name: "Accept seed" })).toBeDisabled();
+    expect(screen.getByText(/claim cap reached/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Decline" }));
+    expect(onLateSeed).toHaveBeenCalledWith(refused[0], false);
+  });
+
+
   it("puts an expiry before an extension", () => {
     const queue = buildQueue(
       mission([

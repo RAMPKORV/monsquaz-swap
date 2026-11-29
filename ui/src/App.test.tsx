@@ -7,6 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import App, { lifecycleState } from "./App";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { demoMissionControl } from "./data/demo";
 import {
   loadRevealPackage,
@@ -354,10 +355,17 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  // scenario: Mission control names the next round as the host task
   it("opens the next round from mission control", async () => {
     setUrl("?demo=1&state=round-ready");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    expect(
+      screen.getByText("Round 4 is ready. Open it when you are."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing needs you/)).not.toBeInTheDocument();
+    const primary = screen.getByRole("button", { name: "Open Round 4" });
+    expect(primary).toHaveClass("button--primary");
     fireEvent.click(screen.getByRole("button", { name: "Open Round 4" }));
     expect(await screen.findByText(/Round 4 opened/i)).toBeInTheDocument();
   });
@@ -376,6 +384,7 @@ describe("App", () => {
     expect(await screen.findByText(/Seed round closed\./i)).toBeInTheDocument();
   });
 
+  // scenario: Mission control leads to the reveal after the last round
   it("reveals the event from mission control", async () => {
     setUrl("?demo=1&state=reveal-ready");
     render(<App />);
@@ -694,7 +703,7 @@ describe("App", () => {
       expect.stringContaining("20 MiB"),
     );
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
-      expect.stringContaining("4. Make one track from the starter pack"),
+      expect.stringContaining("3. Make one track from the starter pack"),
     );
   });
 
@@ -741,8 +750,23 @@ describe("App", () => {
     ).toBeInTheDocument();
     expect(writeText).toHaveBeenCalled();
     expect(
-      screen.getByText(/1\. In the server, run \/swap join\./),
+      screen.getByText(/1\. Run \/swap join in the server\./),
     ).toBeInTheDocument();
+  });
+
+  it("renders every join step with its values and no placeholder", async () => {
+    setUrl("?demo=1&state=join-phase&view=mission");
+    render(<App />);
+    const heading = await screen.findByRole("heading", {
+      name: "Invite participants",
+    });
+    const card = heading.closest("section")!;
+    expect(card.textContent).not.toMatch(/\{[a-z]+\}/);
+    expect(card.textContent).toContain("Run /swap join in the server.");
+    expect(card.textContent).toMatch(
+      /The bot then asks in your DMs how many tracks you will edit/,
+    );
+    expect(card.querySelector(".join-steps strong")).toBeNull();
   });
 
   it("shows the join instructions in the setup review", async () => {
@@ -847,7 +871,7 @@ describe("App", () => {
       await screen.findByRole("heading", { level: 1, name: "Participants" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { level: 2, name: "The local service did not answer" }),
+      screen.getByRole("heading", { level: 2, name: "Couldn't start" }),
     ).toBeInTheDocument();
   });
 
@@ -867,6 +891,36 @@ describe("App", () => {
     expect(
       await screen.findByRole("heading", { name: "Connect the Discord bot" }),
     ).toBeInTheDocument();
+  });
+
+  // scenario: The host sees why Continue is not available without an event name
+  it("does not show sample data as the event name on the first run", async () => {
+    setUrl("?demo=1&state=empty&view=setup");
+    render(<App />);
+    const name = await screen.findByLabelText("Event name");
+    expect(name).toHaveValue("");
+    expect(name).not.toHaveAttribute("placeholder", "Night Shift Vol. 2");
+    const next = screen.getByRole("button", { name: "Continue" });
+    expect(next).toBeDisabled();
+    expect(next).toHaveAccessibleDescription("Add an event name to continue.");
+    expect(screen.getByText("Add an event name to continue.")).toBeVisible();
+    fireEvent.change(name, { target: { value: "Winter Swap" } });
+    expect(next).toBeEnabled();
+    expect(screen.queryByText("Add an event name to continue.")).not.toBeInTheDocument();
+  });
+
+  it("opens a prefilled issue from the help menu", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: "Open help" }));
+    fireEvent.click(screen.getByRole("button", { name: "Report a problem" }));
+    await waitFor(() =>
+      expect(vi.mocked(openUrl)).toHaveBeenCalledWith(
+        expect.stringMatching(
+          /^https:\/\/github\.com\/RAMPKORV\/monsquaz-swap\/issues\/new\?/,
+        ),
+      ),
+    );
   });
 
   it("filters the audit log", async () => {
@@ -1661,6 +1715,37 @@ describe("classic seed round", () => {
     }
   });
 
+  it("opens Round 1 without an upload when the event has no pack", async () => {
+    setUrl("?demo=1&state=seed-setup&view=mission&packType=None");
+    render(<App />);
+    expect(
+      await screen.findByRole("heading", { name: "Round 1 · Seed round" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Upload the starter pack/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/Each seeded participant makes one track\. Round 1/),
+    ).toBeInTheDocument();
+    const open = screen.getByRole("button", { name: "Open Round 1" });
+    expect(open).toBeEnabled();
+    fireEvent.click(open);
+    expect(await screen.findByText("Round 1 is open.")).toBeInTheDocument();
+  });
+
+  it("asks for the style of a reference track, not its audio", async () => {
+    setUrl("?demo=1&state=seed-setup&view=mission&packType=Reference%20track");
+    render(<App />);
+    expect(
+      await screen.findByRole("button", { name: "Upload the reference track…" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/in the style of the reference track/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/must not use its audio/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open Round 1" })).toBeDisabled();
+  });
+
   it("confirms before the seed round closes and the roster locks", async () => {
     setUrl("?demo=1&state=join-phase&view=mission");
     render(<App />);
@@ -1810,6 +1895,7 @@ describe("async queue", () => {
     ).toBeEnabled();
   });
 
+  // scenario: The fill-in review explains a track that no one can take
   it("explains an empty candidate list and offers the real escapes", async () => {
     setUrl("?demo=1&dialog=fillin&fillinFlow=host_appoints&fillinEmpty=1");
     render(<App />);
@@ -1824,6 +1910,11 @@ describe("async queue", () => {
     ).toBeInTheDocument();
     expect(
       within(dialog).getByRole("button", { name: "Pass unchanged" }),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "Pass now. The track goes on unchanged when the next round opens.",
+      ),
     ).toBeInTheDocument();
     expect(
       within(dialog).queryByRole("button", { name: "Change fill-in flow" }),

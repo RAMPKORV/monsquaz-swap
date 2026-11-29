@@ -86,6 +86,11 @@ A participant joins with `/swap join` and one seed attachment in a direct
 message. The app stores the seed, creates the track, and enqueues the receipt in
 one transaction.
 
+No `/swap` subcommand takes an option (D-086). The join DM asks for the claim
+cap and then the timezone with buttons. A title prompt opens a one-field
+modal. A deadline prompt carries the extension hours. A registration test
+fails when a subcommand has an option.
+
 The host drives the classic loop. The host locks the roster, generates and
 locks the schedule, opens one round at a time, and triggers the reveal. No timer
 opens a round. The reveal checks the active assignments and writes the credits
@@ -271,9 +276,9 @@ are in `docs/SETUP.md`.
 - Migration 008 adds `track_titles` and `track_comments`. A redacted comment is
   excluded from the package. The host adds comments before the reveal.
 - The final holder names the track with `/swap title`. If the final holder
-  does not, the bot asks the previous submitter. The ask names the track code
-  and the round in which that person submitted the track. That person uses
-  `/swap title` with the track code. The final holder keeps priority until a
+  does not, the bot asks the previous submitter. The ask names the track code.
+  That person uses `/swap title`. The bot finds the track, and the optional
+  `track` option names it directly. The final holder keeps priority until a
   title exists. The host can set or correct the title before the reveal.
 - The presenter plays audio through the `swap-preview` protocol. The URL
   contains an opaque file id. Module files render to cached WAV through

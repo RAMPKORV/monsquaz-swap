@@ -29,7 +29,14 @@ import { JoinInstructions } from "./JoinInstructions";
 import { Queue, type QueueHandlers } from "./mission/Queue";
 import { RoundRows } from "./mission/RoundRows";
 import { buildQueue, type QueueItem } from "./mission/Queue";
-import { gapLine, missionPhaseLine, quietLine, roundName } from "./mission/phase";
+import {
+  gapLine,
+  missionPhaseLine,
+  packMake,
+  packNoun,
+  quietLine,
+  roundName,
+} from "./mission/phase";
 import { lengthSummary } from "./mission/length";
 import { messages } from "../i18n";
 
@@ -203,7 +210,7 @@ export function MissionControlView({
       >
         <Icon name={event.openSchedule ? "eye-off" : "shield"} size={16} />
         {event.openSchedule
-          ? "Open schedule is on. Everyone can see the matrix, owners, names, titles, and comments. The event has no anonymity."
+          ? "Open schedule is on. Everyone can see who edits which track in each round. Seed owners, titles, and comments stay hidden until the reveal."
           : messages.privacy}
       </p>
 
@@ -609,16 +616,23 @@ function QuietState({
   // Setup: the next step uploads the pack; once a pack exists, the seed card
   // owns Open Round 1 (it needs the deadline field).
   const setup = event.phase === "setup";
+  // No pack needed, or one uploaded: the seed card owns Open Round 1.
   const action = setup
-    ? event.packId
+    ? event.packId || !event.packNeeded
       ? null
-      : { label: "Upload the starter pack…", detail: null }
+      : { label: `Upload the ${packNoun(event.packType)}…`, detail: null }
     : nextAction
       ? { label: nextAction.actionLabel, detail: nextAction.detail, title: nextAction.title }
       : quietAction(event);
   function run(label: string) {
-    if (label === "Upload the starter pack…") {
+    // The next step uploads the pack in the seed card's flow, whatever the
+    // pack type is called.
+    if (label.startsWith("Upload the ")) {
       onUpload();
+      return;
+    }
+    if (label === "Open Round 1") {
+      document.getElementById("open-seed-round")?.focus();
       return;
     }
     if (label === "Reveal event") {
@@ -632,10 +646,13 @@ function QuietState({
     onAction(label);
   }
   // A headline never says "Nothing needs you" next to a primary action.
+  const quiet = quietLine(event, zone, overview);
+  // The phase line heads the card unless it says nothing needs the host
+  // while a button waits; then the action names the step.
   const headline =
-    action && !setup
+    action && !setup && quiet.startsWith("Nothing needs you")
       ? ("title" in action && action.title) || action.label
-      : quietLine(event, zone, overview);
+      : quiet;
   // A step with work uses the same Next step card as the queue in every
   // phase; only a truly quiet page uses the calm check line.
   if (action) {
@@ -684,14 +701,20 @@ function quietAction(
 ): { label: string; detail: string | null } | null {
   switch (event.phase) {
     case "setup":
+      if (!event.packNeeded) {
+        return {
+          label: "Open Round 1",
+          detail: "Choose the seed deadline, then open Round 1.",
+        };
+      }
       return event.packId
         ? {
             label: "Open Round 1",
-            detail: "The starter pack is ready. Choose the seed deadline, then open Round 1.",
+            detail: `The ${packNoun(event.packType)} is ready. Choose the seed deadline, then open Round 1.`,
           }
         : {
-            label: "Upload the starter pack",
-            detail: "Choose the starter pack before you open Round 1.",
+            label: `Upload the ${packNoun(event.packType)}`,
+            detail: `Choose the ${packNoun(event.packType)} before you open Round 1.`,
           };
     case "seed-complete":
     case "between-rounds":
@@ -1014,8 +1037,8 @@ function SeedRoundCard({
           directory: false,
           filters: [
             {
-              name: "Starter pack",
-              extensions: PACK_EXTENSIONS,
+              name: event.packType === "Reference track" ? "Reference track" : "Starter pack",
+              extensions: packExtensions,
             },
           ],
         });
@@ -1030,7 +1053,7 @@ function SeedRoundCard({
       setError(
         uploadError instanceof Error
           ? uploadError.message
-          : "The starter pack could not be uploaded.",
+          : `The ${packNoun(event.packType)} could not be uploaded.`,
       );
     } finally {
       setBusy(false);
@@ -1083,12 +1106,15 @@ function SeedRoundCard({
     }
   }
 
-  const ready = pack !== null || event.packId !== null;
+  const ready = !event.packNeeded || pack !== null || event.packId !== null;
+  const noun = packNoun(event.packType);
+  const packExtensions = packFileTypes(event.packType);
+  const make = packMake(event.packType);
   const asyncMode = event.mode === "Async";
   const openLabel = asyncMode ? "open seed intake" : "open Round 1";
   // A disabled Open says why, next to the button.
   const openBlocker = !ready
-    ? `Upload the starter pack to ${openLabel}.`
+    ? `Upload the ${noun} to ${openLabel}. The app keeps the file on this computer and sends it to each participant by direct message.`
     : null;
   const length = lengthSummary(event.seeded, event.exchangeCap, event.mode);
 
@@ -1101,8 +1127,12 @@ function SeedRoundCard({
           </h2>
           <p className="card__subtitle">
             {asyncMode
-              ? "Each participant makes one track from the starter pack. When intake closes, the roster locks and the queue opens."
-              : "Everyone makes one track from the starter pack. A person without a seed becomes a fill-in when the roster locks."}
+              ? `Each participant makes one track${make}. When intake closes, the roster locks and the queue opens.`
+              : `Each seeded participant makes one track${make}. Round 1 is the seed round and counts in the event length. ${
+                  event.totalRounds
+                    ? `Rounds 2 to ${event.totalRounds} are exchanges.`
+                    : "The later rounds are exchanges."
+                } A person without a seed becomes a fill-in when the roster locks.`}
           </p>
         </div>
         <StatusChip tone={event.seedRoundOpen ? "ok" : "info"}>
@@ -1114,7 +1144,7 @@ function SeedRoundCard({
         <div className="banner banner--danger" role="alert">
           <Icon name="alert" size={20} />
           <div>
-            <strong>The starter pack could not be uploaded.</strong> {error} Try
+            <strong>The {noun} could not be uploaded.</strong> {error} Try
             again, or choose a different file.
           </div>
         </div>
@@ -1122,45 +1152,51 @@ function SeedRoundCard({
 
       {!event.seedRoundOpen ? (
         <>
-          <div className="seed-round-row">
-            <div>
-              <strong>Starter pack</strong>
-              <p className="field-help">
-                Samples and an empty module. To let people use their own
-                samples, change Starter pack type in Setup.
-              </p>
-              {/* The same chip list as the join card's formats. */}
-              <div className="join-formats">
-                <span>Allowed pack files:</span>
-                <ul role="list">
-                  {PACK_EXTENSIONS.map((item) => (
-                    <li key={item}>
-                      <code>.{item}</code>
-                    </li>
-                  ))}
-                </ul>
+          {event.packType !== "None" ? (
+            <div className="seed-round-row">
+              <div>
+                <strong>{event.packType === "Reference track" ? "Reference track" : "Starter pack"}</strong>
+                <p className="field-help">
+                  {event.packType === "Reference track"
+                    ? "One track that sets the style. Participants must not use its audio."
+                    : event.packType === "Samples only"
+                      ? "Samples only. Participants use their own module."
+                      : "Samples and an empty module."}{" "}
+                  The pack type is set in setup.
+                </p>
+                {/* The same chip list as the join card's formats. */}
+                <div className="join-formats">
+                  <span>Allowed files:</span>
+                  <ul role="list">
+                    {packExtensions.map((item) => (
+                      <li key={item}>
+                        <code>.{item}</code>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <p className="card__meta">
+                  {pack
+                    ? `${pack.filename} · ${(pack.size / (1024 * 1024)).toFixed(1)} MiB`
+                    : event.packId
+                      ? `The ${noun} is uploaded`
+                      : `No ${noun} uploaded yet`}
+                </p>
               </div>
-              <p className="card__meta">
-                {pack
-                  ? `${pack.filename} · ${(pack.size / (1024 * 1024)).toFixed(1)} MiB`
-                  : event.packId
-                    ? "Starter pack uploaded"
-                    : "No pack uploaded yet"}
-              </p>
+              {/* Until a file exists, the next step carries the upload. */}
+              {ready ? (
+                <Button
+                  id="upload-host-pack"
+                  variant="secondary"
+                  icon="file"
+                  onClick={choosePack}
+                  disabled={busy}
+                >
+                  {`Replace the ${noun}…`}
+                </Button>
+              ) : null}
             </div>
-            {/* Until a pack exists, the next step carries the upload. */}
-            {ready ? (
-              <Button
-                id="upload-host-pack"
-                variant="secondary"
-                icon="file"
-                onClick={choosePack}
-                disabled={busy}
-              >
-                Replace starter pack…
-              </Button>
-            ) : null}
-          </div>
+          ) : null}
 
           <div className="seed-round-row seed-round-row--field">
             <Field
@@ -1311,7 +1347,13 @@ function SeedRoundCard({
             </div>
             <div>
               <dt>Pack</dt>
-              <dd>{event.packId ? "Starter pack uploaded" : "Bring your own"}</dd>
+              <dd>
+                {event.packType === "None"
+                  ? "No starter pack"
+                  : event.packId
+                    ? `The ${noun} is uploaded`
+                    : "Bring your own"}
+              </dd>
             </div>
           </dl>
 
@@ -1349,7 +1391,12 @@ function SeedRoundCard({
   );
 }
 
-const PACK_EXTENSIONS = ["zip", "7z", "rar", "it", "xm", "mod", "s3m"];
+/** The files the picker accepts and the seed card lists, per pack type. */
+function packFileTypes(packType: EventSummary["packType"]): string[] {
+  return packType === "Reference track"
+    ? ["it", "xm", "mod", "s3m", "mp3", "ogg", "flac", "wav"]
+    : ["zip", "7z", "rar", "it", "xm", "mod", "s3m"];
+}
 
 function defaultSeedDeadline() {
   return Math.floor(nowSecs()) + 7 * 24 * 60 * 60;

@@ -45,12 +45,11 @@ export function JoinInstructions({
   const zone =
     exampleOverride?.trim() ||
     exampleTimezone?.trim() ||
-    localZone() ||
-    "Europe/Stockholm";
+    localZone();
   const text = [
     joinInstructions(zone, formats, maxMib, mode, exchangeRounds, handoffPolicy),
     openSchedule
-      ? "Open schedule: everyone can see the full matrix, seed owners, editor names, titles, and comments. This event has no anonymity."
+      ? "Open schedule: everyone can see who edits which track in each round. Seed owners, titles, and comments stay hidden until the reveal."
       : "",
   ]
     .filter(Boolean)
@@ -108,9 +107,9 @@ export function JoinInstructions({
       <p>{messages.join.detail}</p>
       {showOpenBanner ? (
         <div className="banner banner--warn" role="status">
-          This event uses an open schedule. Everyone can see the full matrix,
-          seed owners, editor names, titles, and comments. The event has no
-          anonymity.
+          This event uses an open schedule. Everyone can see who edits which
+          track in each round. Seed owners, titles, and comments stay hidden
+          until the reveal.
         </div>
       ) : null}
       {preview ? (
@@ -121,19 +120,17 @@ export function JoinInstructions({
       <ol className="join-steps" role="list">
         {/* Plain steps: the numbers carry the order, no bold needed. */}
         <li>
-          <span>{messages.join.commandLabel}</span>
+          <p>{messages.join.commandLabel}</p>
           <code>{messages.join.command}</code>
           <p>{messages.join.retry}</p>
         </li>
         <li>
-          <span>{format(messages.join.timezone, { timezone: zone })}</span>
+          <p>{joinOptions(zone, mode, exchangeRounds, handoffPolicy)}</p>
         </li>
         <li>
-          <span>{joinOptions(mode, exchangeRounds, handoffPolicy)}</span>
-        </li>
-        <li>
-          <span>{messages.join.seedLabel}</span>
-          <p>{messages.join.seedHelp}</p>
+          <p>
+            {messages.join.seedLabel} {messages.join.seedHelp}
+          </p>
         </li>
       </ol>
       <div className="join-formats">

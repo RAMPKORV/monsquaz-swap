@@ -1,7 +1,7 @@
 # Decision log
 
 This file is the single human-readable decision log. It holds the
-hand-written decisions D-001..D-028 and the tracker decisions D-029..D-085.
+hand-written decisions D-001..D-028 and the tracker decisions D-029..D-086.
 The entries D-077..D-084 are tracker-only; the tracker is their only record in
 this repository. The tracker (`./bin/project decision`) is the durable record
 for D-029 and later. The repository does not keep a generated decision dump.
@@ -177,6 +177,10 @@ global-pool fallback for an infeasible phase.
 membership; the host sees A/B/C names.
 **Rejected:** rotate both (not additive), exhaustion by default (often never
 fires), calendar-only strict phases.
+**Status:** amended by D-089. Merge and re-split is also a rotation that the
+host can choose. Participants rotate stays the default, and with the default,
+plan generation never merges groups. Repair still merges when a phase is
+infeasible. Rotate both stays refused.
 
 ## D-013 — Fun score is host-only
 
@@ -558,7 +562,7 @@ MSW-087: the event stores the host zone, and the anchor uses `chrono-tz`.
 **Decision:** the reveal publishes `verify.txt` and the bot offers
 `/swap verify`. The unenforced cap of 2 replans is dropped.
 **Consequences:** participants can verify the seal with `sha256sum`.
-`verify.txt` and `/swap verify` are decided, building in MSW-088.
+`verify.txt` and `/swap verify` are built in MSW-158.
 
 ## D-044 — Build pack types, rotation modes, async late seeds
 
@@ -900,3 +904,45 @@ control list of the app-data directory, and the app sets no explicit DACL.
 **Consequences:** on Windows the operating system ACL is the only protection
 for the preview secret. A local administrator or SYSTEM process can read the
 file. A later issue can add an explicit DACL if a security review requires it.
+
+## D-086 — Slash commands take no options
+
+**Date:** 2026-11-29.
+**Decision:** no `/swap` subcommand has an option. A participant never types a
+parameter. The bot shows every choice as buttons, one step at a time. Free
+text uses a button that opens a Discord modal with one field. The join DM asks
+for the claim cap and then the timezone. A title prompt has a "Name the
+track" button. A deadline prompt has 1, 6, and 12 hour buttons. A button binds
+to the person and to the turn, so a double press is one action.
+**Consequences:** a registration test fails when a subcommand has an option.
+The swap command has no host subcommand. Hosts act in the host app. Host
+buttons in Discord need a host check first (see `docs/GATEWAY.md`).
+
+## D-090 — A restore rebuilds seen tracks from the bot's own DMs before anything is sent
+
+**Date:** 2026-11-29.
+**Context:** a backup does not know the tracks that the bot sent after it. A
+restore during an event could give a participant a track that they already
+had. The bot's DMs and private fallback threads in Discord still hold the
+track files, receipts, and leave messages that it sent.
+**Decision:** after a restore of an event that is not revealed, the bot
+sends nothing until the restore check ends. The time decides, not the
+restored state: a backup from before the roster lock gets the check too. The check reads the bot's own DMs and
+fallback threads of each participant back to the backup time. It finds a
+fallback thread by the thread id that the replaced and the restored data
+store, also when the participant left the thread. It marks each track file
+as seen, claims an open offer that the DMs show as claimed, replays a skip
+and a leave, and drops a queued file that is already in a DM. A participant
+file from after the backup is read again from the DM. A partial read, a read
+error, or a different bot account keeps the check open; the host sees why.
+The host can choose "Send to the others" with a plain confirmation: the bot
+sends again to every participant that it read, and each unread participant
+stays paused until a read succeeds or the host removes the participant. The
+audit log records the choice. During the check a button or a command gets
+one answer and does not run later. A person who was not in the restored
+roster is read before a join is accepted. The leave confirmation and the
+return confirmation are DMs; the later of the two wins.
+**Consequences:** the restore preview says what the app checks. New durable
+restore check state, a `SwapRestore` TLA+ model, scenarios in `ops.feature`,
+and a test for each caption form that the app has sent. A new caption form
+needs a parser case.

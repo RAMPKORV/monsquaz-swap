@@ -54,6 +54,7 @@ import {
   demoRevealPackage,
   demoSettings,
   demoSetup,
+  type BackupScenario,
 } from "./demo";
 
 export class HostError extends Error {
@@ -143,6 +144,7 @@ export function initialScenario(): Scenario {
     "stranded",
     "async",
     "async-invalid",
+    "async-late",
     "expiry",
     "outage",
     "quiet",
@@ -189,7 +191,7 @@ function forceLoading<T>(): Promise<T> {
 
 function forceError(): never {
   throw new HostError(
-    "The local service did not answer. The app did not change your event data.",
+    "The app could not load your event data. Your data is safe.",
     "MSW-UI-001",
   );
 }
@@ -944,7 +946,7 @@ export async function loadFillInReview(
   if (isDemoMode()) {
     await pause(200);
     if (new URLSearchParams(window.location.search).get("fillinError") === "1") {
-      throw new Error("The local service did not answer. Retry the request.");
+      throw new Error("The app did not answer. Your data is safe. Select Retry.");
     }
     if (new URLSearchParams(window.location.search).get("fillinEmpty") === "1") {
       return {
@@ -1052,7 +1054,7 @@ export async function passFillIn(
   if (isDemoMode()) {
     await pause(180);
     if (new URLSearchParams(window.location.search).get("fillinFail") === "1") {
-      throw new Error("The local service did not answer. Retry the request.");
+      throw new Error("The app did not answer. Your data is safe. Select Retry.");
     }
     return;
   }
@@ -1140,6 +1142,9 @@ export async function createEvent(draft: EventDraft): Promise<EventSummary> {
       roundDeadlineAt: null,
       lateSeedCount: 0,
       packId: null,
+      packType: draft.packType,
+      packNeeded: draft.packType !== "None",
+      rotation: draft.rotation,
       openSchedule: false,
       handoffPolicy: "Strict",
       fillInFlow: draft.fillInFlow,
@@ -1267,6 +1272,9 @@ function demoEventSummary(
     roundDeadlineAt: null,
     lateSeedCount: 0,
     packId: "pack-demo",
+    packType: "Module template + samples",
+    packNeeded: true,
+    rotation: "Participants",
     openSchedule: false,
     handoffPolicy: "Strict",
     fillInFlow: "host_appoints",
@@ -1280,27 +1288,25 @@ function demoEventSummary(
 // Backups, the restore wizard, and the single-writer guard. The main process
 // keeps every folder path; the UI receives display names and opaque ids.
 
-function demoBackupScenario():
-  | "default"
-  | "empty"
-  | "long"
-  | "foreign"
-  | "locked"
-  | "lost"
-  | "no-lock"
-  | "last-failure"
-  | "error" {
+const demoBackupScenarios: readonly BackupScenario[] = [
+  "empty",
+  "long",
+  "foreign",
+  "locked",
+  "lost",
+  "no-lock",
+  "last-failure",
+  "error",
+  "restore-waiting",
+  "restore-blocked",
+  "restore-other-bot",
+  "restore-others",
+  "restore-finished",
+];
+
+function demoBackupScenario(): BackupScenario {
   const value = new URLSearchParams(window.location.search).get("backup");
-  return value === "empty" ||
-    value === "long" ||
-    value === "foreign" ||
-    value === "locked" ||
-    value === "lost" ||
-    value === "no-lock" ||
-    value === "last-failure" ||
-    value === "error"
-    ? value
-    : "default";
+  return demoBackupScenarios.find((scenario) => scenario === value) ?? "default";
 }
 
 export async function loadBackupStatus(): Promise<BackupStatus> {
@@ -1315,7 +1321,7 @@ export async function loadBackupStatus(): Promise<BackupStatus> {
       throw new HostError(
         "The app could not read the backups or check where the bot runs. The app did not change your event data. Choose Retry.",
         "MSW-UI-001",
-        "The local service did not answer.",
+        "The app did not answer.",
       );
     }
     await pause(120);
@@ -1517,7 +1523,19 @@ export async function restoreBackup(
     return {
       events: preview.events,
       keptPrevious: state !== "none" && staleness !== "none",
+      checkPending: preview.events.some(
+        (event) => event.state !== "reveal" && event.state !== "archived",
+      ),
     };
   }
   return invoke<RestoreDone>("host_restore", { id, confirmation });
+}
+
+/** "Send to the others" after a restore check that stopped (D-090). */
+export async function sendToOthers(): Promise<BackupStatus> {
+  if (isDemoMode()) {
+    await pause(400);
+    return demoBackupStatus("restore-others");
+  }
+  return invoke<BackupStatus>("host_restore_send_to_others");
 }

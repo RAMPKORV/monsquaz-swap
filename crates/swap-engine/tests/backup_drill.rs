@@ -179,10 +179,12 @@ fn dump(conn: &Connection) -> Vec<String> {
     tables.retain(|name| name != "sqlite_sequence");
     let mut rows = Vec::new();
     for table in tables {
-        let filter = if table == "audit_log" {
-            " WHERE action != 'Backup restored'"
-        } else {
-            ""
+        // The restore adds its audit row and the pending restore check
+        // (D-090); every other row matches the backup.
+        let filter = match table.as_str() {
+            "audit_log" => " WHERE action != 'Backup restored'",
+            "meta" => " WHERE key != 'restore_recovery.pending'",
+            _ => "",
         };
         let mut statement = conn
             .prepare(&format!("SELECT * FROM {table}{filter} ORDER BY rowid"))
@@ -285,6 +287,7 @@ fn restore_drill_brings_back_the_seen_ledger_files_and_state() {
 
     let restored = Db::open(data.join("monsquaz.db")).unwrap();
     assert_eq!(dump(restored.conn()), before);
+    assert!(swap_db::restore_recovery::is_pending(restored.conn()).unwrap());
     assert_eq!(state(&restored), EventState::Active);
     for (hash, bytes) in &blobs {
         assert_eq!(&BlobStore::new(&blob_root).read(hash).unwrap(), bytes);

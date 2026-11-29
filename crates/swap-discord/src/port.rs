@@ -9,7 +9,7 @@ use crate::{DiscordChannelId, DiscordUserId, MessageId};
 
 /// The look of a message button. Discord maps these to button styles 1, 2,
 /// and 4.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ButtonStyle {
     Primary,
     Secondary,
@@ -18,7 +18,7 @@ pub enum ButtonStyle {
 
 /// One message button. The custom id is a `CustomId` string. The app checks
 /// the event state and the actor again when a person presses the button.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Button {
     pub custom_id: String,
     pub label: String,
@@ -28,11 +28,22 @@ pub struct Button {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OutboundMessage {
     pub content: String,
-    /// Buttons in one action row. Discord allows at most five.
+    /// Buttons in rows of five. Discord allows at most five rows.
     pub buttons: Vec<Button>,
     /// An idempotency key. Discord drops a repeat with the same nonce for a
     /// few minutes (`enforce_nonce`) and returns the first message.
     pub nonce: Option<String>,
+}
+
+/// A modal with one text field (D-086). It is the answer to a button press.
+/// The submit carries `custom_id` and the field value under `field_id`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ModalRequest {
+    pub custom_id: String,
+    pub title: String,
+    pub field_id: String,
+    pub label: String,
+    pub max_length: u16,
 }
 
 impl OutboundMessage {
@@ -76,6 +87,24 @@ pub struct InboundDm {
 pub struct ChannelMessage {
     pub message_id: MessageId,
     pub content: String,
+}
+
+/// The bot's own messages in one channel, oldest first, back to a time.
+/// `complete` is false when the read stopped before it reached that time or
+/// the start of the channel. Restore recovery reads it (D-090).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OwnHistory {
+    pub messages: Vec<ChannelMessage>,
+    pub complete: bool,
+}
+
+/// One private thread that the bot made under a channel: its members and the
+/// bot's own messages in it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThreadHistory {
+    pub thread_id: DiscordChannelId,
+    pub members: Vec<DiscordUserId>,
+    pub history: OwnHistory,
 }
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
@@ -224,6 +253,33 @@ pub trait DiscordPort: Send + Sync {
         limit: usize,
     ) -> Result<Vec<ChannelMessage>, DiscordError>;
 
+    /// The user id of the bot account behind the token.
+    async fn current_user_id(&self) -> Result<DiscordUserId, DiscordError>;
+
+    /// The bot's own messages in the direct-message channel with a person,
+    /// back to `since` (Unix seconds). A file message has its caption as the
+    /// content. Restore recovery reads them (D-090); it never sends.
+    async fn fetch_own_dms(
+        &self,
+        user_id: &DiscordUserId,
+        since: i64,
+    ) -> Result<OwnHistory, DiscordError>;
+
+    /// The bot's own messages in one channel or thread, back to `since`.
+    async fn fetch_own_channel_history(
+        &self,
+        channel_id: &DiscordChannelId,
+        since: i64,
+    ) -> Result<OwnHistory, DiscordError>;
+
+    /// Every private thread that the bot made under `channel_id` (the
+    /// private-thread fallback), with members and the bot's own messages.
+    async fn fetch_own_threads(
+        &self,
+        channel_id: &DiscordChannelId,
+        since: i64,
+    ) -> Result<Vec<ThreadHistory>, DiscordError>;
+
     /// Replace the text of a message that the bot sent to a channel.
     async fn edit_channel_message(
         &self,
@@ -240,6 +296,20 @@ pub trait DiscordPort: Send + Sync {
         interaction: &InteractionRef,
         reply: InteractionReply,
     ) -> Result<(), DiscordError>;
+
+    /// Answer an interaction with a modal (callback type 9). The modal is
+    /// the one answer to that interaction.
+    async fn show_modal(
+        &self,
+        interaction: &InteractionRef,
+        modal: ModalRequest,
+    ) -> Result<(), DiscordError>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ShownModal {
+    pub interaction_id: String,
+    pub modal: ModalRequest,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -303,9 +373,20 @@ struct FakeState {
     channel_files: Vec<SentChannelFile>,
     edits: Vec<EditedMessage>,
     replies: Vec<EphemeralReply>,
+    modals: Vec<ShownModal>,
     inbound: Vec<(DiscordUserId, InboundDm)>,
     /// Every channel message with its id and current text, oldest first.
     channel_log: Vec<(DiscordChannelId, ChannelMessage)>,
+    /// Every DM and file the bot sent, with its id, oldest first.
+    dm_log: Vec<(DiscordUserId, ChannelMessage)>,
+    /// The bot user id; `bot` when unset.
+    bot_id: Option<String>,
+    /// The next history read stops before the backup time.
+    partial_next_fetch: bool,
+    /// People whose DMs are closed: every DM and file fails.
+    closed_dms: Vec<DiscordUserId>,
+    /// People whose DM history the bot cannot read.
+    unreadable: Vec<DiscordUserId>,
     fail_next_dm: Option<DiscordError>,
     fail_next_thread: Option<DiscordError>,
     fail_next_fetch: Option<DiscordError>,
@@ -339,6 +420,43 @@ impl FakeDiscord {
 
     pub fn fail_next_fetch(&self, error: DiscordError) {
         self.lock().fail_next_fetch = Some(error);
+    }
+
+    pub fn set_bot_id(&self, bot_id: &str) {
+        self.lock().bot_id = Some(bot_id.to_string());
+    }
+
+    /// The next history read reports that it did not reach the time.
+    pub fn partial_next_fetch(&self) {
+        self.lock().partial_next_fetch = true;
+    }
+
+    /// Close the DMs of a person: each later DM and file fails.
+    pub fn close_dms(&self, user_id: DiscordUserId) {
+        self.lock().closed_dms.push(user_id);
+    }
+
+    /// The bot cannot read the DM history with this person, or can again.
+    pub fn set_unreadable(&self, user_id: DiscordUserId, unreadable: bool) {
+        let mut state = self.lock();
+        state.unreadable.retain(|user| user != &user_id);
+        if unreadable {
+            state.unreadable.push(user_id);
+        }
+    }
+
+    /// The person leaves a private thread.
+    pub fn remove_thread_member(&self, thread_id: &DiscordChannelId, user_id: &DiscordUserId) {
+        self.lock()
+            .thread_members
+            .retain(|member| !(&member.thread_id == thread_id && &member.user_id == user_id));
+    }
+
+    fn history(state: &mut FakeState, messages: Vec<ChannelMessage>) -> OwnHistory {
+        OwnHistory {
+            messages,
+            complete: !std::mem::take(&mut state.partial_next_fetch),
+        }
     }
 
     pub fn fail_next_channel_message(&self, error: DiscordError) {
@@ -381,6 +499,10 @@ impl FakeDiscord {
 
     pub fn ephemeral_replies(&self) -> Vec<EphemeralReply> {
         self.lock().replies.clone()
+    }
+
+    pub fn modals(&self) -> Vec<ShownModal> {
+        self.lock().modals.clone()
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, FakeState> {
@@ -427,8 +549,18 @@ impl DiscordPort for FakeDiscord {
         if let Some(error) = state.fail_next_dm.take() {
             return Err(error);
         }
+        if state.closed_dms.contains(user_id) {
+            return Err(DiscordError::DmClosed);
+        }
         let nonce = message.nonce.clone();
-        Self::accept(&mut state, nonce.as_ref(), |state, _| {
+        Self::accept(&mut state, nonce.as_ref(), |state, message_id| {
+            state.dm_log.push((
+                user_id.clone(),
+                ChannelMessage {
+                    message_id: message_id.clone(),
+                    content: message.content.clone(),
+                },
+            ));
             state.dms.push(SentDm {
                 user_id: user_id.clone(),
                 message,
@@ -442,8 +574,18 @@ impl DiscordPort for FakeDiscord {
         file: OutboundFile,
     ) -> Result<MessageId, DiscordError> {
         let mut state = self.lock();
+        if state.closed_dms.contains(user_id) {
+            return Err(DiscordError::DmClosed);
+        }
         let nonce = file.nonce.clone();
-        Self::accept(&mut state, nonce.as_ref(), |state, _| {
+        Self::accept(&mut state, nonce.as_ref(), |state, message_id| {
+            state.dm_log.push((
+                user_id.clone(),
+                ChannelMessage {
+                    message_id: message_id.clone(),
+                    content: file.caption.clone(),
+                },
+            ));
             state.files.push(SentFile {
                 user_id: user_id.clone(),
                 file,
@@ -528,7 +670,14 @@ impl DiscordPort for FakeDiscord {
     ) -> Result<MessageId, DiscordError> {
         let mut state = self.lock();
         let nonce = file.nonce.clone();
-        Self::accept(&mut state, nonce.as_ref(), |state, _| {
+        Self::accept(&mut state, nonce.as_ref(), |state, message_id| {
+            state.channel_log.push((
+                channel_id.clone(),
+                ChannelMessage {
+                    message_id: message_id.clone(),
+                    content: file.caption.clone(),
+                },
+            ));
             state.channel_files.push(SentChannelFile {
                 channel_id: channel_id.clone(),
                 file,
@@ -580,6 +729,99 @@ impl DiscordPort for FakeDiscord {
             .collect())
     }
 
+    async fn current_user_id(&self) -> Result<DiscordUserId, DiscordError> {
+        Ok(DiscordUserId::new(
+            self.lock()
+                .bot_id
+                .clone()
+                .unwrap_or_else(|| "bot".to_string()),
+        ))
+    }
+
+    async fn fetch_own_dms(
+        &self,
+        user_id: &DiscordUserId,
+        _since: i64,
+    ) -> Result<OwnHistory, DiscordError> {
+        let mut state = self.lock();
+        if let Some(error) = state.fail_next_fetch.take() {
+            return Err(error);
+        }
+        if state.unreadable.contains(user_id) {
+            return Err(DiscordError::MissingAccess);
+        }
+        let messages = state
+            .dm_log
+            .iter()
+            .filter(|(candidate, _)| candidate == user_id)
+            .map(|(_, message)| message.clone())
+            .collect();
+        Ok(Self::history(&mut state, messages))
+    }
+
+    async fn fetch_own_channel_history(
+        &self,
+        channel_id: &DiscordChannelId,
+        _since: i64,
+    ) -> Result<OwnHistory, DiscordError> {
+        let mut state = self.lock();
+        if let Some(error) = state.fail_next_fetch.take() {
+            return Err(error);
+        }
+        let known = state
+            .threads
+            .iter()
+            .any(|thread| &thread.channel_id == channel_id)
+            || state
+                .channel_log
+                .iter()
+                .any(|(channel, _)| channel == channel_id);
+        if !known {
+            return Err(DiscordError::Other("Discord API error 10003".to_string()));
+        }
+        let messages = state
+            .channel_log
+            .iter()
+            .filter(|(channel, _)| channel == channel_id)
+            .map(|(_, message)| message.clone())
+            .collect();
+        Ok(Self::history(&mut state, messages))
+    }
+
+    async fn fetch_own_threads(
+        &self,
+        channel_id: &DiscordChannelId,
+        _since: i64,
+    ) -> Result<Vec<ThreadHistory>, DiscordError> {
+        let mut state = self.lock();
+        if let Some(error) = state.fail_next_fetch.take() {
+            return Err(error);
+        }
+        Ok(state
+            .threads
+            .iter()
+            .filter(|thread| &thread.parent_id == channel_id)
+            .map(|thread| ThreadHistory {
+                thread_id: thread.channel_id.clone(),
+                members: state
+                    .thread_members
+                    .iter()
+                    .filter(|member| member.thread_id == thread.channel_id)
+                    .map(|member| member.user_id.clone())
+                    .collect(),
+                history: OwnHistory {
+                    messages: state
+                        .channel_log
+                        .iter()
+                        .filter(|(channel, _)| channel == &thread.channel_id)
+                        .map(|(_, message)| message.clone())
+                        .collect(),
+                    complete: true,
+                },
+            })
+            .collect())
+    }
+
     async fn edit_channel_message(
         &self,
         channel_id: &DiscordChannelId,
@@ -604,6 +846,18 @@ impl DiscordPort for FakeDiscord {
         self.lock().replies.push(EphemeralReply {
             interaction_id: interaction.id.clone(),
             reply,
+        });
+        Ok(())
+    }
+
+    async fn show_modal(
+        &self,
+        interaction: &InteractionRef,
+        modal: ModalRequest,
+    ) -> Result<(), DiscordError> {
+        self.lock().modals.push(ShownModal {
+            interaction_id: interaction.id.clone(),
+            modal,
         });
         Ok(())
     }

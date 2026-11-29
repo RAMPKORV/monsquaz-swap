@@ -1,3 +1,4 @@
+use serde::{Deserialize, Serialize};
 use swap_discord::{
     DiscordChannelId, DiscordError, DiscordPort, DiscordUserId, MessageId, OutboundFile,
     OutboundMessage,
@@ -32,16 +33,24 @@ pub enum Effect {
         channel_id: String,
         content: String,
     },
+    /// A file in a public channel. The reveal posts `verify.txt` with it.
+    ChannelFile {
+        channel_id: String,
+        filename: String,
+        bytes: Vec<u8>,
+        content: String,
+    },
     HostAlert {
         key: String,
         content: String,
     },
     /// A reminder or a deadline prompt to a participant. The DM carries a
-    /// Leave button (D-051).
+    /// Leave button (D-051) and the buttons of its action (D-086).
     Prompt {
         user_id: String,
         event_id: String,
         content: String,
+        action: Option<PromptAction>,
     },
     /// The one claim reminder for an offer (MSW-086). The delivery worker
     /// drops it when the offer is no longer open.
@@ -51,6 +60,41 @@ pub enum Effect {
         assignment_id: String,
         content: String,
     },
+}
+
+/// The buttons that a prompt carries besides Leave (D-086).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PromptAction {
+    /// 1, 6, and 12 more hours for one turn and its current deadline.
+    Extend { assignment_id: String, due_at: i64 },
+    /// One "Name the track" button that opens the title modal.
+    Title { track_code: String },
+}
+
+impl PromptAction {
+    pub(crate) fn buttons(&self, event_id: &str) -> Vec<swap_discord::Button> {
+        match self {
+            Self::Extend {
+                assignment_id,
+                due_at,
+            } => crate::preferences::extend_buttons(event_id, assignment_id, *due_at),
+            Self::Title { track_code } => {
+                crate::preferences::title_buttons(event_id, std::slice::from_ref(track_code))
+            }
+        }
+    }
+}
+
+/// The buttons of a prompt: its action, then Leave.
+pub(crate) fn prompt_buttons(
+    event_id: &str,
+    action: Option<&PromptAction>,
+) -> Vec<swap_discord::Button> {
+    let mut buttons = action
+        .map(|action| action.buttons(event_id))
+        .unwrap_or_default();
+    buttons.extend(crate::delivery::leave_button(event_id));
+    buttons
 }
 
 /// Deliver every effect. Failures are returned per effect so the caller can
@@ -78,6 +122,7 @@ pub async fn dispatch(
                 user_id,
                 event_id,
                 content,
+                action,
             } => {
                 discord
                     .send_dm(
@@ -85,7 +130,7 @@ pub async fn dispatch(
                         OutboundMessage {
                             nonce: None,
                             content: content.clone(),
-                            buttons: crate::delivery::leave_button(event_id),
+                            buttons: prompt_buttons(event_id, action.as_ref()),
                         },
                     )
                     .await
@@ -110,6 +155,7 @@ pub async fn dispatch(
             Effect::Offer {
                 user_id,
                 event_id,
+                assignment_id,
                 track_code,
                 due_at,
                 ..
@@ -121,7 +167,7 @@ pub async fn dispatch(
                         OutboundMessage {
                             nonce: None,
                             content,
-                            buttons: crate::delivery::leave_button(event_id),
+                            buttons: crate::delivery::offer_buttons(event_id, assignment_id),
                         },
                     )
                     .await
@@ -157,6 +203,25 @@ pub async fn dispatch(
                             nonce: None,
                             buttons: Vec::new(),
                             content: content.clone(),
+                        },
+                    )
+                    .await
+            }
+            Effect::ChannelFile {
+                channel_id,
+                filename,
+                bytes,
+                content,
+            } => {
+                discord
+                    .send_file_to_channel(
+                        &DiscordChannelId::new(channel_id.clone()),
+                        OutboundFile {
+                            nonce: None,
+                            buttons: Vec::new(),
+                            filename: filename.clone(),
+                            bytes: bytes.clone(),
+                            caption: content.clone(),
                         },
                     )
                     .await
@@ -213,5 +278,13 @@ mod tests {
         assert_eq!(discord.sent_files().len(), 1);
         assert_eq!(discord.channel_messages().len(), 1);
         assert_eq!(discord.sent_files()[0].file.filename, "SAAAA.it");
+        // The offer carries the same buttons as the production outbox path.
+        let labels: Vec<String> = discord.sent_dms()[1]
+            .message
+            .buttons
+            .iter()
+            .map(|button| button.label.clone())
+            .collect();
+        assert_eq!(labels, ["Claim", "Skip", "Leave event"]);
     }
 }

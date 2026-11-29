@@ -43,7 +43,6 @@ Feature: Anonymity until reveal
     And the participant does not see group membership or group names
     And the participant does not see the R1 seed band
 
-  @pending
   Scenario: An open schedule shows assignments only
     Given a host who enabled the open schedule
     When a participant opens the schedule before the reveal
@@ -111,3 +110,8 @@ Feature: Anonymity until reveal
     When the reveal orders the tracks
     Then the order is HMAC-sorted by track code and event secret
     And the order is not the submission order
+
+  Scenario: The verification file stays private until the reveal
+    Given a published commitment and an active event
+    When the bot sends every queued message
+    Then the bot posts no verification file in any channel

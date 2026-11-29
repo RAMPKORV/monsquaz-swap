@@ -330,6 +330,185 @@ async fn the_full_classic_journey_reaches_a_reveal() {
         "participant copy defects:\n{}",
         defects.join("\n")
     );
+    // A participant DM uses no internal word of the domain model.
+    let internal: Vec<String> = [mira, jonas, selma, theo, ines, ada]
+        .iter()
+        .flat_map(|user| app.sim.bot_messages_for(user))
+        .filter(|text| !swap_e2e::copy::participant_copy_defects(text).is_empty())
+        .collect();
+    assert!(
+        internal.is_empty(),
+        "participant DM defects:\n{}",
+        internal.join("\n")
+    );
+
+    app.shutdown().await;
+}
+
+/// Every (participant, track) pair that the person worked on, from the
+/// assignments. A pair twice is a repeat.
+fn worked_pairs(app: &HeadlessApp, event: &str) -> Vec<(String, String)> {
+    app.with_db(|db| {
+        swap_db::AssignmentRepo::list_for_event(db.conn(), event)
+            .unwrap()
+            .into_iter()
+            .filter(|assignment| {
+                matches!(
+                    assignment.status,
+                    AssignmentStatus::Claimed
+                        | AssignmentStatus::Overdue
+                        | AssignmentStatus::Submitted
+                        | AssignmentStatus::SkippedAfterClaim
+                )
+            })
+            .map(|assignment| (assignment.participant_id, assignment.track_code))
+            .collect()
+    })
+}
+
+// scenario: A restore during an event reads the bot DMs before the bot sends
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restore_in_the_middle_of_an_event_gives_no_track_twice() {
+    let app = HeadlessApp::start().await.expect("the app must start");
+    let event = app
+        .create_event("Restore halfway")
+        .expect("the event must be created");
+    let pack = pack_zip(&[("01-pack.mod", &mod_track("Pack one", 0, 0))]);
+    app.upload_pack(&event, "pack.zip", &pack)
+        .expect("the pack must upload");
+    app.open_seed_round(&event, BASE_TIME + 7 * day())
+        .expect("Round 1 must open");
+    let people: Vec<&str> = ["mira", "jonas", "selma", "theo"]
+        .iter()
+        .map(|name| app.sim.participant(name).unwrap())
+        .collect();
+    for (index, user) in people.iter().enumerate() {
+        app.join(user).expect("the join must send");
+        app.send_file(
+            user,
+            &format!("seed-{index}.mod"),
+            &mod_track(&format!("Seed {index}"), index as u8, 0),
+            "my seed",
+        )
+        .expect("the seed must send");
+        app.wait_for_dm(user, "Seed received", timeout())
+            .await
+            .expect("the seed receipt must arrive");
+    }
+    app.advance(8 * day());
+    app.lock_roster(&event).expect("the roster must lock");
+    app.generate_schedule(&event)
+        .expect("the plan must generate");
+    app.start_event(&event).expect("the event must start");
+    app.open_round(&event, 0)
+        .expect("the first exchange must open");
+    for user in &people {
+        app.wait_for_dm(user, "is available", timeout())
+            .await
+            .expect("the offer must arrive");
+    }
+
+    let backup = app.backup().expect("the backup must write");
+
+    // After the backup: mira claims and submits, jonas claims.
+    let (mira, jonas) = (people[0], people[1]);
+    app.claim(mira).expect("the claim must send");
+    let mira_track = app
+        .wait_for_assignment(&event, mira, AssignmentStatus::Claimed, timeout())
+        .await
+        .expect("the claim must land");
+    app.wait_for_dm(mira, "Your turn", timeout())
+        .await
+        .expect("the track file must arrive");
+    app.send_file(mira, "mira-edit.mod", &mod_track("Mira edit", 3, 1), "edit")
+        .expect("the edit must send");
+    app.wait_for_assignment(&event, mira, AssignmentStatus::Submitted, timeout())
+        .await
+        .expect("the edit must land");
+    app.wait_for_dm(mira, "Got your edit", timeout())
+        .await
+        .expect("the receipt must arrive");
+    app.claim(jonas).expect("the claim must send");
+    let jonas_track = app
+        .wait_for_assignment(&event, jonas, AssignmentStatus::Claimed, timeout())
+        .await
+        .expect("the claim must land");
+    app.wait_for_dm(jonas, "Your turn", timeout())
+        .await
+        .expect("the track file must arrive");
+    let sent_before = app.sim.all_bot_messages().len();
+
+    app.restore(&backup).await.expect("the restore must run");
+
+    // The check read the DMs: both turns are back, nothing new was sent to a
+    // participant, and the host gets one summary.
+    app.wait_until("the restore check", timeout(), || {
+        app.with_db(|db| !swap_db::restore_recovery::is_pending(db.conn()).unwrap())
+    })
+    .await
+    .expect("the restore check must finish");
+    for (user, track) in [(mira, &mira_track), (jonas, &jonas_track)] {
+        assert!(
+            app.with_db(|db| swap_db::SeenRepo::has(db.conn(), &event, track, user).unwrap()),
+            "{user} must have {track} as seen"
+        );
+    }
+    // The DM backfill reads mira's file again from the DM.
+    app.wait_for_assignment(&event, mira, AssignmentStatus::Submitted, timeout())
+        .await
+        .expect("the file from the DM must land again");
+    app.wait_until("the host summary", timeout(), || {
+        app.sim
+            .all_bot_messages()
+            .iter()
+            .any(|text| text.starts_with("Restore check finished. 2 turns"))
+    })
+    .await
+    .expect("the host summary must arrive");
+    assert!(app.sim.all_bot_messages().len() > sent_before);
+    assert!(
+        app.sim
+            .bot_messages_for(jonas)
+            .iter()
+            .filter(|text| text.contains(&format!("Track {jonas_track}. Your turn")))
+            .count()
+            == 1,
+        "jonas must not get the file again"
+    );
+
+    // The event goes on to the next round without a repeat.
+    for user in &people[1..] {
+        if *user != jonas {
+            app.claim(user).expect("the claim must send");
+            app.wait_for_assignment(&event, user, AssignmentStatus::Claimed, timeout())
+                .await
+                .expect("the claim must land");
+        }
+        app.send_file(user, "edit.mod", &mod_track("Edit", 2, 1), "edit")
+            .expect("the edit must send");
+        app.wait_for_assignment(&event, user, AssignmentStatus::Submitted, timeout())
+            .await
+            .expect("the edit must land");
+    }
+    app.open_round(&event, 1)
+        .expect("the second exchange must open");
+    let mut pairs = worked_pairs(&app, &event);
+    let offered: Vec<(String, String)> = app.with_db(|db| {
+        swap_db::AssignmentRepo::list_for_event(db.conn(), &event)
+            .unwrap()
+            .into_iter()
+            .filter(|assignment| assignment.status == AssignmentStatus::Offered)
+            .map(|assignment| (assignment.participant_id, assignment.track_code))
+            .collect()
+    });
+    assert!(!offered.is_empty());
+    for pair in &offered {
+        assert!(!pairs.contains(pair), "{pair:?} is a repeat");
+    }
+    pairs.sort();
+    let before = pairs.len();
+    pairs.dedup();
+    assert_eq!(pairs.len(), before, "a person worked on a track twice");
 
     app.shutdown().await;
 }

@@ -32,9 +32,9 @@ Feature: Reveal and album
     Given a track with a seed and three edits
     When the reveal publishes the credits
     Then the credits show the seed owner
-    And the credits show each editor in order
-    And the credits mark each fill-in
+    And the credits mark each fill-in turn with "stepped in"
     And the credits show the round for each edit
+    And the public reveal post lists the editors in round order without round numbers
 
   Scenario: Comments are published with attribution
     Given comments and questionnaire answers for a track
@@ -123,11 +123,11 @@ Feature: Reveal and album
     And the app reports a match or a mismatch
     And the app does not publish file hashes
 
-  @pending
   Scenario: The reveal publishes the verification file
     Given a published commitment and a revealed schedule
     When the host publishes the Discord reveal
-    Then the reveal includes the verification file
+    Then the reveal post includes the verification file
+    And the album package includes the same verification file
     And a participant can recompute the commitment from the verification file with sha256sum
 
   Scenario: The last holder names the final track
@@ -139,8 +139,24 @@ Feature: Reveal and album
   Scenario: The previous submitter names the final track when the final holder does not
     Given a final track without a title
     When the final holder does not provide a title
-    Then the bot asks the previous submitter for the title with the track code and the round
-    And the previous submitter can use /swap title with the track code
+    Then the bot asks the previous submitter for the title with the track code
+    And the DM has a "Name the track" button
+    And the title command shows one button for each track that waits for a title from that person
     And the app records the fallback in the audit log
     And the host can set the title before the reveal
     And the app keeps the track code until a title is set
+
+  Scenario: The title button opens a form with one field
+    Given a final holder who submitted the final edit
+    When the participant presses "Name the track"
+    Then the bot shows a form with one title field
+    When the participant sends the form two times with the same title
+    Then the app records one title
+    And the bot answers each send once
+    And the app refuses the form from another member
+
+  Scenario: An empty or too long title is refused
+    Given a participant who sees the title form
+    When the participant sends an empty title or a title longer than 80 characters
+    Then the app does not record the title
+    And the bot refuses with one sentence that names the limit

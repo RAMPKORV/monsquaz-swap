@@ -1,4 +1,6 @@
 import { plural } from "./i18n";
+import { localZone } from "./format";
+import { reportProblem } from "./report";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import packageInfo from "../package.json";
@@ -34,6 +36,7 @@ import type {
 import {
   exportAuditCsv,
   HostError,
+  describeHostError,
   initialScenario,
   initialView,
   isDemoMode,
@@ -94,6 +97,9 @@ import { PlannerSkeleton, PlannerView } from "./views/Planner";
 import { RevealSkeleton, RevealView } from "./views/Reveal";
 
 type LoadStatus = "loading" | "ready" | "error";
+
+/** Waits between start-up load attempts: about 7.5 seconds in total. */
+const START_RETRY_MS = [250, 500, 1000, 2000, 4000];
 
 const lifecycleItems: Array<{ view: ViewKey; label: string; step: number }> = [
   { view: "setup", label: "Setup", step: 1 },
@@ -207,6 +213,7 @@ export default function App() {
     });
   };
   const [errorCode, setErrorCode] = useState("MSW-UI-001");
+  const [startDetail, setStartDetail] = useState<string | undefined>();
   const [themeChoice, setThemeChoice] = useState<HostSettings["theme"]>(() => {
     const value = new URLSearchParams(window.location.search).get("theme");
     return value === "light" || value === "dark" ? value : "system";
@@ -274,8 +281,10 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
+    let retryTimer: number | undefined;
     setStatus("loading");
     const queryTheme = new URLSearchParams(window.location.search).get("theme");
+    const load = (attempt: number) =>
     Promise.all([
       loadMissionControl(scenario),
       loadSettings(scenario),
@@ -323,15 +332,30 @@ export default function App() {
         if (cancelled) {
           return;
         }
-        setErrorCode(error instanceof HostError ? error.code : "MSW-UI-002");
+        const problem = describeHostError(error, "MSW-UI-002");
+        // A full disk or a locked data folder does not fix itself: show it.
+        const dataProblem = problem.code.startsWith("MSW-DATA-");
+        // The backend can still be starting (the first launch creates the
+        // database). Keep the loading state and retry before an error.
+        if (!dataProblem && scenario !== "error" && attempt < START_RETRY_MS.length) {
+          retryTimer = window.setTimeout(
+            () => load(attempt + 1),
+            START_RETRY_MS[attempt],
+          );
+          return;
+        }
+        setErrorCode(error instanceof HostError ? error.code : problem.code);
+        setStartDetail(dataProblem ? problem.message : undefined);
         setStatus("error");
         if (reloadFocus.current) {
           reloadFocus.current = false;
           focusMainHeading();
         }
       });
+    load(0);
     return () => {
       cancelled = true;
+      window.clearTimeout(retryTimer);
     };
   }, [reloadToken, scenario]);
 
@@ -430,7 +454,8 @@ export default function App() {
       setView("setup");
       return;
     }
-    if (label === "Connect the bot") {
+    if (label === "Connect the bot" || label === "Map the reveal channel") {
+      // The bot dialog holds the channel map, including the reveal channel.
       setView("settings");
       setBotDialogOpen(true);
       return;
@@ -838,7 +863,11 @@ export default function App() {
   async function handleOpenSeedRound(deadlineAt: number, channelId: string | null) {
     try {
       await openSeedRound(deadlineAt, channelId);
-      setToast("Round 1 is open. The pack is queued for delivery.");
+      setToast(
+        mission?.event?.packNeeded === false
+          ? "Round 1 is open."
+          : "Round 1 is open. The pack is queued for delivery.",
+      );
       reloadView();
     } catch (error) {
       showError(`Could not open Round 1. ${errorDetail(error)}`);
@@ -946,13 +975,13 @@ export default function App() {
     status === "loading"
       ? "Loading"
       : status === "error"
-        ? "Connection problem"
+        ? "Not started"
         : mission?.event
           ? "Event"
           : null;
   const topbarTitle =
     status === "error"
-      ? "Local service unavailable"
+      ? "Couldn't start"
       : mission?.event?.name ??
         (status === "loading" ? "Loading event…" : "No event yet");
 
@@ -977,7 +1006,7 @@ export default function App() {
       // The view keeps its title, so the host knows where the error is.
       <div className="view">
         <PageHeader title={viewTitles[view]} description="This page could not load." />
-        <ErrorState code={errorCode} onRetry={retry} headingLevel={2} />
+        <ErrorState code={errorCode} detail={startDetail} onRetry={retry} headingLevel={2} />
       </div>
     ) : view === "mission" && mission ? (
       <MissionControlView
@@ -1133,7 +1162,7 @@ export default function App() {
       <AuditLogView
         entries={audit}
         hasEvent={Boolean(mission?.event)}
-        timezone={settings?.timezone ?? "Europe/Stockholm"}
+        timezone={settings?.timezone ?? localZone()}
         onExport={() => {
           exportAuditCsv(audit);
           setToast("Audit log exported as CSV.");
@@ -1142,7 +1171,7 @@ export default function App() {
       />
     ) : (
       <div className="view">
-        <ErrorState code={errorCode} onRetry={retry} />
+        <ErrorState code={errorCode} detail={startDetail} onRetry={retry} />
       </div>
     );
 
@@ -1540,7 +1569,7 @@ function StatusMenu({
     status === "loading"
       ? "Checking"
       : status === "error"
-        ? "Service down"
+        ? "Not started"
         : !botConfigured
           ? "No bot"
           : bot?.lock === "foreign"
@@ -1585,8 +1614,8 @@ function StatusMenu({
           </div>
           <p className="popover__detail">
             {status === "error"
-              ? "The local service did not answer. The bot state is unknown."
-              : bot?.detail ?? "Checking the local service."}
+              ? "The app did not start. The bot state is unknown."
+              : bot?.detail ?? "Checking the bot."}
           </p>
           <dl className="popover__facts">
             <dt>Bot</dt>
@@ -1671,6 +1700,9 @@ function HelpMenu({
               }}
             >
               Jump to
+            </Button>
+            <Button variant="quiet" onClick={() => void reportProblem()}>
+              Report a problem
             </Button>
           </div>
         </div>

@@ -59,6 +59,47 @@ pub enum ReofferAfterExpiry {
     HostDecides,
 }
 
+/// How the public reveal post shows skipped turns (REQ-ANON-006). During the
+/// event, skips are host-only in every mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum SkipVisibility {
+    /// The post does not mention skips.
+    HostOnly,
+    /// The post counts the skipped turns of each track without names.
+    #[default]
+    AnonymousAggregate,
+    /// The post names who skipped each track.
+    PublicNamed,
+}
+
+/// What the host gives participants to start a seed (D-044).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PackType {
+    /// A module template and samples.
+    #[default]
+    TemplateSamples,
+    /// Samples only. Participants use their own module template.
+    SamplesOnly,
+    /// One reference track. Participants copy its style, not its audio.
+    ReferenceTrack,
+    /// No host pack. The seed round opens without an upload.
+    None,
+}
+
+impl PackType {
+    /// Parse the stored setting. The host app stores the display label.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "template_samples" | "Module template + samples" => Some(Self::TemplateSamples),
+            "samples_only" | "Samples only" => Some(Self::SamplesOnly),
+            "reference_track" | "Reference track" => Some(Self::ReferenceTrack),
+            "none" | "None" => Some(Self::None),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EventSettings {
@@ -103,6 +144,7 @@ pub struct EventSettings {
     /// (D-069).
     pub fill_in_claim_window_secs: i64,
     pub fill_in_flow: FillInFlow,
+    pub skip_visibility: SkipVisibility,
 }
 
 impl Default for EventSettings {
@@ -144,6 +186,7 @@ impl Default for EventSettings {
             fill_in_window_secs: 24 * 60 * 60,
             fill_in_claim_window_secs: 6 * 60 * 60,
             fill_in_flow: FillInFlow::HostAppoints,
+            skip_visibility: SkipVisibility::AnonymousAggregate,
         }
     }
 }
@@ -172,6 +215,10 @@ pub enum SettingsError {
     GroupSize,
     #[error("the scheduler must be balanced, random_matching, or cyclic")]
     Scheduler,
+    #[error("the pack type must be template_samples, samples_only, reference_track, or none")]
+    PackType,
+    #[error("the rotation must be participants, track_pools, or merge_resplit")]
+    Rotation,
     #[error("the handoff policy must be Strict or Flexible")]
     HandoffPolicy,
     #[error("the expected song count must be between 1 and 1000")]
@@ -246,6 +293,16 @@ impl EventSettings {
         {
             return Err(SettingsError::Scheduler);
         }
+        if let Some(pack_type) = &self.pack_type
+            && PackType::parse(pack_type).is_none()
+        {
+            return Err(SettingsError::PackType);
+        }
+        if let Some(rotation) = &self.rotation
+            && swap_core::GroupRotation::parse(rotation).is_none()
+        {
+            return Err(SettingsError::Rotation);
+        }
         if let Some(policy) = &self.handoff_policy
             && !matches!(policy.as_str(), "Strict" | "Flexible")
         {
@@ -312,6 +369,27 @@ impl EventSettings {
         Ok(())
     }
 
+    /// The effective pack type. An event with no value uses the default.
+    pub fn pack_type(&self) -> PackType {
+        self.pack_type
+            .as_deref()
+            .and_then(PackType::parse)
+            .unwrap_or_default()
+    }
+
+    /// True when the host must upload a pack before the seed round opens.
+    pub fn requires_pack(&self) -> bool {
+        self.pack_type() != PackType::None && self.pack_required.unwrap_or(true)
+    }
+
+    /// The effective rotation. An event with no value rotates participants.
+    pub fn rotation(&self) -> swap_core::GroupRotation {
+        self.rotation
+            .as_deref()
+            .and_then(swap_core::GroupRotation::parse)
+            .unwrap_or_default()
+    }
+
     pub fn file_policy(&self) -> FilePolicy {
         FilePolicy::from_extensions(self.allowed_extensions.iter().map(String::as_str))
             .with_max_size(self.max_file_bytes)
@@ -343,6 +421,85 @@ fn is_safe_extension(extension: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_rotation_accepts_three_modes_and_refuses_rotate_both() {
+        for value in [
+            "Participants",
+            "Track pools",
+            "Merge/re-split",
+            "track_pools",
+        ] {
+            let settings = EventSettings {
+                rotation: Some(value.to_string()),
+                ..EventSettings::default()
+            };
+            settings.validate().unwrap();
+        }
+        for value in ["Both", "Rotate both"] {
+            let settings = EventSettings {
+                rotation: Some(value.to_string()),
+                ..EventSettings::default()
+            };
+            assert_eq!(settings.validate(), Err(SettingsError::Rotation), "{value}");
+        }
+        assert_eq!(
+            EventSettings::default().rotation(),
+            swap_core::GroupRotation::Participants
+        );
+    }
+
+    // scenario: The starter pack type controls the seed round
+    #[test]
+    fn the_pack_type_is_one_of_the_four_types() {
+        for (value, expected) in [
+            ("Module template + samples", PackType::TemplateSamples),
+            ("template_samples", PackType::TemplateSamples),
+            ("Samples only", PackType::SamplesOnly),
+            ("samples_only", PackType::SamplesOnly),
+            ("Reference track", PackType::ReferenceTrack),
+            ("reference_track", PackType::ReferenceTrack),
+            ("None", PackType::None),
+            ("none", PackType::None),
+        ] {
+            let settings = EventSettings {
+                pack_type: Some(value.to_string()),
+                ..EventSettings::default()
+            };
+            settings.validate().unwrap();
+            assert_eq!(settings.pack_type(), expected, "{value}");
+            assert_eq!(
+                settings.requires_pack(),
+                expected != PackType::None,
+                "{value}"
+            );
+        }
+        assert_eq!(
+            EventSettings::default().pack_type(),
+            PackType::TemplateSamples
+        );
+        let settings = EventSettings {
+            pack_type: Some("Samples and template".to_string()),
+            ..EventSettings::default()
+        };
+        assert_eq!(settings.validate(), Err(SettingsError::PackType));
+    }
+
+    #[test]
+    fn a_pack_is_required_only_when_the_type_uses_one() {
+        let none = EventSettings {
+            pack_type: Some("none".to_string()),
+            pack_required: Some(true),
+            ..EventSettings::default()
+        };
+        assert!(!none.requires_pack());
+        assert!(EventSettings::default().requires_pack());
+        let optional = EventSettings {
+            pack_required: Some(false),
+            ..EventSettings::default()
+        };
+        assert!(!optional.requires_pack());
+    }
 
     #[test]
     fn the_default_settings_are_classic_and_valid() {

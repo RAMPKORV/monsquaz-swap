@@ -8,6 +8,7 @@ pub mod codec;
 pub mod db;
 pub mod migrations;
 pub mod repos;
+pub mod restore_recovery;
 pub mod writer;
 
 pub use db::{Db, DbError, TransitionHook};

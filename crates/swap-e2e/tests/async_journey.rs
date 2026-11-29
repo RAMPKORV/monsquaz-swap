@@ -271,6 +271,17 @@ async fn the_full_async_journey_reaches_a_reveal() {
         "participant copy defects:\n{}",
         defects.join("\n")
     );
+    // A participant DM uses no internal word of the domain model.
+    let internal: Vec<String> = people
+        .iter()
+        .flat_map(|user| app.sim.bot_messages_for(user))
+        .filter(|text| !swap_e2e::copy::participant_copy_defects(text).is_empty())
+        .collect();
+    assert!(
+        internal.is_empty(),
+        "participant DM defects:\n{}",
+        internal.join("\n")
+    );
 
     app.shutdown().await;
 }

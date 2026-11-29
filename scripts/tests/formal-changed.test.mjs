@@ -10,7 +10,16 @@ test("an engine change runs the claim model", () => {
 });
 
 test("a delivery change runs the delivery model only", () => {
-  assert.deepEqual(touchedModels(mapping, ["crates/swap-engine/src/delivery.rs"]), ["SwapDelivery"]);
+  assert.deepEqual(touchedModels(mapping, ["crates/swap-discord/src/http.rs"]), ["SwapDelivery"]);
+});
+
+test("a copy or next-action change runs the guidance model", () => {
+  assert.deepEqual(touchedModels(mapping, ["crates/swap-engine/src/delivery.rs"]), [
+    "SwapDelivery",
+    "SwapGuidance",
+    "SwapRestore",
+  ]);
+  assert.deepEqual(touchedModels(mapping, ["ui/src/views/mission/phase.ts"]), ["SwapGuidance"]);
 });
 
 test("a model or script change always runs", () => {

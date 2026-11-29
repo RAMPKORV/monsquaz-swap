@@ -7,6 +7,25 @@
 import type { AsyncOverview, EventSummary } from "../../types";
 import { formatInstant, formatRelative, nowSecs } from "../../format";
 
+/** What the host uploads for the pack type (D-044). */
+export function packNoun(packType: EventSummary["packType"]): string {
+  return packType === "Reference track" ? "reference track" : "starter pack";
+}
+
+/** How a participant makes a seed for the pack type, with a leading space. */
+export function packMake(packType: EventSummary["packType"]): string {
+  switch (packType) {
+    case "None":
+      return "";
+    case "Samples only":
+      return " with the starter pack samples";
+    case "Reference track":
+      return " in the style of the reference track";
+    default:
+      return " from the starter pack";
+  }
+}
+
 /** The round in prose. The round grid alone uses the short R01 code. */
 export function roundName(round: number): string {
   return `Round ${round}`;
@@ -32,7 +51,9 @@ export function missionPhaseLine(
   }
   switch (event.phase) {
     case "setup":
-      return "Setup · open the seed round when the pack is ready";
+      return event.packNeeded
+        ? `Setup · open the seed round when the ${packNoun(event.packType)} is ready`
+        : "Setup · open the seed round";
     case "seed-round":
       if (!event.seedDeadlineAt) {
         return "Seed round is open";
@@ -91,19 +112,22 @@ export function quietLine(
           : `Nothing needs you. ${roundName(event.round)} closes ${instant(event.roundDeadlineAt)}.`
         : `Nothing needs you. ${roundName(event.round)} is open.`;
     case "between-rounds":
-      return `Nothing needs you. ${roundName(event.nextRound ?? event.round + 1)} is ready when you are.`;
+      return `${roundName(event.nextRound ?? event.round + 1)} is ready. Open it when you are.`;
     case "rounds-complete":
-      return "Nothing needs you. The reveal is ready when you are.";
+      return "Every round is complete. Reveal the event when you are.";
     case "paused":
       return "Nothing needs you. The event is paused.";
     case "revealed":
       return "Nothing needs you. The reveal is published.";
     case "seed-complete":
-      return `Nothing needs you. ${roundName(1)} is complete and ${roundName(2)} can open.`;
+      return `${roundName(1)} is complete. Take the next step to open ${roundName(2)}.`;
     case "setup":
+      if (!event.packNeeded) {
+        return "Choose the seed deadline, then open R01.";
+      }
       return event.packId
-        ? "The starter pack is ready. Choose the seed deadline, then open Round 1."
-        : "Upload the starter pack.";
+        ? `The ${packNoun(event.packType)} is ready. Choose the seed deadline, then open Round 1.`
+        : `Upload the ${packNoun(event.packType)}.`;
   }
 }
 

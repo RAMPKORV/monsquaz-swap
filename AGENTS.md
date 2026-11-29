@@ -102,6 +102,7 @@ cargo test --workspace
 cargo run -p swap-sim --bin endgame-matrix -- --smoke   # PR matrix
 cargo run -p swap-sim --bin endgame-matrix -- --full    # nightly matrix
 scripts/check.sh
+scripts/app-smoke.sh      # real built app via tauri-driver, clean first launch (Linux)
 scripts/design-check.sh   # Refract + contrast + focus + token policy
 scripts/mutants.sh --check         # nightly mutation scope (cargo-mutants 27.1.0)
 scripts/requirements-check.sh     # Z3 requirement consistency gate
@@ -114,6 +115,7 @@ node scripts/ste-lint.mjs          # STE gate
 node scripts/trace-scenarios.mjs   # Gherkin traceability gate
 node scripts/shortcut-debt.mjs --check  # shortcut form + report gate
 scripts/formal/check.sh            # TLA+ models (needs java)
+scripts/formal/apalache.sh         # Apalache inductive invariants (pinned download)
 crates/swap-plan-check/verus/conformance.sh  # Verus flat checker (dev-only)
 ```
 
@@ -209,6 +211,9 @@ missing trigger, or a stale report.
   `scripts/requirements-check.sh` passes. A contradiction, an unsatisfiable
   scenario, a missing entailment, an unsatisfiable premise, a rule without a
   necessity witness, or a coverage gap blocks the change.
+- A new pure function that carries a `must` invariant has a proof, a model,
+  or a recorded reason. A new proof is in `specs/verification/map.json`
+  (MSW-134).
 - A change to a parser, a codec, or a synchronization primitive runs the
   matching assurance check and records the result: `scripts/miri.sh`,
   `scripts/kani.sh`, `scripts/fuzz.sh --run`, or `scripts/loom.sh`.

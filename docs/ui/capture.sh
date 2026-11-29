@@ -19,7 +19,7 @@ if curl -s -o /dev/null "http://localhost:$PORT/"; then
   exit 1
 fi
 
-( cd ui && exec ./node_modules/.bin/vite preview --port "$PORT" --strictPort ) >/tmp/monsquaz-ui-preview.log 2>&1 &
+( cd ui && exec ./node_modules/.bin/vite preview --port "$PORT" --strictPort ) >"${TMPDIR:-/tmp}/monsquaz-ui-preview.log" 2>&1 &
 PREVIEW_PID=$!
 trap 'kill "$PREVIEW_PID" 2>/dev/null || true' EXIT
 
@@ -210,10 +210,17 @@ shot mission-join-late-light-1280 "view=mission&state=join-late&theme=light" 128
 shot mission-seed-setup-dark-1280 "view=mission&state=seed-setup" 1280 800
 shot mission-seed-setup-dark-1024 "view=mission&state=seed-setup" 1024 700
 shot mission-seed-setup-light-1280 "view=mission&state=seed-setup&theme=light" 1280 800
+shot mission-seed-setup-no-pack-dark-1280 "view=mission&state=seed-setup&packType=None" 1280 800
+shot mission-seed-setup-no-pack-dark-1024 "view=mission&state=seed-setup&packType=None" 1024 700
+shot mission-seed-setup-reference-dark-1280 "view=mission&state=seed-setup&packType=Reference%20track" 1280 800
+shot mission-seed-setup-reference-light-1280 "view=mission&state=seed-setup&packType=Reference%20track&theme=light" 1280 800
 shot mission-async-dark-1280 "view=mission&state=async" 1280 800
 shot mission-async-dark-1024 "view=mission&state=async" 1024 700
 shot mission-async-light-1280 "view=mission&state=async&theme=light" 1280 800
 shot mission-async-dark-zoom200 "view=mission&state=async" 640 400
+shot mission-async-late-dark-1280 "view=mission&state=async-late" 1280 800
+shot mission-async-late-dark-1024 "view=mission&state=async-late" 1024 700
+shot mission-async-late-light-1280 "view=mission&state=async-late&theme=light" 1280 800
 shot mission-expiry-dark-1280 "view=mission&state=expiry" 1280 800
 shot mission-expiry-dark-1024 "view=mission&state=expiry" 1024 700
 shot mission-expiry-light-1280 "view=mission&state=expiry&theme=light" 1280 800
@@ -438,6 +445,24 @@ shot settings-takeover-dialog-dark-1280 "view=settings&dialog=takeover&backup=fo
 shot settings-takeover-dialog-light-1280 "view=settings&dialog=takeover&backup=foreign&scroll=backups" 1280 800
 shot settings-takeover-dialog-dark-1024 "view=settings&dialog=takeover&backup=foreign&scroll=backups" 1024 700
 shot settings-takeover-dialog-light-1024 "view=settings&dialog=takeover&backup=foreign&scroll=backups" 1024 700
+shot settings-restore-check-waiting-dark-1280 "view=settings&backup=restore-waiting&scroll=backups" 1280 800
+shot settings-restore-check-waiting-light-1280 "view=settings&backup=restore-waiting&scroll=backups" 1280 800
+shot settings-restore-check-waiting-dark-1024 "view=settings&backup=restore-waiting&scroll=backups" 1024 700
+shot settings-restore-check-blocked-dark-1280 "view=settings&backup=restore-blocked&scroll=backups" 1280 800
+shot settings-restore-check-blocked-light-1280 "view=settings&backup=restore-blocked&scroll=backups" 1280 800
+shot settings-restore-check-blocked-dark-1024 "view=settings&backup=restore-blocked&scroll=backups" 1024 700
+shot settings-restore-check-other-bot-dark-1280 "view=settings&backup=restore-other-bot&scroll=backups" 1280 800
+shot settings-restore-check-other-bot-light-1280 "view=settings&backup=restore-other-bot&scroll=backups" 1280 800
+shot settings-restore-check-other-bot-dark-1024 "view=settings&backup=restore-other-bot&scroll=backups" 1024 700
+shot settings-restore-check-others-dark-1280 "view=settings&backup=restore-others&scroll=backups" 1280 800
+shot settings-restore-check-others-light-1280 "view=settings&backup=restore-others&scroll=backups" 1280 800
+shot settings-restore-check-others-dark-1024 "view=settings&backup=restore-others&scroll=backups" 1024 700
+shot settings-restore-check-finished-dark-1280 "view=settings&backup=restore-finished&scroll=backups" 1280 800
+shot settings-restore-check-finished-light-1280 "view=settings&backup=restore-finished&scroll=backups" 1280 800
+shot settings-restore-check-finished-dark-1024 "view=settings&backup=restore-finished&scroll=backups" 1024 700
+shot settings-send-to-others-dialog-dark-1280 "view=settings&dialog=send-to-others&backup=restore-blocked&scroll=backups" 1280 800
+shot settings-send-to-others-dialog-light-1280 "view=settings&dialog=send-to-others&backup=restore-blocked&scroll=backups" 1280 800
+shot settings-send-to-others-dialog-dark-1024 "view=settings&dialog=send-to-others&backup=restore-blocked&scroll=backups" 1024 700
 shot settings-takeover-dialog-armed-dark-1280 "view=settings&dialog=takeover&backup=foreign&armed=1&scroll=backups" 1280 800
 shot settings-takeover-dialog-busy-dark-1280 "view=settings&dialog=takeover&backup=foreign&busy=1&scroll=backups" 1280 800
 shot settings-takeover-dialog-busy-light-1280 "view=settings&dialog=takeover&backup=foreign&busy=1&scroll=backups&theme=light" 1280 800

@@ -1,0 +1,60 @@
+{
+  "$comment": "MSW-134 verification map. One entry per proof or model artifact outside specs/tla/mapping.json. Each entry names what it proves, the requirement or issue, the gate command, the CI job, and the mutation command (D-075). scripts/tests/verification-map.test.mjs checks that every path exists and that every proof file is listed. The coverage matrix is in docs/FORMAL_METHODS.md.",
+  "proofs": [
+    {
+      "id": "apalache-claim-inductive",
+      "tool": "Apalache 0.63.0",
+      "artifact": "specs/tla/SwapClaimInductive.tla",
+      "proves": "The claim invariants are inductive for every clock value, claim window, and owner map, for any roster inside a 3-name universe (4 nightly).",
+      "requirements": ["REQ-SCHED-001", "REQ-SCHED-003", "REQ-DELIVERY-002"],
+      "issue": "MSW-108",
+      "gate": "scripts/formal/apalache.sh",
+      "ci": "formal.yml tla-pr, tla-nightly",
+      "mutations": "scripts/formal/apalache.sh (7 claim mutations)"
+    },
+    {
+      "id": "apalache-delivery-inductive",
+      "tool": "Apalache 0.63.0",
+      "artifact": "specs/tla/SwapDeliveryInductive.tla",
+      "proves": "The delivery invariants are inductive for every attempt budget, crash budget, and key map, for any effect set inside a 4-name universe.",
+      "requirements": ["REQ-DELIVERY-002"],
+      "issue": "MSW-108",
+      "gate": "scripts/formal/apalache.sh",
+      "ci": "formal.yml tla-pr, tla-nightly",
+      "mutations": "scripts/formal/apalache.sh (7 delivery mutations)"
+    },
+    {
+      "id": "verus-flat-plan-check",
+      "tool": "Verus 0.2026.11.22.1ce6a59",
+      "artifact": "crates/swap-plan-check/verus/flat_plan_check.rs",
+      "proves": "check_flat_plan accepts only plan_ok plans (no repeat, no own track, strict completeness); check_flat_certificate accepts only cert_ok certificates; an accepted certificate excludes every injective eligible holder function.",
+      "requirements": ["REQ-SCHED-001", "REQ-SCHED-002", "REQ-SCHED-003"],
+      "issue": "MSW-107, MSW-133",
+      "gate": "verus --no-cheating --triggers-mode silent crates/swap-plan-check/verus/flat_plan_check.rs; crates/swap-plan-check/verus/conformance.sh",
+      "ci": "formal.yml verus-pr, verus-nightly",
+      "mutations": "crates/swap-plan-check/verus/mutations.sh (7); crates/swap-plan-check/mutations/run.sh (4)"
+    },
+    {
+      "id": "kani-bounded-safety",
+      "tool": "Kani 0.68.0",
+      "artifact": "scripts/kani.sh",
+      "proves": "No panic, overflow, or out-of-bounds use inside the harness bounds for the custom-ID segment, detect_kind, size arithmetic, range clear, group sizes, and cadence.",
+      "requirements": ["MSW-135"],
+      "issue": "MSW-135",
+      "gate": "scripts/kani.sh",
+      "ci": "assurance.yml",
+      "mutations": "scripts/kani.sh --mutations (6)"
+    },
+    {
+      "id": "requirements-z3",
+      "tool": "z3-solver 5.3.2.0",
+      "artifact": "specs/requirements/model.py",
+      "proves": "The fill-in, leave, handoff, and scheduling rules are consistent, every scenario entails its postcondition, and every rule is necessary.",
+      "requirements": ["D-076"],
+      "issue": "MSW-137",
+      "gate": "scripts/requirements-check.sh",
+      "ci": "ci.yml spec gates",
+      "mutations": "specs/requirements/tests/known_bad.py"
+    }
+  ]
+}

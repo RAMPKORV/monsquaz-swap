@@ -974,8 +974,13 @@ export function PlannerView({
                     <p className="field-help">
                       A phase is a run of rounds with one rule for where a
                       track can go. In phase 1, a track stays inside the group
-                      that seeded it. Each later phase moves each person one
-                      group forward. No one gets the same track twice.
+                      that seeded it.{" "}
+                      {data.event?.rotation === "Track pools"
+                        ? "Each later phase moves each track pool one group forward."
+                        : data.event?.rotation === "Merge/re-split"
+                          ? "Later phases merge the groups and split them again. Each person keeps their own track in their group."
+                          : "Each later phase moves each person one group forward."}{" "}
+                      No one gets the same track twice.
                     </p>
                   </section>
                 ) : null}
@@ -1253,7 +1258,7 @@ export function PlannerView({
           <p className="field-help">
             No music file is posted.{" "}
             {data.event?.openSchedule
-              ? "Everyone can already see the matrix, seed owners, editor names, titles, and comments. This event has no anonymity."
+              ? "Everyone can already see who edits which track. Locking does not reveal an owner, a track title, or a comment."
               : "Locking does not reveal an owner, a track title, or a comment."}
           </p>
         </Dialog>

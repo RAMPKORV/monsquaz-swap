@@ -50,6 +50,18 @@ Feature: Deadlines, reminders, and extensions
     And the bot does not move the track
     And the host decides the next action
 
+  Scenario: The deadline prompt offers a way to finish the turn
+    Given a participant holds a claimed track
+    When the edit deadline passes
+    Then the bot sends a prompt to the participant
+    And the prompt offers to send the file or to ask for more time
+
+  Scenario: An extension message says to send the edited file
+    Given a participant with a claimed track
+    When the participant gets more time for the track
+    Then the bot sends the new deadline to the participant
+    And the message tells the participant to send the edited file before the new deadline
+
   @pending
   Scenario: Reminders follow the percentage ladder
     Given an assignment window of 24 hours
@@ -92,6 +104,7 @@ Feature: Deadlines, reminders, and extensions
     When the deadline passes and the host marks the turn missed
     Then the app records the pair as seen
     And the track passes unchanged into the next round or a fill-in covers the turn
+    And the bot tells the participant that the track goes on to the next person
     And the app reports the missed edit in the gap report
 
   @pending
@@ -147,3 +160,25 @@ Feature: Deadlines, reminders, and extensions
     Then the app does not mark the assignment overdue
     And the app opens no deadline decision for the track
     And the app stores the file when the bot is online again
+
+  Scenario: The extension hours are buttons
+    Given a participant with a claimed track
+    When the bot sends a deadline reminder
+    Then the DM has the allowed buttons among "1 more hour", "6 more hours", and "12 more hours"
+
+  Scenario: A double press of an extension button is one request
+    Given a participant with a claimed track
+    When the participant presses "6 more hours" two times
+    Then the app records one extension
+
+  Scenario: Another member cannot use a participant's buttons
+    Given a participant whose DMs go to a private thread
+    When another member presses "6 more hours" in that thread
+    Then the app does not change the participant's deadline
+    And another member cannot change the claim cap or the timezone of that participant
+
+  Scenario: An old extension button without hours shows the hour buttons
+    Given a reminder with an extension button that names no hours
+    When the participant presses the button
+    Then the app does not request an extension
+    And the bot answers with the hour buttons

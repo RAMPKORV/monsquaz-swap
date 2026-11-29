@@ -6,6 +6,7 @@
 //! transport and the UI call the same commands.
 
 pub mod clock;
+mod copy;
 pub mod delivery;
 pub mod effects;
 pub mod engine;
@@ -14,12 +15,15 @@ pub mod fill_in_chain;
 pub mod ids;
 pub mod inbound;
 pub mod leave;
+pub mod plan_check;
+pub mod preferences;
 pub mod prepare;
 #[cfg(not(loom))]
 mod queues;
 #[cfg(loom)]
 #[doc(hidden)]
 pub mod queues;
+pub mod restore_recovery;
 pub mod settings;
 pub mod writer_lease;
 
@@ -27,28 +31,29 @@ pub use clock::{Clock, FixedClock, SystemClock};
 pub use delivery::{
     DeliveryError, DeliveryReport, DeliveryWorker, PendingDelivery, RESTORE_TEXT, dispatch_pending,
 };
-pub use effects::{Effect, dispatch};
+pub use effects::{Effect, PromptAction, dispatch};
+pub use engine::plan_lock_check;
 pub use engine::{
     AsyncCoverage, AsyncGap, AsyncSkip, AsyncWaveOutcome, ClaimOutcome, CreditEntry,
     DeadlineDecisionOutcome, DeadlineReport, EngineError, EventStatus, ExpireOutcome,
     ExpiryDecisionOutcome, ExtensionOutcome, ExtensionStatus, GroupRepairOutcome, JoinOutcome,
-    JoinRequest, LockOutcome, OpenRoundOutcome, OutageReport, ParticipantCell,
+    JoinRequest, LateSeedFeasibility, LockOutcome, OpenRoundOutcome, OutageReport, ParticipantCell,
     ParticipantScheduleView, ParticipantTurn, PlanEditCandidate, RevealComment, RevealOutcome,
     RevealPackage, RevealStats, RevealTrack, RevealVersion, RevealVersionRole, ScheduleOutcome,
     SeedOpenOutcome, SkipOutcome, StartOutcome, SubmissionSource, SubmitOutcome, SubmitRequest,
     TrackCredits, VerifyOutcome, accept_late_seed, add_availability, add_track_comment,
-    async_coverage, claim, create_event, create_event_with_secret, decide_deadline, decide_expiry,
-    decide_extension, dispatch_async_release, dispatch_async_wave, edit_plan_assignment,
-    event_status, expire_offer, extend_after_outage, extend_seed_deadline, generate_schedule,
-    join_with_seed, list_availability, lock_roster, move_round_deadline, next_async_release,
-    open_decisions, open_round, open_seed_round, outage_held_tracks, participant_schedule,
-    pending_late_seeds, plan_edit_candidates, record_online, recover_outage, redact_track_comment,
-    reject_late_seed, remove_availability, reopen_seed_round, repair_group_schedule,
-    request_extension, reveal, reveal_package, reveal_with_channel, reveal_zip,
-    set_participant_ready, set_track_title, set_track_title_for_user,
-    set_track_title_for_user_on_track, signup, skip, start_async_event, start_event,
-    start_event_with_channel, submit, submit_attachment, tick_deadlines, upload_pack,
-    verify_commitment,
+    async_coverage, claim, create_event, create_event_in, create_event_with_secret,
+    decide_deadline, decide_expiry, decide_extension, dispatch_async_release, dispatch_async_wave,
+    edit_plan_assignment, event_status, expire_offer, extend_after_outage, extend_seed_deadline,
+    generate_schedule, join_with_seed, late_seed_feasibility, list_availability, lock_roster,
+    move_round_deadline, next_async_release, open_decisions, open_round, open_seed_round,
+    outage_held_tracks, participant_schedule, pending_late_seeds, plan_edit_candidates,
+    record_online, recover_outage, redact_track_comment, reject_late_seed, remove_availability,
+    reopen_seed_round, repair_group_schedule, request_extension, reveal, reveal_package,
+    reveal_with_channel, reveal_zip, set_participant_ready, set_track_title,
+    set_track_title_for_user, set_track_title_for_user_on_track, signup, skip, start_async_event,
+    start_event, start_event_with_channel, submit, submit_attachment, tick_deadlines,
+    titles_waiting, upload_pack, verify_commitment,
 };
 pub use fill_in::{
     FillInCandidate, FillInIneligible, FillInOutcome, FillInReview, FillInTier, WaitingFillIn,
@@ -66,9 +71,11 @@ pub use leave::{
     RestoreAnswer, SkippedTurn, answer_restore, leave_confirm_expired, leave_confirm_token,
     leave_event, request_restore,
 };
+pub use plan_check::PlanBlock;
 pub use prepare::{
     AB_SECONDS, DeliveryPreparer, OpenMptPreparer, PassthroughPreparer, PreparedBytes,
 };
 pub use settings::{
-    EventSettings, ExpiryProtection, FillInFlow, Mode, ReofferAfterExpiry, SettingsError,
+    EventSettings, ExpiryProtection, FillInFlow, Mode, PackType, ReofferAfterExpiry, SettingsError,
+    SkipVisibility,
 };

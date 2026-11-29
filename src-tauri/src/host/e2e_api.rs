@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use swap_db::{AssignmentRepo, AuditRepo, Db};
+use swap_db::{AssignmentRepo, Db};
 use swap_engine::{
     EngineError, accept_late_seed, add_availability, add_track_comment, assign_fill_in,
     edit_plan_assignment, extend_seed_deadline, fill_in_review, move_round_deadline, open_round,
@@ -434,13 +434,8 @@ impl E2eHost {
                 to_value(
                     seeds
                         .into_iter()
-                        .map(|seed| LateSeedDto {
-                            id: seed.id,
-                            display_name: seed.display_name,
-                            track_code: seed.track_code,
-                            created_at: seed.created_at,
-                        })
-                        .collect::<Vec<_>>(),
+                        .map(|seed| late_seed_dto(db, seed, now_secs()))
+                        .collect::<Result<Vec<_>, _>>()?,
                 )
             }
             "host_decide_late_seed" => {
@@ -586,23 +581,11 @@ impl E2eHost {
         }
         let now = now_secs();
         match reveal_with_channel(db, &event.id, Some(channel), now) {
-            Ok(outcome) => {
-                AuditRepo::insert(
-                    db.conn(),
-                    &event.id,
-                    now,
-                    "Host",
-                    "Event revealed",
-                    None,
-                    &serde_json::json!({ "tracks": outcome.tracks.len() }).to_string(),
-                )
-                .map_err(|error| error.to_string())?;
-                to_value(RevealDto {
-                    published: true,
-                    blocked: Vec::new(),
-                    tracks: outcome.tracks.into_iter().map(reveal_track_dto).collect(),
-                })
-            }
+            Ok(outcome) => to_value(RevealDto {
+                published: true,
+                blocked: Vec::new(),
+                tracks: outcome.tracks.into_iter().map(reveal_track_dto).collect(),
+            }),
             Err(EngineError::PendingAssignments { ids, .. }) => Ok(json!({
                 "published": false,
                 "blocked": ids.into_iter().map(|id| {
@@ -618,7 +601,7 @@ impl E2eHost {
                 }).collect::<Vec<_>>(),
                 "tracks": []
             })),
-            Err(error) => Err(error.to_string()),
+            Err(error) => Err(super::action_error(error)),
         }
     }
 }

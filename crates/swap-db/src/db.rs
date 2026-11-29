@@ -23,9 +23,43 @@ pub enum DbError {
     BackupFailed(String),
 }
 
+impl DbError {
+    /// SQLite reports a full disk.
+    pub fn is_disk_full(&self) -> bool {
+        matches!(
+            self,
+            DbError::Sqlite(rusqlite::Error::SqliteFailure(failure, _))
+                if failure.code == rusqlite::ErrorCode::DiskFull
+        )
+    }
+}
+
 /// Runs before an event state transition, outside any transaction. The app
 /// installs a backup here; an error refuses the transition.
 pub type TransitionHook = Box<dyn Fn(&Db, &str) -> Result<(), String> + Send + Sync>;
+
+/// Switch the database to WAL. SQLite does not call the busy handler for
+/// this change, so a new database that other connections open at the same
+/// time (the first launch) reports "database is locked". Retry for the
+/// length of the busy timeout.
+fn enable_wal(conn: &Connection) -> Result<(), DbError> {
+    let mut attempts = 0;
+    loop {
+        // WAL returns a row; an in-memory database reports "memory".
+        match conn.query_row("PRAGMA journal_mode = WAL", [], |row| {
+            row.get::<_, String>(0)
+        }) {
+            Ok(_mode) => return Ok(()),
+            Err(rusqlite::Error::SqliteFailure(error, _))
+                if error.code == rusqlite::ErrorCode::DatabaseBusy && attempts < 100 =>
+            {
+                attempts += 1;
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(error) => return Err(error.into()),
+        }
+    }
+}
 
 /// A single SQLite connection with the project pragmas and migrations applied.
 pub struct Db {
@@ -48,8 +82,7 @@ impl Db {
         conn.pragma_update(None, "foreign_keys", "ON")?;
         conn.pragma_update(None, "synchronous", "NORMAL")?;
         conn.pragma_update(None, "temp_store", "MEMORY")?;
-        // WAL returns a row; an in-memory database reports "memory".
-        let _mode: String = conn.query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0))?;
+        enable_wal(&conn)?;
         migrations::migrate(&mut conn)?;
         Ok(Self {
             conn,
@@ -97,5 +130,22 @@ impl Db {
 
     pub fn schema_version(&self) -> Result<i64, DbError> {
         migrations::schema_version(&self.conn)
+    }
+}
+
+#[cfg(test)]
+mod disk_full_tests {
+    use super::DbError;
+
+    #[test]
+    fn only_sqlite_full_is_a_full_disk() {
+        let error = |code| {
+            DbError::Sqlite(rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(code),
+                None,
+            ))
+        };
+        assert!(error(rusqlite::ffi::SQLITE_FULL).is_disk_full());
+        assert!(!error(rusqlite::ffi::SQLITE_READONLY).is_disk_full());
     }
 }

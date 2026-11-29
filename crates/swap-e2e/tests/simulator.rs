@@ -160,12 +160,17 @@ async fn interactions_arrive_with_their_actions() {
         .unwrap()
         .unwrap();
     let InboundEvent::SlashCommand {
-        command, options, ..
+        command,
+        options,
+        author_name,
+        ..
     } = event
     else {
         panic!("expected a slash command, got {event:?}");
     };
     assert_eq!(command, swap_discord::SlashCommand::Join);
+    // MSW-151: the join carries the Discord name, not only the user ID.
+    assert_eq!(author_name.as_deref(), Some("mira"));
     assert_eq!(
         options.get("timezone").map(String::as_str),
         Some("Europe/Stockholm")

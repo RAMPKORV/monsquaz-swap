@@ -13,25 +13,24 @@ export const messages = {
     detail:
       "Send these instructions in the server before you lock the roster.",
     intro: "Join the swap:",
-    commandLabel: "In the server, run /swap join.",
+    commandLabel: "Run /swap join in the server.",
     command: "/swap join",
     retry:
       "If the bot does not answer within a minute, you can run /swap join again.",
-    timezone: "Set your timezone, for example {timezone}.",
     options:
-      "Set tracks: how many other tracks you can edit, from {minimum} to 20. Your seed does not count.",
+      "The bot then asks in your DMs how many tracks you will edit ({minimum}–20) and your timezone. Press a button to answer.",
     strictOptions:
-      "Set tracks: how many other tracks you can edit, from {minimum} to 20. A lower number blocks the schedule.",
+      "The bot then asks in your DMs how many tracks you will edit, from {minimum} to 20, and your timezone. Press a button to answer.",
     asyncOptions:
-      "Leave tracks empty. The host sets how many tracks you can claim.",
+      "The bot then asks in your DMs for your timezone. Press a button to answer. The host sets the number of tracks you claim.",
     seedLabel:
       "Make one track from the starter pack and send it to the bot in a direct message before the seed deadline.",
-    seedHelp: "A seed is a track you made. Round 1 is the seed round.",
+    seedHelp: "A seed is a track you made.",
     formats: "Allowed formats:",
     size: "Maximum size: {size} MiB.",
-    next: "The host closes the seed round, locks the roster, and opens the exchange rounds.",
+    next: "The swap starts when the host closes joining. Tracks to edit then arrive in your DMs.",
     asyncNext:
-      "The host closes seed intake, locks the roster, and opens the queue.",
+      "The swap starts when seed intake closes. Tracks to edit then arrive in your DMs.",
     copy: "Copy join instructions",
     copied: "Join instructions copied.",
     copyFailed: "Could not copy. Select the text below and copy it.",
@@ -85,17 +84,17 @@ export function joinInstructions(
   return [
     messages.join.intro,
     `1. ${messages.join.commandLabel} ${messages.join.retry}`,
-    `2. ${format(messages.join.timezone, { timezone: exampleTimezone })}`,
-    `3. ${joinOptions(mode, exchangeRounds, handoffPolicy)}`,
-    `4. ${messages.join.seedLabel} ${messages.join.seedHelp}`,
+    `2. ${joinOptions(exampleTimezone, mode, exchangeRounds, handoffPolicy)}`,
+    `3. ${messages.join.seedLabel} ${messages.join.seedHelp}`,
     `${messages.join.formats} ${formats.map((item) => `.${item}`).join(", ")}`,
     format(messages.join.size, { size: maxMib }),
     asyncMode ? messages.join.asyncNext : messages.join.next,
   ].join("\n");
 }
 
-/** Step 3 of the join card. The screen and the copied text share it. */
+/** Step 2 of the join card. The screen and the copied text share it. */
 export function joinOptions(
+  exampleTimezone: string,
   mode: "Classic" | "Async" = "Classic",
   exchangeRounds = 0,
   handoffPolicy: "Strict" | "Flexible" = "Strict",
@@ -107,5 +106,5 @@ export function joinOptions(
       : handoffPolicy === "Strict" && exchangeRounds > 0
         ? messages.join.strictOptions
         : messages.join.options;
-  return format(options, { minimum });
+  return format(options, { timezone: exampleTimezone, minimum });
 }

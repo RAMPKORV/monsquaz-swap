@@ -197,6 +197,25 @@ jobs:
           cache-on-failure: true
       - name: Build Tauri app without installers
         run: pnpm tauri build --debug --no-bundle
+      # The real app, not the demo: first launch, every view, the bot dialog,
+      # a new event, the native file dialogs, and a restart (MSW-177).
+      - name: Install the app smoke tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y --no-install-recommends \
+            webkit2gtk-driver xvfb xdotool dbus-x11
+          cargo install tauri-driver --version 2.1.0 --locked
+      - name: Installed-app smoke
+        if: runner.os == 'Linux'
+        timeout-minutes: 6
+        run: scripts/app-smoke.sh target/debug/monsquaz-swap
+      - name: Keep the app smoke screenshots
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-smoke
+          path: target/app-smoke
+          if-no-files-found: ignore
 
   e2e:
     name: E2E

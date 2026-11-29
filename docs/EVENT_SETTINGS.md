@@ -35,11 +35,11 @@ time windows today.
 | Async expected songs | Seeded track count | 1–1000; must be reached before start | Yes |
 | Async claims per participant | Tracks minus one | 1–40; must be below the track count | Yes |
 | Async release | 18:00 in the host IANA zone, two waves two hours apart | Any HH:MM in the host IANA zone; the second wave is two hours after the first | Yes |
-| Async late seeds | Off | Off; host review with a feasibility check. Decided, building in MSW-091 | Yes |
+| Async late seeds | Off | Off; host review with a feasibility check. Built in MSW-159. The extra claim takes effect when the claim cap is enforced (MSW-153) | Yes |
 | Classic round deadline | 24 hours; final exchange 48 hours | 12–336 hours; final can differ | Yes |
 | Classic reveal projection | Recomputed at every round open or deadline move | Host sees `Reveal about <weekday date>` as an estimate | No |
 | Participation | Strict full exposure | Strict; Flexible earliest rounds with gaps | Yes |
-| Schedule visibility | Own assignments only | Own assignments only; Open schedule (assignments only, D-045; decided, building in MSW-120) | Yes |
+| Schedule visibility | Own assignments only | Own assignments only; Open schedule (assignments only, D-045) | Yes |
 | Away ranges | None | Host-recorded UTC ranges; planner skips overlapping rounds | No |
 | Round/phase dates | Host-set | Calendar windows; host can shift | No |
 
@@ -47,16 +47,17 @@ Rules:
 
 - Classic `N` total rounds means every participant can touch every other track:
   R1 seed and N-1 exchanges.
+- The `rounds` settings key stores the exchange rounds only, `N-1`. The total
+  is the exchange rounds plus the R1 seed round. The planner, the strict
+  check, and the join buttons use the exchange rounds.
 - Strict participation requires every active claim cap to cover every
-  exchange round. Flexible participation gives each person the earliest rounds
+  exchange round. The join buttons start at the exchange rounds. Flexible participation gives each person the earliest rounds
   up to the cap and leaves coverage gaps. The host fills the gaps.
 - An away range removes the overlapping projected rounds. Strict participation
   refuses the plan and asks for flexible participation.
 - Open schedule shows which participant edits which track code in each round.
   It must never show seed owners, titles, or comments before the reveal
-  (D-045). Decided, building in MSW-120: the open mode currently exposes the
-  seed owners, the titles, and the comments. The join card discloses this
-  rule.
+  (D-045). `/swap status` and the join card follow this rule.
 - Above 12 participants, each track can have many contributors. The planner
   must show the contributor count and the event duration.
 - The host can cap the length. A capped event does not touch every track with
@@ -80,7 +81,7 @@ social-diversity objective. Optional genre/mood content tags can come later.
 | Group count | Lookup: 1 for ≤9; 2 for 10–13; 3 for 14–18 and 23–32; 4 for 19–22 and 33–40 | 1–4, or manual | Yes |
 | Group size | Balanced, 5–12 | Soft bounds; warn outside | Yes |
 | Group visibility | Hidden | Hidden, host-only names | Yes |
-| Rotation default | Participants | Participants; track pools; merge/re-split. Rotate both is rejected (D-012); not enforced yet, MSW-090 adds validation. Track pools and merge/re-split: decided, building in MSW-090 | Yes |
+| Rotation default | Participants | Participants; track pools; merge/re-split. The app refuses rotate both (D-012). Built in MSW-160 | Yes |
 | Scheduler strategy | Balanced | Balanced, random matching, cyclic | No |
 | Swap cadence | `K ≈ T/4` (3–5 phases) | K rounds, calendar, host-triggered, exhausted | No |
 | Exhausted policy | Allowed with a warning | Warn when `group_size > T+1` | No |
@@ -141,14 +142,14 @@ Rules:
 | Setting | Default | Options | Lock at commit |
 |---|---|---|---|
 | Schedule visibility | Hidden | Hidden; visible assignments only | Yes |
-| Visible-schedule surface | None | `/swap schedule` + pinned post | No |
+| Visible-schedule surface | None | `/swap status` + pinned post | No |
 | Owner visibility | Hidden | Hidden; host-only | Yes |
 | Track title visibility | Hidden | Hidden until reveal; visible | Yes |
 | Group membership | Hidden | Hidden; visible to members; full | Yes |
 | Public progress | Status + countdown | Status + countdown; exact counts; coarse buckets; nothing | No |
 | Exact counts after deadline | Allowed | Allowed, suppressed | No |
 | Participant progress | Personal season view | Personal season; current offer only; global dashboard | No |
-| Skip visibility | Host-only | Host-only; anonymous aggregate; public named | Yes |
+| Skip visibility at reveal | Anonymous aggregate | Host-only; anonymous aggregate; public named | Yes |
 | Comments/questionnaire visibility | Host + reveal | Host + reveal; host only; public at reveal | Yes |
 | Host participation | Allowed with disclosure | Allowed, no, co-host plays | Yes |
 | Stream-safe mode | On when the presenter opens | On, off | No |
@@ -167,7 +168,7 @@ Rules:
 
 | Setting | Default | Options | Lock at commit |
 |---|---|---|---|
-| Pack type | Module template + samples | Module template + samples; samples only; reference track; none. Decided, building in MSW-089 | Yes |
+| Pack type | Module template + samples | Module template + samples; samples only; reference track; none. With none, Round 1 opens without a pack. A reference track sets the style; participants must not use its audio. Built in MSW-161 | Yes |
 | Pack requirement | Required with warnings | Required with warnings; recommended; no enforcement | Yes |
 | Pack check | Hash report + host review | Hash report; name report; manual | No |
 | New samples | Disallowed | Disallowed; host-approved; allowed | Yes |
@@ -372,7 +373,7 @@ round. There is no event-wide cap (D-063).
 |---|---|---|---|
 | Commit-reveal | On | On; audit only; off | Yes |
 | Replans | Not in v1 | No cap when built (D-043); each replan creates a new commitment and an audit entry. Decided, building in MSW-128 | Yes |
-| Verification file | `verify.txt` in the reveal | Participants check the seal with `sha256sum` and `/swap verify` (D-043). Decided, building in MSW-088 | Yes |
+| Verification file | `verify.txt` in the reveal | Participants check the seal with `sha256sum` and `/swap verify` (D-043). Built in MSW-158 | Yes |
 | Audit log | On | On | Yes |
 | Mapping access | Host only until co-hosts exist (MSW-117) | Host; co-hosts; per-person | No |
 | Data location | User-chosen library | Library; app data. The app uses the app data folder today; the library choice is not built (D-005) | No |

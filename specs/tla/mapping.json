@@ -19,12 +19,12 @@
     {
       "name": "SwapClaim",
       "spec": "specs/tla/SwapClaim.tla",
-      "configs": ["specs/tla/SwapClaimPR.cfg", "specs/tla/SwapClaimNightly.cfg", "specs/tla/SwapClaimMutation.cfg"],
+      "configs": ["specs/tla/SwapClaimPR.cfg", "specs/tla/SwapClaimNightly.cfg", "specs/tla/SwapClaimMutation.cfg", "specs/tla/SwapClaimInductive.tla"],
       "actions": ["Offer", "Claim", "Expire", "SkipBefore", "SkipAfter", "Submit", "Tick"],
       "covers": [
         {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["open_round", "dispatch_async_wave", "dispatch_async_release", "claim", "submit", "submit_attachment", "submit_inner", "skip", "expire_offer", "tick_deadlines", "decide_deadline", "assign_fill_in", "move_track", "apply_expiry_policy", "record_expired_pair", "decide_expiry"]
+          "functions": ["open_round", "dispatch_async_wave", "dispatch_async_wave_in", "dispatch_async_release", "record_failed_wave", "claim", "submit", "submit_attachment", "submit_inner", "skip", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "decide_deadline", "assign_fill_in", "move_track", "apply_expiry_policy", "record_expired_pair", "decide_expiry"]
         },
         {
           "path": "crates/swap-core/src/ledger.rs",
@@ -55,7 +55,7 @@
     {
       "name": "SwapDelivery",
       "spec": "specs/tla/SwapDelivery.tla",
-      "configs": ["specs/tla/SwapDeliveryPR.cfg", "specs/tla/SwapDeliveryNightly.cfg", "specs/tla/SwapDeliveryMutation.cfg"],
+      "configs": ["specs/tla/SwapDeliveryPR.cfg", "specs/tla/SwapDeliveryNightly.cfg", "specs/tla/SwapDeliveryMutation.cfg", "specs/tla/SwapDeliveryInductive.tla"],
       "actions": ["Enqueue", "Send", "Ack", "Retry", "Fail", "Crash", "Restart"],
       "covers": [
         {
@@ -81,6 +81,26 @@
         {
           "path": "crates/swap-discord/src/http.rs",
           "functions": ["nonce_payload", "HttpDiscordPort::send_message", "HttpDiscordPort::send_attachment"]
+        }
+      ]
+    },
+    {
+      "name": "SwapRotation",
+      "spec": "specs/tla/SwapRotation.tla",
+      "configs": ["specs/tla/SwapRotationPR.cfg", "specs/tla/SwapRotationTrackPoolsPR.cfg", "specs/tla/SwapRotationMergeResplitPR.cfg"],
+      "actions": ["Assign", "NextRound"],
+      "covers": [
+        {
+          "path": "crates/swap-core/src/groups.rs",
+          "functions": ["group_schedule", "resplit_groups", "GroupRotation::parse"]
+        },
+        {
+          "path": "crates/swap-engine/src/settings.rs",
+          "functions": ["EventSettings::rotation", "EventSettings::validate"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine.rs",
+          "functions": ["generate_schedule_internal"]
         }
       ]
     },
@@ -111,6 +131,10 @@
           "functions": ["the_event_scheduler_setting_selects_each_strategy_and_keeps_the_plan_valid", "group_events_rotate_participants_and_keep_tracks"]
         },
         {
+          "path": "crates/swap-engine/src/plan_check.rs",
+          "functions": ["check_before_lock (Seal precondition, MSW-107)", "plan_input", "describe"]
+        },
+        {
           "path": "crates/swap-db/src/repos.rs",
           "functions": ["PlanRepo::latest", "PlanRepo::insert_assignment", "PlanRepo::list_assignments"]
         },
@@ -132,7 +156,7 @@
         },
         {
           "path": "crates/swap-engine/src/inbound.rs",
-          "functions": ["handle_schedule"]
+          "functions": ["handle_status"]
         },
         {
           "path": "crates/swap-core/src/state.rs",
@@ -176,7 +200,7 @@
         },
         {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["open_round", "claim", "submit", "submit_attachment", "submit_inner", "skip", "skip_in", "expire_offer", "tick_deadlines", "move_track"]
+          "functions": ["open_round", "claim", "submit", "submit_attachment", "submit_inner", "skip", "skip_in", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "move_track"]
         }
       ]
     },
@@ -188,7 +212,7 @@
       "covers": [
         {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["dispatch_async_wave", "dispatch_async_release", "async_coverage", "set_participant_ready", "claim", "submit", "submit_inner", "skip", "skip_in", "expire_offer", "tick_deadlines", "apply_expiry_policy", "decide_expiry"]
+          "functions": ["dispatch_async_wave", "dispatch_async_wave_in", "claims_by_person", "dispatch_async_release", "record_failed_wave", "async_coverage", "set_participant_ready", "claim", "submit", "submit_inner", "skip", "skip_in", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "apply_expiry_policy", "decide_expiry"]
         },
         {
           "path": "crates/swap-core/src/async_queue.rs",
@@ -260,7 +284,7 @@
         },
         {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["submit_inner", "record_online", "recover_outage", "extend_after_outage", "outage_held_tracks", "outage_holds", "is_held", "held_deadline", "tick_deadlines"]
+          "functions": ["submit_inner", "record_online", "recover_outage", "extend_after_outage", "outage_held_tracks", "outage_holds", "is_held", "held_deadline", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due"]
         },
         {
           "path": "src-tauri/src/host.rs",
@@ -285,6 +309,82 @@
         {
           "path": "crates/swap-engine/tests/inbound_recovery.rs",
           "functions": ["inbound recovery tests"]
+        }
+      ]
+    },
+    {
+      "name": "SwapGuidance",
+      "spec": "specs/tla/SwapGuidance.tla",
+      "configs": ["specs/tla/SwapGuidancePR.cfg", "specs/tla/SwapGuidanceNightly.cfg", "specs/tla/SwapGuidanceMutation.cfg", "specs/tla/SwapGuidanceMutation.tla"],
+      "actions": ["SendSeed", "Claim", "SkipOffer", "SkipClaimed", "Submit", "AskExtend", "Leave", "AnswerRestore", "Deadline", "ExpireOffer", "RestoreExpire", "LockRoster", "StartEvent", "OpenRound", "AssignFill", "Pass", "HostExtend", "MarkMissed", "InviteBack", "MapChannel", "Reveal"],
+      "covers": [
+        {
+          "path": "crates/swap-engine/src/delivery.rs",
+          "functions": ["offer_content", "offer_buttons", "leave_button", "restore_buttons", "RESTORE_TEXT", "PendingDelivery::ActionPrompt"]
+        },
+        {
+          "path": "crates/swap-engine/src/effects.rs",
+          "functions": ["dispatch (Prompt, ClaimReminder, Offer buttons)", "PromptAction", "prompt_buttons"]
+        },
+        {
+          "path": "crates/swap-engine/src/preferences.rs",
+          "functions": ["extend_buttons"]
+        },
+        {
+          "path": "crates/swap-engine/src/engine.rs",
+          "functions": ["open_round", "claim", "submit_inner", "skip", "tick_deadlines (overdue prompt and host alert)", "start_event", "reveal_with_channel"]
+        },
+        {
+          "path": "crates/swap-engine/src/leave.rs",
+          "functions": ["leave_event", "request_restore", "answer_restore"]
+        },
+        {
+          "path": "crates/swap-engine/src/fill_in_chain.rs",
+          "functions": ["open_decision", "close_decisions", "on_round_open"]
+        },
+        {
+          "path": "src-tauri/src/host.rs",
+          "functions": ["host_mission_control (next_action)", "event_phase"]
+        },
+        {
+          "path": "ui/src/views/MissionControl.tsx",
+          "functions": ["QuietState", "quietAction"]
+        },
+        {
+          "path": "ui/src/views/mission/phase.ts",
+          "functions": ["missionPhaseLine", "quietLine"]
+        }
+      ]
+    },
+    {
+      "name": "SwapRestore",
+      "spec": "specs/tla/SwapRestore.tla",
+      "configs": ["specs/tla/SwapRestorePR.cfg"],
+      "actions": ["Claim", "Send", "Backup", "Restore", "Read", "SendToOthers", "Remove"],
+      "covers": [
+        {
+          "path": "crates/swap-engine/src/restore_recovery.rs",
+          "functions": ["recover", "read_person", "apply", "claim_again", "cancel_delivered_files", "leave_after_backup", "send_to_others", "read_before_join", "apply_after_join", "evidence", "left_evidence"]
+        },
+        {
+          "path": "crates/swap-db/src/restore_recovery.rs",
+          "functions": ["mark_pending", "known_threads", "pending", "holds", "finish", "remember_bot_user"]
+        },
+        {
+          "path": "crates/swap-db/src/backup.rs",
+          "functions": ["restore_backup", "create_backup"]
+        },
+        {
+          "path": "crates/swap-engine/src/delivery.rs",
+          "functions": ["DeliveryWorker::drain", "dispatch_pending", "due_rows", "track_file_caption", "receipt_content", "skip_receipt", "PendingDelivery::Left"]
+        },
+        {
+          "path": "crates/swap-engine/src/inbound.rs",
+          "functions": ["restore_check", "handle (pause answer)", "confirm_leave (leave DM)", "handle_join (read before join)", "mark_backfill_pending", "release_people_without_cursor", "startup_recovery", "retry_backfill", "backfill_users", "tick_deadlines"]
+        },
+        {
+          "path": "crates/swap-engine/tests/restore_recovery.rs",
+          "functions": ["restore check tests"]
         }
       ]
     }

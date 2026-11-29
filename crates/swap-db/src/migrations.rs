@@ -649,7 +649,13 @@ pub fn migrate(conn: &mut Connection) -> Result<(), DbError> {
         });
     }
     for (index, sql) in MIGRATIONS.iter().enumerate().skip(found as usize) {
-        let tx = conn.transaction()?;
+        // Many host commands open a new database at the same time on the
+        // first launch. Take the write lock first, then check the version
+        // again, so only one connection applies each migration.
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if schema_version(&tx)? > index as i64 {
+            continue;
+        }
         tx.execute_batch(sql)?;
         tx.pragma_update(None, "user_version", (index + 1) as i64)?;
         tx.commit()?;

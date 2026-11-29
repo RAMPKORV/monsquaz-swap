@@ -202,6 +202,14 @@ Feature: Skips and fill-ins
     Then the same round accepts a fill-in
     And a later closed round refuses one
 
+  Scenario: The fill-in review explains a track that no one can take
+    Given a stranded track
+    And no person can take a fill-in turn
+    When the host opens the fill-in review
+    Then the review says that no one can take the track
+    And the review offers an action that passes the track on unchanged
+    And the review says what happens to the track after the action
+
   @pending
   Scenario: A fill-in wins over a late original holder
     Given a fill-in who claimed a skipped slot

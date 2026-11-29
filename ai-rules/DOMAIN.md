@@ -14,7 +14,7 @@ disagree, stop and decide which is wrong; record the decision.
 | **Fill-in** | A volunteer (or converted non-seeder) who covers a skipped slot; never receives a track twice. |
 | **Seed** | The participant's initial track submission (Round 1 / version 1). |
 | **Seed intake** | The async name for the seed phase. Async has no rounds, so "Round 1" is wrong there. |
-| **Late seed** | A seed offered after the seed deadline. The host accepts or declines it. |
+| **Late seed** | A seed offered after the seed deadline, or after an async event started with late seeds on. The host accepts or declines it. A pending late seed blocks the roster lock and the reveal. |
 | **Track / lineage** | The evolving file, identified by an opaque code; versions are append-only. |
 | **Owner** | The participant who seeded the track. Never assigned their own track. |
 | **Wave** | One async handoff cycle, numbered from 1. Not a release: the daily dispatch is a **release**. |
@@ -143,10 +143,10 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
   The re-offer setting decides whether the same person can get the same track
   again: never (default), after cooldown, last resort, or host (D-041).
 - Classic "mark missed": the host marks an overdue turn missed. The pair is
-  recorded as seen. The engine sets the track state to Pool, and the DM says
-  the track returns to the pool. The track still passes unchanged into the next
-  round, or a fill-in covers the turn. MSW-121 fixes the state name and the
-  copy.
+  recorded as seen. The track passes unchanged into the next round, or a
+  fill-in covers the turn. The DM says the track goes on to the next person
+  (MSW-121). The engine still names the track state Pool; a rename of that
+  state is an open question.
 - Once a fill-in claims a slot, the original holder's turn is forfeited by
   default; the host can override with an audit entry.
 
@@ -333,7 +333,8 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
 - Default: authors + titles hidden; track codes opaque; group membership
   hidden; skips host-only; public progress is status + countdown only.
 - Visible-schedule option: full past+future assignment matrix, **assignments
-  only** (no owners/titles). Exposed via `/swap schedule` and a pinned post.
+  only** (no owners/titles/comments, D-045). Exposed via `/swap status`. A
+  pinned post is planned.
 - Comments/questionnaire: host sees during the event; published at reveal (all
   attributed, host can redact). Not sent to the next holder.
 - Last holder names the track at final submission; fallback to the previous
@@ -345,7 +346,7 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
 - Commit-reveal: bot posts the schedule/policy commitment at lock; `/swap
   verify` recomputes it at reveal. The reveal publishes `verify.txt` so that a
   participant can check the seal with `sha256sum` (D-043). `verify.txt` and
-  `/swap verify`: decided, building in MSW-088. Async seals the
+  `/swap verify` are built (MSW-158, `docs/VERIFICATION.md`). Async seals the
   policy + hash-chained transcript, not a future fixed schedule. No file hashes
   are public. Replans have no cap; each replan creates a new commitment.
 

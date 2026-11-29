@@ -20,10 +20,10 @@ use swap_core::AssignmentStatus;
 use swap_db::{AssignmentRecord, AssignmentRepo, Db, EventRepo};
 use swap_discord::{GatewayHealth, GatewayState};
 use swap_engine::{
-    JoinRequest, PassthroughPreparer, SubmitRequest, add_availability, add_track_comment,
-    assign_fill_in, claim, fill_in_candidates, join_with_seed, open_seed_round, record_online,
-    recover_outage, request_extension, set_participant_ready, set_track_title, signup, skip,
-    submit, tick_deadlines, upload_pack,
+    EventSettings, JoinRequest, PassthroughPreparer, SubmitRequest, add_availability,
+    add_track_comment, assign_fill_in, claim, fill_in_candidates, join_with_seed, open_seed_round,
+    record_online, recover_outage, request_extension, set_participant_ready, set_track_title,
+    signup, skip, submit, tick_deadlines, upload_pack,
 };
 use swap_files::BlobStore;
 
@@ -905,6 +905,20 @@ fn expiry_active() -> Result<Value> {
 }
 
 fn async_active() -> Result<Value> {
+    let mut world = async_world(false)?;
+    world.snapshot("async", "An async queue after the first release wave.")
+}
+
+/// The async queue with late seeds on and one seed that waits for review.
+fn async_late() -> Result<Value> {
+    let mut world = async_world(true)?;
+    world.snapshot(
+        "async-late",
+        "An active async queue where a newcomer sent a late seed.",
+    )
+}
+
+fn async_world(late_seeds: bool) -> Result<World> {
     let shape = Shape {
         name: "Async Autumn Queue",
         mode: "Async",
@@ -917,6 +931,23 @@ fn async_active() -> Result<Value> {
     };
     let mut world = World::new()?;
     world.create(&shape)?;
+    if late_seeds {
+        let mut event = EventRepo::get(world.db.conn(), &world.event)
+            .map_err(err)?
+            .ok_or("the event is missing")?;
+        let mut settings: EventSettings =
+            serde_json::from_str(&event.settings_json).map_err(err)?;
+        settings.async_late_seeds = Some(true);
+        event.settings_json = serde_json::to_string(&settings).map_err(err)?;
+        world
+            .db
+            .conn()
+            .execute(
+                "UPDATE events SET settings_json = ?2 WHERE id = ?1",
+                [&world.event, &event.settings_json],
+            )
+            .map_err(err)?;
+    }
     world.at(CREATED + HOUR)?;
     world.pack_and_open(CREATED + 7 * DAY)?;
     for index in 0..world.people.len() {
@@ -942,8 +973,26 @@ fn async_active() -> Result<Value> {
             world.submit_one(assignment, at + 10 * HOUR, 700 + index as u64)?;
         }
     }
+    if late_seeds {
+        join_with_seed(
+            &world.db,
+            &world.store,
+            &PassthroughPreparer,
+            &JoinRequest {
+                event_id: &world.event,
+                user_id: "200000000000000099",
+                display_name: "Lou",
+                timezone: "Europe/Berlin",
+                max_handoffs: 4,
+                filename: "late.it",
+                bytes: &module_bytes(99),
+            },
+            CREATED + 8 * DAY + 20 * HOUR,
+        )
+        .map_err(err)?;
+    }
     world.at(CREATED + 9 * DAY)?;
-    world.snapshot("async", "An async queue after the first release wave.")
+    Ok(world)
 }
 
 /// Run every classic round to the end.
@@ -1073,7 +1122,7 @@ fn stable_hex(input: &str) -> String {
 
 fn run(out: &Path) -> Result<()> {
     fs::create_dir_all(out).map_err(err)?;
-    let phases: [(&str, Phase); 17] = [
+    let phases: [(&str, Phase); 18] = [
         ("first-run", first_run),
         ("draft", draft),
         ("join-phase", join_phase),
@@ -1114,6 +1163,7 @@ fn run(out: &Path) -> Result<()> {
         ("expiry", expiry_active),
         ("reveal-ready", reveal_ready),
         ("outage", outage),
+        ("async-late", async_late),
     ];
     let mut names = Vec::new();
     for (name, phase) in phases

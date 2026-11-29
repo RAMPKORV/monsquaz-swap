@@ -323,6 +323,11 @@ class World:
         self.total_rounds = z3.Int("total_rounds")
         self.exchange_rounds = z3.Int("exchange_rounds")
         self.plan_valid = z3.Bool("plan_valid")
+        # The independent plan check before the lock (MSW-107).
+        self.plan_round_missing_person = z3.Bool("plan_round_missing_person")
+        self.lock_attempt = z3.Bool("lock_attempt")
+        self.lock_refused = z3.Bool("lock_refused")
+        self.event_active_after_lock = z3.Bool("event_active_after_lock")
 
         # Assignment turns. A turn is a static record; the model does not
         # model wall-clock transitions.
@@ -365,6 +370,7 @@ class World:
         self.reveal_published = z3.Bool("reveal_published")
         self.active_assignments_count = z3.Int("active_assignments_count")
         self.no_active_assignments = z3.Bool("no_active_assignments")
+        self.pending_late_seeds = z3.Bool("pending_late_seeds")
 
         # Leave and restore.
         self.current_round = z3.Int("current_round")
@@ -1256,6 +1262,27 @@ def build_rules(world: World) -> list[Rule]:
     )
     rules.append(
         Rule(
+            id="R-PLAN-CHECK-LOCK",
+            sources=(
+                _decision("D-037"),
+                _scenario(
+                    "The plan check refuses a lock with an invalid round",
+                    "scheduling.feature",
+                ),
+            ),
+            paraphrase=(
+                "The app must refuse the lock when a round of a strict plan leaves a person out, "
+                "and the event must stay in schedule review."
+            ),
+            formula=z3.Implies(
+                z3.And(world.lock_attempt, world.plan_round_missing_person),
+                z3.And(world.lock_refused, z3.Not(world.event_active_after_lock)),
+            ),
+            tags=("scheduling",),
+        )
+    )
+    rules.append(
+        Rule(
             id="R-REVEAL-AFTER-HOST",
             sources=(
                 _decision("D-017"),
@@ -1280,17 +1307,32 @@ def build_rules(world: World) -> list[Rule]:
             ),
             paraphrase=(
                 "The app must publish the reveal when the host acts after the release stream. "
-                "The event must have no active assignment."
+                "The event must have no active assignment and no pending late seed."
             ),
             formula=z3.Implies(
                 z3.And(
                     world.host_reveal_action,
                     world.release_stream_finished,
                     world.no_active_assignments,
+                    z3.Not(world.pending_late_seeds),
                 ),
                 world.reveal_published,
             ),
             tags=("reveal",),
+        )
+    )
+    rules.append(
+        Rule(
+            id="R-REVEAL-NO-LATE-SEED",
+            sources=(
+                _decision("D-044"),
+                _setting("Async late seeds"),
+                _scenario("The reveal waits for late seed decisions", "join_and_seed.feature"),
+            ),
+            paraphrase="The app must not publish the reveal while a late seed waits for the host.",
+            formula=z3.Implies(world.reveal_published, z3.Not(world.pending_late_seeds)),
+            kind="invariant",
+            tags=("reveal", "invariant"),
         )
     )
     rules.append(
@@ -2466,7 +2508,11 @@ def build_scenarios(world: World) -> list[Scenario]:
             feature="specs/features/reveal.feature",
             precondition=z3.And(
                 [z3.Not(world.turn_active[turn]) for turn in range(TURNS)]
-                + [world.host_reveal_action, world.release_stream_finished]
+                + [
+                    world.host_reveal_action,
+                    world.release_stream_finished,
+                    z3.Not(world.pending_late_seeds),
+                ]
             ),
             action=world.host_reveal_action,
             postcondition=z3.And(world.reveal_published, world.host_reveal_action),
@@ -2510,6 +2556,23 @@ def build_scenarios(world: World) -> list[Scenario]:
             action=world.host_reveal_action,
             postcondition=z3.Not(world.reveal_published),
             rules=("R-REVEAL-NO-ACTIVE",),
+            pending=False,
+        )
+    )
+    scenarios.append(
+        Scenario(
+            id="S-REVEAL-LATE-SEED",
+            name="The reveal waits for late seed decisions",
+            feature="specs/features/join_and_seed.feature",
+            precondition=z3.And(
+                world.host_reveal_action,
+                world.release_stream_finished,
+                world.no_active_assignments,
+                world.pending_late_seeds,
+            ),
+            action=world.host_reveal_action,
+            postcondition=z3.Not(world.reveal_published),
+            rules=("R-REVEAL-NO-LATE-SEED",),
             pending=False,
         )
     )
@@ -2684,7 +2747,7 @@ def build_scenarios(world: World) -> list[Scenario]:
                 world.default_edit_window_h == DEFAULT_EDIT_WINDOW_H,
             ),
             rules=("R-CLAIM-WINDOW-REGULAR", "R-CLAIM-EDIT-DUE", "R-EDIT-WINDOW"),
-            pending=True,
+            pending=False,
         )
     )
     scenarios.append(
@@ -2708,6 +2771,20 @@ def build_scenarios(world: World) -> list[Scenario]:
     )
     scenarios.append(
         Scenario(
+            id="S-PLAN-CHECK-LOCK",
+            name="The plan check refuses a lock with an invalid round",
+            feature="specs/features/scheduling.feature",
+            precondition=world.plan_round_missing_person,
+            action=world.lock_attempt,
+            postcondition=z3.And(
+                world.lock_refused, z3.Not(world.event_active_after_lock)
+            ),
+            rules=("R-PLAN-CHECK-LOCK",),
+            pending=False,
+        )
+    )
+    scenarios.append(
+        Scenario(
             id="S-STRICT-REFUSAL",
             name="Strict participation requires a high enough claim cap",
             feature="specs/features/participation.feature",
@@ -2720,6 +2797,27 @@ def build_scenarios(world: World) -> list[Scenario]:
             postcondition=z3.Not(world.plan_valid),
             rules=("R-STRICT-REFUSAL",),
             pending=True,
+        )
+    )
+    # D-086: the join buttons start at the exchange count in a strict event,
+    # so a claim cap from the bot never triggers the strict refusal.
+    scenarios.append(
+        Scenario(
+            id="S-JOIN-CLAIM-CAP",
+            name="The join DM asks for the claim cap and the timezone with buttons",
+            feature="specs/features/join_and_seed.feature",
+            precondition=z3.And(
+                world.participation_mode == Participation.STRICT,
+                world.exchange_rounds == 4,
+            ),
+            action=world.max_handoffs[0] >= world.exchange_rounds,
+            postcondition=z3.Not(
+                z3.And(
+                    world.participation_mode == Participation.STRICT,
+                    world.max_handoffs[0] < world.exchange_rounds,
+                )
+            ),
+            rules=("R-STRICT-REFUSAL",),
         )
     )
     # Async expiry protection, re-offer, reminder, and release (MSW-084..087).

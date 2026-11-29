@@ -385,16 +385,24 @@ pub open spec fn eligible_at(
     &&& !seen_before_round(input, r, participant, track)
 }
 
+// The antecedent is in braces: a bare `&&&` bullet has a lower precedence
+// than `==>`, so without the braces the body is a conjunction and the spec is
+// false for every input (MSW-107 finding; the probe in mutations.sh keeps it).
 pub open spec fn cert_completeness(input: &FlatPlan, cert: &FlatCertificate) -> bool {
-    forall|ti: int, j: int| {
-        &&& 0 <= ti < cert.tracks_len as int
-        &&& ti < MAX_TRACKS
-        &&& 0 <= j < input.active_people_len as int
-        &&& j < MAX_PEOPLE
-        &&& input.active_people@[j] != owner_of(input, cert.tracks@[ti])
-        &&& !seen_before_round(input, cert.round as int, input.active_people@[j], cert.tracks@[ti])
-            ==> cert_neighbors_set(cert).contains(input.active_people@[j])
-    }
+    forall|ti: int, j: int|
+        {
+            &&& 0 <= ti < cert.tracks_len as int
+            &&& ti < MAX_TRACKS
+            &&& 0 <= j < input.active_people_len as int
+            &&& j < MAX_PEOPLE
+            &&& input.active_people@[j] != owner_of(input, cert.tracks@[ti])
+            &&& !seen_before_round(
+                input,
+                cert.round as int,
+                input.active_people@[j],
+                cert.tracks@[ti],
+            )
+        } ==> cert_neighbors_set(cert).contains(input.active_people@[j])
 }
 
 pub open spec fn cert_ok(input: &FlatPlan, cert: &FlatCertificate) -> bool {
@@ -1459,10 +1467,270 @@ pub fn check_flat_plan(input: &FlatPlan) -> (res: Result<(), FlatReject>)
 }
 
 
-// The executable certificate verifier is the remaining gap. The Hall counting
-// theorem `lemma_flat_certificate_counting` is proved above. The Rust
-// certificate verifier is tested against an independent oracle. A flat
-// executable verifier is the next target.
+// ---------------------------------------------------------------------------
+// Executable certificate verifier (MSW-107)
+// ---------------------------------------------------------------------------
+
+fn cert_tracks_distinct_exec(cert: &FlatCertificate) -> (ok: bool)
+    requires
+        cert.tracks_len <= MAX_TRACKS,
+    ensures
+        ok ==> cert_tracks_distinct(cert),
+{
+    let mut seen: Vec<u16> = Vec::new();
+    let mut i: usize = 0;
+    while i < cert.tracks_len
+        invariant
+            0 <= i <= cert.tracks_len,
+            cert.tracks_len <= MAX_TRACKS,
+            seen@ == cert.tracks@.take(i as int),
+            seen@.no_duplicates(),
+        decreases cert.tracks_len - i,
+    {
+        let t = cert.tracks[i];
+        if seen.contains(&t) {
+            return false;
+        }
+        seen.push(t);
+        assert(cert.tracks@.take(i as int + 1) == cert.tracks@.take(i as int).push(t));
+        proof {
+            lemma_no_dup_in_concat(seen@.drop_last(), seq![t]);
+        }
+        i = i + 1;
+    }
+    proof {
+        seen@.unique_seq_to_set();
+    }
+    true
+}
+
+fn cert_neighbors_distinct_exec(cert: &FlatCertificate) -> (ok: bool)
+    requires
+        cert.neighbors_len <= MAX_PEOPLE,
+    ensures
+        ok ==> cert_neighbors_distinct(cert),
+{
+    let mut seen: Vec<u16> = Vec::new();
+    let mut i: usize = 0;
+    while i < cert.neighbors_len
+        invariant
+            0 <= i <= cert.neighbors_len,
+            cert.neighbors_len <= MAX_PEOPLE,
+            seen@ == cert.neighbors@.take(i as int),
+            seen@.no_duplicates(),
+        decreases cert.neighbors_len - i,
+    {
+        let p = cert.neighbors[i];
+        if seen.contains(&p) {
+            return false;
+        }
+        seen.push(p);
+        assert(cert.neighbors@.take(i as int + 1) == cert.neighbors@.take(i as int).push(p));
+        proof {
+            lemma_no_dup_in_concat(seen@.drop_last(), seq![p]);
+        }
+        i = i + 1;
+    }
+    proof {
+        seen@.unique_seq_to_set();
+    }
+    true
+}
+
+fn cert_has_neighbor(cert: &FlatCertificate, p: u16) -> (found: bool)
+    requires
+        cert.neighbors_len <= MAX_PEOPLE,
+    ensures
+        found ==> cert_neighbors_set(cert).contains(p),
+{
+    let mut i: usize = 0;
+    while i < cert.neighbors_len
+        invariant
+            0 <= i <= cert.neighbors_len,
+            cert.neighbors_len <= MAX_PEOPLE,
+        decreases cert.neighbors_len - i,
+    {
+        if cert.neighbors[i] == p {
+            assert(cert_neighbors_set(cert).contains(p)) by {
+                let s = cert.neighbors@.take(cert.neighbors_len as int);
+                assert(s[i as int] == p);
+                assert(s.contains(p));
+                s.to_set_ensures();
+            }
+            return true;
+        }
+        i = i + 1;
+    }
+    false
+}
+
+/// The verified certificate verifier. It accepts only a certificate that
+/// satisfies `cert_ok`; `lemma_flat_certificate_counting` then shows that no
+/// injective holder function exists for the certificate tracks.
+pub fn check_flat_certificate(input: &FlatPlan, cert: &FlatCertificate) -> (ok: bool)
+    ensures
+        ok ==> cert_ok(input, cert),
+{
+    if !capacity_ok_exec(input) {
+        return false;
+    }
+    if cert.tracks_len > MAX_TRACKS || cert.neighbors_len > MAX_PEOPLE || cert.round
+        > input.rounds_len {
+        return false;
+    }
+    if !people_in_range_exec(input) || !tracks_in_range_exec(input) {
+        return false;
+    }
+    if cert.tracks_len == 0 {
+        return false;
+    }
+    if !cert_tracks_distinct_exec(cert) || !cert_neighbors_distinct_exec(cert) {
+        return false;
+    }
+    let mut i: usize = 0;
+    while i < cert.tracks_len
+        invariant
+            0 <= i <= cert.tracks_len,
+            cert.tracks_len <= MAX_TRACKS,
+            capacity_ok(input),
+            forall|k: int|
+                0 <= k < i && k < MAX_TRACKS ==> (cert.tracks@[k] as int) < MAX_TRACKS
+                    && track_in_set(input, cert.tracks@[k]),
+        decreases cert.tracks_len - i,
+    {
+        let t = cert.tracks[i];
+        if t as usize >= MAX_TRACKS || !contains_track(input, t) {
+            return false;
+        }
+        i = i + 1;
+    }
+    let mut i: usize = 0;
+    while i < cert.neighbors_len
+        invariant
+            0 <= i <= cert.neighbors_len,
+            cert.neighbors_len <= MAX_PEOPLE,
+            capacity_ok(input),
+            forall|k: int|
+                0 <= k < i && k < MAX_PEOPLE ==> person_in_set(input, cert.neighbors@[k]) && (
+                cert.neighbors@[k] as int) < MAX_PEOPLE,
+        decreases cert.neighbors_len - i,
+    {
+        let p = cert.neighbors[i];
+        if p as usize >= MAX_PEOPLE || !contains_person(input, p) {
+            return false;
+        }
+        i = i + 1;
+    }
+    // The seen history ends where the certificate round starts.
+    let start: usize = if cert.round < input.rounds_len {
+        input.round_starts[cert.round]
+    } else {
+        input.assignments_len
+    };
+    assert(start as int == round_start(input, cert.round as int));
+    assert(start <= input.assignments_len) by {
+        if cert.round < input.rounds_len {
+            assert(round_index(input, cert.round as int));
+        }
+    }
+    let mut ti: usize = 0;
+    while ti < cert.tracks_len
+        invariant
+            0 <= ti <= cert.tracks_len,
+            cert.tracks_len <= MAX_TRACKS,
+            cert.neighbors_len <= MAX_PEOPLE,
+            capacity_ok(input),
+            tracks_in_range(input),
+            cert.round <= input.rounds_len,
+            start as int == round_start(input, cert.round as int),
+            start <= input.assignments_len,
+            forall|k: int| 0 <= k < cert.tracks_len && k < MAX_TRACKS ==> (cert.tracks@[k] as int) < MAX_TRACKS,
+            forall|a: int, j: int|
+                {
+                    &&& 0 <= a < ti
+                    &&& a < MAX_TRACKS
+                    &&& 0 <= j < input.active_people_len as int
+                    &&& j < MAX_PEOPLE
+                    &&& input.active_people@[j] != owner_of(input, cert.tracks@[a])
+                    &&& !seen_before_round(
+                        input,
+                        cert.round as int,
+                        input.active_people@[j],
+                        cert.tracks@[a],
+                    )
+                } ==> cert_neighbors_set(cert).contains(input.active_people@[j]),
+        decreases cert.tracks_len - ti,
+    {
+        let t = cert.tracks[ti];
+        assert((t as int) < MAX_TRACKS);
+        let owner = input.owners[t as usize];
+        let mut j: usize = 0;
+        while j < input.active_people_len
+            invariant
+                0 <= j <= input.active_people_len,
+                input.active_people_len <= MAX_PEOPLE,
+                0 <= ti < cert.tracks_len,
+                cert.tracks_len <= MAX_TRACKS,
+                cert.neighbors_len <= MAX_PEOPLE,
+                capacity_ok(input),
+                cert.round <= input.rounds_len,
+                start as int == round_start(input, cert.round as int),
+                start <= input.assignments_len,
+                t == cert.tracks@[ti as int],
+                (t as int) < MAX_TRACKS,
+                owner == owner_of(input, t),
+                forall|b: int|
+                    {
+                        &&& 0 <= b < j
+                        &&& b < MAX_PEOPLE
+                        &&& input.active_people@[b] != owner
+                        &&& !seen_before_round(input, cert.round as int, input.active_people@[b], t)
+                    } ==> cert_neighbors_set(cert).contains(input.active_people@[b]),
+            decreases input.active_people_len - j,
+        {
+            let p = input.active_people[j];
+            if p != owner && !seen_before_pos_exec(input, start, p, t) && !cert_has_neighbor(
+                cert,
+                p,
+            ) {
+                return false;
+            }
+            j = j + 1;
+        }
+        ti = ti + 1;
+    }
+    if cert.neighbors_len >= cert.tracks_len {
+        return false;
+    }
+    assert(cert_tracks_active(input, cert));
+    assert(cert_neighbors_active(input, cert));
+    assert(cert_completeness(input, cert));
+    true
+}
+
+/// End-to-end soundness: an accepted certificate excludes every injective
+/// holder function that gives each certificate track an eligible holder.
+pub proof fn theorem_accepted_certificate_is_infeasible(
+    input: &FlatPlan,
+    cert: &FlatCertificate,
+    holder: spec_fn(u16) -> u16,
+)
+    requires
+        cert_ok(input, cert),
+        forall|t: u16|
+            cert_tracks_set(cert).contains(t) ==> eligible_at(
+                input,
+                cert.round as int,
+                holder(t),
+                t,
+            ),
+    ensures
+        !cert_tracks_set(cert).injective_on(holder),
+{
+    if cert_tracks_set(cert).injective_on(holder) {
+        lemma_flat_certificate_counting(input, cert, holder);
+    }
+}
 
 
 impl FlatReject {
@@ -1561,7 +1829,20 @@ fn main() {
             std::process::exit(2);
         }
     };
+    let mut plans: std::collections::HashMap<usize, FlatPlan> = std::collections::HashMap::new();
     for line in text.lines() {
+        if line.starts_with("CERT ") {
+            let Some((id, plan_id, cert)) = parse_cert(line) else {
+                eprintln!("bad cert line");
+                std::process::exit(2);
+            };
+            let Some(plan) = plans.get(&plan_id) else {
+                eprintln!("cert {id} names an unknown plan {plan_id}");
+                std::process::exit(2);
+            };
+            println!("CERT {id} {}", u8::from(check_flat_certificate(plan, &cert)));
+            continue;
+        }
         if !line.starts_with("PLAN ") {
             continue;
         }
@@ -1574,6 +1855,43 @@ fn main() {
             Ok(()) => 0,
             Err(reject) => reject.code(),
         };
+        if let Ok(key) = id.parse::<usize>() {
+            plans.insert(key, plan);
+        }
         println!("PLAN {id} {code}");
     }
+}
+
+/// Decode `CERT id plan round tracks_len tracks.. neighbors_len neighbors..`.
+/// A length above the array bound keeps the declared length, so the verifier
+/// rejects it for capacity.
+fn parse_cert(line: &str) -> Option<(usize, usize, FlatCertificate)> {
+    let mut it = line.split_whitespace();
+    if it.next()? != "CERT" {
+        return None;
+    }
+    let id: usize = it.next()?.parse().ok()?;
+    let plan_id: usize = it.next()?.parse().ok()?;
+    let mut cert = FlatCertificate {
+        round: it.next()?.parse().ok()?,
+        tracks: [0; MAX_TRACKS],
+        tracks_len: 0,
+        neighbors: [0; MAX_PEOPLE],
+        neighbors_len: 0,
+    };
+    cert.tracks_len = it.next()?.parse().ok()?;
+    for i in 0..cert.tracks_len {
+        let track: u16 = it.next()?.parse().ok()?;
+        if i < MAX_TRACKS {
+            cert.tracks[i] = track;
+        }
+    }
+    cert.neighbors_len = it.next()?.parse().ok()?;
+    for i in 0..cert.neighbors_len {
+        let neighbor: u16 = it.next()?.parse().ok()?;
+        if i < MAX_PEOPLE {
+            cert.neighbors[i] = neighbor;
+        }
+    }
+    Some((id, plan_id, cert))
 }

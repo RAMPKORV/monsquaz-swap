@@ -67,6 +67,7 @@ const scenarioFixture: Record<Scenario, string> = {
   flexible: "flexible",
   async: "async",
   "async-invalid": "async",
+  "async-late": "async-late",
   expiry: "expiry",
   outage: "outage",
   stranded: "active",
@@ -106,6 +107,21 @@ export async function demoMissionControl(
     (flow === "host_appoints" || flow === "auto_chain" || flow === "host_list")
   ) {
     mission.event.fillInFlow = flow;
+  }
+  const packType = new URLSearchParams(window.location.search).get("packType");
+  if (
+    mission.event &&
+    (packType === "None" || packType === "Samples only" || packType === "Reference track")
+  ) {
+    mission.event.packType = packType;
+    mission.event.packNeeded = packType !== "None";
+    // Mirror the host next action for the pack type.
+    if (mission.nextAction) {
+      mission.nextAction.detail =
+        packType === "None"
+          ? "Set the seed deadline. Round 1 is the seed round."
+          : `Upload the ${packType === "Reference track" ? "reference track" : "starter pack"} and set the seed deadline. Round 1 is the seed round.`;
+    }
   }
   if (scenario === "empty") {
     mission.bot = {
@@ -325,7 +341,12 @@ export type BackupScenario =
   | "lost"
   | "no-lock"
   | "last-failure"
-  | "error";
+  | "error"
+  | "restore-waiting"
+  | "restore-blocked"
+  | "restore-other-bot"
+  | "restore-others"
+  | "restore-finished";
 
 const longBackupEvent =
   "Midwinter Relay: Twelve Producers, One Long Night (Deluxe Edition)";
@@ -456,5 +477,62 @@ export function demoBackupStatus(
     keepDaily: 14,
     backups,
     writer,
+    restoreCheck: demoRestoreCheck(scenario, now),
   };
+}
+
+function demoRestoreCheck(
+  scenario: BackupScenario,
+  now: number,
+): BackupStatus["restoreCheck"] {
+  const base = {
+    backupAt: now - 3 * 3600,
+    blockedReason: null,
+    unreadParticipants: 0,
+    summary: null,
+    summaryText: null,
+  };
+  if (scenario === "restore-waiting") {
+    return { ...base, state: "waiting" };
+  }
+  if (scenario === "restore-blocked") {
+    return {
+      ...base,
+      state: "blocked",
+      blockedReason: "no_access",
+      unreadParticipants: 1,
+    };
+  }
+  if (scenario === "restore-other-bot") {
+    return {
+      ...base,
+      state: "blocked",
+      blockedReason: "other_bot",
+      unreadParticipants: 6,
+    };
+  }
+  if (scenario === "restore-others") {
+    return {
+      ...base,
+      state: "others",
+      blockedReason: "no_access",
+      unreadParticipants: 1,
+    };
+  }
+  if (scenario === "restore-finished") {
+    return {
+      ...base,
+      state: "finished",
+      summary: {
+        turns: 3,
+        files: 1,
+        decisions: 1,
+        left: 0,
+        at: now - 600,
+      },
+      summaryText:
+        "Restore check finished. 3 turns after the backup are back in the app. The app reads 1 sent file again from the DMs. 1 turn needs a host decision. The bot sends again now.",
+    };
+  }
+  return null;
 }

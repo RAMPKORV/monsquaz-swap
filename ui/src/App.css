@@ -4691,10 +4691,9 @@ select.input {
   background: var(--surface-2);
 }
 
-.handoff-count strong {
+.handoff-count {
   color: var(--text);
-  font-family: var(--font-mono);
-  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 1320px) {

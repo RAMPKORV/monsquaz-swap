@@ -374,7 +374,7 @@ export function PeopleView({
                   Timezone
                 </th>
                 <th scope="col" className="col-tracks">
-                  Tracks / claim cap
+                  Tracks of claim cap
                 </th>
                 <th scope="col" className="col-joined">
                   Joined
@@ -468,9 +468,9 @@ export function PeopleView({
                     {row.timezone}
                   </td>
                   <td className="col-tracks">
-                    <span className="cell-label">Tracks / claim cap</span>
+                    <span className="cell-label">Tracks of claim cap</span>
                     <span className="handoff-count">
-                      <strong>{row.handoffsUsed}</strong> / {row.maxHandoffs}
+                      {row.handoffsUsed} of {row.maxHandoffs}
                     </span>
                   </td>
                   <td className="col-joined">
@@ -610,8 +610,8 @@ export function PeopleView({
         >
           {strictAway ? (
             <p className="dialog__warning">
-              Away dates block the schedule in this event. Full coverage cannot
-              skip a round, so the plan stops until you remove the dates.
+              This blocks the whole schedule until the dates are removed:
+              everyone edits every round in this event.
             </p>
           ) : (
             <p>
@@ -799,13 +799,13 @@ function RowActions({
         ? null
         : [{ label: "Restore", icon: "users" as const, run: onRestore }]
       : [
-          { label: "Away dates", icon: "calendar" as const, run: onAway },
+          { label: "Away dates (auto-resume)", icon: "calendar" as const, run: onAway },
           {
-            label: row.status === "Paused" ? "Resume" : "Pause",
+            label: row.status === "Paused" ? "Resume offers" : "Pause offers",
             icon: row.status === "Paused" ? ("play" as const) : ("pause" as const),
             run: onPause,
           },
-          { label: "Mark as left", icon: "minus" as const, run: onLeave },
+          { label: "Mark as left…", icon: "minus" as const, run: onLeave },
           {
             label: "Copy Discord ID (for support)",
             icon: "copy" as const,

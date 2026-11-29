@@ -15,7 +15,7 @@ export const messages = {
     options:
       "Choose your timezone (for example {timezone}) and max_handoffs (the number of exchange tracks you will edit, 1 to 40). The seed is not an edit.",
     asyncOptions:
-      "Choose your timezone (for example {timezone}). The host sets the number of tracks you claim. You do not choose a handoff cap. The seed is not an edit.",
+      "Choose your timezone (for example {timezone}). The host sets the number of tracks you claim. You do not choose the claim cap. The seed is not an edit.",
     seedLabel:
       "Make one track from the host pack and send it to the bot in a direct message before the seed deadline.",
     seedHelp: "A seed is a track you made. Round 1 is the seed round.",

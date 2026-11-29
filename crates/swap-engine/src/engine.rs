@@ -808,16 +808,16 @@ pub fn open_seed_round(
             .unwrap_or_default();
         let instruction = match (settings.pack_type(), pack.is_some()) {
             (PackType::None, _) | (_, false) => {
-                "Make one track and send it to the bot".to_string()
+                "Make one track and send it to the bot in a direct message".to_string()
             }
             (PackType::TemplateSamples, true) => {
-                "Make one track from the host pack and send it to the bot".to_string()
+                "Make one track from the host pack and send it to the bot in a direct message".to_string()
             }
             (PackType::SamplesOnly, true) => {
-                "Make one track with the host samples and send it to the bot".to_string()
+                "Make one track with the host samples and send it to the bot in a direct message".to_string()
             }
             (PackType::ReferenceTrack, true) => {
-                "Make one track in the style of the host reference track and send it to the bot"
+                "Make one track in the style of the host reference track and send it to the bot in a direct message"
                     .to_string()
             }
         };

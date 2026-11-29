@@ -348,7 +348,9 @@ export function RevealView({
               </Button>
               {lateSeedBlocked ? (
                 <p className="field-help" id="publish-late-seed-reason">
-                  Accept or decline the late seed in Late seeds first. A pending seed blocks the reveal.
+                  Accept or decline the late{" "}
+                  {data.pendingLateSeeds === 1 ? "seed" : "seeds"} in Mission
+                  control. A pending seed blocks the reveal.
                 </p>
               ) : null}
             </div>
@@ -800,7 +802,7 @@ export function RevealView({
               <span id="publish-late-seed-reason-dialog">
                 {lateSeedBlocked
                   ? "Accept or decline the late seeds in Mission control."
-                  : "Resolve these assignments in mission control."}
+                  : "Resolve these assignments in Mission control."}
               </span>
             </div>
           ) : null}

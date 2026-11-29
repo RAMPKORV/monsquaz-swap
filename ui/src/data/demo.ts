@@ -297,7 +297,7 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
       { label: "People", value: "12 active" },
       { label: "Tracks", value: "12 anonymous tracks" },
       { label: "Expected songs", value: "12" },
-      { label: "Claims target", value: "8 per person" },
+      { label: "Claim cap", value: "8 per person" },
       { label: "Release", value: "18:00 Europe/Stockholm, two waves" },
       { label: "Timezone", value: "Europe/Stockholm" },
     ];
@@ -384,14 +384,14 @@ export function demoMissionControl(scenario: Scenario): MissionControl {
     const blocked = scenario === "classic-late-blocked";
     mission.event = {
       ...mission.event!,
-      stage: "Join phase",
+      stage: blocked ? "Active" : "Join phase",
       participants: 12,
       seeded: 6,
       fillIns: 0,
-      round: 1,
+      round: blocked ? 2 : 1,
       rounds: 12,
       exchangeRounds: 11,
-      seedRoundOpen: true,
+      seedRoundOpen: !blocked,
       seedDeadlineAt: Math.floor(Date.now() / 1000) + 4 * 24 * 60 * 60,
     };
     mission.lateSeeds = [
@@ -1236,7 +1236,7 @@ export function demoSetup(scenario: Scenario): SetupData {
         warning(
           "setup-async-1",
           "info",
-          "Target claims: 96",
+          "Claim cap: 96",
           "12 seed tracks and 8 claims per participant give 8 editors per track. The queue reports every missing pair.",
         ),
       ],

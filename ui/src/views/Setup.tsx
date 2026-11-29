@@ -203,7 +203,7 @@ export function SetupView({
           <ReviewStep draft={draft} timezone={timezone} />
         ) : null}
 
-        {reminderInvalid && step !== 0 ? (
+        {reminderInvalid && step !== 0 && !isLast ? (
           <p className="field-help" id="continue-blocked-reason">
             Fix the claim reminder in Basics.{" "}
             <button type="button" className="link-button" onClick={() => setStep(0)}>
@@ -658,7 +658,7 @@ function BasicsStep({
             label="Claim cap"
             htmlFor="async-claims"
             helpId="async-claims-help"
-            help="The target number of tracks each person edits. The app computes editors per track. A fractional result is a warning. Enter 1 to 40."
+            help="The most tracks each person claims. The app computes editors per track. A fractional result is a warning. Enter 1 to 40."
           >
             <input
               id="async-claims"

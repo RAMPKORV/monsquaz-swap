@@ -1231,7 +1231,7 @@ describe("classic seed round", () => {
     );
     expect(
       screen.getByText(
-        "Accept or decline the late seed in Late seeds first. A pending seed blocks the reveal.",
+        "Accept or decline the late seed in Mission control. A pending seed blocks the reveal.",
       ),
     ).toBeInTheDocument();
   });

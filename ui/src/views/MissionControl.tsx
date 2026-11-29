@@ -44,6 +44,9 @@ function lateSeedFix(reasonCode: string | null) {
   if (reasonCode === "already_seeded") {
     return "Decline this seed. The person already has a seed.";
   }
+  if (reasonCode === "signup_closed") {
+    return "Decline this seed. Round 1 is closed, so the seed cannot join.";
+  }
   if (reasonCode === "capacity_full") {
     return "Raise the claim cap in Basics, or decline this seed.";
   }
@@ -2138,8 +2141,8 @@ function SeedRoundCard({
             and the roster locks with {event.seeded} seeded participants. New
             participants cannot join after this.{" "}
             {event.mode === "Async"
-              ? "You can reopen seed intake before the queue opens."
-              : "You can reopen Round 1 before Round 2 starts."}
+              ? "You cannot reopen seed intake in this version."
+              : "You cannot reopen Round 1 in this version."}
           </p>
         </Dialog>
       ) : null}

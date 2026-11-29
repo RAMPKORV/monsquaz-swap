@@ -3792,6 +3792,10 @@ select.input {
   font-size: var(--text-md);
 }
 
+.join-steps code + p {
+  margin-top: 8px;
+}
+
 .join-formats {
   display: flex;
   flex-wrap: wrap;

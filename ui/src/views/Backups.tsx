@@ -24,7 +24,7 @@ import {
   purgeBackups,
   restoreBackup,
   revealBackupFolder,
-  skipRestoreCheck,
+  sendToOthers,
   takeOverWriter,
 } from "../data/client";
 import { formatDateTime, nowSecs } from "../format";
@@ -235,13 +235,13 @@ export function BackupCard({
   const [busy, setBusy] = useState(false);
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
   const [dialog, setDialog] = useState<
-    "restore" | "purge" | "takeover" | "restore-skip" | null
+    "restore" | "purge" | "takeover" | "send-to-others" | null
   >(() => {
     const value = new URLSearchParams(window.location.search).get("dialog");
     return value === "restore" ||
       value === "purge" ||
       value === "takeover" ||
-      value === "restore-skip"
+      value === "send-to-others"
       ? value
       : null;
   });
@@ -604,7 +604,7 @@ export function BackupCard({
           timezone={timezone}
           botOnline={botOnline}
           busy={busy}
-          onSkip={() => setDialog("restore-skip")}
+          onSendToOthers={() => setDialog("send-to-others")}
         />
       ) : null}
 
@@ -913,32 +913,16 @@ export function BackupCard({
           </p>
         </TypedConfirm>
       ) : null}
-      {dialog === "restore-skip" ? (
-        <TypedConfirm
-          title="Send without a full check?"
-          word={SKIP_CHECK_WORD}
-          action="Send without a full check"
-          busyText="The app records your choice. Wait."
-          returnFocusId="backups-title"
+      {dialog === "send-to-others" ? (
+        <SendToOthersDialog
+          waiting={status?.restoreCheck?.unreadParticipants ?? 0}
           onClose={() => setDialog(null)}
-          onSuccess={() => {
-            setNotice(
-              "The bot keeps what it can read and sends again at its next check.",
-            );
-            announce(
-              "The bot keeps what it can read and sends again at its next check.",
-            );
+          onConfirm={async () => {
+            await apply(sendToOthers);
+            setNotice(sendToOthersDone);
+            announce(sendToOthersDone);
           }}
-          onConfirm={async (word) => {
-            await apply(() => skipRestoreCheck(word));
-          }}
-        >
-          <p>
-            The bot keeps the tracks that it can read in its DMs and sends
-            again. A participant whose DMs the bot cannot read can get a track
-            that they already had. Use this only if the check cannot pass.
-          </p>
-        </TypedConfirm>
+        />
       ) : null}
       {dialog === "takeover" ? (
         <TypedConfirm
@@ -972,21 +956,31 @@ export function BackupCard({
   );
 }
 
-const SKIP_CHECK_WORD = "SEND WITHOUT CHECK";
-
 /** A finished check stays visible for 7 days. */
 const RESTORE_SUMMARY_SECS = 7 * 86_400;
 
+const sendToOthersDone =
+  "The bot sends again to every participant whose DMs it read.";
+
+function people(count: number): string {
+  return count === 1 ? "1 participant" : `${count} participants`;
+}
+
+/** Why the check stopped, and what the host does next. */
 function restoreBlockText(check: RestoreCheck): string {
-  if (check.blockedReason === "no_access") {
-    return "Discord did not let the bot read its messages. Give the bot Read Message History in the host channel, then choose Reconnect bot.";
+  const who = people(check.unreadParticipants);
+  switch (check.blockedReason) {
+    case "other_bot":
+      return "This bot is not the bot from the backup, so it cannot read the DMs. Use the bot token from the backup.";
+    case "offline":
+      return "The bot could not reach Discord, so it could not read its DMs. Check the bot connection, or send to the others.";
+    case "no_access":
+      return `Discord did not let the bot read the DMs of ${who}. Check the bot connection, or send to the others.`;
+    case "partial":
+      return `The bot could not read the DMs of ${who} back to the backup time. Check the bot connection, or send to the others.`;
+    default:
+      return `The bot could not read the DMs of ${who}. Check the bot connection, or send to the others.`;
   }
-  if (check.blockedReason === "offline") {
-    return "The bot could not reach Discord, so it could not read its DMs. The app tries again every 30 seconds. Check the internet connection, or choose Reconnect bot.";
-  }
-  return check.unreadParticipants > 0
-    ? `The bot could not read the DMs of ${check.unreadParticipants === 1 ? "1 participant" : `${check.unreadParticipants} participants`}. Discord can refuse this when an account is gone. The app tries again every 30 seconds.`
-    : "The bot could not read its private delivery threads. The app tries again every 30 seconds.";
 }
 
 function RestoreCheckPanel({
@@ -994,13 +988,13 @@ function RestoreCheckPanel({
   timezone,
   botOnline,
   busy,
-  onSkip,
+  onSendToOthers,
 }: {
   check: RestoreCheck;
   timezone: string;
   botOnline: boolean;
   busy: boolean;
-  onSkip: () => void;
+  onSendToOthers: () => void;
 }) {
   if (check.state === "finished") {
     const summary = check.summary;
@@ -1031,16 +1025,31 @@ function RestoreCheckPanel({
             detail: null,
           }}
         />
-        <p className="field-help">
-          <button
-            id="restore-skip-open"
-            type="button"
-            className="link-button link-button--danger"
-            disabled={busy}
-            onClick={onSkip}
-          >
-            Send without a full check
-          </button>
+        {check.blockedReason !== "other_bot" ? (
+          <div className="settings-header-actions">
+            <Button
+              id="send-to-others-open"
+              variant="secondary"
+              disabled={busy}
+              onClick={onSendToOthers}
+            >
+              Send to the others
+            </Button>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+  if (check.state === "others") {
+    return (
+      <div className="warning warning--warn" role="status" id="restore-check">
+        <Icon name="alert" size={18} />
+        <p>
+          The bot sends again to every participant whose DMs it read.{" "}
+          {people(check.unreadParticipants)} still{" "}
+          {check.unreadParticipants === 1 ? "waits" : "wait"}: the bot sends
+          them no offer, no file, and no DM until it can read their DMs. To
+          stop the wait, remove the participant in People.
         </p>
       </div>
     );
@@ -1049,13 +1058,70 @@ function RestoreCheckPanel({
     <div className="warning warning--warn" role="status" id="restore-check">
       <Icon name="alert" size={18} />
       <p>
-        {check.skipRequested
-          ? "You chose Send without a full check. The bot keeps what it can read and sends again at its next check, within 30 seconds."
-          : botOnline
-            ? `Restore check running. The bot reads its own DMs to find each track that it sent after the backup. It sends nothing until the check finishes.${backup}`
-            : `Restore check waiting. The bot sends nothing until it reads its own DMs.${backup} Choose Reconnect bot to start the check.`}
+        {botOnline
+          ? `Restore check running. The bot reads its own DMs to find each track that it sent after the backup. It sends nothing until the check ends.${backup}`
+          : `Restore check waiting. The bot sends nothing until it reads its own DMs.${backup} Choose Reconnect bot to start the check.`}
       </p>
     </div>
+  );
+}
+
+function SendToOthersDialog({
+  waiting,
+  onClose,
+  onConfirm,
+}: {
+  waiting: number;
+  onClose: () => void;
+  onConfirm: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<HostProblem | null>(null);
+
+  async function confirm() {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await onConfirm();
+      onClose();
+    } catch (reason) {
+      setProblem(describeHostError(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      title="Send to the others?"
+      labelledBy="send-to-others-title"
+      onClose={() => {
+        if (!busy) {
+          onClose();
+        }
+      }}
+      closeDisabled={busy}
+      returnFocusId="backups-title"
+      busy={busy}
+      footer={
+        <>
+          <Button variant="secondary" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" disabled={busy} onClick={confirm}>
+            Send to the others
+          </Button>
+        </>
+      }
+    >
+      <p>
+        The bot sends again to every participant whose DMs it read.{" "}
+        {people(waiting)} still {waiting === 1 ? "waits" : "wait"}: the bot
+        sends them no offer, no file, and no DM until it can read their DMs, or
+        until you remove them in People. The audit log records your choice.
+      </p>
+      {problem ? <ProblemView problem={problem} /> : null}
+    </Dialog>
   );
 }
 

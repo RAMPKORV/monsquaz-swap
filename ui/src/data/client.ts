@@ -1280,6 +1280,8 @@ const demoBackupScenarios: readonly BackupScenario[] = [
   "error",
   "restore-waiting",
   "restore-blocked",
+  "restore-other-bot",
+  "restore-others",
   "restore-finished",
 ];
 
@@ -1503,25 +1505,11 @@ export async function restoreBackup(
   return invoke<RestoreDone>("host_restore", { id, confirmation });
 }
 
-/** Send again without a full restore check (D-090). */
-export async function skipRestoreCheck(
-  confirmation: string,
-): Promise<BackupStatus> {
+/** "Send to the others" after a restore check that stopped (D-090). */
+export async function sendToOthers(): Promise<BackupStatus> {
   if (isDemoMode()) {
     await pause(400);
-    if (confirmation.trim() !== "SEND WITHOUT CHECK") {
-      throw new HostError(
-        "Type SEND WITHOUT CHECK in capital letters to continue.",
-        "MSW-BACKUP-004",
-      );
-    }
-    const status = demoBackupStatus("restore-blocked");
-    return {
-      ...status,
-      restoreCheck: status.restoreCheck
-        ? { ...status.restoreCheck, state: "waiting", skipRequested: true }
-        : null,
-    };
+    return demoBackupStatus("restore-others");
   }
-  return invoke<BackupStatus>("host_restore_check_skip", { confirmation });
+  return invoke<BackupStatus>("host_restore_send_to_others");
 }

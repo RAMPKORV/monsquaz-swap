@@ -204,7 +204,7 @@ pub fn run() {
             backup_host::host_backup_purge,
             backup_host::host_backup_reveal_folder,
             backup_host::host_writer_takeover,
-            backup_host::host_restore_check_skip,
+            backup_host::host_restore_send_to_others,
             backup_host::host_restore_choose_folder,
             backup_host::host_restore_source,
             backup_host::host_restore_preview,

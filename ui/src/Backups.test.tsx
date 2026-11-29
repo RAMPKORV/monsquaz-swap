@@ -16,7 +16,7 @@ import {
   previewRestore,
   purgeBackups,
   restoreBackup,
-  skipRestoreCheck,
+  sendToOthers,
   takeOverWriter,
 } from "./data/client";
 import type { BackupStatus, RestorePreview } from "./types";
@@ -56,7 +56,7 @@ vi.mock("./data/client", () => ({
   purgeBackups: vi.fn(),
   restoreBackup: vi.fn(),
   revealBackupFolder: vi.fn().mockResolvedValue(undefined),
-  skipRestoreCheck: vi.fn(),
+  sendToOthers: vi.fn(),
   takeOverWriter: vi.fn(),
 }));
 
@@ -819,28 +819,26 @@ describe("BackupCard", () => {
     expect(onBotLock).toHaveBeenCalledWith(status().writer);
   });
 
-  it("shows why the restore check stopped and asks for the typed words to skip it", async () => {
+  it("shows why the restore check stopped and sends to the others after a confirmation", async () => {
     vi.mocked(loadBackupStatus).mockResolvedValue(
       status({
         restoreCheck: {
           state: "blocked",
           backupAt: T0 - 3_600,
-          blockedReason: "offline",
-          unreadParticipants: 6,
-          skipRequested: false,
+          blockedReason: "no_access",
+          unreadParticipants: 1,
           summary: null,
           summaryText: null,
         },
       }),
     );
-    vi.mocked(skipRestoreCheck).mockReset().mockResolvedValue(
+    vi.mocked(sendToOthers).mockReset().mockResolvedValue(
       status({
         restoreCheck: {
-          state: "waiting",
+          state: "others",
           backupAt: T0 - 3_600,
-          blockedReason: "offline",
-          unreadParticipants: 6,
-          skipRequested: true,
+          blockedReason: "no_access",
+          unreadParticipants: 1,
           summary: null,
           summaryText: null,
         },
@@ -851,32 +849,48 @@ describe("BackupCard", () => {
       await screen.findByText(/Restore check stopped. The bot sends nothing/i),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/could not reach Discord.*tries again every 30 seconds/i),
+      screen.getByText(
+        /did not let the bot read the DMs of 1 participant\. Check the bot connection, or send to the others\./,
+      ),
     ).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Send without a full check" }),
-    );
+    expect(screen.queryByText(/every 30 seconds/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Send to the others" }));
     const dialog = await screen.findByRole("dialog", {
-      name: "Send without a full check?",
+      name: "Send to the others?",
     });
     expect(
-      within(dialog).getByText(/can get a track that they already had/i),
+      within(dialog).getByText(/The audit log records your choice/i),
     ).toBeInTheDocument();
-    const confirm = within(dialog).getByRole("button", {
-      name: "Send without a full check",
-    });
-    expect(confirm).toBeDisabled();
-    fireEvent.change(within(dialog).getByLabelText("Confirmation"), {
-      target: { value: "SEND WITHOUT CHECK" },
-    });
-    fireEvent.click(confirm);
-    await waitFor(() =>
-      expect(skipRestoreCheck).toHaveBeenCalledWith("SEND WITHOUT CHECK"),
+    expect(within(dialog).queryByLabelText("Confirmation")).toBeNull();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Send to the others" }),
     );
+    await waitFor(() => expect(sendToOthers).toHaveBeenCalledTimes(1));
     expect(
-      (await screen.findAllByText(/You chose Send without a full check/i))
-        .length,
+      (await screen.findAllByText(/1 participant still waits/i)).length,
     ).toBeGreaterThan(0);
+  });
+
+  it("tells the host to use the bot token from the backup for another bot", async () => {
+    vi.mocked(loadBackupStatus).mockResolvedValue(
+      status({
+        restoreCheck: {
+          state: "blocked",
+          backupAt: T0 - 3_600,
+          blockedReason: "other_bot",
+          unreadParticipants: 4,
+          summary: null,
+          summaryText: null,
+        },
+      }),
+    );
+    renderCard();
+    expect(
+      await screen.findByText(/Use the bot token from the backup\./),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Send to the others" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows a waiting restore check and the finished summary", async () => {
@@ -887,7 +901,6 @@ describe("BackupCard", () => {
           backupAt: T0 - 3_600,
           blockedReason: null,
           unreadParticipants: 0,
-          skipRequested: false,
           summary: null,
           summaryText: null,
         },
@@ -906,14 +919,12 @@ describe("BackupCard", () => {
           backupAt: null,
           blockedReason: null,
           unreadParticipants: 0,
-          skipRequested: false,
           summary: {
             turns: 3,
             files: 1,
             decisions: 1,
+            left: 0,
             at: Math.floor(Date.now() / 1000) - 60,
-            skipped: false,
-            unread: 0,
           },
           summaryText:
             "Restore check finished. 3 turns after the backup are back in the app.",

@@ -335,6 +335,8 @@ export type BackupScenario =
   | "error"
   | "restore-waiting"
   | "restore-blocked"
+  | "restore-other-bot"
+  | "restore-others"
   | "restore-finished";
 
 const longBackupEvent =
@@ -478,7 +480,6 @@ function demoRestoreCheck(
     backupAt: now - 3 * 3600,
     blockedReason: null,
     unreadParticipants: 0,
-    skipRequested: false,
     summary: null,
     summaryText: null,
   };
@@ -489,22 +490,36 @@ function demoRestoreCheck(
     return {
       ...base,
       state: "blocked",
-      blockedReason: "offline",
+      blockedReason: "no_access",
+      unreadParticipants: 1,
+    };
+  }
+  if (scenario === "restore-other-bot") {
+    return {
+      ...base,
+      state: "blocked",
+      blockedReason: "other_bot",
       unreadParticipants: 6,
+    };
+  }
+  if (scenario === "restore-others") {
+    return {
+      ...base,
+      state: "others",
+      blockedReason: "no_access",
+      unreadParticipants: 1,
     };
   }
   if (scenario === "restore-finished") {
     return {
       ...base,
       state: "finished",
-      backupAt: null,
       summary: {
         turns: 3,
         files: 1,
         decisions: 1,
+        left: 0,
         at: now - 600,
-        skipped: false,
-        unread: 0,
       },
       summaryText:
         "Restore check finished. 3 turns after the backup are back in the app. The app reads 1 sent file again from the DMs. 1 turn needs a decision: open the host app. The bot sends again now.",

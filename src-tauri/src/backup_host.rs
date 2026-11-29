@@ -277,14 +277,14 @@ pub struct BackupStatusDto {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RestoreCheckDto {
-    /// `waiting`, `blocked`, or `finished`.
+    /// `waiting`, `blocked`, `others` (the host chose "Send to the others"
+    /// and some people still wait), or `finished`.
     state: &'static str,
     backup_at: Option<i64>,
-    /// `offline`, `no_access`, or `unreadable` when the state is `blocked`.
+    /// `offline`, `no_access`, `unreadable`, `partial`, or `other_bot`.
     blocked_reason: Option<String>,
+    /// The people the bot has not read yet.
     unread_participants: usize,
-    /// The host chose Send without a full check; the bot finishes soon.
-    skip_requested: bool,
     summary: Option<restore_recovery::RecoverySummary>,
     summary_text: Option<String>,
 }
@@ -293,30 +293,28 @@ fn restore_check(conn: &swap_db::Connection) -> Result<Option<RestoreCheckDto>, 
     if let Some(pending) = restore_recovery::pending(conn)? {
         let blocked = pending.blocked.as_ref();
         return Ok(Some(RestoreCheckDto {
-            state: if blocked.is_some() && !pending.skip_unreadable {
-                "blocked"
-            } else {
-                "waiting"
+            state: match (pending.send_to_others, blocked.is_some()) {
+                (true, _) => "others",
+                (false, true) => "blocked",
+                (false, false) => "waiting",
             },
             backup_at: Some(pending.backup_at),
             blocked_reason: blocked.map(|block| block.reason.clone()),
             unread_participants: blocked.map_or(0, |block| block.participants),
-            skip_requested: pending.skip_unreadable,
             summary: None,
             summary_text: None,
         }));
     }
-    Ok(
-        restore_recovery::last(conn)?.map(|summary| RestoreCheckDto {
+    Ok(restore_recovery::last(conn)?
+        .filter(|last| last.checked)
+        .map(|last| RestoreCheckDto {
             state: "finished",
-            backup_at: None,
+            backup_at: Some(last.backup_at),
             blocked_reason: None,
             unread_participants: 0,
-            skip_requested: false,
-            summary_text: Some(swap_engine::restore_recovery::summary_text(&summary)),
-            summary: Some(summary),
-        }),
-    )
+            summary_text: Some(swap_engine::restore_recovery::summary_text(&last.summary)),
+            summary: Some(last.summary),
+        }))
 }
 
 #[derive(Debug, Serialize)]
@@ -1471,25 +1469,23 @@ pub async fn host_restore(
     })
 }
 
-/// Send again without a full restore check. The bot keeps what it can read
-/// and finishes the check; a participant it cannot read can get a track
-/// again (D-090).
+/// "Send to the others" (D-090): the bot sends again to every participant
+/// it has read. The unread people stay paused until a read succeeds or the
+/// host removes them. The audit log records the choice.
 #[tauri::command]
-pub fn host_restore_check_skip(
+pub fn host_restore_send_to_others(
     app: AppHandle,
     runtime: State<'_, BackupRuntime>,
-    confirmation: String,
 ) -> Result<BackupStatusDto, HostError> {
     let data = data_dir(&app).map_err(HostError::write)?;
-    skip_restore_check(&data, &confirmation, crate::host::now_secs())?;
+    send_to_others(&data, crate::host::now_secs())?;
     status(&app, &runtime)
 }
 
-fn skip_restore_check(data: &Path, confirmation: &str, now: i64) -> Result<(), HostError> {
+fn send_to_others(data: &Path, now: i64) -> Result<(), HostError> {
     let db = Db::open(data.join(DB_FILE))
         .map_err(|error| HostError::write(redact(error, data, None)))?;
-    swap_engine::restore_recovery::skip_check(&db, confirmation, now).map_err(|error| match error {
-        swap_engine::EngineError::Confirmation(word) => HostError::confirmation(word),
+    swap_engine::restore_recovery::send_to_others(&db, now).map_err(|error| match error {
         swap_engine::EngineError::NoRestoreCheck => HostError {
             code: CODE_RESTORE_CHECK.to_string(),
             message: "No restore check is waiting. The bot already sends.".to_string(),
@@ -2080,7 +2076,7 @@ mod tests {
     }
 
     #[test]
-    fn the_restore_check_shows_its_state_and_the_skip_needs_the_typed_words() {
+    fn the_restore_check_shows_its_state_and_send_to_the_others_is_recorded() {
         let dir = tempfile::tempdir().unwrap();
         let data = data_with_event(dir.path());
         let db = Db::open(data.join(DB_FILE)).unwrap();
@@ -2092,30 +2088,29 @@ mod tests {
                 backup_at: T0,
                 restored_at: T0 + 10,
                 blocked: Some(restore_recovery::RecoveryBlock {
-                    reason: "offline".to_string(),
-                    participants: 2,
+                    reason: "no_access".to_string(),
+                    participants: 1,
                     at: T0 + 20,
                 }),
-                skip_unreadable: false,
+                unread: Some(vec!["u-1".to_string()]),
+                ..Default::default()
             },
         )
         .unwrap();
         let check = restore_check(db.conn()).unwrap().unwrap();
         assert_eq!(check.state, "blocked");
-        assert_eq!(check.blocked_reason.as_deref(), Some("offline"));
-        assert_eq!(check.unread_participants, 2);
+        assert_eq!(check.blocked_reason.as_deref(), Some("no_access"));
+        assert_eq!(check.unread_participants, 1);
 
-        let error = skip_restore_check(&data, "send", T0 + 30).unwrap_err();
-        assert_eq!(error.code, CODE_CONFIRM);
-        skip_restore_check(
-            &data,
-            swap_engine::restore_recovery::SKIP_CONFIRMATION,
-            T0 + 40,
-        )
-        .unwrap();
+        send_to_others(&data, T0 + 40).unwrap();
         let check = restore_check(db.conn()).unwrap().unwrap();
-        assert_eq!(check.state, "waiting");
-        assert!(check.skip_requested);
+        assert_eq!(check.state, "others");
+        let actions: Vec<String> = AuditRepo::list_for_event(db.conn(), "evt-1")
+            .unwrap()
+            .into_iter()
+            .map(|row| row.action)
+            .collect();
+        assert!(actions.contains(&"Restore check: send to the others".to_string()));
     }
 
     // scenario: The bot lock message goes to the host channel

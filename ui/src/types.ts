@@ -636,18 +636,23 @@ export type BackupStatus = {
 
 /** The check after a restore during an event (D-090). */
 export type RestoreCheck = {
-  state: "waiting" | "blocked" | "finished";
+  /** `others`: the host chose "Send to the others" and some people wait. */
+  state: "waiting" | "blocked" | "others" | "finished";
   backupAt: number | null;
-  blockedReason: "offline" | "no_access" | "unreadable" | null;
+  blockedReason:
+    | "offline"
+    | "no_access"
+    | "unreadable"
+    | "partial"
+    | "other_bot"
+    | null;
   unreadParticipants: number;
-  skipRequested: boolean;
   summary: {
     turns: number;
     files: number;
     decisions: number;
+    left: number;
     at: number;
-    skipped: boolean;
-    unread: number;
   } | null;
   summaryText: string | null;
 };

@@ -12,13 +12,13 @@ Feature: Async per-person queue
     And the participant does not receive the file
     And the seen ledger does not change
 
-  @pending
   Scenario: A claim delivers the file and starts the deadline
     Given an offer with the default 24-hour claim window
     When the participant claims the offer
     Then the bot sends the file
     And the app records the pair as seen
     And the edit deadline starts at the claim time
+    And the message tells the participant to send the edited file before the deadline
 
   Scenario: An expiry returns the track without a seen mark
     Given an offer that the participant does not claim within 24 hours

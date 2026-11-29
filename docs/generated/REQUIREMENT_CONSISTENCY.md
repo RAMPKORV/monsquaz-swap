@@ -10,7 +10,7 @@ leave, handoff, and scheduling rules. The natural-language source wins.
 A stale model is a defect.
 
 **PASS means model satisfiability and entailment, not implementation.**
-Formalized scenarios marked `@pending`: **6/59**.
+Formalized scenarios marked `@pending`: **5/59**.
 The pilot has 59 formalized scenarios from 51 source scenarios.
 The other Gherkin scenarios are outside the modeled scope.
 
@@ -24,10 +24,10 @@ Defaults are separate from the current event settings. A host-set
 ## Model
 
 - Solver: `z3 5.3.2`
-- Rules: **65** must rules.
-- Formalized scenarios: **59** (6 pending).
+- Rules: **66** must rules.
+- Formalized scenarios: **59** (5 pending).
 - Reachable premises: **14**.
-- Rule pairs checked: **2080**.
+- Rule pairs checked: **2145**.
 - Participants: **3**, tracks: **3**, rounds: **3**, turns: **6**, invitations: **2**.
 
 ## Rules
@@ -61,7 +61,8 @@ Defaults are separate from the current event settings. A host-set
 | `R-ROUNDS-HOST-OPENED` | `invariant` | [D-031](../../ai-rules/DECISIONS.md), [D-010](../../ai-rules/DECISIONS.md), [REQ-DEADLINE-001](../../docs/PRD.md), [A default classic event runs N total rounds](../../specs/features/scheduling.feature) | An open round must have a host open action. | `S-CLASSIC-LENGTH` |
 | `R-NO-AUTO-ADVANCE` | `invariant` | [AGENTS invariant 5](../../AGENTS.md), [D-031](../../ai-rules/DECISIONS.md), [REQ-ASYNC-008](../../docs/PRD.md), [A soft deadline does not move a track](../../specs/features/deadlines_and_extensions.feature), [The host can move the open deadlines after an outage](../../specs/features/deadlines_and_extensions.feature), [D-054](../../ai-rules/DECISIONS.md) | A passed deadline must not advance a round without a host action. | `S-SOFT-DEADLINE`, `S-OUTAGE-HOLD` |
 | `R-ONE-OPEN-ROUND` | `behaviour` | [D-031](../../ai-rules/DECISIONS.md), [The host opens at most one round at a time](../../specs/features/deadlines_and_extensions.feature) | The host must open at most one round at a time. | `S-ONE-OPEN-ROUND` |
-| `R-STRICT-REFUSAL` | `behaviour` | [REQ-SCHED-012](../../docs/PRD.md), [Participation](../../docs/EVENT_SETTINGS.md), [Strict participation requires enough handoff budget](../../specs/features/participation.feature) | A strict event must refuse a plan when a handoff cap is below the exchange count. | `S-STRICT-REFUSAL`, `S-JOIN-CLAIM-CAP` |
+| `R-STRICT-REFUSAL` | `behaviour` | [REQ-SCHED-012](../../docs/PRD.md), [Participation](../../docs/EVENT_SETTINGS.md), [Strict participation requires enough handoff budget](../../specs/features/participation.feature) | A strict event must refuse a plan when a handoff cap is below the exchange count. | `S-STRICT-REFUSAL` |
+| `R-PLAN-CHECK-LOCK` | `behaviour` | [D-037](../../ai-rules/DECISIONS.md), [The plan check refuses a lock with an invalid round](../../specs/features/scheduling.feature) | The app must refuse the lock when a round of a strict plan leaves a person out, and the event must stay in schedule review. | `S-PLAN-CHECK-LOCK` |
 | `R-REVEAL-AFTER-HOST` | `invariant` | [D-017](../../ai-rules/DECISIONS.md), [REQ-REVEAL-001](../../docs/PRD.md), [Reveal trigger](../../docs/EVENT_SETTINGS.md), [A reveal without the host action is refused](../../specs/features/reveal.feature) | The app must not publish the reveal before the host acts. | `S-REVEAL-NO-HOST` |
 | `R-REVEAL-HOST-TRIGGER` | `behaviour` | [D-017](../../ai-rules/DECISIONS.md), [REQ-REVEAL-001](../../docs/PRD.md), [Reveal trigger](../../docs/EVENT_SETTINGS.md), [The host triggers the reveal](../../specs/features/reveal.feature) | The app must publish the reveal when the host acts after the release stream. The event must have no active assignment. | `S-REVEAL-HOST` |
 | `R-REVEAL-NO-ACTIVE` | `invariant` | [D-017](../../ai-rules/DECISIONS.md), [D-031](../../ai-rules/DECISIONS.md), [REQ-REVEAL-001](../../docs/PRD.md), [The reveal is refused while work is pending](../../specs/features/reveal.feature) | The app must not publish the reveal while an assignment is active. | `S-REVEAL-PENDING` |
@@ -130,10 +131,10 @@ postcondition.
 | `S-RESTORE-EXPIRY` | An expired restore invitation blocks action | A restore invitation expires after 7 days | [`specs/features/join_and_seed.feature`](../../specs/features/join_and_seed.feature) | no | PASS | PASS | `R-RESTORE-EXPIRED-BLOCKS`, `R-RESTORE-EXPIRY-SETTING` |
 | `S-FILL-DUE-CLAIM` | A chain offer has a separate claim and edit window | A chain offer has a separate claim and edit window | [`specs/features/fill_ins.feature`](../../specs/features/fill_ins.feature) | no | PASS | PASS | `R-FILL-DUE-CLAIM`, `R-CLAIM-EDIT-DUE`, `R-EDIT-WINDOW` |
 | `S-FILL-DUE-APPOINT` | The host sets the fill-in due time | The host sets the fill-in due time | [`specs/features/fill_ins.feature`](../../specs/features/fill_ins.feature) | no | PASS | PASS | `R-FILL-DUE-APPOINT`, `R-EDIT-WINDOW` |
-| `S-CLAIM-24` | A claim starts the edit due time | A claim delivers the file and starts the deadline | [`specs/features/async_queue.feature`](../../specs/features/async_queue.feature) | yes | PASS | PASS | `R-CLAIM-WINDOW-REGULAR`, `R-CLAIM-EDIT-DUE`, `R-EDIT-WINDOW` |
+| `S-CLAIM-24` | A claim starts the edit due time | A claim delivers the file and starts the deadline | [`specs/features/async_queue.feature`](../../specs/features/async_queue.feature) | no | PASS | PASS | `R-CLAIM-WINDOW-REGULAR`, `R-CLAIM-EDIT-DUE`, `R-EDIT-WINDOW` |
 | `S-CLAIM-REMINDER` | The bot reminds the participant to claim | The bot reminds the participant to claim | [`specs/features/async_queue.feature`](../../specs/features/async_queue.feature) | no | PASS | PASS | `R-CLAIM-REMINDER` |
+| `S-PLAN-CHECK-LOCK` | The plan check refuses a lock with an invalid round | The plan check refuses a lock with an invalid round | [`specs/features/scheduling.feature`](../../specs/features/scheduling.feature) | no | PASS | PASS | `R-PLAN-CHECK-LOCK` |
 | `S-STRICT-REFUSAL` | Strict participation requires enough handoff budget | Strict participation requires enough handoff budget | [`specs/features/participation.feature`](../../specs/features/participation.feature) | yes | PASS | PASS | `R-STRICT-REFUSAL` |
-| `S-JOIN-CLAIM-CAP` | The join DM asks for the claim cap and the timezone with buttons | The join DM asks for the claim cap and the timezone with buttons | [`specs/features/join_and_seed.feature`](../../specs/features/join_and_seed.feature) | no | PASS | PASS | `R-STRICT-REFUSAL` |
 | `S-EXPIRY-DEFAULT` | The default expiry preset is strike and cooldown | The default expiry preset is strike and cooldown | [`specs/features/async_queue.feature`](../../specs/features/async_queue.feature) | no | PASS | PASS | `R-EXPIRY-DEFAULT` |
 | `S-EXPIRY-STRIKE-FIRST` | The queue skips a participant in cooldown and reports why | The queue skips a participant in cooldown and reports why | [`specs/features/async_queue.feature`](../../specs/features/async_queue.feature) | no | PASS | PASS | `R-EXPIRY-STRIKE` |
 | `S-EXPIRY-STRIKE-SECOND` | The second expiry pauses the participant and alerts the host | The second expiry pauses the participant and alerts the host | [`specs/features/async_queue.feature`](../../specs/features/async_queue.feature) | no | PASS | PASS | `R-EXPIRY-STRIKE` |
@@ -245,7 +246,8 @@ independently exercised by its scenarios.
 | `R-ROUNDS-HOST-OPENED` | yes | `S-CLASSIC-LENGTH` | `S-CLASSIC-LENGTH` |
 | `R-NO-AUTO-ADVANCE` | yes | `S-SOFT-DEADLINE`, `S-OUTAGE-HOLD` | `S-SOFT-DEADLINE`, `S-OUTAGE-HOLD` |
 | `R-ONE-OPEN-ROUND` | yes | `S-ONE-OPEN-ROUND` | `S-ONE-OPEN-ROUND` |
-| `R-STRICT-REFUSAL` | yes | `S-STRICT-REFUSAL`, `S-JOIN-CLAIM-CAP` | `S-STRICT-REFUSAL` |
+| `R-STRICT-REFUSAL` | yes | `S-STRICT-REFUSAL` | `S-STRICT-REFUSAL` |
+| `R-PLAN-CHECK-LOCK` | yes | `S-PLAN-CHECK-LOCK` | `S-PLAN-CHECK-LOCK` |
 | `R-REVEAL-AFTER-HOST` | yes | `S-REVEAL-NO-HOST` | `S-REVEAL-NO-HOST` |
 | `R-REVEAL-HOST-TRIGGER` | yes | `S-REVEAL-HOST` | `S-REVEAL-HOST` |
 | `R-REVEAL-NO-ACTIVE` | yes | `S-REVEAL-PENDING` | `S-REVEAL-PENDING` |
@@ -296,9 +298,9 @@ separate from the domain definitions.
 
 | Case | Premise | Expected sources | Actual sources | Result | Unsat core |
 |---|---|---|---|---|---|
-| `claim-window-12-vs-6` | `none (direct)` | [D-014](../../ai-rules/DECISIONS.md), [D-069](../../ai-rules/DECISIONS.md) | [D-014](../../ai-rules/DECISIONS.md), [Fill-in offer claim window](../../docs/EVENT_SETTINGS.md), [D-069](../../ai-rules/DECISIONS.md) | DETECTED | KB-CLAIM-6, KB-CLAIM-12 |
+| `claim-window-12-vs-6` | `none (direct)` | [D-014](../../ai-rules/DECISIONS.md), [D-069](../../ai-rules/DECISIONS.md) | [D-014](../../ai-rules/DECISIONS.md), [Fill-in offer claim window](../../docs/EVENT_SETTINGS.md), [D-069](../../ai-rules/DECISIONS.md) | DETECTED | KB-CLAIM-12, KB-CLAIM-6 |
 | `max-3-vs-no-cap` | `none (direct)` | [D-014](../../ai-rules/DECISIONS.md), [D-070](../../ai-rules/DECISIONS.md) | [D-014](../../ai-rules/DECISIONS.md), [Fill-in flow](../../docs/EVENT_SETTINGS.md), [D-070](../../ai-rules/DECISIONS.md) | DETECTED | KB-HOST-LIST-UNLIMITED, KB-GLOBAL-CAP-3 |
-| `shared-budget-vs-extra-turn` | `premise:rescue` | [D-014](../../ai-rules/DECISIONS.md), [D-050](../../ai-rules/DECISIONS.md) | [D-014](../../ai-rules/DECISIONS.md), [Fill-in flow](../../docs/EVENT_SETTINGS.md), [D-050](../../ai-rules/DECISIONS.md) | DETECTED | KB-SHARED-BUDGET, KB-EXTRA-TURN, premise:rescue |
+| `shared-budget-vs-extra-turn` | `premise:rescue` | [D-014](../../ai-rules/DECISIONS.md), [D-050](../../ai-rules/DECISIONS.md) | [D-014](../../ai-rules/DECISIONS.md), [Fill-in flow](../../docs/EVENT_SETTINGS.md), [D-050](../../ai-rules/DECISIONS.md) | DETECTED | KB-EXTRA-TURN, KB-SHARED-BUDGET, premise:rescue |
 
 ## Trusted gap
 
@@ -1145,6 +1147,13 @@ first_accept_wins
          (not plan_valid))
      (=> (and (= participation_mode 0) (< max_handoffs_2 exchange_rounds))
          (not plan_valid)))
+```
+
+### `R-PLAN-CHECK-LOCK`
+
+```text
+(=> (and lock_attempt plan_round_missing_person)
+    (and lock_refused (not event_active_after_lock)))
 ```
 
 ### `R-REVEAL-AFTER-HOST`

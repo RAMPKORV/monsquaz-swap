@@ -44,3 +44,22 @@ Feature: Host interface
     Then it writes one host payload for each event phase
     And the same run writes the same bytes
     And the check command fails when a committed fixture is stale
+
+  Scenario: Mission control names the next round as the host task
+    Given an active classic event with every turn of the current round resolved
+    And a later round is planned
+    When the host opens mission control
+    Then mission control says that the next round is ready
+    And the primary action opens the next round
+
+  Scenario: Mission control leads to the reveal after the last round
+    Given an active classic event with every planned round complete
+    And the reveal channel is mapped
+    When the host opens mission control
+    Then the primary action is the reveal
+
+  Scenario: Mission control leads to the channel settings before the reveal
+    Given an active classic event with every planned round complete
+    And no reveal channel is mapped
+    When the host opens mission control
+    Then the primary action opens the channel settings

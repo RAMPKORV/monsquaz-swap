@@ -66,6 +66,22 @@ Feature: Classic anonymous scheduling
     And the commitment does not include any file hash
     And the schedule cannot change without a new plan version
 
+  Scenario: The plan check refuses a lock with an invalid round
+    Given the host generated the schedule
+    And a round of the plan leaves a person out
+    When the host locks the schedule
+    Then the app refuses the lock
+    And the app names the round
+    And the event stays in schedule review
+    And the app tells the host to generate the schedule again
+
+  @pending
+  Scenario: The plan check explains a round that cannot be complete
+    Given a round has more tracks than people who can take them
+    When the host locks the schedule
+    Then the app refuses the lock
+    And the app names the tracks and every person who can take them
+
   @pending
   Scenario: A replan creates a new commitment
     Given a locked schedule

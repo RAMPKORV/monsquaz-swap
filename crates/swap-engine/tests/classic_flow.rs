@@ -4052,6 +4052,7 @@ async fn every_participant_interaction_gets_one_private_answer() {
 /// MSW-107: the independent plan checker runs before the lock. A plan with an
 /// incomplete strict round is refused with its round, and the planner view
 /// reads the same block.
+// scenario: The plan check refuses a lock with an invalid round
 #[test]
 fn the_plan_check_refuses_a_lock_with_an_incomplete_round() {
     let fixture = Fixture::new(3, 0);
@@ -4074,7 +4075,15 @@ fn the_plan_check_refuses_a_lock_with_an_incomplete_round() {
         .expect("blocked");
     assert_eq!(block.round_no, 3);
     match start_event(&fixture.db, EVENT, T3) {
-        Err(EngineError::PlanBlocked(refused)) => assert_eq!(refused, block),
+        Err(EngineError::PlanBlocked(refused)) => {
+            assert_eq!(refused, block);
+            let message = refused.to_string();
+            assert!(message.starts_with("R03 cannot be locked"), "{message}");
+            assert!(
+                message.contains("Generate the schedule again."),
+                "{message}"
+            );
+        }
         other => panic!("expected a plan block, got {other:?}"),
     }
     assert_eq!(
@@ -4084,4 +4093,145 @@ fn the_plan_check_refuses_a_lock_with_an_incomplete_round() {
             .state,
         EventState::ScheduleReview
     );
+}
+
+fn overdue_fixture() -> (Fixture, String, String) {
+    let settings = EventSettings {
+        round_window_secs: 100,
+        final_round_window_secs: 100,
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(3, 0, settings);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let (user_id, assignment_id, track_code) = fixture.open(0)[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T4,
+    )
+    .unwrap();
+    (fixture, user_id, track_code)
+}
+
+// scenario: The deadline prompt offers a way to finish the turn
+#[tokio::test]
+async fn the_deadline_prompt_offers_the_file_and_extension_buttons() {
+    let (fixture, user_id, track_code) = overdue_fixture();
+    let now = T4 + 1_000;
+    assert!(tick_deadlines(&fixture.db, now).unwrap().overdue >= 1);
+    let discord = swap_discord::FakeDiscord::new();
+    dispatch_pending(&fixture.db, &fixture.store, &discord, now, 100)
+        .await
+        .unwrap();
+    let prompt = discord
+        .sent_dms()
+        .into_iter()
+        .find(|dm| dm.user_id.0 == user_id && dm.message.content.contains("has passed"))
+        .expect("the bot sends the deadline prompt");
+    assert!(prompt.message.content.contains(&track_code));
+    assert!(prompt.message.content.contains("send your file here"));
+    assert!(
+        !prompt.message.content.contains("/swap"),
+        "D-086: buttons, not a slash command"
+    );
+    let labels: Vec<&str> = prompt
+        .message
+        .buttons
+        .iter()
+        .map(|button| button.label.as_str())
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            "1 more hour",
+            "6 more hours",
+            "12 more hours",
+            "Leave event"
+        ]
+    );
+    let hours: Vec<Option<String>> = prompt.message.buttons[..3]
+        .iter()
+        .map(|button| {
+            swap_discord::CustomId::parse(&button.custom_id)
+                .unwrap()
+                .token()
+                .map(str::to_string)
+        })
+        .collect();
+    assert_eq!(
+        hours,
+        [Some("1".into()), Some("6".into()), Some("12".into())]
+    );
+}
+
+// scenario: An extension message says to send the edited file
+#[tokio::test]
+async fn an_extension_message_says_to_send_the_edited_file() {
+    use swap_engine::{ExtensionStatus, request_extension};
+
+    let (fixture, user_id, track_code) = overdue_fixture();
+    let outcome = request_extension(&fixture.db, EVENT, &user_id, 6, T4 + 10).unwrap();
+    assert_eq!(outcome.status, ExtensionStatus::Approved);
+    let due = outcome.due_at.unwrap();
+    let discord = swap_discord::FakeDiscord::new();
+    dispatch_pending(&fixture.db, &fixture.store, &discord, T4 + 10, 100)
+        .await
+        .unwrap();
+    let message = discord
+        .sent_dms()
+        .into_iter()
+        .find(|dm| dm.user_id.0 == user_id && dm.message.content.contains("more hours"))
+        .expect("the bot sends the new deadline");
+    assert!(message.message.content.contains(&track_code));
+    assert!(message.message.content.contains(&format!("<t:{due}:f>")));
+    assert!(
+        message
+            .message
+            .content
+            .contains("Send the edited file here before then.")
+    );
+}
+
+/// The verification file (feat/ports-75) must not reach a channel before the
+/// reveal. This branch has no verification file yet; the guard checks that
+/// no queued message posts any file to a channel while the event is active.
+// TODO(feat/ports-75): map "The verification file stays private until the
+// reveal" here when the verification file exists, and remove its @pending.
+#[tokio::test]
+async fn no_file_reaches_a_channel_before_the_reveal() {
+    let fixture = Fixture::new(3, 0);
+    fixture.lock_and_schedule();
+    start_event_with_channel(&fixture.db, EVENT, Some("chan-announce"), T3).unwrap();
+    let offers = fixture.open(0);
+    let (user_id, assignment_id, _) = offers[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T5,
+    )
+    .unwrap();
+    let discord = swap_discord::FakeDiscord::new();
+    dispatch_pending(&fixture.db, &fixture.store, &discord, T6, 1_000)
+        .await
+        .unwrap();
+    assert_eq!(
+        DeliveryRepo::count_pending(fixture.db.conn()).unwrap(),
+        0,
+        "every queued message is sent"
+    );
+    assert!(
+        discord
+            .channel_messages()
+            .iter()
+            .any(|message| message.message.content.contains("Commitment")),
+        "the commitment is public"
+    );
+    assert!(discord.channel_files().is_empty(), "no file in any channel");
 }

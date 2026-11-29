@@ -37,7 +37,9 @@ impl std::fmt::Display for PlanBlock {
             "R{:02} cannot be locked: {}.",
             self.round_no, self.reason
         )?;
-        if !self.tracks.is_empty() {
+        if self.tracks.is_empty() {
+            write!(f, " Generate the schedule again.")
+        } else {
             let people = if self.eligible.is_empty() {
                 "nobody".to_string()
             } else {
@@ -45,11 +47,10 @@ impl std::fmt::Display for PlanBlock {
             };
             write!(
                 f,
-                " Tracks {} can go only to {people}. Use fewer rounds or change the roster.",
+                " Tracks {} can go only to {people}. Use fewer rounds or change the roster, then generate the schedule again.",
                 self.tracks.join(", ")
-            )?;
+            )
         }
-        Ok(())
     }
 }
 

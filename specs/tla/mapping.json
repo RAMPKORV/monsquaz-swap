@@ -19,7 +19,7 @@
     {
       "name": "SwapClaim",
       "spec": "specs/tla/SwapClaim.tla",
-      "configs": ["specs/tla/SwapClaimPR.cfg", "specs/tla/SwapClaimNightly.cfg", "specs/tla/SwapClaimMutation.cfg"],
+      "configs": ["specs/tla/SwapClaimPR.cfg", "specs/tla/SwapClaimNightly.cfg", "specs/tla/SwapClaimMutation.cfg", "specs/tla/SwapClaimInductive.tla"],
       "actions": ["Offer", "Claim", "Expire", "SkipBefore", "SkipAfter", "Submit", "Tick"],
       "covers": [
         {
@@ -55,7 +55,7 @@
     {
       "name": "SwapDelivery",
       "spec": "specs/tla/SwapDelivery.tla",
-      "configs": ["specs/tla/SwapDeliveryPR.cfg", "specs/tla/SwapDeliveryNightly.cfg", "specs/tla/SwapDeliveryMutation.cfg"],
+      "configs": ["specs/tla/SwapDeliveryPR.cfg", "specs/tla/SwapDeliveryNightly.cfg", "specs/tla/SwapDeliveryMutation.cfg", "specs/tla/SwapDeliveryInductive.tla"],
       "actions": ["Enqueue", "Send", "Ack", "Retry", "Fail", "Crash", "Restart"],
       "covers": [
         {

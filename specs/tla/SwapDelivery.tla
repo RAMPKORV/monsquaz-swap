@@ -11,7 +11,18 @@
 \* the gap between two sends of one row; the code documents that limit.
 EXTENDS Naturals, Integers, FiniteSets, TLC
 
-CONSTANTS Effects, Keys, Key, MaxAttempts, MaxCrashes
+\* The @type comments are for Apalache (MSW-108). TLC ignores them.
+CONSTANTS
+    \* @type: Set(Str);
+    Effects,
+    \* @type: Set(Str);
+    Keys,
+    \* @type: Str -> Str;
+    Key,
+    \* @type: Int;
+    MaxAttempts,
+    \* @type: Int;
+    MaxCrashes
 
 ASSUME Effects # {}
 ASSUME Keys # {}
@@ -20,8 +31,27 @@ ASSUME MaxAttempts \in Nat
 ASSUME MaxAttempts > 0
 ASSUME MaxCrashes \in Nat
 
-VARIABLES enqueued, pending, inflight, delivered, acked, failed, alerted,
-          attempts, up, crashes
+VARIABLES
+    \* @type: Set(Str);
+    enqueued,
+    \* @type: Set(Str);
+    pending,
+    \* @type: Set(Str);
+    inflight,
+    \* @type: Str -> Int;
+    delivered,
+    \* @type: Set(Str);
+    acked,
+    \* @type: Set(Str);
+    failed,
+    \* @type: Set(Str);
+    alerted,
+    \* @type: Str -> Int;
+    attempts,
+    \* @type: Bool;
+    up,
+    \* @type: Int;
+    crashes
 
 vars == <<enqueued, pending, inflight, delivered, acked, failed, alerted,
           attempts, up, crashes>>

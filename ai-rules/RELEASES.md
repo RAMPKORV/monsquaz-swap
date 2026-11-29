@@ -134,7 +134,18 @@ Tauri appends the target triple to the file name.
 - [ ] Tag is on `main`; version matches `package.json`.
 - [ ] Windows NSIS and Linux `.deb`/`.AppImage` are in the draft.
 - [ ] `SHA256SUMS` is present and verifies.
-- [ ] The app opens on clean Windows 11 and Ubuntu 22.04/24.04.
+- [ ] The installed-app smoke passes on a clean Windows 11 and a clean
+      Ubuntu 22.04 or 24.04 profile, with the installer from the draft
+      (MSW-177, MSW-180). Record each step in the release issue:
+  - [ ] The first launch shows the first-run guidance, with no error.
+  - [ ] Connect the bot opens the Discord Developer Portal in the browser.
+  - [ ] A test event can be created with the defaults.
+  - [ ] Upload the starter pack opens a file picker, and the pack loads.
+  - [ ] Export reveal ZIP opens a save dialog and writes the file.
+  - [ ] Choose a backup folder opens a folder picker.
+  - [ ] A restart keeps the event and shows no error.
+- [ ] `node --test scripts/tests/` passes; it includes the check that every
+      native call in the UI has a Tauri capability.
 - [ ] The health check returns `ok`.
 - [ ] The README still says Windows is unsigned.
 - [ ] No secrets or updater keys are in the repository.

@@ -1139,6 +1139,29 @@ describe("classic seed round", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows a message when the file picker fails in the desktop app", async () => {
+    const dialog = await import("@tauri-apps/plugin-dialog");
+    vi.mocked(dialog.open).mockRejectedValueOnce(
+      new Error("dialog.open not allowed"),
+    );
+    Object.defineProperty(window, "__TAURI_INTERNALS__", {
+      value: {},
+      configurable: true,
+    });
+    try {
+      setUrl("?demo=1&state=seed-setup&view=mission");
+      render(<App />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Upload the starter pack…" }),
+      );
+      expect(
+        await screen.findByText(/dialog\.open not allowed/),
+      ).toBeInTheDocument();
+    } finally {
+      delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
+    }
+  });
+
   it("confirms before the seed round closes and the roster locks", async () => {
     setUrl("?demo=1&state=join-phase&view=mission");
     render(<App />);

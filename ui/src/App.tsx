@@ -770,14 +770,14 @@ export default function App() {
   }
 
   async function handleExportReveal() {
-    const path = await saveDialog({
-      defaultPath: "monsquaz-reveal.zip",
-      filters: [{ name: "ZIP", extensions: ["zip"] }],
-    });
-    if (!path) {
-      return;
-    }
     try {
+      const path = await saveDialog({
+        defaultPath: "monsquaz-reveal.zip",
+        filters: [{ name: "ZIP", extensions: ["zip"] }],
+      });
+      if (!path) {
+        return;
+      }
       await exportRevealZip(path);
       setToast(`Reveal ZIP saved to ${path}.`);
     } catch (error) {

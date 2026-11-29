@@ -340,7 +340,7 @@ function BasicsStep({
           help={
             draft.scheduleVisibility === "Hidden"
               ? "Participants see only their own assignments. Group names and the seed band stay hidden."
-              : "Warning: the open schedule shows the full matrix, seed owners, editor names, titles, and comments. The event has no anonymity."
+              : "Warning: the open schedule shows everyone who edits which track in each round. Seed owners, titles, and comments stay hidden until the reveal."
           }
         >
           <select
@@ -356,7 +356,7 @@ function BasicsStep({
             }
           >
             <option value="Hidden">Own assignments only (recommended)</option>
-            <option value="Open">Open schedule (no anonymity)</option>
+            <option value="Open">Open schedule (names visible)</option>
           </select>
         </Field>
         {draft.mode !== "Async" ? (
@@ -1189,7 +1189,7 @@ function ReviewStep({
           <dt>Schedule</dt>
           <dd>
             {draft.scheduleVisibility === "Open"
-              ? "Open (no anonymity)"
+              ? "Open (names visible)"
               : "Private (own assignments)"}
           </dd>
         </div>

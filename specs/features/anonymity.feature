@@ -43,7 +43,6 @@ Feature: Anonymity until reveal
     And the participant does not see group membership or group names
     And the participant does not see the R1 seed band
 
-  @pending
   Scenario: An open schedule shows assignments only
     Given a host who enabled the open schedule
     When a participant opens the schedule before the reveal

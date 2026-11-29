@@ -43,19 +43,14 @@ struct Fixture {
 
 /// A started three-person classic event with no round open.
 fn started() -> Fixture {
+    started_with(EventSettings::default())
+}
+
+fn started_with(settings: EventSettings) -> Fixture {
     let directory = tempfile::tempdir().unwrap();
     let store = BlobStore::new(directory.path().join("blobs"));
     let db = Db::open_in_memory().unwrap();
-    create_event_with_secret(
-        &db,
-        EVENT,
-        "Test Swap",
-        42,
-        &EventSettings::default(),
-        Some(SECRET),
-        T0,
-    )
-    .unwrap();
+    create_event_with_secret(&db, EVENT, "Test Swap", 42, &settings, Some(SECRET), T0).unwrap();
     let blob = store.store(b"IMPMtest-pack").unwrap();
     PackRepo::insert(
         db.conn(),
@@ -162,6 +157,7 @@ fn last_dm(discord: &FakeDiscord, user_id: &str) -> String {
         .expect("the bot answers in a DM")
 }
 
+// scenario: The status command shows the turns and the due times
 #[tokio::test]
 async fn status_shows_the_offer_and_the_turns_in_plain_words() {
     let fixture = started();
@@ -180,9 +176,13 @@ async fn status_shows_the_offer_and_the_turns_in_plain_words() {
         assert!(!text.contains(internal), "{internal} in: {text}");
     }
 
+    command(&service, &user_id, SlashCommand::Claim).await;
     {
         let db = db.lock().unwrap();
-        AssignmentRepo::claim(db.conn(), &assignment_id, T5, T5 + 3_600, T5).unwrap();
+        let turn = AssignmentRepo::get(db.conn(), &assignment_id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(turn.status, swap_core::AssignmentStatus::Claimed);
     }
     command(&service, &user_id, SlashCommand::Status).await;
     let text = last_dm(&discord, &user_id);
@@ -205,6 +205,7 @@ async fn claim_and_skip_without_an_offer_say_so() {
     assert_eq!(last_dm(&discord, &user_id), "You have no open offer.");
 }
 
+// scenario: The help text names only the current commands
 #[tokio::test]
 async fn help_and_step_in_use_participant_words() {
     let fixture = started();
@@ -213,6 +214,10 @@ async fn help_and_step_in_use_participant_words() {
     command(&service, &user_id, SlashCommand::Help).await;
     let help = last_dm(&discord, &user_id);
     assert!(help.contains("Send the file here in this DM."), "{help}");
+    assert!(help.contains("/swap stepin"), "{help}");
+    // The /swap commands are guild commands, so the help says where they work.
+    assert!(help.contains("in the server"), "{help}");
+    assert!(!help.contains("Everything happens in this DM"), "{help}");
     for removed in ["/swap submit", "/swap schedule", "/swap fillin"] {
         assert!(!help.contains(removed), "{removed} in: {help}");
     }
@@ -428,4 +433,51 @@ async fn the_skip_command_skips_the_claimed_track_as_seen() {
             .iter()
             .any(|pair| pair.participant_id == user_id && pair.track_code == track_code)
     );
+}
+
+// Invariant 3 and D-045: the open schedule shows who edits which track code in
+// each round. It never shows seed owners, titles, or comments before the reveal.
+// scenario: An open schedule shows assignments only
+#[tokio::test]
+async fn the_open_schedule_in_status_shows_assignments_only() {
+    let fixture = started_with(EventSettings {
+        schedule_visibility: Some("Open".to_string()),
+        ..EventSettings::default()
+    });
+    let offers = open(&fixture.db, 0);
+    let (user_id, _, track_code) = offers[0].clone();
+    swap_engine::set_track_title(&fixture.db, EVENT, &track_code, "Secret Title", "host", T5)
+        .unwrap();
+    swap_engine::add_track_comment(
+        &fixture.db,
+        EVENT,
+        &track_code,
+        &user_id,
+        "comment",
+        "Secret comment",
+        T5,
+    )
+    .unwrap();
+    let view = swap_engine::participant_schedule(&fixture.db, EVENT, &user_id, T5).unwrap();
+    let cells = view.full.clone().unwrap();
+    assert!(cells.iter().all(|cell| cell.round_no >= 2));
+    let (service, discord, _db, _directory) = service(fixture);
+    command(&service, &user_id, SlashCommand::Status).await;
+    let text = last_dm(&discord, &user_id);
+    for cell in &cells {
+        let line = format!(
+            "Round {}: track {}, edited by {}",
+            cell.round_no, cell.track_code, cell.participant_name
+        );
+        assert!(text.contains(&line), "missing {line} in: {text}");
+    }
+    for hidden in [
+        "Secret Title",
+        "Secret comment",
+        "started by",
+        "Started by",
+        "seed",
+    ] {
+        assert!(!text.contains(hidden), "{hidden} in: {text}");
+    }
 }

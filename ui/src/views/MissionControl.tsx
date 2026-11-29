@@ -183,7 +183,7 @@ export function MissionControlView({
       >
         <Icon name={event.openSchedule ? "eye-off" : "shield"} size={16} />
         {event.openSchedule
-          ? "Open schedule is on. Everyone can see the matrix, owners, names, titles, and comments. The event has no anonymity."
+          ? "Open schedule is on. Everyone can see who edits which track in each round. Seed owners, titles, and comments stay hidden until the reveal."
           : "Participants are anonymous to each other until the reveal. You can see the mapping."}
       </p>
 

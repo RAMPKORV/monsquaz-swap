@@ -25,6 +25,12 @@
       "reason": "'user token' is the Discord term for a personal account token (self-bot), not a participant.",
       "issue": "MSW-095",
       "expires": null
+    },
+    "specs/features/reveal.feature|length-20|the previous submitter can use /swap title without": {
+      "count": 1,
+      "reason": "Owner-approved step text after two reviews. The condition 'when exactly one track waits for a title from that person' must stay in the same step as the action it limits.",
+      "issue": null,
+      "expires": "2027-03-01"
     }
   }
 }

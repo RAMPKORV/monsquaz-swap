@@ -1409,7 +1409,7 @@ fn welcome_back(outage: &crate::engine::OutageReport) -> String {
 /// The private answer to a command or button. The real answer is a DM.
 const ACK_TEXT: &str = "Got it. The bot answers in your direct messages.";
 
-const HELP_TEXT: &str = "Everything happens in this DM. When a track is offered, press Claim or Skip. Send the file here in this DM. The last file before the deadline counts. Need more time? Run /swap extend. Need a break? Run /swap pause, then /swap resume. To quit, run /swap leave. If you finish a track, name it with /swap title.";
+const HELP_TEXT: &str = "Offers and files come here in this DM. When a track is offered, press Claim or Skip. Send the file here in this DM. The last file before the deadline counts. Run the /swap commands in the server. Need more time? Run /swap extend. Need a break? Run /swap pause, then /swap resume. To quit, run /swap leave. If you finish a track, name it with /swap title. To learn how stepping in works, run /swap stepin.";
 
 const STEP_IN_TEXT: &str = "Sometimes a track needs a new editor. The host can ask you to step in. If the host asks, an offer arrives here. Press Claim to take it or Skip to pass.";
 
@@ -1810,18 +1810,13 @@ fn status_text(view: &crate::ParticipantScheduleView) -> String {
     if view.open
         && let Some(full) = &view.full
     {
-        // The host chose the open schedule, so names are visible.
+        // The host chose the open schedule: who edits which track code, and
+        // never a seed owner, a title, or a comment (invariant 3, D-045).
         content.push_str("\nWho edits what:\n");
         for cell in full.iter().take(30) {
             content.push_str(&format!(
-                "Track {}: {} (started by {}){}\n",
-                cell.track_code,
-                cell.participant_name,
-                cell.owner_name,
-                cell.title
-                    .as_deref()
-                    .map(|title| format!(" · {title}"))
-                    .unwrap_or_default()
+                "Round {}: track {}, edited by {}\n",
+                cell.round_no, cell.track_code, cell.participant_name
             ));
         }
         if full.len() > 30 {

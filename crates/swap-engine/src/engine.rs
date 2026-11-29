@@ -6325,13 +6325,12 @@ pub struct ParticipantTurn {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+/// One cell of the open schedule: who edits which track code in which round.
+/// It never carries a seed owner, a title, or a comment (invariant 3, D-045).
 pub struct ParticipantCell {
     pub round_no: u32,
     pub track_code: String,
     pub participant_name: String,
-    pub owner_name: String,
-    pub title: Option<String>,
-    pub comments: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -6346,8 +6345,8 @@ pub struct ParticipantScheduleView {
 }
 
 /// The participant schedule surface. With the default visibility it returns
-/// only the caller's turns. With the open schedule it returns the full matrix,
-/// seed owners, names, titles, and comments.
+/// only the caller's turns. With the open schedule it also returns who edits
+/// which track code in each round, and nothing more before the reveal.
 pub fn participant_schedule(
     db: &Db,
     event_id: &str,
@@ -6374,9 +6373,6 @@ pub fn participant_schedule(
     let full = if open {
         let plan = PlanRepo::latest(db.conn(), event_id)?.ok_or(EngineError::NoPlan)?;
         let participants = ParticipantRepo::list_for_event(db.conn(), event_id)?;
-        let tracks = TrackRepo::list_for_event(db.conn(), event_id)?;
-        let titles = TrackTitleRepo::list_for_event(db.conn(), event_id)?;
-        let comments = TrackCommentRepo::list_for_event(db.conn(), event_id)?;
         let name_for = |id: &str| {
             participants
                 .iter()
@@ -6384,31 +6380,14 @@ pub fn participant_schedule(
                 .map(|participant| participant.display_name.clone())
                 .unwrap_or_else(|| id.to_string())
         };
-        let mut cells = Vec::new();
-        for assignment in PlanRepo::list_assignments(db.conn(), event_id, plan.version)? {
-            let owner = tracks
-                .iter()
-                .find(|track| track.code == assignment.track_code)
-                .map(|track| track.owner_id.as_str())
-                .unwrap_or("");
-            cells.push(ParticipantCell {
+        let cells = PlanRepo::list_assignments(db.conn(), event_id, plan.version)?
+            .into_iter()
+            .map(|assignment| ParticipantCell {
                 round_no: assignment.round + 2,
-                track_code: assignment.track_code.clone(),
                 participant_name: name_for(&assignment.participant_id),
-                owner_name: name_for(owner),
-                title: titles
-                    .iter()
-                    .find(|title| title.track_code == assignment.track_code)
-                    .map(|title| title.title.clone()),
-                comments: comments
-                    .iter()
-                    .filter(|comment| {
-                        comment.track_code == assignment.track_code && comment.redacted_at.is_none()
-                    })
-                    .map(|comment| comment.body.clone())
-                    .collect(),
-            });
-        }
+                track_code: assignment.track_code,
+            })
+            .collect::<Vec<_>>();
         Some(cells)
     } else {
         None

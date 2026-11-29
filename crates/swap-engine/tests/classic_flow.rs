@@ -3711,7 +3711,7 @@ fn participant_schedule_redacts_by_default_and_opens_on_request() {
     assert!(open.open);
     let full = open.full.unwrap();
     assert_eq!(full.len(), 6);
-    assert!(full.iter().all(|cell| !cell.owner_name.is_empty()));
+    assert!(full.iter().all(|cell| cell.round_no >= 2));
 }
 
 fn async_fixture(settings: EventSettings) -> Fixture {

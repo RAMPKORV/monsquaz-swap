@@ -58,3 +58,13 @@ Feature: Participation, availability, and schedule visibility
     When the planner removes cells to honor the cap
     Then the plan is a draft with warnings
     And the host must confirm the gaps before the schedule locks
+
+  Scenario: The status command shows the turns and the due times
+    Given a participant with an open offer
+    When the participant uses the status command
+    Then the bot shows the number of edited tracks
+    And the bot shows the open offer with the time by which the participant must claim it
+    When the participant claims the offer
+    And the participant uses the status command
+    Then the bot shows the track as working with its due time
+    And the bot does not show the open offer

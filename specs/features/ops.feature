@@ -36,6 +36,11 @@ Feature: Host operations and recovery
     And the command contains the host subcommands
     And the app reports the bot as online after Discord sends ready
 
+  Scenario: The help text names only the current commands
+    When the participant uses the help command
+    Then the help text tells the participant to send the file in the DM
+    And the help text names the stepin command
+
   @pending
   Scenario: Closing the window keeps the bot online
     Given an app with an online bot

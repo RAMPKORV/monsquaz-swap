@@ -725,9 +725,8 @@ describe("BackupCard", () => {
     expect(
       within(dialog).getByText(/app version 0\.2\.0\. The app is version 0\.1\.1/i),
     ).toBeInTheDocument();
-    expect(
-      within(dialog).getByLabelText("Confirmation").getAttribute("aria-describedby"),
-    ).toContain("restore-version-warning");
+    // A blocked restore shows no confirmation to fill in.
+    expect(within(dialog).queryByLabelText("Confirmation")).toBeNull();
     expect(
       within(dialog).getByRole("button", { name: "Restore" }),
     ).toBeDisabled();
@@ -825,7 +824,7 @@ describe("BackupCard", () => {
     expect(screen.getByRole("button", { name: "Change folder" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
     expect(
-      screen.getByText(/Another computer holds the bot lock and writes the backups/i),
+      screen.getByText("Backups and restore wait while another computer runs the bot."),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Take over" }));
     const dialog = await screen.findByRole("dialog", {
@@ -835,7 +834,7 @@ describe("BackupCard", () => {
       within(dialog).getByText(/for every event on this computer/i),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText(/If you stopped the other bot, wait 5 minutes, then choose Check bot lock/i),
+      within(dialog).getByText(/If you stopped the other bot, wait 5 minutes, then choose Check again/i),
     ).toBeInTheDocument();
     const input = within(dialog).getByLabelText("Confirmation");
     expect(input.getAttribute("aria-describedby")).toContain(
@@ -887,7 +886,7 @@ describe("BackupCard", () => {
       screen.getByText(/Last lock: another computer took over/i),
     ).toBeInTheDocument();
     expect(
-      screen.getAllByText(/Check bot lock to clear the takeover. Then Reconnect bot/i)
+      screen.getAllByText(/Choose Check again to clear the takeover. Then Reconnect bot/i)
         .length,
     ).toBeGreaterThan(0);
     expect(
@@ -900,10 +899,10 @@ describe("BackupCard", () => {
     expect(screen.getByRole("button", { name: "Change folder" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Back up now" })).toBeDisabled();
     expect(
-      screen.getByText(/Another computer took over. Check bot lock to clear the takeover/i),
+      screen.getByText("Backups and restore wait until you choose Check again."),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Check bot lock" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
     expect(await screen.findByText("Bot lock checked.")).toBeInTheDocument();
     expect(
       screen.queryByText(/Last lock: another computer took over/i),

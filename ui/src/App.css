@@ -5260,6 +5260,18 @@ select.input {
   background: var(--danger-soft);
 }
 
+/* Forced colors drop the tinted backgrounds: every option keeps a visible
+   border, and the chosen one uses the system highlight. */
+@media (forced-colors: active) {
+  .restore-option {
+    border-color: CanvasText;
+  }
+
+  .restore-option--selected {
+    border: 2px solid Highlight;
+  }
+}
+
 .restore-option input[type="radio"] {
   width: 14px;
   height: 14px;

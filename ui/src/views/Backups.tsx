@@ -226,6 +226,8 @@ export function BackupCard({
   const [liveRevision, setLiveRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
+  // A Restore… on a history row carries that backup into the wizard.
+  const [restoreFrom, setRestoreFrom] = useState<string | undefined>(undefined);
   const [dialog, setDialog] = useState<"restore" | "purge" | "takeover" | null>(
     () => {
       const value = new URLSearchParams(window.location.search).get("dialog");
@@ -469,9 +471,9 @@ export function BackupCard({
   const writerHelp = loading
     ? "The app checks which computer holds the bot lock."
     : !writer
-      ? "The app could not read the bot lock. Choose Check bot lock."
+      ? "The app could not read the bot lock. Choose Check again."
       : foreign
-        ? `Another computer checked in at ${formatInstant(writer.heartbeatAt ?? 0, timezone)}. The bot stays off on this computer while the other computer checks in. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait.`
+        ? `Another computer checked in at ${formatInstant(writer.heartbeatAt ?? 0, timezone)}. The bot stays off on this computer while the other computer checks in. If you stopped the other bot, wait 5 minutes, then choose Check again. Take over only if you cannot wait.`
         : writerState === "own"
           ? tokenConfigured
             ? botOnline
@@ -482,10 +484,12 @@ export function BackupCard({
             ? `No computer holds the bot lock. The bot is not started. Choose Reconnect bot to start it. Checked at ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
             : "No computer holds the bot lock. The bot is not started. Add the bot token to start the bot.";
   const writeBlocked = foreign || Boolean(lostLockAt);
+  // The Bot runs on row explains the lock; this note only says why the
+  // buttons above are off.
   const writeBlockReason = foreign
-    ? "Another computer holds the bot lock and writes the backups. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait."
+    ? "Backups and restore wait while another computer runs the bot."
     : lostLockAt
-      ? `Another computer took over. Check bot lock to clear the takeover. Then ${tokenConfigured ? "Reconnect bot" : "add the bot token"} to start the bot, or Back up now.`
+      ? "Backups and restore wait until you choose Check again."
       : null;
   const statusTone = loading
     ? ("muted" as const)
@@ -603,17 +607,10 @@ export function BackupCard({
                     ? "The app cannot read the backup folder until the status loads. Choose Retry."
                     : status?.folderName
                       ? writeBlocked
-                        ? "The app does not write to this folder while the bot lock is not yours. Backups in an earlier folder stay there. Keep one copy off this computer."
-                        : "The app writes to the chosen folder. Backups in an earlier folder stay there. Keep one copy off this computer. A cloud-synced folder can change files during a backup."
+                        ? "The app does not write here while another computer runs the bot."
+                        : "Keep this folder off this computer's disk and out of a cloud-synced folder."
                       : "Choose a folder on another disk or a USB drive, not a cloud-synced folder. Automatic backups are off until you choose a folder."}
-              {status?.folderName && !folderError && !(problem && !status) ? (
-                <>
-                  {" "}
-                  The app keeps the newest {status.keepTransition} backups from
-                  stage changes and manual backups, and the newest{" "}
-                  {status.keepDaily} daily backups.
-                </>
-              ) : null}
+
             </span>
           </div>
           <span className="channel-map__value channel-map__value--path">
@@ -642,8 +639,8 @@ export function BackupCard({
                   {formatInstant(lostLockAt, timezone)}. The bot stopped on
                   this computer.{" "}
                   {foreign
-                    ? "The other computer still checks in. If you stopped the other bot, wait 5 minutes, then choose Check bot lock. Take over only if you cannot wait."
-                    : `Check bot lock to clear the takeover. Then ${tokenConfigured ? "Reconnect bot" : "add the bot token"} to start the bot, or Back up now.`}
+                    ? "The other computer still checks in. If you stopped the other bot, wait 5 minutes, then choose Check again. Take over only if you cannot wait."
+                    : `Choose Check again to clear the takeover. Then ${tokenConfigured ? "Reconnect bot" : "add the bot token"} to start the bot, or Back up now.`}
                 </span>
               </p>
             ) : null}
@@ -661,7 +658,7 @@ export function BackupCard({
                   disabled={busy}
                   onClick={handleCheckLock}
                 >
-                  Check bot lock
+                  Check again
                 </Button>
                 {foreign ? (
                   <button
@@ -727,7 +724,10 @@ export function BackupCard({
           icon="refresh"
           disabled={busy || loading || writeBlocked}
           describedBy={writeBlocked ? "backup-write-block" : undefined}
-          onClick={() => setDialog("restore")}
+          onClick={() => {
+            setRestoreFrom(undefined);
+            setDialog("restore");
+          }}
         >
           {status?.folderName
             ? "Restore from a backup"
@@ -745,21 +745,6 @@ export function BackupCard({
             }}
           >
             Retry
-          </Button>
-        ) : null}
-        {loading ? (
-          <Button variant="danger" icon="trash" disabled>
-            Delete all backups
-          </Button>
-        ) : null}
-        {backups.length > 0 && !writeBlocked && !folderError ? (
-          <Button
-            variant="danger"
-            icon="trash"
-            disabled={busy || loading}
-            onClick={() => setDialog("purge")}
-          >
-            Delete all backups
           </Button>
         ) : null}
       </div>
@@ -840,6 +825,19 @@ export function BackupCard({
                     {item.complete
                       ? formatStamp(item.createdAt, timezone)
                       : "Not written"}
+                    {item.complete && !writeBlocked ? (
+                      <Button
+                        variant="quiet"
+                        ariaLabel={`Restore the ${kindLabel[item.kind] ?? item.kind} backup from ${formatStamp(item.createdAt, timezone)}`}
+                        disabled={busy || loading}
+                        onClick={() => {
+                          setRestoreFrom(item.id);
+                          setDialog("restore");
+                        }}
+                      >
+                        Restore…
+                      </Button>
+                    ) : null}
                   </span>
                 </li>
               ))}
@@ -848,8 +846,30 @@ export function BackupCard({
         )}
       </div>
 
+      {/* The destructive action stands alone, after the history. */}
+      {backups.length > 0 && !writeBlocked && !folderError ? (
+        <div className="bot-remove">
+          <div>
+            <span className="field-label">Delete all backups</span>
+            <span className="field-help">
+              Deletes every backup in this folder. The event data on this
+              computer stays.
+            </span>
+          </div>
+          <Button
+            variant="danger"
+            icon="trash"
+            disabled={busy || loading}
+            onClick={() => setDialog("purge")}
+          >
+            Delete all backups
+          </Button>
+        </div>
+      ) : null}
+
       {dialog === "restore" ? (
         <RestoreWizard
+          initialId={restoreFrom}
           timezone={timezone}
           tokenConfigured={tokenConfigured}
           returnFocusId={
@@ -906,7 +926,7 @@ export function BackupCard({
             Stop the bot on the other computer first. Two bots for the same
             event send duplicate messages. The app records the takeover for
             every event on this computer. If you stopped the other bot, wait 5
-            minutes, then choose Check bot lock. Take over only if you cannot
+            minutes, then choose Check again. Take over only if you cannot
             wait. Then choose{" "}
             {tokenConfigured ? "Reconnect bot" : "Add bot token"} to start the
             bot.
@@ -1066,6 +1086,7 @@ const stalenessText: Record<RestorePreview["staleness"], string> = {
 };
 
 function RestoreWizard({
+  initialId,
   timezone,
   tokenConfigured,
   returnFocusId,
@@ -1074,6 +1095,7 @@ function RestoreWizard({
   onBotStopped,
   onEnterToken,
 }: {
+  initialId?: string;
   timezone: string;
   tokenConfigured: boolean;
   returnFocusId?: string;
@@ -1123,12 +1145,15 @@ function RestoreWizard({
         const pick = isDemoMode()
           ? new URLSearchParams(window.location.search).get("pick")
           : null;
-        const chosen =
-          pick === "transition"
+        const carried = next.backups.find(
+          (item) => item.complete && item.id === initialId,
+        );
+        const chosen = carried ??
+          (pick === "transition"
             ? (next.backups.find(
                 (item) => item.complete && item.kind === "transition",
               ) ?? first)
-            : first;
+            : first);
         if (chosen) {
           setSelected(chosen.id);
         }
@@ -1885,9 +1910,14 @@ function RestoreWizard({
               <p className="field-help">{stalenessText[preview.staleness]}</p>
             )}
           </div>
-          {!restoreFailed && busy !== "restore" ? (
+          {/* A backup from a newer app cannot be restored here: no
+              confirmation to fill in. Instructions are plain text, not an
+              error. */}
+          {!restoreFailed &&
+          busy !== "restore" &&
+          !isNewerVersion(preview.appVersion, APP_VERSION) ? (
             <>
-              <p className="dialog__warning" id="restore-consequence">
+              <p id="restore-consequence">
                 {preview.staleness === "none" ? (
                   <>
                     The app stops the bot and installs the backup for{" "}

@@ -5,7 +5,9 @@ mod gateway_host;
 mod host;
 #[cfg(feature = "live")]
 mod live_runtime;
+pub mod logging;
 mod preview;
+pub mod render;
 mod setup_host;
 
 #[cfg(feature = "e2e")]
@@ -80,12 +82,47 @@ async fn save_host_settings(
     Ok(saved)
 }
 
+/// A line from the UI's own error hooks (window.onerror, unhandled
+/// rejections). Written to the app log so support can see a webview failure
+/// that never reaches the Rust side. Never includes a token or a Discord id.
+#[tauri::command]
+async fn ui_log(level: String, message: String) {
+    match level.as_str() {
+        "warn" => logging::warn(&message),
+        "error" | "panic" => logging::error(&message),
+        _ => logging::info(&message),
+    }
+}
+
+/// True when this run records a diagnostic log.
+#[tauri::command]
+async fn log_enabled() -> bool {
+    logging::enabled()
+}
+
+/// Where the log file is, for Settings and for support.
+#[tauri::command]
+async fn log_path() -> String {
+    logging::log_dir().join("app.log").display().to_string()
+}
+
 #[tauri::command]
 fn health() -> Health {
     Health {
         status: "ok",
         app_version: env!("CARGO_PKG_VERSION"),
         core_version: CORE_VERSION,
+    }
+}
+
+/// Open the log for this run. Called first by `main`, before the webview.
+pub fn start_logging() {
+    if !logging::enabled() {
+        return;
+    }
+    match logging::init(&logging::log_dir()) {
+        Ok(path) => logging::info(&format!("log file {}", path.display())),
+        Err(error) => eprintln!("log file unavailable: {error}"),
     }
 }
 
@@ -146,6 +183,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             health,
+            ui_log,
+            log_path,
+            log_enabled,
             host::host_mission_control,
             host::host_audit_log,
             host::host_settings,

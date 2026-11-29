@@ -216,6 +216,9 @@ pub struct RevealPackageDto {
     event_name: String,
     event_state: String,
     published: bool,
+    /// What stops a publish now, in plain words. Empty when the engine would
+    /// accept the reveal: no open assignment and every planned round opened.
+    publish_blockers: Vec<String>,
     album: Vec<RevealShowTrackDto>,
 }
 
@@ -2353,28 +2356,81 @@ pub fn host_reveal(app: AppHandle) -> Result<RevealDto, String> {
                 tracks: outcome.tracks.into_iter().map(reveal_track_dto).collect(),
             })
         }
-        Err(EngineError::PendingAssignments { ids, .. }) => Ok(RevealDto {
-            published: false,
-            blocked: ids
-                .into_iter()
-                .map(|id| {
-                    AssignmentRepo::get(db.conn(), &id)
-                        .ok()
-                        .flatten()
-                        .map(|assignment| blocked_label(&assignment.track_code, assignment.round))
-                        .unwrap_or(id)
+        Err(EngineError::PendingAssignments { .. } | EngineError::PlanNotFinished { .. }) => {
+            let titles: std::collections::HashMap<String, String> = reveal_package(&db, &event.id)
+                .map(|package| {
+                    package
+                        .album
+                        .into_iter()
+                        .filter_map(|track| track.title.map(|title| (track.track_code, title)))
+                        .collect()
                 })
-                .collect(),
-            tracks: Vec::new(),
-        }),
+                .unwrap_or_default();
+            Ok(RevealDto {
+                published: false,
+                blocked: publish_blockers(&db, &event.id, &titles)?,
+                tracks: Vec::new(),
+            })
+        }
         Err(error) => Err(error.to_string()),
     }
 }
 
 /// A pending assignment that blocks the reveal. Assignment rounds are
-/// zero-based exchange indexes, so R# = index + 2.
-fn blocked_label(track_code: &str, round_index: u32) -> String {
-    format!("Track {track_code} · R{:02}", round_index + 2)
+/// zero-based exchange indexes, so Round = index + 2. The host can see
+/// titles, so a titled track reads "Title (CODE)".
+fn blocked_label(track_code: &str, title: Option<&str>, round_index: u32) -> String {
+    let round = round_index + 2;
+    match title {
+        Some(title) => format!("Round {round} has no final file for {title} ({track_code})."),
+        None => format!("Round {round} has no final file for track {track_code}."),
+    }
+}
+
+/// Planned rounds from `first` to `last` that have not opened.
+fn unopened_label(first: u32, last: u32) -> String {
+    if first == last {
+        format!("Round {first} has not opened yet.")
+    } else {
+        format!("Rounds {first} to {last} have not opened yet.")
+    }
+}
+
+/// The same checks the engine runs before a reveal, as host copy.
+fn publish_blockers(
+    db: &Db,
+    event_id: &str,
+    titles: &std::collections::HashMap<String, String>,
+) -> Result<Vec<String>, String> {
+    let mut blockers: Vec<String> = AssignmentRepo::list_active(db.conn(), event_id)
+        .map_err(|error| error.to_string())?
+        .iter()
+        .map(|assignment| {
+            blocked_label(
+                &assignment.track_code,
+                titles.get(&assignment.track_code).map(String::as_str),
+                assignment.round,
+            )
+        })
+        .collect();
+    if let Some(plan) = PlanRepo::latest(db.conn(), event_id).map_err(|error| error.to_string())? {
+        let assignments =
+            AssignmentRepo::list_for_event(db.conn(), event_id).map_err(|error| error.to_string())?;
+        let mut first_unopened = None;
+        for round in 0..plan.rounds {
+            let opened = RoundRepo::get(db.conn(), event_id, round + 2)
+                .map_err(|error| error.to_string())?
+                .is_some_and(|row| row.opened_at.is_some());
+            if !opened && !assignments.iter().any(|assignment| assignment.round == round) {
+                first_unopened = Some(round + 2);
+                break;
+            }
+        }
+        if let Some(first) = first_unopened {
+            blockers.push(unopened_label(first, plan.rounds + 1));
+        }
+    }
+    Ok(blockers)
 }
 
 fn reveal_track_dto(track: TrackCredits) -> RevealTrackDto {
@@ -2405,14 +2461,26 @@ fn reveal_package_dto(secret: &[u8; 32], db: &Db) -> Result<RevealPackageDto, St
             event_name: String::new(),
             event_state: "Draft".to_string(),
             published: false,
+            publish_blockers: Vec::new(),
             album: Vec::new(),
         });
     };
     let package = reveal_package(db, &event.id).map_err(|error| error.to_string())?;
+    let titles: std::collections::HashMap<String, String> = package
+        .album
+        .iter()
+        .filter_map(|track| track.title.clone().map(|title| (track.track_code.clone(), title)))
+        .collect();
+    let publish_blockers = if package.published {
+        Vec::new()
+    } else {
+        publish_blockers(db, &event.id, &titles)?
+    };
     Ok(RevealPackageDto {
         event_name: package.event_name,
         event_state: format!("{:?}", package.event_state),
         published: package.published,
+        publish_blockers,
         album: package
             .album
             .into_iter()
@@ -3719,9 +3787,17 @@ mod tests {
 
 
     #[test]
-    fn the_reveal_blocked_label_uses_the_round_number() {
-        assert_eq!(blocked_label("SUENNZ", 0), "Track SUENNZ · R02");
-        assert_eq!(blocked_label("SUENNZ", 10), "Track SUENNZ · R12");
+    fn a_reveal_blocker_names_the_round_and_the_track_in_plain_words() {
+        assert_eq!(
+            blocked_label("SUENNZ", Some("Midnight Draft"), 10),
+            "Round 12 has no final file for Midnight Draft (SUENNZ)."
+        );
+        assert_eq!(
+            blocked_label("SUENNZ", None, 0),
+            "Round 2 has no final file for track SUENNZ."
+        );
+        assert_eq!(unopened_label(4, 12), "Rounds 4 to 12 have not opened yet.");
+        assert_eq!(unopened_label(12, 12), "Round 12 has not opened yet.");
     }
 
     #[test]

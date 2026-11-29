@@ -5646,6 +5646,19 @@
       ],
       "eventName": "Winter Tracker Marathon",
       "eventState": "Active",
+      "publishBlockers": [
+        "Round 6 has no final file for track S37GD2.",
+        "Round 6 has no final file for track SA5BPJ.",
+        "Round 6 has no final file for track SBXSS7.",
+        "Round 6 has no final file for track SCZ7MH.",
+        "Round 6 has no final file for track SG9DBL.",
+        "Round 6 has no final file for track SP6SB8.",
+        "Round 6 has no final file for track SUENNZ.",
+        "Round 6 has no final file for track SUS8PW.",
+        "Round 6 has no final file for track SZCHAD.",
+        "Round 6 has no final file for track SZLTRR.",
+        "Rounds 7 to 11 have not opened yet."
+      ],
       "published": false
     },
     "settings": {

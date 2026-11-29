@@ -2623,6 +2623,9 @@
       ],
       "eventName": "Night Shift Vol. 2",
       "eventState": "ScheduleReview",
+      "publishBlockers": [
+        "Rounds 2 to 12 have not opened yet."
+      ],
       "published": false
     },
     "settings": {

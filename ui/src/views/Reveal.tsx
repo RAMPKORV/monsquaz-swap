@@ -83,14 +83,16 @@ export function RevealView({
       "",
   );
   const [confirmStreamOff, setConfirmStreamOff] = useState(false);
+  // The engine refuses a reveal while a round is open or still to come. The
+  // package says why before the host tries.
   const [publishBlocked, setPublishBlocked] = useState<string[]>(() => {
     if (
       isDemoMode() &&
       new URLSearchParams(window.location.search).get("blocked") === "1"
     ) {
-      return ["Track SUENNZ · R12"];
+      return ["Round 12 has no final file for track SUENNZ."];
     }
-    return [];
+    return data.publishBlockers ?? [];
   });
   const [titleDraft, setTitleDraft] = useState("");
   const [commentBody, setCommentBody] = useState("");
@@ -332,12 +334,30 @@ export function RevealView({
               icon="sparkles"
               onClick={() => setConfirmPublish(true)}
               disabled={publishBlocked.length > 0}
+              describedBy={publishBlocked.length > 0 ? "publish-blockers" : undefined}
             >
-              {publishBlocked.length > 0 ? "Publish blocked" : "Publish reveal"}
+              Publish reveal
             </Button>
           ) : null}
         </div>
       </header>
+
+      {!data.published && publishBlocked.length > 0 ? (
+        <div className="warning warning--warn" id="publish-blockers">
+          <Icon name="clock" size={18} />
+          <div>
+            <strong>You can publish when every round is done.</strong>
+            <ul className="publish-blockers">
+              {publishBlocked.map((blocked) => (
+                <li key={blocked}>{blocked}</li>
+              ))}
+            </ul>
+            <Button variant="secondary" onClick={() => onGoToMission(publishBlocked)}>
+              Go to mission control
+            </Button>
+          </div>
+        </div>
+      ) : null}
 
       {streamSafe ? (
         <p className="reveal-safe-note" role="status">
@@ -746,41 +766,51 @@ export function RevealView({
           initialFocusId="publish-cancel"
           onClose={() => setConfirmPublish(false)}
           footer={
-            <>
+            publishBlocked.length > 0 ? (
               <Button
                 id="publish-cancel"
                 variant="secondary"
                 onClick={() => setConfirmPublish(false)}
               >
-                Cancel
+                Close
               </Button>
-              <Button
-                variant="danger"
-                className="dialog__danger-action"
-                onClick={() => void publish()}
-                disabled={publishBlocked.length > 0}
-              >
-                Publish reveal
-              </Button>
-            </>
+            ) : (
+              <>
+                <Button
+                  id="publish-cancel"
+                  variant="secondary"
+                  onClick={() => setConfirmPublish(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="danger"
+                  className="dialog__danger-action"
+                  onClick={() => void publish()}
+                >
+                  Publish reveal
+                </Button>
+              </>
+            )
           }
         >
-          <p>
-            The bot publishes the titles, credits, and comments to the reveal
-            channel. This ends anonymity and cannot be undone.
-          </p>
-          <p className="dialog__meta">Check every comment first.</p>
+          {publishBlocked.length > 0 ? null : (
+            <>
+              <p>
+                The bot publishes the titles, credits, and comments to the
+                reveal channel. This ends anonymity and cannot be undone.
+              </p>
+              <p className="dialog__meta">Check every comment first.</p>
+            </>
+          )}
           {publishBlocked.length > 0 ? (
             <div className="dialog__blocked" role="alert">
-              <strong>The reveal is still blocked.</strong>
+              <strong>You can publish when every round is done.</strong>
               <ul>
                 {publishBlocked.map((blocked) => (
                   <li key={blocked}>{blocked}</li>
                 ))}
               </ul>
-              <span>
-                Resolve these assignments in mission control before you publish.
-              </span>
               <Button
                 variant="secondary"
                 onClick={() => {

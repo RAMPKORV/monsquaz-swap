@@ -438,29 +438,29 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
-  it("disables publish and routes the host to the blocking assignment", async () => {
-    setUrl("?demo=1&view=reveal&blocked=1&dialog=publish");
+  it("disables publish until every round is done and names the reason", async () => {
+    // The default demo event is in Round 3: the engine refuses a reveal.
+    setUrl("?demo=1&view=reveal&stream=0");
     render(<App />);
     await screen.findByRole("button", { name: /Show names|Hide names/ });
-    expect(
-      screen.getByRole("button", { name: "Publish blocked" }),
-    ).toBeDisabled();
-    const dialog = await screen.findByRole("dialog", {
-      name: "Publish the reveal?",
-    });
-    expect(
-      within(dialog).getByRole("button", { name: "Publish reveal" }),
-    ).toBeDisabled();
-    expect(
-      within(dialog).getByText("The reveal is still blocked."),
-    ).toBeInTheDocument();
-    expect(within(dialog).getByText("Track SUENNZ · R12")).toBeInTheDocument();
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Go to mission control" }),
-    );
+    const publish = screen.getByRole("button", { name: "Publish reveal" });
+    expect(publish).toBeDisabled();
+    const reason = document.getElementById(publish.getAttribute("aria-describedby") ?? "");
+    expect(reason).toHaveTextContent(/Round 3 has no final file for .+\(S[A-Z0-9]+\)\./);
+    expect(reason).toHaveTextContent("Rounds 4 to 12 have not opened yet.");
+    fireEvent.click(within(reason!).getByRole("button", { name: "Go to mission control" }));
     expect(
       await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows no publish action inside a blocked publish dialog", async () => {
+    setUrl("?demo=1&view=reveal&blocked=1&dialog=publish");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", { name: "Publish the reveal?" });
+    expect(within(dialog).queryByRole("button", { name: "Publish reveal" })).toBeNull();
+    expect(within(dialog).getByText(/has no final file for/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Close" })).toBeInTheDocument();
   });
 
   it("explains an infeasible plan in plain words without an empty matrix", async () => {

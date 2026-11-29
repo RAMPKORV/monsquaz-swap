@@ -5388,6 +5388,7 @@
       ],
       "eventName": "Night Shift Vol. 2",
       "eventState": "Reveal",
+      "publishBlockers": [],
       "published": true
     },
     "settings": {

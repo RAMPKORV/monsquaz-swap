@@ -1554,6 +1554,7 @@
       ],
       "eventName": "Async Autumn Queue",
       "eventState": "Active",
+      "publishBlockers": [],
       "published": false
     },
     "settings": {

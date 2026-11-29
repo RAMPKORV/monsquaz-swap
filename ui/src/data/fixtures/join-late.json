@@ -1136,6 +1136,7 @@
       ],
       "eventName": "Night Shift Vol. 2",
       "eventState": "Signup",
+      "publishBlockers": [],
       "published": false
     },
     "settings": {

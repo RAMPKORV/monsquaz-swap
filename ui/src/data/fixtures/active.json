@@ -3212,6 +3212,12 @@
       ],
       "eventName": "Night Shift Vol. 2",
       "eventState": "Active",
+      "publishBlockers": [
+        "Round 3 has no final file for Low Tide Loader (SCZ7MH).",
+        "Round 3 has no final file for Vector Rain (SP6SB8).",
+        "Round 3 has no final file for track SUENNZ.",
+        "Rounds 4 to 12 have not opened yet."
+      ],
       "published": false
     },
     "settings": {

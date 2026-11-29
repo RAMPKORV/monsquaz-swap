@@ -542,6 +542,8 @@ export type RevealPackage = {
   eventName: string;
   eventState: string;
   published: boolean;
+  /** What stops a publish now, in plain words. Empty when it can publish. */
+  publishBlockers?: string[];
   album: RevealAlbumTrack[];
 };
 

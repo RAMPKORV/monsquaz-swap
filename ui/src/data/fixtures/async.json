@@ -1332,6 +1332,13 @@
       ],
       "eventName": "Async Autumn Queue",
       "eventState": "Active",
+      "publishBlockers": [
+        "Round 2 has no final file for track SA5BPJ.",
+        "Round 2 has no final file for track SG9DBL.",
+        "Round 2 has no final file for track SP6SB8.",
+        "Round 2 has no final file for track SUENNZ.",
+        "Round 2 has no final file for track SXPNS2."
+      ],
       "published": false
     },
     "settings": {

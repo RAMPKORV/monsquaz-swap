@@ -472,9 +472,9 @@ shot reveal-credits-light-1280 "view=reveal&stream=0&section=credits" 1280 800
 shot reveal-credits-dark-1024 "view=reveal&stream=0&section=credits" 1024 700
 shot reveal-comments-dark-1280 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&section=comments" 1280 800
 shot reveal-comments-dark-1024 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&section=comments" 1024 700
-shot reveal-publish-dark-1280 "view=reveal&stream=0&dialog=publish" 1280 800
-shot reveal-publish-dark-1024 "view=reveal&stream=0&dialog=publish" 1024 700
-shot reveal-publish-light-1280 "view=reveal&stream=0&dialog=publish" 1280 800
+shot reveal-publish-dark-1280 "view=reveal&state=reveal-ready&stream=0&dialog=publish" 1280 800
+shot reveal-publish-dark-1024 "view=reveal&state=reveal-ready&stream=0&dialog=publish" 1024 700
+shot reveal-publish-light-1280 "view=reveal&state=reveal-ready&stream=0&dialog=publish" 1280 800
 shot reveal-redact-dark-1280 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" 1280 800
 shot reveal-redact-dark-1024 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" 1024 700
 shot reveal-blocked-dark-1280 "view=reveal&stream=0&dialog=publish&blocked=1" 1280 800

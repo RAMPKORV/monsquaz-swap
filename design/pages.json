@@ -151,7 +151,7 @@
     },
     {
       "id": "reveal-publish",
-      "query": "demo=1&static=1&view=reveal&dialog=publish&stream=0"
+      "query": "demo=1&static=1&view=reveal&state=reveal-ready&dialog=publish&stream=0"
     },
     {
       "id": "reveal-blocked",

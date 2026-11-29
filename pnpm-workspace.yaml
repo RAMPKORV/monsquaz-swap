@@ -2,3 +2,6 @@ packages:
   - ui
 minimumReleaseAgeExclude:
   - '@types/node@26.6.7'
+allowBuilds:
+  # sass --watch only; the design gate and Vite compile without it.
+  "@parcel/watcher": false

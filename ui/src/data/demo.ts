@@ -21,7 +21,7 @@ import type {
   Scenario,
   SetupData,
 } from "../types";
-import { setNow } from "../format";
+import { nowSecs, setNow } from "../format";
 
 export type Fixture = {
   state: string;
@@ -322,7 +322,7 @@ const longBackupEvent =
 export function demoBackupStatus(
   scenario: BackupScenario = "default",
 ): BackupStatus {
-  const now = Math.floor(Date.now() / 1000);
+  const now = Math.floor(nowSecs());
   const event = (state: string, name = "Night Shift Vol. 2") => [
     { name, state },
   ];

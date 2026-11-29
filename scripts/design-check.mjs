@@ -101,6 +101,20 @@ async function walk(directory) {
 }
 await walk(path.join(root, "ui/src"));
 
+// The SCSS entry point compiles to one CSS file. The gate checks the compiled
+// CSS, as docs/CSS_STANDARD.md requires; Stylelint checks the SCSS source.
+const scssEntry = path.join(root, "ui/src/App.scss");
+if (await fs.stat(scssEntry).catch(() => null)) {
+  const { compileAsync } = await import(
+    pathToFileURL(path.join(root, "ui/node_modules/sass-embedded/dist/lib/index.mjs")).href
+  ).catch(async () => import("sass-embedded"));
+  const compiled = await compileAsync(scssEntry, { style: "expanded" });
+  const out = path.join(root, "target/design/app.css");
+  await fs.mkdir(path.dirname(out), { recursive: true });
+  await fs.writeFile(out, compiled.css);
+  cssFiles.push(out);
+}
+
 const tokenRanges = new Map();
 function tokenRangesFor(css) {
   const ranges = [];

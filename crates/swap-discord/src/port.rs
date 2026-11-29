@@ -71,6 +71,13 @@ pub struct InboundDm {
     pub attachments: Vec<DmAttachment>,
 }
 
+/// A message the bot itself sent to a channel.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelMessage {
+    pub message_id: MessageId,
+    pub content: String,
+}
+
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum AttachmentError {
     #[error("the attachment URL is not a Discord CDN URL")]
@@ -209,6 +216,22 @@ pub trait DiscordPort: Send + Sync {
         after: Option<&MessageId>,
     ) -> Result<Vec<InboundDm>, DiscordError>;
 
+    /// The bot's own messages among the newest `limit` messages of a channel,
+    /// newest first. The single-writer lease uses this.
+    async fn fetch_own_channel_messages(
+        &self,
+        channel_id: &DiscordChannelId,
+        limit: usize,
+    ) -> Result<Vec<ChannelMessage>, DiscordError>;
+
+    /// Replace the text of a message that the bot sent to a channel.
+    async fn edit_channel_message(
+        &self,
+        channel_id: &DiscordChannelId,
+        message_id: &MessageId,
+        message: OutboundMessage,
+    ) -> Result<(), DiscordError>;
+
     /// Answer an interaction with an ephemeral message (callback type 4,
     /// flag 64). Discord accepts the answer only within 3 seconds of the
     /// interaction, and the token expires after 15 minutes.
@@ -281,6 +304,8 @@ struct FakeState {
     edits: Vec<EditedMessage>,
     replies: Vec<EphemeralReply>,
     inbound: Vec<(DiscordUserId, InboundDm)>,
+    /// Every channel message with its id and current text, oldest first.
+    channel_log: Vec<(DiscordChannelId, ChannelMessage)>,
     fail_next_dm: Option<DiscordError>,
     fail_next_thread: Option<DiscordError>,
     fail_next_fetch: Option<DiscordError>,
@@ -374,7 +399,7 @@ impl FakeDiscord {
     fn accept(
         state: &mut FakeState,
         nonce: Option<&String>,
-        store: impl FnOnce(&mut FakeState),
+        store: impl FnOnce(&mut FakeState, &MessageId),
     ) -> Result<MessageId, DiscordError> {
         if let Some(id) = nonce.and_then(|nonce| state.nonces.get(nonce)) {
             return Ok(id.clone());
@@ -383,7 +408,7 @@ impl FakeDiscord {
         if let Some(nonce) = nonce {
             state.nonces.insert(nonce.clone(), message_id.clone());
         }
-        store(state);
+        store(state, &message_id);
         if std::mem::take(&mut state.lose_next_response) {
             return Err(DiscordError::Transport("timeout".to_string()));
         }
@@ -403,7 +428,7 @@ impl DiscordPort for FakeDiscord {
             return Err(error);
         }
         let nonce = message.nonce.clone();
-        Self::accept(&mut state, nonce.as_ref(), |state| {
+        Self::accept(&mut state, nonce.as_ref(), |state, _| {
             state.dms.push(SentDm {
                 user_id: user_id.clone(),
                 message,
@@ -418,7 +443,7 @@ impl DiscordPort for FakeDiscord {
     ) -> Result<MessageId, DiscordError> {
         let mut state = self.lock();
         let nonce = file.nonce.clone();
-        Self::accept(&mut state, nonce.as_ref(), |state| {
+        Self::accept(&mut state, nonce.as_ref(), |state, _| {
             state.files.push(SentFile {
                 user_id: user_id.clone(),
                 file,
@@ -450,7 +475,14 @@ impl DiscordPort for FakeDiscord {
             return Err(error);
         }
         let nonce = message.nonce.clone();
-        Self::accept(&mut state, nonce.as_ref(), |state| {
+        Self::accept(&mut state, nonce.as_ref(), |state, message_id| {
+            state.channel_log.push((
+                channel_id.clone(),
+                ChannelMessage {
+                    message_id: message_id.clone(),
+                    content: message.content.clone(),
+                },
+            ));
             state.channel_messages.push(SentChannelMessage {
                 channel_id: channel_id.clone(),
                 message,
@@ -496,7 +528,7 @@ impl DiscordPort for FakeDiscord {
     ) -> Result<MessageId, DiscordError> {
         let mut state = self.lock();
         let nonce = file.nonce.clone();
-        Self::accept(&mut state, nonce.as_ref(), |state| {
+        Self::accept(&mut state, nonce.as_ref(), |state, _| {
             state.channel_files.push(SentChannelFile {
                 channel_id: channel_id.clone(),
                 file,
@@ -527,6 +559,41 @@ impl DiscordPort for FakeDiscord {
             messages = messages.split_off(position + 1);
         }
         Ok(messages)
+    }
+
+    async fn fetch_own_channel_messages(
+        &self,
+        channel_id: &DiscordChannelId,
+        limit: usize,
+    ) -> Result<Vec<ChannelMessage>, DiscordError> {
+        let mut state = self.lock();
+        if let Some(error) = state.fail_next_fetch.take() {
+            return Err(error);
+        }
+        Ok(state
+            .channel_log
+            .iter()
+            .rev()
+            .filter(|(channel, _)| channel == channel_id)
+            .take(limit)
+            .map(|(_, message)| message.clone())
+            .collect())
+    }
+
+    async fn edit_channel_message(
+        &self,
+        channel_id: &DiscordChannelId,
+        message_id: &MessageId,
+        message: OutboundMessage,
+    ) -> Result<(), DiscordError> {
+        let mut state = self.lock();
+        let entry = state
+            .channel_log
+            .iter_mut()
+            .find(|(channel, sent)| channel == channel_id && &sent.message_id == message_id)
+            .ok_or_else(|| DiscordError::Other("Discord API error 10008".to_string()))?;
+        entry.1.content = message.content;
+        Ok(())
     }
 
     async fn reply_ephemeral(

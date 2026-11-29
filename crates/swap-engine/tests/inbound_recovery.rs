@@ -647,6 +647,7 @@ async fn a_gateway_gap_holds_the_deadline_tick_until_the_backfill_ends() {
     assert_eq!(open_decisions(&db, "overdue"), 0);
 }
 
+// scenario: A press during the restore check gets one answer
 #[tokio::test]
 async fn a_button_during_the_restore_check_gets_one_answer_and_does_not_run_later() {
     let setup = started_event();
@@ -718,6 +719,7 @@ fn join_command(user_id: &str) -> InboundEvent {
     }
 }
 
+// scenario: A join after a restore reads the DMs first
 #[tokio::test]
 async fn a_join_after_a_restore_reads_the_dms_before_it_is_accepted() {
     let directory = tempfile::tempdir().unwrap();

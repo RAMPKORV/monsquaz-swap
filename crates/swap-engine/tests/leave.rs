@@ -568,6 +568,7 @@ async fn the_leave_button_on_a_dm_shows_the_same_warning() {
     assert!(discord.sent_dms().is_empty());
 }
 
+// scenario: A confirmed leave ends with one leave DM
 #[tokio::test]
 async fn a_confirm_within_15_minutes_leaves_with_one_leave_dm() {
     let fixture = Fixture::started(3, EventSettings::default());

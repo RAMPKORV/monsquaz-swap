@@ -819,6 +819,8 @@ describe("BackupCard", () => {
     expect(onBotLock).toHaveBeenCalledWith(status().writer);
   });
 
+  // scenario: A restore check that cannot read Discord keeps sending paused
+  // scenario: The host sends to the others during a restore check
   it("shows why the restore check stopped and sends to the others after a confirmation", async () => {
     vi.mocked(loadBackupStatus).mockResolvedValue(
       status({
@@ -871,6 +873,29 @@ describe("BackupCard", () => {
     ).toBeGreaterThan(0);
   });
 
+  // scenario: A restore check that reads only part of a DM keeps sending paused
+  it("says when the bot could not read a DM back to the backup time", async () => {
+    vi.mocked(loadBackupStatus).mockResolvedValue(
+      status({
+        restoreCheck: {
+          state: "blocked",
+          backupAt: T0 - 3_600,
+          blockedReason: "partial",
+          unreadParticipants: 2,
+          summary: null,
+          summaryText: null,
+        },
+      }),
+    );
+    renderCard();
+    expect(
+      await screen.findByText(
+        /The bot sends nothing until it reads its own DMs\..*could not read the DMs of 2 participants back to the backup time/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  // scenario: A restore check with a different bot account does not end
   it("tells the host to use the bot token from the backup for another bot", async () => {
     vi.mocked(loadBackupStatus).mockResolvedValue(
       status({

@@ -175,6 +175,13 @@ Feature: Joining and seeding
     And the bot answers that the confirmation expired
 
   @leave
+  Scenario: A confirmed leave ends with one leave DM
+    Given an active participant
+    When the participant confirms the leave
+    Then the bot sends the DM "You left the swap. The bot won't message you again."
+    And the bot sends no other DM to the participant
+
+  @leave
   Scenario: A leaver gets no more event DMs
     Given a participant who left the event
     When the app sends offers, reminders, or prompts

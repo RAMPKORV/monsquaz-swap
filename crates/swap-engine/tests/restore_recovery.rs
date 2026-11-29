@@ -218,6 +218,8 @@ fn fallback() -> DiscordChannelId {
     DiscordChannelId::new("fallback")
 }
 
+// scenario: A restore during an event reads the bot DMs before the bot sends
+// scenario: A restore check does not send a queued file a second time
 #[tokio::test]
 async fn a_restore_finds_the_turns_after_the_backup_before_anything_is_sent() {
     let drill = Drill::new();
@@ -284,6 +286,7 @@ fn pending_files(db: &Arc<Mutex<Db>>) -> usize {
         .count()
 }
 
+// scenario: A restore check that cannot read Discord keeps sending paused
 #[tokio::test]
 async fn a_failed_read_keeps_sending_paused_and_says_why() {
     let drill = Drill::new();
@@ -369,6 +372,7 @@ async fn one_unreadable(drill: &Drill) -> (Arc<Mutex<Db>>, Vec<(String, String, 
     (db, offers)
 }
 
+// scenario: The host sends to the others during a restore check
 #[tokio::test]
 async fn send_to_the_others_keeps_only_the_unreadable_person_paused() {
     let drill = Drill::new();
@@ -394,7 +398,18 @@ async fn send_to_the_others_keeps_only_the_unreadable_person_paused() {
     )
     .unwrap();
     let before = dms_to(&drill, &unreadable);
+    let others: Vec<usize> = offers[..2]
+        .iter()
+        .map(|offer| dms_to(&drill, &offer.0))
+        .collect();
     assert!(drill.drain(&db, T0 + 540).await >= 2);
+    for (offer, earlier) in offers[..2].iter().zip(others) {
+        assert!(
+            dms_to(&drill, &offer.0) > earlier,
+            "{} must get the DM",
+            offer.0
+        );
+    }
     assert_eq!(dms_to(&drill, &unreadable), before);
     let outcome = recovery::recover(&db, &drill.discord, None, T0 + 550)
         .await
@@ -415,6 +430,7 @@ async fn send_to_the_others_keeps_only_the_unreadable_person_paused() {
     assert!(dms_to(&drill, &unreadable) > before);
 }
 
+// scenario: The host sends to the others during a restore check
 #[tokio::test]
 async fn the_host_removes_the_unreadable_person_and_the_check_ends() {
     let drill = Drill::new();
@@ -435,6 +451,7 @@ async fn the_host_removes_the_unreadable_person_and_the_check_ends() {
     assert!(!restore_recovery::is_pending(db.lock().unwrap().conn()).unwrap());
 }
 
+// scenario: A restore check finds a turn in a round that the backup does not have
 #[tokio::test]
 async fn a_turn_in_a_round_after_the_backup_is_seen_and_needs_a_decision() {
     let drill = Drill::new();
@@ -488,6 +505,7 @@ async fn a_turn_in_a_round_after_the_backup_is_seen_and_needs_a_decision() {
     )));
 }
 
+// scenario: A restore before the roster lock needs no restore check
 #[tokio::test]
 async fn a_restore_before_the_roster_lock_needs_no_check() {
     let drill = Drill::new();
@@ -512,6 +530,7 @@ async fn a_restore_before_the_roster_lock_needs_no_check() {
     assert_eq!(drill.drain(&db, T0 + 4).await, waiting);
 }
 
+// scenario: A claim and a skip after the backup stay seen
 #[tokio::test]
 async fn a_claim_then_skip_after_the_backup_stays_seen() {
     let drill = Drill::new();
@@ -535,6 +554,7 @@ async fn a_claim_then_skip_after_the_backup_stays_seen() {
     );
 }
 
+// scenario: A restore check finds a claim in a fallback thread
 #[tokio::test]
 async fn a_claim_only_in_a_fallback_thread_is_found_by_the_stored_thread_id() {
     let drill = Drill::new();
@@ -559,6 +579,7 @@ async fn a_claim_only_in_a_fallback_thread_is_found_by_the_stored_thread_id() {
     assert!(seen(&db, &offers[0].2, &offers[0].0));
 }
 
+// scenario: A restore check that reads only part of a DM keeps sending paused
 #[tokio::test]
 async fn a_restore_check_that_reads_only_part_of_a_dm_keeps_sending_paused() {
     let drill = Drill::new();
@@ -581,6 +602,7 @@ async fn a_restore_check_that_reads_only_part_of_a_dm_keeps_sending_paused() {
     assert_eq!(drill.drain(&db, T0 + 520).await, 0);
 }
 
+// scenario: A restore check with a different bot account does not end
 #[tokio::test]
 async fn a_different_bot_account_does_not_finish_the_check() {
     let drill = Drill::new();
@@ -607,6 +629,7 @@ async fn a_different_bot_account_does_not_finish_the_check() {
     ));
 }
 
+// scenario: A leave after the backup stays a leave
 #[tokio::test]
 async fn a_leave_after_the_backup_stays_a_leave() {
     let drill = Drill::new();
@@ -640,6 +663,7 @@ async fn a_leave_after_the_backup_stays_a_leave() {
     assert!(seen(&db, &offers[0].2, &offers[0].0));
 }
 
+// scenario: A join after a restore reads the DMs first
 #[tokio::test]
 async fn a_late_joiner_is_read_before_the_join() {
     let drill = Drill::new();
@@ -692,6 +716,7 @@ async fn a_late_joiner_is_read_before_the_join() {
     );
 }
 
+// scenario: The restore check reads every track message form
 #[test]
 fn the_parser_reads_every_caption_the_app_has_sent() {
     use recovery::{Evidence, evidence, left_evidence};

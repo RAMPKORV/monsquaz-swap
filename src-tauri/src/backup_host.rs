@@ -2075,6 +2075,7 @@ mod tests {
         assert!(!fence.still_writer(db.conn()));
     }
 
+    // scenario: The host sends to the others during a restore check
     #[test]
     fn the_restore_check_shows_its_state_and_send_to_the_others_is_recorded() {
         let dir = tempfile::tempdir().unwrap();

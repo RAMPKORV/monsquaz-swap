@@ -1,7 +1,7 @@
 // The host decision queue. Mission control shows the most urgent item as the
 // "Next call" and the rest as compact numbered rows.
 
-import type { Decision, MissionControl } from "../../types";
+import type { Decision, LateSeed, MissionControl } from "../../types";
 
 export type QueueKind =
   | "Bot"
@@ -30,6 +30,8 @@ export type QueueItem = {
   trackCode?: string;
   roundNo?: number;
   lateSeedId?: string;
+  /** False when the host review refuses the late seed. */
+  lateSeedAllowed?: boolean;
 };
 
 const priority: Record<QueueKind, number> = {
@@ -74,6 +76,32 @@ function fromDecision(decision: Decision, mode: "Classic" | "Async"): QueueItem 
   };
 }
 
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+function lateSeedItem(seed: LateSeed): QueueItem {
+  const { allowed, reason, lateJoinerQuota, trackMinEditors } = seed.feasibility;
+  const decline = `Decline sends ${seed.displayName} a short note.`;
+  const quotas =
+    lateJoinerQuota !== null && trackMinEditors !== null
+      ? ` ${seed.displayName} gets ${plural(lateJoinerQuota, "claim")}. The track needs ${plural(trackMinEditors, "editor")} and goes first until it has them.`
+      : "";
+  return {
+    id: `late-seed-${seed.id}`,
+    kind: "Late seed",
+    title: `${seed.displayName} sent a late seed`,
+    summary: `Track ${seed.trackCode} waits for your review`,
+    consequence: allowed
+      ? `Accept adds track ${seed.trackCode} and ${seed.displayName} to the queue.${quotas} ${decline}`
+      : `${reason ?? "This seed cannot join."} You cannot accept this seed. ${decline}`,
+    at: seed.createdAt,
+    trackCode: seed.trackCode,
+    lateSeedId: seed.id,
+    lateSeedAllowed: allowed,
+  };
+}
+
 /** Build the queue, most urgent first. */
 export function buildQueue(mission: MissionControl): QueueItem[] {
   const event = mission.event;
@@ -99,6 +127,13 @@ export function buildQueue(mission: MissionControl): QueueItem[] {
       decided.add(`${item.trackCode}|${item.roundNo ?? 0}`);
     }
     items.push(item);
+  }
+  // The seed round card lists late seeds while Round 1 is open. An active
+  // async event reviews them here (MSW-091).
+  if (event.mode === "Async" && !event.seedRoundOpen) {
+    for (const seed of mission.lateSeeds) {
+      items.push(lateSeedItem(seed));
+    }
   }
   const current = mission.rounds.find((row) => row.state === "current");
   if (current && current.kind === "exchange") {
@@ -264,7 +299,11 @@ function Actions({
     case "Late seed":
       return (
         <>
-          <Button variant={main} onClick={() => handlers.onLateSeed(item, true)}>
+          <Button
+            variant={main}
+            disabled={item.lateSeedAllowed === false}
+            onClick={() => handlers.onLateSeed(item, true)}
+          >
             Accept seed
           </Button>
           <Button variant="secondary" onClick={() => handlers.onLateSeed(item, false)}>

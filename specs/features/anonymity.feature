@@ -111,7 +111,6 @@ Feature: Anonymity until reveal
     Then the order is HMAC-sorted by track code and event secret
     And the order is not the submission order
 
-  @pending
   Scenario: The verification file stays private until the reveal
     Given a published commitment and an active event
     When the bot sends every queued message

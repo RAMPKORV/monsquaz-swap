@@ -16,6 +16,10 @@ pub struct AsyncCandidate {
     pub track: TrackCode,
     /// Meetings between this participant and the track owner or past holders.
     pub pair_meetings: u32,
+    /// A late track that has fewer editors than its minimum goes first
+    /// (MSW-091).
+    #[serde(default)]
+    pub below_minimum: bool,
 }
 
 /// One selected offer.
@@ -42,10 +46,12 @@ pub fn choose_async_offers(
             let mut options = candidates.get(participant)?.clone();
             options.sort_by(|left, right| {
                 (
+                    !left.below_minimum,
                     left.pair_meetings,
                     tie_break(seed, &participant.0, &left.track.0),
                 )
                     .cmp(&(
+                        !right.below_minimum,
                         right.pair_meetings,
                         tie_break(seed, &participant.0, &right.track.0),
                     ))
@@ -132,7 +138,26 @@ mod tests {
         AsyncCandidate {
             track: TrackCode::new(track),
             pair_meetings,
+            below_minimum: false,
         }
+    }
+
+    #[test]
+    fn a_late_track_below_its_minimum_goes_first() {
+        let people = vec![person(0)];
+        let mut candidates = BTreeMap::new();
+        candidates.insert(
+            people[0].clone(),
+            vec![
+                candidate("CALM", 0),
+                AsyncCandidate {
+                    below_minimum: true,
+                    ..candidate("LATE", 9)
+                },
+            ],
+        );
+        let choices = choose_async_offers(&people, &candidates, 7);
+        assert_eq!(choices[0].track.0, "LATE");
     }
 
     // scenario: The global queue prefers social diversity

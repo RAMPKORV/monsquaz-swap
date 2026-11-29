@@ -36,7 +36,7 @@ pub use engine::{
     AsyncCoverage, AsyncGap, AsyncSkip, AsyncWaveOutcome, ClaimOutcome, CreditEntry,
     DeadlineDecisionOutcome, DeadlineReport, EngineError, EventStatus, ExpireOutcome,
     ExpiryDecisionOutcome, ExtensionOutcome, ExtensionStatus, GroupRepairOutcome, JoinOutcome,
-    JoinRequest, LockOutcome, OpenRoundOutcome, OutageReport, ParticipantCell,
+    JoinRequest, LateSeedFeasibility, LockOutcome, OpenRoundOutcome, OutageReport, ParticipantCell,
     ParticipantScheduleView, ParticipantTurn, PlanEditCandidate, RevealComment, RevealOutcome,
     RevealPackage, RevealStats, RevealTrack, RevealVersion, RevealVersionRole, ScheduleOutcome,
     SeedOpenOutcome, SkipOutcome, StartOutcome, SubmissionSource, SubmitOutcome, SubmitRequest,
@@ -44,15 +44,15 @@ pub use engine::{
     async_coverage, claim, create_event, create_event_in, create_event_with_secret,
     decide_deadline, decide_expiry, decide_extension, dispatch_async_release, dispatch_async_wave,
     edit_plan_assignment, event_status, expire_offer, extend_after_outage, extend_seed_deadline,
-    generate_schedule, join_with_seed, list_availability, lock_roster, move_round_deadline,
-    next_async_release, open_decisions, open_round, open_seed_round, outage_held_tracks,
-    participant_schedule, pending_late_seeds, plan_edit_candidates, record_online, recover_outage,
-    redact_track_comment, reject_late_seed, remove_availability, reopen_seed_round,
-    repair_group_schedule, request_extension, reveal, reveal_package, reveal_with_channel,
-    reveal_zip, set_participant_ready, set_track_title, set_track_title_for_user,
-    set_track_title_for_user_on_track, signup, skip, start_async_event, start_event,
-    start_event_with_channel, submit, submit_attachment, tick_deadlines, titles_waiting,
-    upload_pack, verify_commitment,
+    generate_schedule, join_with_seed, late_seed_feasibility, list_availability, lock_roster,
+    move_round_deadline, next_async_release, open_decisions, open_round, open_seed_round,
+    outage_held_tracks, participant_schedule, pending_late_seeds, plan_edit_candidates,
+    record_online, recover_outage, redact_track_comment, reject_late_seed, remove_availability,
+    reopen_seed_round, repair_group_schedule, request_extension, reveal, reveal_package,
+    reveal_with_channel, reveal_zip, set_participant_ready, set_track_title,
+    set_track_title_for_user, set_track_title_for_user_on_track, signup, skip, start_async_event,
+    start_event, start_event_with_channel, submit, submit_attachment, tick_deadlines,
+    titles_waiting, upload_pack, verify_commitment,
 };
 pub use fill_in::{
     FillInCandidate, FillInIneligible, FillInOutcome, FillInReview, FillInTier, WaitingFillIn,
@@ -75,6 +75,6 @@ pub use prepare::{
     AB_SECONDS, DeliveryPreparer, OpenMptPreparer, PassthroughPreparer, PreparedBytes,
 };
 pub use settings::{
-    EventSettings, ExpiryProtection, FillInFlow, Mode, ReofferAfterExpiry, SettingsError,
+    EventSettings, ExpiryProtection, FillInFlow, Mode, PackType, ReofferAfterExpiry, SettingsError,
     SkipVisibility,
 };

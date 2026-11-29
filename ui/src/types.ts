@@ -29,6 +29,7 @@ export type Scenario =
   | "flexible"
   | "async"
   | "async-invalid"
+  | "async-late"
   | "expiry"
   | "outage"
   | "quiet"
@@ -117,6 +118,12 @@ export type EventSummary = {
   seedDeadlineAt: number | null;
   lateSeedCount: number;
   packId: string | null;
+  /** The pack type from setup (D-044). */
+  packType: EventDraft["packType"];
+  /** False when the seed round can open without a pack upload. */
+  packNeeded: boolean;
+  /** What moves between groups at a phase (D-044). */
+  rotation: EventDraft["rotation"];
   openSchedule: boolean;
   handoffPolicy: "Strict" | "Flexible";
   fillInFlow: "host_appoints" | "auto_chain" | "host_list";
@@ -139,6 +146,14 @@ export type LateSeed = {
   displayName: string;
   trackCode: string;
   createdAt: number;
+  /** The host review of the seed (MSW-091). */
+  feasibility: {
+    allowed: boolean;
+    reasonCode: string | null;
+    reason: string | null;
+    lateJoinerQuota: number | null;
+    trackMinEditors: number | null;
+  };
 };
 
 export type CommitmentCheck = {

@@ -832,7 +832,11 @@ export default function App() {
   async function handleOpenSeedRound(deadlineAt: number, channelId: string | null) {
     try {
       await openSeedRound(deadlineAt, channelId);
-      setToast("Round 1 is open. The pack is queued for delivery.");
+      setToast(
+        mission?.event?.packNeeded === false
+          ? "Round 1 is open."
+          : "Round 1 is open. The pack is queued for delivery.",
+      );
       reloadView();
     } catch (error) {
       setToast(`Could not open Round 1. ${errorDetail(error)}`);

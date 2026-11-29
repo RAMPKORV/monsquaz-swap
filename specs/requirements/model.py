@@ -370,6 +370,7 @@ class World:
         self.reveal_published = z3.Bool("reveal_published")
         self.active_assignments_count = z3.Int("active_assignments_count")
         self.no_active_assignments = z3.Bool("no_active_assignments")
+        self.pending_late_seeds = z3.Bool("pending_late_seeds")
 
         # Leave and restore.
         self.current_round = z3.Int("current_round")
@@ -1306,17 +1307,32 @@ def build_rules(world: World) -> list[Rule]:
             ),
             paraphrase=(
                 "The app must publish the reveal when the host acts after the release stream. "
-                "The event must have no active assignment."
+                "The event must have no active assignment and no pending late seed."
             ),
             formula=z3.Implies(
                 z3.And(
                     world.host_reveal_action,
                     world.release_stream_finished,
                     world.no_active_assignments,
+                    z3.Not(world.pending_late_seeds),
                 ),
                 world.reveal_published,
             ),
             tags=("reveal",),
+        )
+    )
+    rules.append(
+        Rule(
+            id="R-REVEAL-NO-LATE-SEED",
+            sources=(
+                _decision("D-044"),
+                _setting("Async late seeds"),
+                _scenario("The reveal waits for late seed decisions", "join_and_seed.feature"),
+            ),
+            paraphrase="The app must not publish the reveal while a late seed waits for the host.",
+            formula=z3.Implies(world.reveal_published, z3.Not(world.pending_late_seeds)),
+            kind="invariant",
+            tags=("reveal", "invariant"),
         )
     )
     rules.append(
@@ -2492,7 +2508,11 @@ def build_scenarios(world: World) -> list[Scenario]:
             feature="specs/features/reveal.feature",
             precondition=z3.And(
                 [z3.Not(world.turn_active[turn]) for turn in range(TURNS)]
-                + [world.host_reveal_action, world.release_stream_finished]
+                + [
+                    world.host_reveal_action,
+                    world.release_stream_finished,
+                    z3.Not(world.pending_late_seeds),
+                ]
             ),
             action=world.host_reveal_action,
             postcondition=z3.And(world.reveal_published, world.host_reveal_action),
@@ -2536,6 +2556,23 @@ def build_scenarios(world: World) -> list[Scenario]:
             action=world.host_reveal_action,
             postcondition=z3.Not(world.reveal_published),
             rules=("R-REVEAL-NO-ACTIVE",),
+            pending=False,
+        )
+    )
+    scenarios.append(
+        Scenario(
+            id="S-REVEAL-LATE-SEED",
+            name="The reveal waits for late seed decisions",
+            feature="specs/features/join_and_seed.feature",
+            precondition=z3.And(
+                world.host_reveal_action,
+                world.release_stream_finished,
+                world.no_active_assignments,
+                world.pending_late_seeds,
+            ),
+            action=world.host_reveal_action,
+            postcondition=z3.Not(world.reveal_published),
+            rules=("R-REVEAL-NO-LATE-SEED",),
             pending=False,
         )
     )

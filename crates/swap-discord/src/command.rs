@@ -12,6 +12,7 @@ pub enum SlashCommand {
     Leave,
     Help,
     StepIn,
+    Verify,
     Title,
 }
 
@@ -27,6 +28,7 @@ pub fn parse_swap_subcommand(value: &str) -> Option<SlashCommand> {
         "leave" => SlashCommand::Leave,
         "help" => SlashCommand::Help,
         "stepin" => SlashCommand::StepIn,
+        "verify" => SlashCommand::Verify,
         "title" => SlashCommand::Title,
         _ => return None,
     })

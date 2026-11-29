@@ -142,6 +142,24 @@ impl EventRepo {
         raw.map(TryInto::try_into).transpose()
     }
 
+    /// The revealed events that the person took part in, newest first.
+    /// `/swap verify` sends the seal of one of them (D-043).
+    pub fn revealed_for_user(
+        conn: &Connection,
+        user_id: &str,
+    ) -> Result<Vec<EventRecord>, DbError> {
+        let mut statement = conn.prepare(
+            "SELECT e.id, e.name, e.state, e.seed, e.settings_json, e.created_at, e.updated_at
+             FROM events e
+             JOIN participants p ON p.event_id = e.id
+             WHERE p.user_id = ?1
+               AND e.state IN ('reveal', 'archived')
+             ORDER BY e.updated_at DESC, e.id",
+        )?;
+        let rows = statement.query_map(params![user_id], row_to_raw_event)?;
+        rows.map(|row| row?.try_into()).collect()
+    }
+
     /// The newest event that is not revealed or archived and that the person
     /// left (D-051).
     pub fn left_for_user(conn: &Connection, user_id: &str) -> Result<Option<EventRecord>, DbError> {

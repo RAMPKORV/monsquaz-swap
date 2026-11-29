@@ -7,6 +7,25 @@
 import type { AsyncOverview, EventSummary } from "../../types";
 import { formatInstant, formatRelative, nowSecs } from "../../format";
 
+/** What the host uploads for the pack type (D-044). */
+export function packNoun(packType: EventSummary["packType"]): string {
+  return packType === "Reference track" ? "reference track" : "starter pack";
+}
+
+/** How a participant makes a seed for the pack type, with a leading space. */
+export function packMake(packType: EventSummary["packType"]): string {
+  switch (packType) {
+    case "None":
+      return "";
+    case "Samples only":
+      return " with the starter pack samples";
+    case "Reference track":
+      return " in the style of the reference track";
+    default:
+      return " from the starter pack";
+  }
+}
+
 export function roundName(round: number): string {
   return `R${String(round).padStart(2, "0")}`;
 }
@@ -31,7 +50,9 @@ export function missionPhaseLine(
   }
   switch (event.phase) {
     case "setup":
-      return "Setup · open the seed round when the pack is ready";
+      return event.packNeeded
+        ? `Setup · open the seed round when the ${packNoun(event.packType)} is ready`
+        : "Setup · open the seed round";
     case "seed-round":
       if (!event.seedDeadlineAt) {
         return "Seed round is open";
@@ -100,8 +121,11 @@ export function quietLine(
     case "seed-complete":
       return `${roundName(1)} is complete. Take the next step to open ${roundName(2)}.`;
     case "setup":
+      if (!event.packNeeded) {
+        return "Choose the seed deadline, then open R01.";
+      }
       return event.packId
-        ? "The starter pack is ready. Choose the seed deadline, then open R01."
-        : "Upload the starter pack to open R01.";
+        ? `The ${packNoun(event.packType)} is ready. Choose the seed deadline, then open R01.`
+        : `Upload the ${packNoun(event.packType)} to open R01.`;
   }
 }

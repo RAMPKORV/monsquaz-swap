@@ -33,6 +33,13 @@ pub enum Effect {
         channel_id: String,
         content: String,
     },
+    /// A file in a public channel. The reveal posts `verify.txt` with it.
+    ChannelFile {
+        channel_id: String,
+        filename: String,
+        bytes: Vec<u8>,
+        content: String,
+    },
     HostAlert {
         key: String,
         content: String,
@@ -196,6 +203,25 @@ pub async fn dispatch(
                             nonce: None,
                             buttons: Vec::new(),
                             content: content.clone(),
+                        },
+                    )
+                    .await
+            }
+            Effect::ChannelFile {
+                channel_id,
+                filename,
+                bytes,
+                content,
+            } => {
+                discord
+                    .send_file_to_channel(
+                        &DiscordChannelId::new(channel_id.clone()),
+                        OutboundFile {
+                            nonce: None,
+                            buttons: Vec::new(),
+                            filename: filename.clone(),
+                            bytes: bytes.clone(),
+                            caption: content.clone(),
                         },
                     )
                     .await

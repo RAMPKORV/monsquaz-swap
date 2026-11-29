@@ -177,6 +177,10 @@ global-pool fallback for an infeasible phase.
 membership; the host sees A/B/C names.
 **Rejected:** rotate both (not additive), exhaustion by default (often never
 fires), calendar-only strict phases.
+**Status:** amended by D-089. Merge and re-split is also a rotation that the
+host can choose. Participants rotate stays the default, and with the default,
+plan generation never merges groups. Repair still merges when a phase is
+infeasible. Rotate both stays refused.
 
 ## D-013 — Fun score is host-only
 
@@ -558,7 +562,7 @@ MSW-087: the event stores the host zone, and the anchor uses `chrono-tz`.
 **Decision:** the reveal publishes `verify.txt` and the bot offers
 `/swap verify`. The unenforced cap of 2 replans is dropped.
 **Consequences:** participants can verify the seal with `sha256sum`.
-`verify.txt` and `/swap verify` are decided, building in MSW-088.
+`verify.txt` and `/swap verify` are built in MSW-158.
 
 ## D-044 — Build pack types, rotation modes, async late seeds
 

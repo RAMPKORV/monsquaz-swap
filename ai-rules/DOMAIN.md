@@ -14,7 +14,7 @@ disagree, stop and decide which is wrong; record the decision.
 | **Fill-in** | A volunteer (or converted non-seeder) who covers a skipped slot; never receives a track twice. |
 | **Seed** | The participant's initial track submission (Round 1 / version 1). |
 | **Seed intake** | The async name for the seed phase. Async has no rounds, so "Round 1" is wrong there. |
-| **Late seed** | A seed offered after the seed deadline. The host accepts or declines it. |
+| **Late seed** | A seed offered after the seed deadline, or after an async event started with late seeds on. The host accepts or declines it. A pending late seed blocks the roster lock and the reveal. |
 | **Track / lineage** | The evolving file, identified by an opaque code; versions are append-only. |
 | **Owner** | The participant who seeded the track. Never assigned their own track. |
 | **Wave** | One async handoff cycle, numbered from 1. Not a release: the daily dispatch is a **release**. |
@@ -346,7 +346,7 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
 - Commit-reveal: bot posts the schedule/policy commitment at lock; `/swap
   verify` recomputes it at reveal. The reveal publishes `verify.txt` so that a
   participant can check the seal with `sha256sum` (D-043). `verify.txt` and
-  `/swap verify`: decided, building in MSW-088. Async seals the
+  `/swap verify` are built (MSW-158, `docs/VERIFICATION.md`). Async seals the
   policy + hash-chained transcript, not a future fixed schedule. No file hashes
   are public. Replans have no cap; each replan creates a new commitment.
 

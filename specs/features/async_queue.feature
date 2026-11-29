@@ -272,14 +272,6 @@ Feature: Async per-person queue
     And the app does not move the track
     And the host decides to extend, skip, or reassign
 
-  @pending
-  Scenario: A late seed can get a minimum editor quota
-    Given a capped async event that allows late seeds
-    When a late participant seeds a track
-    Then the app gives the late participant an extra handoff quota
-    And the app gives the late track a minimum editor quota
-    And the planner warns if it cannot meet the quota
-
   Scenario: The queue stops offers at the claim cap
     Given an async event with a claim cap of 1
     And a participant who claimed one track and then skipped it

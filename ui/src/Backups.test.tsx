@@ -186,8 +186,9 @@ describe("BackupCard", () => {
 
     expect(await screen.findByText("3 backups")).toBeInTheDocument();
     expect(screen.getAllByText("Backup written.").length).toBeGreaterThan(0);
-    expect(screen.getByTestId("backup-live")).toHaveTextContent(
-      "Backup written.",
+    // The live region updates a tick after the notice (load-dependent).
+    await waitFor(() =>
+      expect(screen.getByTestId("backup-live")).toHaveTextContent("Backup written."),
     );
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Back up now" })).toHaveFocus(),

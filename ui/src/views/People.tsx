@@ -430,7 +430,9 @@ export function PeopleView({
                       tone={
                         shownStatus(row) === "Ready"
                           ? "ok"
-                          : row.status === "Left" || row.status === "Removed"
+                          : shownStatus(row) === "Editing"
+                            ? "info"
+                            : row.status === "Left" || row.status === "Removed"
                             ? "muted"
                             : "warn"
                       }
@@ -873,13 +875,16 @@ function RowActions({
   );
 }
 
-/** The status that matters: Late and Offer expired before a plain Ready. */
+/** The status that matters: Late, Editing, and Offer expired before a plain Ready. */
 function shownStatus(row: PersonRow): string {
   if (row.status !== "Ready") {
     return row.status;
   }
   if (row.late) {
     return "Late";
+  }
+  if (row.holding) {
+    return "Editing";
   }
   return row.expiryStrikes > 0 ? "Offer expired" : "Ready";
 }

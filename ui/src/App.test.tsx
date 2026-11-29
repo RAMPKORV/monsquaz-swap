@@ -181,6 +181,9 @@ describe("App", () => {
     // Hana holds an overdue track in the default demo.
     const hana = screen.getByRole("row", { name: /Hana/ });
     expect(within(hana).getByText("Late")).toBeInTheDocument();
+    // Priya holds a track on time: Editing, not a plain Ready.
+    const priya = screen.getByRole("row", { name: /Priya/ });
+    expect(within(priya).getByText("Editing")).toBeInTheDocument();
     unmount();
     setUrl("?demo=1&view=people&state=expiry");
     render(<App />);

@@ -226,7 +226,7 @@
         "subject": ""
       },
       {
-        "action": "Seed round closed and roster locked",
+        "action": "Seed intake closed and roster locked",
         "actor": "Host",
         "at": "23 Nov, 19:00",
         "atSeconds": 1795456800,
@@ -236,7 +236,7 @@
         "subject": ""
       },
       {
-        "action": "Seed round opened",
+        "action": "Seed intake opened",
         "actor": "Host",
         "at": "16 Nov, 20:01",
         "atSeconds": 1794855660,
@@ -663,7 +663,14 @@
         "maxFileMib": 20
       },
       "lateSeeds": [],
-      "nextAction": null,
+      "nextAction": {
+        "actionLabel": "Send offers now",
+        "detail": "The queue is open. People claim when they are ready. Send the offers for the next wave.",
+        "eyebrow": "Next action",
+        "secondaryLabel": null,
+        "title": "Send the next wave",
+        "tone": "attention"
+      },
       "rounds": [],
       "timeline": [
         {
@@ -685,13 +692,13 @@
           "state": "current"
         },
         {
-          "caption": "10 planned",
+          "caption": "Claim-first",
           "id": "rounds",
-          "label": "Rounds",
+          "label": "Waves",
           "state": "current"
         },
         {
-          "caption": "After the final round",
+          "caption": "When the queue ends",
           "id": "reveal",
           "label": "Reveal",
           "state": "next"

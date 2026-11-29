@@ -253,6 +253,22 @@ export function PlannerView({
     );
   }
 
+  if (data.event?.mode === "Async") {
+    return (
+      <div className="view">
+        <PageHeader
+          title="Async queue"
+          description="Async events have one queue. People claim a track when they are ready, so there is no schedule to plan."
+        />
+        <EmptyState
+          icon="shuffle"
+          title="No schedule to plan"
+          detail="The bot sends offers in daily waves. Mission control shows the queue and sends the next wave."
+        />
+      </div>
+    );
+  }
+
   const noPlan = data.status === "No plan";
   const infeasible = data.status === "Infeasible";
   // An infeasible plan has no rows: show an empty state, not a bare header,

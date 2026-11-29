@@ -449,10 +449,14 @@ export default function App() {
   }
 
   async function notify(label: string) {
-    if (label === "Set up Round 1") {
+    if (label === "Set up Round 1" || label === "Set up seed intake") {
       const heading = document.getElementById("seed-round-title");
       heading?.scrollIntoView({ block: "start" });
-      setToast("Choose the pack and the seed deadline, then open Round 1.");
+      setToast(
+        label === "Set up seed intake"
+          ? "Choose the pack and the seed deadline, then open seed intake."
+          : "Choose the pack and the seed deadline, then open Round 1.",
+      );
       return;
     }
     if (label === "Open event setup" || label === "Start setup") {
@@ -499,7 +503,7 @@ export default function App() {
       }
       return;
     }
-    if (label === "Dispatch async wave") {
+    if (label === "Dispatch async wave" || label === "Send offers now") {
       try {
         const result = await dispatchAsyncWave();
         setToast(`Wave dispatched. ${result.offers} offers queued.`);
@@ -880,14 +884,15 @@ export default function App() {
   }
 
   async function handleCloseSeedRound() {
+    const intake = mission?.event?.mode === "Async" ? "Seed intake" : "Seed round";
     try {
       const result = await lockRoster();
       setToast(
-        `Seed round closed. ${result.active} active, ${result.fillIns} fill-in.`,
+        `${intake} closed. ${result.active} active, ${result.fillIns} fill-in.`,
       );
       reloadView();
     } catch (error) {
-      showError(`Could not close the seed round. ${errorDetail(error)}`);
+      showError(`Could not close the ${intake.toLowerCase()}. ${errorDetail(error)}`);
     }
   }
 
@@ -1086,6 +1091,7 @@ export default function App() {
               ?.focus();
           });
         }}
+        mode={mission?.event?.mode}
         onSetTitle={async (trackCode, title) => {
           try {
             setRevealPackage(await setTrackTitle(trackCode, title));
@@ -1162,6 +1168,7 @@ export default function App() {
         onBotLock={handleBotLock}
         botOffReason={botOffReason}
         backupRefresh={backupRefresh}
+        mode={mission?.event?.mode}
       />
     ) : view === "audit" && audit ? (
       <AuditLogView

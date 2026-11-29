@@ -39,6 +39,11 @@ export function missionPhaseLine(
   const relative = (at: number) => formatRelative(at);
   const instant = (at: number) => formatInstant(at, timezone);
   if (event.mode === "Async") {
+    if (event.phase === "setup") {
+      return event.packNeeded && !event.packId
+        ? `Setup · upload the ${packNoun(event.packType)} to open seed intake`
+        : "Setup · open seed intake";
+    }
     if (event.phase === "seed-round" && event.seedDeadlineAt) {
       return event.seedDeadlineAt <= nowSecs()
         ? `Async seed intake closed ${instant(event.seedDeadlineAt)} · late seeds wait for the host`
@@ -91,6 +96,11 @@ export function quietLine(
 ): string {
   const instant = (at: number) => formatInstant(at, timezone);
   if (event.mode === "Async") {
+    if (event.phase === "setup") {
+      return event.packNeeded && !event.packId
+        ? `Upload the ${packNoun(event.packType)} to open seed intake.`
+        : "Choose the seed deadline, then open seed intake.";
+    }
     if (event.phase === "seed-round" && event.seedDeadlineAt) {
       return `Nothing needs you. Async seed intake closes ${instant(event.seedDeadlineAt)}.`;
     }

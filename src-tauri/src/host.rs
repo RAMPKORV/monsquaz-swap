@@ -2625,6 +2625,9 @@ pub async fn host_reveal(app: AppHandle) -> Result<RevealDto, String> {
         let db = open_db(&app)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         let settings = read_settings(&app).unwrap_or_default();
+        let mode = serde_json::from_str::<EventSettings>(&event.settings_json)
+            .map(|settings| settings.mode)
+            .unwrap_or(Mode::Classic);
         let channel = settings.reveal_channel_id.trim();
         if channel.is_empty() {
             return Err("Map the reveal channel before you reveal the event.".to_string());
@@ -2655,7 +2658,7 @@ pub async fn host_reveal(app: AppHandle) -> Result<RevealDto, String> {
                         .unwrap_or_default();
                 Ok(RevealDto {
                     published: false,
-                    blocked: publish_blockers(&db, &event.id, &titles)?,
+                    blocked: publish_blockers(&db, &event.id, &titles, &mode)?,
                     tracks: Vec::new(),
                 })
             }
@@ -2682,11 +2685,19 @@ pub(crate) fn action_error(error: EngineError) -> String {
 /// A pending assignment that blocks the reveal. Assignment rounds are
 /// zero-based exchange indexes, so Round = index + 2. The host can see
 /// titles, so a titled track reads "Title (CODE)".
-fn blocked_label(track_code: &str, title: Option<&str>, round_index: u32) -> String {
-    let round = round_index + 2;
+fn blocked_label(
+    mode: &Mode,
+    track_code: &str,
+    title: Option<&str>,
+    round_index: u32,
+) -> String {
+    let cycle = match mode {
+        Mode::Classic => format!("Round {}", round_index + 2),
+        Mode::Async => format!("Wave {}", round_index + 1),
+    };
     match title {
-        Some(title) => format!("Round {round} has no final file for {title} ({track_code})."),
-        None => format!("Round {round} has no final file for track {track_code}."),
+        Some(title) => format!("{cycle} has no final file for {title} ({track_code})."),
+        None => format!("{cycle} has no final file for track {track_code}."),
     }
 }
 
@@ -2704,12 +2715,14 @@ fn publish_blockers(
     db: &Db,
     event_id: &str,
     titles: &std::collections::HashMap<String, String>,
+    mode: &Mode,
 ) -> Result<Vec<String>, String> {
     let mut blockers: Vec<String> = AssignmentRepo::list_active(db.conn(), event_id)
         .map_err(|error| error.to_string())?
         .iter()
         .map(|assignment| {
             blocked_label(
+                mode,
                 &assignment.track_code,
                 titles.get(&assignment.track_code).map(String::as_str),
                 assignment.round,
@@ -3218,6 +3231,7 @@ fn mission_control_with_health(
         .iter()
         .any(|participant| participant.membership == Membership::Active);
     let planned = plan.is_some();
+    let async_mode = settings_json.mode == Mode::Async;
     let mut timeline = vec![
         TimelineStepDto {
             id: "seeds".to_string(),
@@ -3254,8 +3268,16 @@ fn mission_control_with_health(
         },
         TimelineStepDto {
             id: "rounds".to_string(),
-            label: "Rounds".to_string(),
-            caption: format!("{} planned", event_summary.total_rounds),
+            label: if async_mode {
+                "Waves".to_string()
+            } else {
+                "Rounds".to_string()
+            },
+            caption: if async_mode {
+                "Claim-first".to_string()
+            } else {
+                format!("{} planned", event_summary.total_rounds)
+            },
             state: if matches!(event.state, EventState::Active | EventState::Paused) {
                 "current"
             } else if matches!(event.state, EventState::Reveal | EventState::Archived) {
@@ -3268,7 +3290,11 @@ fn mission_control_with_health(
         TimelineStepDto {
             id: "reveal".to_string(),
             label: "Reveal".to_string(),
-            caption: "After the final round".to_string(),
+            caption: if async_mode {
+                "When the queue ends".to_string()
+            } else {
+                "After the final round".to_string()
+            },
             state: if matches!(event.state, EventState::Reveal | EventState::Archived) {
                 "current"
             } else {
@@ -3294,23 +3320,49 @@ fn mission_control_with_health(
     } else if matches!(event.state, EventState::Draft) {
         Some(NextActionDto {
             eyebrow: "Next action".to_string(),
-            title: "Open Round 1".to_string(),
-            detail: match (event_summary.pack_needed, event_summary.pack_type) {
-                (false, _) => "Set the seed deadline. Round 1 is the seed round.",
-                (true, "Reference track") => {
-                    "Upload the reference track and set the seed deadline. Round 1 is the seed round."
+            title: if settings_json.mode == Mode::Async {
+                "Open seed intake".to_string()
+            } else {
+                "Open Round 1".to_string()
+            },
+            detail: if settings_json.mode == Mode::Async {
+                match (event_summary.pack_needed, event_summary.pack_type) {
+                    (false, _) => "Set the seed deadline. Seed intake collects one track from each person.".to_string(),
+                    (true, "Reference track") => "Upload the reference track and set the seed deadline. Seed intake collects one track from each person.".to_string(),
+                    (true, _) => "Upload the starter pack and set the seed deadline. Seed intake collects one track from each person.".to_string(),
                 }
-                (true, _) => {
-                    "Upload the starter pack and set the seed deadline. Round 1 is the seed round."
+            } else {
+                match (event_summary.pack_needed, event_summary.pack_type) {
+                    (false, _) => "Set the seed deadline. Round 1 is the seed round.",
+                    (true, "Reference track") => {
+                        "Upload the reference track and set the seed deadline. Round 1 is the seed round."
+                    }
+                    (true, _) => {
+                        "Upload the starter pack and set the seed deadline. Round 1 is the seed round."
+                    }
                 }
-            }
-            .to_string(),
-            action_label: "Set up Round 1".to_string(),
+                .to_string()
+            },
+            action_label: if settings_json.mode == Mode::Async {
+                "Set up seed intake".to_string()
+            } else {
+                "Set up Round 1".to_string()
+            },
             secondary_label: None,
             tone: "attention".to_string(),
         })
     } else if matches!(event.state, EventState::Active) {
-        if !active_assignments.is_empty() {
+        if settings_json.mode == Mode::Async {
+            Some(NextActionDto {
+                eyebrow: "Next action".to_string(),
+                title: "Send the next wave".to_string(),
+                detail: "The queue is open. People claim when they are ready. Send the offers for the next wave."
+                    .to_string(),
+                action_label: "Send offers now".to_string(),
+                secondary_label: None,
+                tone: "attention".to_string(),
+            })
+        } else if !active_assignments.is_empty() {
             None
         } else if event_summary.round < event_summary.total_rounds {
             let next_round = if event_summary.round == 0 {
@@ -3340,7 +3392,17 @@ fn mission_control_with_health(
         Some(NextActionDto {
             eyebrow: "Next action".to_string(),
             title: "Lock the roster".to_string(),
-            detail: if missing == 0 {
+            detail: if settings_json.mode == Mode::Async {
+                if missing == 0 {
+                    "All seeds are in. Lock the roster to close seed intake, then start the queue."
+                        .to_string()
+                } else {
+                    format!(
+                        "{} seeds are in and {} people still need a seed. Locking closes seed intake, then you start the queue.",
+                        event_summary.tracks, missing
+                    )
+                }
+            } else if missing == 0 {
                 "All seeds are in. Lock the roster to close seed intake and build the schedule."
                     .to_string()
             } else {
@@ -3358,7 +3420,11 @@ fn mission_control_with_health(
             eyebrow: "Next action".to_string(),
             title: "Invite the first people".to_string(),
             detail: "The event exists. Share the join instructions so people can send one seed track to the bot.".to_string(),
-            action_label: "Set up Round 1".to_string(),
+            action_label: if settings_json.mode == Mode::Async {
+                "Set up seed intake".to_string()
+            } else {
+                "Set up Round 1".to_string()
+            },
             secondary_label: None,
             tone: "info".to_string(),
         })
@@ -3471,7 +3537,11 @@ fn mission_control_with_health(
                     "Fill-in",
                     format!("Track {track_code} needs a fill-in"),
                     if next.is_empty() {
-                        "No person can take the track now. If you open the next round, the track passes unchanged.".to_string()
+                        if settings_json.mode == Mode::Async {
+                            "No person can take the track now. If you send the next wave, the track passes unchanged.".to_string()
+                        } else {
+                            "No person can take the track now. If you open the next round, the track passes unchanged.".to_string()
+                        }
                     } else {
                         format!("Next eligible: {}.", next.join(", "))
                     },
@@ -4293,14 +4363,18 @@ mod tests {
     }
 
     #[test]
-    fn a_reveal_blocker_names_the_round_and_the_track_in_plain_words() {
+    fn a_reveal_blocker_names_the_cycle_and_the_track_in_plain_words() {
         assert_eq!(
-            blocked_label("SUENNZ", Some("Midnight Draft"), 10),
+            blocked_label(&Mode::Classic, "SUENNZ", Some("Midnight Draft"), 10),
             "Round 12 has no final file for Midnight Draft (SUENNZ)."
         );
         assert_eq!(
-            blocked_label("SUENNZ", None, 0),
+            blocked_label(&Mode::Classic, "SUENNZ", None, 0),
             "Round 2 has no final file for track SUENNZ."
+        );
+        assert_eq!(
+            blocked_label(&Mode::Async, "SUENNZ", None, 0),
+            "Wave 1 has no final file for track SUENNZ."
         );
         assert_eq!(unopened_label(4, 12), "Rounds 4 to 12 have not opened yet.");
         assert_eq!(unopened_label(12, 12), "Round 12 has not opened yet.");
@@ -5285,6 +5359,46 @@ mod tests {
                 .state,
             EventState::ScheduleReview
         );
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn an_active_async_event_offers_the_next_wave_as_its_call() {
+        let (db, directory) = test_db("async-next-call");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Async Call".to_string(),
+                mode: "Async".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        for index in 0..4 {
+            let id = format!("u-{index:02}");
+            seed_person(&db, &created.id, &id, &format!("Person {index:02}"));
+            seed_track(&db, &created.id, &format!("T{index:02}"), &id);
+        }
+        lock_host_roster(&db).unwrap();
+        start_host_event_with_channel(&db, None).unwrap();
+
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        let action = mission.next_action.expect("the queue has a next call");
+        assert_eq!(action.action_label, "Send offers now");
+        assert!(!action.title.to_lowercase().contains("round"));
+        assert!(!action.detail.to_lowercase().contains("round"));
+
+        let round_word = |value: &str| value.to_lowercase().contains("round");
+        for step in &mission.timeline {
+            assert!(!round_word(&step.label), "{}", step.label);
+            assert!(!round_word(&step.caption), "{}", step.caption);
+        }
+        for fact in &mission.facts {
+            assert!(!round_word(&fact.label), "{}", fact.label);
+            assert!(!round_word(&fact.value), "{}", fact.value);
+        }
 
         drop(db);
         fs::remove_dir_all(directory).unwrap();

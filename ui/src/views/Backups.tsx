@@ -295,10 +295,20 @@ export function BackupCard({
   }, []);
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("scroll") !== "backups") {
+    if (
+      loading ||
+      new URLSearchParams(window.location.search).get("scroll") !== "backups"
+    ) {
       return;
     }
-    const frame = window.requestAnimationFrame(() => {
+    // Scroll after the status and the fonts settle, so the offset is stable.
+    let frame = 0;
+    let cancelled = false;
+    void (document.fonts?.ready ?? Promise.resolve()).then(() => {
+      if (cancelled) {
+        return;
+      }
+      frame = window.requestAnimationFrame(() => {
       const target = document.getElementById("backups-title");
       const content = document.getElementById("main");
       if (!target || !content) {
@@ -314,9 +324,13 @@ export function BackupCard({
       } else {
         content.scrollTop = top;
       }
+      });
     });
-    return () => window.cancelAnimationFrame(frame);
-  }, []);
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frame);
+    };
+  }, [loading]);
 
   useEffect(() => {
     if (!focusTarget || busy || loading) {

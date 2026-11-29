@@ -1,4 +1,5 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { nowSecs } from "../format";
 import {
   isPermissionGranted,
   requestPermission,
@@ -861,7 +862,7 @@ export async function addTrackComment(
         authorName,
         kind,
         body: body.trim(),
-        createdAt: Math.floor(Date.now() / 1000),
+        createdAt: Math.floor(nowSecs()),
       });
     });
   }
@@ -1338,7 +1339,7 @@ export async function takeOverWriter(confirmation: string): Promise<BackupStatus
       ...demoBackupStatus(),
       writer: {
         state: "own",
-        heartbeatAt: Math.floor(Date.now() / 1000),
+        heartbeatAt: Math.floor(nowSecs()),
         lostLockAt: null,
       },
     };

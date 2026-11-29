@@ -1337,5 +1337,5 @@ function SeedRoundCard({
 }
 
 function defaultSeedDeadline() {
-  return Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60;
+  return Math.floor(nowSecs()) + 7 * 24 * 60 * 60;
 }

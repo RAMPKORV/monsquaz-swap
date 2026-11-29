@@ -51,6 +51,7 @@ import {
   demoRevealPackage,
   demoSettings,
   demoSetup,
+  type BackupScenario,
 } from "./demo";
 
 export class HostError extends Error {
@@ -1268,27 +1269,23 @@ function demoEventSummary(
 // Backups, the restore wizard, and the single-writer guard. The main process
 // keeps every folder path; the UI receives display names and opaque ids.
 
-function demoBackupScenario():
-  | "default"
-  | "empty"
-  | "long"
-  | "foreign"
-  | "locked"
-  | "lost"
-  | "no-lock"
-  | "last-failure"
-  | "error" {
+const demoBackupScenarios: readonly BackupScenario[] = [
+  "empty",
+  "long",
+  "foreign",
+  "locked",
+  "lost",
+  "no-lock",
+  "last-failure",
+  "error",
+  "restore-waiting",
+  "restore-blocked",
+  "restore-finished",
+];
+
+function demoBackupScenario(): BackupScenario {
   const value = new URLSearchParams(window.location.search).get("backup");
-  return value === "empty" ||
-    value === "long" ||
-    value === "foreign" ||
-    value === "locked" ||
-    value === "lost" ||
-    value === "no-lock" ||
-    value === "last-failure" ||
-    value === "error"
-    ? value
-    : "default";
+  return demoBackupScenarios.find((scenario) => scenario === value) ?? "default";
 }
 
 export async function loadBackupStatus(): Promise<BackupStatus> {
@@ -1498,7 +1495,33 @@ export async function restoreBackup(
     return {
       events: preview.events,
       keptPrevious: state !== "none" && staleness !== "none",
+      checkPending: preview.events.some(
+        (event) => event.state === "active" || event.state === "paused",
+      ),
     };
   }
   return invoke<RestoreDone>("host_restore", { id, confirmation });
+}
+
+/** Send again without a full restore check (D-090). */
+export async function skipRestoreCheck(
+  confirmation: string,
+): Promise<BackupStatus> {
+  if (isDemoMode()) {
+    await pause(400);
+    if (confirmation.trim() !== "SEND WITHOUT CHECK") {
+      throw new HostError(
+        "Type SEND WITHOUT CHECK in capital letters to continue.",
+        "MSW-BACKUP-004",
+      );
+    }
+    const status = demoBackupStatus("restore-blocked");
+    return {
+      ...status,
+      restoreCheck: status.restoreCheck
+        ? { ...status.restoreCheck, state: "waiting", skipRequested: true }
+        : null,
+    };
+  }
+  return invoke<BackupStatus>("host_restore_check_skip", { confirmation });
 }

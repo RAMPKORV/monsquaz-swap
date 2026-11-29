@@ -16,6 +16,7 @@ import {
   previewRestore,
   purgeBackups,
   restoreBackup,
+  skipRestoreCheck,
   takeOverWriter,
 } from "./data/client";
 import type { BackupStatus, RestorePreview } from "./types";
@@ -55,6 +56,7 @@ vi.mock("./data/client", () => ({
   purgeBackups: vi.fn(),
   restoreBackup: vi.fn(),
   revealBackupFolder: vi.fn().mockResolvedValue(undefined),
+  skipRestoreCheck: vi.fn(),
   takeOverWriter: vi.fn(),
 }));
 
@@ -89,6 +91,7 @@ function status(overrides: Partial<BackupStatus> = {}): BackupStatus {
       heartbeatAt: T0 - 120,
       lostLockAt: null,
     },
+    restoreCheck: null,
     ...overrides,
   };
 }
@@ -151,7 +154,11 @@ beforeEach(() => {
   vi.mocked(previewRestore).mockReset().mockResolvedValue(preview);
   vi.mocked(restoreBackup)
     .mockReset()
-    .mockResolvedValue({ events: preview.events, keptPrevious: true });
+    .mockResolvedValue({
+      events: preview.events,
+      keptPrevious: true,
+      checkPending: true,
+    });
   vi.mocked(backupNow).mockReset().mockResolvedValue(status());
   vi.mocked(chooseBackupFolder).mockReset().mockResolvedValue(status());
   vi.mocked(purgeBackups).mockReset().mockResolvedValue({
@@ -362,8 +369,9 @@ describe("BackupCard", () => {
       /This backup is older than the event data/i,
     );
     expect(warning).toHaveTextContent(
-      /A participant can receive a track that they already had/i,
+      /Before the bot sends again, it reads its own DMs and finds each track that it sent after the backup/i,
     );
+    expect(warning).not.toHaveTextContent(/can receive a track/i);
     expect(warning).toHaveTextContent(/4 newer audit entries/i);
     const input = within(dialog).getByLabelText("Confirmation");
     expect(input.getAttribute("aria-describedby")).toContain(
@@ -401,6 +409,11 @@ describe("BackupCard", () => {
     );
     expect(
       within(dialog).getByText(/Night Shift Vol\. 2 \(Active\)/),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        /The bot sends nothing until it reads its own DMs\. It finds each track that it sent after the backup/,
+      ),
     ).toBeInTheDocument();
     expect(onBotStopped).toHaveBeenCalled();
     expect(onRestored).not.toHaveBeenCalled();
@@ -530,8 +543,11 @@ describe("BackupCard", () => {
   });
 
   it("disables the close control while the restore runs", async () => {
-    let finish: (value: { events: typeof preview.events; keptPrevious: boolean }) => void =
-      () => undefined;
+    let finish: (value: {
+      events: typeof preview.events;
+      keptPrevious: boolean;
+      checkPending: boolean;
+    }) => void = () => undefined;
     vi.mocked(restoreBackup).mockReturnValue(
       new Promise((resolve) => {
         finish = resolve;
@@ -560,7 +576,7 @@ describe("BackupCard", () => {
     expect(
       within(dialog).getAllByText(/The app restores the backup/i).length,
     ).toBeGreaterThan(0);
-    finish({ events: preview.events, keptPrevious: true });
+    finish({ events: preview.events, keptPrevious: true, checkPending: true });
     expect(
       (await within(dialog).findAllByText(/1 event restored from the Daily backup/i))
         .length,
@@ -764,6 +780,7 @@ describe("BackupCard", () => {
     vi.mocked(restoreBackup).mockResolvedValue({
       events: preview.events,
       keptPrevious: false,
+      checkPending: false,
     });
     fireEvent.change(input, { target: { value: "RESTORE" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
@@ -800,6 +817,115 @@ describe("BackupCard", () => {
     renderCard({ onBotLock });
     await screen.findByText("Swap backups");
     expect(onBotLock).toHaveBeenCalledWith(status().writer);
+  });
+
+  // scenario: A restore check that cannot read Discord keeps sending paused
+  it("shows why the restore check stopped and asks for the typed words to skip it", async () => {
+    vi.mocked(loadBackupStatus).mockResolvedValue(
+      status({
+        restoreCheck: {
+          state: "blocked",
+          backupAt: T0 - 3_600,
+          blockedReason: "offline",
+          unreadParticipants: 6,
+          skipRequested: false,
+          summary: null,
+          summaryText: null,
+        },
+      }),
+    );
+    vi.mocked(skipRestoreCheck).mockReset().mockResolvedValue(
+      status({
+        restoreCheck: {
+          state: "waiting",
+          backupAt: T0 - 3_600,
+          blockedReason: "offline",
+          unreadParticipants: 6,
+          skipRequested: true,
+          summary: null,
+          summaryText: null,
+        },
+      }),
+    );
+    renderCard();
+    expect(
+      await screen.findByText(/Restore check stopped. The bot sends nothing/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/could not reach Discord.*tries again every 30 seconds/i),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Send without a full check" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Send without a full check?",
+    });
+    expect(
+      within(dialog).getByText(/can get a track that they already had/i),
+    ).toBeInTheDocument();
+    const confirm = within(dialog).getByRole("button", {
+      name: "Send without a full check",
+    });
+    expect(confirm).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText("Confirmation"), {
+      target: { value: "SEND WITHOUT CHECK" },
+    });
+    fireEvent.click(confirm);
+    await waitFor(() =>
+      expect(skipRestoreCheck).toHaveBeenCalledWith("SEND WITHOUT CHECK"),
+    );
+    expect(
+      (await screen.findAllByText(/You chose Send without a full check/i))
+        .length,
+    ).toBeGreaterThan(0);
+  });
+
+  // scenario: A restore during an event reads the bot DMs before the bot sends
+  it("shows a waiting restore check and the finished summary", async () => {
+    vi.mocked(loadBackupStatus).mockResolvedValue(
+      status({
+        restoreCheck: {
+          state: "waiting",
+          backupAt: T0 - 3_600,
+          blockedReason: null,
+          unreadParticipants: 0,
+          skipRequested: false,
+          summary: null,
+          summaryText: null,
+        },
+      }),
+    );
+    const view = renderCard();
+    expect(
+      await screen.findByText(/Restore check waiting.*Choose Reconnect bot to start the check/i),
+    ).toBeInTheDocument();
+    view.unmount();
+
+    vi.mocked(loadBackupStatus).mockResolvedValue(
+      status({
+        restoreCheck: {
+          state: "finished",
+          backupAt: null,
+          blockedReason: null,
+          unreadParticipants: 0,
+          skipRequested: false,
+          summary: {
+            turns: 3,
+            files: 1,
+            decisions: 1,
+            at: Math.floor(Date.now() / 1000) - 60,
+            skipped: false,
+            unread: 0,
+          },
+          summaryText:
+            "Restore check finished. 3 turns after the backup are back in the app.",
+        },
+      }),
+    );
+    renderCard();
+    expect(
+      await screen.findByText(/Restore check finished. 3 turns after the backup/i),
+    ).toBeInTheDocument();
   });
 
   it("shows another computer and restores focus after takeover", async () => {

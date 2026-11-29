@@ -631,6 +631,25 @@ export type BackupStatus = {
   keepDaily: number;
   backups: BackupItem[];
   writer: WriterStatus;
+  restoreCheck: RestoreCheck | null;
+};
+
+/** The check after a restore during an event (D-090). */
+export type RestoreCheck = {
+  state: "waiting" | "blocked" | "finished";
+  backupAt: number | null;
+  blockedReason: "offline" | "no_access" | "unreadable" | null;
+  unreadParticipants: number;
+  skipRequested: boolean;
+  summary: {
+    turns: number;
+    files: number;
+    decisions: number;
+    at: number;
+    skipped: boolean;
+    unread: number;
+  } | null;
+  summaryText: string | null;
 };
 
 export type RestoreSource = {
@@ -652,4 +671,6 @@ export type RestorePreview = {
 export type RestoreDone = {
   events: BackupEvent[];
   keptPrevious: boolean;
+  /** The bot sends nothing until it reads its own DMs (D-090). */
+  checkPending: boolean;
 };

@@ -3,6 +3,7 @@ import type {
   BackupItem,
   BackupStatus,
   HostProblem,
+  RestoreCheck,
   RestoreDone,
   RestorePreview,
   RestoreSource,
@@ -23,9 +24,10 @@ import {
   purgeBackups,
   restoreBackup,
   revealBackupFolder,
+  skipRestoreCheck,
   takeOverWriter,
 } from "../data/client";
-import { formatDateTime } from "../format";
+import { formatDateTime, nowSecs } from "../format";
 
 const kindLabel: Record<string, string> = {
   transition: "Before a stage change",
@@ -232,14 +234,17 @@ export function BackupCard({
   const [liveRevision, setLiveRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<"restore" | "purge" | "takeover" | null>(
-    () => {
-      const value = new URLSearchParams(window.location.search).get("dialog");
-      return value === "restore" || value === "purge" || value === "takeover"
-        ? value
-        : null;
-    },
-  );
+  const [dialog, setDialog] = useState<
+    "restore" | "purge" | "takeover" | "restore-skip" | null
+  >(() => {
+    const value = new URLSearchParams(window.location.search).get("dialog");
+    return value === "restore" ||
+      value === "purge" ||
+      value === "takeover" ||
+      value === "restore-skip"
+      ? value
+      : null;
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -593,6 +598,15 @@ export function BackupCard({
           tone="warning"
         />
       ) : null}
+      {status?.restoreCheck ? (
+        <RestoreCheckPanel
+          check={status.restoreCheck}
+          timezone={timezone}
+          botOnline={botOnline}
+          busy={busy}
+          onSkip={() => setDialog("restore-skip")}
+        />
+      ) : null}
 
       <div className="channel-map">
         <div className="channel-map__row">
@@ -899,6 +913,33 @@ export function BackupCard({
           </p>
         </TypedConfirm>
       ) : null}
+      {dialog === "restore-skip" ? (
+        <TypedConfirm
+          title="Send without a full check?"
+          word={SKIP_CHECK_WORD}
+          action="Send without a full check"
+          busyText="The app records your choice. Wait."
+          returnFocusId="backups-title"
+          onClose={() => setDialog(null)}
+          onSuccess={() => {
+            setNotice(
+              "The bot keeps what it can read and sends again at its next check.",
+            );
+            announce(
+              "The bot keeps what it can read and sends again at its next check.",
+            );
+          }}
+          onConfirm={async (word) => {
+            await apply(() => skipRestoreCheck(word));
+          }}
+        >
+          <p>
+            The bot keeps the tracks that it can read in its DMs and sends
+            again. A participant whose DMs the bot cannot read can get a track
+            that they already had. Use this only if the check cannot pass.
+          </p>
+        </TypedConfirm>
+      ) : null}
       {dialog === "takeover" ? (
         <TypedConfirm
           title="Take over the bot lock?"
@@ -928,6 +969,93 @@ export function BackupCard({
         </TypedConfirm>
       ) : null}
     </section>
+  );
+}
+
+const SKIP_CHECK_WORD = "SEND WITHOUT CHECK";
+
+/** A finished check stays visible for 7 days. */
+const RESTORE_SUMMARY_SECS = 7 * 86_400;
+
+function restoreBlockText(check: RestoreCheck): string {
+  if (check.blockedReason === "no_access") {
+    return "Discord did not let the bot read its messages. Give the bot Read Message History in the host channel, then choose Reconnect bot.";
+  }
+  if (check.blockedReason === "offline") {
+    return "The bot could not reach Discord, so it could not read its DMs. The app tries again every 30 seconds. Check the internet connection, or choose Reconnect bot.";
+  }
+  return check.unreadParticipants > 0
+    ? `The bot could not read the DMs of ${check.unreadParticipants === 1 ? "1 participant" : `${check.unreadParticipants} participants`}. Discord can refuse this when an account is gone. The app tries again every 30 seconds.`
+    : "The bot could not read its private delivery threads. The app tries again every 30 seconds.";
+}
+
+function RestoreCheckPanel({
+  check,
+  timezone,
+  botOnline,
+  busy,
+  onSkip,
+}: {
+  check: RestoreCheck;
+  timezone: string;
+  botOnline: boolean;
+  busy: boolean;
+  onSkip: () => void;
+}) {
+  if (check.state === "finished") {
+    const summary = check.summary;
+    if (
+      !summary ||
+      nowSecs() - summary.at > RESTORE_SUMMARY_SECS ||
+      !check.summaryText
+    ) {
+      return null;
+    }
+    return (
+      <p className="save-state" id="restore-check" role="status">
+        <Icon name="check" size={16} />
+        {check.summaryText} Checked at {formatDateTime(summary.at, timezone)}.
+      </p>
+    );
+  }
+  const backup = check.backupAt
+    ? ` The backup is from ${formatDateTime(check.backupAt, timezone)}.`
+    : "";
+  if (check.state === "blocked") {
+    return (
+      <div id="restore-check">
+        <ProblemView
+          problem={{
+            code: "MSW-BACKUP-008",
+            message: `Restore check stopped. The bot sends nothing until it reads its own DMs.${backup} ${restoreBlockText(check)}`,
+            detail: null,
+          }}
+        />
+        <p className="field-help">
+          <button
+            id="restore-skip-open"
+            type="button"
+            className="link-button link-button--danger"
+            disabled={busy}
+            onClick={onSkip}
+          >
+            Send without a full check
+          </button>
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="warning warning--warn" role="status" id="restore-check">
+      <Icon name="alert" size={18} />
+      <p>
+        {check.skipRequested
+          ? "You chose Send without a full check. The bot keeps what it can read and sends again at its next check, within 30 seconds."
+          : botOnline
+            ? `Restore check running. The bot reads its own DMs to find each track that it sent after the backup. It sends nothing until the check finishes.${backup}`
+            : `Restore check waiting. The bot sends nothing until it reads its own DMs.${backup} Choose Reconnect bot to start the check.`}
+      </p>
+    </div>
   );
 }
 
@@ -1073,10 +1201,10 @@ const stalenessText: Record<RestorePreview["staleness"], string> = {
   none: "This computer has no event data. The app installs the backup. The bot stops. There is no current data to replace, so the app makes no recovery folder.",
   same: "The backup matches the event data on this computer.",
   older:
-    "This backup is older than the event data on this computer. The restore removes claims and submissions after the backup. A participant can receive a track that they already had. Restore only if you must.",
+    "This backup is older than the event data on this computer. The restore removes claims and submissions after the backup. Before the bot sends again, it reads its own DMs and finds each track that it sent after the backup. Restore only if you must.",
   newer: "This backup has changes that this computer does not have.",
   diverged:
-    "This backup comes from a different history. The record of who had which track can be wrong. A participant can receive a track that they already had. Restore only if you must.",
+    "This backup comes from a different history. Before the bot sends again, it reads its own DMs and finds each track that each person already had. Restore only if you must.",
 };
 
 function RestoreWizard({
@@ -1802,6 +1930,14 @@ function RestoreWizard({
                 backup folder to turn on automatic backups.
               </p>
             </>
+          ) : null}
+          {done.checkPending ? (
+            <p id="restore-check-note">
+              The bot sends nothing until it reads its own DMs. It finds each
+              track that it sent after the backup, so nobody gets a track
+              again. The check starts when the bot starts. This card shows the
+              result.
+            </p>
           ) : null}
           {tokenConfigured ? (
             <>

@@ -4,8 +4,19 @@ One term per concept. The copy gate fails on a banned synonym in host copy.
 
 | Concept | Use | Do not use |
 |---|---|---|
-| The most tracks one person claims | Claim cap | Claims target, Claims per participant, Edit limit, max handoffs |
+| The most tracks one person claims | Claim cap | Claims target, Claims per participant, Edit limit, max handoffs, handoff cap |
 | Two tracks that edit each other | Pair | pairing |
+| A fill-in offer of any flow | an offer | chain or list offer |
+| Tracks one person worked on (People column) | Tracks | Handoffs |
+
+Review terms. These stay a review judgement because the banned word is also
+a domain word or a DTO value:
+
+- Field label for the rounds after the seed round: "Editing rounds", not
+  "Exchange rounds (R2..RN)". "Exchange round" stays the domain term.
+- Planner status chip: "Locked", not "Committed". `Committed` stays the DTO value.
+- Settings row for the computer that runs the bot: "Bot runs on", not "Bot lock".
+- Bot state in the top-bar pill only. The round shows in Mission control.
 
 Only unambiguous synonyms are gated. Words whose meaning depends on the sentence
 (for example "wave" for the handoff cycle against "release" for the daily

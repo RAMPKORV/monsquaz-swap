@@ -360,7 +360,7 @@ export function PeopleView({
                 <th scope="col" className="col-timezone">
                   Timezone
                 </th>
-                <th scope="col" className="col-handoffs">
+                <th scope="col" className="col-tracks">
                   Tracks
                 </th>
                 <th scope="col" className="col-joined">
@@ -452,7 +452,7 @@ export function PeopleView({
                     <span className="cell-label">Timezone</span>
                     {row.timezone}
                   </td>
-                  <td className="col-handoffs">
+                  <td className="col-tracks">
                     <span className="cell-label">Tracks</span>
                     <span className="handoff-count">
                       <strong>{row.handoffsUsed}</strong> / {row.maxHandoffs}

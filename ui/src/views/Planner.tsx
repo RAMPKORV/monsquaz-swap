@@ -332,7 +332,7 @@ export function PlannerView({
                         : "info"
                 }
               >
-                {data.status}
+                {data.status === "Committed" ? "Locked" : data.status}
               </StatusChip>
             )}
             <Button
@@ -388,8 +388,8 @@ export function PlannerView({
                 : `${data.gaps} assignments are empty.`}
             </strong>{" "}
             {data.handoffPolicy === "Flexible"
-              ? "A lower handoff cap or a stranded turn can leave a cell empty."
-              : "A handoff cap is lower than the exchange count. Each person gets the earliest rounds up to the cap."}{" "}
+              ? "A lower claim cap or a stranded turn can leave a cell empty."
+              : "A claim cap is lower than the round count. Each person gets the earliest rounds up to the cap."}{" "}
             {data.status === "Draft"
               ? `Fill ${data.gaps === 1 ? "the gap" : "the gaps"} with a manual edit.`
               : `Fill ${data.gaps === 1 ? "the gap" : "the gaps"} by appointing a fill-in.`}

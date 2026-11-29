@@ -29,7 +29,7 @@ type FillInLauncherProps = {
   /** The fill-in edit window. A default due time is the later of the round
    * deadline and this window from now, which matches the engine. */
   editWindowHours: number;
-  /** The claim window for a chain or list offer. */
+  /** The claim window for an offer. */
   claimWindowHours: number;
   onLoadReview: (
     trackCode: string,
@@ -92,7 +92,7 @@ function PersonStats({
 }) {
   return (
     <span className="eligible-person__stats">
-      seen {person.seen}/{person.cap} · {person.edits}{" "}
+      {person.seen} of {person.cap} tracks · {person.edits}{" "}
       {person.edits === 1 ? "edit" : "edits"}
     </span>
   );
@@ -158,7 +158,7 @@ const reasonCopy: Record<string, string> = {
   "the person owns the track": "Owns this track",
   "the person has seen the track": "Has already worked on this track",
   "the person's offer for this track expired": "Their offer for this track expired",
-  "the person reached the handoff cap": "Reached their handoff cap",
+  "the person reached the claim cap": "Reached their claim cap",
   "the person did not submit their own turn in this round":
     "Has not submitted their own turn this round",
   "the person already took a fill-in turn in this round":

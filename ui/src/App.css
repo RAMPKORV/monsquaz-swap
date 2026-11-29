@@ -1970,7 +1970,7 @@ select.input {
   font-size: var(--text-xs);
 }
 
-.people-table .col-handoffs {
+.people-table .col-tracks {
   width: 88px;
   text-align: right;
 }
@@ -4626,7 +4626,7 @@ select.input {
     display: none;
   }
 
-  .people-table .col-handoffs {
+  .people-table .col-tracks {
     display: none;
   }
 

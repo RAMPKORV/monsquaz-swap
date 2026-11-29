@@ -110,7 +110,6 @@ const gapReasonLabels: Record<string, string> = {
   "not offered": "Not offered yet",
   expired: "Expired",
   "claim cap": "Claim cap reached",
-  "handoff cap": "Claim cap reached",
   "skipped before claim": "Skipped before claim",
 };
 

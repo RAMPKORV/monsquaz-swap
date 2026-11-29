@@ -199,7 +199,7 @@ impl Slot {
             Role::FillIn => {
                 let seen = SeenRepo::list_for_participant(conn, &self.event_id, user_id)?.len();
                 if participant.max_handoffs > 0 && seen as u32 >= participant.max_handoffs {
-                    return Ok(Err("the person reached the handoff cap"));
+                    return Ok(Err("the person reached the claim cap"));
                 }
                 Ok(Ok((FillInTier::Volunteer, reoffer)))
             }

@@ -306,13 +306,13 @@ function BasicsStep({
       <div className="form-grid">
         {draft.mode !== "Async" ? (
           <Field
-            label="Exchange rounds (R2..RN)"
+            label="Editing rounds"
             htmlFor="rounds"
             helpId="rounds-help"
             help={
               draft.handoffPolicy === "Strict"
-                ? "Classic events have one seed round plus one exchange round for each other track. Leave empty to use the seeded track count. Full coverage allows at most 20 exchange rounds."
-                : "Classic events have one seed round plus one exchange round for each other track. Leave empty to use the seeded track count. Enter 1 to 40."
+                ? "Classic events have one seed round plus one editing round for each other track. Leave empty to use the seeded track count. Full coverage allows at most 20 editing rounds."
+                : "Classic events have one seed round plus one editing round for each other track. Leave empty to use the seeded track count. Enter 1 to 40."
             }
           >
             <input
@@ -366,8 +366,8 @@ function BasicsStep({
             helpId="handoff-policy-help"
             help={
               draft.handoffPolicy === "Strict"
-                ? "Full coverage. Every active person must set a handoff cap at least equal to the exchange rounds. A lower cap blocks the schedule."
-                : "Cap-limited. Each person edits their earliest exchange rounds up to their cap. Empty cells become coverage gaps."
+                ? "Full coverage. Every active person must set a claim cap at least equal to the editing rounds. A lower cap blocks the schedule."
+                : "Cap-limited. Each person edits their earliest editing rounds up to their cap. Empty cells become coverage gaps."
             }
           >
             <select
@@ -429,7 +429,7 @@ function BasicsStep({
               label="Fill-in edit window"
               htmlFor="fill-in-window"
               helpId="fill-in-window-help"
-              help="Hours to edit after a chain or list offer is claimed. The host-set due time replaces this window."
+              help="Hours to edit after an offer is claimed. The host-set due time replaces this window."
             >
               <div className="number-control">
                 <input
@@ -454,7 +454,7 @@ function BasicsStep({
               label="Fill-in claim window"
               htmlFor="fill-in-claim-window"
               helpId="fill-in-claim-window-help"
-              help="Hours to claim a chain or list offer before the bot moves to the next person. A host appointment uses its due time as the claim deadline."
+              help="Hours to claim an offer before the bot moves to the next person. A host appointment uses its due time as the claim deadline."
             >
               <div className="number-control">
                 <input

@@ -184,6 +184,28 @@ async function main() {
     await screenshot(`02-view-${view.toLowerCase().replace(/ /g, "-")}`);
   }
 
+  step = "audio previews";
+  await click("Settings");
+  const audioCard = await until("the audio preview card", async () => {
+    const text = await bodyText();
+    const index = text.indexOf("Audio previews");
+    return index >= 0 ? text.slice(index, index + 500) : null;
+  });
+  if (process.env.MSW_SMOKE_SIDECAR === "1") {
+    if (!audioCard.includes("Bundled")) {
+      throw new Error(
+        `the packaged openmpt123 sidecar is not reported as bundled:\n${audioCard}`,
+      );
+    }
+  } else if (
+    !audioCard.includes("Off") ||
+    !audioCard.includes("Install openmpt123 (or use the bundled copy) for preview")
+  ) {
+    throw new Error(`the missing openmpt123 state is not reported:\n${audioCard}`);
+  }
+  await assertHealthy("audio previews");
+  await screenshot("07-audio-previews");
+
   step = "connect the bot";
   await click("Connect the bot");
   await until("the bot dialog", async () =>

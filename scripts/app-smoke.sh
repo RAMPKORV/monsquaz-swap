@@ -32,6 +32,25 @@ if [ ! -x "$APP" ]; then
   exit 1
 fi
 
+# The app resolves openmpt123 next to its binary first (D-091). Stage the
+# sidecar for this smoke, as the installer does. A missing copy is also a
+# valid run: the smoke then asserts the reported degradation.
+SIDECAR="$(dirname "$APP")/openmpt123"
+if [ ! -x "$SIDECAR" ]; then
+  TARGET_TRIPLE="$(rustc -vV | awk '/^host:/ {print $2}')"
+  BUILT="src-tauri/binaries/openmpt123-$TARGET_TRIPLE"
+  if [ -x "$BUILT" ]; then
+    cp "$BUILT" "$SIDECAR"
+  elif command -v openmpt123 >/dev/null 2>&1; then
+    cp "$(command -v openmpt123)" "$SIDECAR"
+  fi
+fi
+if [ -x "$SIDECAR" ]; then
+  export MSW_SMOKE_SIDECAR=1
+else
+  export MSW_SMOKE_SIDECAR=0
+fi
+
 # A true first launch: empty data, config, cache, and no stored bot token.
 rm -rf "$OUT"
 mkdir -p "$OUT"/{data,config,cache,state}

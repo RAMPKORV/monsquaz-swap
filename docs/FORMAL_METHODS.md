@@ -348,8 +348,8 @@ Every send carries the row nonce, and Discord stores a repeated nonce once.
 `Crash` loses the in-flight responses but keeps the SQLite rows; `Restart`
 brings the worker back. The number of crashes is bounded. The model proves
 safety across lost responses, crashes, and the retry budget. The retry budget
-stands for the 24-hour retry window; the backoff delay and wall-clock time are
-outside the model. The model assumes that the Discord nonce window covers the
+stands for the retry limit: 24 hours and at least 12 failed attempts. The
+backoff delay and wall-clock time are outside the model. The model assumes that the Discord nonce window covers the
 gap between two sends of one row.
 
 The schedule model checks:

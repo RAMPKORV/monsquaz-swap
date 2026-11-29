@@ -25,8 +25,11 @@ use crate::effects::Effect;
 
 const BACKOFF_BASE_SECS: i64 = 30;
 const BACKOFF_CAP_SECS: i64 = 900;
-/// A row fails after this long of transient errors since the first one.
+/// A row fails after this long of transient errors since the first one, and
+/// only after `MIN_FAILED_ATTEMPTS` failed attempts. The attempts happen only
+/// while the app runs, so a long shutdown alone cannot fail a row.
 const RETRY_WINDOW_SECS: i64 = 86_400;
+const MIN_FAILED_ATTEMPTS: i64 = 12;
 const PAYLOAD_VERSION: u8 = 1;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -697,7 +700,7 @@ impl DeliveryWorker {
         error: &str,
         report: &mut DeliveryReport,
     ) -> Result<(), DeliveryError> {
-        if now - row.retry_since.unwrap_or(now) >= RETRY_WINDOW_SECS {
+        if retries_spent(row, now) {
             if self.fail(conn, row, now, error)? {
                 report.failed += 1;
             }
@@ -848,7 +851,7 @@ pub async fn dispatch_pending(
                 DeliveryRepo::mark_failed(db.conn(), &row.id, now, &error.to_string())?;
                 report.failed += 1;
             }
-            Err(error) if now - row.retry_since.unwrap_or(now) >= RETRY_WINDOW_SECS => {
+            Err(error) if retries_spent(&row, now) => {
                 DeliveryRepo::mark_failed(db.conn(), &row.id, now, &error.to_string())?;
                 report.failed += 1;
             }
@@ -1045,6 +1048,13 @@ fn user_of(delivery: &PendingDelivery) -> Option<&str> {
         | PendingDelivery::Restore { user_id, .. } => Some(user_id),
         PendingDelivery::Channel { .. } | PendingDelivery::HostAlert { .. } => None,
     }
+}
+
+/// True when a transient failure now ends the retries. `row.attempts`
+/// excludes the attempt that failed now.
+fn retries_spent(row: &DeliveryRecord, now: i64) -> bool {
+    now - row.retry_since.unwrap_or(now) >= RETRY_WINDOW_SECS
+        && row.attempts + 1 >= MIN_FAILED_ATTEMPTS
 }
 
 /// Capped exponential backoff. The jitter (0 to 20 percent) comes from the row
@@ -1514,13 +1524,21 @@ mod worker_alerts {
             }
             .dedupe_key(10)
         );
-        discord.fail_next_dm(DiscordError::Transport("offline".to_string()));
-        let _ = worker.drain(&discord, 20, 10).await.unwrap();
+        let mut now = 20;
+        for _ in 0..MIN_FAILED_ATTEMPTS - 1 {
+            discord.fail_next_dm(DiscordError::Transport("offline".to_string()));
+            let _ = worker.drain(&discord, now, 10).await.unwrap();
+            now = DeliveryRepo::get(db.lock().unwrap().conn(), &key)
+                .unwrap()
+                .unwrap()
+                .next_attempt_at;
+        }
         let row = DeliveryRepo::get(db.lock().unwrap().conn(), &key)
             .unwrap()
             .unwrap();
         assert_eq!(row.status, "pending");
         assert_eq!(row.retry_since, Some(20));
+        assert!(now < 20 + RETRY_WINDOW_SECS);
         // One more failure after the retry window fails the row.
         discord.fail_next_dm(DiscordError::Transport("offline".to_string()));
         let report = worker
@@ -1879,5 +1897,22 @@ mod worker_alerts {
             DeliveryRepo::count_pending(db.lock().unwrap().conn()).unwrap(),
             0
         );
+    }
+
+    #[tokio::test]
+    async fn a_long_shutdown_does_not_fail_a_row_on_its_next_attempt() {
+        let delivery = dm("u1", "hello");
+        let (db, store, _directory) = worker_with(&delivery);
+        let discord = FakeDiscord::new();
+        let worker = DeliveryWorker::new(db.clone(), store);
+        discord.fail_next_dm(DiscordError::Transport("offline".to_string()));
+        assert_eq!(worker.drain(&discord, 20, 10).await.unwrap().retried, 1);
+        let row_before = row(&db, &delivery, 10);
+        assert_eq!((row_before.retry_since, row_before.attempts), (Some(20), 1));
+        // The app was shut down for 30 hours. The network is not up yet.
+        discord.fail_next_dm(DiscordError::Transport("offline".to_string()));
+        let report = worker.drain(&discord, 20 + 30 * 3_600, 10).await.unwrap();
+        assert_eq!(report.failed, 0);
+        assert_eq!(row(&db, &delivery, 10).status, "pending");
     }
 }

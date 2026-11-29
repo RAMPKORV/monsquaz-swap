@@ -1,5 +1,5 @@
 use swap_files::{
-    FileKind, OpenMptRenderer, PrepareError, prepare_audio, prepare_module, sha256_hex,
+    FileKind, OpenMptRenderer, PrepareError, ScrubError, prepare_audio, prepare_module, sha256_hex,
 };
 
 /// Seconds rendered for the A/B audio comparison. A short window is enough to
@@ -24,8 +24,7 @@ pub trait DeliveryPreparer: Send + Sync {
     ) -> Result<PreparedBytes, PrepareError>;
 }
 
-/// Use in tests and for a zip. The delivery bytes and the original bytes are
-/// the same.
+/// Use in tests. The delivery bytes and the original bytes are the same.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct PassthroughPreparer;
 
@@ -82,8 +81,9 @@ impl DeliveryPreparer for OpenMptPreparer {
                 let summary = serde_json::json!({ "removed": prepared.summary.removed });
                 (prepared, summary)
             }
-            // shortcut: a zip passes through unscrubbed, scrub or refuse zip seeds in the MSW-182 follow-up
-            _ if !kind.is_module() => return PassthroughPreparer.prepare(bytes, kind, extension),
+            // A zip hides names and unscrubbed modules; it is only for the
+            // starter pack, never a seed or an edit (MSW-182).
+            _ if !kind.is_module() => return Err(ScrubError::Unsupported(kind).into()),
             _ => {
                 let prepared = prepare_module(&self.renderer, bytes, kind, extension, AB_SECONDS)?;
                 let summary = serde_json::json!({
@@ -178,12 +178,14 @@ mod tests {
     }
 
     #[test]
-    fn a_zip_uses_the_passthrough() {
-        let prepared = OpenMptPreparer::default()
+    fn a_zip_is_refused() {
+        let error = OpenMptPreparer::default()
             .prepare(b"PK\x03\x04", FileKind::Zip, "zip")
-            .unwrap();
-        assert_eq!(prepared.delivery, b"PK\x03\x04");
-        assert_eq!(prepared.scrub_summary_json, "{}");
+            .unwrap_err();
+        assert!(matches!(
+            error,
+            PrepareError::Scrub(swap_files::ScrubError::Unsupported(FileKind::Zip))
+        ));
     }
 
     // scenario: Metadata is scrubbed and checked

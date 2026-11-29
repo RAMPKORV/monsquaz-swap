@@ -969,8 +969,7 @@
           "xm",
           "mod",
           "s3m",
-          "mptm",
-          "zip"
+          "mptm"
         ],
         "maxFileMib": 20
       },
@@ -1586,8 +1585,7 @@
           "xm",
           "mod",
           "s3m",
-          "mptm",
-          "zip"
+          "mptm"
         ],
         "asyncClaimsPerParticipant": 4,
         "asyncExpectedSongs": 10,

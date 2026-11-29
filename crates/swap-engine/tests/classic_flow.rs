@@ -389,6 +389,53 @@ fn a_delivered_audio_seed_has_no_tags_and_an_opaque_name() {
 }
 
 #[test]
+fn a_zip_seed_is_refused_even_when_an_old_event_allows_zip() {
+    let mut settings = EventSettings::default();
+    settings.allowed_extensions.push("zip".to_string());
+    let fixture = Fixture::with_settings(1, 0, settings);
+    let user_id = user(1);
+    let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    writer
+        .start_file("Secret Artist.it", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    std::io::Write::write_all(&mut writer, &seed_bytes(3)).unwrap();
+    let bytes = writer.finish().unwrap().into_inner();
+    let error = join_with_seed(
+        &fixture.db,
+        &fixture.store,
+        &swap_engine::OpenMptPreparer::default(),
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: &user_id,
+            display_name: "User 1",
+            timezone: "Europe/Stockholm",
+            max_handoffs: 20,
+            filename: "seed.zip",
+            bytes: &bytes,
+        },
+        T0,
+    )
+    .unwrap_err();
+    assert!(matches!(
+        error,
+        EngineError::Prepare(PrepareError::Scrub(swap_files::ScrubError::Unsupported(
+            FileKind::Zip
+        )))
+    ));
+    assert!(
+        ParticipantRepo::get(fixture.db.conn(), EVENT, &user_id)
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        TrackRepo::list_for_event(fixture.db.conn(), EVENT)
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
 fn a_failed_preparation_does_not_store_a_seed() {
     let fixture = Fixture::new(1, 0);
     let user_id = user(1);

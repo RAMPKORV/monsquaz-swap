@@ -2045,18 +2045,28 @@ fn terminal_join(error: &EngineError) -> bool {
 /// The scrub cannot remove Ogg tags safely, so the app refuses Ogg (MSW-182).
 const OGG_REFUSED: &str = "Ogg files are not accepted. Send WAV, FLAC or MP3 instead.";
 
-fn is_ogg_refusal(error: &EngineError) -> bool {
-    matches!(
-        error,
+/// A zip is only for the starter pack, never a seed or an edit (MSW-182).
+const ZIP_REFUSED: &str = "Send the module file itself, not a zip.";
+
+/// The plain refusal for a file kind that the app never delivers.
+fn refused_kind(error: &EngineError) -> Option<&'static str> {
+    match error {
         EngineError::Prepare(swap_files::PrepareError::Scrub(
-            swap_files::ScrubError::Unsupported(swap_files::FileKind::Ogg)
-        ))
-    )
+            swap_files::ScrubError::Unsupported(kind),
+        )) => match kind {
+            swap_files::FileKind::Ogg => Some(OGG_REFUSED),
+            swap_files::FileKind::Zip => Some(ZIP_REFUSED),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 fn join_message(error: &EngineError) -> String {
+    if let Some(text) = refused_kind(error) {
+        return text.to_string();
+    }
     match error {
-        error if is_ogg_refusal(error) => OGG_REFUSED.to_string(),
         EngineError::AlreadySeeded => "You already sent a seed.".to_string(),
         EngineError::ParticipantLeft => "You left this swap.".to_string(),
         EngineError::WrongEventState { .. } => crate::copy::SEED_NOT_ADDED.to_string(),
@@ -2133,8 +2143,10 @@ fn terminal_claim(error: &EngineError) -> bool {
 }
 
 fn submit_message(error: &EngineError) -> String {
+    if let Some(text) = refused_kind(error) {
+        return text.to_string();
+    }
     match error {
-        error if is_ogg_refusal(error) => OGG_REFUSED.to_string(),
         EngineError::NoActiveAssignment => {
             "You have no active track. Claim an offer first.".to_string()
         }
@@ -2244,6 +2256,21 @@ mod tests {
         assert_eq!(
             OGG_REFUSED,
             "Ogg files are not accepted. Send WAV, FLAC or MP3 instead."
+        );
+    }
+
+    #[test]
+    fn a_zip_file_gets_a_plain_refusal() {
+        let error = EngineError::Prepare(swap_files::PrepareError::Scrub(
+            swap_files::ScrubError::Unsupported(swap_files::FileKind::Zip),
+        ));
+        assert_eq!(
+            join_message(&error),
+            "Send the module file itself, not a zip."
+        );
+        assert_eq!(
+            submit_message(&error),
+            "Send the module file itself, not a zip."
         );
     }
 

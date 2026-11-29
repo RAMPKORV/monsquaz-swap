@@ -18,7 +18,7 @@ const intros = [
   "Check the shape, then create the event.",
 ];
 
-const extensions = ["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "wav", "flac", "mp3", "ogg", "zip"];
+const extensions = ["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "wav", "flac", "mp3", "zip"];
 
 function claimReminderInvalid(draft: EventDraft): boolean {
   return (

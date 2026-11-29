@@ -252,7 +252,7 @@ impl World {
             "roundWindowHours": 48,
             "quietHoursStart": 22,
             "quietHoursEnd": 8,
-            "allowlist": ["it", "xm", "mod", "s3m", "mptm", "zip"],
+            "allowlist": ["it", "xm", "mod", "s3m", "mptm"],
             "packType": "Module template + samples",
             "packRequired": true,
             "groupMode": if shape.groups > 1 { "Manual" } else { "Single group" },

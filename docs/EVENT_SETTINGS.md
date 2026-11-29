@@ -187,10 +187,9 @@ Rules:
 
 | Setting | Default | Options | Lock at commit |
 |---|---|---|---|
-| Allowlist | Modules, audio, zip | Any list of extensions | Yes |
+| Allowlist | Modules, audio | Any list of module and audio extensions | Yes |
 | Module extensions | `.it`, `.mptm`, `.xm`, `.mod`, `.s3m`, `.mtm`, `.669` | Per-event | Yes |
 | Audio extensions | `.wav`, `.flac`, `.mp3` | Per-event | Yes |
-| Archive extensions | `.zip` | Per-event | Yes |
 | Format change | Forbidden | Forbidden; allowed with warning | Yes |
 | Maximum file size | 20 MiB | 1–20 MiB | Yes |
 | Oversized fallback | Bot downloads link; else host import | Bot download; host import; reject | No |
@@ -207,6 +206,8 @@ Rules:
 - The app must remove the tags from a WAV, FLAC, or MP3 file before delivery.
   The audio data must not change.
 - The app must refuse an Ogg file. The scrub cannot remove Ogg tags safely.
+- The app must refuse a zip file as a seed or an edit, also when an old
+  event allowlist contains `.zip`. A zip is only for the starter pack.
 
 ## 7. Delivery and claim
 

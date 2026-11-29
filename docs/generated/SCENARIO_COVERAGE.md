@@ -2,24 +2,24 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 295 scenarios. Mapped: 186. Pending: 109. Exempt: 0.
+Total: 313 scenarios. Mapped: 205. Pending: 108. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
-| `anonymity.feature` | 15 | 4 | 11 | 0 |
+| `anonymity.feature` | 15 | 5 | 10 | 0 |
 | `async_queue.feature` | 42 | 34 | 8 | 0 |
 | `core_invariants.feature` (cucumber) | 6 | 6 | 0 | 0 |
-| `deadlines_and_extensions.feature` | 21 | 11 | 10 | 0 |
-| `delivery.feature` | 14 | 7 | 7 | 0 |
+| `deadlines_and_extensions.feature` | 25 | 15 | 10 | 0 |
+| `delivery.feature` | 17 | 10 | 7 | 0 |
 | `files.feature` | 10 | 1 | 9 | 0 |
 | `fill_ins.feature` | 29 | 28 | 1 | 0 |
 | `groups.feature` | 12 | 5 | 7 | 0 |
 | `host_ui.feature` | 9 | 9 | 0 | 0 |
-| `join_and_seed.feature` | 33 | 21 | 12 | 0 |
-| `ops.feature` | 49 | 40 | 9 | 0 |
-| `participation.feature` | 7 | 3 | 4 | 0 |
+| `join_and_seed.feature` | 36 | 24 | 12 | 0 |
+| `ops.feature` | 51 | 42 | 9 | 0 |
+| `participation.feature` | 11 | 7 | 4 | 0 |
 | `privacy.feature` | 8 | 2 | 6 | 0 |
-| `reveal.feature` | 18 | 6 | 12 | 0 |
+| `reveal.feature` | 20 | 8 | 12 | 0 |
 | `scheduling.feature` | 12 | 6 | 6 | 0 |
 | `security.feature` | 10 | 3 | 7 | 0 |
 
@@ -30,7 +30,6 @@ Total: 295 scenarios. Mapped: 186. Pending: 109. Exempt: 0.
 - A participant view hides the owner (pending)
 - The host store keeps a readable name (pending)
 - Public progress does not expose a person (pending)
-- An open schedule shows assignments only (pending)
 - The host planner shows the R1 seed band (pending)
 - Comments are host and reveal only (pending)
 - Skips stay private (pending)

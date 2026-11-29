@@ -605,8 +605,10 @@ task, the actions, a literal part of the real text (`says`), the source file,
 and the delivery variant. `HostViews` holds the mission-control lines and
 next actions. `scripts/tests/guidance-catalog.test.mjs` fails when the model
 and the code differ: a missing text, other buttons in the production
-`deliver` arm, a text action (`send_file`, `extend`) that the text does not
-ask for, or a host text with "Nothing needs you" for an expected task. A change to these files runs the
+`deliver` arm, a file reply that the text does not ask for, a text that
+names a slash command (D-086), or a host text with "Nothing needs you" for an
+expected task. The deadline prompt carries the extension buttons
+(`PromptAction::Extend`: 1, 6, and 12 more hours) and Leave. A change to these files runs the
 formal gate. The model covers the classic flow only. The async queue, pause
 and resume, reminders, groups, the outbox, and the message text are outside
 the model. A stale button on an old message is outside the model. Five

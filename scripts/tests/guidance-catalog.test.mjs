@@ -3,7 +3,8 @@
 // - `says` is a literal part of the file `src`;
 // - the buttons that the production `deliver` arm for `via` sends equal the
 //   button actions of the entry;
-// - `send_file` and `extend` are in the entries whose text asks for them;
+// - `send_file` is in the entries whose text asks for it, and no text names
+//   a slash command (D-086);
 // - a host text with "Nothing needs you" announces no task, and a host text
 //   for a task does not say it.
 import assert from "node:assert/strict";
@@ -35,9 +36,12 @@ export function parseBlock(text, block) {
   return entries;
 }
 
-const BUTTON_ACTIONS = new Set(["claim", "skip", "leave", "restore_ok", "restore_no"]);
+const BUTTON_ACTIONS = new Set(["claim", "skip", "leave", "extend", "restore_ok", "restore_no"]);
 const BUTTON_HELPERS = {
   "offer_buttons(": ["claim", "skip", "leave"],
+  // prompt_buttons carries the PromptAction buttons (Extend on the deadline
+  // prompt: 1, 6, and 12 more hours) and Leave.
+  "prompt_buttons(": ["extend", "leave"],
   "restore_buttons(": ["restore_ok", "restore_no"],
   "leave_button(": ["leave"],
 };
@@ -82,7 +86,8 @@ test("every participant message with a task matches the code", () => {
     const modelButtons = entry.actions.filter((action) => BUTTON_ACTIONS.has(action)).sort();
     assert.deepEqual(modelButtons, deliverButtons(delivery, entry.via), `${name}: buttons differ from deliver`);
     assert.equal(entry.actions.includes("send_file"), /\bsend\b/i.test(entry.says), `${name}: send_file`);
-    assert.equal(entry.actions.includes("extend"), entry.says.includes("/swap extend"), `${name}: extend`);
+    // D-086: an action is a button or the file reply, never a slash command.
+    assert.ok(!entry.says.includes("/swap"), `${name}: names a slash command`);
   }
 });
 

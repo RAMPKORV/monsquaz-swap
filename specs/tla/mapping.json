@@ -300,11 +300,15 @@
       "covers": [
         {
           "path": "crates/swap-engine/src/delivery.rs",
-          "functions": ["offer_content", "offer_buttons", "leave_button", "restore_buttons", "RESTORE_TEXT"]
+          "functions": ["offer_content", "offer_buttons", "leave_button", "restore_buttons", "RESTORE_TEXT", "PendingDelivery::ActionPrompt"]
         },
         {
           "path": "crates/swap-engine/src/effects.rs",
-          "functions": ["dispatch (Prompt, ClaimReminder, Offer buttons)"]
+          "functions": ["dispatch (Prompt, ClaimReminder, Offer buttons)", "PromptAction", "prompt_buttons"]
+        },
+        {
+          "path": "crates/swap-engine/src/preferences.rs",
+          "functions": ["extend_buttons"]
         },
         {
           "path": "crates/swap-engine/src/engine.rs",

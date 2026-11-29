@@ -4153,19 +4153,19 @@ async fn the_deadline_prompt_offers_the_file_and_extension_buttons() {
             "Leave event"
         ]
     );
-    let hours: Vec<Option<String>> = prompt.message.buttons[..3]
+    // Each hour button carries its hour count for this turn.
+    let hours: Vec<String> = prompt.message.buttons[..3]
         .iter()
         .map(|button| {
-            swap_discord::CustomId::parse(&button.custom_id)
+            let token = swap_discord::CustomId::parse(&button.custom_id)
                 .unwrap()
                 .token()
-                .map(str::to_string)
+                .unwrap()
+                .to_string();
+            token.split('-').next().unwrap().to_string()
         })
         .collect();
-    assert_eq!(
-        hours,
-        [Some("1".into()), Some("6".into()), Some("12".into())]
-    );
+    assert_eq!(hours, ["1", "6", "12"]);
 }
 
 // scenario: An extension message says to send the edited file

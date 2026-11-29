@@ -137,9 +137,15 @@ The app stores the token in the OS keychain. It never shows the token again.
 12. The app stops the bot and replaces the event data. It keeps the replaced event data in a recovery folder.
 13. Choose "Open recovery folder" to see the replaced event data.
 14. The bot token stays in the operating system keychain. Choose "Reconnect bot" to start the bot.
-15. An older backup removes claims and submissions after the backup. A participant can receive a track that they already had. Restore only if you must.
-16. Choose "Delete all backups" and type `DELETE` to delete backups for every event.
-17. The bot lock stops two computers from running the bot for the same data folder.
-18. If the app shows "Another computer", stop the bot on that computer. Choose "Take over" and type `TAKE OVER`.
-19. The bot lock clears 5 minutes after the last check. Choose "Check bot lock" to check again.
-20. Test a restore before the first real event.
+15. An older backup removes claims and submissions after the backup. Restore only if you must.
+16. After a restore of an active or paused event, the bot sends nothing until the restore check ends. The check starts when the bot starts.
+17. The bot reads its own DMs and private delivery threads. It marks each track that it sent after the backup as seen. It sends nothing during the check.
+18. A participant file from after the backup stays in the DM. The bot reads it again when the turn is open. Otherwise the host decides.
+19. The Backups card shows the result. The host channel gets one summary.
+20. If the bot cannot read Discord, the card shows why. Fix the cause. The app tries again every 30 seconds.
+21. If the check cannot pass, choose "Send without a full check" and type `SEND WITHOUT CHECK`. A participant whose DMs the bot cannot read can then get a track again.
+22. Choose "Delete all backups" and type `DELETE` to delete backups for every event.
+23. The bot lock stops two computers from running the bot for the same data folder.
+24. If the app shows "Another computer", stop the bot on that computer. Choose "Take over" and type `TAKE OVER`.
+25. The bot lock clears 5 minutes after the last check. Choose "Check bot lock" to check again.
+26. Test a restore before the first real event.

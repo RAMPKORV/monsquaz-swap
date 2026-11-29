@@ -161,6 +161,7 @@ describes.
 | Reveal gate | `specs/tla/SwapReveal.tla` | MSW-041 | implemented |
 | Single-writer guard and fencing | `specs/tla/SwapWriter.tla` | — | implemented |
 | Inbound DM recovery and outage deadlines | `specs/tla/SwapInbound.tla` | — | implemented |
+| Restore check after a restore during an event | `specs/tla/SwapRestore.tla` | MSW-183 | implemented |
 | Rust mutation testing | `cargo-mutants` nightly | MSW-097 | planned |
 
 ## Gates
@@ -944,6 +945,33 @@ model the 60-second restart threshold, several participants, several events, a
 failed DM fetch, the clock skew window of the claim cutoff, or the host
 keep-waiting choice. A gateway gap holds the tick but opens no welcome-back
 card. Only an app outage opens a card.
+
+## Restore check
+
+`SwapRestore.tla` models D-090. The database holds the seen ledger and the
+outbox. A restore puts both back to the backup and sets the restore check to
+pending. The bot's DM history (`got`) never goes back. While the check is
+pending, no claim and no send runs. The check adds every track in the DMs to
+the seen ledger and removes a queued file that is already in a DM.
+
+The model checks these properties:
+
+- `NoRepeat`: no person gets a new turn on a track that they already got,
+  across any number of backups and restores.
+- `NoDuplicateFile`: no track file reaches the same person two times.
+- `SeenCoversDms`: when no check is pending, the seen ledger holds every DM
+  track.
+
+The mutation set removes the pending state, the merge of the DM tracks, the
+claim hold, the send hold, and the outbox cleanup. Each mutation breaks
+`NoRepeat` or `NoDuplicateFile`.
+
+The model covers `restore_backup`, `mark_pending`, `recover`,
+`cancel_delivered_files`, the send gate in `DeliveryWorker::drain`, and the
+participant hold in `InboundService`. It does not model the offer, a skip, a
+submission, or the host choice to send without a full check. That choice
+accepts the risk on purpose. It does not model a Discord read error: the check
+then stays pending, which the model allows.
 
 ## Trace validation
 

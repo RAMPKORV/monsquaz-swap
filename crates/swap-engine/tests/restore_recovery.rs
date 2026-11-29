@@ -213,7 +213,6 @@ fn fallback() -> DiscordChannelId {
     DiscordChannelId::new("fallback")
 }
 
-// scenario: A restore during an event reads the bot DMs before the bot sends
 #[tokio::test]
 async fn a_restore_finds_the_turns_after_the_backup_before_anything_is_sent() {
     let drill = Drill::new();
@@ -280,7 +279,6 @@ fn pending_files(db: &Arc<Mutex<Db>>) -> usize {
         .count()
 }
 
-// scenario: A restore check that cannot read Discord keeps sending paused
 #[tokio::test]
 async fn a_failed_read_keeps_sending_paused_and_says_why() {
     let drill = Drill::new();
@@ -317,7 +315,6 @@ async fn a_failed_read_keeps_sending_paused_and_says_why() {
     assert!(seen(&db, &offers[0].2, &offers[0].0));
 }
 
-// scenario: The host resumes sending without the restore check
 #[tokio::test]
 async fn the_host_can_skip_the_check_only_with_the_typed_confirmation() {
     let drill = Drill::new();
@@ -350,7 +347,6 @@ async fn the_host_can_skip_the_check_only_with_the_typed_confirmation() {
     assert!(drill.drain(&db, T0 + 540).await > 0);
 }
 
-// scenario: A restore check finds a turn in a round that the backup does not have
 #[tokio::test]
 async fn a_turn_in_a_round_after_the_backup_is_seen_and_needs_a_decision() {
     let drill = Drill::new();

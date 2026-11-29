@@ -2079,7 +2079,6 @@ mod tests {
         assert!(!fence.still_writer(db.conn()));
     }
 
-    // scenario: The host resumes sending without the restore check
     #[test]
     fn the_restore_check_shows_its_state_and_the_skip_needs_the_typed_words() {
         let dir = tempfile::tempdir().unwrap();

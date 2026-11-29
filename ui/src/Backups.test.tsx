@@ -819,7 +819,6 @@ describe("BackupCard", () => {
     expect(onBotLock).toHaveBeenCalledWith(status().writer);
   });
 
-  // scenario: A restore check that cannot read Discord keeps sending paused
   it("shows why the restore check stopped and asks for the typed words to skip it", async () => {
     vi.mocked(loadBackupStatus).mockResolvedValue(
       status({
@@ -880,7 +879,6 @@ describe("BackupCard", () => {
     ).toBeGreaterThan(0);
   });
 
-  // scenario: A restore during an event reads the bot DMs before the bot sends
   it("shows a waiting restore check and the finished summary", async () => {
     vi.mocked(loadBackupStatus).mockResolvedValue(
       status({

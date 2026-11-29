@@ -647,7 +647,6 @@ async fn a_gateway_gap_holds_the_deadline_tick_until_the_backfill_ends() {
     assert_eq!(open_decisions(&db, "overdue"), 0);
 }
 
-// scenario: A restore check that cannot read Discord keeps sending paused
 #[tokio::test]
 async fn a_pending_restore_check_holds_a_participant_without_a_dm_cursor() {
     let setup = started_event();

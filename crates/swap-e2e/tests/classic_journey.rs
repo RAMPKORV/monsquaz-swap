@@ -366,7 +366,6 @@ fn worked_pairs(app: &HeadlessApp, event: &str) -> Vec<(String, String)> {
     })
 }
 
-// scenario: A restore during an event reads the bot DMs before the bot sends
 #[tokio::test(flavor = "multi_thread")]
 async fn a_restore_in_the_middle_of_an_event_gives_no_track_twice() {
     let app = HeadlessApp::start().await.expect("the app must start");

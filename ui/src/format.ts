@@ -66,6 +66,19 @@ export function formatInstant(epochSecs: number, zone?: string): string {
   return `${p.weekday} ${p.day} ${p.month} · ${p.hour}:${p.minute}`;
 }
 
+/** A dated instant for records that can be old, such as backups: "27 Nov 2026 · 18:00". */
+export function formatStamp(epochSecs: number, zone?: string): string {
+  const p = parts("stamp", epochSecs, zone, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  return `${p.day} ${p.month} ${p.year} · ${p.hour}:${p.minute}`;
+}
+
 /** A calendar date: "27 Nov 2026". */
 export function formatDate(epochSecs: number, zone?: string): string {
   const p = parts("date", epochSecs, zone, {

@@ -4,6 +4,7 @@ import {
   formatDay,
   formatInstant,
   formatRelative,
+  formatStamp,
   formatWeekdayDay,
   localZone,
   parseZonedInput,
@@ -23,6 +24,10 @@ describe("format", () => {
     expect(formatDate(friday, "Europe/Stockholm")).toBe("27 Nov 2026");
     expect(formatDay(friday, "Europe/Stockholm")).toBe("27 Nov");
     expect(formatWeekdayDay(friday, "Europe/Stockholm")).toBe("Fri 27 Nov");
+  });
+
+  it("keeps the year on a stamp, so an old backup never reads as recent", () => {
+    expect(formatStamp(friday, "Europe/Stockholm")).toBe("27 Nov 2026 · 18:00");
   });
 
   it("formats relative times", () => {

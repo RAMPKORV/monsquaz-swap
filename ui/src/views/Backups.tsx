@@ -25,7 +25,7 @@ import {
   revealBackupFolder,
   takeOverWriter,
 } from "../data/client";
-import { formatInstant } from "../format";
+import { formatInstant, formatStamp } from "../format";
 
 const kindLabel: Record<string, string> = {
   transition: "Before a stage change",
@@ -586,7 +586,7 @@ export function BackupCard({
         <ProblemView
           problem={{
             code: lastFailure.code,
-            message: `The last backup failed at ${formatInstant(lastFailure.at, timezone)}. The app did not change your event data. ${lastFailureFixFor(lastFailure)}`,
+            message: `The last backup failed at ${formatStamp(lastFailure.at, timezone)}. The app did not change your event data. ${lastFailureFixFor(lastFailure)}`,
             detail: lastFailure.detail,
           }}
           tone="warning"
@@ -851,7 +851,7 @@ export function BackupCard({
                   </div>
                   <span className="backup-history__time">
                     {item.complete
-                      ? formatInstant(item.createdAt, timezone)
+                      ? formatStamp(item.createdAt, timezone)
                       : "Not written"}
                   </span>
                 </li>
@@ -1697,7 +1697,7 @@ function RestoreWizard({
           <p>
             {eventCount(preview?.events.length ?? 0)} restored from{" "}
             {kindSentenceFor(preview?.kind)} at{" "}
-            {formatInstant(preview?.createdAt ?? 0, timezone)} ({timezone})
+            {formatStamp(preview?.createdAt ?? 0, timezone)} ({timezone})
             {source?.folderName ? (
               <>
                 {" "}
@@ -1762,7 +1762,7 @@ function RestoreWizard({
           <p>
             {eventCount(done.events.length)} restored from{" "}
             {kindSentenceFor(doneKind ?? undefined)} at{" "}
-            {formatInstant(preview?.createdAt ?? 0, timezone)} ({timezone})
+            {formatStamp(preview?.createdAt ?? 0, timezone)} ({timezone})
             {source?.folderName ? (
               <>
                 {" "}

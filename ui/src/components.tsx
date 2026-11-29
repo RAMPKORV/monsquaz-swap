@@ -265,6 +265,7 @@ export function ErrorState({
   onRetry: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const reportHelpId = useId();
 
   async function copyCode() {
     if (!navigator.clipboard) {
@@ -296,10 +297,18 @@ export function ErrorState({
         <Button variant="primary" icon="refresh" onClick={onRetry}>
           Retry
         </Button>
-        <Button variant="secondary" onClick={() => void reportProblem(code)}>
+        <Button
+          variant="secondary"
+          onClick={() => void reportProblem(code)}
+          describedBy={reportHelpId}
+        >
           Report the problem
         </Button>
       </div>
+      <p className="field-help" id={reportHelpId}>
+        Report the problem opens a public GitHub issue with only the error code
+        and the app version.
+      </p>
     </div>
   );
 }

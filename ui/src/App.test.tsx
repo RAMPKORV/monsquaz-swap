@@ -511,7 +511,7 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
-  // TODO(first-launch) map after Gherkin approval: The host sees why Continue is off without an event name
+  // scenario: The host sees why Continue is not available without an event name
   it("does not show sample data as the event name on the first run", async () => {
     setUrl("?demo=1&state=empty&view=setup");
     render(<App />);
@@ -521,8 +521,10 @@ describe("App", () => {
     const next = screen.getByRole("button", { name: "Continue" });
     expect(next).toBeDisabled();
     expect(next).toHaveAccessibleDescription("Name the event to continue.");
+    expect(screen.getByText("Name the event to continue.")).toBeVisible();
     fireEvent.change(name, { target: { value: "Winter Swap" } });
     expect(next).toBeEnabled();
+    expect(screen.queryByText("Name the event to continue.")).not.toBeInTheDocument();
   });
 
   it("opens a prefilled issue from the help menu", async () => {

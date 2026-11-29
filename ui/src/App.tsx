@@ -35,6 +35,7 @@ import type {
 import {
   exportAuditCsv,
   HostError,
+  describeHostError,
   initialScenario,
   initialView,
   isDemoMode,
@@ -188,6 +189,7 @@ export default function App() {
     });
   };
   const [errorCode, setErrorCode] = useState("MSW-UI-001");
+  const [startDetail, setStartDetail] = useState<string | undefined>();
   const [themeChoice, setThemeChoice] = useState<HostSettings["theme"]>(() => {
     const value = new URLSearchParams(window.location.search).get("theme");
     return value === "light" || value === "dark" ? value : "system";
@@ -299,16 +301,20 @@ export default function App() {
         if (cancelled) {
           return;
         }
+        const problem = describeHostError(error, "MSW-UI-002");
+        // A full disk or a locked data folder does not fix itself: show it.
+        const dataProblem = problem.code.startsWith("MSW-DATA-");
         // The backend can still be starting (the first launch creates the
         // database). Keep the loading state and retry before an error.
-        if (scenario !== "error" && attempt < START_RETRY_MS.length) {
+        if (!dataProblem && scenario !== "error" && attempt < START_RETRY_MS.length) {
           retryTimer = window.setTimeout(
             () => load(attempt + 1),
             START_RETRY_MS[attempt],
           );
           return;
         }
-        setErrorCode(error instanceof HostError ? error.code : "MSW-UI-002");
+        setErrorCode(error instanceof HostError ? error.code : problem.code);
+        setStartDetail(dataProblem ? problem.message : undefined);
         setStatus("error");
         if (reloadFocus.current) {
           reloadFocus.current = false;
@@ -963,7 +969,7 @@ export default function App() {
       )
     ) : status === "error" ? (
       <div className="view">
-        <ErrorState code={errorCode} onRetry={retry} />
+        <ErrorState code={errorCode} detail={startDetail} onRetry={retry} />
       </div>
     ) : view === "mission" && mission ? (
       <MissionControlView
@@ -1124,7 +1130,7 @@ export default function App() {
       />
     ) : (
       <div className="view">
-        <ErrorState code={errorCode} onRetry={retry} />
+        <ErrorState code={errorCode} detail={startDetail} onRetry={retry} />
       </div>
     );
 

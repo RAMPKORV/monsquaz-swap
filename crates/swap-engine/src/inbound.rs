@@ -1692,9 +1692,6 @@ const NO_OPEN_OFFER: &str = "You have no open offer.";
 
 const CHOICE_FAILED: &str = "That choice did not work. Run /swap status to start again.";
 
-/// Host actions stay in the host app until the bot can check host rights.
-const HOST_APP_TEXT: &str = "Lock the signups, lock the schedule, and reveal in the host app. The bot cannot check host rights in Discord yet.";
-
 impl InboundService {
     pub async fn process(&self, event: InboundEvent) -> Result<(), String> {
         if !self.wait_for_backfill(&event.user_id().0).await {
@@ -1877,13 +1874,6 @@ impl InboundService {
                         self.title_command(&event_id, &user_id.0).await
                     }
                     swap_discord::SlashCommand::Join => self.handle_join(&user_id.0).await,
-                    swap_discord::SlashCommand::HostLock
-                    | swap_discord::SlashCommand::HostReveal
-                    | swap_discord::SlashCommand::HostStatus => {
-                        // shortcut: host actions answer with the host app only, add host buttons when the bot can check host rights (GATEWAY.md)
-                        self.notify(&user_id.0, HOST_APP_TEXT).await;
-                        Ok(())
-                    }
                     swap_discord::SlashCommand::Status => self.handle_status(&user_id.0).await,
                     swap_discord::SlashCommand::StepIn => {
                         self.notify(&user_id.0, STEP_IN_TEXT).await;

@@ -13,9 +13,6 @@ pub enum SlashCommand {
     Help,
     StepIn,
     Title,
-    HostLock,
-    HostReveal,
-    HostStatus,
 }
 
 pub fn parse_swap_subcommand(value: &str) -> Option<SlashCommand> {
@@ -31,9 +28,6 @@ pub fn parse_swap_subcommand(value: &str) -> Option<SlashCommand> {
         "help" => SlashCommand::Help,
         "stepin" => SlashCommand::StepIn,
         "title" => SlashCommand::Title,
-        "host-lock" => SlashCommand::HostLock,
-        "host-reveal" => SlashCommand::HostReveal,
-        "host-status" => SlashCommand::HostStatus,
         _ => return None,
     })
 }
@@ -50,15 +44,11 @@ mod tests {
     }
 
     #[test]
-    fn host_commands_are_recognized() {
-        assert_eq!(
-            parse_swap_subcommand("host-lock"),
-            Some(SlashCommand::HostLock)
-        );
-        assert_eq!(
-            parse_swap_subcommand("host-reveal"),
-            Some(SlashCommand::HostReveal)
-        );
+    fn host_commands_are_refused() {
+        // Hosts act in the host app. The bot has no host check.
+        for host in ["host-lock", "host-reveal", "host-status"] {
+            assert_eq!(parse_swap_subcommand(host), None, "/swap {host}");
+        }
     }
 
     #[test]

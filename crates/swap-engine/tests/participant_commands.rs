@@ -839,19 +839,3 @@ async fn a_reminder_carries_the_extension_buttons() {
         button(&reminder.buttons, label);
     }
 }
-
-#[tokio::test]
-async fn host_commands_take_no_option_and_change_nothing_from_discord() {
-    let fixture = started();
-    let (service, discord, db, _directory) = service(fixture);
-    for host in [SlashCommand::HostLock, SlashCommand::HostReveal] {
-        command(&service, &user(0), host).await;
-        assert!(
-            last_dm(&discord, &user(0)).contains("host app"),
-            "{host:?} must point to the host app"
-        );
-    }
-    let db = db.lock().unwrap();
-    let event = swap_db::EventRepo::get(db.conn(), EVENT).unwrap().unwrap();
-    assert_eq!(event.state, swap_core::EventState::Active);
-}

@@ -20,9 +20,6 @@ pub const SWAP_SUBCOMMANDS: &[(&str, &str)] = &[
     ("help", "Show the participant help."),
     ("stepin", "How stepping in works."),
     ("title", "Name the track you finished."),
-    ("host-lock", "Lock the roster or schedule."),
-    ("host-reveal", "Reveal the event."),
-    ("host-status", "Show host diagnostics."),
 ];
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
@@ -1139,7 +1136,7 @@ mod tests {
 
     #[test]
     fn the_command_set_covers_every_contract_subcommand() {
-        assert_eq!(SWAP_SUBCOMMANDS.len(), 14);
+        assert_eq!(SWAP_SUBCOMMANDS.len(), 11);
         let description = |wanted: &str| {
             SWAP_SUBCOMMANDS
                 .iter()
@@ -1157,7 +1154,7 @@ mod tests {
         assert!(
             SWAP_SUBCOMMANDS
                 .iter()
-                .any(|(name, _)| *name == "host-lock")
+                .all(|(name, _)| !name.starts_with("host-"))
         );
         for (name, _) in SWAP_SUBCOMMANDS {
             assert!(

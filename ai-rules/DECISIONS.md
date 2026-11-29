@@ -911,5 +911,5 @@ for the track count and then the timezone. A title prompt has a "Name the
 track" button. A deadline prompt has 1, 6, and 12 hour buttons. A button binds
 to the person and to the turn, so a double press is one action.
 **Consequences:** a registration test fails when a subcommand has an option.
-The host commands answer with the host app until the bot can check host
-rights in Discord (see `docs/GATEWAY.md`).
+The swap command has no host subcommand. Hosts act in the host app. Host
+buttons in Discord need a host check first (see `docs/GATEWAY.md`).

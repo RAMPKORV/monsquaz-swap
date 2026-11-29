@@ -798,14 +798,32 @@ mod tests {
 
     // D-086: people never type a parameter. Buttons, select steps, and
     // one-field modals carry every choice.
+    // scenario: The bot registers the guild command
     #[test]
     fn no_subcommand_has_an_option() {
         let command = swap_command(Id::new(42));
+        // The check covers every registered subcommand, not an empty list.
+        assert_eq!(command.options.len(), crate::SWAP_SUBCOMMANDS.len());
+        assert!(!command.options.is_empty());
         for subcommand in &command.options {
             assert!(
                 subcommand.options.as_ref().is_none_or(Vec::is_empty),
                 "/swap {} has options",
                 subcommand.name
+            );
+        }
+    }
+
+    // `register_commands` uses a bulk overwrite (`set_guild_commands`), so a
+    // removed subcommand disappears from the guild on the next start.
+    // scenario: The bot registers no host command
+    #[test]
+    fn the_command_has_no_host_subcommand() {
+        let command = swap_command(Id::new(42));
+        for host in ["host-lock", "host-reveal", "host-status"] {
+            assert!(
+                command.options.iter().all(|option| option.name != host),
+                "/swap {host} is registered"
             );
         }
     }

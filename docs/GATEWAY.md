@@ -172,8 +172,9 @@ entry and a direct message.
 
 ## Deferred work
 
-- The app must enforce the host permission for `host-lock`, `host-reveal`, and
-  `host-status`. Discord command permissions do not apply per subcommand.
+- The swap command has no host subcommand. Hosts act in the host app. Host
+  buttons in Discord need a host check first, because Discord command
+  permissions do not apply per subcommand.
 - The settings screen has no dedicated host-alert channel. The worker creates a
   private thread under the announcement channel and adds no participant. The
   host must be a thread member to read the alert. Keep the announcement channel

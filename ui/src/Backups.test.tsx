@@ -494,7 +494,7 @@ describe("BackupCard", () => {
         first,
       ),
     );
-    // announce() clears the text and sets it again on the next tick.
+    // announce() remounts the text node for each revision.
     await waitFor(() => expect(live).toHaveTextContent("Backup written."));
   });
 

@@ -2834,6 +2834,17 @@ fn the_reveal_package_carries_titles_comments_and_credits() {
     )
     .unwrap();
     redact_track_comment(&fixture.db, &redacted.id, T6).unwrap();
+    // The host can add a note that belongs to the host, not to a participant.
+    add_track_comment(
+        &fixture.db,
+        EVENT,
+        &track_code,
+        swap_engine::HOST_COMMENT_AUTHOR,
+        "comment",
+        "Thank you for a generous night.",
+        T6,
+    )
+    .unwrap();
 
     let package = reveal_package(&fixture.db, EVENT).unwrap();
     assert!(!package.published);
@@ -2867,7 +2878,7 @@ fn the_reveal_package_carries_titles_comments_and_credits() {
             .count(),
         1
     );
-    assert_eq!(track.comments.len(), 1);
+    assert_eq!(track.comments.len(), 2);
     assert_eq!(track.comments[0].body, "A great bassline.");
     assert_eq!(
         track.comments[0].author_name,
@@ -2876,6 +2887,9 @@ fn the_reveal_package_carries_titles_comments_and_credits() {
             .unwrap()
             .display_name
     );
+    assert_eq!(track.comments[1].body, "Thank you for a generous night.");
+    assert_eq!(track.comments[1].participant_id, "host");
+    assert_eq!(track.comments[1].author_name, "Host");
     assert!(track.versions.iter().any(|version| {
         version.version == 2
             && version.final_version

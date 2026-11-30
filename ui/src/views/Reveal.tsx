@@ -10,6 +10,7 @@ import {
 import { Icon } from "../icons";
 import { isDemoMode, previewUrl } from "../data/client";
 import { plural } from "../i18n";
+import { HOST_COMMENT_AUTHOR } from "../types";
 import type {
   RevealAlbumTrack,
   RevealComment,
@@ -141,9 +142,12 @@ export function RevealView({
       (left, right) => left.name.localeCompare(right.name),
     );
   }, [selected]);
-  const commentChoices = trackPeople.length > 0 ? trackPeople : people;
+  // The host is a separate choice, so a host note does not add a second
+  // "host" option to the list.
+  const commentChoices = (
+    trackPeople.length > 0 ? trackPeople : people
+  ).filter((person) => person.id !== HOST_COMMENT_AUTHOR);
   const previewOnly = !data.published;
-
   useEffect(() => {
     setTitleDraft(selected?.title ?? "");
   }, [selected?.trackCode, selected?.title]);
@@ -161,6 +165,9 @@ export function RevealView({
   const finalVersion = selected?.versions[selected.versions.length - 1];
 
   function roleFor(participantId: string, realName: string) {
+    if (participantId === HOST_COMMENT_AUTHOR) {
+      return "Host";
+    }
     if (!streamSafe) {
       return realName;
     }
@@ -306,8 +313,7 @@ export function RevealView({
             {data.published ? "Published" : "Not published"}
           </StatusChip>
           <span id="stream-safe-help" className="visually-hidden">
-            Hides participant names and the host editing tools for screen
-            sharing.
+            Hides participant names for screen sharing.
           </span>
           <Button
             variant="secondary"
@@ -366,14 +372,14 @@ export function RevealView({
           <Icon name="shield" size={16} />
           {data.published
             ? " Names are hidden, so the public credits are hidden too. Choose Show names to show the reveal."
-            : " Name labels and the host editing tools are hidden. Comment text is shown as written. Publishing stays available."}
+            : " Participant names are hidden. Titles and comments stay available to you. Publishing stays available."}
         </p>
       ) : data.published ? null : (
         // A published reveal says so in the header; no second notice.
         <p className="reveal-names-note" role="status">
           <span>
-            Participant names and the host tools are visible. Choose Hide names
-            before you share your screen.
+            Participant names are visible. Choose Hide names before you share
+            your screen.
           </span>
         </p>
       )}
@@ -602,11 +608,14 @@ export function RevealView({
                         </span>
                       </div>
                       <p>{comment.body}</p>
-                      {previewOnly && !streamSafe ? (
+                      {previewOnly ? (
                         <Button
                           variant="quiet"
                           icon="eye-off"
-                          ariaLabel={`Redact ${comment.authorName}'s comment`}
+                          ariaLabel={`Redact the comment by ${roleFor(
+                            comment.participantId,
+                            comment.authorName,
+                          )}`}
                           onClick={() => setRedactTarget(comment)}
                         >
                           Redact
@@ -618,7 +627,7 @@ export function RevealView({
               )}
             </section>
 
-            {previewOnly && !streamSafe ? (
+            {previewOnly ? (
               <section className="card" aria-labelledby="reveal-tools-title">
                 <div className="card__header">
                   <h2 id="reveal-tools-title">Host tools</h2>
@@ -678,9 +687,12 @@ export function RevealView({
                           <option value="" disabled>
                             Choose a person
                           </option>
+                          <option value={HOST_COMMENT_AUTHOR}>
+                            Host (you)
+                          </option>
                           {commentChoices.map((person) => (
                             <option key={person.id} value={person.id}>
-                              {person.name}
+                              {roleFor(person.id, person.name)}
                             </option>
                           ))}
                         </select>
@@ -758,8 +770,8 @@ export function RevealView({
         >
           <p>
             {data.published
-              ? "Participant names, titles, credits, and comments become visible to the stream. This is the published reveal."
-              : "Participant names and the host editing tools become visible. Show them only when the screen is not shared."}
+              ? "Participant names become visible to the stream. This is the published reveal."
+              : "Participant names become visible. Show them only when the screen is not shared."}
           </p>
         </Dialog>
       ) : null}

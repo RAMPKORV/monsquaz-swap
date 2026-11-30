@@ -1,4 +1,5 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { HOST_COMMENT_AUTHOR } from "../types";
 import { nowSecs } from "../format";
 import {
   isPermissionGranted,
@@ -887,9 +888,19 @@ export async function addTrackComment(
       if (!track) {
         return;
       }
+      const known =
+        track.seedOwnerId === participantId
+          ? track.seedOwnerName
+          : (track.credits.find(
+              (credit) => credit.participantId === participantId,
+            )?.displayName ??
+            track.comments.find(
+              (comment) => comment.participantId === participantId,
+            )?.authorName);
       const authorName =
-        track.credits.find((credit) => credit.displayName !== "No edit")
-          ?.displayName ?? track.seedOwnerName;
+        participantId === HOST_COMMENT_AUTHOR
+          ? "Host"
+          : known ?? track.seedOwnerName;
       track.comments.push({
         id: `comment-${trackCode}-${track.comments.length + 1}`,
         participantId,

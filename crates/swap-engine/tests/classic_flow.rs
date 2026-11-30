@@ -5885,28 +5885,20 @@ async fn the_deadline_prompt_offers_the_file_and_extension_buttons() {
         .iter()
         .map(|button| button.label.as_str())
         .collect();
-    assert_eq!(
-        labels,
-        [
-            "1 more hour",
-            "6 more hours",
-            "12 more hours",
-            "Leave event"
-        ]
-    );
-    // Each hour button carries its hour count for this turn.
-    let hours: Vec<String> = prompt.message.buttons[..3]
-        .iter()
-        .map(|button| {
-            let token = swap_discord::CustomId::parse(&button.custom_id)
-                .unwrap()
-                .token()
-                .unwrap()
-                .to_string();
-            token.split('-').next().unwrap().to_string()
-        })
-        .collect();
-    assert_eq!(hours, ["1", "6", "12"]);
+    assert_eq!(labels, ["Extend", "Leave event"]);
+    // Extend carries the turn and its current deadline, so a late press is
+    // answered instead of extending a newer deadline.
+    let token = swap_discord::CustomId::parse(&prompt.message.buttons[0].custom_id)
+        .unwrap()
+        .token()
+        .unwrap()
+        .to_string();
+    let (assignment_id, due_at) = swap_engine::preferences::parse_extend_ask_token(&token).unwrap();
+    let assignment = AssignmentRepo::latest_for_participant(fixture.db.conn(), EVENT, &user_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(assignment_id, assignment.id);
+    assert_eq!(Some(due_at), assignment.due_at);
 }
 
 // scenario: An extension message says to send the edited file

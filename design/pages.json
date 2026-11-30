@@ -307,6 +307,16 @@
       "contrast": true
     },
     {
+      "id": "settings-bot-map",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botMap=1",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-map-light",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botMap=1&theme=light",
+      "contrast": true
+    },
+    {
       "id": "settings-backups",
       "query": "demo=1&static=1&view=settings&scroll=backups&theme=dark",
       "contrast": true,

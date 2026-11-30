@@ -58,6 +58,12 @@ The models describe the event rules, not the implementation. See
   `SwapFillInOwnerMutation.cfg`: 1 participant × 1 track that the participant
   owns. The planned owner guard keeps the base model safe; the mutation removes
   it.
+- `SwapHolePR.tla` and `.cfg` (MSW-110): 2 participants × 2 tracks ×
+  1 round. One planned cell belongs to a participant in `Unavailable`, so the
+  round opens with a hole. The hole, its fill-in card, and the pass are
+  reachable.
+- `SwapHoleMutation.tla`: the hole mutation wrapper. It checks that a hole is
+  never offered to the track seeder and never marks the pair seen.
 - `SwapAsync.tla`: the Ready gate, the claim window, the expiry ban and
   cooldown, pause/resume, the re-offer policy, the claim target, and one wave.
 - `SwapAsyncPR.tla`: 2 participants × 2 tracks, 3 ticks, one claim each.
@@ -478,19 +484,26 @@ The fill-in model (`SwapFillIn.tla`) keeps one live planned offer per exchange
 round and at most one active fill-in offer. It keeps terminal planned and fill
 records, so the submitted and skipped branches of `NoRepeat` and
 `ClaimBeforeEdit` are reachable. It checks the two tiers, the offer lifecycle,
-the three window types, the auto-chain budget, the host list bound, and the
-leave/restore rules. An auto-chain starts only from a stranded assignment,
-because `on_slot_stranded` is the only entry point. A gap is a planned cell
-with no offer: the plan gives it to no one, the planned person left before the
-round opened, or the pair is already seen. A gap can only be host-listed or
-host-appointed.
+the three window types, the auto-chain budget, the host list bound, the
+leave/restore rules, and the classic hole rule (D-052). An auto-chain starts
+only from a stranded assignment, because `on_slot_stranded` is the only entry
+point. A gap is a planned cell with no offer: the plan gives it to no one, the
+planned person left before the round opened, or the pair is already seen. A gap
+can only be host-listed or host-appointed. A hole is a planned cell of a person
+in `Unavailable`: the person is paused, has no seed, or is at the claim cap.
+The round opens for everyone else, the cell gets a `skipped_before_claim`
+record, and the record starts the same fill-in flow as a stranded assignment.
+The record does not mark the pair seen, so a hole never consumes the round for
+the absent person. A leaver is still a gap with no record, because D-051 keeps
+a leaver's planned turn out of the assignment table.
 
 | Run | Bound | Distinct states | Runtime (4 workers) |
 |---|---|---|---|
 | Fill-in PR (tiers) | 3 participants × 3 tracks × 1 round, positive windows, no tick | 659,434 | 34–48 s |
 | Fill-in leave PR | 2 participants × 2 tracks × 2 rounds, 1 tick, zero windows | 1,017,285 | 45–58 s |
 | Fill-in nightly | 2 participants × 2 tracks × 2 rounds, 3 ticks, positive windows, restore window 2 | 11,727,663 | 8m 28s–10m 31s |
-| Fill-in mutations | tier, leave, and owner mutation configs | 29 named mutations, all detected | 50 s |
+| Hole PR | 2 participants × 2 tracks × 1 round, zero windows, no tick | 854 | <1 s |
+| Fill-in mutations | tier, leave, owner, and hole mutation configs | 31 named mutations, all detected | 52 s |
 
 The tier PR model uses `RoundWindow = 1`, `FillInClaimWindow = 1`,
 `FillInEditWindow = 1`, and `HostDue = 2` ticks. A planned turn uses the round
@@ -537,6 +550,7 @@ The fill-in properties are:
 | `NoRepeat` | A seen pair is never offered again. |
 | `NoExpiredReoffer` | Under `ReofferAfterExpiry::Never`, an expired fill-in pair is never offered again. |
 | `NoOwnTrack` | A participant is never offered their own track. |
+| `NoHoleSeen` | A hole never marks the pair seen: the absent person never received the track (D-052). |
 | `Tier1BeforeTier2` | The first chain offer is tier 1 whenever a tier-1 person is eligible at that moment. |
 | `Tier2OnlyNoTier1` | A tier-2 offer is made only when no tier-1 person is eligible. The `tier1_open` fact records the eligibility check for the auto, host-list, and host-appoint flows. |
 | `OneExtraPerRound` | A person never takes two tier-2 turns in one round. An offered tier-2 turn is not for a pair that already took an extra turn. |

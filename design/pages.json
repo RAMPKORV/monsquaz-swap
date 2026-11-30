@@ -124,8 +124,34 @@
       "focus": true
     },
     {
+      "id": "setup-light",
+      "query": "demo=1&static=1&view=setup&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "setup-unlocked",
+      "query": "demo=1&static=1&view=setup&state=seed-setup",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "setup-unlocked-light",
+      "query": "demo=1&static=1&view=setup&state=seed-setup&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "setup-refused",
+      "query": "demo=1&static=1&view=setup&state=seed-setup&setupProblem=1",
+      "contrast": true
+    },
+    {
+      "id": "setup-revealed",
+      "query": "demo=1&static=1&view=setup&state=published",
+      "contrast": true
+    },
+    {
       "id": "setup-review",
-      "query": "demo=1&static=1&view=setup&step=review",
+      "query": "demo=1&static=1&view=setup&state=seed-setup&step=review",
       "contrast": true
     },
     {
@@ -150,7 +176,7 @@
     },
     {
       "id": "setup-groups",
-      "query": "demo=1&static=1&view=setup&step=2",
+      "query": "demo=1&static=1&view=setup&state=seed-setup&step=2",
       "contrast": true
     },
     {

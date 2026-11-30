@@ -43,11 +43,24 @@ function readinessList() {
   return screen.getByRole("list", { name: "Readiness check" });
 }
 
+/** Fill the new-event draft so that Create event is the live primary. */
+async function createEventAtReview(
+  readiness: "blocked" | "channels" | "ready",
+) {
+  setUrl(`?demo=1&view=setup&state=empty&readiness=${readiness}`);
+  render(<App />);
+  await screen.findByRole("heading", { level: 1, name: "Event setup" });
+  fireEvent.change(screen.getByLabelText("Event name"), {
+    target: { value: "Winter Swap" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+}
+
 describe("Setup Review readiness", () => {
   it("blocks Create event when the bot is not connected", async () => {
-    setUrl("?demo=1&view=setup&step=review&state=draft&readiness=blocked");
-    render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    await createEventAtReview("blocked");
 
     const list = readinessList();
     expect(within(list).getByText("Bot")).toBeInTheDocument();
@@ -65,9 +78,7 @@ describe("Setup Review readiness", () => {
   });
 
   it("blocks Create event when the server or a channel is not chosen", async () => {
-    setUrl("?demo=1&view=setup&step=review&state=draft&readiness=channels");
-    render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    await createEventAtReview("channels");
 
     const list = readinessList();
     expect(within(list).getByText("Connected")).toBeInTheDocument();
@@ -84,9 +95,7 @@ describe("Setup Review readiness", () => {
   });
 
   it("allows Create event when the bot, server, and channels are ready", async () => {
-    setUrl("?demo=1&view=setup&step=review&state=draft");
-    render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    await createEventAtReview("ready");
 
     const list = readinessList();
     expect(within(list).getByText("Connected")).toBeInTheDocument();
@@ -113,7 +122,7 @@ describe("Setup Review readiness", () => {
     expect(item.className).not.toContain("readiness-item--blocked");
     const buttons = within(item).queryAllByRole("button") as HTMLButtonElement[];
     expect(buttons.every((button) => !button.disabled)).toBe(true);
-    expect(screen.getByRole("button", { name: "Create event" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
   });
 
   it("says the pack is added after a new event is created", async () => {
@@ -151,7 +160,7 @@ describe("Setup Review readiness", () => {
         "Not needed. People make a seed from scratch.",
       ),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Create event" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
   });
 });
 
@@ -189,7 +198,7 @@ describe("First run readiness", () => {
 
 describe("Setup consistency", () => {
   it("shows the draft status as plain text, not a control", async () => {
-    setUrl("?demo=1&view=setup");
+    setUrl("?demo=1&view=setup&state=empty");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
 
@@ -213,7 +222,7 @@ describe("Setup consistency", () => {
   });
 
   it("uses Leave empty for the rounds default", async () => {
-    setUrl("?demo=1&view=setup");
+    setUrl("?demo=1&view=setup&state=seed-setup");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
 
@@ -231,7 +240,7 @@ describe("Setup consistency", () => {
   });
 
   it("shows the release time in 24-hour form and rejects 12-hour input", async () => {
-    setUrl("?demo=1&view=setup&state=async&focus=async-settings");
+    setUrl("?demo=1&view=setup&state=seed-setup&mode=Async&focus=async-settings");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
 
@@ -261,7 +270,7 @@ describe("Setup consistency", () => {
   });
 
   it("names the claim reminder failure one way", async () => {
-    setUrl("?demo=1&view=setup&state=async-invalid&step=review");
+    setUrl("?demo=1&view=setup&state=seed-setup&mode=Async&asyncInvalid=1&step=review");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
 
@@ -269,6 +278,6 @@ describe("Setup consistency", () => {
       "The claim reminder must be before the end of the 24-hour claim window.";
     expect(screen.getAllByText(sentence).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Set the claim reminder/)).toBeNull();
-    expect(screen.getByRole("button", { name: "Create event" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
   });
 });

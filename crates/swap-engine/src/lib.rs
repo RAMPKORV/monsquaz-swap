@@ -25,6 +25,7 @@ mod queues;
 pub mod queues;
 pub mod restore_recovery;
 pub mod settings;
+pub mod settings_update;
 pub mod writer_lease;
 
 pub use clock::{Clock, FixedClock, SystemClock};
@@ -80,3 +81,4 @@ pub use settings::{
     EventSettings, ExpiryProtection, FillInFlow, Mode, PackType, ReofferAfterExpiry, SettingsError,
     SkipVisibility,
 };
+pub use settings_update::{SettingsLock, SettingsUpdate, editable_fields, update_event_settings};

@@ -52,6 +52,7 @@ import {
   demoPeople,
   demoPlan,
   demoRevealPackage,
+  demoSaveSetup,
   demoSettings,
   demoSetup,
   type BackupScenario,
@@ -1175,6 +1176,15 @@ export async function createEvent(draft: EventDraft): Promise<EventSummary> {
     };
   }
   return invoke<EventSummary>("host_create_event", { draft });
+}
+
+/// Save the settings of the current event (MSW-202). Never creates an event.
+export async function saveEventSettings(draft: EventDraft): Promise<SetupData> {
+  if (isDemoMode()) {
+    await pause(360);
+    return demoSaveSetup(draft);
+  }
+  return invoke<SetupData>("host_update_event", { draft });
 }
 
 export async function uploadPack(path: string): Promise<PackInfo> {

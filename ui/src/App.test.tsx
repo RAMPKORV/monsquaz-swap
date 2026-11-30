@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import App, { lifecycleState } from "./App";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { demoMissionControl } from "./data/demo";
+import { demoMissionControl, demoSetup } from "./data/demo";
 import {
   loadRevealPackage,
   resetDemoPlan,
@@ -164,7 +164,7 @@ describe("App", () => {
   });
 
   it("names the real swap cadence, never a literal K", async () => {
-    setUrl("?demo=1&view=setup&step=2");
+    setUrl("?demo=1&view=setup&state=seed-setup&step=2");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     const cadence = screen.getByLabelText("Swap cadence");
@@ -176,7 +176,7 @@ describe("App", () => {
   });
 
   it("explains a blocked Continue and offers Edit on each review row", async () => {
-    setUrl("?demo=1&view=setup");
+    setUrl("?demo=1&view=setup&state=seed-setup");
     const { unmount } = render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     // Step 1 has no Back.
@@ -188,7 +188,7 @@ describe("App", () => {
       "Add an event name to continue.",
     );
     unmount();
-    setUrl("?demo=1&view=setup&step=review");
+    setUrl("?demo=1&view=setup&state=seed-setup&step=review");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     expect(screen.getByText("2 groups of 7")).toBeInTheDocument();
@@ -949,7 +949,7 @@ describe("App", () => {
   });
 
   it("ties the claim reminder and round deadline errors to their fields", async () => {
-    setUrl("?demo=1&view=setup&state=async");
+    setUrl("?demo=1&view=setup&state=seed-setup&mode=Async");
     const { unmount } = render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     const reminder = screen.getByLabelText("Claim reminder");
@@ -1260,26 +1260,151 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
-  it("walks the event setup and creates a preview event", async () => {
+  it("saves the current event and never creates a second one", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup");
     render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: /Setup/ }));
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
     expect(
-      await screen.findByRole("heading", { level: 1, name: "Event setup" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("button", { name: "Create event" }),
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    fireEvent.click(screen.getByRole("button", { name: "Create event" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Preview: Night Shift Vol. 2 is ready/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("names the event under edit and offers a separate new event", async () => {
+    setUrl("?demo=1&view=setup");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(screen.getByText(/You are editing/)).toHaveTextContent(
+      "You are editing Night Shift Vol. 2",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Start another event" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Start another event?",
+    });
+    expect(dialog).toHaveTextContent("Night Shift Vol. 2 keeps its own settings");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(
+      screen.queryByText(/Preview: Night Shift Vol. 2 is ready/i),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Start another event" }));
+    fireEvent.click(
+      within(
+        await screen.findByRole("dialog", { name: "Start another event?" }),
+      ).getByRole("button", { name: "Start another event" }),
+    );
     expect(
       await screen.findByText(/Preview: Night Shift Vol. 2 is ready/i),
     ).toBeInTheDocument();
   });
 
-  it("shows the async expiry, re-offer, reminder, and zoned release settings", async () => {
+  it("locks most settings and keeps the round length editable", async () => {
+    setUrl("?demo=1&view=setup");
     render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: /Setup/ }));
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(
+      screen.getByText(/Settings locked after the roster lock/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "What you can still change" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Locked settings" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Round window")).toBeEnabled();
+    expect(screen.getByLabelText("Quiet hours start")).toBeEnabled();
+    expect(
+      screen.queryByLabelText("Exchange rounds (R2..RN)"),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Create event" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Save changes" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the stored values of a locked event, not an unsaved draft", async () => {
+    const saved = await demoSetup("default");
+    window.sessionStorage.setItem(
+      `msw.setup.draft.${saved.event?.id}`,
+      JSON.stringify({ roundWindowHours: 12 }),
+    );
+    setUrl("?demo=1&view=setup");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(screen.getByLabelText("Round window")).toHaveValue(
+      saved.draft.roundWindowHours,
+    );
+  });
+
+  it("saves the round length after the lock", async () => {
+    setUrl("?demo=1&view=setup");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    fireEvent.change(screen.getByLabelText("Round window"), {
+      target: { value: "36" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Preview: Night Shift Vol. 2 is ready/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the refusal from the engine and keeps the page", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup&setupProblem=1");
+    render(<App />);
+    expect(
+      await screen.findByText(
+        "The event already has 6 exchange rounds. The length cannot go below that.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Event name")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue" })).toBeInTheDocument();
+  });
+
+  it("shows a revealed event without a save action", async () => {
+    setUrl("?demo=1&view=setup&state=published");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(
+      screen.getByText("The event is revealed. The settings no longer change."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Save changes" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("creates the first event from an empty setup", async () => {
+    setUrl("?demo=1&view=setup&state=empty&readiness=ready");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(screen.getByText("New event draft")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Start another event" }),
+    ).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Event name"), {
+      target: { value: "First Swap" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create event" }));
+    expect(
+      await screen.findByText(/Preview: First Swap is ready/i),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the async expiry, re-offer, reminder, and zoned release settings", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup");
+    render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     fireEvent.click(screen.getByRole("radio", { name: /Async/ }));
     expect(screen.getByLabelText("Expiry protection")).toHaveValue(
@@ -1302,9 +1427,8 @@ describe("App", () => {
   });
 
   it("refuses a claim reminder at the end of the claim window", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup");
     render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: /Setup/ }));
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     fireEvent.click(screen.getByRole("radio", { name: /Async/ }));
     fireEvent.change(screen.getByLabelText("Claim window"), {
@@ -1328,10 +1452,9 @@ describe("App", () => {
   });
 
   // scenario: A classic event ignores the async claim reminder
-  it("creates a classic event after an invalid async reminder", async () => {
+  it("saves a classic event after an invalid async reminder", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup");
     render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: /Setup/ }));
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     fireEvent.click(screen.getByRole("radio", { name: /Async/ }));
     fireEvent.change(screen.getByLabelText("Claim window"), {
@@ -1346,15 +1469,13 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    expect(screen.getByRole("button", { name: "Create event" })).toBeEnabled();
-    fireEvent.click(screen.getByRole("button", { name: "Create event" }));
-    expect(
-      await screen.findByText(/Preview: Night Shift Vol. 2 is ready/i),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
   });
 
-  it("shows the fill-in windows only for the chain and the list", async () => {
-    setUrl("?demo=1&view=setup");
+  it("shows the fill-in flow and both fill-in windows", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     expect(screen.getAllByLabelText("Fill-in flow")).toHaveLength(1);
@@ -1367,9 +1488,8 @@ describe("App", () => {
   });
 
   it("uses roster lookup groups and disables the manual fields", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup");
     render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: /Setup/ }));
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
@@ -2047,9 +2167,8 @@ describe("async queue", () => {
 
 
   it("sets the fill-in flow and both fill-in windows", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup");
     render(<App />);
-    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    fireEvent.click(screen.getByRole("button", { name: /Setup/ }));
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     const flow = screen.getByLabelText("Fill-in flow");
     expect(flow).toHaveValue("host_appoints");

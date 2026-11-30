@@ -9,6 +9,7 @@
 import type {
   AuditEntry,
   BackupStatus,
+  EventDraft,
   BotPreview,
   ChannelOption,
   MemberOption,
@@ -241,7 +242,8 @@ export async function demoSettings(scenario: Scenario): Promise<HostSettings> {
 
 export async function demoSetup(scenario: Scenario): Promise<SetupData> {
   const setup = (await loadFixture(scenario)).views.setup;
-  if (scenario === "async-invalid") {
+  const params = new URLSearchParams(window.location.search);
+  if (scenario === "async-invalid" || params.get("asyncInvalid") === "1") {
     setup.draft.claimReminderHours = setup.draft.claimWindowHours;
   }
   const query = new URLSearchParams(window.location.search);
@@ -261,6 +263,19 @@ export async function demoSetup(scenario: Scenario): Promise<SetupData> {
   if (query.get("pack") === "uploaded" && setup.event) {
     setup.event.packId = "pack-demo";
   }
+  // Review-only overlay: show the async form on an event under edit. No
+  // engine fixture keeps an async event before the roster lock.
+  if (params.get("mode") === "Async") {
+    setup.draft.mode = "Async";
+  }
+  return setup;
+}
+
+/// Preview save. The demo keeps the page fixture and shows the new values.
+export async function demoSaveSetup(draft: EventDraft): Promise<SetupData> {
+  const state = new URLSearchParams(window.location.search).get("state");
+  const setup = (await loadFixture((state ?? "default") as Scenario)).views.setup;
+  setup.draft = draft;
   return setup;
 }
 

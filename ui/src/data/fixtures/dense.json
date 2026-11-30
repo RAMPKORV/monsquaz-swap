@@ -5863,6 +5863,10 @@
         "scheduleVisibility": "Hidden",
         "swapCadence": "K rounds"
       },
+      "editable": [
+        "round_length",
+        "quiet_hours"
+      ],
       "event": {
         "exchangeCap": 10,
         "exchangeRounds": 10,
@@ -5895,6 +5899,9 @@
         "tracks": 20
       },
       "firstRun": false,
+      "locked": true,
+      "lockedWhen": "after the roster lock",
+      "notice": null,
       "warnings": []
     }
   }

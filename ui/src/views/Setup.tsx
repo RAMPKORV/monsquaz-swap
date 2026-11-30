@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { EventDraft, SetupData, SetupReadiness } from "../types";
-import { Button, Field, PageHeader, Skeleton, Toggle } from "../components";
+import {
+  Button,
+  Dialog,
+  Field,
+  PageHeader,
+  Skeleton,
+  Toggle,
+} from "../components";
 import { Icon } from "../icons";
 import { JoinInstructions } from "./JoinInstructions";
 
@@ -68,13 +75,18 @@ export function SetupView({
   timezone,
   readiness,
   onAction,
+  problem,
   onCreate,
+  onSave,
 }: {
   data: SetupData;
   timezone?: string;
   readiness: SetupReadiness | null;
   onAction: (label: string) => void;
+  /** A refusal or a failure from the last save (MSW-202). */
+  problem?: string | null;
   onCreate: (draft: EventDraft) => void;
+  onSave: (draft: EventDraft) => void;
 }) {
   const [step, setStep] = useState(() => {
     const initial = new URLSearchParams(window.location.search).get("step");
@@ -99,6 +111,12 @@ export function SetupView({
 
   const draftKey = `msw.setup.draft.${data.event?.id ?? "new"}`;
   const [draft, setDraft] = useState<EventDraft>(() => {
+    // A locked event shows the stored values. An unsaved draft from before the
+    // lock would make the engine refuse a field that the page cannot show
+    // (MSW-202).
+    if (data.locked) {
+      return data.draft;
+    }
     const stored = window.sessionStorage.getItem(draftKey);
     if (stored) {
       try {
@@ -111,10 +129,14 @@ export function SetupView({
   });
 
   useEffect(() => {
-    window.sessionStorage.setItem(draftKey, JSON.stringify(draft));
-  }, [draft, draftKey]);
+    if (!data.locked) {
+      window.sessionStorage.setItem(draftKey, JSON.stringify(draft));
+    }
+  }, [draft, draftKey, data.locked]);
 
-  function create() {
+  const [startAnotherOpen, setStartAnotherOpen] = useState(false);
+
+  function startAnotherEvent() {
     window.sessionStorage.removeItem(draftKey);
     onCreate(draft);
   }
@@ -148,9 +170,15 @@ export function SetupView({
   const canContinue =
     !(step === 0 && nameMissing) && !reminderFailure && !releaseInvalid;
   const isLast = step === activeSteps.length - 1;
+  const editing = data.event !== null;
+  const locked = editing && data.locked;
+  const editable = new Set(data.editable);
+  const canSave = draft.name.trim().length > 0 && !reminderFailure;
   const readinessBlock = readinessFailure(readiness);
   // A disabled Continue or Create says why, next to the button. Each failure
   // has one sentence, and the field and the button repeat that same sentence.
+  // Readiness gates the event that does not exist yet; editing an existing
+  // event saves its settings without asking for the bot again.
   const blocker =
     (step === 0 || isLast) && nameMissing
       ? NAME_FAILURE
@@ -158,7 +186,7 @@ export function SetupView({
         ? reminderFailure
         : releaseInvalid
           ? RELEASE_FAILURE
-          : isLast
+          : isLast && !editing
             ? readinessBlock
             : null;
 
@@ -167,142 +195,392 @@ export function SetupView({
       <PageHeader
         title="Event setup"
         description={
-          data.firstRun
-            ? "Set the shape before anyone seeds a track. These choices lock when you start the event."
-            : "Set the shape for a new event. The current event is unchanged. These choices lock when you start the event."
+          !editing
+            ? data.firstRun
+              ? "Set the shape before anyone seeds a track. These choices lock when you start the event."
+              : "Set the shape for a new event. The current event is unchanged. These choices lock when you start the event."
+            : locked && editable.size === 0
+              ? "The event is revealed. The settings no longer change."
+              : locked
+                ? "The plan is set, so most settings are locked. You can change the round length and the quiet hours."
+                : `Change the settings of ${data.event?.name}. These choices lock when you start the event.`
         }
-        actions={<span className="page-header__note">New event draft</span>}
+        actions={
+          editing ? (
+            <Button
+              variant="secondary"
+              icon="plus"
+              onClick={() => setStartAnotherOpen(true)}
+            >
+              Start another event
+            </Button>
+          ) : (
+            <span className="page-header__note">New event draft</span>
+          )
+        }
       />
 
-      <ol className="wizard-steps" aria-label="Setup steps" role="list">
-        {activeSteps.map((entry, index) => (
-          <li key={entry.id}>
-            <button
-              type="button"
-              className={`wizard-step ${
-                index === step ? "wizard-step--active" : ""
-              } ${index < step ? "wizard-step--done" : ""}`}
-              aria-current={index === step ? "step" : undefined}
-              onClick={() => setStep(index)}
-            >
-              <span className="wizard-step__number">
-                {index < step ? <Icon name="check" size={14} /> : index + 1}
-              </span>
-              <span>
-                {index < step ? (
-                  <span className="visually-hidden">Completed </span>
-                ) : null}
-                <strong>{entry.label}</strong>
-                <small>{entry.detail}</small>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ol>
+      {editing ? (
+        <div className="banner banner--info" role="status">
+          <Icon name="settings" size={18} />
+          <div>
+            You are editing <strong>{data.event?.name}</strong>.{" "}
+            {locked
+              ? `Settings locked ${data.lockedWhen}. Change channels, notifications, and people in their own screens.`
+              : "Your changes save to this event."}
+          </div>
+        </div>
+      ) : null}
 
-      <section className="card wizard-card" aria-labelledby="wizard-title">
+      {data.notice ? (
+        <div className="banner banner--warn" role="status">
+          <Icon name="alert" size={18} />
+          <div>{data.notice}</div>
+        </div>
+      ) : null}
+
+      {problem ? (
+        <div className="banner banner--danger" role="alert">
+          <Icon name="alert" size={18} />
+          <div>{problem}</div>
+        </div>
+      ) : null}
+
+      {locked ? (
+        <LockedSetup
+          data={data}
+          draft={draft}
+          update={update}
+          timezone={timezone}
+          editable={editable}
+          canSave={canSave}
+          readiness={readiness}
+          onAction={onAction}
+          onSave={() => onSave(draft)}
+        />
+      ) : (
+        <>
+          <ol className="wizard-steps" aria-label="Setup steps" role="list">
+            {activeSteps.map((entry, index) => (
+              <li key={entry.id}>
+                <button
+                  type="button"
+                  className={`wizard-step ${
+                    index === step ? "wizard-step--active" : ""
+                  } ${index < step ? "wizard-step--done" : ""}`}
+                  aria-current={index === step ? "step" : undefined}
+                  onClick={() => setStep(index)}
+                >
+                  <span className="wizard-step__number">
+                    {index < step ? <Icon name="check" size={14} /> : index + 1}
+                  </span>
+                  <span>
+                    {index < step ? (
+                      <span className="visually-hidden">Completed </span>
+                    ) : null}
+                    <strong>{entry.label}</strong>
+                    <small>{entry.detail}</small>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+
+          <section className="card wizard-card" aria-labelledby="wizard-title">
+            <div className="card__header">
+              <div>
+                <h2 id="wizard-title" ref={titleRef} tabIndex={-1}>
+                  {activeSteps[step]?.label}
+                </h2>
+                <p className="card__subtitle">
+                  {step === 2 && draft.mode === "Async"
+                    ? "Async uses one global queue. Claims, release waves, and late seeds are set in Basics. There are no groups."
+                    : intros[step]}
+                </p>
+              </div>
+            </div>
+
+            {step === 0 ? (
+              <BasicsStep draft={draft} update={update} timezone={timezone} />
+            ) : null}
+            {step === 1 ? <FilesStep draft={draft} update={update} /> : null}
+            {step === 2 ? (
+              draft.mode === "Async" ? (
+                <div className="wizard-grid">
+                  <p className="field-help">
+                    The queue has no rounds and no groups. The claim window,
+                    edit window, expected songs, claim cap, release time, and
+                    late-seed policy are in Basics.
+                  </p>
+                  <p className="field-help">
+                    Claim reminder:{" "}
+                    {draft.claimReminderHours === null
+                      ? "none"
+                      : `${draft.claimReminderHours} hours after the offer`}
+                    . Release time: {draft.asyncReleaseTime}. Expiry:{" "}
+                    {draft.expiryProtection === "host_review"
+                      ? "host review"
+                      : "strike and cooldown"}
+                    .
+                  </p>
+                  <Button variant="secondary" onClick={() => setStep(0)}>
+                    Edit async settings
+                  </Button>
+                </div>
+              ) : (
+                <GroupsStep draft={draft} update={update} />
+              )
+            ) : null}
+            {step === 3 ? (
+              <ReviewStep
+                data={data}
+                draft={draft}
+                timezone={timezone}
+                readiness={readiness}
+                onEdit={setStep}
+                onAction={onAction}
+              />
+            ) : null}
+
+            <div className="wizard-actions">
+              {/* The reason sits in the sticky footer, next to the button it
+                  describes, so a short window never scrolls it out of view. */}
+              {blocker ? (
+                <p className="field-help" id="wizard-blocker">
+                  {blocker}
+                </p>
+              ) : null}
+              {step === 0 ? <span /> : null}
+              {step === 0 ? null : (
+                <Button
+                  variant="secondary"
+                  onClick={() => setStep(Math.max(0, step - 1))}
+                >
+                  Back
+                </Button>
+              )}
+              {isLast ? (
+                <Button
+                  variant="primary"
+                  icon="check"
+                  onClick={() => (editing ? onSave(draft) : startAnotherEvent())}
+                  disabled={
+                    nameMissing ||
+                    Boolean(reminderFailure) ||
+                    releaseInvalid ||
+                    (!editing && Boolean(readinessBlock))
+                  }
+                  describedBy={blocker ? "wizard-blocker" : undefined}
+                >
+                  {editing ? "Save changes" : "Create event"}
+                </Button>
+              ) : (
+                <Button
+                  variant="primary"
+                  icon="arrow-right"
+                  onClick={() => setStep(step + 1)}
+                  disabled={!canContinue}
+                  describedBy={blocker ? "wizard-blocker" : undefined}
+                >
+                  Continue
+                </Button>
+              )}
+            </div>
+          </section>
+        </>
+      )}
+
+      {startAnotherOpen ? (
+        <Dialog
+          title="Start another event?"
+          labelledBy="start-another-title"
+          onClose={() => setStartAnotherOpen(false)}
+          footer={
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => setStartAnotherOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setStartAnotherOpen(false);
+                  startAnotherEvent();
+                }}
+              >
+                Start another event
+              </Button>
+            </>
+          }
+        >
+          <p>
+            {data.event?.name} keeps its own settings and stays the current
+            event until the new event is ready. A new event starts with the
+            values on this page. You can change them before you save it.
+          </p>
+        </Dialog>
+      ) : null}
+    </div>
+  );
+}
+
+/// The locked setup. The safe subset stays editable; every other setting is a
+/// read-only summary with the lock time (MSW-202).
+function LockedSetup({
+  data,
+  draft,
+  update,
+  timezone,
+  editable,
+  canSave,
+  readiness,
+  onAction,
+  onSave,
+}: {
+  data: SetupData;
+  draft: EventDraft;
+  update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
+  timezone?: string;
+  editable: Set<string>;
+  canSave: boolean;
+  readiness: SetupReadiness | null;
+  onAction: (label: string) => void;
+  onSave: () => void;
+}) {
+  return (
+    <>
+      <section className="card wizard-card" aria-labelledby="locked-change-title">
         <div className="card__header">
           <div>
-            <h2 id="wizard-title" ref={titleRef} tabIndex={-1}>
-              {activeSteps[step]?.label}
+            <h2 id="locked-change-title" tabIndex={-1}>
+              What you can still change
             </h2>
             <p className="card__subtitle">
-              {step === 2 && draft.mode === "Async"
-                ? "Async uses one global queue. Claims, release waves, and late seeds are set in Basics. There are no groups."
-                : intros[step]}
+              {editable.size === 0
+                ? "The reveal is done, so the settings stay as they are."
+                : "These settings keep the plan, the people, and the stored files as they are."}
             </p>
           </div>
-
         </div>
 
-        {step === 0 ? (
-          <BasicsStep draft={draft} update={update} timezone={timezone} />
-        ) : null}
-        {step === 1 ? <FilesStep draft={draft} update={update} /> : null}
-        {step === 2 ? (
-          draft.mode === "Async" ? (
-            <div className="wizard-grid">
-              <p className="field-help">
-                The queue has no rounds and no groups. The claim window, edit
-                window, expected songs, claim cap, release time, and late-seed
-                policy are in Basics.
-              </p>
-              <p className="field-help">
-                Claim reminder:{" "}
-                {draft.claimReminderHours === null
-                  ? "none"
-                  : `${draft.claimReminderHours} hours after the offer`}
-                . Release time: {draft.asyncReleaseTime}. Expiry:{" "}
-                {draft.expiryProtection === "host_review"
-                  ? "host review"
-                  : "strike and cooldown"}
-                .
-              </p>
-              <Button variant="secondary" onClick={() => setStep(0)}>
-                Edit async settings
-              </Button>
-            </div>
-          ) : (
-            <GroupsStep draft={draft} update={update} />
-          )
-        ) : null}
-        {step === 3 ? (
-          <ReviewStep
-            data={data}
-            draft={draft}
-            timezone={timezone}
-            readiness={readiness}
-            onEdit={setStep}
-            onAction={onAction}
-          />
+        {editable.has("round_length") ? (
+          <div className="form-grid">
+            <Field
+              label={draft.mode === "Async" ? "Edit window" : "Round window"}
+              htmlFor="locked-round-window"
+              helpId="locked-round-help"
+              help={
+                draft.mode === "Async"
+                  ? "Hours to edit and submit after a claim. A claim that is open keeps its deadline."
+                  : "New rounds use this length. A round that is open keeps its deadline."
+              }
+            >
+              <div className="number-control">
+                <input
+                  id="locked-round-window"
+                  aria-describedby="locked-round-help"
+                  className="input"
+                  type="number"
+                  min={12}
+                  max={336}
+                  value={draft.roundWindowHours}
+                  onChange={(event) =>
+                    update("roundWindowHours", Number(event.target.value) || 12)
+                  }
+                />
+                <span>hours</span>
+              </div>
+            </Field>
+            {editable.has("quiet_hours") ? (
+              <>
+                <Field
+                  label="Quiet hours start"
+                  htmlFor="locked-quiet-start"
+                  helpId="locked-quiet-start-help"
+                  help="Reminders wait during these local hours. Use the same start and end hour to turn quiet hours off."
+                >
+                  <div className="number-control">
+                    <input
+                      id="locked-quiet-start"
+                      aria-describedby="locked-quiet-start-help"
+                      className="input"
+                      type="number"
+                      min={0}
+                      max={23}
+                      value={draft.quietHoursStart}
+                      onChange={(event) =>
+                        update(
+                          "quietHoursStart",
+                          Number(event.target.value) || 0,
+                        )
+                      }
+                    />
+                    <span>hours</span>
+                  </div>
+                </Field>
+                <Field
+                  label="Quiet hours end"
+                  htmlFor="locked-quiet-end"
+                  helpId="locked-quiet-end-help"
+                  help="The first local hour when a reminder can arrive."
+                >
+                  <div className="number-control">
+                    <input
+                      id="locked-quiet-end"
+                      aria-describedby="locked-quiet-end-help"
+                      className="input"
+                      type="number"
+                      min={0}
+                      max={23}
+                      value={draft.quietHoursEnd}
+                      onChange={(event) =>
+                        update("quietHoursEnd", Number(event.target.value) || 0)
+                      }
+                    />
+                    <span>hours</span>
+                  </div>
+                </Field>
+              </>
+            ) : null}
+          </div>
         ) : null}
 
-        <div className="wizard-actions">
-          {/* The reason sits in the sticky footer, next to the button it
-              describes, so a short window never scrolls it out of view. */}
-          {blocker ? (
-            <p className="field-help" id="wizard-blocker">
-              {blocker}
-            </p>
-          ) : null}
-          {/* Step 1 has nothing to go back to. */}
-          {step === 0 ? (
-            <span />
-          ) : (
-            <Button variant="secondary" onClick={() => setStep(step - 1)}>
-              Back
-            </Button>
-          )}
-          {isLast ? (
+        {editable.size > 0 ? (
+          <div className="wizard-actions">
             <Button
               variant="primary"
               icon="check"
-              onClick={create}
-              disabled={
-                nameMissing ||
-                Boolean(reminderFailure) ||
-                releaseInvalid ||
-                Boolean(readinessBlock)
-              }
-              describedBy={blocker ? "wizard-blocker" : undefined}
+              onClick={onSave}
+              disabled={!canSave}
             >
-              Create event
+              Save changes
             </Button>
-          ) : (
-            <Button
-              variant="primary"
-              icon="arrow-right"
-              onClick={() => setStep(step + 1)}
-              disabled={!canContinue}
-              describedBy={blocker ? "wizard-blocker" : undefined}
-            >
-              Continue
-            </Button>
-          )}
-        </div>
+          </div>
+        ) : null}
       </section>
 
-    </div>
+      <section className="card" aria-labelledby="locked-settings-title">
+        <div className="card__header">
+          <div>
+            <h2 id="locked-settings-title">Locked settings</h2>
+            <p className="card__subtitle">
+              <Icon name="lock" size={14} /> Locked {data.lockedWhen}. These
+              values stay as they are.
+            </p>
+          </div>
+        </div>
+        <ReviewStep
+          data={data}
+          draft={draft}
+          timezone={timezone}
+          readiness={readiness}
+          onEdit={undefined}
+          onAction={onAction}
+        />
+      </section>
+    </>
   );
 }
 
@@ -1175,22 +1453,24 @@ function ReviewSection({
 }: {
   title: string;
   step: number;
-  onEdit: (step: number) => void;
+  onEdit?: (step: number) => void;
   children: ReactNode;
 }) {
   return (
     <section className="review-section" aria-label={title}>
       <div className="review-section__head">
         <h3>{title}</h3>
-        <button
-          type="button"
-          className="link-button"
-          aria-label={`Edit ${title}`}
-          onClick={() => onEdit(step)}
-        >
-          Edit
-          <Icon name="chevron-right" size={14} />
-        </button>
+        {onEdit ? (
+          <button
+            type="button"
+            className="link-button"
+            aria-label={`Edit ${title}`}
+            onClick={() => onEdit(step)}
+          >
+            Edit
+            <Icon name="chevron-right" size={14} />
+          </button>
+        ) : null}
       </div>
       <dl className="review-grid">{children}</dl>
     </section>
@@ -1334,7 +1614,7 @@ function ReviewStep({
   draft: EventDraft;
   timezone?: string;
   readiness: SetupReadiness | null;
-  onEdit: (step: number) => void;
+  onEdit?: (step: number) => void;
   onAction: (label: string) => void;
 }) {
   const reminderFailure = claimReminderFailure(draft);

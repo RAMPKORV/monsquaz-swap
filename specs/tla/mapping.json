@@ -148,7 +148,7 @@
         },
         {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["generate_schedule", "generate_schedule_internal"]
+          "functions": ["generate_schedule", "generate_schedule_internal", "settings_update::update_event_settings (MSW-202 plan void and round length)"]
         },
         {
           "path": "crates/swap-engine/tests/classic_flow.rs",
@@ -160,7 +160,7 @@
         },
         {
           "path": "crates/swap-db/src/repos.rs",
-          "functions": ["PlanRepo::latest", "PlanRepo::insert_assignment", "PlanRepo::list_assignments"]
+          "functions": ["PlanRepo::latest", "PlanRepo::insert_assignment", "PlanRepo::list_assignments", "RoundRepo::set_planned_deadline (MSW-202 round length)"]
         },
         {
           "path": "crates/swap-db/src/migrations.rs",

@@ -33,6 +33,9 @@ deterministic seed and sample data. Store curated screenshots under
 
 Also capture:
 
+- the setup page with an event: unlocked, locked, and one refused field, in
+  dark and light at 1280, 1024, and 640 px (MSW-202);
+
 - dark and light theme for every populated view;
 - 640 px wide states for mission, participants, setup, and the planner;
 - 200% zoom for the mission control, planner, participant table, and reveal,

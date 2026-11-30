@@ -17,15 +17,16 @@ use swap_db::{
 };
 use swap_engine::{
     CreditEntry, EngineError, EventSettings, ExpiryProtection, FillInFlow, LeaveActor, Mode,
-    ReofferAfterExpiry, TrackCredits, accept_late_seed, add_availability, add_track_comment,
-    assign_fill_in, async_coverage, create_event_in, decide_expiry, dispatch_async_wave,
-    edit_plan_assignment, extend_seed_deadline, fill_in_available, fill_in_candidates,
-    fill_in_review, generate_schedule, late_seed_feasibility, leave_event, lock_roster,
-    move_round_deadline, next_async_release, open_round, open_seed_round, pass_fill_in_unchanged,
-    pending_late_seeds, plan_edit_candidates, redact_track_comment, reject_late_seed,
-    remove_availability, reopen_seed_round, repair_group_schedule, request_restore, reveal_package,
-    reveal_with_channel, reveal_zip, set_track_title, start_async_event, start_event_with_channel,
-    unresolved_turns, upload_pack, verify_commitment,
+    ReofferAfterExpiry, SettingsLock, TrackCredits, accept_late_seed, add_availability,
+    add_track_comment, assign_fill_in, async_coverage, create_event_in, decide_expiry,
+    dispatch_async_wave, edit_plan_assignment, editable_fields, extend_seed_deadline,
+    fill_in_available, fill_in_candidates, fill_in_review, generate_schedule,
+    late_seed_feasibility, leave_event, lock_roster, move_round_deadline, next_async_release,
+    open_round, open_seed_round, pass_fill_in_unchanged, pending_late_seeds, plan_edit_candidates,
+    redact_track_comment, reject_late_seed, remove_availability, reopen_seed_round,
+    repair_group_schedule, request_restore, reveal_package, reveal_with_channel, reveal_zip,
+    set_track_title, start_async_event, start_event_with_channel, unresolved_turns,
+    update_event_settings, upload_pack, verify_commitment,
 };
 
 #[cfg(feature = "e2e")]
@@ -584,6 +585,14 @@ pub struct SetupDataDto {
     event: Option<EventSummaryDto>,
     draft: EventDraftDto,
     warnings: Vec<SetupWarningDto>,
+    /// True when the roster lock or the reveal froze most settings (MSW-202).
+    locked: bool,
+    /// The plain phrase that says when the settings locked.
+    locked_when: Option<String>,
+    /// The setting keys that the form can still change.
+    editable: Vec<String>,
+    /// A note from the last save, such as a cleared plan (MSW-202).
+    notice: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -791,6 +800,54 @@ struct PlannerWarningDto {
     severity: String,
     title: String,
     detail: String,
+}
+
+/// The settings of an event from the setup form. The form carries the
+/// schedule, the pack, and the queue settings. A field that the form does not
+/// show keeps its value from `base` (MSW-202).
+fn settings_from_draft(draft: &EventDraftDto, base: &EventSettings) -> EventSettings {
+    let mode = if draft.mode == "Async" {
+        Mode::Async
+    } else {
+        Mode::Classic
+    };
+    EventSettings {
+        mode,
+        rounds: draft.rounds,
+        claim_window_secs: (draft.claim_window_hours.max(1)) * 3600,
+        round_window_secs: (draft.round_window_hours.max(1)) * 3600,
+        allowed_extensions: draft.allowlist.clone(),
+        pack_type: Some(draft.pack_type.clone()),
+        pack_required: Some(draft.pack_required),
+        group_mode: Some(draft.group_mode.clone()),
+        group_count: Some(draft.group_count),
+        group_size: Some(draft.group_size),
+        rotation: Some(draft.rotation.clone()),
+        swap_cadence: Some(draft.swap_cadence.clone()),
+        schedule_visibility: Some(draft.schedule_visibility.clone()),
+        handoff_policy: Some(draft.handoff_policy.clone()),
+        async_expected_songs: draft.async_expected_songs,
+        async_claims_per_participant: draft.async_claims_per_participant,
+        async_release_time: Some(draft.async_release_time.clone()),
+        async_late_seeds: Some(draft.async_late_seeds),
+        host_timezone: (!draft.host_timezone.trim().is_empty())
+            .then(|| draft.host_timezone.clone()),
+        // The claim reminder is an async setting. A classic draft can still
+        // carry a stale value after the host switches the mode (MSW-086).
+        claim_reminder_secs: draft
+            .claim_reminder_hours
+            .filter(|_| mode == Mode::Async)
+            .map(|hours| hours * 3600),
+        expiry_protection: draft.expiry_protection,
+        reoffer_after_expiry: draft.reoffer_after_expiry,
+        quiet_hours_start: draft.quiet_hours_start,
+        quiet_hours_end: draft.quiet_hours_end,
+        fill_in_window_secs: draft.fill_in_window_hours.unwrap_or(24) * 3600,
+        fill_in_claim_window_secs: draft.fill_in_claim_window_hours.unwrap_or(6) * 3600,
+        fill_in_flow: draft.fill_in_flow.unwrap_or_default(),
+        // shortcut: the setup UI has no skip visibility control, add one when setup gains reveal options
+        ..base.clone()
+    }
 }
 
 fn default_draft() -> EventDraftDto {
@@ -1299,17 +1356,66 @@ fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, String> {
             event: None,
             draft,
             warnings: Vec::new(),
+            locked: false,
+            locked_when: None,
+            editable: editable_keys(SettingsLock::Open),
+            notice: None,
         });
     };
     let settings: EventSettings = serde_json::from_str::<EventSettings>(&event.settings_json)
         .unwrap_or_default()
         .normalized();
+    let lock = SettingsLock::of(event.state);
     Ok(SetupDataDto {
         first_run: false,
         event: Some(summary(db, &event)?),
         draft: draft_from(&event, &settings),
         warnings: Vec::new(),
+        locked: lock != SettingsLock::Open,
+        locked_when: lock.when().map(str::to_string),
+        editable: editable_keys(lock),
+        notice: None,
     })
+}
+
+fn editable_keys(lock: SettingsLock) -> Vec<String> {
+    editable_fields(lock)
+        .into_iter()
+        .map(str::to_string)
+        .collect()
+}
+
+/// Save the current event settings. The engine owns the lock rules and the
+/// audit entries (MSW-202).
+#[tauri::command]
+pub async fn host_update_event(
+    app: AppHandle,
+    draft: EventDraftDto,
+) -> Result<SetupDataDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let host_settings = read_settings(&app).unwrap_or_default();
+        update_host_event(&db, draft, &host_settings.timezone)
+    })
+    .await
+}
+
+fn update_host_event(
+    db: &Db,
+    draft: EventDraftDto,
+    host_timezone: &str,
+) -> Result<SetupDataDto, String> {
+    let event = current_event(db)?
+        .ok_or_else(|| "There is no event to change. Create one first.".to_string())?;
+    let current: EventSettings = serde_json::from_str::<EventSettings>(&event.settings_json)
+        .unwrap_or_default()
+        .normalized();
+    let next = settings_from_draft(&draft, &current);
+    let outcome = update_event_settings(db, &event.id, &draft.name, &next, "Host", now_secs())
+        .map_err(action_error)?;
+    let mut data = setup_data(db, host_timezone)?;
+    data.notice = outcome.notice;
+    Ok(data)
 }
 
 #[tauri::command]
@@ -2091,54 +2197,7 @@ fn create_host_event_with_secret(
     if draft.name.trim().is_empty() {
         return Err("the event name is empty".to_string());
     }
-    let mode = if draft.mode == "Async" {
-        Mode::Async
-    } else {
-        Mode::Classic
-    };
-    let settings = EventSettings {
-        mode,
-        rounds: draft.rounds,
-        seed_window_secs: 7 * 24 * 60 * 60,
-        final_round_window_secs: 48 * 60 * 60,
-        seed_min: 2,
-        claim_window_secs: (draft.claim_window_hours.max(1)) * 3600,
-        round_window_secs: (draft.round_window_hours.max(1)) * 3600,
-        max_file_bytes: swap_files::DEFAULT_MAX_SIZE,
-        allowed_extensions: draft.allowlist,
-        pack_type: Some(draft.pack_type),
-        pack_required: Some(draft.pack_required),
-        group_mode: Some(draft.group_mode),
-        group_count: Some(draft.group_count),
-        group_size: Some(draft.group_size),
-        rotation: Some(draft.rotation),
-        scheduler: None,
-        swap_cadence: Some(draft.swap_cadence),
-        schedule_visibility: Some(draft.schedule_visibility),
-        handoff_policy: Some(draft.handoff_policy),
-        async_expected_songs: draft.async_expected_songs,
-        async_claims_per_participant: draft.async_claims_per_participant,
-        async_release_time: Some(draft.async_release_time),
-        async_wave_offset_secs: 2 * 60 * 60,
-        async_late_seeds: Some(draft.async_late_seeds),
-        host_timezone: (!draft.host_timezone.trim().is_empty())
-            .then(|| draft.host_timezone.clone()),
-        // The claim reminder is an async setting. A classic draft can still
-        // carry a stale value after the host switches the mode (MSW-086).
-        claim_reminder_secs: draft
-            .claim_reminder_hours
-            .filter(|_| mode == Mode::Async)
-            .map(|hours| hours * 3600),
-        expiry_protection: draft.expiry_protection,
-        reoffer_after_expiry: draft.reoffer_after_expiry,
-        quiet_hours_start: draft.quiet_hours_start,
-        quiet_hours_end: draft.quiet_hours_end,
-        fill_in_window_secs: draft.fill_in_window_hours.unwrap_or(24) * 3600,
-        fill_in_claim_window_secs: draft.fill_in_claim_window_hours.unwrap_or(6) * 3600,
-        fill_in_flow: draft.fill_in_flow.unwrap_or_default(),
-        // shortcut: the setup UI has no skip visibility control, add one when setup gains reveal options
-        skip_visibility: Default::default(),
-    };
+    let settings = settings_from_draft(&draft, &EventSettings::default());
     settings.validate().map_err(|error| error.to_string())?;
     let now = now_secs();
     let id = format!("evt-{}", now_nanos());
@@ -4872,6 +4931,123 @@ mod tests {
             ..default_draft()
         };
         assert!(create_host_event(&db, bad).is_err());
+    }
+
+    #[test]
+    fn the_setup_saves_the_current_event_and_never_creates_another() {
+        let (db, directory) = test_db("setup-save");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Winter Swap".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let setup = setup_data(&db, "Europe/Stockholm").unwrap();
+        assert!(!setup.locked);
+        assert_eq!(setup.locked_when, None);
+        assert!(setup.editable.contains(&"rounds".to_string()));
+
+        let saved = update_host_event(
+            &db,
+            EventDraftDto {
+                name: "Spring Swap".to_string(),
+                rounds: Some(4),
+                ..default_draft()
+            },
+            "Europe/Stockholm",
+        )
+        .unwrap();
+
+        assert_eq!(saved.notice, None);
+        assert_eq!(saved.draft.name, "Spring Swap");
+        assert_eq!(saved.draft.rounds, Some(4));
+        assert_eq!(saved.event.map(|event| event.id), Some(created.id.clone()));
+        let count: i64 = db
+            .conn()
+            .query_row("SELECT COUNT(*) FROM events", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 1, "a save never creates a second event");
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn the_setup_reports_the_lock_and_the_editable_fields() {
+        let (db, directory) = test_db("setup-locked");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Winter Swap".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        EventRepo::set_state(
+            db.conn(),
+            &created.id,
+            swap_core::EventState::ScheduleReview,
+            100,
+        )
+        .unwrap();
+
+        let setup = setup_data(&db, "Europe/Stockholm").unwrap();
+        assert!(setup.locked);
+        assert_eq!(setup.locked_when.as_deref(), Some("after the roster lock"));
+        assert_eq!(setup.editable, vec!["round_length", "quiet_hours"]);
+
+        let error = update_host_event(
+            &db,
+            EventDraftDto {
+                name: "Winter Swap".to_string(),
+                rounds: Some(4),
+                ..default_draft()
+            },
+            "Europe/Stockholm",
+        )
+        .unwrap_err();
+        assert_eq!(error, "The rounds cannot change after the roster lock.");
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn the_setup_after_lock_saves_the_round_length() {
+        let (db, directory) = test_db("setup-locked-save");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Winter Swap".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        EventRepo::set_state(db.conn(), &created.id, swap_core::EventState::Active, 100).unwrap();
+
+        let saved = update_host_event(
+            &db,
+            EventDraftDto {
+                name: "Winter Swap".to_string(),
+                round_window_hours: 36,
+                ..default_draft()
+            },
+            "Europe/Stockholm",
+        )
+        .unwrap();
+
+        assert_eq!(saved.draft.round_window_hours, 36);
+        assert!(saved.locked);
+        let entries = AuditRepo::list_for_event(db.conn(), &created.id).unwrap();
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry.action == "Settings changed: round length 24 h -> 36 h"),
+            "{entries:?}"
+        );
+        assert!(entries.iter().all(|entry| entry.actor == "Host"));
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
     }
 
     // scenario: A classic event ignores the async claim reminder

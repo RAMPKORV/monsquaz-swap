@@ -24,7 +24,7 @@ disagree, stop and decide which is wrong; record the decision.
 | **Assignment** | The schedule cell that names the track, the round, and the holder. |
 | **Offer** | A claim-first notification with a track code and deadline; no file yet. |
 | **Claim** | The participant actively accepts the offer; the file is sent and the pair becomes "seen". |
-| **Claim cap** | The most tracks one participant claims, in classic and async events. Classic: the participant sets it with `/swap join` (`max_handoffs`); a dedicated fill-in edit counts toward it, a tier-2 extra turn does not. Async: the host sets it in Basics. Do not say "handoff cap" or "handoff budget". |
+| **Claim cap** | The most tracks one participant claims, in classic and async events. Classic: the join sets it to the event's exchange rounds (`max_handoffs`); the participant can lower it with Change limit or `/swap status`. A dedicated fill-in edit counts toward it, a tier-2 extra turn does not. Async: the host sets it in Basics. Do not say "handoff cap" or "handoff budget". |
 | **Claim reminder** | One DM before the claim window ends. It states the remaining time. A claim cancels it. |
 | **Expiry** | The claim window ends before a claim. The pair is not seen. |
 | **Expiry strike** | One recorded expiry for one participant in one event. A resume clears it. |

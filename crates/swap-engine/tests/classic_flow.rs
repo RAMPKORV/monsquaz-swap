@@ -2331,8 +2331,11 @@ async fn the_reminder_ladder_sends_each_step_once_in_order() {
     .unwrap();
 
     assert_eq!(tick_deadlines(&fixture.db, base + 10).unwrap().reminders, 0);
-    // One clock jump past 95% must deliver 50, 80, and 95 once, in order.
-    assert_eq!(tick_deadlines(&fixture.db, base + 96).unwrap().reminders, 3);
+    // One step per threshold, each once, in order. A late tick never sends
+    // two steps in the same minute.
+    assert_eq!(tick_deadlines(&fixture.db, base + 50).unwrap().reminders, 1);
+    assert_eq!(tick_deadlines(&fixture.db, base + 80).unwrap().reminders, 1);
+    assert_eq!(tick_deadlines(&fixture.db, base + 96).unwrap().reminders, 1);
     let discord = swap_discord::FakeDiscord::new();
     dispatch_pending(&fixture.db, &fixture.store, &discord, base + 96, 100)
         .await
@@ -2351,6 +2354,12 @@ async fn the_reminder_ladder_sends_each_step_once_in_order() {
         steps
             .iter()
             .all(|text| text.contains("Send your file here before"))
+    );
+    assert!(
+        steps
+            .iter()
+            .all(|text| !text.contains("quiet hours deferred")),
+        "{steps:?}"
     );
     assert_eq!(tick_deadlines(&fixture.db, base + 97).unwrap().reminders, 0);
 
@@ -2384,6 +2393,55 @@ async fn the_reminder_ladder_sends_each_step_once_in_order() {
     let last = timeline.last().unwrap();
     assert!(last.contains("has passed"), "{last}");
     assert!(last.contains("Send your file here"), "{last}");
+    assert!(last.contains("press Extend for more time"), "{last}");
+    assert!(!last.contains("time button"), "{last}");
+}
+
+#[tokio::test]
+async fn a_late_tick_sends_only_the_latest_reminder() {
+    use swap_engine::tick_deadlines;
+
+    let base = T4;
+    let settings = EventSettings {
+        round_window_secs: 100,
+        final_round_window_secs: 100,
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(3, 0, settings);
+    fixture
+        .db
+        .conn()
+        .execute("UPDATE participants SET timezone = 'Asia/Tokyo'", [])
+        .unwrap();
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open(0);
+    let (user_id, assignment_id, track_code) = offers[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        base,
+    )
+    .unwrap();
+    // A late tick finds all three steps due, outside quiet hours.
+    assert_eq!(tick_deadlines(&fixture.db, base + 96).unwrap().reminders, 1);
+    let discord = swap_discord::FakeDiscord::new();
+    dispatch_pending(&fixture.db, &fixture.store, &discord, base + 96, 100)
+        .await
+        .unwrap();
+    let steps: Vec<String> = discord
+        .sent_dms()
+        .into_iter()
+        .map(|dm| dm.message.content)
+        .filter(|text| text.contains(&track_code) && text.contains("of your time is gone"))
+        .collect();
+    assert_eq!(steps.len(), 1, "{steps:?}");
+    assert!(steps[0].contains("95%"), "{}", steps[0]);
+    assert!(!steps[0].contains("quiet hours deferred"), "{}", steps[0]);
+    assert_eq!(tick_deadlines(&fixture.db, base + 97).unwrap().reminders, 0);
 }
 
 // scenario: Quiet hours delay a non-urgent reminder
@@ -2455,8 +2513,8 @@ fn quiet_hours_can_be_turned_off() {
     assert_eq!(tick_deadlines(&fixture.db, base + 50).unwrap().reminders, 1);
 }
 
-#[test]
-fn reminders_catch_up_once_after_quiet_hours() {
+#[tokio::test]
+async fn reminders_catch_up_once_after_quiet_hours() {
     use swap_engine::tick_deadlines;
 
     let base = 25_130_i64;
@@ -2481,8 +2539,26 @@ fn reminders_catch_up_once_after_quiet_hours() {
     .unwrap();
     assert_eq!(tick_deadlines(&fixture.db, base + 20).unwrap().reminders, 0);
     assert_eq!(tick_deadlines(&fixture.db, base + 50).unwrap().reminders, 0);
-    // Every missed step is delivered once, in order, after quiet hours.
-    assert_eq!(tick_deadlines(&fixture.db, base + 99).unwrap().reminders, 3);
+    // Quiet hours held three steps. One message arrives, the latest step,
+    // and it says why (MSW-251).
+    assert_eq!(tick_deadlines(&fixture.db, base + 99).unwrap().reminders, 1);
+    let discord = swap_discord::FakeDiscord::new();
+    dispatch_pending(&fixture.db, &fixture.store, &discord, base + 99, 100)
+        .await
+        .unwrap();
+    let reminders: Vec<String> = discord
+        .sent_dms()
+        .into_iter()
+        .map(|dm| dm.message.content)
+        .filter(|text| text.contains("of your time is gone"))
+        .collect();
+    assert_eq!(reminders.len(), 1, "{reminders:?}");
+    assert!(reminders[0].contains("95%"), "{}", reminders[0]);
+    assert!(
+        reminders[0].contains("Your quiet hours deferred this reminder."),
+        "{}",
+        reminders[0]
+    );
     assert_eq!(tick_deadlines(&fixture.db, base + 99).unwrap().reminders, 0);
 }
 
@@ -3548,7 +3624,8 @@ fn the_final_holder_is_asked_for_a_title_once() {
         T6,
     )
     .unwrap();
-    assert_eq!(first.effects.len(), 3);
+    // The receipt, the seed owner's notice, and the title ask and fallback.
+    assert_eq!(first.effects.len(), 4);
     assert!(first.effects.iter().any(|effect| {
         matches!(effect, Effect::Prompt { content, action: Some(_), .. } if content.contains("Name the track"))
     }));
@@ -4155,7 +4232,7 @@ async fn a_join_command_creates_a_signed_up_participant() {
     assert!(discord.sent_dms().iter().any(|dm| {
         dm.message
             .content
-            .starts_with("You're in. Your starter pack arrives in this chat")
+            .starts_with("Test Swap: You're in. Your starter pack arrives in this chat")
     }));
 }
 

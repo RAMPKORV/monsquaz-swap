@@ -27,10 +27,13 @@ describe("i18n", () => {
     expect(text).toContain(
       "If the bot does not answer within a minute, you can run /swap join again.",
     );
-    // D-086: the join command takes no option. The bot asks with buttons.
+    // D-086: the join command takes no option and asks for no number. The
+    // bot sends the pack and offers Change limit (MSW-251).
     expect(text).toContain(
-      "2. The bot then asks in your DMs how many tracks you will edit (1–20) and your timezone. Press a button to answer.",
+      "2. The bot then sends your starter pack and says how many tracks you can edit. The join asks you for no number.",
     );
+    expect(text).not.toContain("timezone");
+    expect(text).not.toMatch(/\(\d+–20\)/);
     expect(text).not.toContain("{minimum}");
     expect(text).not.toMatch(/Set your timezone|option/);
     expect(text).not.toContain("Round 1 is the seed round");
@@ -59,16 +62,18 @@ describe("i18n", () => {
     expect(offline).toMatch(/run \/swap join again/i);
   });
 
-  it("drops the blocking warning from the strict options", () => {
+  it("names no cap and no timezone question in the strict options", () => {
     const text = joinInstructions("Europe/Stockholm", ["it"], 20, "Classic", 4);
-    expect(text).toContain("how many tracks you will edit (4–20) and your timezone");
+    expect(text).toContain("The join asks you for no number.");
+    expect(text).not.toMatch(/\(\d+–20\)/);
+    expect(text).not.toContain("timezone");
     expect(text).not.toContain("blocks");
   });
 
   it("uses mode-specific copy in async", () => {
     const text = joinInstructions("Europe/Stockholm", ["it"], 20, "Async");
     expect(text).toContain("The host sets how many tracks you claim.");
-    expect(text).toContain("The bot then asks in your DMs for your timezone.");
+    expect(text).toContain("Press Change timezone in /swap status for quiet hours.");
     expect(text).toContain("Tracks to edit then arrive in your DMs.");
     expect(text).toContain(
       "At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",

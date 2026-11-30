@@ -47,6 +47,7 @@ fn copy_for(action: &str) -> Option<(&'static str, &'static str)> {
             "The roster changed, so the draft schedule no longer fits.",
         ),
         "Event created" => ("Event", "The host created the event."),
+        "Event deleted" => ("Event", "The host deleted the event and its local data."),
         "Event revealed" => ("Event", "The host revealed the album to everyone."),
         "Event started" => (
             "Event",

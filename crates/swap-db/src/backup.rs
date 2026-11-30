@@ -497,6 +497,57 @@ pub fn compare_with_current(
 /// blobs into `blob_root`. The replaced database files move to
 /// `<data_dir>/pre-restore/<stamp>/`. The caller must stop every other
 /// connection to the database first.
+/// Remove one event from the app's own recovery copies (MSW-152).
+///
+/// A restore keeps the replaced database under
+/// `<data_dir>/pre-restore/<stamp>/monsquaz.db`. Those copies are local to
+/// this computer, so an event delete must clear the event from each one. The
+/// backup folder that the host selected is an export and stays unchanged.
+pub fn delete_event_from_recovery_copies(
+    data_dir: &Path,
+    event_id: &str,
+) -> Result<usize, BackupError> {
+    let parent = data_dir.join("pre-restore");
+    let read = match fs::read_dir(&parent) {
+        Ok(read) => read,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
+        Err(error) => return Err(error.into()),
+    };
+    let mut cleaned = 0;
+    for entry in read {
+        let entry = entry?;
+        let path = entry.path();
+        let metadata = fs::symlink_metadata(&path)?;
+        if !metadata.is_dir() {
+            continue;
+        }
+        refuse_symlink(&path, "a recovery copy")?;
+        let database = path.join(DB_FILE);
+        if !database.is_file() {
+            continue;
+        }
+        refuse_symlink(&database, "a recovery copy database")?;
+        let db = Db::open(&database)?;
+        crate::delete::purge_event(db.conn(), event_id)?;
+        db.conn()
+            .execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")?;
+        drop(db);
+        cleaned += 1;
+    }
+    Ok(cleaned)
+}
+
+/// Remove the temporary database of an interrupted restore. It is a copy of
+/// the event data and must not outlive the event.
+pub fn remove_staged_restore(data_dir: &Path, db_name: &str) -> Result<(), BackupError> {
+    let staged = data_dir.join(format!("{db_name}.restore-tmp"));
+    match fs::remove_file(staged) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.into()),
+    }
+}
+
 pub fn restore_backup(
     root: &Path,
     id: &str,

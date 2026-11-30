@@ -3,7 +3,6 @@ Feature: Deadlines, reminders, and extensions
   A deadline is a prompt for the host.
   A deadline is not a silent auto-advance.
 
-  @pending
   Scenario: One classic round has one shared deadline
     Given the host opens an exchange round for 24 hours
     When the round opens
@@ -16,7 +15,6 @@ Feature: Deadlines, reminders, and extensions
     Then the round deadline is 48 hours after the open
     And every offer in that round uses that deadline
 
-  @pending
   Scenario: The host opens at most one round at a time
     Given an open round with an active assignment
     When the host tries to open the next round
@@ -62,7 +60,6 @@ Feature: Deadlines, reminders, and extensions
     Then the bot sends the new deadline to the participant
     And the message tells the participant to send the edited file before the new deadline
 
-  @pending
   Scenario: Reminders follow the percentage ladder
     Given an assignment window of 24 hours
     When the window reaches 50 percent, 80 percent, and 95 percent

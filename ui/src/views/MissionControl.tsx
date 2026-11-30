@@ -111,7 +111,6 @@ export function MissionControlView({
   /** Called once the carried target is in the dialog state. */
   onCarryTaken?: () => void;
 }) {
-  const [copyRequest, setCopyRequest] = useState(0);
   const [closeRequest, setCloseRequest] = useState(0);
   const [uploadRequest, setUploadRequest] = useState(0);
   const query = new URLSearchParams(window.location.search);
@@ -174,31 +173,25 @@ export function MissionControlView({
     moveDeadlineAt > (event?.roundDeadlineAt ?? nowSecs()) + 60 &&
     moveDeadlineAt <= nowSecs() + 365 * 86_400;
   const join = joinCard(event);
-  // The next step carries the page's one primary action. On the join page it
-  // copies the instructions while a person can still join, then closes the
-  // round.
-  const joinCopyPrimary = join.open;
+  // The join phase owns one primary: close joining, after one confirmation.
+  // "Copy join instructions" stays in the join card as a secondary action.
+  const joinCopyHidden = !join.open;
   const canClose =
     event.seedRoundOpen && event.seeded >= 2 && data.lateSeeds.length === 0;
   const joinPrimary: QueueHandlers["joinPrimary"] =
-    event.stage !== "Join phase"
+    event.stage !== "Join phase" || !event.seedRoundOpen
       ? null
-      : joinCopyPrimary
-        ? {
-            label: "Copy join instructions",
-            icon: "copy",
-            run: () => setCopyRequest((count) => count + 1),
-          }
-        : canClose
-          ? {
-              label:
-                event.mode === "Async"
-                  ? "Close seed intake and lock roster"
-                  : "Close seed round and lock roster",
-              icon: "lock",
-              run: () => setCloseRequest((count) => count + 1),
-            }
-          : null;
+      : {
+          label: "Close joining",
+          icon: "lock",
+          run: () => setCloseRequest((count) => count + 1),
+          disabled: !canClose,
+          describedBy: canClose
+            ? undefined
+            : data.lateSeeds.length > 0
+              ? "late-seed-help"
+              : "seed-minimum-help",
+        };
   const queuePrimary = true;
 
   const handlers: QueueHandlers = {
@@ -302,12 +295,12 @@ export function MissionControlView({
           exchangeRounds={event.exchangeRounds}
           handoffPolicy={event.handoffPolicy}
           mode={event.mode}
-          copyRequest={copyRequest}
           meta={join.meta}
           detail={join.open ? undefined : messages.join.closedDetail}
           seedStep={join.seedStep}
           note={join.note}
-          hideCopy={!join.open || joinPrimary?.icon === "copy"}
+          hideCopy={joinCopyHidden}
+          printSteps={joinCopyHidden}
         />
       ) : null}
 
@@ -318,7 +311,7 @@ export function MissionControlView({
           zone={zone}
           uploadRequest={uploadRequest}
           closeRequest={closeRequest}
-          closeInNextStep={joinPrimary !== null && joinPrimary.icon === "lock"}
+          closeInNextStep={joinPrimary !== null}
           onUploadPack={onUploadPack}
           onOpenSeedRound={onOpenSeedRound}
           onCloseSeedRound={onCloseSeedRound}
@@ -1454,7 +1447,7 @@ function SeedRoundCard({
 
       {confirmClose ? (
         <Dialog
-          title={asyncMode ? "Close seed intake?" : "Close the seed round?"}
+          title={asyncMode ? "Close seed intake?" : "Close joining?"}
           onClose={() => setConfirmClose(false)}
           footer={
             <>

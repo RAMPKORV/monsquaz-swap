@@ -377,30 +377,15 @@ export function RevealView({
               {publishBlocked.map((blocked) => (
                 <li key={blocked.message}>
                   {blocked.message}
-                  {blocked.trackCode ? (
-                    <Button
-                      variant="quiet"
-                      onClick={() => onGoToMission(blocked)}
-                    >
-                      Show this turn
-                    </Button>
-                  ) : null}
+                  <Button
+                    variant="quiet"
+                    onClick={() => onGoToMission(blocked)}
+                  >
+                    Fix this turn
+                  </Button>
                 </li>
               ))}
             </ul>
-            {publishBlocked.some((blocked) => !blocked.trackCode) ? (
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  onGoToMission(
-                    publishBlocked.find((blocked) => !blocked.trackCode) ??
-                      publishBlocked[0]!,
-                  )
-                }
-              >
-                Go to mission control
-              </Button>
-            ) : null}
           </div>
         </div>
       ) : null}
@@ -509,8 +494,8 @@ export function RevealView({
                 <span className="card__meta">Seed and final version</span>
               </div>
               <div className="reveal-audio-grid">
-                {/* AudioPlayer says nothing when a preview is missing; the
-                    section says it once below. */}
+                {/* AudioPlayer shows its own capability note only when a
+                    preview fails. A missing preview says nothing here. */}
                 {seedVersion ? (
                   <AudioPlayer
                     label={mode === "Async" ? "Seed" : "Seed (Round 1)"}
@@ -526,15 +511,6 @@ export function RevealView({
                   />
                 ) : null}
               </div>
-              {[seedVersion, finalVersion].some(
-                (version) => version && !previewUrl(version.fileId),
-              ) ? (
-                <p className="muted">
-                  This preview build cannot play audio. The desktop app plays a
-                  two-minute clip of each version; the album export has the
-                  full files.
-                </p>
-              ) : null}
             </section>
 
             <section className="card" aria-labelledby="reveal-lineage-title">
@@ -934,8 +910,8 @@ function AudioPlayer({
           </span>
           {failed ? (
             <span className="reveal-audio__error" role="alert">
-              The preview could not be prepared. Check the audio tools and try
-              again.
+              Audio preview needs openmpt123. The album export has the full
+              files.
             </span>
           ) : null}
         </>

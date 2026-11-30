@@ -38,8 +38,10 @@ Copy consistency rules:
   the same sentence. Do not write a second sentence for the same failure.
 - A host clock time uses the 24-hour form: "18:00". Do not write "6:00 PM".
 - A setup step number is "1", "2", or "3". Do not use "01", "02", or "03".
-- The editing-rounds default says "Leave empty" in the help and the input hint.
-  Do not use "Automatic" for that default.
+- The editing-rounds field prefills the derived count and labels it
+  "from N tracks" when the event has seeded tracks. Otherwise its help says
+  "Leave empty" and the input hint does too. Do not use "Automatic" for that
+  default.
 
 Rules:
 

@@ -405,6 +405,18 @@ shot settings-full-light-1280x2000 "view=settings&theme=light" 1280 2000
 shot settings-bot-dialog-dark-1280 "view=settings&dialog=bot" 1280 800
 shot settings-bot-dialog-light-1280 "view=settings&dialog=bot&theme=light" 1280 800
 shot settings-bot-dialog-dark-1024 "view=settings&dialog=bot" 1024 700
+shot settings-bot-dialog-dark-640 "view=settings&dialog=bot" 640 900
+shot settings-bot-dialog-light-640 "view=settings&dialog=bot&theme=light" 640 900
+shot settings-bot-dialog-dark-zoom200 "view=settings&dialog=bot" 640 400
+shot settings-bot-dialog-light-zoom200 "view=settings&dialog=bot&theme=light" 640 400
+shot settings-bot-token-replace-dark-1280 "view=settings&dialog=bot&botReplace=1" 1280 800
+shot settings-bot-token-replace-light-1280 "view=settings&dialog=bot&botReplace=1&theme=light" 1280 800
+shot settings-bot-token-replace-dark-1024 "view=settings&dialog=bot&botReplace=1" 1024 700
+shot settings-bot-token-replace-light-1024 "view=settings&dialog=bot&botReplace=1&theme=light" 1024 700
+shot settings-bot-token-replace-dark-640 "view=settings&dialog=bot&botReplace=1" 640 900
+shot settings-bot-token-replace-light-640 "view=settings&dialog=bot&botReplace=1&theme=light" 640 900
+shot settings-bot-token-replace-dark-zoom200 "view=settings&dialog=bot&botReplace=1" 640 400
+shot settings-bot-token-replace-light-zoom200 "view=settings&dialog=bot&botReplace=1&theme=light" 640 400
 shot settings-bot-map-dark-1280 "view=settings&dialog=bot&botMap=1" 1280 800
 shot settings-bot-map-light-1280 "view=settings&dialog=bot&botMap=1&theme=light" 1280 800
 shot settings-bot-map-dark-1024 "view=settings&dialog=bot&botMap=1" 1024 700
@@ -443,8 +455,11 @@ shot settings-bot-dialog-confirm-dark-1280 "view=settings&dialog=bot&botError=co
 shot settings-bot-dialog-long-dark-1280 "view=settings&dialog=bot&state=long" 1280 800
 shot settings-bot-dialog-long-light-1280 "view=settings&dialog=bot&state=long&theme=light" 1280 800
 shot settings-bot-dialog-long-dark-1024 "view=settings&dialog=bot&state=long" 1024 700
+shot settings-bot-dialog-long-light-1024 "view=settings&dialog=bot&state=long&theme=light" 1024 700
 shot settings-bot-dialog-long-dark-640 "view=settings&dialog=bot&state=long" 640 900
+shot settings-bot-dialog-long-light-640 "view=settings&dialog=bot&state=long&theme=light" 640 900
 shot settings-bot-dialog-long-dark-zoom200 "view=settings&dialog=bot&state=long" 640 400
+shot settings-bot-dialog-long-light-zoom200 "view=settings&dialog=bot&state=long&theme=light" 640 400
 shot settings-dirty-dark-1280 "view=settings&dirty=1" 1280 800
 shot settings-dirty-dark-1024 "view=settings&dirty=1" 1024 700
 
@@ -508,6 +523,10 @@ shot settings-restore-list-dark-1280 "view=settings&dialog=restore" 1280 800
 shot settings-restore-list-light-1280 "view=settings&dialog=restore" 1280 800
 shot settings-restore-list-dark-1024 "view=settings&dialog=restore" 1024 700
 shot settings-restore-list-light-1024 "view=settings&dialog=restore&theme=light" 1024 700
+shot settings-restore-list-dark-640 "view=settings&dialog=restore" 640 900
+shot settings-restore-list-light-640 "view=settings&dialog=restore&theme=light" 640 900
+shot settings-restore-list-dark-zoom200 "view=settings&dialog=restore" 640 400
+shot settings-restore-list-light-zoom200 "view=settings&dialog=restore&theme=light" 640 400
 shot settings-restore-list-hover-dark-1280 "view=settings&dialog=restore&hover=1" 1280 800
 shot settings-restore-list-hover-light-1024 "view=settings&dialog=restore&hover=1&theme=light" 1024 700
 shot settings-restore-empty-dark-1280 "view=settings&dialog=restore&restore=empty" 1280 800
@@ -527,17 +546,31 @@ shot settings-restore-preview-dark-zoom200 "view=settings&dialog=restore&restore
 shot settings-restore-preview-light-1280 "view=settings&dialog=restore&restore=preview&theme=light" 1280 800
 shot settings-restore-preview-dark-1024 "view=settings&dialog=restore&restore=preview" 1024 700
 shot settings-restore-preview-light-1024 "view=settings&dialog=restore&restore=preview&theme=light" 1024 700
+shot settings-restore-preview-dark-640 "view=settings&dialog=restore&restore=preview" 640 900
+shot settings-restore-preview-light-640 "view=settings&dialog=restore&restore=preview&theme=light" 640 900
+shot settings-restore-preview-light-zoom200 "view=settings&dialog=restore&restore=preview&theme=light" 640 400
 shot settings-restore-preview-none-dark-1280 "view=settings&dialog=restore&restore=none" 1280 800
 shot settings-restore-preview-none-light-1280 "view=settings&dialog=restore&restore=none&theme=light" 1280 800
 shot settings-restore-preview-none-dark-1024 "view=settings&dialog=restore&restore=none" 1024 700
 shot settings-restore-preview-none-light-1024 "view=settings&dialog=restore&restore=none&theme=light" 1024 700
 shot settings-restore-preview-newer-dark-1280 "view=settings&dialog=restore&restore=preview&appVersion=0.2.0" 1280 800
+shot settings-restore-preview-newer-light-1280 "view=settings&dialog=restore&restore=preview&appVersion=0.2.0&theme=light" 1280 800
+shot settings-restore-preview-newer-dark-1024 "view=settings&dialog=restore&restore=preview&appVersion=0.2.0" 1024 700
+shot settings-restore-preview-newer-light-1024 "view=settings&dialog=restore&restore=preview&appVersion=0.2.0&theme=light" 1024 700
+shot settings-restore-preview-newer-dark-640 "view=settings&dialog=restore&restore=preview&appVersion=0.2.0" 640 900
+shot settings-restore-preview-newer-light-640 "view=settings&dialog=restore&restore=preview&appVersion=0.2.0&theme=light" 640 900
+shot settings-restore-preview-newer-dark-zoom200 "view=settings&dialog=restore&restore=preview&appVersion=0.2.0" 640 400
+shot settings-restore-preview-newer-light-zoom200 "view=settings&dialog=restore&restore=preview&appVersion=0.2.0&theme=light" 640 400
 shot settings-restore-preview-armed-dark-1280 "view=settings&dialog=restore&restore=preview&armed=1" 1280 800
 shot settings-restore-preview-transition-dark-1280 "view=settings&dialog=restore&restore=preview&pick=transition" 1280 800
 shot settings-restore-done-dark-1280 "view=settings&dialog=restore&restore=done" 1280 800
 shot settings-restore-done-light-1280 "view=settings&dialog=restore&restore=done&theme=light" 1280 800
 shot settings-restore-done-dark-1024 "view=settings&dialog=restore&restore=done" 1024 700
 shot settings-restore-done-light-1024 "view=settings&dialog=restore&restore=done&theme=light" 1024 700
+shot settings-restore-done-dark-640 "view=settings&dialog=restore&restore=done" 640 900
+shot settings-restore-done-light-640 "view=settings&dialog=restore&restore=done&theme=light" 640 900
+shot settings-restore-done-dark-zoom200 "view=settings&dialog=restore&restore=done" 640 400
+shot settings-restore-done-light-zoom200 "view=settings&dialog=restore&restore=done&theme=light" 640 400
 shot settings-restore-done-no-token-dark-1280 "view=settings&bot=0&dialog=restore&restore=done" 1280 800
 shot settings-restore-done-no-token-light-1280 "view=settings&bot=0&dialog=restore&restore=done&theme=light" 1280 800
 shot settings-restore-done-no-token-dark-1024 "view=settings&bot=0&dialog=restore&restore=done" 1024 700
@@ -556,6 +589,10 @@ shot settings-restore-failed-dark-1280 "view=settings&dialog=restore&restore=fai
 shot settings-restore-failed-light-1280 "view=settings&dialog=restore&restore=failed&theme=light" 1280 800
 shot settings-restore-failed-dark-1024 "view=settings&dialog=restore&restore=failed" 1024 700
 shot settings-restore-failed-light-1024 "view=settings&dialog=restore&restore=failed&theme=light" 1024 700
+shot settings-restore-failed-dark-640 "view=settings&dialog=restore&restore=failed" 640 900
+shot settings-restore-failed-light-640 "view=settings&dialog=restore&restore=failed&theme=light" 640 900
+shot settings-restore-failed-dark-zoom200 "view=settings&dialog=restore&restore=failed" 640 400
+shot settings-restore-failed-light-zoom200 "view=settings&dialog=restore&restore=failed&theme=light" 640 400
 shot settings-restore-applied-dark-1280 "view=settings&dialog=restore&restore=applied" 1280 800
 shot settings-restore-applied-light-1280 "view=settings&dialog=restore&restore=applied&theme=light" 1280 800
 shot settings-restore-applied-dark-1024 "view=settings&dialog=restore&restore=applied" 1024 700
@@ -568,6 +605,10 @@ shot settings-restore-busy-dark-1280 "view=settings&dialog=restore&restore=busy"
 shot settings-restore-busy-light-1280 "view=settings&dialog=restore&restore=busy&theme=light" 1280 800
 shot settings-restore-busy-dark-1024 "view=settings&dialog=restore&restore=busy" 1024 700
 shot settings-restore-busy-light-1024 "view=settings&dialog=restore&restore=busy&theme=light" 1024 700
+shot settings-restore-busy-dark-640 "view=settings&dialog=restore&restore=busy" 640 900
+shot settings-restore-busy-light-640 "view=settings&dialog=restore&restore=busy&theme=light" 640 900
+shot settings-restore-busy-dark-zoom200 "view=settings&dialog=restore&restore=busy" 640 400
+shot settings-restore-busy-light-zoom200 "view=settings&dialog=restore&restore=busy&theme=light" 640 400
 shot settings-purge-dialog-dark-1280 "view=settings&dialog=purge&scroll=backups" 1280 800
 shot settings-purge-dialog-light-1280 "view=settings&dialog=purge&scroll=backups" 1280 800
 shot settings-purge-dialog-dark-1024 "view=settings&dialog=purge&scroll=backups" 1024 700
@@ -590,6 +631,10 @@ shot settings-restore-check-blocked-dark-1024 "view=settings&backup=restore-bloc
 shot settings-restore-check-other-bot-dark-1280 "view=settings&backup=restore-other-bot&scroll=backups" 1280 800
 shot settings-restore-check-other-bot-light-1280 "view=settings&backup=restore-other-bot&scroll=backups" 1280 800
 shot settings-restore-check-other-bot-dark-1024 "view=settings&backup=restore-other-bot&scroll=backups" 1024 700
+shot settings-restore-check-other-bot-dark-640 "view=settings&backup=restore-other-bot&scroll=backups" 640 900
+shot settings-restore-check-other-bot-light-640 "view=settings&backup=restore-other-bot&scroll=backups" 640 900
+shot settings-restore-check-other-bot-dark-zoom200 "view=settings&backup=restore-other-bot&scroll=backups" 640 400
+shot settings-restore-check-other-bot-light-zoom200 "view=settings&backup=restore-other-bot&scroll=backups" 640 400
 shot settings-restore-check-others-dark-1280 "view=settings&backup=restore-others&scroll=backups" 1280 800
 shot settings-restore-check-others-light-1280 "view=settings&backup=restore-others&scroll=backups" 1280 800
 shot settings-restore-check-others-dark-1024 "view=settings&backup=restore-others&scroll=backups" 1024 700
@@ -684,3 +729,21 @@ assert_text people-menu "view=people&menu=first" "Away dates (auto-resume)"
 assert_text plan-infeasible "view=plan&state=infeasible" "claim cap in Participants"
 assert_text reveal-redact "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" "Redact this comment?"
 assert_text setup-async-basics "view=setup&state=async" "Claim reminder"
+# MSW-233: the capture asserts the real label of every control that copy names.
+assert_text settings-restore-list "view=settings&dialog=restore" ">Cancel<"
+assert_text settings-restore-list "view=settings&dialog=restore" ">Check backup<"
+assert_text settings-restore-preview "view=settings&dialog=restore&restore=preview" ">Back<"
+assert_text settings-restore-preview "view=settings&dialog=restore&restore=preview" "Check passed:"
+assert_text settings-restore-preview-newer "view=settings&dialog=restore&restore=preview&appVersion=0.2.0" "This app cannot restore this backup."
+assert_text settings-restore-preview-newer "view=settings&dialog=restore&restore=preview&appVersion=0.2.0" "choose Check backup."
+assert_text settings-restore-preview-newer "view=settings&dialog=restore&restore=preview&appVersion=0.2.0" ">Back<"
+assert_text settings-restore-failed "view=settings&dialog=restore&restore=failed" "Then choose Check backup."
+assert_text settings-restore-failed "view=settings&dialog=restore&restore=failed" ">Check backup<"
+assert_text settings-restore-busy "view=settings&dialog=restore&restore=busy" "Restoring… Do not close the app."
+assert_text settings-restore-folder-error "view=settings&dialog=restore&restore=folder-error" ">Retry<"
+assert_text settings-bot-dialog-long "view=settings&dialog=bot&state=long" ">Remove connection<"
+assert_text settings-bot-dialog-long "view=settings&dialog=bot&state=long" "Remove this connection"
+assert_text settings-bot-token-replace "view=settings&dialog=bot&botReplace=1" "Enter the token for the bot account that was connected"
+assert_text settings-bot-token-replace "view=settings&dialog=bot&botReplace=1" "The app replaces the saved token."
+assert_text settings-restore-check-other-bot "view=settings&backup=restore-other-bot&scroll=backups" "Choose Paste a new token."
+assert_text settings-restore-check-other-bot "view=settings&backup=restore-other-bot&scroll=backups" ">Paste a new token<"

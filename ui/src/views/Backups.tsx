@@ -10,6 +10,7 @@ import type {
   WriterStatus,
 } from "../types";
 import { Button, Dialog, Field, Skeleton, StatusPill } from "../components";
+import type { BotState } from "../botState";
 import { Icon } from "../icons";
 import {
   backupNow,
@@ -194,23 +195,26 @@ function ProblemView({
 export function BackupCard({
   timezone,
   tokenConfigured,
+  bot,
   onEnterToken,
   onRestored,
   onBotStopped,
   onBotLock,
+  onOpenDecisions,
   onDialogChange,
   refreshToken = 0,
-  botOnline = false,
 }: {
   timezone: string;
   tokenConfigured: boolean;
+  /** The one bot state that the shell, Settings, and this card share. */
+  bot: BotState;
   onEnterToken: () => void;
   onRestored: () => void;
   onBotStopped: () => void;
   onBotLock: (writer: WriterStatus | "unknown") => void;
+  onOpenDecisions?: () => void;
   onDialogChange?: (open: boolean) => void;
   refreshToken?: number;
-  botOnline?: boolean;
 }) {
   const [status, setStatusState] = useState<BackupStatus | null>(null);
   // Report the writer in the same step that stores the status, not in a later
@@ -434,6 +438,15 @@ export function BackupCard({
     );
   }
 
+  async function handleCheckAgain() {
+    setFocusTarget("restore-check-again");
+    const next = await run(loadBackupStatus);
+    if (next) {
+      setNotice("Checked again.");
+      announce("Checked again.");
+    }
+  }
+
   async function handleRevealFolder() {
     setProblem(null);
     try {
@@ -480,7 +493,7 @@ export function BackupCard({
         ? `Another computer checked in at ${formatInstant(writer.heartbeatAt ?? 0, timezone)}. The bot stays off on this computer while the other computer checks in. If you stopped the other bot, wait 5 minutes, then choose Check again. Take over only if you cannot wait.`
         : writerState === "own"
           ? tokenConfigured
-            ? botOnline
+            ? bot.kind === "online"
               ? `This computer runs the bot. Checked ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
               : `This computer can run the bot, but it is not online. Choose Reconnect bot to start it. Checked ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
             : "This computer can run the bot. Add the bot token to start the bot."
@@ -548,6 +561,7 @@ export function BackupCard({
       className="card backup-card"
       aria-labelledby="backups-title"
       aria-busy={loading || busy}
+      data-bot-state={bot.kind}
     >
       <div className="card__header">
         <div>
@@ -601,9 +615,12 @@ export function BackupCard({
         <RestoreCheckPanel
           check={status.restoreCheck}
           timezone={timezone}
-          botOnline={botOnline}
+          bot={bot}
           busy={busy}
+          onReconnect={onEnterToken}
+          onCheckAgain={handleCheckAgain}
           onSendToOthers={() => setDialog("send-to-others")}
+          onOpenDecisions={onOpenDecisions}
         />
       ) : null}
 
@@ -707,7 +724,11 @@ export function BackupCard({
         </Button>
         <Button
           id="backup-now-button"
-          variant={status?.folderName && !folderError ? "primary" : "secondary"}
+          variant={
+            status?.folderName && !folderError && !status?.restoreCheck
+              ? "primary"
+              : "secondary"
+          }
           icon="download"
           disabled={
             busy ||
@@ -868,6 +889,7 @@ export function BackupCard({
         <RestoreWizard
           timezone={timezone}
           tokenConfigured={tokenConfigured}
+          bot={bot}
           returnFocusId={
             restored ? "backups-title" : "restore-open-button"
           }
@@ -903,7 +925,11 @@ export function BackupCard({
       ) : null}
       {dialog === "send-to-others" ? (
         <SendToOthersDialog
-          waiting={status?.restoreCheck?.unreadParticipants ?? 0}
+          waiting={
+            status?.restoreCheck?.state === "waiting"
+              ? null
+              : (status?.restoreCheck?.unreadParticipants ?? 0)
+          }
           onClose={() => setDialog(null)}
           onConfirm={async () => {
             await apply(sendToOthers);
@@ -959,30 +985,47 @@ function restoreBlockText(check: RestoreCheck): string {
   const who = people(check.unreadParticipants);
   switch (check.blockedReason) {
     case "other_bot":
-      return "This bot is not the bot from the backup, so it cannot read the DMs. Use the bot token from the backup.";
+      return "The bot that is connected now is not the bot that was connected when the backup was made, so it cannot read those DMs. Connect the same bot account as the backup. Backups never hold the bot token, so enter that account's token again.";
     case "offline":
-      return "The bot could not reach Discord, so it could not read its DMs. Check the bot connection, or send to the others.";
+      return "The bot could not reach Discord, so it could not read its DMs. Choose Reconnect bot, or send to the others.";
     case "no_access":
-      return `Discord did not let the bot read the DMs of ${who}. Check the bot connection, or send to the others.`;
+      return `Discord did not let the bot read the DMs of ${who}. Choose Reconnect bot, or send to the others.`;
     case "partial":
-      return `The bot could not read the DMs of ${who} back to the backup time. Check the bot connection, or send to the others.`;
+      return `The bot could not read the DMs of ${who} back to the backup time. Choose Reconnect bot, or send to the others.`;
     default:
-      return `The bot could not read the DMs of ${who}. Check the bot connection, or send to the others.`;
+      return `The bot could not read the DMs of ${who}. Choose Reconnect bot, or send to the others.`;
   }
+}
+
+function decisionText(count: number): string {
+  return count === 1
+    ? "1 turn needs a host decision"
+    : `${count} turns need a host decision`;
+}
+
+/** The summary sentence names the decision; the row below carries the control. */
+function withoutDecisionSentence(text: string): string {
+  return text.replace(/ \d+ turns? needs? a host decision\./, "");
 }
 
 function RestoreCheckPanel({
   check,
   timezone,
-  botOnline,
+  bot,
   busy,
+  onReconnect,
+  onCheckAgain,
   onSendToOthers,
+  onOpenDecisions,
 }: {
   check: RestoreCheck;
   timezone: string;
-  botOnline: boolean;
+  bot: BotState;
   busy: boolean;
+  onReconnect: () => void;
+  onCheckAgain: () => void;
   onSendToOthers: () => void;
+  onOpenDecisions?: () => void;
 }) {
   if (check.state === "finished") {
     const summary = check.summary;
@@ -994,15 +1037,36 @@ function RestoreCheckPanel({
       return null;
     }
     return (
-      <p className="save-state" id="restore-check" role="status">
-        <Icon name="check" size={16} />
-        {check.summaryText} Checked at {formatStamp(summary.at, timezone)}.
-      </p>
+      <div id="restore-check">
+        <p className="save-state" role="status">
+          <Icon name="check" size={16} />
+          {withoutDecisionSentence(check.summaryText)} Checked at{" "}
+          {formatStamp(summary.at, timezone)}.
+        </p>
+        {summary.decisions > 0 ? (
+          <div className="restore-check__row">
+            <span className="field-label">
+              {decisionText(summary.decisions)}
+            </span>
+            <Button
+              variant="primary"
+              icon="caret-right"
+              disabled={busy}
+              onClick={onOpenDecisions}
+            >
+              Review in Mission control
+            </Button>
+          </div>
+        ) : null}
+      </div>
     );
   }
   const backup = check.backupAt
     ? ` The backup is from ${formatStamp(check.backupAt, timezone)}.`
     : "";
+  const noToken =
+    bot.kind === "restored-no-token" || bot.kind === "not-configured";
+  const reconnectLabel = noToken ? "Add bot token" : "Reconnect bot";
   if (check.state === "blocked") {
     return (
       <div id="restore-check">
@@ -1013,18 +1077,25 @@ function RestoreCheckPanel({
             detail: null,
           }}
         />
-        {check.blockedReason !== "other_bot" ? (
-          <div className="settings-header-actions restore-check__actions">
-            <Button
-              id="send-to-others-open"
-              variant="secondary"
-              disabled={busy}
-              onClick={onSendToOthers}
-            >
-              Send to the others
-            </Button>
-          </div>
-        ) : null}
+        <div className="settings-header-actions restore-check__actions">
+          <Button
+            id="restore-check-reconnect"
+            variant="primary"
+            icon="bot"
+            disabled={busy}
+            onClick={onReconnect}
+          >
+            {reconnectLabel}
+          </Button>
+          <Button
+            id="send-to-others-open"
+            variant="secondary"
+            disabled={busy}
+            onClick={onSendToOthers}
+          >
+            Send to the others
+          </Button>
+        </div>
       </div>
     );
   }
@@ -1042,14 +1113,67 @@ function RestoreCheckPanel({
       </div>
     );
   }
+  const running =
+    bot.kind === "online" ||
+    bot.kind === "connecting" ||
+    bot.kind === "reconnecting";
   return (
-    <div className="warning warning--warn" role="status" id="restore-check">
+    <div className="warning warning--warn restore-check" role="status" id="restore-check">
       <Icon name="alert" size={18} />
-      <p>
-        {botOnline
-          ? `Restore check running. The bot reads its own DMs to find each track that it sent after the backup. It sends nothing until the check ends.${backup}`
-          : `Restore check waiting. The bot sends nothing until it reads its own DMs.${backup} Choose Reconnect bot to start the check.`}
-      </p>
+      <div className="restore-check__body">
+        <p className="restore-check__title">
+          {running ? "Checking the bot's messages" : "The check waits for the bot"}
+        </p>
+        <p>
+          {running
+            ? `The bot reads its own DMs to find each track that it sent after the backup. It sends nothing until the check ends.${backup}`
+            : `${bot.detail}${backup}`}
+        </p>
+        {running ? (
+          <div
+            className="restore-check__progress"
+            role="progressbar"
+            aria-label="Checking the bot's messages"
+            aria-valuetext="The bot is checking its messages."
+          >
+            <span className="restore-check__bar" />
+          </div>
+        ) : null}
+        <div className="settings-header-actions restore-check__actions">
+          {running ||
+          noToken ||
+          bot.kind === "restored" ||
+          bot.kind === "stopped" ||
+          bot.kind === "offline" ? (
+            <Button
+              id="restore-check-reconnect"
+              variant={running ? "secondary" : "primary"}
+              icon="bot"
+              disabled={busy}
+              onClick={onReconnect}
+            >
+              {reconnectLabel}
+            </Button>
+          ) : null}
+          <Button
+            id="restore-check-again"
+            variant="secondary"
+            icon="refresh"
+            disabled={busy}
+            onClick={onCheckAgain}
+          >
+            Check again
+          </Button>
+          <Button
+            id="send-to-others-open"
+            variant="secondary"
+            disabled={busy}
+            onClick={onSendToOthers}
+          >
+            Send to the others
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -1059,7 +1183,7 @@ function SendToOthersDialog({
   onClose,
   onConfirm,
 }: {
-  waiting: number;
+  waiting: number | null;
   onClose: () => void;
   onConfirm: () => Promise<void>;
 }) {
@@ -1104,9 +1228,20 @@ function SendToOthersDialog({
     >
       <p>
         The bot sends again to every participant whose DMs it read.{" "}
-        {people(waiting)} still {waiting === 1 ? "waits" : "wait"}: the bot
-        sends them no offer, no file, and no DM until it can read their DMs, or
-        until you remove them in People. The audit log records your choice.
+        {waiting === null ? (
+          <>
+            If the bot has not read a person's DMs yet, they wait: the bot
+            sends them no offer, no file, and no DM until it can read their
+            DMs, or until you remove them in People.
+          </>
+        ) : (
+          <>
+            {people(waiting)} still {waiting === 1 ? "waits" : "wait"}: the bot
+            sends them no offer, no file, and no DM until it can read their
+            DMs, or until you remove them in People.
+          </>
+        )}{" "}
+        The audit log records your choice.
       </p>
       {problem ? <ProblemView problem={problem} /> : null}
     </Dialog>
@@ -1264,6 +1399,7 @@ const stalenessText: Record<RestorePreview["staleness"], string> = {
 function RestoreWizard({
   timezone,
   tokenConfigured,
+  bot,
   returnFocusId,
   onClose,
   onApplied,
@@ -1272,6 +1408,7 @@ function RestoreWizard({
 }: {
   timezone: string;
   tokenConfigured: boolean;
+  bot: BotState;
   returnFocusId?: string;
   onClose: () => void;
   onApplied: () => void;
@@ -1832,13 +1969,9 @@ function RestoreWizard({
         <ProblemView problem={problem} id="restore-problem" />
       ) : null}
       {applied ? (
-        <p id="restore-instructions">
-          The backup is on this computer. The bot is off.
-        </p>
+        <p id="restore-instructions">The backup is on this computer.</p>
       ) : done ? (
-        <p id="restore-instructions">
-          The app restored the backup. The bot is off.
-        </p>
+        <p id="restore-instructions">The app restored the backup.</p>
       ) : loading ? (
         <p id="restore-instructions">The app reads the backup folder.</p>
       ) : problem ? (
@@ -1892,8 +2025,7 @@ function RestoreWizard({
               </>
             ) : (
               "."
-            )}{" "}
-            The bot is off.
+            )}
           </p>
           {preview && preview.events.length === 1 ? (
             <p>
@@ -1909,17 +2041,12 @@ function RestoreWizard({
               ))}
             </ul>
           ) : null}
-          {tokenConfigured ? (
-            <p>
-              Choose Reconnect bot to start the bot. The bot token stays in the
-              operating system keychain.
-            </p>
-          ) : (
-            <p>
-              Add the bot token to start the bot. The app can start the bot
-              after the token is added.
-            </p>
-          )}
+          <p>
+            {bot.detail}
+            {tokenConfigured
+              ? " The bot token stays in the operating system keychain."
+              : ""}
+          </p>
           {preview?.staleness !== "none" ? (
             <p>
               The app kept the replaced event data in a recovery folder.{" "}
@@ -1989,25 +2116,17 @@ function RestoreWizard({
             <p id="restore-check-note">
               The bot sends nothing until it reads its own DMs. It finds each
               track that it sent after the backup, so nobody gets a track
-              again. The check starts when the bot starts. This card shows the
-              result.
+              again. The check starts when the bot starts. The Backups card
+              shows the result.
             </p>
           ) : null}
+          <p>{bot.detail}</p>
           {tokenConfigured ? (
-            <>
-              {/* One sentence each: what to do, and where Take over lives. */}
-              <p>Choose Reconnect bot to start it.</p>
-              <p>
-                If it does not start, Check again and Take over are in the Bot
-                runs on row of Settings › Backups and restore.
-              </p>
-            </>
-          ) : (
             <p>
-              This computer has no bot token. Add the token to connect the bot.
-              The app can start the bot after the token is added.
+              If it does not start, Check again and Take over are in the Bot
+              runs on row of Settings › Backups and restore.
             </p>
-          )}
+          ) : null}
           {done.keptPrevious && preview?.staleness !== "none" ? (
             <p>
               The app kept the replaced event data in a recovery folder.{" "}

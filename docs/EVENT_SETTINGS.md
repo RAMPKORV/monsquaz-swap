@@ -74,6 +74,10 @@ Rules:
   up to the cap and leaves coverage gaps. The host fills the gaps.
 - An away range removes the overlapping projected rounds. Strict participation
   refuses the plan and asks for flexible participation.
+- A plan with any empty cell cannot lock. The planner names the round and the
+  track of every empty cell. The host can fill the cells, or confirm them with
+  one explicit override that records the empty cells in the audit log
+  (MSW-217). The override is a secondary action, never the primary action.
 - Open schedule shows which participant edits which track code in each round.
   It must never show seed owners, titles, or comments before the reveal
   (D-045). `/swap status` and the join card follow this rule.

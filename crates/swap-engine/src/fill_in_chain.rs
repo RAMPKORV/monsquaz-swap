@@ -468,6 +468,25 @@ fn open_decision(
             reason: None,
         },
     )?;
+    // The audit log keeps the card findable after the mission hides it from
+    // the next call.
+    let track_code = AssignmentRepo::get(conn, assignment_id)?.map(|assignment| {
+        let round = assignment.round + 2;
+        (assignment.track_code, round)
+    });
+    AuditRepo::insert(
+        conn,
+        event_id,
+        now,
+        "Bot",
+        "Fill-in card opened",
+        track_code.as_ref().map(|(code, _)| code.as_str()),
+        &serde_json::json!({
+            "assignmentId": assignment_id,
+            "round": track_code.as_ref().map(|(_, round)| *round),
+        })
+        .to_string(),
+    )?;
     enqueue_effect(
         conn,
         event_id,

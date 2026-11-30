@@ -81,6 +81,9 @@ pub async fn run() -> Result<(), String> {
         .route("/control/pack", post(control_pack))
         .route("/control/clock", post(control_clock))
         .route("/control/messages", get(control_messages))
+        .route("/control/dm", get(control_dm))
+        .route("/control/scenario", post(control_scenario))
+        .route("/control/interaction", post(control_interaction))
         .route("/control/assignment", get(control_assignment))
         .route("/control/state", get(control_state))
         .route("/control/ready", get(control_ready))
@@ -364,6 +367,184 @@ struct UserQuery {
     user: String,
 }
 
+/// One bot DM with its text and the component custom ids, for a playtest
+/// that reads the copy and presses what the bot showed.
+async fn control_dm(State(bridge): State<Arc<Bridge>>, Query(query): Query<UserQuery>) -> Response {
+    let Some(user) = bridge.app.sim.participant(&query.user) else {
+        return reply(Err("unknown participant".to_string()));
+    };
+    let messages: Vec<Value> = bridge
+        .app
+        .sim
+        .messages_for(user)
+        .into_iter()
+        .filter(|message| {
+            message
+                .get("author")
+                .and_then(|author| author.get("id"))
+                .and_then(Value::as_str)
+                == Some(bridge.app.sim.bot_user_id())
+        })
+        .map(|message| {
+            let mut buttons = Vec::new();
+            let mut selects = Vec::new();
+            for row in message
+                .get("components")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                for component in row
+                    .get("components")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
+                    let custom_id = component
+                        .get("custom_id")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default();
+                    match component.get("type").and_then(Value::as_u64) {
+                        Some(2) => buttons.push(json!({
+                            "customId": custom_id,
+                            "label": component.get("label").and_then(Value::as_str).unwrap_or_default(),
+                        })),
+                        Some(3) => selects.push(json!({
+                            "customId": custom_id,
+                            "options": component.get("options").cloned().unwrap_or(Value::Array(Vec::new())),
+                        })),
+                        _ => {}
+                    }
+                }
+            }
+            json!({
+                "content": message.get("content").and_then(Value::as_str).unwrap_or_default(),
+                "buttons": buttons,
+                "selects": selects,
+            })
+        })
+        .collect();
+    reply(Ok(Value::Array(messages)))
+}
+
+#[derive(Deserialize)]
+struct ScenarioRequest {
+    step: String,
+}
+
+/// Build and start the event for a participant playtest. The step is
+/// `create` or `start`, so the spec can seed people between them.
+async fn control_scenario(
+    State(bridge): State<Arc<Bridge>>,
+    Json(request): Json<ScenarioRequest>,
+) -> Response {
+    if request.step == "create" {
+        // The UI normally runs the startup sequence after the host saves the
+        // bot; a playtest has no UI, so run it here.
+        bridge.app.service.startup_recovery().await;
+    }
+    let result = match request.step.as_str() {
+        "create" => (|| -> Result<Value, String> {
+            let event_id = bridge.app.create_event("Participant components")?;
+            let pack = pack_zip(&[("01-pack.mod", &mod_track("Pack one", 0, 0))]);
+            bridge.app.upload_pack(&event_id, "pack.zip", &pack)?;
+            bridge
+                .app
+                .open_seed_round(&event_id, bridge.app.now() + 3_600)?;
+            Ok(json!({ "eventId": event_id }))
+        })(),
+        "start" => (|| -> Result<Value, String> {
+            let event_id = swap_db::MetaRepo::get(
+                bridge
+                    .app
+                    .db
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner())
+                    .conn(),
+                "host.current_event",
+            )
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| "there is no event".to_string())?;
+            bridge.app.lock_roster(&event_id)?;
+            bridge.app.generate_schedule(&event_id)?;
+            bridge.app.start_event(&event_id)?;
+            bridge.app.open_round(&event_id, 0)?;
+            Ok(json!({ "eventId": event_id }))
+        })(),
+        other => return reply(Err(format!("unknown scenario step: {other}"))),
+    };
+    match result {
+        Ok(value) => {
+            let _ = bridge.app.drain().await;
+            reply(Ok(value))
+        }
+        Err(error) => reply(Err(error)),
+    }
+}
+
+#[derive(Deserialize)]
+struct InteractionRequest {
+    kind: String,
+    user: String,
+    #[serde(default)]
+    custom_id: Option<String>,
+    #[serde(default)]
+    values: Vec<String>,
+    #[serde(default)]
+    fields: std::collections::BTreeMap<String, String>,
+    #[serde(default)]
+    name: Option<String>,
+}
+
+async fn control_interaction(
+    State(bridge): State<Arc<Bridge>>,
+    Json(request): Json<InteractionRequest>,
+) -> Response {
+    let Some(user) = bridge.app.sim.participant(&request.user) else {
+        return reply(Err(format!(
+            "the simulator has no participant {}",
+            request.user
+        )));
+    };
+    let result = match request.kind.as_str() {
+        "command" => bridge.app.sim.command(
+            user,
+            request.name.as_deref().unwrap_or("status"),
+            Default::default(),
+        ),
+        "select" => {
+            let Some(custom_id) = request.custom_id.as_deref() else {
+                return reply(Err("the custom id is missing".to_string()));
+            };
+            let value = request.values.first().map(String::as_str).unwrap_or("");
+            bridge.app.sim.select(user, custom_id, value)
+        }
+        "modal" => {
+            let Some(custom_id) = request.custom_id.as_deref() else {
+                return reply(Err("the custom id is missing".to_string()));
+            };
+            bridge
+                .app
+                .sim
+                .modal(user, custom_id, request.fields.clone())
+        }
+        "button" => {
+            let Some(custom_id) = request.custom_id.as_deref() else {
+                return reply(Err("the custom id is missing".to_string()));
+            };
+            bridge.app.sim.click(user, custom_id)
+        }
+        other => return reply(Err(format!("unknown interaction kind: {other}"))),
+    };
+    match result {
+        Ok(value) => {
+            let _ = bridge.app.drain().await;
+            reply(Ok(value))
+        }
+        Err(error) => reply(Err(error)),
+    }
+}
+
 async fn control_assignment(
     State(bridge): State<Arc<Bridge>>,
     Query(query): Query<UserQuery>,
@@ -427,6 +608,10 @@ async fn control_state(State(bridge): State<Arc<Bridge>>) -> Response {
         "participants": participants,
         "tracks": tracks,
         "clock": bridge.app.now(),
+        "sim": {
+            "ready": bridge.app.sim.is_ready(),
+            "commands": bridge.app.sim.commands_registered(),
+        },
     })))
 }
 

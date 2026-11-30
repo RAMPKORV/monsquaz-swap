@@ -196,10 +196,74 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     expect(
-      await screen.findByText("Another computer took over. The bot stopped on this computer."),
+      await screen.findByText(
+        /Another computer took over the bot\. The bot stopped on this computer\. Choose Check again\./,
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByText("Gateway")).not.toBeInTheDocument();
     expect(screen.queryByText("Not started")).not.toBeInTheDocument();
+  });
+
+  it("reports one bot state on the pill, the chip, the bot row, and the restore card", async () => {
+    const cases = [
+      {
+        url: "?demo=1&view=settings&dialog=restore&restore=done",
+        kind: "restored",
+        pill: "Bot stopped",
+        chip: "Stopped",
+        detail: /The restore stopped the bot\. Choose Reconnect bot/i,
+        restoreCard: true,
+      },
+      {
+        url: "?demo=1&bot=0&view=settings&dialog=restore&restore=done",
+        kind: "restored-no-token",
+        pill: "No bot token",
+        chip: "No bot token",
+        detail: /The restore stopped the bot\. This computer has no bot token/i,
+        restoreCard: true,
+      },
+      {
+        url: "?demo=1&state=offline&view=settings",
+        kind: "offline",
+        pill: "Bot offline",
+        chip: "Offline",
+        detail: /Discord rejected the bot token/i,
+        restoreCard: false,
+      },
+      {
+        url: "?demo=1&view=settings&backup=foreign",
+        kind: "locked-elsewhere",
+        pill: "Bot elsewhere",
+        chip: "Another computer",
+        detail: /Another computer runs the bot/i,
+        restoreCard: false,
+      },
+    ];
+    for (const item of cases) {
+      setUrl(item.url);
+      const { unmount } = render(<App />);
+      await screen.findByRole("heading", { level: 1, name: "Settings" });
+      const dialog = item.restoreCard
+        ? await screen.findByRole("dialog", { name: "Backup restored" })
+        : null;
+      const pill = document.querySelector(".status-chip");
+      expect(pill).toHaveAttribute("data-bot-state", item.kind);
+      expect(pill).toHaveTextContent(item.pill);
+      const connection = screen.getByRole("region", {
+        name: /Discord connection/,
+      });
+      expect(connection).toHaveAttribute("data-bot-state", item.kind);
+      expect(within(connection).getByText(item.chip)).toBeInTheDocument();
+      expect(within(connection).getByText(item.detail)).toBeInTheDocument();
+      expect(document.querySelector(".backup-card")).toHaveAttribute(
+        "data-bot-state",
+        item.kind,
+      );
+      if (dialog) {
+        expect(within(dialog).getByText(item.detail)).toBeInTheDocument();
+      }
+      unmount();
+    }
   });
 
   it("shows only the bot state in the status pill", async () => {
@@ -1362,9 +1426,8 @@ describe("App", () => {
     setUrl("?demo=1&view=audit");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Audit log" });
-    const row = screen.getByRole("row", { name: /Deadline passed/ });
-    expect(within(row).queryByText("Subject")).toBeNull();
-    expect(within(row).queryByText("Reason")).toBeNull();
+    // A label never prints without its value.
+    expect(document.querySelectorAll(".cell-empty")).toHaveLength(0);
     expect(
       screen.getByText("Scroll the table for more entries."),
     ).toBeInTheDocument();
@@ -1909,6 +1972,38 @@ describe("App", () => {
     expect(
       screen.queryByRole("dialog", { name: "Lock this schedule?" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("refuses the lock while empty cells exist and names them", async () => {
+    setUrl("?demo=1&state=flexible");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: /Schedule/ }));
+    await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
+    expect(screen.getByText("Draft · 15 empty cells")).toBeInTheDocument();
+    const lock = screen.getByRole("button", { name: "Lock schedule" });
+    expect(lock).toBeDisabled();
+    expect(
+      screen.getByText(/15 cells are empty: R05 /),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/and 11 more/)).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Lock with empty cells…" }),
+    );
+    const dialog = screen.getByRole("dialog", {
+      name: "Lock with empty cells?",
+    });
+    expect(
+      within(dialog).getByText(/15 planned cells stay empty/),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Lock with 15 empty cells" }),
+    ).toBeInTheDocument();
+    expect(within(dialog).getAllByText(/^Round 5, track /).length).toBeGreaterThan(
+      0,
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("generates a preview schedule from the planner", async () => {

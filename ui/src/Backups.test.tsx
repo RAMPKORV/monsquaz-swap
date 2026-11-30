@@ -7,6 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import { BackupCard } from "./views/Backups";
+import { botState, type BotState } from "./botState";
 import {
   backupNow,
   chooseBackupFolder,
@@ -62,6 +63,19 @@ vi.mock("./data/client", () => ({
 
 const T0 = 1_800_000_000;
 
+const onlineBot: BotState = botState({
+  configured: true,
+  restored: false,
+  writer: { state: "own", heartbeatAt: T0, lostLockAt: null },
+  gateway: {
+    state: "online",
+    attempt: 0,
+    lastError: null,
+    connectedAt: T0,
+    handlerErrors: 0,
+  },
+});
+
 function status(overrides: Partial<BackupStatus> = {}): BackupStatus {
   return {
     folderName: "Swap backups",
@@ -112,22 +126,39 @@ function renderCard({
   onEnterToken = vi.fn(),
   onBotStopped = vi.fn(),
   onBotLock = vi.fn(),
+  onOpenDecisions = vi.fn(),
   tokenConfigured = true,
+  bot = botState({
+    configured: tokenConfigured,
+    restored: false,
+    writer: status().writer,
+    gateway: {
+      state: "online",
+      attempt: 0,
+      lastError: null,
+      connectedAt: T0,
+      handlerErrors: 0,
+    },
+  }),
 }: {
   onRestored?: () => void;
   onEnterToken?: () => void;
   onBotStopped?: () => void;
   onBotLock?: (writer: BackupStatus["writer"] | "unknown") => void;
+  onOpenDecisions?: () => void;
   tokenConfigured?: boolean;
+  bot?: BotState;
 } = {}) {
   return render(
     <BackupCard
       timezone="Europe/Stockholm"
       tokenConfigured={tokenConfigured}
+      bot={bot}
       onRestored={onRestored}
       onEnterToken={onEnterToken}
       onBotStopped={onBotStopped}
       onBotLock={onBotLock}
+      onOpenDecisions={onOpenDecisions}
     />,
   );
 }
@@ -586,7 +617,15 @@ describe("BackupCard", () => {
 
   // scenario: A restore keeps the bot token
   it("offers Add bot token when no token exists", async () => {
-    renderCard({ tokenConfigured: false });
+    renderCard({
+      tokenConfigured: false,
+      bot: botState({
+        configured: false,
+        restored: true,
+        writer: status().writer,
+        gateway: undefined,
+      }),
+    });
     const dialog = await openRestoreList();
     fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
     const input = await within(dialog).findByLabelText("Confirmation");
@@ -602,7 +641,7 @@ describe("BackupCard", () => {
       within(dialog).queryByText(/Take over are in the Bot runs on row/i),
     ).not.toBeInTheDocument();
     expect(
-      within(dialog).getByText(/app can start the bot after the token is added/i),
+      within(dialog).getByText(/Add the bot token to start it and check its messages/i),
     ).toBeInTheDocument();
   });
 
@@ -852,7 +891,7 @@ describe("BackupCard", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        /did not let the bot read the DMs of 1 participant\. Check the bot connection, or send to the others\./,
+        /did not let the bot read the DMs of 1 participant\. Choose Reconnect bot, or send to the others\./,
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/every 30 seconds/i)).not.toBeInTheDocument();
@@ -896,7 +935,7 @@ describe("BackupCard", () => {
   });
 
   // scenario: A restore check with a different bot account does not end
-  it("tells the host to use the bot token from the backup for another bot", async () => {
+  it("names the same bot account, not a token in the backup", async () => {
     vi.mocked(loadBackupStatus).mockResolvedValue(
       status({
         restoreCheck: {
@@ -911,11 +950,112 @@ describe("BackupCard", () => {
     );
     renderCard();
     expect(
-      await screen.findByText(/Use the bot token from the backup\./),
+      await screen.findByText(/same bot account as the backup/i),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Send to the others" }),
+      screen.queryByText(/token from the backup/i),
     ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Send to the others" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a running check with progress, a retry, and the way out", async () => {
+    vi.mocked(loadBackupStatus).mockResolvedValue(
+      status({
+        restoreCheck: {
+          state: "waiting",
+          backupAt: T0 - 3_600,
+          blockedReason: null,
+          unreadParticipants: 0,
+          summary: null,
+          summaryText: null,
+        },
+      }),
+    );
+    renderCard();
+    expect(
+      await screen.findByText(/Checking the bot's messages/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("progressbar", { name: /Checking the bot's messages/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Reconnect bot" }),
+    ).toBeInTheDocument();
+    fireEvent.click(document.getElementById("restore-check-again")!);
+    await waitFor(() => expect(loadBackupStatus).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole("button", { name: "Send to the others" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Send to the others?",
+    });
+    expect(within(dialog).queryByText(/0 participants/)).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/If the bot has not read a person's DMs yet/),
+    ).toBeInTheDocument();
+  });
+
+  it("waits for the token, not for a silent bot, when a restore has no token", async () => {
+    vi.mocked(loadBackupStatus).mockResolvedValue(
+      status({
+        restoreCheck: {
+          state: "waiting",
+          backupAt: T0 - 3_600,
+          blockedReason: null,
+          unreadParticipants: 0,
+          summary: null,
+          summaryText: null,
+        },
+      }),
+    );
+    renderCard({
+      tokenConfigured: false,
+      bot: botState({
+        configured: false,
+        restored: true,
+        writer: status().writer,
+        gateway: undefined,
+      }),
+    });
+    expect(
+      await screen.findByText(/Add the bot token to start it and check its messages/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Add bot token" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a turn that needs a decision as a row with a control", async () => {
+    const onOpenDecisions = vi.fn();
+    vi.mocked(loadBackupStatus).mockResolvedValue(
+      status({
+        restoreCheck: {
+          state: "finished",
+          backupAt: null,
+          blockedReason: null,
+          unreadParticipants: 0,
+          summary: {
+            turns: 3,
+            files: 1,
+            decisions: 1,
+            left: 0,
+            at: Math.floor(Date.now() / 1000) - 60,
+          },
+          summaryText:
+            "Restore check finished. 3 turns after the backup are back in the app. 1 turn needs a host decision.",
+        },
+      }),
+    );
+    renderCard({ onOpenDecisions });
+    const summary = await screen.findByText(/Restore check finished/);
+    expect(summary).not.toHaveTextContent(/needs a host decision/i);
+    expect(
+      screen.getByText("1 turn needs a host decision"),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Review in Mission control" }),
+    );
+    expect(onOpenDecisions).toHaveBeenCalledTimes(1);
   });
 
   it("shows a waiting restore check and the finished summary", async () => {
@@ -933,7 +1073,7 @@ describe("BackupCard", () => {
     );
     const view = renderCard();
     expect(
-      await screen.findByText(/Restore check waiting.*Choose Reconnect bot to start the check/i),
+      await screen.findByText(/Checking the bot's messages/i),
     ).toBeInTheDocument();
     view.unmount();
 
@@ -1309,6 +1449,7 @@ describe("BackupCard", () => {
       <BackupCard
         timezone="Europe/Stockholm"
         tokenConfigured
+        bot={onlineBot}
         onRestored={vi.fn()}
         onEnterToken={vi.fn()}
         onBotStopped={vi.fn()}
@@ -1321,6 +1462,7 @@ describe("BackupCard", () => {
       <BackupCard
         timezone="Europe/Stockholm"
         tokenConfigured
+        bot={onlineBot}
         onRestored={vi.fn()}
         onEnterToken={vi.fn()}
         onBotStopped={vi.fn()}
@@ -1341,6 +1483,7 @@ describe("BackupCard", () => {
       <BackupCard
         timezone="Europe/Stockholm"
         tokenConfigured
+        bot={onlineBot}
         onRestored={vi.fn()}
         onEnterToken={vi.fn()}
         onBotStopped={vi.fn()}
@@ -1375,6 +1518,7 @@ describe("BackupCard", () => {
       <BackupCard
         timezone="Europe/Stockholm"
         tokenConfigured
+        bot={onlineBot}
         onRestored={vi.fn()}
         onEnterToken={vi.fn()}
         onBotStopped={vi.fn()}

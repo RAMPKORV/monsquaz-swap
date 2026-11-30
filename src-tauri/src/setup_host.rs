@@ -524,6 +524,7 @@ async fn test_dm(port: &dyn DiscordPort, user_id: &str) -> Result<String, String
         );
     }
     let message = swap_discord::OutboundMessage {
+        selects: Vec::new(),
         nonce: None,
         buttons: Vec::new(),
         content: "Monsquaz Swap test message. Your bot can reach you.".to_string(),

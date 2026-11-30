@@ -54,8 +54,8 @@ pub use engine::{
     request_extension, reveal, reveal_package, reveal_with_channel, reveal_zip, send_outage_note,
     set_participant_ready, set_track_title, set_track_title_for_user,
     set_track_title_for_user_on_track, signup, skip, start_async_event, start_event,
-    start_event_with_channel, submit, submit_attachment, tick_deadlines, titles_waiting,
-    unresolved_turns, upload_pack, verify_commitment,
+    start_event_accepting_gaps, start_event_with_channel, submit, submit_attachment,
+    tick_deadlines, titles_waiting, unresolved_turns, upload_pack, verify_commitment,
 };
 pub use fill_in::{
     FillInCandidate, FillInIneligible, FillInOutcome, FillInReview, FillInTier, WaitingFillIn,
@@ -73,7 +73,7 @@ pub use leave::{
     RestoreAnswer, SkippedTurn, answer_restore, leave_confirm_expired, leave_confirm_token,
     leave_event, request_restore,
 };
-pub use plan_check::PlanBlock;
+pub use plan_check::{PlanBlock, PlanHole};
 pub use prepare::{
     AB_SECONDS, DeliveryPreparer, OpenMptPreparer, PassthroughPreparer, PreparedBytes,
 };

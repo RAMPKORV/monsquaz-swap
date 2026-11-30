@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { AuditEntry } from "../types";
 import {
   Button,
+  Dialog,
   EmptyState,
   NoEventState,
   PageHeader,
@@ -24,6 +25,7 @@ export function AuditLogView({
 }) {
   const [query, setQuery] = useState("");
   const [action, setAction] = useState("all");
+  const [openEntry, setOpenEntry] = useState<AuditEntry | null>(null);
 
   const ordered = useMemo(
     () =>
@@ -168,11 +170,18 @@ export function AuditLogView({
                     <th scope="col" className="col-code">
                       Code
                     </th>
+                    <th scope="col">
+                      <span className="visually-hidden">Details</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
                   {filtered.map((entry) => (
-                    <tr key={entry.id}>
+                    <tr
+                      key={entry.id}
+                      className="audit-row"
+                      onClick={() => setOpenEntry(entry)}
+                    >
                       <td className="cell-time">
                         <span className="cell-label">Time</span>
                         <time>{entry.at}</time>
@@ -211,7 +220,6 @@ export function AuditLogView({
                             ? "col-reason cell-reason"
                             : "col-reason cell-reason cell-empty"
                         }
-                        title={entry.reason}
                       >
                         {entry.reason ? (
                           <>
@@ -223,6 +231,18 @@ export function AuditLogView({
                       <td className="col-code">
                         <span className="cell-label">Code</span>
                         <code className="mono-muted">{entry.code}</code>
+                      </td>
+                      <td className="cell-open">
+                        <Button
+                          variant="secondary"
+                          onClick={() => setOpenEntry(entry)}
+                        >
+                          Open
+                          <span className="visually-hidden">
+                            {" "}
+                            entry {entry.code}, {entry.action}
+                          </span>
+                        </Button>
                       </td>
                     </tr>
                   ))}
@@ -237,6 +257,76 @@ export function AuditLogView({
           ) : null}
         </>
       )}
+
+      {openEntry ? (
+        <Dialog
+          title={`${openEntry.action} · ${openEntry.code}`}
+          onClose={() => setOpenEntry(null)}
+          footer={
+            <Button variant="secondary" onClick={() => setOpenEntry(null)}>
+              Close
+            </Button>
+          }
+        >
+          <p className="audit-detail__reason">{openEntry.reason}</p>
+          <dl className="audit-detail">
+            <div>
+              <dt>Actor</dt>
+              <dd>{openEntry.actor}</dd>
+            </div>
+            <div>
+              <dt>Subject</dt>
+              <dd>{openEntry.subject}</dd>
+            </div>
+            <div>
+              <dt>Time</dt>
+              <dd>{openEntry.at}</dd>
+            </div>
+            <div>
+              <dt>Code</dt>
+              <dd>{openEntry.code}</dd>
+            </div>
+          </dl>
+          {openEntry.changes.length > 0 ? (
+            <div className="audit-detail__changes">
+              <h3>Before and after</h3>
+              <div className="table-card">
+                <table className="audit-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Value</th>
+                      <th scope="col">Before</th>
+                      <th scope="col">After</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {openEntry.changes.map((change) => (
+                      <tr key={change.label}>
+                        <td>{change.label}</td>
+                        <td>{change.before}</td>
+                        <td>{change.after}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
+          {openEntry.details.length > 0 ? (
+            <div className="audit-detail__changes">
+              <h3>Recorded values</h3>
+              <dl className="audit-detail">
+                {openEntry.details.map((detail) => (
+                  <div key={detail.label}>
+                    <dt>{detail.label}</dt>
+                    <dd>{detail.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          ) : null}
+        </Dialog>
+      ) : null}
     </div>
   );
 }

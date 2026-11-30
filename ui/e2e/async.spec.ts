@@ -63,11 +63,63 @@ test("the host runs an async queue from intake to the reveal", async ({
     .getByRole("dialog")
     .getByRole("button", { name: "Close and lock roster", exact: true })
     .click();
-  await expect(page.locator(".toast")).toContainText("Seed round closed");
+  await expect(page.locator(".toast")).toContainText("Seed intake closed");
   await page.getByRole("button", { name: "Start async queue" }).click();
   await waitEvent(bridge, "Active");
   await expect(
     page.getByRole("heading", { name: "Async queue", exact: true }),
+  ).toBeVisible();
+
+  // After the queue starts, the next call is Send offers now. Nothing else is
+  // a primary action, and nothing says the host has no work.
+  await expect(
+    page.getByRole("button", { name: "Send offers now" }),
+  ).toHaveClass(/button--primary/);
+  await expect(page.getByText(/Nothing needs you/)).toHaveCount(0);
+
+  // The async language at every review width and theme (MSW-204).
+  const widths: Array<[number, number]> = [
+    [1280, 800],
+    [1024, 700],
+    [640, 400],
+  ];
+  for (const theme of ["dark", "light"] as const) {
+    for (const [width, height] of widths) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`${bridge.url}?theme=${theme}&view=mission`);
+      await expect(
+        page.getByRole("heading", { name: "Async queue" }),
+      ).toBeVisible();
+      await page.screenshot({
+        path: `../target/e2e/screens/async-mission-${theme}-${width}.png`,
+        fullPage: true,
+      });
+
+      await page.goto(`${bridge.url}?theme=${theme}&view=settings`);
+      const releaseCard = page.getByRole("region", { name: "Notifications" });
+      await expect(releaseCard).toBeVisible();
+      await releaseCard.screenshot({
+        path: `../target/e2e/screens/async-release-card-${theme}-${width}.png`,
+      });
+
+      await page.goto(`${bridge.url}?theme=${theme}&view=plan`);
+      await expect(
+        page.getByRole("button", { name: "3 Queue" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Queue" }),
+      ).toBeVisible();
+      await expect(page.getByText("The queue runs in waves")).toBeVisible();
+      await page.screenshot({
+        path: `../target/e2e/screens/async-queue-page-${theme}-${width}.png`,
+        fullPage: true,
+      });
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(bridge.url);
+  await expect(
+    page.getByRole("heading", { name: "Async queue" }),
   ).toBeVisible();
 
   // Send one wave and let every person claim and submit.
@@ -122,6 +174,30 @@ test("the host runs an async queue from intake to the reveal", async ({
     path: "../target/e2e/screens/async-reveal-1024.png",
     fullPage: true,
   });
+
+  // The reveal and its export note in wave language, at every width.
+  for (const theme of ["dark", "light"] as const) {
+    for (const [width, height] of [
+      [1280, 800],
+      [1024, 700],
+      [640, 400],
+    ] as Array<[number, number]>) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`${bridge.url}?theme=${theme}&view=reveal`);
+      await expect(
+        page.getByRole("heading", { name: "Reveal show" }),
+      ).toBeVisible();
+      await page.screenshot({
+        path: `../target/e2e/screens/async-reveal-${theme}-${width}.png`,
+        fullPage: true,
+      });
+      const exportNote = page.locator(".reveal-header");
+      await expect(exportNote.getByRole("button", { name: "Export ZIP" })).toBeVisible();
+      await exportNote.screenshot({
+        path: `../target/e2e/screens/async-export-note-${theme}-${width}.png`,
+      });
+    }
+  }
 });
 
 async function waitRoster(

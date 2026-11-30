@@ -440,32 +440,50 @@ pub(crate) fn leave_button(event_id: &str) -> Vec<Button> {
         .unwrap_or_default()
 }
 
-/// The offer DM. It uses a Discord timestamp, never a raw epoch second and
-/// never a rounded hour count.
+/// The offer DM. It states the commitment, what editing means, and that only
+/// the holder can see the track. The Skip cost sits in the same copy as the
+/// buttons, so the person knows it before the tap. It has one imperative and
+/// one deadline.
 pub fn offer_content(track_code: &str, due_at: i64) -> String {
-    format!("Track {track_code} is available. Claim before <t:{due_at}:f> (<t:{due_at}:R>).")
+    format!(
+        "Track {track_code} is available. If you claim it, the file comes to you. You must change the file and send it back here. No other participant can see this track. Claim before <t:{due_at}:f>.\nSkip removes this track from your turn and counts as seen: you never get it again."
+    )
 }
 
 /// The caption of the track file after a claim. Restore recovery reads it
 /// back as a claim (D-090), so keep the start `Track <code>. Your turn`.
 pub fn track_file_caption(track_code: &str, due_at: i64) -> String {
     format!(
-        "Track {track_code}. Your turn: edit it and send the file back here before <t:{due_at}:f> (<t:{due_at}:R>)."
+        "Track {track_code}. Your turn: edit the file and send it back here before <t:{due_at}:f>."
     )
 }
 
 /// The receipt for a skip. Restore recovery reads it back (D-090): a new
 /// form needs a parser case and a row in its caption history test.
-pub fn skip_receipt(track_code: &str) -> String {
-    format!("You skipped track {track_code}. Someone else gets it.")
+pub fn skip_receipt(track_code: &str, next_offer: bool) -> String {
+    if next_offer {
+        format!(
+            "You skipped track {track_code}. You are done with this track; your next offer arrives here."
+        )
+    } else {
+        format!("You skipped track {track_code}. You are done with this track.")
+    }
 }
 
 /// The receipt for a submission. Restore recovery reads it back (D-090): a
 /// new form needs a parser case and a row in its caption history test.
-pub fn receipt_content(track_code: &str, due_at: Option<i64>) -> String {
+///
+/// A late file is final for this track, so the receipt must not offer a
+/// deadline that has already passed.
+pub fn receipt_content(track_code: &str, due_at: Option<i64>, late: bool) -> String {
+    if late {
+        return format!(
+            "Track {track_code}. Your file is in; it was late, so this is the final version."
+        );
+    }
     match due_at {
         Some(due) => format!(
-            "Got your edit of track {track_code}. You can send a newer file until <t:{due}:f>."
+            "Got your edit of track {track_code}. You can send a newer file before <t:{due}:f>."
         ),
         None => format!("Got your edit of track {track_code}."),
     }
@@ -477,7 +495,10 @@ pub fn receipt_content(track_code: &str, due_at: Option<i64>) -> String {
 pub(crate) fn offer_buttons(event_id: &str, assignment_id: &str) -> Vec<Button> {
     let claim = CustomId::new(event_id, Action::Claim, Some(assignment_id.to_string()))
         .or_else(|_| CustomId::new(event_id, Action::Claim, None));
-    let skip = CustomId::new(event_id, Action::Skip, None);
+    // The Skip button names the same offer, so a late press on an old offer
+    // answers "That offer ended" instead of burning a newer track.
+    let skip = CustomId::new(event_id, Action::Skip, Some(assignment_id.to_string()))
+        .or_else(|_| CustomId::new(event_id, Action::Skip, None));
     let mut buttons = Vec::new();
     for (custom_id, label, style) in [
         (claim, "Claim", ButtonStyle::Primary),
@@ -656,6 +677,7 @@ impl DeliveryWorker {
             .send_channel_message(
                 &thread,
                 OutboundMessage {
+                    selects: Vec::new(),
                     content,
                     buttons,
                     nonce,
@@ -940,6 +962,7 @@ impl DeliveryWorker {
             .send_channel_message(
                 &thread,
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce,
                     buttons: Vec::new(),
                     content: content.to_string(),
@@ -1026,6 +1049,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce: nonce.clone(),
                     buttons: Vec::new(),
                     content: content.clone(),
@@ -1045,6 +1069,7 @@ async fn deliver(
                 .send_dm(
                     &DiscordUserId::new(user_id.clone()),
                     OutboundMessage {
+                        selects: Vec::new(),
                         nonce: nonce.clone(),
                         content,
                         buttons: offer_buttons(event_id, assignment_id),
@@ -1107,6 +1132,7 @@ async fn deliver(
             .send_channel_message(
                 &DiscordChannelId::new(channel_id.clone()),
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce: nonce.clone(),
                     buttons: Vec::new(),
                     content: content.clone(),
@@ -1146,6 +1172,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce: nonce.clone(),
                     content: content.clone(),
                     buttons: leave_button(event_id),
@@ -1162,6 +1189,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce: nonce.clone(),
                     content: content.clone(),
                     buttons: prompt_buttons(event_id, Some(action)),
@@ -1173,6 +1201,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce: nonce.clone(),
                     content: crate::restore_recovery::LEFT_TEXT.to_string(),
                     buttons: Vec::new(),
@@ -1188,6 +1217,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce: nonce.clone(),
                     content: content.clone(),
                     buttons: buttons.clone(),
@@ -1201,6 +1231,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce: nonce.clone(),
                     content: RESTORE_TEXT.to_string(),
                     buttons: restore_buttons(event_id),
@@ -1363,6 +1394,48 @@ mod tests {
 
     fn enqueue(db: &Db, delivery: &PendingDelivery, now: i64) {
         enqueue_pending(db.conn(), "evt-1", delivery, now).unwrap();
+    }
+
+    #[test]
+    fn the_offer_states_the_commitment_privacy_and_one_deadline() {
+        let text = offer_content("S7F3A", 1_764_412_800);
+        assert!(text.contains("If you claim it, the file comes to you."));
+        assert!(text.contains("You must change the file and send it back here."));
+        assert!(text.contains("No other participant can see this track."));
+        assert_eq!(text.matches("<t:").count(), 1, "{text}");
+        assert!(text.contains("Claim before <t:1764412800:f>."), "{text}");
+    }
+
+    #[test]
+    fn a_late_receipt_is_final_and_names_no_past_deadline() {
+        let text = receipt_content("S7F3A", Some(10), true);
+        assert_eq!(
+            text,
+            "Track S7F3A. Your file is in; it was late, so this is the final version."
+        );
+        assert!(!text.contains("<t:"), "{text}");
+    }
+
+    #[test]
+    fn an_on_time_receipt_offers_one_future_deadline() {
+        let text = receipt_content("S7F3A", Some(1_764_412_800), false);
+        assert_eq!(
+            text,
+            "Got your edit of track S7F3A. You can send a newer file before <t:1764412800:f>."
+        );
+        assert_eq!(text.matches("<t:").count(), 1);
+    }
+
+    #[test]
+    fn a_skip_receipt_says_what_happens_next() {
+        assert_eq!(
+            skip_receipt("S7F3A", true),
+            "You skipped track S7F3A. You are done with this track; your next offer arrives here."
+        );
+        assert_eq!(
+            skip_receipt("S7F3A", false),
+            "You skipped track S7F3A. You are done with this track."
+        );
     }
 
     #[tokio::test]

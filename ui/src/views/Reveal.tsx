@@ -12,12 +12,14 @@ import { Icon } from "../icons";
 import { isDemoMode, previewUrl } from "../data/client";
 import { plural } from "../i18n";
 import type {
+  EventSummary,
   PublishBlocker,
   RevealAlbumTrack,
   RevealComment,
   RevealPackage,
   RevealVersion,
 } from "../types";
+import { cycleLabel } from "./mission/terms";
 
 export function RevealSkeleton() {
   return (
@@ -61,6 +63,7 @@ export function RevealView({
   onAction,
   onExport,
   onGoToMission,
+  mode,
 }: {
   data: RevealPackage;
   streamSafe: boolean;
@@ -77,6 +80,7 @@ export function RevealView({
   onAction: (message: string) => void;
   onExport: () => Promise<void>;
   onGoToMission: (blocker: PublishBlocker) => void;
+  mode?: EventSummary["mode"];
 }) {
   const [selectedCode, setSelectedCode] = useState(
     () =>
@@ -181,7 +185,7 @@ export function RevealView({
         entry.participantId === participantId && entry.status === "Submitted",
     );
     if (credit) {
-      return `Round ${credit.round + 2} editor`;
+      return `${cycleLabel(mode ?? "Classic", credit.round)} editor`;
     }
     const unknown = Array.from(
       new Set(
@@ -280,13 +284,13 @@ export function RevealView({
       <div className="view">
         <PageHeader
           title="Reveal show"
-          description="The host-only presenter appears after the event has tracks. Start the event and open a round first."
+          description={`The host-only presenter appears after the event has tracks. Start the event and open ${mode === "Async" ? "the queue" : "a round"} first.`}
         />
         {data.eventName ? (
           <EmptyState
             icon="sparkles"
             title="The album is not ready"
-            detail="The reveal show appears after the event has tracks. Start the event and open a round first."
+            detail={`The reveal show appears after the event has tracks. Start the event and open ${mode === "Async" ? "the queue" : "a round"} first.`}
             action={
               <Button
                 variant="primary"
@@ -361,7 +365,11 @@ export function RevealView({
         <div className="warning warning--warn" id="publish-blockers">
           <Icon name="clock" size={18} />
           <div>
-            <strong>You can publish when every round is done.</strong>
+            <strong>
+              {mode === "Async"
+                ? "You can publish when the queue is done."
+                : "You can publish when every round is done."}
+            </strong>
             <ul className="publish-blockers">
               {publishBlocked.map((blocked) => (
                 <li key={blocked.message}>
@@ -499,7 +507,7 @@ export function RevealView({
                     section says it once below. */}
                 {seedVersion ? (
                   <AudioPlayer
-                    label="Seed (Round 1)"
+                    label={mode === "Async" ? "Seed" : "Seed (Round 1)"}
                     version={seedVersion}
                     name={roleFor(seedVersion.holderId, seedVersion.holderName)}
                   />
@@ -541,7 +549,7 @@ export function RevealView({
                       </strong>
                       <span>
                         {roleFor(version.holderId, version.holderName)}
-                        {version.round !== null ? ` · Round ${version.round + 2}` : ""}
+                        {version.round !== null ? ` · ${cycleLabel(mode ?? "Classic", version.round)}` : ""}
                         {version.finalVersion ? " · Final" : ""}
                       </span>
                     </div>
@@ -560,7 +568,7 @@ export function RevealView({
                       />
                       <div>
                         <strong>Gap · no edit</strong>
-                        <span>Round {credit.round + 2} · the pair is anonymous</span>
+                        <span>{cycleLabel(mode ?? "Classic", credit.round)} · the pair is anonymous</span>
                       </div>
                       <span className="reveal-lineage__kind">No file</span>
                     </li>
@@ -572,7 +580,7 @@ export function RevealView({
               <div className="card__header">
                 <h2 id="reveal-credits-title">Credits</h2>
                 <span className="card__meta">
-                  Seed owner and every round
+                  Seed owner and every {mode === "Async" ? "wave" : "round"}
                 </span>
               </div>
               <ol className="reveal-credits" role="list">
@@ -585,7 +593,7 @@ export function RevealView({
                 </li>
                 {selected.credits.map((credit, index) => (
                   <li key={`${credit.round}-${index}`}>
-                    <span>Round {credit.round + 2}</span>
+                    <span>{cycleLabel(mode ?? "Classic", credit.round)}</span>
                     <strong>
                       {credit.status === "Submitted"
                         ? roleFor(credit.participantId, credit.displayName)

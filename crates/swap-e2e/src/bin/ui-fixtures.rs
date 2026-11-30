@@ -722,6 +722,7 @@ fn round_three(world: &mut World, after_deadline: bool, quiet: bool) -> Result<(
                     &assignment.participant_id,
                     6,
                     R3_CLOSE - 10 * HOUR,
+                    true,
                 )
                 .map_err(err)?;
                 if after_deadline {
@@ -731,6 +732,7 @@ fn round_three(world: &mut World, after_deadline: bool, quiet: bool) -> Result<(
                         &assignment.participant_id,
                         6,
                         R3_CLOSE - 2 * HOUR,
+                        true,
                     )
                     .map_err(err)?;
                 }

@@ -30,8 +30,8 @@ pub use inbound::{DmAttachment, InboundEvent, InteractionRef};
 pub use port::{
     AttachmentError, AttachmentFetcher, Button, ButtonStyle, ChannelMessage, DiscordError,
     DiscordPort, EphemeralReply, FakeAttachmentFetcher, FakeDiscord, InboundDm, InteractionReply,
-    ModalRequest, OutboundFile, OutboundMessage, OwnHistory, SentDm, SentFile, ShownModal,
-    ThreadHistory,
+    InteractionUpdate, ModalRequest, OutboundFile, OutboundMessage, OwnHistory, SelectMenu,
+    SelectOption, SentDm, SentFile, ShownModal, ThreadHistory,
 };
 pub use setup::{
     ApplicationInfo, BotIdentity, ChannelSummary, GuildSummary, MemberSummary,

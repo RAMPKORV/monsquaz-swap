@@ -259,6 +259,38 @@ pub struct WriterDto {
     lost_lock_at: Option<i64>,
 }
 
+/// The wire shape of one writer state. The Backups card and the mission pill
+/// read it through this one function (MSW-207).
+pub(crate) fn writer_dto(state: WriterState, lost_lock_at: Option<i64>) -> WriterDto {
+    match state {
+        WriterState::Free => WriterDto {
+            state: "free".to_string(),
+            heartbeat_at: None,
+            lost_lock_at: None,
+        },
+        WriterState::Own => WriterDto {
+            state: "own".to_string(),
+            heartbeat_at: None,
+            lost_lock_at: None,
+        },
+        WriterState::Foreign(lock) => WriterDto {
+            state: "foreign".to_string(),
+            heartbeat_at: Some(lock.heartbeat_at),
+            lost_lock_at,
+        },
+    }
+}
+
+/// The bot lock for a screen that is not the Backups card. The mission pill
+/// must name the holder on first paint, before Settings has opened (MSW-207).
+pub(crate) fn writer_snapshot(app: &AppHandle, conn: &swap_db::Connection) -> Option<WriterDto> {
+    let data = data_dir(app).ok()?;
+    let config = read_config(&data);
+    let me = machine_id(&data).ok()?;
+    let state = writer::check(conn, config.root().as_deref(), &me, crate::host::now_secs()).ok()?;
+    Some(writer_dto(state, None))
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BackupStatusDto {
@@ -1037,37 +1069,21 @@ fn status(app: &AppHandle, runtime: &BackupRuntime) -> Result<BackupStatusDto, H
         },
         None => Vec::new(),
     };
+    let mut lost_lock_at = *runtime
+        .lost_lock_at
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let me = machine_id(&data).map_err(HostError::bot_lock)?;
     let db = Db::open(data.join(DB_FILE))
         .map_err(|error| HostError::write(redact(error, &data, None)))?;
     let state = writer::check(db.conn(), config.root().as_deref(), &me, now)
         .map_err(|error| map_writer_error(error, &data, config.folder.as_deref()))?;
-    let mut lost_lock_at = *runtime
-        .lost_lock_at
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let writer = match state {
-        WriterState::Free => {
+        WriterState::Free | WriterState::Own => {
             lost_lock_at = None;
-            WriterDto {
-                state: "free".to_string(),
-                heartbeat_at: None,
-                lost_lock_at: None,
-            }
+            writer_dto(state, None)
         }
-        WriterState::Own => {
-            lost_lock_at = None;
-            WriterDto {
-                state: "own".to_string(),
-                heartbeat_at: None,
-                lost_lock_at: None,
-            }
-        }
-        WriterState::Foreign(lock) => WriterDto {
-            state: "foreign".to_string(),
-            heartbeat_at: Some(lock.heartbeat_at),
-            lost_lock_at,
-        },
+        WriterState::Foreign(_) => writer_dto(state, lost_lock_at),
     };
     *runtime
         .lost_lock_at
@@ -1511,6 +1527,26 @@ mod tests {
         ".GhIjKl.",
         "planted-token-canary-0123456789",
     );
+
+    #[test]
+    fn the_writer_dto_keeps_the_lock_state_and_heartbeat() {
+        let lock = writer::WriterLock {
+            machine_id: "other-machine".to_string(),
+            heartbeat_at: T0,
+            epoch: 3,
+        };
+        let foreign = writer_dto(WriterState::Foreign(lock), Some(T0 - 60));
+        let json = serde_json::to_value(foreign).unwrap();
+        assert_eq!(json["state"], "foreign");
+        assert_eq!(json["heartbeatAt"], T0);
+        assert_eq!(json["lostLockAt"], T0 - 60);
+
+        for (state, expected) in [(WriterState::Free, "free"), (WriterState::Own, "own")] {
+            let json = serde_json::to_value(writer_dto(state, Some(T0))).unwrap();
+            assert_eq!(json["state"], expected);
+            assert_eq!(json["lostLockAt"], serde_json::Value::Null);
+        }
+    }
 
     fn data_with_event(dir: &Path) -> PathBuf {
         let data = dir.join("data");

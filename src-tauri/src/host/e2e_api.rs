@@ -203,6 +203,8 @@ impl E2eHost {
                 db,
                 &self.settings,
                 self.gateway.clone(),
+                // The bridge has no writer lock. The real app reads it here.
+                None,
             )?),
             "host_create_event" => {
                 let draft: EventDraftDto = serde_json::from_value(
@@ -654,7 +656,7 @@ pub fn mission_control_json(
     settings: &SettingsDto,
     health: Option<swap_discord::GatewayHealth>,
 ) -> Result<Value, String> {
-    to_value(mission_control_with_health(db, settings, health)?)
+    to_value(mission_control_with_health(db, settings, health, None)?)
 }
 
 fn string(value: &Value, name: &str) -> Result<String, String> {

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  countOf,
   format,
   joinInstructions,
+  messages,
   plural,
 } from "./i18n";
 
@@ -57,5 +59,43 @@ describe("i18n", () => {
     expect(text).not.toMatch(/handoff|roster|queue/);
     expect(text).not.toContain("Choose how many exchange tracks");
     expect(text).not.toContain("locks the roster, and opens the exchange rounds");
+  });
+});
+
+describe("count copy", () => {
+  it("uses one plural helper for every count", () => {
+    expect(countOf(1, "late seed")).toBe("1 late seed");
+    expect(countOf(2, "late seed")).toBe("2 late seeds");
+    expect(countOf(0, "track")).toBe("0 tracks");
+    expect(countOf(1, "person", "people")).toBe("1 person");
+    expect(countOf(3, "person", "people")).toBe("3 people");
+  });
+
+  // The catalog keeps the noun out of the template, so the caller passes the
+  // plural form. A hardcoded plural after {count} is the "1 late seeds" bug.
+  it("keeps every catalog count plural-safe", () => {
+    const counts: Array<[string, string]> = [];
+    function walk(prefix: string, value: unknown) {
+      if (typeof value === "string") {
+        if (value.includes("{count}")) {
+          counts.push([prefix, value]);
+        }
+        return;
+      }
+      if (value && typeof value === "object") {
+        for (const [key, child] of Object.entries(value)) {
+          walk(prefix ? `${prefix}.${key}` : key, child);
+        }
+      }
+    }
+    walk("", messages);
+
+    expect(counts.length).toBeGreaterThan(0);
+    for (const [path, template] of counts) {
+      expect(template, `${path} needs a {label} noun`).toContain("{label}");
+      expect(template, `${path} hardcodes a plural`).not.toMatch(
+        /\{count\} [a-z-]+s\b/,
+      );
+    }
   });
 });

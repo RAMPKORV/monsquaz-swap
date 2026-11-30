@@ -1462,7 +1462,8 @@
           "label": "Reveal",
           "state": "current"
         }
-      ]
+      ],
+      "writer": null
     },
     "people": {
       "event": {
@@ -3216,22 +3217,22 @@
           "title": "Groups are unequal"
         },
         {
-          "detail": "Phase 2 could not fill inside its groups. It uses all tracks and preserves the seen ledger. Later phases try groups again.",
+          "detail": "Phase 2 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
           "id": "group-fallback-1",
           "severity": "warn",
-          "title": "The planner used the global pool in a phase"
+          "title": "Phase 2 used the global pool"
         },
         {
-          "detail": "Phase 3 could not fill inside its groups. It uses all tracks and preserves the seen ledger. Later phases try groups again.",
+          "detail": "Phase 3 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
           "id": "group-fallback-2",
           "severity": "warn",
-          "title": "The planner used the global pool in a phase"
+          "title": "Phase 3 used the global pool"
         },
         {
-          "detail": "Phase 4 could not fill inside its groups. It uses all tracks and preserves the seen ledger. Later phases try groups again.",
+          "detail": "Phase 4 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
           "id": "group-fallback-3",
           "severity": "warn",
-          "title": "The planner used the global pool in a phase"
+          "title": "Phase 4 used the global pool"
         }
       ]
     },

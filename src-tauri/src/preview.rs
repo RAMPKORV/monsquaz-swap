@@ -15,7 +15,7 @@ use tauri::http::{Request, Response, StatusCode, header};
 use tauri::{AppHandle, Manager, Runtime};
 
 use swap_db::{Db, FileRepo, MetaRepo};
-use swap_files::{BlobStore, render_preview};
+use swap_files::{BlobStore, ModuleRenderer, render_preview};
 
 const PROTOCOL: &str = "swap-preview";
 const PREVIEW_SECONDS: u32 = 120;
@@ -248,6 +248,23 @@ fn preview_bytes<R: Runtime>(
 ) -> Result<Vec<u8>, (StatusCode, &'static str)> {
     let directory =
         data_dir(app).map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "no data dir"))?;
+    let renderer = app
+        .try_state::<crate::audio::AudioSupport>()
+        .and_then(|support| support.renderer());
+    preview_bytes_in(
+        &directory,
+        file,
+        renderer
+            .as_ref()
+            .map(|renderer| renderer as &dyn ModuleRenderer),
+    )
+}
+
+fn preview_bytes_in(
+    directory: &Path,
+    file: &PreviewFile,
+    renderer: Option<&dyn ModuleRenderer>,
+) -> Result<Vec<u8>, (StatusCode, &'static str)> {
     let store = BlobStore::new(directory.join("files"));
     if is_audio(&file.extension) {
         return store
@@ -266,14 +283,11 @@ fn preview_bytes<R: Runtime>(
     let bytes = store
         .read(&file.sha256)
         .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "file unavailable"))?;
-    let renderer = app
-        .try_state::<crate::audio::AudioSupport>()
-        .and_then(|support| support.renderer())
-        .ok_or((
-            StatusCode::SERVICE_UNAVAILABLE,
-            "Install openmpt123 (or use the bundled copy) for preview",
-        ))?;
-    let wav = render_preview(&renderer, &bytes, &file.extension, PREVIEW_SECONDS)
+    let renderer = renderer.ok_or((
+        StatusCode::SERVICE_UNAVAILABLE,
+        "Install openmpt123 (or use the bundled copy) for preview",
+    ))?;
+    let wav = render_preview(renderer, &bytes, &file.extension, PREVIEW_SECONDS)
         .map_err(|_| (StatusCode::UNPROCESSABLE_ENTITY, "render failed"))?;
     if let Some(parent) = cache.parent() {
         let _ = fs::create_dir_all(parent);
@@ -531,5 +545,79 @@ mod tests {
         assert!(is_audio("wav"));
         assert!(!is_module("zip"));
         assert!(!is_audio("zip"));
+    }
+
+    struct WavRenderer;
+
+    impl ModuleRenderer for WavRenderer {
+        fn render(
+            &self,
+            _bytes: &[u8],
+            _extension: &str,
+            _max_seconds: u32,
+        ) -> Result<Vec<u8>, swap_files::RenderError> {
+            Ok(wav_with_data(&[1, 2, 3, 4]))
+        }
+    }
+
+    fn wav_with_data(data: &[u8]) -> Vec<u8> {
+        let mut wav = Vec::new();
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+        wav.extend_from_slice(b"WAVE");
+        wav.extend_from_slice(b"fmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&44_100u32.to_le_bytes());
+        wav.extend_from_slice(&176_400u32.to_le_bytes());
+        wav.extend_from_slice(&4u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        wav.extend_from_slice(data);
+        wav
+    }
+
+    // scenario: The host previews a module
+    #[test]
+    fn a_module_preview_renders_a_wav_and_leaves_the_stored_bytes_alone() {
+        let directory = tempfile::tempdir().unwrap();
+        let original = b"IMPM preview module".to_vec();
+        let store = BlobStore::new(directory.path().join("files"));
+        let blob = store.store(&original).unwrap();
+        let file = PreviewFile {
+            sha256: blob.sha256.clone(),
+            extension: "it".to_string(),
+        };
+
+        let wav = preview_bytes_in(directory.path(), &file, Some(&WavRenderer)).unwrap();
+
+        assert_eq!(&wav[..4], b"RIFF");
+        assert_eq!(swap_files::wav_audio_data(&wav).unwrap(), &[1, 2, 3, 4]);
+        let cache = directory
+            .path()
+            .join("previews")
+            .join(format!("{}.wav", blob.sha256));
+        assert_eq!(fs::read(cache).unwrap(), wav);
+        assert_eq!(store.read(&blob.sha256).unwrap(), original);
+    }
+
+    #[test]
+    fn a_module_preview_without_a_renderer_is_unavailable() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(directory.path().join("files"));
+        let blob = store.store(b"IMPM preview module").unwrap();
+        let file = PreviewFile {
+            sha256: blob.sha256,
+            extension: "it".to_string(),
+        };
+        assert_eq!(
+            preview_bytes_in(directory.path(), &file, None),
+            Err((
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Install openmpt123 (or use the bundled copy) for preview"
+            ))
+        );
     }
 }

@@ -18,6 +18,8 @@ export interface PublishResult {
 export function PublishDialog({
   album,
   blockers = [],
+  posts,
+  maskPosts = false,
   pendingLateSeeds = 0,
   onSetTitle,
   onPublish,
@@ -26,6 +28,10 @@ export function PublishDialog({
 }: {
   album: RevealAlbumTrack[];
   blockers?: PublishBlocker[];
+  /** The channel posts the reveal will send, so the host reads them first. */
+  posts?: string[];
+  /** True while the stream is shared: the posts stay masked. */
+  maskPosts?: boolean;
   pendingLateSeeds?: number;
   onSetTitle: (trackCode: string, title: string) => Promise<void>;
   onPublish: () => Promise<PublishResult>;
@@ -117,6 +123,23 @@ export function PublishDialog({
         The bot publishes every title, name, credit, and comment in the
         reveal channel. This ends anonymity and cannot be undone.
       </p>
+      {(posts?.length ?? 0) > 0 ? (
+        <div className="reveal-publish__post">
+          <h3>What the bot posts</h3>
+          {maskPosts ? (
+            <p className="dialog__meta">
+              The post names every track, seed owner, and editor. It stays
+              hidden while names are hidden.
+            </p>
+          ) : (
+            posts!.map((post, index) => (
+              <pre key={index} tabIndex={0}>
+                {post}
+              </pre>
+            ))
+          )}
+        </div>
+      ) : null}
       {blockers.length > 0 ? (
         <div className="reveal-publish__untitled">
           <p>

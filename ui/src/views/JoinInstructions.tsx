@@ -200,7 +200,7 @@ export function JoinInstructions({
               : ""}
         </span>
       </div>
-      {hideCopy || !open ? null : (
+      {!open ? null : (
         <details
           className="join-preview"
           onToggle={(event) => setShowPreview(event.currentTarget.open)}

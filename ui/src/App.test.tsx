@@ -1079,7 +1079,9 @@ describe("App", () => {
       name: "Publish the reveal?",
     });
     expect(dialog).toHaveTextContent("What the bot posts");
-    expect(dialog).toHaveTextContent("Choose Show names to read it.");
+    expect(dialog).toHaveTextContent(
+      "It stays hidden while names are hidden.",
+    );
     expect(dialog).not.toHaveTextContent("Zeynep");
     expect(dialog).not.toHaveTextContent("Ninth Order");
   });

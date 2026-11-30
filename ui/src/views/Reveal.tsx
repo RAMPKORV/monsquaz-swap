@@ -929,6 +929,8 @@ export function RevealView({
         <PublishDialog
           album={data.album}
           blockers={publishBlocked}
+          posts={data.posts}
+          maskPosts={streamSafe}
           pendingLateSeeds={pendingLateSeeds}
           onSetTitle={onSetTitle}
           onPublish={publish}

@@ -15,9 +15,8 @@ export function JoinInstructions({
   exchangeRounds = 0,
   handoffPolicy = "Strict",
   mode = "Classic",
-  primary = false,
-  copyRequest = 0,
   hideCopy = false,
+  printSteps = true,
   meta,
   detail = messages.join.detail,
   seedStep = messages.join.seedLabel,
@@ -36,12 +35,13 @@ export function JoinInstructions({
   exchangeRounds?: number;
   handoffPolicy?: "Strict" | "Flexible";
   mode?: "Classic" | "Async";
-  /** True when the join card owns the page's single primary action. */
-  primary?: boolean;
-  /** The next step owns the copy action: each new value copies once. */
-  copyRequest?: number;
-  /** Hide the card's own copy button while the next step carries it. */
+  /** Hide the card's own copy action: a closed join keeps the record only. */
   hideCopy?: boolean;
+  /**
+   * Print the steps on screen. Off while the copy action is offered: the
+   * copied text is the one place for them.
+   */
+  printSteps?: boolean;
   /** The state word the event gives the card: open, closed, or every seed in. */
   meta?: string;
   /** The line under the title. */
@@ -55,6 +55,7 @@ export function JoinInstructions({
   /** True when the gateway answers, so retrying would join twice. */
   botOnline?: boolean;
 }) {
+  const showSteps = printSteps && open;
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
   const timer = useRef<number | null>(null);
   const exampleOverride = new URLSearchParams(window.location.search).get(
@@ -96,14 +97,6 @@ export function JoinInstructions({
       }
     };
   }, []);
-
-  useEffect(() => {
-    if (copyRequest > 0) {
-      void copy();
-    }
-    // copy() reads the current text; a new request is the only trigger.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [copyRequest]);
 
   async function copy() {
     if (timer.current !== null) {
@@ -147,25 +140,31 @@ export function JoinInstructions({
       ) : closed ? (
         <p className="field-help">{messages.join.closed}</p>
       ) : null}
-      {/* A closed card sells no join: it keeps only the record of the formats. */}
-      {open ? (
-        <ol className="join-steps" role="list">
-          {/* Plain steps: the numbers carry the order, no bold needed. */}
-          <li>
-            <p>{messages.join.commandLead}</p>
-            <code>{messages.join.command}</code>
-            {botOnline ? null : <p>{messages.join.retryShort}</p>}
-          </li>
-          <li>
-            <p>{joinOptions(zone, mode, exchangeRounds, handoffPolicy)}</p>
-          </li>
-          {seedStep ? (
+      {showSteps ? (
+        <>
+          <ol className="join-steps" role="list">
+            {/* Plain steps: the numbers carry the order, no bold needed. */}
             <li>
-              <p>{seedStep}</p>
+              <p>{messages.join.commandLead}</p>
+              <code>{messages.join.command}</code>
+              {botOnline ? null : <p>{messages.join.retryShort}</p>}
             </li>
-          ) : null}
-        </ol>
+            <li>
+              <p>{joinOptions(zone, mode, exchangeRounds, handoffPolicy)}</p>
+            </li>
+            {seedStep ? (
+              <li>
+                <p>{seedStep}</p>
+              </li>
+            ) : null}
+          </ol>
+          <p className="field-help">
+            {mode === "Async" ? messages.join.asyncNext : messages.join.next}
+          </p>
+        </>
       ) : null}
+      {/* The formats stay as the record of what people could send, even when
+          joining has closed. */}
       <div className="join-formats">
         <span>{messages.join.formats}</span>
         <ul role="list">
@@ -177,16 +176,12 @@ export function JoinInstructions({
         </ul>
         <span>{format(messages.join.size, { size: maxMib })}</span>
       </div>
-      {open ? (
-        <p className="field-help">
-          {mode === "Async" ? messages.join.asyncNext : messages.join.next}
-        </p>
-      ) : null}
-      {/* The copied text repeats the "what happens next" line above. */}
+      {/* The steps above are the one printed place; the copied text holds
+          them when the card offers the copy action. */}
       <div className="join-actions">
-        {hideCopy ? null : (
+        {hideCopy || !open ? null : (
           <Button
-            variant={primary ? "primary" : "secondary"}
+            variant="secondary"
             icon="copy"
             disabled={preview}
             onClick={() => void copy()}

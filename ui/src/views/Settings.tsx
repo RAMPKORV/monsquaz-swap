@@ -111,22 +111,15 @@ export function SettingsView({
         />
 
         <p
-          className={`save-state ${
-            dirty || !settings.botConfigured ? "save-state--warn" : ""
-          }`}
+          className={`save-state ${dirty ? "save-state--warn" : ""}`}
           role="status"
         >
-          <Icon
-            name={dirty || !settings.botConfigured ? "alert" : "check"}
-            size={16}
-          />
+          <Icon name={dirty ? "alert" : "check"} size={16} />
           {dirty
             ? "Unsaved changes. Save before you quit the app."
-            : !settings.botConfigured
-              ? "No bot key is stored."
-              : settings.tokenStorage === "session"
-                ? "Settings are saved. The bot key lasts for this session only."
-                : "Your data stays on this computer."}
+            : settings.tokenStorage === "session"
+              ? "Settings are saved. The bot key lasts for this session only."
+              : "Your data stays on this computer."}
         </p>
 
         <div className="settings-grid">
@@ -145,19 +138,17 @@ export function SettingsView({
               <StatusChip tone={connectionTone}>{connectionLabel}</StatusChip>
             </div>
 
-            <div className="connection-row">
-              <span className="connection-row__icon">
-                <Icon name="bot" size={24} />
-              </span>
-              <div className="connection-row__copy">
-                <span className="field-label">Bot identity</span>
-                <span className="field-help">
-                  {settings.botConfigured
-                    ? settings.botIdentity
-                    : "Not connected."}
+            {settings.botConfigured ? (
+              <div className="connection-row">
+                <span className="connection-row__icon">
+                  <Icon name="bot" size={24} />
                 </span>
+                <div className="connection-row__copy">
+                  <span className="field-label">Bot identity</span>
+                  <span className="field-help">{settings.botIdentity}</span>
+                </div>
               </div>
-            </div>
+            ) : null}
 
             <div className="connection-row">
               <span className="connection-row__icon">
@@ -173,16 +164,16 @@ export function SettingsView({
             </div>
 
             <div className="bot-storage">
-              <div>
-                <span className="field-label">Key storage</span>
-                <span className="field-help">
-                  {settings.tokenStorage === "keychain"
-                    ? "Saved in the operating system keychain."
-                    : settings.tokenStorage === "session"
-                      ? "The key is stored only until you quit the app. The bot stops then. Add the key again after a restart."
-                      : "Not stored."}
-                </span>
-              </div>
+              {settings.botConfigured ? (
+                <div>
+                  <span className="field-label">Key storage</span>
+                  <span className="field-help">
+                    {settings.tokenStorage === "keychain"
+                      ? "Saved in the operating system keychain."
+                      : "The key is stored only until you quit the app. The bot stops then. Add the key again after a restart."}
+                  </span>
+                </div>
+              ) : null}
               {settings.keychainError ? (
                 <span className="field-error" role="alert">
                   The OS keychain is locked. Unlock it before you send messages

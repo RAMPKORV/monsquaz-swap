@@ -304,7 +304,7 @@ describe("pass-only fill-in card", () => {
       roundNo: 2,
       passOnly: true,
     } as QueueItem["decision"];
-    const items = buildQueue(mission());
+    const items = build(mission());
     items[0] = { ...items[0]!, decision };
     render(<Queue items={items} handlers={h} empty={null} />);
     expect(
@@ -319,7 +319,7 @@ describe("pass-only fill-in card", () => {
 
   // TODO(scenario): A passed turn leaves the queue (proposal pending approval)
   it("hides the gap card after the host passes the turn unchanged", () => {
-    const items = buildQueue(mission([{ round: 2, trackCode: "T1" }]));
+    const items = build(mission([{ round: 2, trackCode: "T1" }]));
     expect(items.filter((item) => item.trackCode === "T1")).toHaveLength(0);
     expect(items.filter((item) => item.trackCode === "T2")).toHaveLength(1);
   });

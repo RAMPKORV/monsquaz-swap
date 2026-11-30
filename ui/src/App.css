@@ -2096,10 +2096,9 @@ select.input {
   cursor: pointer;
 }
 
-.cell-open {
-  width: 1%;
-  white-space: nowrap;
-  text-align: right;
+.audit-row:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
 }
 
 .audit-detail__reason {
@@ -4431,9 +4430,9 @@ select.input {
   color: var(--danger);
 }
 
-/* Two notes in a row read as one note. */
+/* Two notes in a row keep the prose rhythm. */
 .field-help + .field-help {
-  margin-top: var(--space-1);
+  margin-top: var(--space-2);
 }
 
 /* A legend or summary keeps its help close. */

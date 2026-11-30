@@ -567,11 +567,9 @@ export function FillInLauncher({
             !(candidate.tier === "extra_turn" && hasVolunteer),
         );
   const flowLabel =
-    flow === "host_appoints"
-      ? "You appoint one person. A decline or an expiry opens a host decision."
-      : flow === "auto_chain"
-        ? "The bot normally offers this track down the ranked list, one person at a time, for up to three offers."
-        : "The bot offers this track down your ordered list, one person at a time.";
+    flow === "auto_chain"
+      ? "The bot normally offers this track down the ranked list, one person at a time, for up to three offers."
+      : null;
 
   function move(index: number, change: -1 | 1) {
     const next = [...ordered];
@@ -709,7 +707,7 @@ export function FillInLauncher({
         )
       }
     >
-      <p className="dialog__copy">{flowLabel}</p>
+      {flowLabel ? <p className="dialog__copy">{flowLabel}</p> : null}
       <TargetSummary target={target} timezone={timezone} />
 
       {loading ? (

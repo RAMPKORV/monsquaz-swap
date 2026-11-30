@@ -1093,7 +1093,7 @@ function RestoreCheckPanel({
               disabled={busy}
               onClick={onReplaceToken}
             >
-              Paste a new token
+              Paste a new key
             </Button>
           ) : (
             <Button

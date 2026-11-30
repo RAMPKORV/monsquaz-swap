@@ -186,9 +186,6 @@ export function AuditLogView({
                     <th scope="col" className="col-code">
                       Code
                     </th>
-                    <th scope="col">
-                      <span className="visually-hidden">Details</span>
-                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -196,7 +193,14 @@ export function AuditLogView({
                     <tr
                       key={entry.id}
                       className="audit-row"
+                      tabIndex={0}
                       onClick={() => setOpenEntry(entry)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          setOpenEntry(entry);
+                        }
+                      }}
                     >
                       <td className="cell-time">
                         <span className="cell-label">Time</span>
@@ -247,18 +251,6 @@ export function AuditLogView({
                       <td className="col-code">
                         <span className="cell-label">Code</span>
                         <code className="mono-muted">{entry.code}</code>
-                      </td>
-                      <td className="cell-open">
-                        <Button
-                          variant="secondary"
-                          onClick={() => setOpenEntry(entry)}
-                        >
-                          Open
-                          <span className="visually-hidden">
-                            {" "}
-                            entry {entry.code}, {entry.action}
-                          </span>
-                        </Button>
                       </td>
                     </tr>
                   ))}

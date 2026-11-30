@@ -215,6 +215,15 @@ export function SetupView({
     !roundsErrorMessage;
   const isLast = step === activeSteps.length - 1;
   const locked = editing && data.locked;
+  // The app derives the editing rounds from the seeded tracks: one round per
+  // other track. A stored cap wins, and the field stays editable.
+  const derivedRounds =
+    data.event && data.event.tracks > 1 ? data.event.tracks - 1 : null;
+  // A refused round length belongs at its field, where the fix is.
+  const roundsProblem =
+    problem && /exchange rounds/i.test(problem) ? problem : null;
+  const pageProblem =
+    problem && !(roundsProblem && step === 0 && !locked) ? problem : null;
   const editable = new Set(data.editable);
   const canSave =
     draft.name.trim().length > 0 && !reminderFailure && !roundsErrorMessage;
@@ -300,10 +309,10 @@ export function SetupView({
         </div>
       ) : null}
 
-      {problem ? (
+      {pageProblem ? (
         <div className="banner banner--danger" role="alert">
           <Icon name="alert" size={18} />
-          <div>{problem}</div>
+          <div>{pageProblem}</div>
         </div>
       ) : null}
 
@@ -373,6 +382,8 @@ export function SetupView({
                 update={update}
                 timezone={timezone}
                 minExchangeRounds={data.minExchangeRounds}
+                derivedRounds={derivedRounds}
+                roundsProblem={roundsProblem}
               />
             ) : null}
             {step === 1 ? <FilesStep draft={draft} update={update} /> : null}
@@ -654,16 +665,24 @@ function BasicsStep({
   update,
   timezone,
   minExchangeRounds,
+  derivedRounds,
+  roundsProblem,
 }: {
   draft: EventDraft;
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
   timezone?: string;
   minExchangeRounds: number;
+  /** Editing rounds derived from the seeded tracks, when the event has them. */
+  derivedRounds: number | null;
+  /** The engine's refusal of a round length, at the field that causes it. */
+  roundsProblem: string | null;
 }) {
   const zone = timezone || draft.hostTimezone || "UTC";
   const reminderFailure = claimReminderFailure(draft);
   const releaseInvalid = releaseTimeInvalid(draft);
   const roundsErrorMessage = roundsFailure(draft, minExchangeRounds);
+  // The plan's minimum and the engine's refusal share the one field slot.
+  const roundsMessage = roundsProblem ?? roundsErrorMessage;
   const reminderMode =
     draft.claimReminderHours === null
       ? "none"
@@ -725,26 +744,34 @@ function BasicsStep({
       <div className="form-grid form-grid--pairs">
         {draft.mode !== "Async" ? (
           <Field
-            label="Editing rounds"
+            label={
+              derivedRounds === null
+                ? "Editing rounds"
+                : `Editing rounds · from ${derivedRounds + 1} tracks`
+            }
             htmlFor="rounds"
             helpId="rounds-help"
             help={
-              draft.handoffPolicy === "Strict"
-                ? "This event has one seed round plus one editing round for each other track. Leave empty to use the seeded track count. When everyone edits every round, the limit is 20."
-                : "This event has one seed round plus one editing round for each other track. Leave empty to use the seeded track count. Enter 1 to 40."
+              derivedRounds === null
+                ? draft.handoffPolicy === "Strict"
+                  ? "Classic events have one seed round plus one editing round for each other track. Leave empty to use the seeded track count. When everyone edits every round, the limit is 20."
+                  : "Classic events have one seed round plus one editing round for each other track. Leave empty to use the seeded track count. Enter 1 to 40."
+                : draft.handoffPolicy === "Strict"
+                  ? "One round per other track. When everyone edits every round, the limit is 20."
+                  : "One round per other track. Enter 1 to 40."
             }
           >
             <input
               id="rounds"
               aria-describedby={
-                roundsErrorMessage ? "rounds-help rounds-error" : "rounds-help"
+                roundsMessage ? "rounds-help rounds-error" : "rounds-help"
               }
-              aria-invalid={roundsErrorMessage ? true : undefined}
+              aria-invalid={roundsMessage ? true : undefined}
               className="input"
               type="number"
               min={1}
               max={draft.handoffPolicy === "Strict" ? 20 : 40}
-              value={draft.rounds ?? ""}
+              value={draft.rounds ?? derivedRounds ?? ""}
               placeholder="Leave empty"
               onChange={(event) =>
                 update(
@@ -753,9 +780,9 @@ function BasicsStep({
                 )
               }
             />
-            {roundsErrorMessage ? (
+            {roundsMessage ? (
               <div className="field-error" id="rounds-error" role="alert">
-                {roundsErrorMessage}
+                {roundsMessage}
               </div>
             ) : null}
           </Field>
@@ -1693,6 +1720,10 @@ function ReviewStep({
   const reminderFailure = claimReminderFailure(draft);
   const releaseInvalid = releaseTimeInvalid(draft);
   const roundsErrorMessage = roundsFailure(draft, data.minExchangeRounds);
+  // The same derived count the Basics field prefills.
+  const derivedRounds =
+    data.event && data.event.tracks > 1 ? data.event.tracks - 1 : null;
+  const shownRounds = draft.rounds ?? derivedRounds;
   return (
     <div className="wizard-grid">
       {showReadiness ? (
@@ -1713,10 +1744,13 @@ function ReviewStep({
             <ReviewRow
               label="Editing rounds"
               value={
-                (draft.rounds
-                  ? `${draft.rounds} after the seed round`
+                (shownRounds
+                  ? `${shownRounds} after the seed round` +
+                    (derivedRounds !== null && draft.rounds === null
+                      ? ` · from ${derivedRounds + 1} tracks`
+                      : "")
                   : "One per seeded track, set when the roster locks") +
-                (draft.rounds && draft.rounds > 20 && draft.handoffPolicy === "Strict"
+                (shownRounds && shownRounds > 20 && draft.handoffPolicy === "Strict"
                   ? ". When everyone edits every round, the limit is 20. Let each person edit up to their claim cap for a longer event."
                   : "")
               }

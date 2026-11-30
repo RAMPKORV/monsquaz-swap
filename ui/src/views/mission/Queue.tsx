@@ -294,8 +294,14 @@ export type QueueHandlers = {
   /** MSW-201: pick a file and add it for the person on this card. */
   onAddFile?: (item: QueueItem) => Promise<void>;
   onOpenSettings: () => void;
-  /** On the join page the next step carries the page's one primary action. */
-  joinPrimary?: { label: string; icon: IconName; run: () => void } | null;
+  /** On the join page the next step owns the phase's one primary action. */
+  joinPrimary?: {
+    label: string;
+    icon: IconName;
+    run: () => void;
+    disabled?: boolean;
+    describedBy?: string;
+  } | null;
   onOpenPlanner: () => void;
   onReviewSeeds: () => void;
 };
@@ -610,6 +616,8 @@ function Actions({
               variant="primary"
               icon={handlers.joinPrimary.icon}
               onClick={handlers.joinPrimary.run}
+              disabled={handlers.joinPrimary.disabled}
+              describedBy={handlers.joinPrimary.describedBy}
             >
               {handlers.joinPrimary.label}
             </Button>

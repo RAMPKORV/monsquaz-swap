@@ -14,6 +14,7 @@ const review: FillInReview = {
       edits: 2,
     },
   ],
+  passable: false,
   ineligible: [
     {
       participantId: "p2",

@@ -196,10 +196,10 @@ shot setup-unlocked-light-1024 "view=setup&state=seed-setup" 1024 700
 shot setup-unlocked-light-640 "view=setup&state=seed-setup" 640 900
 shot setup-refused-dark-1280 "view=setup&state=seed-setup&setupProblem=1" 1280 800
 shot setup-refused-dark-1024 "view=setup&state=seed-setup&setupProblem=1" 1024 700
-shot setup-refused-dark-640 "view=setup&state=seed-setup&setupProblem=1" 640 900
+shot setup-refused-dark-640 "view=setup&state=seed-setup&setupProblem=1" 640 1400
 shot setup-refused-light-1280 "view=setup&state=seed-setup&setupProblem=1" 1280 800
 shot setup-refused-light-1024 "view=setup&state=seed-setup&setupProblem=1" 1024 700
-shot setup-refused-light-640 "view=setup&state=seed-setup&setupProblem=1" 640 900
+shot setup-refused-light-640 "view=setup&state=seed-setup&setupProblem=1" 640 1400
 shot setup-revealed-dark-1280 "view=setup&state=published" 1280 800
 shot setup-review-light-1280 "view=setup&state=seed-setup&step=review" 1280 800
 shot setup-review-dark-640 "view=setup&state=seed-setup&step=review" 640 900

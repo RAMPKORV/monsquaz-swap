@@ -24,24 +24,46 @@
     },
     {
       "id": "mission-first-run",
-      "query": "demo=1&static=1&view=mission&state=empty",
+      "query": "demo=1&static=1&view=mission&state=empty&readiness=blocked",
       "contrast": true,
       "focus": true
     },
     {
       "id": "mission-first-run-light",
-      "query": "demo=1&static=1&view=mission&state=empty&theme=light",
+      "query": "demo=1&static=1&view=mission&state=empty&theme=light&readiness=blocked",
+      "contrast": true
+    },
+    {
+      "id": "mission-first-run-channels",
+      "query": "demo=1&static=1&view=mission&state=empty&readiness=channels",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "mission-first-run-channels-light",
+      "query": "demo=1&static=1&view=mission&state=empty&readiness=channels&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "mission-seed-past",
+      "query": "demo=1&static=1&view=mission&state=seed-setup&seedPast=1",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "mission-seed-past-light",
+      "query": "demo=1&static=1&view=mission&state=seed-setup&seedPast=1&theme=light",
       "contrast": true
     },
     {
       "id": "shell-command-palette-first-run",
-      "query": "demo=1&static=1&view=mission&state=empty&palette=1",
+      "query": "demo=1&static=1&view=mission&state=empty&palette=1&readiness=blocked",
       "contrast": true,
       "focus": true
     },
     {
       "id": "shell-command-palette-first-run-light",
-      "query": "demo=1&static=1&view=mission&state=empty&palette=1&theme=light",
+      "query": "demo=1&static=1&view=mission&state=empty&palette=1&theme=light&readiness=blocked",
       "contrast": true
     },
     {
@@ -147,6 +169,16 @@
     {
       "id": "setup-refused",
       "query": "demo=1&static=1&view=setup&state=seed-setup&setupProblem=1",
+      "contrast": true
+    },
+    {
+      "id": "setup-refused-light",
+      "query": "demo=1&static=1&view=setup&state=seed-setup&setupProblem=1&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "setup-review-light",
+      "query": "demo=1&static=1&view=setup&state=seed-setup&step=review&theme=light",
       "contrast": true
     },
     {

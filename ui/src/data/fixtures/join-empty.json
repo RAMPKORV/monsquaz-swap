@@ -786,6 +786,7 @@
       "firstRun": false,
       "locked": false,
       "lockedWhen": null,
+      "minExchangeRounds": 0,
       "notice": null,
       "warnings": []
     }

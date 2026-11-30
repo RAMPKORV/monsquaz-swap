@@ -11,19 +11,29 @@ import {
 import { Icon } from "../icons";
 import { JoinInstructions } from "./JoinInstructions";
 
-const steps = [
-  { id: "basics", label: "Basics", detail: "Name, mode, windows" },
-  { id: "files", label: "Pack and files", detail: "Allowlist and review" },
-  { id: "groups", label: "Groups", detail: "Rotation and cadence" },
-  { id: "review", label: "Review", detail: "Check and create" },
-];
+function stepEntries(editing: boolean) {
+  return [
+    { id: "basics", label: "Basics", detail: "Name, mode, windows" },
+    { id: "files", label: "Pack and files", detail: "Allowlist and review" },
+    { id: "groups", label: "Groups", detail: "Rotation and cadence" },
+    {
+      id: "review",
+      label: "Review",
+      detail: editing ? "Check and save" : "Check and create",
+    },
+  ];
+}
 
-const intros = [
-  "Set the name, mode, and deadline windows.",
-  "Choose what people can submit and how the pack is reviewed.",
-  "Decide how people rotate for a large classic event.",
-  "Check the shape, then create the event.",
-];
+function stepIntro(index: number, editing: boolean): string {
+  return [
+    "Set the name, mode, and deadline windows.",
+    "Choose what people can submit and how the pack is reviewed.",
+    "Decide how people rotate for a large classic event.",
+    editing
+      ? "Check the shape, then save your changes."
+      : "Check the shape, then create the event.",
+  ][index]!;
+}
 
 const extensions = ["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "wav", "flac", "mp3", "ogg", "zip"];
 
@@ -50,6 +60,23 @@ function releaseTimeInvalid(draft: EventDraft): boolean {
     draft.mode === "Async" &&
     !/^([01]\d|2[0-3]):[0-5]\d$/.test(draft.asyncReleaseTime)
   );
+}
+
+/** A round count below the plan's exchange rounds would drop a planned round. */
+function roundsBelowPlan(draft: EventDraft, minimum: number): boolean {
+  return (
+    draft.mode !== "Async" &&
+    minimum > 0 &&
+    draft.rounds !== null &&
+    draft.rounds < minimum
+  );
+}
+
+/** The refusal in one sentence: the field and the button repeat it. */
+function roundsFailure(draft: EventDraft, minimum: number): string | null {
+  return roundsBelowPlan(draft, minimum)
+    ? `The event already has ${minimum} exchange rounds. Keep at least ${minimum}, or change the rounds in the plan first.`
+    : null;
 }
 
 /** The one reason the bot and its channels block the primary action. */
@@ -151,14 +178,15 @@ export function SetupView({
         ?.scrollIntoView?.({ block: "start" });
     }
   }, [draft.mode]);
+  const editing = data.event !== null;
   const activeSteps =
     draft.mode === "Async"
-      ? steps.map((entry) =>
+      ? stepEntries(editing).map((entry) =>
           entry.id === "groups"
             ? { ...entry, label: "Queue", detail: "Claims, waves, late seeds" }
             : entry,
         )
-      : steps;
+      : stepEntries(editing);
 
   function update<K extends keyof EventDraft>(key: K, value: EventDraft[K]) {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -166,15 +194,31 @@ export function SetupView({
 
   const reminderFailure = claimReminderFailure(draft);
   const releaseInvalid = releaseTimeInvalid(draft);
+  const roundsErrorMessage = roundsFailure(draft, data.minExchangeRounds);
   const nameMissing = draft.name.trim().length === 0;
   const canContinue =
-    !(step === 0 && nameMissing) && !reminderFailure && !releaseInvalid;
+    !(step === 0 && nameMissing) &&
+    !reminderFailure &&
+    !releaseInvalid &&
+    !roundsErrorMessage;
   const isLast = step === activeSteps.length - 1;
-  const editing = data.event !== null;
   const locked = editing && data.locked;
   const editable = new Set(data.editable);
-  const canSave = draft.name.trim().length > 0 && !reminderFailure;
+  const canSave =
+    draft.name.trim().length > 0 && !reminderFailure && !roundsErrorMessage;
   const readinessBlock = readinessFailure(readiness);
+  // A step is complete by its own state, not by its position: a host can jump
+  // straight to Review, and an empty name is not a finished Basics step.
+  const stepComplete = [
+    !nameMissing && !reminderFailure && !releaseInvalid && !roundsErrorMessage,
+    draft.allowlist.length > 0,
+    draft.mode === "Async" ||
+      draft.groupMode !== "Manual" ||
+      (draft.groupCount >= 1 && draft.groupSize >= 2),
+    false,
+  ];
+  const stepState = (index: number) =>
+    index === step ? "current" : stepComplete[index] ? "done" : "next";
   // A disabled Continue or Create says why, next to the button. Each failure
   // has one sentence, and the field and the button repeat that same sentence.
   // Readiness gates the event that does not exist yet; editing an existing
@@ -182,16 +226,18 @@ export function SetupView({
   const blocker =
     (step === 0 || isLast) && nameMissing
       ? NAME_FAILURE
-      : reminderFailure
-        ? reminderFailure
-        : releaseInvalid
-          ? RELEASE_FAILURE
-          : isLast && !editing
-            ? readinessBlock
-            : null;
+      : roundsErrorMessage
+        ? roundsErrorMessage
+        : reminderFailure
+          ? reminderFailure
+          : releaseInvalid
+            ? RELEASE_FAILURE
+            : isLast && !editing
+              ? readinessBlock
+              : null;
 
   return (
-    <div className="view">
+    <div className="view setup-view">
       <PageHeader
         title="Event setup"
         description={
@@ -261,29 +307,35 @@ export function SetupView({
       ) : (
         <>
           <ol className="wizard-steps" aria-label="Setup steps" role="list">
-            {activeSteps.map((entry, index) => (
-              <li key={entry.id}>
-                <button
-                  type="button"
-                  className={`wizard-step ${
-                    index === step ? "wizard-step--active" : ""
-                  } ${index < step ? "wizard-step--done" : ""}`}
-                  aria-current={index === step ? "step" : undefined}
-                  onClick={() => setStep(index)}
-                >
-                  <span className="wizard-step__number">
-                    {index < step ? <Icon name="check" size={14} /> : index + 1}
-                  </span>
-                  <span>
-                    {index < step ? (
-                      <span className="visually-hidden">Completed </span>
-                    ) : null}
-                    <strong>{entry.label}</strong>
-                    <small>{entry.detail}</small>
-                  </span>
-                </button>
-              </li>
-            ))}
+            {activeSteps.map((entry, index) => {
+              const state = stepState(index);
+              return (
+                <li key={entry.id}>
+                  <button
+                    type="button"
+                    className={`wizard-step wizard-step--${state}`}
+                    data-state={state}
+                    aria-current={index === step ? "step" : undefined}
+                    onClick={() => setStep(index)}
+                  >
+                    <span className="wizard-step__number">
+                      {state === "done" ? (
+                        <Icon name="check" size={14} />
+                      ) : (
+                        index + 1
+                      )}
+                    </span>
+                    <span>
+                      {state === "done" ? (
+                        <span className="visually-hidden">Completed </span>
+                      ) : null}
+                      <strong>{entry.label}</strong>
+                      <small>{entry.detail}</small>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
           </ol>
 
           <section className="card wizard-card" aria-labelledby="wizard-title">
@@ -295,13 +347,18 @@ export function SetupView({
                 <p className="card__subtitle">
                   {step === 2 && draft.mode === "Async"
                     ? "Async uses one global queue. Claims, release waves, and late seeds are set in Basics. There are no groups."
-                    : intros[step]}
+                    : stepIntro(step, editing)}
                 </p>
               </div>
             </div>
 
             {step === 0 ? (
-              <BasicsStep draft={draft} update={update} timezone={timezone} />
+              <BasicsStep
+                draft={draft}
+                update={update}
+                timezone={timezone}
+                minExchangeRounds={data.minExchangeRounds}
+              />
             ) : null}
             {step === 1 ? <FilesStep draft={draft} update={update} /> : null}
             {step === 2 ? (
@@ -366,6 +423,7 @@ export function SetupView({
                   onClick={() => (editing ? onSave(draft) : startAnotherEvent())}
                   disabled={
                     nameMissing ||
+                    Boolean(roundsErrorMessage) ||
                     Boolean(reminderFailure) ||
                     releaseInvalid ||
                     (!editing && Boolean(readinessBlock))
@@ -451,57 +509,57 @@ function LockedSetup({
 }) {
   return (
     <>
-      <section className="card wizard-card" aria-labelledby="locked-change-title">
-        <div className="card__header">
-          <div>
-            <h2 id="locked-change-title" tabIndex={-1}>
-              What you can still change
-            </h2>
-            <p className="card__subtitle">
-              {editable.size === 0
-                ? "The reveal is done, so the settings stay as they are."
-                : "These settings keep the plan, the people, and the stored files as they are."}
-            </p>
+      {/* After the reveal nothing changes, so an empty change card is noise. */}
+      {editable.size > 0 ? (
+        <section className="card wizard-card" aria-labelledby="locked-change-title">
+          <div className="card__header">
+            <div>
+              <h2 id="locked-change-title" tabIndex={-1}>
+                What you can still change
+              </h2>
+              <p className="card__subtitle">
+                These settings keep the plan, the people, and the stored files as
+                they are.
+              </p>
+            </div>
           </div>
-        </div>
 
-        {editable.has("round_length") ? (
-          <div className="form-grid">
-            <Field
-              label={draft.mode === "Async" ? "Edit window" : "Round window"}
-              htmlFor="locked-round-window"
-              helpId="locked-round-help"
-              help={
-                draft.mode === "Async"
-                  ? "Hours to edit and submit after a claim. A claim that is open keeps its deadline."
-                  : "New rounds use this length. A round that is open keeps its deadline."
-              }
-            >
-              <div className="number-control">
-                <input
-                  id="locked-round-window"
-                  aria-describedby="locked-round-help"
-                  className="input"
-                  type="number"
-                  min={12}
-                  max={336}
-                  value={draft.roundWindowHours}
-                  onChange={(event) =>
-                    update("roundWindowHours", Number(event.target.value) || 12)
-                  }
-                />
-                <span>hours</span>
-              </div>
-            </Field>
-            {editable.has("quiet_hours") ? (
-              <>
-                <Field
-                  label="Quiet hours start"
-                  htmlFor="locked-quiet-start"
-                  helpId="locked-quiet-start-help"
-                  help="Reminders wait during these local hours. Use the same start and end hour to turn quiet hours off."
-                >
-                  <div className="number-control">
+          {editable.has("round_length") ? (
+            <div className="form-grid">
+              <Field
+                label={draft.mode === "Async" ? "Edit window" : "Round window"}
+                htmlFor="locked-round-window"
+                helpId="locked-round-help"
+                help={
+                  draft.mode === "Async"
+                    ? "Hours to edit and submit after a claim. A claim that is open keeps its deadline."
+                    : "New rounds use this length. A round that is open keeps its deadline."
+                }
+              >
+                <div className="number-control">
+                  <input
+                    id="locked-round-window"
+                    aria-describedby="locked-round-help"
+                    className="input"
+                    type="number"
+                    min={12}
+                    max={336}
+                    value={draft.roundWindowHours}
+                    onChange={(event) =>
+                      update("roundWindowHours", Number(event.target.value) || 12)
+                    }
+                  />
+                  <span>hours</span>
+                </div>
+              </Field>
+              {editable.has("quiet_hours") ? (
+                <>
+                  <Field
+                    label="Quiet hours start"
+                    htmlFor="locked-quiet-start"
+                    helpId="locked-quiet-start-help"
+                    help="Reminders wait during these local hours. Use the same start and end hour to turn quiet hours off."
+                  >
                     <input
                       id="locked-quiet-start"
                       aria-describedby="locked-quiet-start-help"
@@ -511,22 +569,16 @@ function LockedSetup({
                       max={23}
                       value={draft.quietHoursStart}
                       onChange={(event) =>
-                        update(
-                          "quietHoursStart",
-                          Number(event.target.value) || 0,
-                        )
+                        update("quietHoursStart", Number(event.target.value) || 0)
                       }
                     />
-                    <span>hours</span>
-                  </div>
-                </Field>
-                <Field
-                  label="Quiet hours end"
-                  htmlFor="locked-quiet-end"
-                  helpId="locked-quiet-end-help"
-                  help="The first local hour when a reminder can arrive."
-                >
-                  <div className="number-control">
+                  </Field>
+                  <Field
+                    label="Quiet hours end"
+                    htmlFor="locked-quiet-end"
+                    helpId="locked-quiet-end-help"
+                    help="The first local hour when a reminder can arrive."
+                  >
                     <input
                       id="locked-quiet-end"
                       aria-describedby="locked-quiet-end-help"
@@ -539,15 +591,12 @@ function LockedSetup({
                         update("quietHoursEnd", Number(event.target.value) || 0)
                       }
                     />
-                    <span>hours</span>
-                  </div>
-                </Field>
-              </>
-            ) : null}
-          </div>
-        ) : null}
+                  </Field>
+                </>
+              ) : null}
+            </div>
+          ) : null}
 
-        {editable.size > 0 ? (
           <div className="wizard-actions">
             <Button
               variant="primary"
@@ -558,8 +607,8 @@ function LockedSetup({
               Save changes
             </Button>
           </div>
-        ) : null}
-      </section>
+        </section>
+      ) : null}
 
       <section className="card" aria-labelledby="locked-settings-title">
         <div className="card__header">
@@ -578,6 +627,7 @@ function LockedSetup({
           readiness={readiness}
           onEdit={undefined}
           onAction={onAction}
+          showReadiness={false}
         />
       </section>
     </>
@@ -588,14 +638,17 @@ function BasicsStep({
   draft,
   update,
   timezone,
+  minExchangeRounds,
 }: {
   draft: EventDraft;
   update: <K extends keyof EventDraft>(key: K, value: EventDraft[K]) => void;
   timezone?: string;
+  minExchangeRounds: number;
 }) {
   const zone = timezone || draft.hostTimezone || "UTC";
   const reminderFailure = claimReminderFailure(draft);
   const releaseInvalid = releaseTimeInvalid(draft);
+  const roundsErrorMessage = roundsFailure(draft, minExchangeRounds);
   const reminderMode =
     draft.claimReminderHours === null
       ? "none"
@@ -668,7 +721,10 @@ function BasicsStep({
           >
             <input
               id="rounds"
-              aria-describedby="rounds-help"
+              aria-describedby={
+                roundsErrorMessage ? "rounds-help rounds-error" : "rounds-help"
+              }
+              aria-invalid={roundsErrorMessage ? true : undefined}
               className="input"
               type="number"
               min={1}
@@ -682,6 +738,11 @@ function BasicsStep({
                 )
               }
             />
+            {roundsErrorMessage ? (
+              <div className="field-error" id="rounds-error" role="alert">
+                {roundsErrorMessage}
+              </div>
+            ) : null}
           </Field>
         ) : null}
         {draft.mode !== "Async" ? (
@@ -896,45 +957,39 @@ function BasicsStep({
           label="Quiet hours start"
           htmlFor="quiet-start"
           helpId="quiet-start-help"
-          help="Reminders wait during local quiet hours. Use the same start and end hour to turn quiet hours off."
+          help="Reminders wait during these local hours. Use the same start and end hour to turn quiet hours off."
         >
-          <div className="number-control">
-            <input
-              id="quiet-start"
-              aria-describedby="quiet-start-help"
-              className="input"
-              type="number"
-              min={0}
-              max={23}
-              value={draft.quietHoursStart}
-              onChange={(event) =>
-                update("quietHoursStart", Number(event.target.value) || 0)
-              }
-            />
-            <span>hours</span>
-          </div>
+          <input
+            id="quiet-start"
+            aria-describedby="quiet-start-help"
+            className="input"
+            type="number"
+            min={0}
+            max={23}
+            value={draft.quietHoursStart}
+            onChange={(event) =>
+              update("quietHoursStart", Number(event.target.value) || 0)
+            }
+          />
         </Field>
         <Field
           label="Quiet hours end"
           htmlFor="quiet-end"
           helpId="quiet-end-help"
-          help="The first local hour when reminders can arrive."
+          help="The first local hour when a reminder can arrive."
         >
-          <div className="number-control">
-            <input
-              id="quiet-end"
-              aria-describedby="quiet-end-help"
-              className="input"
-              type="number"
-              min={0}
-              max={23}
-              value={draft.quietHoursEnd}
-              onChange={(event) =>
-                update("quietHoursEnd", Number(event.target.value) || 0)
-              }
-            />
-            <span>hours</span>
-          </div>
+          <input
+            id="quiet-end"
+            aria-describedby="quiet-end-help"
+            className="input"
+            type="number"
+            min={0}
+            max={23}
+            value={draft.quietHoursEnd}
+            onChange={(event) =>
+              update("quietHoursEnd", Number(event.target.value) || 0)
+            }
+          />
         </Field>
         </div>
       </details>
@@ -1609,6 +1664,7 @@ function ReviewStep({
   readiness,
   onEdit,
   onAction,
+  showReadiness = true,
 }: {
   data: SetupData;
   draft: EventDraft;
@@ -1616,34 +1672,46 @@ function ReviewStep({
   readiness: SetupReadiness | null;
   onEdit?: (step: number) => void;
   onAction: (label: string) => void;
+  /** The locked page already knows the bot and channels; keep the rows out. */
+  showReadiness?: boolean;
 }) {
   const reminderFailure = claimReminderFailure(draft);
   const releaseInvalid = releaseTimeInvalid(draft);
+  const roundsErrorMessage = roundsFailure(draft, data.minExchangeRounds);
   return (
     <div className="wizard-grid">
-      <ReadinessCheck
-        readiness={readiness}
-        draft={draft}
-        eventExists={data.event !== null}
-        onAction={onAction}
-      />
+      {showReadiness ? (
+        <ReadinessCheck
+          readiness={readiness}
+          draft={draft}
+          eventExists={data.event !== null}
+          onAction={onAction}
+        />
+      ) : null}
       {/* One section per wizard step; the labels match the step's fields,
           and one Edit jumps back to that step. */}
       <ReviewSection title="Basics" step={0} onEdit={onEdit}>
         <ReviewRow label="Event name" value={draft.name || "No name yet"} />
         <ReviewRow label="Event mode" value={draft.mode} />
         {draft.mode !== "Async" ? (
-          <ReviewRow
-            label="Editing rounds"
-            value={
-              (draft.rounds
-                ? `${draft.rounds} after the seed round`
-                : "One per seeded track, set when the roster locks") +
-              (draft.rounds && draft.rounds > 20 && draft.handoffPolicy === "Strict"
-                ? ". When everyone edits every round, the limit is 20. Let each person edit up to their claim cap for a longer event."
-                : "")
-            }
-          />
+          <>
+            <ReviewRow
+              label="Editing rounds"
+              value={
+                (draft.rounds
+                  ? `${draft.rounds} after the seed round`
+                  : "One per seeded track, set when the roster locks") +
+                (draft.rounds && draft.rounds > 20 && draft.handoffPolicy === "Strict"
+                  ? ". When everyone edits every round, the limit is 20. Let each person edit up to their claim cap for a longer event."
+                  : "")
+              }
+            />
+            {roundsErrorMessage ? (
+              <div className="field-error" role="alert">
+                {roundsErrorMessage}
+              </div>
+            ) : null}
+          </>
         ) : null}
         <ReviewRow
           label={draft.mode === "Async" ? "Claim window" : "Round window"}

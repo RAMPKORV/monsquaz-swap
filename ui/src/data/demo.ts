@@ -130,6 +130,11 @@ export async function demoMissionControl(
           : `Upload the ${packType === "Reference track" ? "reference track" : "starter pack"} and set the seed deadline. Round 1 is the seed round.`;
     }
   }
+  // Review-only state: a stored seed deadline that has already passed.
+  if (query.get("seedPast") === "1" && mission.event) {
+    mission.event.seedRoundOpen = false;
+    mission.event.seedDeadlineAt = Math.floor(nowSecs()) - 86_400;
+  }
   if (scenario === "empty") {
     mission.bot = {
       status: "Not configured",
@@ -276,6 +281,16 @@ export async function demoSetup(scenario: Scenario): Promise<SetupData> {
   // engine fixture keeps an async event before the roster lock.
   if (params.get("mode") === "Async") {
     setup.draft.mode = "Async";
+  }
+  // The engine sends the exchange rounds that a plan or an open round needs.
+  setup.minExchangeRounds = Math.max(
+    setup.minExchangeRounds ?? 0,
+    setup.event?.exchangeRounds ?? 0,
+  );
+  if (params.get("setupProblem") === "1") {
+    // A saved draft below the plan: the field and Continue carry the refusal.
+    setup.minExchangeRounds = 6;
+    setup.draft.rounds = 4;
   }
   return setup;
 }

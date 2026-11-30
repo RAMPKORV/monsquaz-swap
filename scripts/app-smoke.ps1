@@ -39,12 +39,22 @@ foreach ($tool in @("node", "cargo", "tauri-driver")) {
         Fail "$tool is required. See the header of scripts/app-smoke.ps1."
     }
 }
-# Check the binary, not `cargo install --list`: CI restores tauri-driver from a
-# cache that holds only the executable.
-$tauriDriverVersion = (& tauri-driver --version 2>&1) -join " "
-if ($LASTEXITCODE -ne 0 -or $tauriDriverVersion -notmatch '2\.1\.0') {
+# tauri-driver 2.1.0 has no --version flag: it exits with "unused arguments
+# left: [--version]". Ask cargo when it knows, and otherwise accept the
+# installed executable, because CI restores it from a cache that holds only the
+# binary.
+$tauriDriverVersion = ""
+$installList = (& cargo install --list 2>&1) -join "`n"
+if ($installList -match '(?m)^tauri-driver v([^\s:]+)') {
+    $tauriDriverVersion = $Matches[1]
+}
+if ($tauriDriverVersion -and $tauriDriverVersion -ne "2.1.0") {
     Fail ("tauri-driver 2.1.0 is required (found: $tauriDriverVersion): " +
         "cargo install tauri-driver --version 2.1.0 --locked")
+}
+if (-not $tauriDriverVersion) {
+    Write-Host ("tauri-driver version is not listed by cargo (cached binary); " +
+        "using the installed executable.")
 }
 
 # The installed WebView2 runtime, then the installed Edge browser. msedgedriver

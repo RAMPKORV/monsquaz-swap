@@ -1,5 +1,6 @@
 import { useState } from "react";
-import type { HostSettings, WriterStatus } from "../types";
+import type { EventSummary, HostSettings, WriterStatus } from "../types";
+import type { BotState } from "../botState";
 import { Button, Field, PageHeader, Skeleton, StatusChip, Toggle } from "../components";
 import { Icon } from "../icons";
 import { BackupCard } from "./Backups";
@@ -22,6 +23,7 @@ const themes: Array<{
 
 export function SettingsView({
   settings,
+  bot,
   dirty,
   onSettings,
   onSave,
@@ -32,10 +34,12 @@ export function SettingsView({
   onRestored,
   onBotStopped,
   onBotLock,
-  botOffReason,
+  onOpenDecisions,
   backupRefresh,
+  mode,
 }: {
   settings: HostSettings;
+  bot: BotState;
   dirty: boolean;
   onSettings: (next: HostSettings) => void;
   onSave: () => void;
@@ -46,8 +50,9 @@ export function SettingsView({
   onRestored: () => void;
   onBotStopped: () => void;
   onBotLock: (writer: WriterStatus | "unknown") => void;
-  botOffReason: "foreign" | "lost" | "free" | "unknown" | null;
+  onOpenDecisions: () => void;
   backupRefresh: number;
+  mode?: EventSummary["mode"];
 }) {
   const [backupDialogOpen, setBackupDialogOpen] = useState(false);
   function update<K extends keyof HostSettings>(
@@ -57,56 +62,12 @@ export function SettingsView({
     onSettings({ ...settings, [key]: value });
   }
 
-  // One place says how the bot is: the card chip. The Bot row explains it in
-  // plain words. The lock wins over the gateway: another computer may run it.
-  const lockState = settings.botConfigured ? botOffReason : null;
-  const connectionTone = !settings.botConfigured
-    ? ("warn" as const)
-    : lockState
-      ? ("warn" as const)
-      : settings.gateway?.state === "online"
-      ? ("ok" as const)
-      : settings.gateway?.state === "reconnecting" ||
-          settings.gateway?.state === "starting"
-        ? ("warn" as const)
-        : settings.gateway
-          ? ("danger" as const)
-          : ("muted" as const);
-  const connectionLabel = !settings.botConfigured
-    ? "Not configured"
-    : lockState === "foreign"
-      ? "Runs elsewhere"
-      : lockState === "lost" || lockState === "free"
-        ? "Stopped"
-        : lockState === "unknown"
-          ? "Unknown"
-          : settings.gateway?.state === "online"
-      ? "Connected"
-      : settings.gateway?.state === "starting"
-        ? "Connecting"
-        : settings.gateway?.state === "reconnecting"
-          ? "Reconnecting"
-          : settings.gateway
-            ? "Offline"
-            : "Stopped";
-  const botLine =
-    lockState === "foreign"
-      ? "Another computer runs the bot. This computer does not send messages."
-      : lockState === "lost"
-        ? "Another computer took over. The bot stopped on this computer."
-        : lockState === "free"
-          ? "No computer runs the bot. Choose Reconnect bot to start it."
-          : lockState === "unknown"
-            ? "The app could not check which computer runs the bot."
-            : !settings.gateway
-              ? "The bot is not running."
-              : settings.gateway.state === "online"
-                ? `Connected to Discord.${settings.gateway.attempt > 0 ? ` Connected after ${settings.gateway.attempt} ${settings.gateway.attempt === 1 ? "retry" : "retries"}.` : ""}`
-                : settings.gateway.state === "starting"
-                  ? "The bot is starting."
-                  : settings.gateway.state === "reconnecting"
-                    ? `Reconnecting, attempt ${settings.gateway.attempt}. Offers and replies wait until the bot is back.${settings.gateway.lastError ? ` ${settings.gateway.lastError}` : ""}`
-                    : settings.gateway.lastError ?? "The bot is not running.";
+  // One place says how the bot is: the shell derives it once, and the chip,
+  // the Bot row, the Backups card, and the top-bar pill render that value
+  // (MSW-207, MSW-228).
+  const connectionTone = bot.tone;
+  const connectionLabel = bot.chip;
+  const botLine = bot.detail;
 
   return (
     <div className="view">
@@ -162,7 +123,11 @@ export function SettingsView({
         </p>
 
         <div className="settings-grid">
-          <section className="card" aria-labelledby="connection-title">
+          <section
+            className="card"
+            aria-labelledby="connection-title"
+            data-bot-state={bot.kind}
+          >
             <div className="card__header">
               <div>
                 <h2 id="connection-title">Discord connection</h2>
@@ -255,8 +220,9 @@ export function SettingsView({
                 <div>
                   <span className="field-label">Announcement channel</span>
                   <span className="field-help">
-                    Round openings, deadlines, and a record that the schedule
-                    did not change.
+                    {mode === "Async"
+                      ? "Wave releases, deadlines, and a record that the schedule did not change."
+                      : "Round openings, deadlines, and a record that the schedule did not change."}
                   </span>
                 </div>
                 <span className="channel-map__value">
@@ -396,7 +362,7 @@ export function SettingsView({
                     releases: next,
                   })
                 }
-                label="Round releases"
+                label={mode === "Async" ? "Wave releases" : "Round releases"}
                 description="Tell me when new tracks go out."
               />
             </div>
@@ -470,15 +436,14 @@ export function SettingsView({
           <BackupCard
             timezone={settings.timezone}
             tokenConfigured={settings.botConfigured}
+            bot={bot}
             onEnterToken={onConfigureBot}
             onRestored={onRestored}
             onBotStopped={onBotStopped}
             onBotLock={onBotLock}
+            onOpenDecisions={onOpenDecisions}
             onDialogChange={setBackupDialogOpen}
             refreshToken={backupRefresh}
-            botOnline={
-              botOffReason === null && settings.gateway?.state === "online"
-            }
           />
         </div>
 

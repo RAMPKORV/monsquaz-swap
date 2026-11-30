@@ -45,6 +45,11 @@ async fn the_full_async_journey_reaches_a_reveal() {
 
     for (index, user) in people.iter().enumerate() {
         app.join(user).expect("the join must send");
+        // The pack and its seed ask arrive before the seed receipt, never
+        // after it.
+        app.wait_for_dm(user, "Starter pack", timeout())
+            .await
+            .expect("the pack DM must arrive");
         app.send_file(
             user,
             &format!("seed-{index}.mod"),
@@ -52,11 +57,27 @@ async fn the_full_async_journey_reaches_a_reveal() {
             "my seed",
         )
         .expect("the seed must send");
+        app.wait_for_dm(user, "Seed received", timeout())
+            .await
+            .expect("the seed receipt must arrive");
     }
     for user in people {
-        app.wait_for_dm(user, "Starter pack", timeout())
-            .await
-            .expect("the pack DM must arrive");
+        let messages = app.sim.bot_messages_for(user);
+        let Some(receipt) = messages
+            .iter()
+            .position(|message| message.contains("Seed received for track"))
+        else {
+            continue;
+        };
+        if let Some(ask) = messages
+            .iter()
+            .position(|message| message.contains("Send your seed"))
+        {
+            assert!(
+                ask < receipt,
+                "the seed ask must come before the receipt: {messages:?}"
+            );
+        }
     }
     let lock = app.lock_roster(&event).expect("the roster must lock");
     assert_eq!(lock.active, 4);

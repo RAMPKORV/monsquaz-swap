@@ -538,7 +538,12 @@ async fn the_claim_reminder_fires_once_with_the_remaining_time() {
     assert!(
         prompts
             .iter()
-            .all(|content| content.contains("5 hours and 59 minutes"))
+            .all(|content| content.contains("Press Claim to take it, or Skip to pass it on."))
+    );
+    assert!(
+        prompts
+            .iter()
+            .all(|content| content.matches("<t:").count() == 1)
     );
     assert!(prompts.iter().all(|content| !content.contains("(due ")));
 }
@@ -870,7 +875,7 @@ fn a_claim_delivers_the_file_and_starts_the_deadline() {
         })
         .expect("the claim sends the file");
     let due = claimed_at + window;
-    assert!(caption.contains("send the file back here before"));
+    assert!(caption.contains("edit the file and send it back here before"));
     assert!(caption.contains(&format!("<t:{due}:f>")));
     // The pair is seen, and the edit deadline starts at the claim time.
     assert!(SeenRepo::has(fixture.db.conn(), EVENT, &track, &person).unwrap());

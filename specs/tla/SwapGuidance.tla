@@ -48,13 +48,14 @@ Decisions == [kind : Kinds, who : People]
 \* direct send_dm without buttons). scripts/tests/guidance-catalog.test.mjs
 \* checks the text, the buttons, and the text actions against the code.
 Catalog ==
-    [ join       |-> [task |-> "seed", actions |-> {"send_file"}, via |-> "Direct", src |-> "crates/swap-engine/src/inbound.rs", says |-> "Now send your seed here"],
+    [ join       |-> [task |-> "seed", actions |-> {"send_file"}, via |-> "Direct", src |-> "crates/swap-engine/src/inbound.rs", says |-> "Send your seed here"],
       seed_ack   |-> [task |-> "none", actions |-> {}],
       fillin     |-> [task |-> "none", actions |-> {}],
       locked     |-> [task |-> "none", actions |-> {}],
-      offer      |-> [task |-> "answer_offer", actions |-> {"claim", "skip", "leave"}, via |-> "Offer", src |-> "crates/swap-engine/src/delivery.rs", says |-> "is available. Claim before"],
-      track_file |-> [task |-> "edit", actions |-> {"send_file", "leave"}, via |-> "File", src |-> "crates/swap-engine/src/delivery.rs", says |-> "Your turn: edit it and send the file back here before"],
-      overdue    |-> [task |-> "edit", actions |-> {"send_file", "extend", "leave"}, via |-> "ActionPrompt", src |-> "crates/swap-engine/src/engine.rs", says |-> "You can still send your file here, or ask for more time."],
+      offer      |-> [task |-> "answer_offer", actions |-> {"claim", "skip", "leave"}, via |-> "Offer", src |-> "crates/swap-engine/src/delivery.rs", says |-> "If you claim it, the file comes to you."],
+      pack       |-> [task |-> "seed", actions |-> {"send_file", "leave"}, via |-> "Pack", src |-> "crates/swap-engine/src/engine.rs", says |-> "Send your seed before"],
+      track_file |-> [task |-> "edit", actions |-> {"send_file", "leave"}, via |-> "File", src |-> "crates/swap-engine/src/delivery.rs", says |-> "Your turn: edit the file and send it back here before"],
+      overdue    |-> [task |-> "edit", actions |-> {"send_file", "extend", "leave"}, via |-> "ActionPrompt", src |-> "crates/swap-engine/src/engine.rs", says |-> "Send your file here to finish, or press a time button for more time."],
       extended   |-> [task |-> "edit", actions |-> {"send_file"}, via |-> "Dm", src |-> "crates/swap-engine/src/engine.rs", says |-> "Send the edited file here before then."],
       submitted  |-> [task |-> "none", actions |-> {}],
       skipped    |-> [task |-> "none", actions |-> {}],

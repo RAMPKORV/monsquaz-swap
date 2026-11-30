@@ -175,6 +175,12 @@ pub enum SimInteraction {
     Button {
         custom_id: String,
     },
+    /// A string select. The values are the numbers or tokens that the person
+    /// picked.
+    Select {
+        custom_id: String,
+        values: Vec<String>,
+    },
     Modal {
         custom_id: String,
         fields: Vec<(String, String)>,
@@ -195,6 +201,7 @@ pub struct InteractionContext<'a> {
     pub guild_id: Option<&'a str>,
     pub channel_id: &'a str,
     pub application_id: &'a str,
+    pub attachment_size_limit: u64,
 }
 
 pub fn interaction_json(
@@ -209,6 +216,7 @@ pub fn interaction_json(
         guild_id,
         channel_id,
         application_id,
+        attachment_size_limit,
     } = *context;
     let user = state
         .users
@@ -231,6 +239,11 @@ pub fn interaction_json(
             "component_type": 2,
             "values": []
         }),
+        SimInteraction::Select { custom_id, values } => json!({
+            "custom_id": custom_id,
+            "component_type": 3,
+            "values": values
+        }),
         SimInteraction::Modal { custom_id, fields } => json!({
             "custom_id": custom_id,
             "components": fields.iter().enumerate().map(|(index, (name, value))| json!({
@@ -250,7 +263,7 @@ pub fn interaction_json(
         "application_id": application_id,
         "type": kind,
         "token": format!("sim-token-{id}"),
-        "attachment_size_limit": 25 * 1024 * 1024,
+        "attachment_size_limit": attachment_size_limit,
         "authorizing_integration_owners": match guild_id {
             Some(guild) => json!({ "0": guild }),
             None => json!({ "1": user_id }),
@@ -345,6 +358,7 @@ mod tests {
                 guild_id,
                 channel_id,
                 application_id: &config.application_id,
+                attachment_size_limit: 25 * 1024 * 1024,
             },
             state,
             value,

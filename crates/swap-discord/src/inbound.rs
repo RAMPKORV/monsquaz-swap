@@ -13,11 +13,13 @@ pub struct DmAttachment {
 }
 
 /// The short-lived interaction context needed to acknowledge an interaction.
-/// The token is redacted in Debug output.
+/// The token is redacted in Debug output. `attachment_size_limit` is the
+/// upload limit that the interaction payload named, when it named one.
 #[derive(Clone, PartialEq, Eq)]
 pub struct InteractionRef {
     pub id: String,
     token: String,
+    attachment_size_limit: Option<u64>,
 }
 
 impl InteractionRef {
@@ -25,12 +27,23 @@ impl InteractionRef {
         Self {
             id: id.into(),
             token: token.into(),
+            attachment_size_limit: None,
         }
+    }
+
+    pub fn with_attachment_size_limit(mut self, limit: u64) -> Self {
+        self.attachment_size_limit = Some(limit);
+        self
     }
 
     /// The raw token is available to the HTTP adapter only.
     pub fn token(&self) -> &str {
         &self.token
+    }
+
+    /// The upload limit that the interaction payload named.
+    pub fn attachment_size_limit(&self) -> Option<u64> {
+        self.attachment_size_limit
     }
 }
 
@@ -62,6 +75,15 @@ pub enum InboundEvent {
         user_id: DiscordUserId,
         guild_id: Option<DiscordGuildId>,
         custom_id: CustomId,
+    },
+    /// A string select picked one or more values. The values arrive in the
+    /// order that Discord lists them, the same as a button press otherwise.
+    SelectMenu {
+        interaction: InteractionRef,
+        user_id: DiscordUserId,
+        guild_id: Option<DiscordGuildId>,
+        custom_id: CustomId,
+        values: Vec<String>,
     },
     ModalSubmit {
         interaction: InteractionRef,
@@ -127,6 +149,21 @@ impl fmt::Debug for InboundEvent {
                 .field("event_id", &custom_id.event_id())
                 .field("action", &custom_id.action())
                 .finish(),
+            Self::SelectMenu {
+                interaction,
+                user_id,
+                guild_id,
+                custom_id,
+                values,
+            } => formatter
+                .debug_struct("SelectMenu")
+                .field("interaction", interaction)
+                .field("user_id", user_id)
+                .field("guild_id", guild_id)
+                .field("event_id", &custom_id.event_id())
+                .field("action", &custom_id.action())
+                .field("value_count", &values.len())
+                .finish(),
             Self::ModalSubmit {
                 interaction,
                 user_id,
@@ -170,6 +207,7 @@ impl InboundEvent {
         match self {
             Self::SlashCommand { user_id, .. }
             | Self::Button { user_id, .. }
+            | Self::SelectMenu { user_id, .. }
             | Self::ModalSubmit { user_id, .. }
             | Self::DmAttachment { user_id, .. }
             | Self::MemberJoin { user_id, .. } => user_id,
@@ -180,6 +218,7 @@ impl InboundEvent {
         match self {
             Self::SlashCommand { guild_id, .. }
             | Self::Button { guild_id, .. }
+            | Self::SelectMenu { guild_id, .. }
             | Self::ModalSubmit { guild_id, .. } => guild_id.as_ref(),
             Self::MemberJoin { guild_id, .. } => Some(guild_id),
             Self::DmAttachment { .. } => None,

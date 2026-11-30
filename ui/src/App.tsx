@@ -1,4 +1,5 @@
 import { plural } from "./i18n";
+import { botState, type BotState } from "./botState";
 import { localZone } from "./format";
 import { reportProblem } from "./report";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -192,6 +193,18 @@ export default function App() {
         ? { ...mission, bot: { ...mission.bot, lock: botOffReason } }
         : mission,
     [mission, botOffReason],
+  );
+  // One bot state for the pill, the Settings chip and bot row, and the
+  // Backups card (MSW-207, MSW-228). Every surface renders this value.
+  const bot = useMemo(
+    () =>
+      botState({
+        configured: settings?.botConfigured ?? true,
+        restored: botStopped,
+        writer: botLock,
+        gateway: settings?.gateway,
+      }),
+    [settings?.botConfigured, settings?.gateway, botLock, botStopped],
   );
   function handleBotStopped() {
     setBotStopped(true);
@@ -450,10 +463,14 @@ export default function App() {
   }
 
   async function notify(label: string) {
-    if (label === "Set up Round 1") {
+    if (label === "Set up Round 1" || label === "Set up seed intake") {
       const heading = document.getElementById("seed-round-title");
       heading?.scrollIntoView({ block: "start" });
-      setToast("Choose the pack and the seed deadline, then open Round 1.");
+      setToast(
+        label === "Set up seed intake"
+          ? "Choose the pack and the seed deadline, then open seed intake."
+          : "Choose the pack and the seed deadline, then open Round 1.",
+      );
       return;
     }
     if (label === "Open event setup" || label === "Start setup") {
@@ -500,7 +517,7 @@ export default function App() {
       }
       return;
     }
-    if (label === "Dispatch async wave") {
+    if (label === "Dispatch async wave" || label === "Send offers now") {
       try {
         const result = await dispatchAsyncWave();
         setToast(`Wave dispatched. ${result.offers} offers queued.`);
@@ -831,13 +848,17 @@ export default function App() {
     }
   }
 
-  async function handleStartEvent() {
+  async function handleStartEvent(acceptEmptyCells = false) {
     if (demo) {
-      setToast("Preview: the schedule is locked and the event starts.");
+      setToast(
+        acceptEmptyCells
+          ? "Preview: the schedule is locked with empty cells."
+          : "Preview: the schedule is locked and the event starts.",
+      );
       return;
     }
     try {
-      await startEvent();
+      await startEvent(acceptEmptyCells);
       setToast("Schedule locked. The event is live.");
       reloadView();
     } catch (error) {
@@ -901,14 +922,15 @@ export default function App() {
   }
 
   async function handleCloseSeedRound() {
+    const intake = mission?.event?.mode === "Async" ? "Seed intake" : "Seed round";
     try {
       const result = await lockRoster();
       setToast(
-        `Seed round closed. ${result.active} active, ${result.fillIns} fill-in.`,
+        `${intake} closed. ${result.active} active, ${result.fillIns} fill-in.`,
       );
       reloadView();
     } catch (error) {
-      showError(`Could not close the seed round. ${errorDetail(error)}`);
+      showError(`Could not close the ${intake.toLowerCase()}. ${errorDetail(error)}`);
     }
   }
 
@@ -1089,6 +1111,14 @@ export default function App() {
         onRepairGroups={handleRepairGroups}
         onStartEvent={handleStartEvent}
         onRedactionChange={setRedactionPreview}
+        release={
+          mission?.asyncOverview
+            ? {
+                wave: mission.asyncOverview.nextWave,
+                at: mission.asyncOverview.nextReleaseAt,
+              }
+            : null
+        }
       />
     ) : view === "reveal" && revealPackage ? (
       <RevealView
@@ -1132,6 +1162,7 @@ export default function App() {
           };
           requestAnimationFrame(focusTurn);
         }}
+        mode={mission?.event?.mode}
         onSetTitle={async (trackCode, title) => {
           try {
             setRevealPackage(await setTrackTitle(trackCode, title));
@@ -1206,8 +1237,10 @@ export default function App() {
         }}
         onBotStopped={handleBotStopped}
         onBotLock={handleBotLock}
-        botOffReason={botOffReason}
+        onOpenDecisions={() => setView("mission")}
+        bot={bot}
         backupRefresh={backupRefresh}
+        mode={mission?.event?.mode}
       />
     ) : view === "audit" && audit ? (
       <AuditLogView
@@ -1281,7 +1314,7 @@ export default function App() {
               mission={missionShown}
               status={status}
               timezone={settings?.timezone}
-              botConfigured={settings ? settings.botConfigured : true}
+              bot={bot}
               initiallyOpen={initialStatusMenuOpen}
               onOpenSettings={() => setView("settings")}
             />
@@ -1326,6 +1359,7 @@ export default function App() {
         onNavigate={(next) => setView(next)}
         onAction={notify}
         onToggleTheme={toggleTheme}
+        mode={mission?.event?.mode}
       />
 
       {/* Both live regions stay in the page, empty until a message comes, so
@@ -1509,12 +1543,16 @@ function Sidebar({
           </Eyebrow>
           {lifecycleItems.map((entry, index) => {
             const state = states[index];
+            const label =
+              entry.view === "plan" && mission?.event?.mode === "Async"
+                ? "Queue"
+                : entry.label;
             return (
               <button
                 key={entry.view}
                 type="button"
                 {...item(entry.view)}
-                aria-label={`${entry.step} ${entry.label}`}
+                aria-label={`${entry.step} ${label}`}
                 aria-description={
                   state === "done"
                     ? "Step done"
@@ -1527,7 +1565,7 @@ function Sidebar({
                 <span className="nav-item__index" aria-hidden="true">
                   {entry.step}
                 </span>{" "}
-                <span className="nav-item__label">{entry.label}</span>
+                <span className="nav-item__label">{label}</span>
                 {state !== "next" ? (
                   <span
                     className={`nav-item__marker nav-item__marker--${state}`}
@@ -1592,64 +1630,41 @@ function StatusMenu({
   mission,
   status,
   timezone,
-  botConfigured,
+  bot,
   initiallyOpen,
   onOpenSettings,
 }: {
   mission: MissionControl | null;
   status: LoadStatus;
   timezone?: string;
-  botConfigured: boolean;
+  bot: BotState;
   initiallyOpen: boolean;
   onOpenSettings: () => void;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   const ref = useRef<HTMLDivElement | null>(null);
   useDismiss(open, setOpen, ref);
-  const bot = mission?.bot;
+  const health = mission?.bot;
   const event = mission?.event;
   const tone: StatusTone =
     status === "error"
       ? "danger"
       : status === "loading"
         ? "muted"
-        : bot?.lock
-          ? "warn"
-          : bot?.status === "Online" && botConfigured
-          ? "ok"
-          : bot?.status === "Offline"
-            ? "danger"
-            : bot?.status === "Connecting" || bot?.status === "Reconnecting"
-              ? "warn"
-              : "muted";
+        : bot.tone;
   const botText =
     status === "loading"
       ? "Checking"
       : status === "error"
         ? "Not started"
-        : !botConfigured
-          ? "No bot"
-          : bot?.lock === "foreign"
-            ? "Bot elsewhere"
-            : bot?.lock === "lost" || bot?.lock === "free"
-              ? "Bot stopped"
-              : bot?.lock === "unknown"
-                ? "Bot unknown"
-                : bot?.status === "Online"
-          ? "Bot ok"
-          : bot?.status === "Connecting"
-            ? "Bot connecting"
-            : bot?.status === "Reconnecting"
-              ? "Bot reconnecting"
-              : bot?.status === "Offline"
-                ? "Bot offline"
-                : "No bot";
+        : bot.pill;
 
   return (
     <div className="menu-anchor" ref={ref}>
       <button
         type="button"
         className={`status-chip status-chip--${tone}`}
+        data-bot-state={status === "ready" ? bot.kind : undefined}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls="status-popover"
@@ -1667,18 +1682,18 @@ function StatusMenu({
         >
           <div className="popover__head">
             <strong>Bot health</strong>
-            <StatusChip tone={tone}>{bot?.status ?? "Unknown"}</StatusChip>
+            <StatusChip tone={tone}>{bot.chip}</StatusChip>
           </div>
           <p className="popover__detail">
             {status === "error"
               ? "The app did not start. The bot state is unknown."
-              : bot?.detail ?? "Checking the bot."}
+              : bot.detail}
           </p>
           <dl className="popover__facts">
             <dt>Bot</dt>
-            <dd>{bot?.label ?? "Not configured"}</dd>
+            <dd>{health?.label ?? "Not configured"}</dd>
             <dt>Last check-in</dt>
-            <dd>{bot?.lastSeen ?? "None yet"}</dd>
+            <dd>{health?.lastSeen ?? "None yet"}</dd>
             {event ? (
               <>
                 <dt>Phase</dt>

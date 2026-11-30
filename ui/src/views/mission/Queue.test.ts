@@ -217,7 +217,7 @@ describe("buildQueue", () => {
     const deadline = queue.find((item) => item.id === "d");
     const expiry = queue.find((item) => item.id === "e");
     expect(deadline?.consequence).toBe(
-      "Extend: 6 more hours. Mark missed: the track moves on without Ada. Keep waiting: nothing changes.",
+      "Extend: 6 more hours. Mark missed: the track moves on without Ada. Close: the deadline stays where it is.",
     );
     expect(deadline?.consequence).not.toMatch(/counts the pair as seen/);
     expect(expiry?.consequence).toBe("Pause or re-offer.");
@@ -243,9 +243,9 @@ describe("buildQueue", () => {
     expect(build(mission([decisionItem], [next]))).toHaveLength(2);
   });
 
-  // TODO(scenario): map "A decision card offers Cancel and states each
+  // TODO(scenario): map "A decision card offers Close and states each
   // consequence" after the owner approves the Gherkin.
-  it("offers Cancel and closes the card without a decision", () => {
+  it("offers Close and closes the card without a decision", () => {
     const items = build(
       mission([
         decision({
@@ -263,7 +263,7 @@ describe("buildQueue", () => {
     expect(
       screen.getByText("Tove never gets this track again. It moves on without them."),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(onDecision).not.toHaveBeenCalled();
     expect(
       screen.queryByRole("heading", { name: "Tove's deadline passed" }),

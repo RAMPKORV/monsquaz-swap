@@ -694,7 +694,7 @@ export default function App() {
       }
       return;
     }
-    if (label === "Lock roster") {
+    if (label === "Close joining") {
       try {
         const result = await lockRoster();
         setToast(
@@ -702,7 +702,7 @@ export default function App() {
         );
         reloadView();
       } catch (error) {
-        showError(`Could not lock the roster. ${errorDetail(error)}`);
+        showError(`Could not close joining. ${errorDetail(error)}`);
       }
       return;
     }

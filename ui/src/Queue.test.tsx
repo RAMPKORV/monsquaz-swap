@@ -107,24 +107,28 @@ describe("queue rows", () => {
 describe("expiry next step", () => {
   // scenario: The host decides an expired offer on the Next step card
   it("shows four equal choices with consequences and no dialog", () => {
-    render(<Queue items={[expiry("1", "Kwame", 1)]} handlers={handlers()} empty={null} />);
+    const h = handlers();
+    render(<Queue items={[expiry("1", "Kwame", 1)]} handlers={h} empty={null} />);
     const card = screen.getByRole("region", { name: "Kwame did not claim track T1" });
     for (const [name, consequence] of [
       ["Pause Kwame", "No offers until you resume them on Participants."],
       ["Pause Kwame 24 h", /^Offers to Kwame start again on /],
       ["Offer again", "Kwame gets T1 again now."],
-      ["Dismiss", "Close this alert. The track stays in the queue."],
+      ["Close", "Close this alert. The track stays in the queue."],
     ] as const) {
       expect(within(card).getByRole("button", { name })).toHaveClass("button--secondary");
       expect(within(card).getByText(consequence)).toBeInTheDocument();
     }
     expect(card.querySelector(".button--primary")).toBeNull();
-    const cancel = within(card).getByRole("button", { name: "Cancel" });
-    expect(within(card).getByText(
-      "Close this card. The decision stays in the queue.",
-    )).toBeInTheDocument();
-    fireEvent.click(cancel);
-    expect(screen.getByText("Waiting for a call")).toBeInTheDocument();
+    // One close action: no separate Cancel and no second defer word.
+    expect(within(card).queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(within(card).queryByRole("button", { name: "Dismiss" })).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Close" }));
+    expect(h.onDecision).toHaveBeenCalledTimes(1);
+    expect(h.onDecision).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "1" }),
+      "ignore",
+    );
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -134,8 +138,8 @@ describe("expiry next step", () => {
       <Queue items={[expiry("1", "Kwame", 1, false)]} handlers={handlers()} empty={null} />,
     );
     expect(screen.queryByRole("button", { name: "Offer again" })).toBeNull();
-    // Three choices plus Cancel.
-    expect(screen.getAllByRole("button")).toHaveLength(4);
+    // Three choices: no separate close word.
+    expect(screen.getAllByRole("button")).toHaveLength(3);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -146,7 +150,7 @@ describe("expiry next step", () => {
     render(<Queue items={items} handlers={h} empty={null} />);
     // The batch action sits in the list header, not among the four choices.
     const list = screen.getByRole("region", { name: "Also waiting" });
-    const all = within(list).getByRole("button", { name: "Dismiss all 3 expired offers" });
+    const all = within(list).getByRole("button", { name: "Close all 3 expired offers" });
     expect(all).toHaveClass("link-button");
     expect(
       document.getElementById(all.getAttribute("aria-describedby") ?? ""),
@@ -154,8 +158,8 @@ describe("expiry next step", () => {
       "Close these alerts. The tracks stay in the queue. Each expired offer still counts for that person.",
     );
     const card = screen.getByRole("region", { name: "Kwame did not claim track T1" });
-    // Four choices plus Cancel.
-    expect(within(card).getAllByRole("button")).toHaveLength(5);
+    // Four choices, and no fifth close word.
+    expect(within(card).getAllByRole("button")).toHaveLength(4);
     fireEvent.click(all);
     expect(h.onDecision).toHaveBeenCalledTimes(3);
     for (const item of items) {
@@ -183,7 +187,88 @@ describe("expiry next step", () => {
         empty={null}
       />,
     );
-    expect(screen.queryByRole("button", { name: /^Dismiss all/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Close all/ })).toBeNull();
+  });
+});
+
+describe("the bot card names its own control", () => {
+  function mission(): Parameters<typeof buildQueue>[0] {
+    return {
+      event: {
+        mode: "Classic",
+        phase: "seed-round",
+        round: 1,
+        roundDeadlineAt: null,
+      },
+      bot: { lock: null, status: "Offline", detail: "" },
+      decisions: [],
+      lateSeeds: [],
+      rounds: [],
+    } as unknown as Parameters<typeof buildQueue>[0];
+  }
+
+  it("offers Open connection settings for a rejected key and never a retry", () => {
+    const rejected = botState({
+      configured: true,
+      restored: false,
+      writer: { state: "own", heartbeatAt: 1, lostLockAt: null },
+      gateway: {
+        state: "failed",
+        attempt: 3,
+        lastError: "Discord rejected the bot key",
+        connectedAt: null,
+        handlerErrors: 0,
+      },
+    });
+    const items = build(mission(), rejected);
+    expect(items[0]!.kind).toBe("Bot");
+    expect(items[0]!.consequence).toContain("Open connection settings");
+    expect(items[0]!.consequence).not.toMatch(/Check again|Reconnect bot|Retry/);
+
+    render(<Queue items={items} handlers={handlers()} empty={null} />);
+    const card = screen.getByRole("region", { name: "Discord rejected the bot key" });
+    expect(
+      within(card).getByRole("button", { name: "Open connection settings" }),
+    ).toBeInTheDocument();
+    expect(within(card).getByText(/add a new bot key/)).toBeInTheDocument();
+  });
+});
+
+describe("one close action", () => {
+  function deadline(): QueueItem {
+    return {
+      id: "deadline",
+      kind: "Deadline",
+      title: "Tove's deadline passed",
+      summary: "Tove's deadline passed",
+      consequence: "",
+      at: 0,
+      decision: {
+        id: "deadline",
+        kind: "Deadline",
+        title: "",
+        detail: "",
+        due: "",
+        actionLabel: "Review",
+        trackCode: "T1",
+        roundNo: 2,
+        holderName: "Tove",
+        holderId: "p-tove",
+      },
+    };
+  }
+
+  it("merges Keep waiting and Cancel into one Close on a deadline", () => {
+    render(<Queue items={[deadline()]} handlers={handlers()} empty={null} />);
+    const card = screen.getByRole("region", { name: "Tove's deadline passed" });
+    expect(within(card).queryByRole("button", { name: "Keep waiting" })).toBeNull();
+    expect(within(card).queryByRole("button", { name: "Cancel" })).toBeNull();
+    const close = within(card).getByRole("button", { name: "Close" });
+    expect(within(card).getByText(
+      "Close this card. The deadline stays where it is.",
+    )).toBeInTheDocument();
+    fireEvent.click(close);
+    expect(screen.queryByRole("heading", { name: "Tove's deadline passed" })).not.toBeInTheDocument();
   });
 });
 

@@ -340,11 +340,11 @@
         }
       ],
       "nextAction": {
-        "actionLabel": "Lock roster",
-        "detail": "All seeds are in. Lock the roster to close seed intake and build the schedule.",
+        "actionLabel": "Close joining",
+        "detail": "All seeds are in. Close joining locks the roster and builds the schedule.",
         "eyebrow": "Next action",
         "secondaryLabel": null,
-        "title": "Lock the roster",
+        "title": "Close joining",
         "tone": "attention"
       },
       "passedTurns": [],

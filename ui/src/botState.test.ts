@@ -22,6 +22,9 @@ function gateway(
   };
 }
 
+/** A shared line never names a control: the surface shows its own control. */
+const namesControl = /Check again|Reconnect bot|Open connection settings|Retry/;
+
 describe("botState", () => {
   it("says the restore stopped the bot when a token is stored", () => {
     const state = botState({
@@ -34,7 +37,8 @@ describe("botState", () => {
     expect(state.pill).toBe("Bot stopped");
     expect(state.chip).toBe("Stopped");
     expect(state.detail).toMatch(/restore stopped the bot/i);
-    expect(state.detail).toMatch(/Reconnect bot/i);
+    expect(state.detail).toMatch(/Start it again/i);
+    expect(state.detail).not.toMatch(namesControl);
   });
 
   it("says no bot token is stored when a restore has no token", () => {
@@ -55,13 +59,49 @@ describe("botState", () => {
       configured: true,
       restored: false,
       writer: own,
-      gateway: gateway("failed", "Discord rejected the bot key"),
+      gateway: gateway("failed", "Discord not answering"),
     });
     expect(state.kind).toBe("offline");
     expect(state.pill).toBe("Bot offline");
     expect(state.chip).toBe("Offline");
-    expect(state.detail).toMatch(/Discord rejected the bot key/);
-    expect(state.detail).toMatch(/Reconnect bot/i);
+    expect(state.detail).toMatch(/Discord not answering/);
+    expect(state.detail).not.toMatch(namesControl);
+  });
+
+  it("says the key was rejected, not that a retry can start the bot", () => {
+    const state = botState({
+      configured: true,
+      restored: false,
+      writer: own,
+      gateway: gateway("failed", "Discord rejected the bot key"),
+    });
+    expect(state.kind).toBe("rejected-key");
+    expect(state.pill).toBe("Bot key rejected");
+    expect(state.chip).toBe("Key rejected");
+    expect(state.detail).toMatch(/Discord rejected the bot key/i);
+    expect(state.detail).toMatch(/cannot start/i);
+    expect(state.detail).not.toMatch(namesControl);
+  });
+
+  it("keeps the rejected key after a reconnect attempt", () => {
+    const state = botState({
+      configured: true,
+      restored: false,
+      writer: own,
+      gateway: gateway("reconnecting", "Discord rejected the bot token"),
+    });
+    expect(state.kind).toBe("rejected-key");
+    expect(state.detail).not.toMatch(/attempt/i);
+  });
+
+  it("keeps the rejected key above a free bot lock", () => {
+    const state = botState({
+      configured: true,
+      restored: false,
+      writer: { state: "free", heartbeatAt: null, lostLockAt: null },
+      gateway: gateway("failed", "Discord rejected the bot key"),
+    });
+    expect(state.kind).toBe("rejected-key");
   });
 
   it("says another computer runs the bot for a foreign lock", () => {

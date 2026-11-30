@@ -48,7 +48,7 @@ The app stores the token in the OS keychain. It never shows the token again.
 4. **Not built yet:** the pack report in seed intake. Listen to each seed if
    the pack rules matter.
 5. Remind non-seeders before the seed deadline.
-6. Lock the roster. Unseeded signups become fill-ins by default.
+6. Close joining. Unseeded signups become fill-ins by default.
 
 ## 5. Schedule
 

@@ -15,7 +15,6 @@ export function JoinInstructions({
   exchangeRounds = 0,
   handoffPolicy = "Strict",
   mode = "Classic",
-  hideCopy = false,
   printSteps = true,
   meta,
   detail = messages.join.detail,
@@ -35,11 +34,9 @@ export function JoinInstructions({
   exchangeRounds?: number;
   handoffPolicy?: "Strict" | "Flexible";
   mode?: "Classic" | "Async";
-  /** Hide the card's own copy action: a closed join keeps the record only. */
-  hideCopy?: boolean;
   /**
-   * Print the steps on screen. Off while the copy action is offered: the
-   * copied text is the one place for them.
+   * Print the steps on screen. On while a person can join: the copy action is
+   * a secondary shortcut, never the only place for the instructions.
    */
   printSteps?: boolean;
   /** The state word the event gives the card: open, closed, or every seed in. */
@@ -179,7 +176,7 @@ export function JoinInstructions({
       {/* The steps above are the one printed place; the copied text holds
           them when the card offers the copy action. */}
       <div className="join-actions">
-        {hideCopy || !open ? null : (
+        {!open ? null : (
           <Button
             variant="secondary"
             icon="copy"

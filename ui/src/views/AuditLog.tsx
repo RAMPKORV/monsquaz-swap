@@ -56,7 +56,7 @@ export function AuditLogView({
     <div className="view">
       <PageHeader
         title="Audit log"
-        description={`Host actions and transitions. Only you can see this log. The CSV export contains participant names and track codes. Times are ${timezone}. Entries cannot be edited or deleted.`}
+        description={`Host actions and transitions. Only you can see this log. The CSV export contains participant names and track codes. Event timezone: ${timezone}. Entries cannot be edited or deleted.`}
         actions={
           <Button
             variant="secondary"
@@ -195,13 +195,30 @@ export function AuditLogView({
                         <span className="cell-label">Action</span>
                         <code className="action-code">{entry.action}</code>
                       </td>
-                      <td>
-                        <span className="cell-label">Subject</span>
-                        <span className="cell-subject">{entry.subject}</span>
+                      <td
+                        className={entry.subject ? undefined : "cell-empty"}
+                      >
+                        {entry.subject ? (
+                          <>
+                            <span className="cell-label">Subject</span>
+                            <span className="cell-subject">{entry.subject}</span>
+                          </>
+                        ) : null}
                       </td>
-                      <td className="col-reason cell-reason" title={entry.reason}>
-                        <span className="cell-label">Reason</span>
-                        {entry.reason}
+                      <td
+                        className={
+                          entry.reason
+                            ? "col-reason cell-reason"
+                            : "col-reason cell-reason cell-empty"
+                        }
+                        title={entry.reason}
+                      >
+                        {entry.reason ? (
+                          <>
+                            <span className="cell-label">Reason</span>
+                            {entry.reason}
+                          </>
+                        ) : null}
                       </td>
                       <td className="col-code">
                         <span className="cell-label">Code</span>
@@ -213,6 +230,11 @@ export function AuditLogView({
               </table>
             </div>
           )}
+          {filtered.length > 16 ? (
+            <p className="table-scroll-cue" aria-hidden="true">
+              Scroll the table for more entries.
+            </p>
+          ) : null}
         </>
       )}
     </div>

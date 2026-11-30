@@ -62,6 +62,8 @@ export function MissionControlView({
   onAssignFillIn,
   onPassFillIn,
   onStartFillInList,
+  carriedFillIn,
+  onCarryTaken,
 }: {
   data: MissionControl;
   timezone?: string;
@@ -97,6 +99,10 @@ export function MissionControlView({
     roundNo: number,
     participantIds: string[],
   ) => Promise<void>;
+  /** MSW-219: a target carried from the leave dialog. */
+  carriedFillIn?: FillInTarget | null;
+  /** Called once the carried target is in the dialog state. */
+  onCarryTaken?: () => void;
 }) {
   const [copyRequest, setCopyRequest] = useState(0);
   const [closeRequest, setCloseRequest] = useState(0);
@@ -109,6 +115,9 @@ export function MissionControlView({
   const [confirmMiss, setConfirmMiss] = useState<QueueItem | null>(null);
   const [moveDeadline, setMoveDeadline] = useState<string | null>(null);
   const [fillInTarget, setFillInTarget] = useState<FillInTarget | null>(() => {
+    if (carriedFillIn) {
+      return carriedFillIn;
+    }
     if (query.get("dialog") !== "fillin") {
       return null;
     }
@@ -128,6 +137,14 @@ export function MissionControlView({
           : null,
     };
   });
+
+  // The carried target is one-shot: the dialog owns it from here.
+  useEffect(() => {
+    if (carriedFillIn) {
+      onCarryTaken?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (data.firstRun || !data.event) {
     return (
@@ -385,7 +402,7 @@ export function MissionControlView({
             </dl>
             <p className="facts__zone">
               <Icon name="clock" size={14} />
-              Times in {zone ?? "UTC"}
+              Event timezone: {zone ?? "UTC"}
             </p>
           </section>
         </aside>

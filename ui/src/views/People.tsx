@@ -21,6 +21,13 @@ import {
   formatZonedField,
   zonedEpoch,
 } from "../format";
+import {
+  STATUS_FILTERS,
+  matchesStatus,
+  shownStatus,
+  statusCounts,
+} from "../peopleStatus";
+import { exportPeopleCsv } from "../data/client";
 import { messages } from "../i18n";
 import { joinCard } from "./mission/phase";
 
@@ -29,6 +36,7 @@ export function PeopleView({
   onAction,
   onSetPaused,
   onLeaveChange,
+  onCarryFillIn,
   onAddAvailability,
   onRemoveAvailability,
   timezone,
@@ -37,7 +45,15 @@ export function PeopleView({
   onAction: (label: string) => void;
   onSetPaused: (userId: string, paused: boolean) => void;
   /** D-051: true marks the person as left; false asks them back. */
-  onLeaveChange?: (userId: string, leave: boolean) => void;
+  onLeaveChange?: (userId: string, leave: boolean) => Promise<void> | void;
+  /** MSW-219: carry a stranded track into the fill-in flow. */
+  onCarryFillIn?: (target: {
+    trackCode: string;
+    roundNo: number;
+    holderName?: string | null;
+    holderState?: string | null;
+    deadlineAt?: number | null;
+  }) => void;
   onAddAvailability: (
     participantId: string,
     startsAt: number,
@@ -131,22 +147,14 @@ export function PeopleView({
           .toLowerCase()
           .includes(needle);
       const matchesRole = role === "all" || row.role === role;
-      const matchesStatus = status === "all" || row.status === status;
-      return matchesQuery && matchesRole && matchesStatus;
+      const matchesShownStatus = matchesStatus(row, status);
+      return matchesQuery && matchesRole && matchesShownStatus;
     });
   }, [query, role, rows, status]);
 
-  // Every tile comes from the same rows. Ready + Paused = Active. Fill-ins are
-  // a role, not a status, and the label says so.
-  const active = rows.filter(
-    (row) => row.status === "Ready" || row.status === "Paused",
-  ).length;
-  const ready = rows.filter((row) => row.status === "Ready").length;
-  const paused = rows.filter((row) => row.status === "Paused").length;
-  const fillIns = rows.filter((row) => row.role === "Fill-in").length;
-  const gone = rows.filter(
-    (row) => row.status === "Left" || row.status === "Removed",
-  ).length;
+  // Every number comes from the same derived status the row shows.
+  const counts = statusCounts(rows);
+  const fillIns = counts.fillIns;
   const risk = rows.filter((row) => row.deliveryRisk).length;
   const riskRow = rows.find((row) => row.deliveryRisk);
   const awayStartAt = zonedEpoch(awayStart, timezone);
@@ -207,6 +215,16 @@ export function PeopleView({
             ? "Open schedule is on. Participants also see the full mapping."
             : messages.privacy
         }
+        actions={
+          <Button
+            variant="secondary"
+            icon="download"
+            onClick={() => exportPeopleCsv(rows, timezone)}
+            disabled={rows.length === 0}
+          >
+            Export CSV
+          </Button>
+        }
       />
 
       {data.event.openSchedule ? (
@@ -221,10 +239,18 @@ export function PeopleView({
 
       <p className="field-help" aria-label="Participant totals">
         {[
-          `${active} active`,
-          // Ready + Paused = Active: one number while nobody is paused.
-          ready !== active ? `${ready} ready` : null,
-          paused > 0 ? `${paused} paused` : null,
+          `${counts.active} active`,
+          counts.ready > 0 && counts.ready !== counts.active
+            ? `${counts.ready} ready`
+            : null,
+          counts.late > 0 ? `${counts.late} late` : null,
+          counts.editing > 0 ? `${counts.editing} editing` : null,
+          counts.expired > 0
+            ? `${counts.expired} ${
+                counts.expired === 1 ? "offer expired" : "offers expired"
+              }`
+            : null,
+          counts.paused > 0 ? `${counts.paused} paused` : null,
           fillIns > 0
             ? `${fillIns} ${fillIns === 1 ? "fill-in" : "fill-ins"}`
             : null,
@@ -232,10 +258,10 @@ export function PeopleView({
           .filter(Boolean)
           .join(" · ")}
       </p>
-      {gone > 0 ? (
+      {counts.gone > 0 ? (
         <p className="field-help">
-          {gone} {gone === 1 ? "person is" : "people are"} left or removed. They
-          stay in the table with no actions.
+          {counts.gone} {counts.gone === 1 ? "person is" : "people are"} left or
+          removed. They stay in the table with no actions.
         </p>
       ) : null}
 
@@ -305,10 +331,11 @@ export function PeopleView({
             onChange={(event) => setStatus(event.target.value)}
           >
             <option value="all">All statuses</option>
-            <option value="Ready">Ready</option>
-            <option value="Paused">Paused</option>
-            <option value="Left">Left</option>
-            <option value="Removed">Removed</option>
+            {STATUS_FILTERS.map((value) => (
+              <option value={value} key={value}>
+                {value}
+              </option>
+            ))}
           </select>
         </div>
         <p className="filter-count" role="status">
@@ -495,6 +522,11 @@ export function PeopleView({
           </table>
         </div>
       )}
+      {filtered.length > 16 ? (
+        <p className="table-scroll-cue" aria-hidden="true">
+          Scroll the table for more rows.
+        </p>
+      ) : null}
 
       {leaveFor ? (
         <Dialog
@@ -521,12 +553,30 @@ export function PeopleView({
                 <Button
                   variant={leaveFor.leave ? "danger" : "primary"}
                   className={leaveFor.leave ? "dialog__danger-action" : undefined}
-                  onClick={() => {
-                    onLeaveChange?.(leaveFor.row.id, leaveFor.leave);
+                  onClick={async () => {
+                    await onLeaveChange?.(leaveFor.row.id, leaveFor.leave);
+                    const holding = leaveFor.row.holding;
+                    const carry = leaveFor.leave && holding ? holding : null;
                     setLeaveFor(null);
+                    if (carry) {
+                      onCarryFillIn?.({
+                        trackCode: carry.trackCode,
+                        roundNo: carry.roundNo,
+                        holderName: leaveFor.row.displayName,
+                        holderState: "left the event",
+                        deadlineAt:
+                          data.event?.round === carry.roundNo
+                            ? (data.event.roundDeadlineAt ?? null)
+                            : null,
+                      });
+                    }
                   }}
                 >
-                  {leaveFor.leave ? "Mark as left now" : "Send the restore DM"}
+                  {leaveFor.leave
+                    ? leaveFor.row.holding
+                      ? "Mark as left and choose a fill-in"
+                      : "Mark as left now"
+                    : "Send the restore DM"}
                 </Button>
               )}
             </>
@@ -535,13 +585,30 @@ export function PeopleView({
           {leaveFor.step === 1 ? (
             leaveFor.leave ? (
               <ul className="dialog-list">
-                {/* What happens to the held track depends on the mode. */}
+                {/* The exact state before and after. The track and the round
+                    matter, so the host sees which gap the leave opens. */}
+                {leaveFor.row.holding ? (
+                  <>
+                    <li>
+                      Before: {leaveFor.row.displayName} holds track{" "}
+                      {leaveFor.row.holding.trackCode} in Round{" "}
+                      {leaveFor.row.holding.roundNo}.
+                    </li>
+                    <li>
+                      {data.event?.mode === "Async"
+                        ? `After: track ${leaveFor.row.holding.trackCode} goes back to the queue unchanged.`
+                        : `After: track ${leaveFor.row.holding.trackCode} has no holder in Round ${leaveFor.row.holding.roundNo}. You choose a fill-in.`}
+                    </li>
+                  </>
+                ) : (
+                  <li>
+                    {leaveFor.row.displayName} holds no track now. No round gets
+                    a gap from this change.
+                  </li>
+                )}
                 <li>
-                  {!leaveFor.row.holding
-                    ? `${leaveFor.row.displayName} holds no track now.`
-                    : data.event?.mode === "Async"
-                      ? `Track ${leaveFor.row.holding.trackCode} goes back to the queue unchanged. The bot offers it to the next person.`
-                      : `No one is editing ${leaveFor.row.holding.trackCode} in Round ${leaveFor.row.holding.roundNo} then. You choose a fill-in on Mission control.`}
+                  Tracks / claim cap: {leaveFor.row.handoffsUsed} /{" "}
+                  {leaveFor.row.maxHandoffs}.
                 </li>
                 {leaveFor.row.role === "Participant" ? (
                   <li>
@@ -565,7 +632,9 @@ export function PeopleView({
           ) : (
             <p>
               {leaveFor.leave
-                ? `Mark ${leaveFor.row.displayName} as left now? The audit log records this.`
+                ? leaveFor.row.holding
+                  ? `Mark ${leaveFor.row.displayName} as left now? Track ${leaveFor.row.holding.trackCode} then has no holder in Round ${leaveFor.row.holding.roundNo}. The fill-in chooser opens for that track.`
+                  : `Mark ${leaveFor.row.displayName} as left now? The audit log records this.`
                 : `Send the restore DM to ${leaveFor.row.displayName} now? The audit log records this.`}
             </p>
           )}
@@ -645,7 +714,7 @@ export function PeopleView({
             label="Away from"
             htmlFor="away-start"
             helpId="away-start-help"
-            help="The first time they cannot work."
+            help="The event timezone. The dates end at the first time they can work again."
           >
             <ZonedDateTimeInput
               id="away-start"
@@ -870,20 +939,6 @@ function RowActions({
         : null}
     </div>
   );
-}
-
-/** The status that matters: Late, Editing, and Offer expired before a plain Ready. */
-function shownStatus(row: PersonRow): string {
-  if (row.status !== "Ready") {
-    return row.status;
-  }
-  if (row.late) {
-    return "Late";
-  }
-  if (row.holding) {
-    return "Editing";
-  }
-  return row.expiryStrikes > 0 ? "Offer expired" : "Ready";
 }
 
 function formatAwayShort(

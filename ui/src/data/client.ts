@@ -1,5 +1,6 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { nowSecs } from "../format";
+import { peopleCsv } from "../peopleStatus";
 import {
   isPermissionGranted,
   requestPermission,
@@ -28,6 +29,7 @@ import type {
   MissionControl,
   PackInfo,
   PeopleData,
+  PersonRow,
   CommitmentCheck,
   PlanData,
   PlanEditCandidate,
@@ -410,6 +412,16 @@ export async function sendTestNotification(): Promise<string> {
   return "Test notification sent.";
 }
 
+/** Download a CSV through the browser. The file never leaves this computer. */
+function downloadCsv(filename: string, text: string): void {
+  const blob = new Blob([text], { type: "text/csv;charset=utf-8" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
 export function exportAuditCsv(entries: AuditEntry[]): void {
   const header = ["time", "actor", "action", "subject", "reason", "code"];
   const rows = entries.map((entry) =>
@@ -424,14 +436,12 @@ export function exportAuditCsv(entries: AuditEntry[]): void {
       .map((value) => `"${value.replace(/"/g, '""')}"`)
       .join(","),
   );
-  const blob = new Blob([[header.join(","), ...rows].join("\n")], {
-    type: "text/csv;charset=utf-8",
-  });
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = "monsquaz-audit-log.csv";
-  link.click();
-  URL.revokeObjectURL(link.href);
+  downloadCsv("monsquaz-audit-log.csv", [header.join(","), ...rows].join("\n"));
+}
+
+/** The roster snapshot uses the status that the view shows (MSW-220). */
+export function exportPeopleCsv(rows: PersonRow[], timezone?: string): void {
+  downloadCsv("monsquaz-participants.csv", peopleCsv(rows, timezone));
 }
 
 export async function loadSetup(scenario: Scenario): Promise<SetupData> {

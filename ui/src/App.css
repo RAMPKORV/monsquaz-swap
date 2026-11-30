@@ -1935,6 +1935,13 @@ select.input {
   outline-offset: -2px;
 }
 
+/* A bounded table shows that more rows wait below (MSW-220). */
+.table-scroll-cue {
+  margin: var(--space-1) 0 0;
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
 .audit-table,
 .people-table {
   width: 100%;
@@ -4884,9 +4891,21 @@ select.input {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .people-table .col-timezone,
+  /* The person's zone and join date stay visible. The zone wraps; a long
+     IANA name never pushes the menu off the row (MSW-220). */
+  .people-table th,
+  .people-table td {
+    padding-right: var(--space-2);
+    padding-left: var(--space-2);
+  }
+
+  .people-table .col-timezone {
+    width: 140px;
+    overflow-wrap: break-word;
+  }
+
   .people-table .col-joined {
-    display: none;
+    white-space: nowrap;
   }
 
   .person-meta {
@@ -5304,6 +5323,11 @@ select.input {
     margin-top: 4px;
     color: var(--faint);
     font-size: var(--text-xs);
+  }
+
+  /* A stacked audit card skips a fact that has no value (MSW-220). */
+  .audit-table td.cell-empty {
+    display: none;
   }
 
   .people-table .person-cell {

@@ -62,6 +62,7 @@ const scenarioFixture: Record<Scenario, string> = {
   "extension-ready": "active",
   "round-ready": "round-ready",
   "reveal-ready": "reveal-ready",
+  untitled: "reveal-untitled",
   "join-phase": "join-phase",
   "join-late": "join-late",
   "join-open": "join-phase",

@@ -313,6 +313,18 @@ export default function App() {
   const [botDialogOpen, setBotDialogOpen] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "bot",
   );
+  const [botDialogIntent, setBotDialogIntent] = useState<"replace" | null>(
+    () =>
+      isDemoMode() &&
+      new URLSearchParams(window.location.search).get("botReplace") === "1"
+        ? "replace"
+        : null,
+  );
+
+  function openBotDialog(intent?: "replace") {
+    setBotDialogIntent(intent ?? null);
+    setBotDialogOpen(true);
+  }
   const [redactionPreview, setRedactionPreview] = useState(false);
   const initialStatusMenuOpen =
     isDemoMode() &&
@@ -601,7 +613,7 @@ export default function App() {
     ) {
       // The bot dialog holds the channel map, including the reveal channel.
       setView("settings");
-      setBotDialogOpen(true);
+      openBotDialog();
       return;
     }
     if (label === "Open Mission control") {
@@ -1427,7 +1439,7 @@ export default function App() {
         }}
         onSave={persistSettings}
         onTheme={changeTheme}
-        onConfigureBot={() => setBotDialogOpen(true)}
+        onConfigureBot={(intent) => openBotDialog(intent)}
         onDiscard={resetSettings}
         onTestNotification={async () => {
           try {
@@ -1604,6 +1616,7 @@ export default function App() {
         <BotSetupDialog
           settings={settings}
           lockReason={botOffReason}
+          replaceTokenOnOpen={botDialogIntent === "replace"}
           onSaved={(next) => {
             setBotStopped(false);
             setSettings((current) =>
@@ -1616,6 +1629,7 @@ export default function App() {
           }}
           onClose={() => {
             setBotDialogOpen(false);
+            setBotDialogIntent(null);
             if (!demo) {
               reloadView();
             }

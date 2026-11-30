@@ -38,10 +38,10 @@ use crate::leave::{
 };
 use crate::preferences::{
     LIMIT_FIELD, MAX_TRACKS, TITLE_FIELD, ZoneChoice, extend_buttons, limit_buttons,
-    limit_confirmation, limit_modal, limit_picker, minimum_tracks, owned, parse_extend_ask_token,
-    parse_extend_token, parse_limit, picks_tracks, region_buttons, set_participant_timezone,
-    set_participant_tracks, split_owner, status_buttons, title_buttons, title_modal, zone_buttons,
-    zone_for_token,
+    limit_confirmation, limit_modal, limit_picker, maximum_tracks, minimum_tracks, owned,
+    parse_extend_ask_token, parse_extend_token, parse_limit, picks_tracks, region_buttons,
+    set_participant_timezone, set_participant_tracks, split_owner, status_buttons, title_buttons,
+    title_modal, zone_buttons, zone_for_token,
 };
 use crate::prepare::DeliveryPreparer;
 use crate::queues::QueueRegistry;
@@ -751,11 +751,10 @@ impl InboundService {
         let Some(pack) = event_pack(db.conn(), event_id).map_err(|error| error.to_string())? else {
             return Ok(false);
         };
-        let pack_type = EventRepo::get(db.conn(), event_id)
+        let settings = EventRepo::get(db.conn(), event_id)
             .map_err(|error| error.to_string())?
             .and_then(|event| serde_json::from_str::<EventSettings>(&event.settings_json).ok())
-            .unwrap_or_default()
-            .pack_type();
+            .unwrap_or_default();
         let Some(round) =
             RoundRepo::get(db.conn(), event_id, 1).map_err(|error| error.to_string())?
         else {
@@ -769,7 +768,13 @@ impl InboundService {
             user_id: user_id.to_string(),
             filename: pack.filename.clone(),
             sha256: pack.sha256.clone(),
-            caption: pack_caption(pack_type, &pack.filename, deadline, now),
+            caption: pack_caption(
+                settings.pack_type(),
+                &pack.filename,
+                deadline,
+                now,
+                &settings.normalized_extensions(),
+            ),
         };
         enqueue_pending(db.conn(), event_id, &delivery, now).map_err(|error| error.to_string())?;
         drop(db);
@@ -1122,10 +1127,15 @@ impl InboundService {
         }
         let settings: EventSettings =
             serde_json::from_str(&event.settings_json).unwrap_or_default();
+        let picks = picks_tracks(&settings);
+        // The join DM and the picker read the same bounds, so a person never
+        // sees two different numbers for one event.
+        let minimum = minimum_tracks(&settings);
+        let maximum = maximum_tracks(&settings);
         let max_handoffs = participant
             .as_ref()
             .map(|participant| participant.max_handoffs)
-            .unwrap_or(crate::preferences::MAX_TRACKS);
+            .unwrap_or(if picks { maximum } else { MAX_TRACKS });
         // D-090: a person that a restored backup does not know may have had
         // tracks after the backup. Read their DMs before the join.
         let late_read = if participant.is_none() {
@@ -1178,8 +1188,6 @@ impl InboundService {
             }
         }
         let max_mib = upload_limit_mib(upload_limit, &settings);
-        let maximum = MAX_TRACKS;
-        let picks = picks_tracks(&settings);
         // D-087: name the one format; otherwise a person does not need the
         // whole list to act. A refusal still names the expected format.
         let seed = match settings.normalized_extensions().as_slice() {
@@ -1194,24 +1202,19 @@ impl InboundService {
         } else {
             Vec::new()
         };
+        let cap = if !picks {
+            "The host sets how many tracks you edit.".to_string()
+        } else if minimum == maximum {
+            format!("You will edit {maximum} tracks.")
+        } else {
+            format!("You will edit up to {maximum} tracks; the lowest is {minimum}.")
+        };
         let content = if pack_ask {
-            if picks {
-                format!(
-                    "You're in. Your starter pack arrives in this chat. The swap starts when signups close. You will edit up to {maximum} tracks; want fewer?\nThe pack asks for your seed: {seed}."
-                )
-            } else {
-                format!(
-                    "You're in. Your starter pack arrives in this chat. The swap starts when signups close. The host sets how many tracks you edit.\nThe pack asks for your seed: {seed}."
-                )
-            }
-        } else if picks {
             format!(
-                "You're in. Send your seed here: {seed}. You will edit up to {maximum} tracks; want fewer?"
+                "You're in. Your starter pack arrives in this chat. The swap starts when signups close. {cap}\nThe pack asks for your seed: {seed}."
             )
         } else {
-            format!(
-                "You're in. Send your seed here: {seed}. The host sets how many tracks you edit."
-            )
+            format!("You're in. Send your seed here: {seed}. {cap}")
         };
         if let Ok(message_id) = self
             .discord
@@ -1434,10 +1437,14 @@ impl InboundService {
         }
         let settings = self.event_settings(event_id)?;
         let minimum = minimum_tracks(&settings);
-        let maximum = MAX_TRACKS;
+        // The picker offers only caps that can fill the schedule. A cap above
+        // the number of rounds edits nothing more.
+        let maximum = maximum_tracks(&settings);
         match value {
             "keep" => {
-                self.save_limit(interaction, user_id, event_id, maximum)
+                // The button belongs to the join message, which stays as the
+                // record. The answer is a new message.
+                self.save_limit(interaction, user_id, event_id, maximum, false)
                     .await
             }
             "open" => {
@@ -1464,7 +1471,10 @@ impl InboundService {
                     .or(Some(value).filter(|raw| !raw.is_empty()))
                     .unwrap_or("");
                 match parse_limit(raw, minimum, maximum) {
-                    Ok(count) => self.save_limit(interaction, user_id, event_id, count).await,
+                    Ok(count) => {
+                        self.save_limit(interaction, user_id, event_id, count, true)
+                            .await
+                    }
                     Err(copy) => {
                         self.limit_picker_message(
                             interaction,
@@ -1497,17 +1507,21 @@ impl InboundService {
             "{}Send your seed here when you are ready. How many tracks will you edit? Pick a number from {minimum} to {maximum}.",
             error.map(|copy| format!("{copy}\n\n")).unwrap_or_default()
         );
-        self.answer(interaction, &content, buttons, selects).await;
+        // A new message leaves the join message as the record.
+        self.new_message(interaction, &content, buttons, selects)
+            .await;
         Ok(())
     }
 
-    /// Store one claim cap and confirm it with "at most".
+    /// Store one claim cap and confirm it with "at most". The join message
+    /// keeps its text; only a control on the picker message is edited.
     async fn save_limit(
         &self,
         interaction: &InteractionRef,
         user_id: &str,
         event_id: &str,
         count: u32,
+        edit_picker: bool,
     ) -> Result<(), String> {
         let outcome = {
             let db = self.lock();
@@ -1519,8 +1533,13 @@ impl InboundService {
                     "{} Send your seed here when you are ready.",
                     limit_confirmation(count)
                 );
-                self.answer(interaction, &content, Vec::new(), Vec::new())
-                    .await
+                if edit_picker {
+                    self.answer(interaction, &content, Vec::new(), Vec::new())
+                        .await;
+                } else {
+                    self.new_message(interaction, &content, Vec::new(), Vec::new())
+                        .await;
+                }
             }
             Err(EngineError::WrongEventState { .. }) => {
                 self.reply(interaction, SIGNUPS_CLOSED, Vec::new()).await
@@ -2452,6 +2471,31 @@ impl InboundService {
             .await
         {
             eprintln!("ephemeral reply failed: {error}");
+        }
+    }
+
+    /// A new visible message with components. It never edits the message that
+    /// carries the pressed control, so a join message stays as the record.
+    async fn new_message(
+        &self,
+        interaction: &InteractionRef,
+        content: &str,
+        buttons: Vec<Button>,
+        selects: Vec<swap_discord::SelectMenu>,
+    ) {
+        if let Err(error) = self
+            .discord
+            .reply_message(
+                interaction,
+                InteractionReply {
+                    selects,
+                    content: content.to_string(),
+                    buttons,
+                },
+            )
+            .await
+        {
+            eprintln!("interaction message failed: {error}");
         }
     }
 

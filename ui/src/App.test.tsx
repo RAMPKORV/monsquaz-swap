@@ -2505,6 +2505,19 @@ describe("App", () => {
     expect(screen.getByText("Not configured")).toBeInTheDocument();
   });
 
+  it("opens the token field from the restore check that names another bot", async () => {
+    setUrl("?demo=1&view=settings&backup=restore-other-bot&scroll=backups");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Paste a new token" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Connect the Discord bot",
+    });
+    expect(within(dialog).getByLabelText("Bot token")).toBeInTheDocument();
+  });
+
   it("offers a notification test in settings", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });

@@ -163,6 +163,7 @@ export function initialScenario(): Scenario {
     "quiet",
     "published",
     "leave",
+    "untitled",
   ];
   return allowed.includes(value as Scenario) ? (value as Scenario) : "default";
 }
@@ -1564,7 +1565,7 @@ export async function previewRestore(id: string): Promise<RestorePreview> {
     }
     if (state === "error") {
       throw new HostError(
-        "The app could not check this backup. The local service did not answer. The app did not change your event data. Choose Check backup again.",
+        "The app could not check this backup. The local service did not answer. The app did not change your event data. Choose Check backup.",
         "MSW-UI-001",
         "The local service did not answer.",
       );
@@ -1620,7 +1621,7 @@ export async function restoreBackup(
     }
     if (state === "failed") {
       throw new HostError(
-        "The app could not restore the backup. The bot is off. The app did not change your event data. Check that the drive is connected and has free space, and that the folder is writable. Then check the backup again.",
+        "The app could not restore the backup. The bot is off. The app did not change your event data. Check that the drive is connected and has free space, and that the folder is writable. Then choose Check backup.",
         "MSW-BACKUP-003",
         "No space left on the drive.",
       );

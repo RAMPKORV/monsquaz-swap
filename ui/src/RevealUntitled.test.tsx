@@ -1,0 +1,89 @@
+// The host sees untitled tracks before the publish, with the count and the
+// place to fix them. A published reveal shows the code for such a track.
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { RevealView } from "./views/Reveal";
+import type { RevealAlbumTrack, RevealPackage } from "./types";
+
+function track(code: string, title: string | null): RevealAlbumTrack {
+  return {
+    position: 1,
+    trackCode: code,
+    title,
+    seedOwnerId: "user-ari",
+    seedOwnerName: "Ari",
+    credits: [
+      {
+        round: 0,
+        participantId: "user-noor",
+        displayName: "Noor",
+        status: "Submitted",
+        fillIn: false,
+      },
+    ],
+    comments: [],
+    versions: [],
+    stats: { edits: 1, fillIns: 0, skips: 0, contributors: 1 },
+  };
+}
+
+function packageWith(album: RevealAlbumTrack[]): RevealPackage {
+  return {
+    eventName: "The long way around",
+    eventState: "Active",
+    published: false,
+    publishBlockers: [],
+    album,
+  };
+}
+
+function renderReveal(data: RevealPackage) {
+  render(
+    <RevealView
+      data={data}
+      streamSafe={false}
+      onStreamSafeChange={() => {}}
+      onSetTitle={vi.fn().mockResolvedValue(undefined)}
+      onAddComment={vi.fn().mockResolvedValue(undefined)}
+      onRedact={vi.fn().mockResolvedValue(undefined)}
+      onPublish={vi.fn().mockResolvedValue({ published: true, blocked: [] })}
+      onAction={() => {}}
+      onExport={vi.fn().mockResolvedValue(undefined)}
+      onGoToMission={() => {}}
+    />,
+  );
+}
+
+describe("the reveal warns about untitled tracks", () => {
+  it("names the count and the fix path before the publish", () => {
+    renderReveal(
+      packageWith([track("S7F3A", "Midnight Draft"), track("S4K2M", null)]),
+    );
+    expect(screen.getByText("1 track has no title.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /The reveal shows a track code until the track has a title\. Name each track in Host tools before you publish\./,
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Name the first track" }));
+    expect(
+      screen.getByRole("button", { name: /S4K2M/ }),
+    ).toHaveAttribute("aria-current", "true");
+  });
+
+  it("stays quiet when every track has a title", () => {
+    renderReveal(
+      packageWith([track("S7F3A", "Midnight Draft"), track("S4K2M", "Low Tide")]),
+    );
+    expect(screen.queryByText(/no title/)).not.toBeInTheDocument();
+  });
+
+  it("does not warn after the reveal is published", () => {
+    renderReveal({
+      ...packageWith([track("S7F3A", null)]),
+      published: true,
+      eventState: "Reveal",
+    });
+    expect(screen.queryByText(/no title/)).not.toBeInTheDocument();
+  });
+});

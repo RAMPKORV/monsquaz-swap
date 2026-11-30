@@ -481,7 +481,7 @@ kbd,
   cursor: pointer;
 }
 
-.icon-button:hover,
+.icon-button:hover:not(:disabled),
 .icon-button[aria-expanded="true"],
 .nav-item:hover,
 .nav-item--active,
@@ -489,6 +489,12 @@ kbd,
 .palette__item--active {
   background: var(--surface-2);
   color: var(--text);
+}
+
+.icon-button:disabled {
+  color: var(--faint);
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 .menu-anchor {
@@ -3089,6 +3095,7 @@ select.input {
 
 .dialog__header {
   display: flex;
+  flex: none;
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
@@ -3478,6 +3485,11 @@ select.input {
   overscroll-behavior: contain;
 }
 
+/* A focused control is scrolled clear of the body edge. */
+.dialog__body :is(button, input, select, textarea, a[href], summary, [tabindex]) {
+  scroll-margin-block: 16px;
+}
+
 .dialog__copy {
   margin: 0;
 }
@@ -3496,6 +3508,7 @@ select.input {
 
 .dialog__footer {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
@@ -3503,6 +3516,48 @@ select.input {
   border-top: 1px solid var(--line);
   background: var(--surface-2);
   border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+}
+
+/* The destructive action sits apart from the primary, at the start. */
+.dialog__footer-start {
+  margin-right: auto;
+}
+
+/* A cue that the body scrolls; it sits in the footer, so it hides nothing. */
+.dialog__more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: auto;
+  color: var(--faint);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.dialog__busy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.dialog__busy-icon {
+  animation: dialog-busy-spin 1s linear infinite;
+}
+
+@keyframes dialog-busy-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog__busy-icon {
+    animation: none;
+  }
 }
 
 .toast {
@@ -4395,6 +4450,15 @@ select.input {
 .warning > div {
   flex: 1;
   min-width: 0;
+}
+
+/* A warning that stacks a headline, a sentence, and a control. The flex gap
+   keeps the text rhythm that the design gate checks. */
+.untitled-warning {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
 }
 
 .seed-round-row--field {
@@ -5956,11 +6020,8 @@ select.input {
   scrollbar-gutter: stable;
   scrollbar-color: var(--line-strong) transparent;
   scrollbar-width: thin;
-  mask-image: linear-gradient(
-    to bottom,
-    var(--text) calc(100% - 56px),
-    transparent 100%
-  );
+  /* A soft edge shows there is more, without fading a control. */
+  box-shadow: inset 0 -12px 10px -10px var(--scrim);
 }
 
 .dialog__body--scroll-cue::-webkit-scrollbar {

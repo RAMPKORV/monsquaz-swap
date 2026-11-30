@@ -86,7 +86,7 @@ impl HostError {
     fn restore(detail: impl Into<String>) -> Self {
         Self {
             code: CODE_WRITE.to_string(),
-            message: "The app could not restore the backup. The bot is off. The app did not change your event data. Check that the drive is connected and has free space, and that the folder is writable. Then check the backup again.".to_string(),
+            message: "The app could not restore the backup. The bot is off. The app did not change your event data. Check that the drive is connected and has free space, and that the folder is writable. Then choose Check backup.".to_string(),
             detail: Some(detail.into()),
         }
     }
@@ -94,7 +94,7 @@ impl HostError {
     fn restore_full(detail: impl Into<String>) -> Self {
         Self {
             code: CODE_WRITE.to_string(),
-            message: "The app could not restore the backup. The bot is off. The app did not change your event data. The app data drive is full. Free space on this computer, then check the backup again.".to_string(),
+            message: "The app could not restore the backup. The bot is off. The app did not change your event data. The app data drive is full. Free space on this computer, then choose Check backup.".to_string(),
             detail: Some(detail.into()),
         }
     }
@@ -102,7 +102,7 @@ impl HostError {
     fn newer_app(detail: impl Into<String>) -> Self {
         Self {
             code: CODE_NEWER_APP.to_string(),
-            message: "This backup was made by a newer app version. Update Monsquaz Swap, then choose Check backup again.".to_string(),
+            message: "This backup was made by a newer app version. This app cannot restore it. Update Monsquaz Swap and restart it. Then choose Check backup.".to_string(),
             detail: Some(detail.into()),
         }
     }
@@ -118,7 +118,7 @@ impl HostError {
     fn purge(detail: impl Into<String>) -> Self {
         Self {
             code: CODE_WRITE.to_string(),
-            message: "The app could not delete every backup. Check that the drive is connected and has free space, and that the folder is writable. Then choose Delete all backups again.".to_string(),
+            message: "The app could not delete every backup. Check that the drive is connected and has free space, and that the folder is writable. Then choose Delete all backups.".to_string(),
             detail: Some(detail.into()),
         }
     }

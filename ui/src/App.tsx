@@ -450,10 +450,14 @@ export default function App() {
   }
 
   async function notify(label: string) {
-    if (label === "Set up Round 1") {
+    if (label === "Set up Round 1" || label === "Set up seed intake") {
       const heading = document.getElementById("seed-round-title");
       heading?.scrollIntoView({ block: "start" });
-      setToast("Choose the pack and the seed deadline, then open Round 1.");
+      setToast(
+        label === "Set up seed intake"
+          ? "Choose the pack and the seed deadline, then open seed intake."
+          : "Choose the pack and the seed deadline, then open Round 1.",
+      );
       return;
     }
     if (label === "Open event setup" || label === "Start setup") {
@@ -500,7 +504,7 @@ export default function App() {
       }
       return;
     }
-    if (label === "Dispatch async wave") {
+    if (label === "Dispatch async wave" || label === "Send offers now") {
       try {
         const result = await dispatchAsyncWave();
         setToast(`Wave dispatched. ${result.offers} offers queued.`);
@@ -901,14 +905,15 @@ export default function App() {
   }
 
   async function handleCloseSeedRound() {
+    const intake = mission?.event?.mode === "Async" ? "Seed intake" : "Seed round";
     try {
       const result = await lockRoster();
       setToast(
-        `Seed round closed. ${result.active} active, ${result.fillIns} fill-in.`,
+        `${intake} closed. ${result.active} active, ${result.fillIns} fill-in.`,
       );
       reloadView();
     } catch (error) {
-      showError(`Could not close the seed round. ${errorDetail(error)}`);
+      showError(`Could not close the ${intake.toLowerCase()}. ${errorDetail(error)}`);
     }
   }
 
@@ -1089,6 +1094,14 @@ export default function App() {
         onRepairGroups={handleRepairGroups}
         onStartEvent={handleStartEvent}
         onRedactionChange={setRedactionPreview}
+        release={
+          mission?.asyncOverview
+            ? {
+                wave: mission.asyncOverview.nextWave,
+                at: mission.asyncOverview.nextReleaseAt,
+              }
+            : null
+        }
       />
     ) : view === "reveal" && revealPackage ? (
       <RevealView
@@ -1132,6 +1145,7 @@ export default function App() {
           };
           requestAnimationFrame(focusTurn);
         }}
+        mode={mission?.event?.mode}
         onSetTitle={async (trackCode, title) => {
           try {
             setRevealPackage(await setTrackTitle(trackCode, title));
@@ -1208,6 +1222,7 @@ export default function App() {
         onBotLock={handleBotLock}
         botOffReason={botOffReason}
         backupRefresh={backupRefresh}
+        mode={mission?.event?.mode}
       />
     ) : view === "audit" && audit ? (
       <AuditLogView
@@ -1326,6 +1341,7 @@ export default function App() {
         onNavigate={(next) => setView(next)}
         onAction={notify}
         onToggleTheme={toggleTheme}
+        mode={mission?.event?.mode}
       />
 
       {/* Both live regions stay in the page, empty until a message comes, so
@@ -1509,12 +1525,16 @@ function Sidebar({
           </Eyebrow>
           {lifecycleItems.map((entry, index) => {
             const state = states[index];
+            const label =
+              entry.view === "plan" && mission?.event?.mode === "Async"
+                ? "Queue"
+                : entry.label;
             return (
               <button
                 key={entry.view}
                 type="button"
                 {...item(entry.view)}
-                aria-label={`${entry.step} ${entry.label}`}
+                aria-label={`${entry.step} ${label}`}
                 aria-description={
                   state === "done"
                     ? "Step done"
@@ -1527,7 +1547,7 @@ function Sidebar({
                 <span className="nav-item__index" aria-hidden="true">
                   {entry.step}
                 </span>{" "}
-                <span className="nav-item__label">{entry.label}</span>
+                <span className="nav-item__label">{label}</span>
                 {state !== "next" ? (
                   <span
                     className={`nav-item__marker nav-item__marker--${state}`}

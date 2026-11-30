@@ -5113,6 +5113,54 @@ fn the_reveal_dismisses_a_414_day_old_fill_in_card() {
     );
 }
 
+#[test]
+fn the_async_reveal_zip_uses_wave_language() {
+    let settings = EventSettings {
+        mode: Mode::Async,
+        async_claims_per_participant: Some(2),
+        ..EventSettings::default()
+    };
+    let fixture = async_fixture(settings);
+    let wave = dispatch_async_wave(&fixture.db, EVENT, T4).unwrap();
+    assert_eq!(wave.offers, 3);
+    for effect in &wave.effects {
+        if let Effect::Offer {
+            user_id,
+            assignment_id,
+            ..
+        } = effect
+        {
+            claim(
+                &fixture.db,
+                &fixture.store,
+                EVENT,
+                assignment_id,
+                user_id,
+                T5,
+            )
+            .unwrap();
+            submit(
+                &fixture.db,
+                &fixture.store,
+                &PassthroughPreparer,
+                &SubmitRequest {
+                    event_id: EVENT,
+                    user_id,
+                    filename: "edit.it",
+                    bytes: &seed_bytes(140),
+                },
+                T6,
+            )
+            .unwrap();
+        }
+    }
+    reveal(&fixture.db, EVENT, T7).unwrap();
+    let bytes = reveal_zip(&fixture.db, &fixture.store, EVENT).unwrap();
+    let credits = String::from_utf8(zip_entry(&bytes, "credits.json").unwrap()).unwrap();
+    assert!(!credits.to_lowercase().contains("round"), "{credits}");
+    assert!(credits.contains("\"wave\": 1"), "{credits}");
+}
+
 /// Read one file from the reveal ZIP.
 fn zip_entry(bytes: &[u8], name: &str) -> Option<Vec<u8>> {
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();

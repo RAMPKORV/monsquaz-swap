@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { HostSettings, WriterStatus } from "../types";
+import type { EventSummary, HostSettings, WriterStatus } from "../types";
 import { Button, Field, PageHeader, Skeleton, StatusChip, Toggle } from "../components";
 import { Icon } from "../icons";
 import { BackupCard } from "./Backups";
@@ -34,6 +34,7 @@ export function SettingsView({
   onBotLock,
   botOffReason,
   backupRefresh,
+  mode,
 }: {
   settings: HostSettings;
   dirty: boolean;
@@ -48,6 +49,7 @@ export function SettingsView({
   onBotLock: (writer: WriterStatus | "unknown") => void;
   botOffReason: "foreign" | "lost" | "free" | "unknown" | null;
   backupRefresh: number;
+  mode?: EventSummary["mode"];
 }) {
   const [backupDialogOpen, setBackupDialogOpen] = useState(false);
   function update<K extends keyof HostSettings>(
@@ -255,8 +257,9 @@ export function SettingsView({
                 <div>
                   <span className="field-label">Announcement channel</span>
                   <span className="field-help">
-                    Round openings, deadlines, and a record that the schedule
-                    did not change.
+                    {mode === "Async"
+                      ? "Wave releases, deadlines, and a record that the schedule did not change."
+                      : "Round openings, deadlines, and a record that the schedule did not change."}
                   </span>
                 </div>
                 <span className="channel-map__value">
@@ -396,7 +399,7 @@ export function SettingsView({
                     releases: next,
                   })
                 }
-                label="Round releases"
+                label={mode === "Async" ? "Wave releases" : "Round releases"}
                 description="Tell me when new tracks go out."
               />
             </div>

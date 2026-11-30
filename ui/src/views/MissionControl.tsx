@@ -218,7 +218,7 @@ export function MissionControlView({
       >
         <Icon name={event.openSchedule ? "eye-off" : "shield"} size={16} />
         {event.openSchedule
-          ? "Open schedule is on. Everyone can see who edits which track in each round. Seed owners, titles, and comments stay hidden until the reveal."
+          ? `Open schedule is on. Everyone can see who edits which track in each ${event.mode === "Async" ? "wave" : "round"}. Seed owners, titles, and comments stay hidden until the reveal.`
           : messages.privacy}
       </p>
 
@@ -362,7 +362,7 @@ export function MissionControlView({
                     <dd>{fact.value}</dd>
                   </div>
                 ))}
-              {event.revealEstimateAt ? (
+              {event.revealEstimateAt && event.mode !== "Async" ? (
                 <div className="facts__row">
                   <dt>Reveal estimate</dt>
                   <dd>
@@ -752,8 +752,7 @@ function AsyncCard({
         <div>
           <h2 id="async-overview-title">Async queue</h2>
           <p className="card__subtitle">
-            One global queue. People claim when they are ready. No rounds and no
-            group labels.
+            One global queue. People claim when they are ready. No fixed groups.
           </p>
         </div>
         <StatusChip tone="info">Claim-first</StatusChip>
@@ -778,20 +777,21 @@ function AsyncCard({
           </dd>
         </div>
       </dl>
-      <div className="seed-round-row">
-        <p className="field-help">
-          Next wave {overview.nextWave} · {formatInstant(overview.nextReleaseAt, zone)}
-        </p>
-        {event.stage === "Active" ? (
-          <Button
-            variant="secondary"
-            icon="refresh"
-            onClick={() => onAction("Dispatch async wave")}
-          >
-            Send offers now
-          </Button>
-        ) : null}
-      </div>
+        <div className="seed-round-row">
+          <p className="field-help">
+            Next wave {overview.nextWave} · {formatInstant(overview.nextReleaseAt, zone)}
+          </p>
+          {event.stage === "Active" &&
+          data.nextAction?.actionLabel !== "Send offers now" ? (
+            <Button
+              variant="secondary"
+              icon="refresh"
+              onClick={() => onAction("Dispatch async wave")}
+            >
+              Send offers now
+            </Button>
+          ) : null}
+        </div>
       {overview.paused > 0 ? (
         <p className="field-help">
           {overview.paused} paused. They get no offers until they use /swap
@@ -896,7 +896,7 @@ function FirstRun({
             {botConfigured ? "Start setup" : "Connect the bot"}
           </Button>
           {botConfigured ? (
-            <p>Choose the event shape next. Nothing is sent until you open a round.</p>
+            <p>Choose the event shape next. Nothing is sent until you start the event.</p>
           ) : null}
         </div>
       </div>

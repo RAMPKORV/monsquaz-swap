@@ -830,7 +830,11 @@ pub fn open_seed_round(
         event_id,
         now,
         "Host",
-        "Seed round opened",
+        if settings.mode == Mode::Async {
+            "Seed intake opened"
+        } else {
+            "Seed round opened"
+        },
         None,
         &serde_json::json!({
             "round": 1,
@@ -927,6 +931,7 @@ pub fn reopen_seed_round(
     now: i64,
 ) -> Result<(), EngineError> {
     let event = load_event(db, event_id)?;
+    let settings = parse_settings(&event)?;
     require_state(
         &event,
         EventState::ScheduleReview,
@@ -977,7 +982,11 @@ pub fn reopen_seed_round(
         event_id,
         now,
         "Host",
-        "Seed round reopened",
+        if settings.mode == Mode::Async {
+            "Seed intake reopened"
+        } else {
+            "Seed round reopened"
+        },
         None,
         &serde_json::json!({ "deadlineAt": deadline_at }).to_string(),
     )?;
@@ -1342,7 +1351,11 @@ pub fn lock_roster(db: &Db, event_id: &str, now: i64) -> Result<LockOutcome, Eng
         event_id,
         now,
         "Host",
-        "Seed round closed and roster locked",
+        if settings.mode == Mode::Async {
+            "Seed intake closed and roster locked"
+        } else {
+            "Seed round closed and roster locked"
+        },
         None,
         &serde_json::json!({ "active": active, "fillIns": fill_ins }).to_string(),
     )?;
@@ -5286,6 +5299,22 @@ fn is_playable(extension: &str) -> bool {
 /// Build the reveal ZIP: one final audio file per track plus a credits JSON.
 pub fn reveal_zip(db: &Db, store: &BlobStore, event_id: &str) -> Result<Vec<u8>, EngineError> {
     let package = reveal_package(db, event_id)?;
+    let event = load_event(db, event_id)?;
+    let mode = parse_settings(&event)?.mode;
+    // Classic credits name the round index; async credits name the wave.
+    let credit_json = |credit: &CreditEntry| {
+        let mut entry = serde_json::json!({
+            "name": credit.display_name,
+            "status": format!("{:?}", credit.status),
+            "fillIn": credit.fill_in,
+        });
+        if mode == Mode::Async {
+            entry["wave"] = serde_json::json!(credit.round + 1);
+        } else {
+            entry["round"] = serde_json::json!(credit.round);
+        }
+        entry
+    };
     let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
@@ -5317,12 +5346,7 @@ pub fn reveal_zip(db: &Db, store: &BlobStore, event_id: &str) -> Result<Vec<u8>,
             "title": track.title,
             "seedOwner": track.seed_owner_name,
             "file": name,
-            "credits": track.credits.iter().map(|credit| serde_json::json!({
-                "round": credit.round,
-                "name": credit.display_name,
-                "status": format!("{:?}", credit.status),
-                "fillIn": credit.fill_in,
-            })).collect::<Vec<_>>(),
+            "credits": track.credits.iter().map(credit_json).collect::<Vec<_>>(),
         }));
     }
     let seal = match verify_commitment(db, event_id) {

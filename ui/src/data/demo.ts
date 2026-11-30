@@ -121,7 +121,7 @@ export async function demoMissionControl(
     mission.event.packType = packType;
     mission.event.packNeeded = packType !== "None";
     // Mirror the host next action for the pack type.
-    if (mission.nextAction) {
+    if (mission.nextAction && mission.event.mode === "Classic") {
       mission.nextAction.detail =
         packType === "None"
           ? "Set the seed deadline. Round 1 is the seed round."

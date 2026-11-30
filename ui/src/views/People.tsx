@@ -561,10 +561,11 @@ export function PeopleView({
               </ul>
             ) : (
               <p>
-                The bot sends one DM with Confirm and Decline. Only a confirm
-                returns the person, with planned turns from the next round that
-                opens. A skipped turn stays skipped. The invitation expires
-                after 7 days.
+                The bot sends one DM with Confirm and Decline.{" "}
+                {data.event?.mode === "Async"
+                  ? "Only a confirm returns the person to the queue. Offers resume at the next wave. A skipped turn stays skipped."
+                  : "Only a confirm returns the person, with planned turns from the next round that opens. A skipped turn stays skipped."}{" "}
+                The invitation expires after 7 days.
               </p>
             )
           ) : (
@@ -611,7 +612,13 @@ export function PeopleView({
             </>
           }
         >
-          {strictAway ? (
+          {data.event?.mode === "Async" ? (
+            <p>
+              Async events send offers in waves, so an away range does not
+              change a plan. Use Pause to stop this person&apos;s offers until
+              they are ready again.
+            </p>
+          ) : strictAway ? (
             <p className="dialog__warning">
               This blocks the whole schedule until the dates are removed:
               everyone edits every round in this event.

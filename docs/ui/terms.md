@@ -35,5 +35,7 @@ Rules:
 
 - The mode name appears only when the consequence differs. Async has seed intake
   and waves; classic has a seed round and rounds.
+- Async host copy says queue, wave, and release. It never says round. Classic
+  host copy keeps round numbers (R01..RN). MSW-204.
 - Fix a banned term in the copy catalog, not at the call site.
 - An exception needs a reason and an expiry in `docs/ui/terms-allow.json`.

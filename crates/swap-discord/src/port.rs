@@ -207,6 +207,9 @@ pub enum DiscordError {
     NoMutualGuild,
     #[error("the Discord user does not exist")]
     UnknownUser,
+    /// The message was deleted, or the bot never sent it.
+    #[error("the Discord message does not exist")]
+    UnknownMessage,
     #[error("Discord says the bot lacks access")]
     MissingAccess,
     #[error("Discord rate-limited the request")]
@@ -311,6 +314,15 @@ pub trait DiscordPort: Send + Sync {
         channel_id: &DiscordChannelId,
         message_id: &MessageId,
         message: OutboundMessage,
+    ) -> Result<(), DiscordError>;
+
+    /// Pin a message in a channel. The bot needs the Manage Messages
+    /// permission. A channel holds at most 50 pins, and a person can unpin
+    /// the message. The caller treats a failure as a non-fatal notice.
+    async fn pin_channel_message(
+        &self,
+        channel_id: &DiscordChannelId,
+        message_id: &MessageId,
     ) -> Result<(), DiscordError>;
 
     /// Answer an interaction with an ephemeral message (callback type 4,
@@ -452,8 +464,12 @@ struct FakeState {
     fail_next_thread: Option<DiscordError>,
     fail_next_fetch: Option<DiscordError>,
     fail_next_channel_message: Option<DiscordError>,
+    fail_next_edit: Option<DiscordError>,
+    fail_next_pin: Option<DiscordError>,
     lose_next_response: bool,
     nonces: HashMap<String, MessageId>,
+    /// Pinned messages, in the order that the bot pinned them.
+    pins: Vec<(DiscordChannelId, MessageId)>,
 }
 
 #[derive(Debug, Default)]
@@ -524,6 +540,31 @@ impl FakeDiscord {
         self.lock().fail_next_channel_message = Some(error);
     }
 
+    /// Make the next channel edit fail, as when the bot lacks a permission.
+    pub fn fail_next_edit(&self, error: DiscordError) {
+        self.lock().fail_next_edit = Some(error);
+    }
+
+    /// Make the next pin fail, as when the bot lacks Manage Messages.
+    pub fn fail_next_pin(&self, error: DiscordError) {
+        self.lock().fail_next_pin = Some(error);
+    }
+
+    /// Remove a pin, as a person can in Discord.
+    pub fn unpin(&self, channel_id: &DiscordChannelId, message_id: &MessageId) {
+        self.lock()
+            .pins
+            .retain(|(channel, message)| !(channel == channel_id && message == message_id));
+    }
+
+    /// Delete a channel message, as a person can in Discord.
+    pub fn delete_channel_message(&self, channel_id: &DiscordChannelId, message_id: &MessageId) {
+        let mut state = self.lock();
+        state
+            .channel_log
+            .retain(|(channel, sent)| !(channel == channel_id && &sent.message_id == message_id));
+    }
+
     /// Accept the next message, then report a timeout, as when the HTTP
     /// response is lost after Discord stored the message.
     pub fn lose_next_response(&self) {
@@ -556,6 +597,11 @@ impl FakeDiscord {
 
     pub fn edits(&self) -> Vec<EditedMessage> {
         self.lock().edits.clone()
+    }
+
+    /// Every message that the bot pinned, oldest first.
+    pub fn pins(&self) -> Vec<(DiscordChannelId, MessageId)> {
+        self.lock().pins.clone()
     }
 
     pub fn ephemeral_replies(&self) -> Vec<EphemeralReply> {
@@ -918,12 +964,46 @@ impl DiscordPort for FakeDiscord {
         message: OutboundMessage,
     ) -> Result<(), DiscordError> {
         let mut state = self.lock();
+        if let Some(error) = state.fail_next_edit.take() {
+            return Err(error);
+        }
         let entry = state
             .channel_log
             .iter_mut()
             .find(|(channel, sent)| channel == channel_id && &sent.message_id == message_id)
-            .ok_or_else(|| DiscordError::Other("Discord API error 10008".to_string()))?;
-        entry.1.content = message.content;
+            .ok_or(DiscordError::UnknownMessage)?;
+        entry.1.content = message.content.clone();
+        state.edits.push(EditedMessage {
+            user_id: DiscordUserId::new(""),
+            message_id: message_id.clone(),
+            message,
+        });
+        Ok(())
+    }
+
+    async fn pin_channel_message(
+        &self,
+        channel_id: &DiscordChannelId,
+        message_id: &MessageId,
+    ) -> Result<(), DiscordError> {
+        let mut state = self.lock();
+        if let Some(error) = state.fail_next_pin.take() {
+            return Err(error);
+        }
+        if !state
+            .channel_log
+            .iter()
+            .any(|(channel, sent)| channel == channel_id && &sent.message_id == message_id)
+        {
+            return Err(DiscordError::UnknownMessage);
+        }
+        if !state
+            .pins
+            .iter()
+            .any(|(channel, message)| channel == channel_id && message == message_id)
+        {
+            state.pins.push((channel_id.clone(), message_id.clone()));
+        }
         Ok(())
     }
 

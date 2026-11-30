@@ -147,6 +147,7 @@
         "roundWindowHours": 24,
         "rounds": null,
         "scheduleVisibility": "Hidden",
+        "statusPost": true,
         "swapCadence": "K rounds"
       },
       "editable": [
@@ -176,7 +177,8 @@
         "quiet_hours",
         "fill_in_window",
         "fill_in_claim_window",
-        "fill_in_flow"
+        "fill_in_flow",
+        "status_post"
       ],
       "event": null,
       "firstRun": true,

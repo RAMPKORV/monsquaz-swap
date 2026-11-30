@@ -622,6 +622,10 @@ pub struct EventDraftDto {
     fill_in_claim_window_hours: Option<i64>,
     #[serde(default)]
     fill_in_flow: Option<FillInFlow>,
+    /// Keep one status post in the announcement channel (MSW-196). The
+    /// default is on. A missing value keeps the stored value.
+    #[serde(default)]
+    status_post: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -932,6 +936,7 @@ fn settings_from_draft(draft: &EventDraftDto, base: &EventSettings) -> EventSett
         fill_in_window_secs: draft.fill_in_window_hours.unwrap_or(24) * 3600,
         fill_in_claim_window_secs: draft.fill_in_claim_window_hours.unwrap_or(6) * 3600,
         fill_in_flow: draft.fill_in_flow.unwrap_or_default(),
+        status_post: draft.status_post.unwrap_or(base.status_post),
         // shortcut: the setup UI has no skip visibility control, add one when setup gains reveal options
         ..base.clone()
     }
@@ -970,6 +975,7 @@ fn default_draft() -> EventDraftDto {
         fill_in_window_hours: Some(24),
         fill_in_claim_window_hours: Some(6),
         fill_in_flow: Some(FillInFlow::HostAppoints),
+        status_post: Some(true),
     }
 }
 
@@ -1031,6 +1037,7 @@ fn draft_from(event: &EventRecord, settings: &EventSettings) -> EventDraftDto {
         fill_in_window_hours: Some(settings.fill_in_window_secs / 3600),
         fill_in_claim_window_hours: Some(settings.fill_in_claim_window_secs / 3600),
         fill_in_flow: Some(settings.fill_in_flow),
+        status_post: Some(settings.status_post),
     }
 }
 
@@ -1499,7 +1506,12 @@ pub async fn host_update_event(
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
         let host_settings = read_settings(&app).unwrap_or_default();
-        update_host_event(&db, draft, &host_settings.timezone)
+        let data = update_host_event(&db, draft, &host_settings.timezone);
+        if data.is_ok() {
+            #[cfg(feature = "live")]
+            app.state::<crate::live_runtime::LiveRuntime>().wake();
+        }
+        data
     })
     .await
 }
@@ -7560,9 +7572,15 @@ mod tests {
         let started = start_host_event_with_channel(&db, Some("announce"), false).unwrap();
         assert!(started.committed);
         assert_eq!(started.commitment, plan.commitment);
-        assert_eq!(DeliveryRepo::count_pending(db.conn()).unwrap(), 1);
-
         let pending = DeliveryRepo::pending(db.conn(), 10).unwrap();
+        assert_eq!(
+            pending
+                .iter()
+                .filter(|delivery| delivery.kind == "channel")
+                .count(),
+            1,
+            "the announcement holds the commitment"
+        );
         let channel = pending
             .iter()
             .find(|delivery| delivery.kind == "channel")

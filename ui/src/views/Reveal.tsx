@@ -1016,23 +1016,7 @@ export function RevealView({
             </p>
           ) : null}
           <p className="dialog__meta">
-            The album has {countOf(data.album.length, "track")}. Check every
-            comment first.{" "}
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => {
-                setConfirmPublish(false);
-                // Focus moves after the dialog has closed and given focus back.
-                window.setTimeout(() => {
-                  const heading = document.getElementById("reveal-comments-title");
-                  heading?.scrollIntoView?.({ block: "start" });
-                  heading?.focus();
-                }, 0);
-              }}
-            >
-              Open comments
-            </button>
+            The album has {countOf(data.album.length, "track")}.
           </p>
         </Dialog>
       ) : null}

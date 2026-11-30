@@ -92,6 +92,8 @@ pub enum BackupError {
     InvalidHash,
     #[error("the restore applied the backup, but the audit entry failed: {0}")]
     AppliedAudit(#[source] DbError),
+    #[error("the backup is complete")]
+    Complete,
     #[error("type {0} to confirm")]
     Confirmation(&'static str),
 }
@@ -696,6 +698,23 @@ pub fn purge(root: &Path, confirmation: &str) -> Result<PruneReport, BackupError
         }
     }
     Ok(report)
+}
+
+/// Remove one incomplete snapshot. The app cannot restore it, so no prune set
+/// holds it. A complete snapshot stays; delete all backups removes those.
+pub fn delete_incomplete(root: &Path, id: &str) -> Result<(), BackupError> {
+    let _guard = BACKUP_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let dir = snapshot_dir(root, id)?;
+    if read_manifest(&dir).is_ok() {
+        return Err(BackupError::Complete);
+    }
+    // Hide the snapshot with one rename, then delete it, as prune does.
+    let hidden = root.join(SNAPSHOTS).join(format!("{TMP_PREFIX}{id}"));
+    fs::rename(&dir, &hidden)?;
+    fs::remove_dir_all(&hidden)?;
+    Ok(())
 }
 
 fn sweep_blobs(blobs: &Path, marked: &BTreeSet<String>) -> Result<usize, BackupError> {

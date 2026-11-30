@@ -562,7 +562,9 @@ export function Dialog({
           {bodyOverflows ? (
             <span className="dialog__more">Scroll for more</span>
           ) : null}
-          {footer}
+          {/* The actions stay together; a narrow dialog wraps the group, not
+              the primary alone under the secondaries (MSW-249). */}
+          <div className="dialog__actions">{footer}</div>
         </div>
       </div>
     </div>,

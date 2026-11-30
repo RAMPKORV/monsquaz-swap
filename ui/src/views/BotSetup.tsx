@@ -9,6 +9,7 @@ import type {
 } from "../types";
 import {
   clearBotSetup,
+  initialScenario,
   isDemoMode,
   loadBotChannels,
   loadBotGuilds,
@@ -20,7 +21,7 @@ import {
 } from "../data/client";
 import {
   demoBotChannels,
-  demoBotPreview,
+  demoBotPreviewFor,
   demoGuilds,
   demoMembers,
 } from "../data/demo";
@@ -121,7 +122,7 @@ export function BotSetupDialog({
       return null;
     }
     if (demo && (settings.botConfigured || demoErrorKey === "keychain")) {
-      return demoBotPreview;
+      return demoBotPreviewFor(initialScenario());
     }
     if (settings.botConfigured && settings.botIdentity) {
       return {

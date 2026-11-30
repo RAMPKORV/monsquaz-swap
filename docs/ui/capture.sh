@@ -413,6 +413,11 @@ shot settings-bot-test-intent-off-light-1024 "view=settings&dialog=bot&theme=lig
 shot settings-bot-test-intent-off-light-640 "view=settings&dialog=bot&theme=light" 640 900
 shot settings-bot-dialog-keychain-dark-1280 "view=settings&dialog=bot&botError=keychain" 1280 800
 shot settings-bot-dialog-confirm-dark-1280 "view=settings&dialog=bot&botError=confirm" 1280 800
+shot settings-bot-dialog-long-dark-1280 "view=settings&dialog=bot&state=long" 1280 800
+shot settings-bot-dialog-long-light-1280 "view=settings&dialog=bot&state=long&theme=light" 1280 800
+shot settings-bot-dialog-long-dark-1024 "view=settings&dialog=bot&state=long" 1024 700
+shot settings-bot-dialog-long-dark-640 "view=settings&dialog=bot&state=long" 640 900
+shot settings-bot-dialog-long-dark-zoom200 "view=settings&dialog=bot&state=long" 640 400
 shot settings-dirty-dark-1280 "view=settings&dirty=1" 1280 800
 shot settings-dirty-dark-1024 "view=settings&dirty=1" 1024 700
 

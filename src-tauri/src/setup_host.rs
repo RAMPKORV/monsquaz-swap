@@ -331,8 +331,10 @@ fn live_port(_token: &str) -> Result<std::sync::Arc<dyn DiscordPort>, String> {
     Err("this build does not include Discord support".to_string())
 }
 
+// The screen shows the bot name only. The id stays in `bot_id` for the invite
+// url and never reaches the UI (D-077).
 fn identity_label(identity: &BotIdentity) -> String {
-    format!("{} ({})", identity.username, identity.id)
+    identity.username.clone()
 }
 
 async fn preview(directory: &dyn SetupDirectory, token: &str) -> Result<BotPreviewDto, String> {
@@ -483,7 +485,7 @@ async fn save_setup(
         .as_ref()
         .and_then(|application| application.owner.clone());
     settings.bot_configured = true;
-    settings.bot_identity = format!("{} ({})", identity.username, identity.id);
+    settings.bot_identity = identity_label(&identity);
     settings.bot_owner_id = owner
         .as_ref()
         .map(|owner| owner.id.clone())
@@ -996,7 +998,9 @@ mod tests {
     async fn validation_returns_the_identity_and_invite_url() {
         let directory = FakeDirectory::valid();
         let preview = preview(&directory, &token()).await.unwrap();
-        assert_eq!(preview.identity, "Monsquaz Bot (900)");
+        assert_eq!(preview.identity, "Monsquaz Bot");
+        assert!(!preview.identity.contains("900"));
+        assert_eq!(preview.bot_id, "900");
         assert!(preview.invite_url.contains("client_id=900"));
         assert!(
             preview
@@ -1137,7 +1141,7 @@ mod tests {
             .unwrap();
         assert_eq!(session.token(), Some(token()));
         assert_eq!(settings.token_storage, "session");
-        assert_eq!(settings.bot_identity, "Monsquaz Bot (900)");
+        assert_eq!(settings.bot_identity, "Monsquaz Bot");
     }
 
     #[tokio::test]
@@ -1469,7 +1473,7 @@ mod tests {
         session.set("session-token").unwrap();
         let mut settings = settings();
         settings.bot_configured = true;
-        settings.bot_identity = "Monsquaz Bot (900)".to_string();
+        settings.bot_identity = "Monsquaz Bot".to_string();
         settings.bot_owner_id = "77".to_string();
         settings.bot_owner_name = "Robin".to_string();
         settings.token_storage = "keychain".to_string();

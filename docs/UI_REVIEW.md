@@ -52,9 +52,12 @@ matrix at 1280×800, 1024×700, and 640×400, checks overflow and clipping with
 Refract, checks text contrast and keyboard focus with Playwright, and checks
 the CSS policy in `design/policy.json`. The `shell` rule also checks that the
 side menu, the top bar, and the band stay in the viewport before and after the
-content scrolls. Existing accepted debt lives in `design/baseline.json`. The
-rules and the change process are in `ai-rules/DESIGN.md`. Use
-`scripts/design-check.sh --only <page>` to run one page while you work.
+content scrolls. It also checks overlap: a text box must not paint over a
+button or an input. The `overlap-fixture-fail` and `overlap-fixture-pass`
+pages prove that rule on every run. Existing accepted debt lives in
+`design/baseline.json`. The rules and the change process are in
+`ai-rules/DESIGN.md`. Use `scripts/design-check.sh --only <page>` to run one
+page while you work.
 
 The review waves do not replace the gate. The gate does not replace the review
 waves. A screenshot can show a beautiful layout with a clipped control; the
@@ -227,6 +230,8 @@ request. Prose is not a fix.
 | Evidence is stale, duplicated, or the wrong size | `scripts/evidence-check.mjs` |
 | Lost stack rule or cramped rhythm: a label touches its help, a control touches its help, or the next label sits as close as the help | `text-rhythm` and the subject-rule `unstyled-class` check in `scripts/design-check.mjs` (MSW-174) |
 | The shell scrolls with the page, so the menu or the top bar leaves the viewport | the `shell` rule in `scripts/design-check.mjs` and its must-fail fixture page |
+| A long value escapes its track and paints under a control | the overlap rule in `scripts/design-check.mjs`, with the `overlap-fixture-*` self-test pages |
+| A raw Discord id, url, or path appears on screen | the D-077 pass in the review waves; the id stays internal |
 
 ## Review rounds
 

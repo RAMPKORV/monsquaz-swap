@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Overlap fixture that must fail</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 24px;
+        background: #fff;
+        color: #111;
+        font: 14px/1.5 system-ui, sans-serif;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+        width: min(420px, 100%);
+        padding: 8px;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+      }
+      .row__copy {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .row__actions {
+        display: flex;
+        gap: 8px;
+      }
+      button {
+        min-width: 24px;
+        min-height: 32px;
+        padding: 0 12px;
+        font: inherit;
+      }
+    </style>
+  </head>
+  <body data-app-status="ready">
+    <!-- The value track has no min-width and the token cannot break, so the
+         text paints under the action buttons. The overlap rule must report
+         this page. -->
+    <div class="row">
+      <span class="row__copy">
+        <span class="row__label">Bot identity</span>
+        <span class="row__value">SwapTest1AndAReallyLongUnbreakableDisplayName1576631372657983781</span>
+      </span>
+      <span class="row__actions">
+        <button type="button">Open invite</button>
+        <button type="button">Refresh servers</button>
+      </span>
+    </div>
+  </body>
+</html>

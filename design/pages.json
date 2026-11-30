@@ -340,6 +340,14 @@
       "query": "demo=1&static=1&view=settings&dialog=bot"
     },
     {
+      "id": "settings-bot-long",
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=long"
+    },
+    {
+      "id": "settings-bot-long-light",
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=long&theme=light"
+    },
+    {
       "id": "settings-backups",
       "query": "demo=1&static=1&view=settings&scroll=backups&theme=dark",
       "contrast": true,
@@ -552,6 +560,14 @@
       "id": "settings-gateway-no-lock",
       "query": "demo=1&static=1&view=settings&backup=no-lock&theme=dark",
       "contrast": true
+    },
+    {
+      "id": "overlap-fixture-fail",
+      "fixture": "overlap-fail"
+    },
+    {
+      "id": "overlap-fixture-pass",
+      "fixture": "overlap-pass"
     }
   ]
 }

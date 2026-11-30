@@ -4287,6 +4287,48 @@ fn mission_control_with_health(
             pass_only: false,
         });
     }
+    // MSW-258: a refused seed is a host alert. One card per participant,
+    // track, and reason. The card names the reason and the fix, and never the
+    // track code. An accepted seed resolves the row, so the card goes. The
+    // card lives while the app still takes seeds: the open seed round, or an
+    // async event that accepts late seeds.
+    let takes_late_seeds = settings_json.mode == Mode::Async
+        && settings_json.async_late_seeds == Some(true)
+        && event.state == EventState::Active;
+    if ((!roster_locked && event_summary.seed_round_open) || takes_late_seeds)
+        && let Ok(refusals) = swap_db::SeedRefusalRepo::list_open(db.conn(), &event.id)
+    {
+        for refusal in refusals {
+            decisions.push(DecisionDto {
+                id: format!("seed-refused-{}-{}", refusal.user_id, refusal.reason_code),
+                kind: "Seeds".to_string(),
+                title: format!("{} sent a seed that was refused", refusal.display_name),
+                detail: format!(
+                    "File {}: {} {}",
+                    refusal.filename, refusal.reason, refusal.fix
+                ),
+                due: "Before roster lock".to_string(),
+                action_label: "Review participants".to_string(),
+                assignment_id: None,
+                decision_id: None,
+                requested_hours: None,
+                deadline: None,
+                new_deadline: None,
+                extensions_used: None,
+                due_at: Some(refusal.created_at),
+                track_code: None,
+                round_no: None,
+                can_reoffer: false,
+                holder_name: Some(refusal.display_name.clone()),
+                holder_state: None,
+                holder_id: None,
+                holder_strikes: 0,
+                outage_from: None,
+                outage_to: None,
+                pass_only: false,
+            });
+        }
+    }
     // A decision from an earlier phase is not a call to action. The reveal
     // closes every open decision; an older backup can still hold one, so the
     // mission never shows a card from a finished event or a closed round.
@@ -7530,6 +7572,133 @@ mod tests {
             .find(|fact| fact.label == "People")
             .unwrap();
         assert_eq!(people.value, "3 active");
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    // MSW-258: one host card per participant, track, and reason. The card
+    // names the person and the fix, never the track code. A retry storm keeps
+    // one card, and the card goes when the seed arrives.
+    #[test]
+    fn a_refused_seed_is_one_host_card_until_the_seed_arrives() {
+        let (db, directory) = test_db("seed-refused-card");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Refusals".to_string(),
+                rounds: Some(2),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        seed_person(&db, &created.id, "u-dana", "Dana");
+        seed_person(&db, &created.id, "u-eli", "Eli");
+        let record = swap_db::SeedRefusalRecord {
+            event_id: created.id.clone(),
+            user_id: "u-dana".to_string(),
+            track_code: String::new(),
+            reason_code: "too_large".to_string(),
+            display_name: "Dana".to_string(),
+            filename: "R15.it".to_string(),
+            reason: "That file is 23.8 MB. This event takes up to 8 MB. Send a smaller file."
+                .to_string(),
+            fix: "Ask them for a smaller export, or raise the event's file limit.".to_string(),
+            created_at: now_secs(),
+        };
+        assert!(
+            swap_db::SeedRefusalRepo::record(db.conn(), &record).unwrap(),
+            "the first refusal is a new card"
+        );
+        // A retry with the same reason is the same refusal.
+        assert!(
+            !swap_db::SeedRefusalRepo::record(db.conn(), &record).unwrap(),
+            "a repeated refusal adds no card"
+        );
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        let cards: Vec<_> = mission
+            .decisions
+            .iter()
+            .filter(|decision| decision.id.starts_with("seed-refused-"))
+            .collect();
+        assert_eq!(cards.len(), 1);
+        assert!(cards[0].title.contains("Dana"));
+        assert!(cards[0].detail.contains("R15.it"));
+        assert!(cards[0].detail.contains("23.8 MB"));
+        assert!(cards[0].detail.contains("raise the event's file limit"));
+        assert!(cards[0].track_code.is_none());
+        assert!(!cards[0].detail.contains("Eli"));
+
+        // A different reason is a different card.
+        let mut empty = record.clone();
+        empty.reason_code = "empty".to_string();
+        empty.reason =
+            "That file is empty. Export the track again and send the new file.".to_string();
+        assert!(swap_db::SeedRefusalRepo::record(db.conn(), &empty).unwrap());
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        assert_eq!(
+            mission
+                .decisions
+                .iter()
+                .filter(|decision| decision.id.starts_with("seed-refused-"))
+                .count(),
+            2
+        );
+
+        // The seed arrived: every card for that person goes.
+        swap_db::SeedRefusalRepo::resolve_for_user(db.conn(), &created.id, "u-dana", now_secs())
+            .unwrap();
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        assert!(
+            mission
+                .decisions
+                .iter()
+                .all(|decision| !decision.id.starts_with("seed-refused-")),
+            "an accepted seed clears the refusal cards"
+        );
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn a_refusal_card_hides_the_track_code_of_a_replacement() {
+        let (db, directory) = test_db("seed-refused-track");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Track Refusal".to_string(),
+                rounds: Some(2),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        seed_person(&db, &created.id, "u-dana", "Dana");
+        seed_track(&db, &created.id, "SD4NA", "u-dana");
+        swap_db::SeedRefusalRepo::record(
+            db.conn(),
+            &swap_db::SeedRefusalRecord {
+                event_id: created.id.clone(),
+                user_id: "u-dana".to_string(),
+                track_code: "SD4NA".to_string(),
+                reason_code: "too_large".to_string(),
+                display_name: "Dana".to_string(),
+                filename: "R15.it".to_string(),
+                reason: "Send a smaller file.".to_string(),
+                fix: "Ask them for a smaller export.".to_string(),
+                created_at: now_secs(),
+            },
+        )
+        .unwrap();
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        let card = mission
+            .decisions
+            .iter()
+            .find(|decision| decision.id.starts_with("seed-refused-"))
+            .unwrap();
+        assert!(card.track_code.is_none());
+        assert!(!card.detail.contains("SD4NA"));
+        assert!(!card.title.contains("SD4NA"));
 
         drop(db);
         fs::remove_dir_all(directory).unwrap();

@@ -674,6 +674,24 @@ DROP TABLE audit_log;
 ALTER TABLE audit_log_new RENAME TO audit_log;
 
 CREATE INDEX audit_by_event ON audit_log(event_id, at);
+-- Migration 020: a refused seed raises one host alert (MSW-258). The key is
+-- the participant, the track, and the reason, so a retry storm keeps one row.
+-- The seed text and the reason never reach the participant-facing card.
+CREATE TABLE seed_refusals (
+    event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL,
+    track_code TEXT NOT NULL DEFAULT '',
+    reason_code TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    filename TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    fix TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    resolved_at INTEGER,
+    PRIMARY KEY (event_id, user_id, track_code, reason_code)
+) STRICT;
+
+CREATE INDEX seed_refusals_open ON seed_refusals(event_id) WHERE resolved_at IS NULL;
 "#,
 ];
 

@@ -348,8 +348,16 @@
       "name": "SwapGuidance",
       "spec": "specs/tla/SwapGuidance.tla",
       "configs": ["specs/tla/SwapGuidancePR.cfg", "specs/tla/SwapGuidanceNightly.cfg", "specs/tla/SwapGuidanceMutation.cfg", "specs/tla/SwapGuidanceMutation.tla"],
-      "actions": ["SendSeed", "Claim", "SkipOffer", "SkipClaimed", "Submit", "AskExtend", "Leave", "AnswerRestore", "Deadline", "ExpireOffer", "RestoreExpire", "LockRoster", "StartEvent", "OpenRound", "AssignFill", "Pass", "HostExtend", "MarkMissed", "InviteBack", "MapChannel", "Reveal"],
+      "actions": ["SendSeed", "Refuse", "Claim", "SkipOffer", "SkipClaimed", "Submit", "AskExtend", "Leave", "AnswerRestore", "Deadline", "ExpireOffer", "RestoreExpire", "LockRoster", "StartEvent", "OpenRound", "AssignFill", "Pass", "HostExtend", "MarkMissed", "InviteBack", "MapChannel", "Reveal"],
       "covers": [
+        {
+          "path": "crates/swap-engine/src/inbound.rs",
+          "functions": ["join_seed (seed refusal)", "record_seed_refusal", "seed_refusal"]
+        },
+        {
+          "path": "crates/swap-engine/src/copy.rs",
+          "functions": ["seed_refused_*"]
+        },
         {
           "path": "crates/swap-engine/src/delivery.rs",
           "functions": ["offer_content", "offer_buttons", "leave_button", "restore_buttons", "RESTORE_TEXT", "PendingDelivery::ActionPrompt"]
@@ -376,7 +384,7 @@
         },
         {
           "path": "src-tauri/src/host.rs",
-          "functions": ["host_mission_control (next_action)", "event_phase"]
+          "functions": ["host_mission_control (next_action)", "host_mission_control (seed refusal card)", "event_phase"]
         },
         {
           "path": "ui/src/views/MissionControl.tsx",

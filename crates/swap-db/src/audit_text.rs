@@ -117,6 +117,10 @@ fn copy_for(action: &str) -> Option<(&'static str, &'static str)> {
         "Schedule generated" => ("Schedule", "The planner generated a draft schedule."),
         "Track title set" => ("Track", "The holder named the track."),
         "Seed deadline moved" => ("Seed round", "The host moved the seed deadline."),
+        "Seed refused" => (
+            "Seed",
+            "The app refused a seed and told the person the reason.",
+        ),
         "Seed replaced" => (
             "Seed",
             "The participant replaced their seed before the lock.",
@@ -269,6 +273,7 @@ mod tests {
             "Schedule edited",
             "Schedule generated",
             "Seed deadline moved",
+            "Seed refused",
             "Seed replaced",
             "Seed round closed and roster locked",
             "Seed round opened",

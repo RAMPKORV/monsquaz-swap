@@ -37,12 +37,12 @@ const roster: PersonRow[] = [
     id: "late",
     displayName: "Late",
     late: true,
-    holding: { trackCode: "SP6SB8", roundNo: 3 },
+    holding: { trackCode: "SP6SB8", roundNo: 3, state: "Claimed", dueAt: null, lateAddedByHost: false },
   }),
   row({
     id: "editing",
     displayName: "Editing",
-    holding: { trackCode: "SUENNZ", roundNo: 3 },
+    holding: { trackCode: "SUENNZ", roundNo: 3, state: "Claimed", dueAt: null, lateAddedByHost: false },
   }),
   row({ id: "expired", displayName: "Expired", expiryStrikes: 2 }),
   row({ id: "left", displayName: "Left", status: "Left" }),
@@ -51,7 +51,7 @@ const roster: PersonRow[] = [
     displayName: "Fill",
     role: "Fill-in",
     seedTrack: null,
-    holding: { trackCode: "SV76T6", roundNo: 3 },
+    holding: { trackCode: "SV76T6", roundNo: 3, state: "Claimed", dueAt: null, lateAddedByHost: false },
   }),
 ];
 

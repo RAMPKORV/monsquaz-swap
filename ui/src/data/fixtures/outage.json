@@ -403,7 +403,7 @@
           },
           {
             "label": "Pack Id",
-            "value": "p2ca5cdf90a43e080"
+            "value": "p25bda316b7315dd7"
           },
           {
             "label": "Round",
@@ -428,11 +428,11 @@
           },
           {
             "label": "File hash",
-            "value": "2ca5cdf90a43e0801e9dbc2c69110fdc1a6838abae776986b9b7e327fc122048"
+            "value": "25bda316b7315dd72dc79550cf6db68691608f95497e89b17a981f70c4514520"
           },
           {
             "label": "File size",
-            "value": "45"
+            "value": "150"
           }
         ],
         "id": "audit-2",
@@ -661,7 +661,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "p25bda316b7315dd7",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 14,
@@ -1163,7 +1163,8 @@
           "label": "Reveal",
           "state": "next"
         }
-      ]
+      ],
+      "writer": null
     },
     "people": {
       "event": {
@@ -1180,7 +1181,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "p25bda316b7315dd7",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 14,
@@ -1332,7 +1333,10 @@
           "expiryStrikes": 0,
           "handoffsUsed": 2,
           "holding": {
+            "dueAt": 1795820400,
+            "lateAddedByHost": false,
             "roundNo": 3,
+            "state": "claimed",
             "trackCode": "SUENNZ"
           },
           "id": "284019376567818941",
@@ -1407,7 +1411,10 @@
           "expiryStrikes": 0,
           "handoffsUsed": 2,
           "holding": {
+            "dueAt": 1795798800,
+            "lateAddedByHost": false,
             "roundNo": 3,
+            "state": "claimed",
             "trackCode": "SP6SB8"
           },
           "id": "284019376599495465",
@@ -1428,7 +1435,10 @@
           "expiryStrikes": 0,
           "handoffsUsed": 0,
           "holding": {
+            "dueAt": 1795867200,
+            "lateAddedByHost": false,
             "roundNo": 3,
+            "state": "offered",
             "trackCode": "SCZ7MH"
           },
           "id": "284019376607414596",
@@ -1478,7 +1488,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "p25bda316b7315dd7",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 14,
@@ -2840,22 +2850,22 @@
           "title": "Groups are unequal"
         },
         {
-          "detail": "Phase 2 could not fill inside its groups. It uses all tracks and preserves the seen ledger. Later phases try groups again.",
+          "detail": "Phase 2 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
           "id": "group-fallback-1",
           "severity": "warn",
-          "title": "The planner used the global pool in a phase"
+          "title": "Phase 2 used the global pool"
         },
         {
-          "detail": "Phase 3 could not fill inside its groups. It uses all tracks and preserves the seen ledger. Later phases try groups again.",
+          "detail": "Phase 3 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
           "id": "group-fallback-2",
           "severity": "warn",
-          "title": "The planner used the global pool in a phase"
+          "title": "Phase 3 used the global pool"
         },
         {
-          "detail": "Phase 4 could not fill inside its groups. It uses all tracks and preserves the seen ledger. Later phases try groups again.",
+          "detail": "Phase 4 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
           "id": "group-fallback-3",
           "severity": "warn",
-          "title": "The planner used the global pool in a phase"
+          "title": "Phase 4 used the global pool"
         }
       ]
     },
@@ -3706,7 +3716,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "p25bda316b7315dd7",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 14,

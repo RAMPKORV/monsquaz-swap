@@ -811,7 +811,7 @@ describe("App", () => {
       screen.queryByRole("button", { name: "Publish reveal" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText(/public credits are hidden too/),
+      screen.getByText(/names are hidden on this screen only/i),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Show names|Hide names/ }));
     const off = await screen.findByRole("dialog", {
@@ -822,7 +822,7 @@ describe("App", () => {
       within(off).getByRole("button", { name: "Show names" }),
     );
     expect(
-      screen.getByText(/The reveal is published\. This window is the read-only show/),
+      screen.getByText(/The reveal is published\. Names, titles, credits, and comments are public/),
     ).toBeInTheDocument();
   });
 

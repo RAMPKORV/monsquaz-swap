@@ -489,6 +489,17 @@ pub fn receipt_content(track_code: &str, due_at: Option<i64>, late: bool) -> Str
     }
 }
 
+/// The DM when the host adds a file for a participant (MSW-201). The host
+/// name, any path, and the participant id stay out of the copy.
+pub fn host_added_file(track_code: &str, due_at: Option<i64>) -> String {
+    match due_at {
+        Some(due) => format!(
+            "The host added a file for track {track_code} on your behalf. You can still send a newer file until <t:{due}:f>."
+        ),
+        None => format!("The host added a file for track {track_code} on your behalf."),
+    }
+}
+
 /// The offer DM buttons: Claim this offer, Skip it, or Leave the event. The
 /// claim button carries the assignment, so a late press cannot claim a newer
 /// offer by mistake.

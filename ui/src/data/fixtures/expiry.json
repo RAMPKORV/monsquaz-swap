@@ -769,7 +769,7 @@
           },
           {
             "label": "Pack Id",
-            "value": "p2ca5cdf90a43e080"
+            "value": "p25bda316b7315dd7"
           },
           {
             "label": "Round",
@@ -794,11 +794,11 @@
           },
           {
             "label": "File hash",
-            "value": "2ca5cdf90a43e0801e9dbc2c69110fdc1a6838abae776986b9b7e327fc122048"
+            "value": "25bda316b7315dd72dc79550cf6db68691608f95497e89b17a981f70c4514520"
           },
           {
             "label": "File size",
-            "value": "45"
+            "value": "150"
           }
         ],
         "id": "audit-2",
@@ -1526,7 +1526,7 @@
         "name": "Async Autumn Queue",
         "nextRound": 3,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "p25bda316b7315dd7",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 10,
@@ -1626,7 +1626,8 @@
           "label": "Reveal",
           "state": "next"
         }
-      ]
+      ],
+      "writer": null
     },
     "people": {
       "event": {
@@ -1643,7 +1644,7 @@
         "name": "Async Autumn Queue",
         "nextRound": 3,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "p25bda316b7315dd7",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 10,
@@ -1860,7 +1861,7 @@
         "name": "Async Autumn Queue",
         "nextRound": 3,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "p25bda316b7315dd7",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 10,
@@ -2276,7 +2277,7 @@
         "name": "Async Autumn Queue",
         "nextRound": 3,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "p25bda316b7315dd7",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 10,

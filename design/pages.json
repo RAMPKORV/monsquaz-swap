@@ -83,6 +83,11 @@
       "contrast": true
     },
     {
+      "id": "people-add-file",
+      "query": "demo=1&static=1&view=people&menu=first&turn=holding",
+      "contrast": true
+    },
+    {
       "id": "mission-join",
       "query": "demo=1&static=1&view=mission&state=join-phase",
       "contrast": true
@@ -300,6 +305,26 @@
     {
       "id": "settings-bot",
       "query": "demo=1&static=1&view=settings&dialog=bot"
+    },
+    {
+      "id": "settings-bot-wait",
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=empty&botError=wait",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-wait-light",
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=empty&botError=wait&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-joined",
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=empty&botError=joined",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-joined-light",
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=empty&botError=joined&theme=light",
+      "contrast": true
     },
     {
       "id": "settings-bot-one-channel",

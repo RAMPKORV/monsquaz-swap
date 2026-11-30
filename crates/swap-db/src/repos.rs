@@ -671,6 +671,8 @@ pub struct AssignmentRecord {
     /// The last instant when the person can claim the offer. It is separate
     /// from the edit due time for a chain or host-list fill-in offer (D-069).
     pub claim_deadline_at: Option<i64>,
+    /// The host resolved this turn after its deadline (MSW-201).
+    pub late_by_host: bool,
 }
 
 struct RawAssignment {
@@ -688,6 +690,7 @@ struct RawAssignment {
     updated_at: i64,
     extension_secs: i64,
     claim_deadline_at: Option<i64>,
+    late_by_host: i64,
 }
 
 impl TryFrom<RawAssignment> for AssignmentRecord {
@@ -709,6 +712,7 @@ impl TryFrom<RawAssignment> for AssignmentRecord {
             updated_at: raw.updated_at,
             extension_secs: raw.extension_secs,
             claim_deadline_at: raw.claim_deadline_at,
+            late_by_host: raw.late_by_host != 0,
         })
     }
 }
@@ -729,6 +733,7 @@ fn row_to_raw_assignment(row: &Row<'_>) -> rusqlite::Result<RawAssignment> {
         updated_at: row.get(11)?,
         extension_secs: row.get(12)?,
         claim_deadline_at: row.get(13)?,
+        late_by_host: row.get(14)?,
     })
 }
 
@@ -740,8 +745,8 @@ impl AssignmentRepo {
             "INSERT INTO assignments
                 (id, event_id, track_code, participant_id, round, status,
                  offered_at, claimed_at, due_at, submitted_at, created_at, updated_at, extension_secs,
-                        claim_deadline_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                        claim_deadline_at, late_by_host)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
             params![
                 &assignment.id,
                 &assignment.event_id,
@@ -756,7 +761,8 @@ impl AssignmentRepo {
                 assignment.created_at,
                 assignment.updated_at,
                 assignment.extension_secs,
-                assignment.claim_deadline_at
+                assignment.claim_deadline_at,
+                assignment.late_by_host as i64
             ],
         )?;
         Ok(())
@@ -767,7 +773,7 @@ impl AssignmentRepo {
             .query_row(
                 "SELECT id, event_id, track_code, participant_id, round, status,
                         offered_at, claimed_at, due_at, submitted_at, created_at, updated_at, extension_secs,
-                        claim_deadline_at
+                        claim_deadline_at, late_by_host
                  FROM assignments WHERE id = ?1",
                 params![id],
                 row_to_raw_assignment,
@@ -783,7 +789,7 @@ impl AssignmentRepo {
         let mut statement = conn.prepare(
             "SELECT id, event_id, track_code, participant_id, round, status,
                     offered_at, claimed_at, due_at, submitted_at, created_at, updated_at, extension_secs,
-                        claim_deadline_at
+                        claim_deadline_at, late_by_host
              FROM assignments WHERE event_id = ?1 ORDER BY round, track_code",
         )?;
         let rows = statement
@@ -914,12 +920,14 @@ impl AssignmentRepo {
         id: &str,
         submitted_at: i64,
         updated_at: i64,
+        late_by_host: bool,
     ) -> Result<bool, DbError> {
         let changed = conn.execute(
             "UPDATE assignments
-             SET status = 'submitted', submitted_at = ?1, updated_at = ?2
+             SET status = 'submitted', submitted_at = ?1, updated_at = ?2,
+                 late_by_host = MAX(late_by_host, ?4)
              WHERE id = ?3 AND status IN ('claimed', 'overdue', 'submitted')",
-            params![submitted_at, updated_at, id],
+            params![submitted_at, updated_at, id, i64::from(late_by_host)],
         )?;
         Ok(changed > 0)
     }
@@ -933,7 +941,7 @@ impl AssignmentRepo {
             .query_row(
                 "SELECT id, event_id, track_code, participant_id, round, status,
                         offered_at, claimed_at, due_at, submitted_at, created_at, updated_at, extension_secs,
-                        claim_deadline_at
+                        claim_deadline_at, late_by_host
                  FROM assignments
                  WHERE event_id = ?1 AND participant_id = ?2
                  ORDER BY round DESC, created_at DESC LIMIT 1",
@@ -951,7 +959,7 @@ impl AssignmentRepo {
         let mut statement = conn.prepare(
             "SELECT id, event_id, track_code, participant_id, round, status,
                     offered_at, claimed_at, due_at, submitted_at, created_at, updated_at, extension_secs,
-                        claim_deadline_at
+                        claim_deadline_at, late_by_host
              FROM assignments
              WHERE event_id = ?1 AND status IN ('offered', 'claimed', 'overdue')
              ORDER BY round, track_code",
@@ -1221,6 +1229,8 @@ pub struct FileRecord {
     pub audio_verified: bool,
     pub scrub_summary_json: String,
     pub created_at: i64,
+    /// Who added this version: "participant" or "host" (MSW-201).
+    pub source: String,
 }
 
 struct RawFile {
@@ -1238,6 +1248,7 @@ struct RawFile {
     audio_verified: i64,
     scrub_summary_json: String,
     created_at: i64,
+    source: String,
 }
 
 impl TryFrom<RawFile> for FileRecord {
@@ -1259,6 +1270,7 @@ impl TryFrom<RawFile> for FileRecord {
             audio_verified: raw.audio_verified != 0,
             scrub_summary_json: raw.scrub_summary_json,
             created_at: raw.created_at,
+            source: raw.source,
         })
     }
 }
@@ -1279,6 +1291,7 @@ fn row_to_raw_file(row: &Row<'_>) -> rusqlite::Result<RawFile> {
         audio_verified: row.get(11)?,
         scrub_summary_json: row.get(12)?,
         created_at: row.get(13)?,
+        source: row.get(14)?,
     })
 }
 
@@ -1320,8 +1333,8 @@ impl FileRepo {
             "INSERT INTO files
                 (id, event_id, track_code, version, holder_id, sha256, size,
                  extension, storage_path, original_sha256, original_storage_path,
-                 audio_verified, scrub_summary_json, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+                 audio_verified, scrub_summary_json, created_at, source)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
             params![
                 &file.id,
                 &file.event_id,
@@ -1336,7 +1349,8 @@ impl FileRepo {
                 &file.original_storage_path,
                 file.audio_verified as i64,
                 &file.scrub_summary_json,
-                file.created_at
+                file.created_at,
+                &file.source
             ],
         )?;
         Ok(())
@@ -1346,7 +1360,7 @@ impl FileRepo {
         conn.query_row(
             "SELECT id, event_id, track_code, version, holder_id, sha256, size,
                     extension, storage_path, original_sha256, original_storage_path,
-                    audio_verified, scrub_summary_json, created_at
+                    audio_verified, scrub_summary_json, created_at, source
              FROM files WHERE id = ?1",
             params![id],
             row_to_raw_file,
@@ -1376,7 +1390,7 @@ impl FileRepo {
         let mut statement = conn.prepare(
             "SELECT id, event_id, track_code, version, holder_id, sha256, size,
                     extension, storage_path, original_sha256, original_storage_path,
-                    audio_verified, scrub_summary_json, created_at
+                    audio_verified, scrub_summary_json, created_at, source
              FROM files WHERE event_id = ?1 AND track_code = ?2 ORDER BY version",
         )?;
         let rows = statement
@@ -1395,7 +1409,7 @@ impl FileRepo {
         let mut statement = conn.prepare(
             "SELECT id, event_id, track_code, version, holder_id, sha256, size,
                     extension, storage_path, original_sha256, original_storage_path,
-                    audio_verified, scrub_summary_json, created_at
+                    audio_verified, scrub_summary_json, created_at, source
              FROM files WHERE event_id = ?1 AND holder_id = ?2
              ORDER BY track_code, version",
         )?;

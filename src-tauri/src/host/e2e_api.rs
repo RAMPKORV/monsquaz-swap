@@ -203,6 +203,8 @@ impl E2eHost {
                 db,
                 &self.settings,
                 self.gateway.clone(),
+                // The bridge has no writer lock. The real app reads it here.
+                None,
             )?),
             "host_create_event" => {
                 let draft: EventDraftDto = serde_json::from_value(
@@ -500,6 +502,23 @@ impl E2eHost {
                     "verified": outcome.verified
                 }))
             }
+            "host_submit_for_participant" => {
+                let event_id = string(args, "eventId")?;
+                let participant_id = string(args, "participantId")?;
+                let path = string(args, "path")?;
+                let store = swap_files::BlobStore::new(self.data_dir.join("files"));
+                let preparer = swap_engine::OpenMptPreparer::discover()
+                    .map_err(|error| format!("openmpt123 is not available: {error}"))?;
+                to_value(super::add_file_for_participant(
+                    db,
+                    &store,
+                    &preparer,
+                    &event_id,
+                    &participant_id,
+                    &path,
+                    now_secs(),
+                )?)
+            }
             "host_async_dispatch" => to_value(dispatch_host_async_wave(db)?),
             "host_start_async_event" => to_value(start_host_event_with_channel(db, None, false)?),
             "host_fill_in_review" => {
@@ -637,7 +656,7 @@ pub fn mission_control_json(
     settings: &SettingsDto,
     health: Option<swap_discord::GatewayHealth>,
 ) -> Result<Value, String> {
-    to_value(mission_control_with_health(db, settings, health)?)
+    to_value(mission_control_with_health(db, settings, health, None)?)
 }
 
 fn string(value: &Value, name: &str) -> Result<String, String> {

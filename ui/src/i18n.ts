@@ -76,6 +76,16 @@ export function plural(
   return new Intl.PluralRules(locale).select(count) === "one" ? one : other;
 }
 
+/** A count and its noun: "1 late seed", "2 late seeds" (MSW-207). */
+export function countOf(
+  count: number,
+  one: string,
+  other: string = `${one}s`,
+  locale = "en",
+): string {
+  return `${count} ${plural(count, one, other, locale)}`;
+}
+
 export function joinInstructions(
   exampleTimezone: string,
   formats: string[],

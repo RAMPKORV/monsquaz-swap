@@ -28,6 +28,7 @@ import {
   statusCounts,
 } from "../peopleStatus";
 import { exportPeopleCsv } from "../data/client";
+import { pickFile } from "../pick";
 import { messages } from "../i18n";
 import { joinCard } from "./mission/phase";
 
@@ -39,6 +40,7 @@ export function PeopleView({
   onCarryFillIn,
   onAddAvailability,
   onRemoveAvailability,
+  onAddFile,
   timezone,
 }: {
   data: PeopleData;
@@ -61,6 +63,8 @@ export function PeopleView({
     note: string,
   ) => void;
   onRemoveAvailability: (id: string) => void;
+  /** MSW-201: add a file for a person who cannot send it. */
+  onAddFile?: (participantId: string, path: string) => Promise<void>;
   timezone?: string;
 }) {
   const [rows, setRows] = useState<PersonRow[]>(data.rows);
@@ -193,6 +197,36 @@ export function PeopleView({
 
   const strictAway = data.event?.handoffPolicy === "Strict";
   const [copyNote, setCopyNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [fileError, setFileError] = useState<{
+    id: string;
+    text: string;
+  } | null>(null);
+
+  // D-077: the person and the turn are known, so the host picks only the
+  // file. A person with no held turn gets the reason in the menu.
+  async function addFile(row: PersonRow) {
+    if (!onAddFile) {
+      return;
+    }
+    setFileError(null);
+    try {
+      const path = await pickFile();
+      if (!path) {
+        return;
+      }
+      await onAddFile(row.id, path);
+    } catch (error) {
+      setFileError({
+        id: row.id,
+        text:
+          typeof error === "string"
+            ? error
+            : error instanceof Error
+              ? error.message
+              : "The file was not added. Choose it again.",
+      });
+    }
+  }
 
   if (!data.event) {
     return (
@@ -514,7 +548,13 @@ export function PeopleView({
                       onLeave={() => setLeaveFor({ row, leave: true, step: 1 })}
                       onRestore={() => setLeaveFor({ row, leave: false, step: 1 })}
                       onCopied={setCopyNote}
+                      onAddFile={() => void addFile(row)}
                     />
+                    {fileError?.id === row.id ? (
+                      <small className="row-error" role="alert">
+                        {fileError.text}
+                      </small>
+                    ) : null}
                   </td>
                 </tr>
               ))}
@@ -771,6 +811,7 @@ function RowActions({
   onLeave,
   onRestore,
   onCopied,
+  onAddFile,
 }: {
   row: PersonRow;
   open: boolean;
@@ -780,6 +821,7 @@ function RowActions({
   onLeave: () => void;
   onRestore: () => void;
   onCopied: (note: { ok: boolean; text: string }) => void;
+  onAddFile: () => void;
 }) {
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -867,11 +909,29 @@ function RowActions({
     return <span className="muted">No action</span>;
   }
 
-  const items =
+  // The host picks only the file: the person and the turn are known.
+  const addFileItem = {
+    label: "Add their file…",
+    icon: "file" as const,
+    run: onAddFile,
+    disabled: !row.holding,
+    hint: row.holding ? null : "No turn to add a file to",
+  };
+  type MenuItem = {
+    label: string;
+    icon: Parameters<typeof Icon>[0]["name"];
+    run: () => void;
+    disabled?: boolean;
+    hint?: string | null;
+  };
+  const items: MenuItem[] | null =
     row.status === "Left"
       ? row.restorePending
         ? null
-        : [{ label: "Restore", icon: "users" as const, run: onRestore }]
+        : [
+            { label: "Restore", icon: "users" as const, run: onRestore },
+            { ...addFileItem, disabled: true, hint: "No turn to add a file to" },
+          ]
       : [
           { label: "Away dates (auto-resume)", icon: "calendar" as const, run: onAway },
           {
@@ -880,6 +940,7 @@ function RowActions({
             run: onPause,
           },
           { label: "Mark as left…", icon: "minus" as const, run: onLeave },
+          addFileItem,
           {
             label: "Copy Discord ID (for support)",
             icon: "copy" as const,
@@ -932,12 +993,18 @@ function RowActions({
                   key={item.label}
                   type="button"
                   role="menuitem"
+                  disabled={item.disabled || undefined}
+                  title={item.hint ?? undefined}
+                  aria-description={item.hint ?? undefined}
                   onClick={() => {
                     onToggle();
                     item.run();
                   }}
                 >
                   <Icon name={item.icon} size={15} /> {item.label}
+                  {item.hint ? (
+                    <span className="row-menu__hint">{item.hint}</span>
+                  ) : null}
                 </button>
               ))}
             </div>,

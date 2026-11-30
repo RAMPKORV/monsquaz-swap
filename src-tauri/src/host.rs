@@ -17,7 +17,7 @@ use swap_db::{
 };
 use swap_engine::{
     CreditEntry, EngineError, EventSettings, ExpiryProtection, FillInFlow, LeaveActor, Mode,
-    ReofferAfterExpiry, SettingsLock, TrackCredits, accept_late_seed, add_availability,
+    PackType, ReofferAfterExpiry, SettingsLock, TrackCredits, accept_late_seed, add_availability,
     add_track_comment, assign_fill_in, async_coverage, async_release_wall_times, create_event_in,
     decide_expiry, dispatch_async_wave, edit_plan_assignment, editable_fields,
     extend_seed_deadline, fill_in_available, fill_in_candidates, fill_in_review, generate_schedule,
@@ -38,6 +38,9 @@ pub struct MissionControlDto {
     first_run: bool,
     event: Option<EventSummaryDto>,
     bot: BotHealthDto,
+    /// Which computer runs the bot, so the shell pill is right before Settings
+    /// opens.
+    writer: Option<crate::backup_host::WriterDto>,
     next_action: Option<NextActionDto>,
     decisions: Vec<DecisionDto>,
     activity: Vec<ActivityDto>,
@@ -671,6 +674,26 @@ pub struct HoldingDto {
     track_code: String,
     /// The domain round number: R1 is the seed round.
     round_no: u32,
+    /// The assignment state in plain words.
+    state: String,
+    due_at: Option<i64>,
+    /// The host added the current version after the deadline (MSW-201).
+    late_added_by_host: bool,
+}
+
+/// The assignment state after the host adds a file for a person (MSW-201).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParticipantTurnDto {
+    participant_id: String,
+    display_name: String,
+    track_code: String,
+    round: u32,
+    state: String,
+    due_at: Option<i64>,
+    submitted_at: Option<i64>,
+    version: u32,
+    late_added_by_host: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -1683,10 +1706,14 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                 late: overdue.contains(&participant.user_id.as_str()),
                 holding: active
                     .iter()
-                    .find(|assignment| assignment.participant_id == participant.user_id)
+                    .filter(|assignment| assignment.participant_id == participant.user_id)
+                    .max_by_key(|assignment| (assignment.round, assignment.created_at))
                     .map(|assignment| HoldingDto {
                         track_code: assignment.track_code.clone(),
                         round_no: assignment.round + 2,
+                        state: assignment_state_label(assignment.status).to_string(),
+                        due_at: assignment.due_at,
+                        late_added_by_host: assignment.late_by_host,
                     }),
                 restore_pending: restores
                     .iter()
@@ -1832,9 +1859,9 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
         warnings.push(PlannerWarningDto {
             id: format!("group-fallback-{}", phase.index),
             severity: "warn".to_string(),
-            title: "The planner used the global pool in a phase".to_string(),
+            title: format!("Phase {} used the global pool", phase.index + 1),
             detail: format!(
-                "Phase {} could not fill inside its groups. It uses all tracks and preserves the seen ledger. Later phases try groups again.",
+                "Phase {} could not fill inside its groups, so it uses every track and keeps the seen ledger.",
                 phase.index + 1
             ),
         });
@@ -2547,6 +2574,161 @@ pub async fn host_export_reveal_zip(app: AppHandle, path: String) -> Result<Stri
     .await
 }
 
+/// The host error codes for a starter pack upload (MSW-203).
+pub(crate) const CODE_PACK_TOO_LARGE: &str = "MSW-PACK-001";
+pub(crate) const CODE_PACK_TYPE: &str = "MSW-PACK-002";
+pub(crate) const CODE_PACK_NO_MODULE: &str = "MSW-PACK-003";
+pub(crate) const CODE_PACK_TWO_FORMATS: &str = "MSW-PACK-004";
+pub(crate) const CODE_PACK_LOCKED: &str = "MSW-PACK-005";
+pub(crate) const CODE_PACK_SEED_OPEN: &str = "MSW-PACK-006";
+pub(crate) const CODE_PACK_UNUSED: &str = "MSW-PACK-007";
+pub(crate) const CODE_PACK_EMPTY: &str = "MSW-PACK-008";
+pub(crate) const CODE_PACK_UNREADABLE: &str = "MSW-PACK-009";
+
+/// The host error codes for a seed round action (MSW-203).
+pub(crate) const CODE_SEED_OPEN: &str = "MSW-SEED-001";
+pub(crate) const CODE_SEED_CLOSE: &str = "MSW-SEED-002";
+pub(crate) const CODE_SEED_EXTEND: &str = "MSW-SEED-003";
+
+fn pack_mib(bytes: u64) -> String {
+    format!("{:.1} MiB", bytes as f64 / (1024.0 * 1024.0))
+}
+
+/// What each pack type accepts, for the sentence that names it.
+fn pack_accepted(pack_type: PackType) -> &'static str {
+    match pack_type {
+        PackType::TemplateSamples => "a .zip with one module, or one module on its own",
+        PackType::SamplesOnly => "a .zip of samples",
+        PackType::ReferenceTrack => "one module or one audio track",
+        PackType::None => "no pack",
+    }
+}
+
+fn pack_label(pack_type: PackType) -> &'static str {
+    match pack_type {
+        PackType::ReferenceTrack => "reference track",
+        _ => "starter pack",
+    }
+}
+
+/// The host sentence for a pack upload failure: the cause, then the fix, and
+/// the stable code. It names no path and no token.
+fn pack_upload_error(error: EngineError, event: &EventRecord) -> String {
+    let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap_or_default();
+    let pack_type = settings.pack_type();
+    let label = pack_label(pack_type);
+    match error {
+        EngineError::File(swap_files::FileError::TooLarge { size, max }) => format!(
+            "{CODE_PACK_TOO_LARGE}: The file is {} and the limit is {}, so choose a smaller one.",
+            pack_mib(size),
+            pack_mib(max)
+        ),
+        EngineError::File(swap_files::FileError::Empty) => format!(
+            "{CODE_PACK_EMPTY}: The file is empty, so choose a file that has samples or a module."
+        ),
+        EngineError::PackTypeRejected { extension } => {
+            let chosen = if extension.is_empty() {
+                "a file with no extension".to_string()
+            } else {
+                format!("a .{extension} file")
+            };
+            format!(
+                "{CODE_PACK_TYPE}: The {label} takes {}, not {chosen}, so choose one of those.",
+                pack_accepted(pack_type)
+            )
+        }
+        EngineError::PackNoModule => format!(
+            "{CODE_PACK_NO_MODULE}: The {label} zip has no module template, and a {label} needs one, so add one module file to the zip."
+        ),
+        EngineError::PackTwoFormats { first, second } => format!(
+            "{CODE_PACK_TWO_FORMATS}: The {label} zip has a .{first} module and a .{second} module, and one pack holds one format, so keep one format."
+        ),
+        EngineError::PackZipUnreadable => format!(
+            "{CODE_PACK_UNREADABLE}: The zip cannot be opened, so choose the file again or make a new zip."
+        ),
+        EngineError::PackLocked { locked_at } => format!(
+            "{CODE_PACK_LOCKED}: The pack locked on {} when Round 1 opened, and this event keeps it, so use a new event to change it.",
+            format_local_time(
+                locked_at,
+                settings.host_timezone.as_deref().unwrap_or("UTC")
+            )
+        ),
+        EngineError::PackSeedRoundOpen => format!(
+            "{CODE_PACK_SEED_OPEN}: The seed round has already opened, and the pack cannot change after it, so use a new event to change it."
+        ),
+        EngineError::PackNotUsed => format!(
+            "{CODE_PACK_UNUSED}: This event takes no pack, so set the pack type in Event setup before the seed round opens."
+        ),
+        other => other.to_string(),
+    }
+}
+
+/// The host sentence for a seed round open failure: the cause, then the fix.
+fn seed_open_error(error: EngineError) -> String {
+    match error {
+        EngineError::WrongEventState {
+            state: EventState::Signup,
+            ..
+        } => format!(
+            "{CODE_SEED_OPEN}: The seed round is already open, so the event can take seeds."
+        ),
+        EngineError::WrongEventState { .. } => format!(
+            "{CODE_SEED_OPEN}: The event has moved past the seed round, so Round 1 cannot open again."
+        ),
+        EngineError::PackRequired => {
+            format!("{CODE_SEED_OPEN}: Upload the starter pack first, then open Round 1.")
+        }
+        EngineError::SeedRoundNotOpen => format!(
+            "{CODE_SEED_OPEN}: The seed deadline must be in the future, so choose a later time."
+        ),
+        other => other.to_string(),
+    }
+}
+
+/// The host sentence for a seed round close failure: the cause, then the fix.
+fn seed_close_error(error: EngineError) -> String {
+    match error {
+        EngineError::SeedMinimum { seeds, minimum } => format!(
+            "{CODE_SEED_CLOSE}: The roster needs at least {minimum} seeds and has {seeds}, so wait for more seeds."
+        ),
+        EngineError::NoSeededTracks => format!(
+            "{CODE_SEED_CLOSE}: The event has no seeded tracks, so wait for seeds before you close the seed round."
+        ),
+        EngineError::NoParticipants => format!(
+            "{CODE_SEED_CLOSE}: The event has no active participants, so wait for signups before you close the seed round."
+        ),
+        EngineError::LateSeedsPending { count } => format!(
+            "{CODE_SEED_CLOSE}: {count} late seeds wait for a decision, so accept or decline each one."
+        ),
+        EngineError::WrongEventState { .. } => {
+            format!("{CODE_SEED_CLOSE}: The seed round is not open, so there is no roster to lock.")
+        }
+        other => other.to_string(),
+    }
+}
+
+/// The host sentence for a seed deadline move failure: the cause, then the fix.
+fn seed_extend_error(error: EngineError) -> String {
+    match error {
+        EngineError::SeedRoundClosed => {
+            format!("{CODE_SEED_EXTEND}: The seed round is closed, so its deadline cannot move.")
+        }
+        EngineError::SeedRoundNotOpen => format!(
+            "{CODE_SEED_EXTEND}: The seed round is not open, so there is no deadline to move."
+        ),
+        EngineError::WrongEventState {
+            state: EventState::Draft,
+            ..
+        } => format!(
+            "{CODE_SEED_EXTEND}: The seed round is not open yet, so open Round 1 before you move its deadline."
+        ),
+        EngineError::WrongEventState { .. } => format!(
+            "{CODE_SEED_EXTEND}: The event has moved past the seed round, so its deadline cannot move."
+        ),
+        other => other.to_string(),
+    }
+}
+
 #[tauri::command]
 pub async fn host_upload_pack(app: AppHandle, path: String) -> Result<PackDto, String> {
     crate::off_main_thread(move || {
@@ -2560,7 +2742,7 @@ pub async fn host_upload_pack(app: AppHandle, path: String) -> Result<PackDto, S
             .ok_or_else(|| "the pack file has no name".to_string())?;
         let bytes = fs::read(source).map_err(|error| error.to_string())?;
         let outcome = upload_pack(&db, &store, &event.id, filename, &bytes, now_secs())
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| pack_upload_error(error, &event))?;
         Ok(PackDto {
             id: outcome.id,
             filename: filename.to_string(),
@@ -2588,7 +2770,7 @@ pub async fn host_open_seed_round(
             channel_id.as_deref(),
             now_secs(),
         )
-        .map_err(|error| error.to_string())?;
+        .map_err(seed_open_error)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         summary(&db, &event)
     })
@@ -2603,8 +2785,7 @@ pub async fn host_extend_seed_deadline(
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-        extend_seed_deadline(&db, &event.id, deadline_at, now_secs())
-            .map_err(|error| error.to_string())?;
+        extend_seed_deadline(&db, &event.id, deadline_at, now_secs()).map_err(seed_extend_error)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         summary(&db, &event)
     })
@@ -2688,6 +2869,100 @@ pub async fn host_move_round_deadline(
     .await
 }
 
+/// Add a file for a participant who cannot send it through Discord (MSW-201).
+/// The file goes through the participant intake, and a late add marks the turn.
+#[tauri::command]
+pub async fn host_submit_for_participant(
+    app: AppHandle,
+    event_id: String,
+    participant_id: String,
+    path: String,
+) -> Result<ParticipantTurnDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let store = open_store(&app)?;
+        let preparer = swap_engine::OpenMptPreparer::discover()
+            .map_err(|error| format!("openmpt123 is not available: {error}"))?;
+        add_file_for_participant(
+            &db,
+            &store,
+            &preparer,
+            &event_id,
+            &participant_id,
+            &path,
+            now_secs(),
+        )
+    })
+    .await
+}
+
+/// The host fallback itself, shared by the command and the E2E bridge.
+pub(crate) fn add_file_for_participant(
+    db: &Db,
+    store: &swap_files::BlobStore,
+    preparer: &dyn swap_engine::DeliveryPreparer,
+    event_id: &str,
+    participant_id: &str,
+    path: &str,
+    now: i64,
+) -> Result<ParticipantTurnDto, String> {
+    let bytes = fs::read(path)
+        .map_err(|_| "That file cannot be read. Choose the file again.".to_string())?;
+    let filename = Path::new(path)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .ok_or_else(|| "That file name cannot be used. Choose the file again.".to_string())?;
+    let outcome = swap_engine::submit_for_participant(
+        db,
+        store,
+        preparer,
+        &swap_engine::SubmitRequest {
+            event_id,
+            user_id: participant_id,
+            filename,
+            bytes: &bytes,
+        },
+        now,
+    )
+    .map_err(add_file_reason)?;
+    let assignment = AssignmentRepo::latest_for_participant(db.conn(), event_id, participant_id)
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| "That person has no turn to add a file to.".to_string())?;
+    let display_name = ParticipantRepo::get(db.conn(), event_id, participant_id)
+        .map_err(|error| error.to_string())?
+        .map(|person| person.display_name)
+        .unwrap_or_else(|| "A participant".to_string());
+    Ok(ParticipantTurnDto {
+        participant_id: participant_id.to_string(),
+        display_name,
+        track_code: assignment.track_code,
+        round: assignment.round,
+        state: assignment_state_label(assignment.status).to_string(),
+        due_at: assignment.due_at,
+        submitted_at: assignment.submitted_at,
+        version: outcome.version,
+        late_added_by_host: assignment.late_by_host,
+    })
+}
+
+/// A plain reason for the host fallback, shown next to the control (MSW-201).
+fn add_file_reason(error: EngineError) -> String {
+    match error {
+        EngineError::NoActiveAssignment => "That person has no turn to add a file to.".to_string(),
+        EngineError::DuplicateFile => "That file is already the current version.".to_string(),
+        EngineError::FormatChange { current, .. } => {
+            format!("That track takes .{current} files. Choose a .{current} file.")
+        }
+        EngineError::File(swap_files::FileError::TooLarge { .. }) => {
+            "That file is too large. Choose a smaller file.".to_string()
+        }
+        EngineError::File(swap_files::FileError::UnsupportedExtension(extension)) => {
+            format!("The .{extension} file type is not allowed. Choose a track file.")
+        }
+        other => other.to_string(),
+    }
+}
+
 #[tauri::command]
 pub async fn host_verify_commitment(app: AppHandle) -> Result<VerifyDto, String> {
     crate::off_main_thread(move || {
@@ -2715,7 +2990,7 @@ pub async fn host_lock_roster(app: AppHandle) -> Result<RosterLockDto, String> {
 fn lock_host_roster(db: &Db) -> Result<RosterLockDto, String> {
     let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
     let now = now_secs();
-    let outcome = lock_roster(db, &event.id, now).map_err(|error| error.to_string())?;
+    let outcome = lock_roster(db, &event.id, now).map_err(seed_close_error)?;
     Ok(RosterLockDto {
         active: outcome.active,
         fill_ins: outcome.fill_ins,
@@ -3365,24 +3640,29 @@ pub async fn host_mission_control(
             None
         }
     };
-    mission_control_with_health(&db, &settings, gateway)
+    // The lock row is part of the mission payload, so the shell pill is right
+    // before the Backups card has ever mounted (MSW-207).
+    let writer = crate::backup_host::writer_snapshot(&app, db.conn());
+    mission_control_with_health(&db, &settings, gateway, writer)
 }
 
 #[cfg(test)]
 fn mission_control(db: &Db, settings: &SettingsDto) -> Result<MissionControlDto, String> {
-    mission_control_with_health(db, settings, None)
+    mission_control_with_health(db, settings, None, None)
 }
 
 fn mission_control_with_health(
     db: &Db,
     settings: &SettingsDto,
     gateway: Option<swap_discord::GatewayHealth>,
+    writer: Option<crate::backup_host::WriterDto>,
 ) -> Result<MissionControlDto, String> {
     let Some(event) = current_event(db)? else {
         return Ok(MissionControlDto {
             first_run: true,
             event: None,
             bot: bot_health(settings, false, gateway.as_ref()),
+            writer,
             next_action: None,
             decisions: Vec::new(),
             activity: Vec::new(),
@@ -4059,6 +4339,7 @@ fn mission_control_with_health(
         first_run: false,
         event: Some(event_summary),
         bot: bot_health(settings, true, gateway.as_ref()),
+        writer,
         next_action,
         decisions,
         activity,
@@ -4749,6 +5030,143 @@ mod tests {
         assert_eq!(SettingsDto::default().timezone, expected);
     }
 
+    // Proposed scenario (MSW-201, not mapped until the Gherkin is approved):
+    // The host adds a file for a participant after the deadline
+    #[test]
+    fn the_host_command_adds_a_file_and_returns_the_turn_state() {
+        let (db, directory) = test_db("host-add-file");
+        let store = swap_files::BlobStore::new(directory.join("blobs"));
+        let settings = EventSettings {
+            round_window_secs: 100,
+            final_round_window_secs: 100,
+            ..EventSettings::default()
+        };
+        swap_engine::create_event_with_secret(
+            &db,
+            "evt-host-add",
+            "Host add",
+            42,
+            &settings,
+            Some("0000000000000000000000000000002a"),
+            1_000,
+        )
+        .unwrap();
+        MetaRepo::set(db.conn(), "host.current_event", "evt-host-add").unwrap();
+        let pack = store.store(b"IMPMtest-pack").unwrap();
+        PackRepo::insert(
+            db.conn(),
+            &PackRecord {
+                id: "pack-host-add".to_string(),
+                event_id: "evt-host-add".to_string(),
+                filename: "pack.zip".to_string(),
+                sha256: pack.sha256.clone(),
+                size: pack.size,
+                storage_path: pack.relative_path.clone(),
+                created_at: 1_000,
+                locked_at: None,
+            },
+        )
+        .unwrap();
+        swap_engine::open_seed_round(&db, "evt-host-add", 100_000, None, 1_000).unwrap();
+        for index in 0..2 {
+            let mut bytes = b"IMPM".to_vec();
+            bytes.resize(64, index as u8);
+            swap_engine::join_with_seed(
+                &db,
+                &store,
+                &swap_engine::PassthroughPreparer,
+                &swap_engine::JoinRequest {
+                    event_id: "evt-host-add",
+                    user_id: &format!("user-{index}"),
+                    display_name: &format!("User {index}"),
+                    timezone: "Europe/Stockholm",
+                    max_handoffs: 20,
+                    filename: "seed.it",
+                    bytes: &bytes,
+                },
+                1_000,
+            )
+            .unwrap();
+        }
+        swap_engine::lock_roster(&db, "evt-host-add", 1_100).unwrap();
+        swap_engine::generate_schedule(&db, "evt-host-add", 1_200).unwrap();
+        swap_engine::start_event(&db, "evt-host-add", 1_300).unwrap();
+        swap_engine::open_round(&db, "evt-host-add", 0, 1_400).unwrap();
+        let active = AssignmentRepo::list_active(db.conn(), "evt-host-add").unwrap();
+        let holder = active.first().unwrap().clone();
+        swap_engine::claim(
+            &db,
+            &store,
+            "evt-host-add",
+            &holder.id,
+            &holder.participant_id,
+            1_400,
+        )
+        .unwrap();
+        let due_at = holder.due_at.unwrap_or(1_400 + 100);
+        let path = directory.join("their edit.it");
+        let mut bytes = b"IMPM".to_vec();
+        bytes.resize(64, 200);
+        fs::write(&path, &bytes).unwrap();
+
+        let turn = add_file_for_participant(
+            &db,
+            &store,
+            &swap_engine::PassthroughPreparer,
+            "evt-host-add",
+            &holder.participant_id,
+            path.to_str().unwrap(),
+            due_at + 500,
+        )
+        .unwrap();
+        assert_eq!(turn.state, "submitted");
+        assert_eq!(turn.version, 2);
+        assert_eq!(turn.track_code, holder.track_code);
+        assert!(turn.late_added_by_host, "the add is late");
+        assert_eq!(turn.due_at, Some(due_at), "the deadline stays");
+        assert_eq!(turn.submitted_at, Some(due_at + 500));
+
+        // The person row carries a live turn for the fallback control; a
+        // submitted turn is resolved, so the row holds none.
+        let rows = people_data(&db).unwrap().rows;
+        let row = rows
+            .iter()
+            .find(|row| row.id == holder.participant_id)
+            .expect("the participant row");
+        assert!(row.holding.is_none(), "a submitted turn is not held");
+
+        // A person with no turn is refused with a plain reason.
+        let reason = add_file_for_participant(
+            &db,
+            &store,
+            &swap_engine::PassthroughPreparer,
+            "evt-host-add",
+            "user-unknown",
+            path.to_str().unwrap(),
+            due_at + 600,
+        )
+        .unwrap_err();
+        assert_eq!(reason, "That person has no turn to add a file to.");
+    }
+
+    // Proposed scenario (MSW-201, not mapped until the Gherkin is approved):
+    // The host cannot add a file when the person has no turn
+    #[test]
+    fn the_host_command_names_an_unreadable_file() {
+        let (db, directory) = test_db("host-add-refusal");
+        let store = swap_files::BlobStore::new(directory.join("blobs"));
+        let reason = add_file_for_participant(
+            &db,
+            &store,
+            &swap_engine::PassthroughPreparer,
+            "evt-missing",
+            "user-1",
+            directory.join("gone.it").to_str().unwrap(),
+            2_000,
+        )
+        .unwrap_err();
+        assert_eq!(reason, "That file cannot be read. Choose the file again.");
+    }
     #[test]
     fn the_audit_log_names_the_bot_and_readable_subjects() {
         assert_eq!(audit_actor("worker"), "Bot");
@@ -5033,6 +5451,133 @@ mod tests {
         fs::create_dir_all(&directory).unwrap();
         let db = Db::open(directory.join("test.db")).unwrap();
         (db, directory)
+    }
+
+    fn pack_event(name: &str, pack_type: &str, pack_required: bool) -> (Db, PathBuf, EventRecord) {
+        let (db, directory) = test_db(name);
+        let summary = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Pack errors".to_string(),
+                pack_type: pack_type.to_string(),
+                pack_required,
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let event = EventRepo::get(db.conn(), &summary.id).unwrap().unwrap();
+        (db, directory, event)
+    }
+
+    #[test]
+    fn a_large_pack_error_names_the_size_the_limit_and_a_smaller_file() {
+        let (_, _, event) = pack_event("pack-too-large", "Module template + samples", true);
+        let text = pack_upload_error(
+            EngineError::File(swap_files::FileError::TooLarge {
+                size: 24 * 1024 * 1024,
+                max: 20 * 1024 * 1024,
+            }),
+            &event,
+        );
+        assert!(text.starts_with(CODE_PACK_TOO_LARGE), "{text}");
+        assert!(
+            text.contains("The file is 24.0 MiB and the limit is 20.0 MiB"),
+            "{text}"
+        );
+        assert!(text.contains("choose a smaller one"), "{text}");
+        assert!(!text.contains('/'), "the sentence has no path: {text}");
+    }
+
+    #[test]
+    fn a_wrong_kind_error_names_the_accepted_kinds() {
+        let (_, _, event) = pack_event("pack-wrong-kind", "Module template + samples", true);
+        let text = pack_upload_error(
+            EngineError::PackTypeRejected {
+                extension: "wav".to_string(),
+            },
+            &event,
+        );
+        assert!(text.starts_with(CODE_PACK_TYPE), "{text}");
+        assert!(
+            text.contains("takes a .zip with one module, or one module on its own"),
+            "{text}"
+        );
+        assert!(text.contains("not a .wav file"), "{text}");
+        assert!(text.contains("choose one of those"), "{text}");
+    }
+
+    #[test]
+    fn a_zip_without_a_module_names_the_missing_module() {
+        let (_, _, event) = pack_event("pack-no-module", "Module template + samples", true);
+        let text = pack_upload_error(EngineError::PackNoModule, &event);
+        assert!(text.starts_with(CODE_PACK_NO_MODULE), "{text}");
+        assert!(text.contains("has no module template"), "{text}");
+        assert!(text.contains("add one module file to the zip"), "{text}");
+    }
+
+    #[test]
+    fn a_zip_with_two_formats_names_both_formats() {
+        let (_, _, event) = pack_event("pack-two-formats", "Module template + samples", true);
+        let text = pack_upload_error(
+            EngineError::PackTwoFormats {
+                first: "mod".to_string(),
+                second: "xm".to_string(),
+            },
+            &event,
+        );
+        assert!(text.starts_with(CODE_PACK_TWO_FORMATS), "{text}");
+        assert!(text.contains("a .mod module and a .xm module"), "{text}");
+        assert!(text.contains("keep one format"), "{text}");
+    }
+
+    #[test]
+    fn a_locked_pack_error_names_the_time_and_the_pack_that_stays() {
+        let (_, _, event) = pack_event("pack-locked", "Module template + samples", true);
+        let text = pack_upload_error(
+            EngineError::PackLocked {
+                locked_at: 1_700_000_000,
+            },
+            &event,
+        );
+        assert!(text.starts_with(CODE_PACK_LOCKED), "{text}");
+        assert!(text.contains("locked on 14 Nov, 23:13"), "{text}");
+        assert!(text.contains("this event keeps it"), "{text}");
+        assert!(text.contains("use a new event"), "{text}");
+    }
+
+    #[test]
+    fn a_pack_after_the_seed_round_opens_names_where_to_change_it() {
+        let (_, _, event) = pack_event("pack-seed-open", "Module template + samples", true);
+        let text = pack_upload_error(EngineError::PackSeedRoundOpen, &event);
+        assert!(text.starts_with(CODE_PACK_SEED_OPEN), "{text}");
+        assert!(text.contains("seed round has already opened"), "{text}");
+        assert!(text.contains("use a new event"), "{text}");
+    }
+
+    #[test]
+    fn a_no_pack_event_error_names_the_pack_type_setting() {
+        let (_, _, event) = pack_event("pack-unused", "None", true);
+        let text = pack_upload_error(EngineError::PackNotUsed, &event);
+        assert!(text.starts_with(CODE_PACK_UNUSED), "{text}");
+        assert!(text.contains("takes no pack"), "{text}");
+        assert!(text.contains("set the pack type in Event setup"), "{text}");
+    }
+
+    #[test]
+    fn an_empty_pack_error_names_the_empty_file() {
+        let (_, _, event) = pack_event("pack-empty", "Module template + samples", true);
+        let text = pack_upload_error(EngineError::File(swap_files::FileError::Empty), &event);
+        assert!(text.starts_with(CODE_PACK_EMPTY), "{text}");
+        assert!(text.contains("The file is empty"), "{text}");
+        assert!(text.contains("choose a file"), "{text}");
+    }
+
+    #[test]
+    fn an_unreadable_pack_error_names_the_zip() {
+        let (_, _, event) = pack_event("pack-unreadable", "Module template + samples", true);
+        let text = pack_upload_error(EngineError::PackZipUnreadable, &event);
+        assert!(text.starts_with(CODE_PACK_UNREADABLE), "{text}");
+        assert!(text.contains("zip cannot be opened"), "{text}");
     }
 
     fn ensure_seed_round(db: &Db, event_id: &str) {
@@ -6174,6 +6719,26 @@ mod tests {
         };
         assert!(create_host_event(&db, draft).is_err());
         assert!(setup_data(&db, "Europe/Stockholm").unwrap().first_run);
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn the_mission_payload_carries_the_bot_lock_holder() {
+        let (db, directory) = test_db("mission-writer");
+        let lock = swap_db::writer::WriterLock {
+            machine_id: "other-machine".to_string(),
+            heartbeat_at: 1_800_000_000,
+            epoch: 0,
+        };
+        let writer =
+            crate::backup_host::writer_dto(swap_db::writer::WriterState::Foreign(lock), None);
+        let mission =
+            mission_control_with_health(&db, &SettingsDto::default(), None, Some(writer)).unwrap();
+        let json = serde_json::to_value(mission).unwrap();
+        // The shell pill reads this before the Backups card has mounted.
+        assert_eq!(json["writer"]["state"], "foreign");
+        assert_eq!(json["writer"]["heartbeatAt"], 1_800_000_000);
         drop(db);
         fs::remove_dir_all(directory).unwrap();
     }

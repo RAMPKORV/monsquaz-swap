@@ -1,3 +1,4 @@
+import { countOf } from "../../i18n";
 import type { RoundRow } from "../../types";
 
 type Cell = RoundRow["cells"][number];
@@ -16,14 +17,14 @@ export function roundLabel(round: number): string {
 /** The text status of one round: "9/12 · 2 working · 1 gap". */
 export function roundCounts(row: RoundRow): string {
   if (row.kind === "seed") {
-    return `${row.cells.length} ${row.cells.length === 1 ? "seed" : "seeds"}`;
+    return countOf(row.cells.length, "seed");
   }
   const count = (cell: Cell) => row.cells.filter((item) => item === cell).length;
   const parts = [`${count("submitted")}/${row.cells.length}`];
   for (const cell of ["working", "offered", "gap"] as const) {
     const value = count(cell);
     if (value > 0) {
-      parts.push(`${value} ${labels[cell][value === 1 ? 0 : 1]}`);
+      parts.push(countOf(value, labels[cell][0], labels[cell][1]));
     }
   }
   return parts.join(" · ");

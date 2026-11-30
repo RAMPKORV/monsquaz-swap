@@ -595,6 +595,7 @@ pub(crate) fn offer_fill_in(
             updated_at: now,
             extension_secs: 0,
             claim_deadline_at: Some(claim_deadline_at),
+            late_by_host: false,
         },
     )?;
     move_track(conn, event_id, track_code, TrackState::Offered)?;

@@ -28,6 +28,7 @@ import type {
   LateSeed,
   MissionControl,
   PackInfo,
+  ParticipantTurn,
   PeopleData,
   PersonRow,
   CommitmentCheck,
@@ -277,6 +278,13 @@ export async function validateBotToken(token: string): Promise<BotPreview> {
 export async function loadBotGuilds(token: string): Promise<GuildOption[]> {
   if (isDemoMode()) {
     await pause(240);
+    const state = new URLSearchParams(window.location.search).get("botError");
+    if (state === "wait") {
+      return [];
+    }
+    if (state === "joined") {
+      return demoGuilds.slice(0, 1);
+    }
     return demoGuilds;
   }
   return invoke<GuildOption[]>("host_bot_guilds", { token });
@@ -485,6 +493,33 @@ export async function dispatchAsyncWave(): Promise<{ offers: number }> {  if (is
     return { offers: 4 };
   }
   return invoke<{ offers: number }>("host_async_dispatch");
+}
+
+/** MSW-201: the host adds a file for a participant who cannot send it. */
+export async function addFileForParticipant(
+  eventId: string,
+  participantId: string,
+  path: string,
+): Promise<ParticipantTurn> {
+  if (isDemoMode()) {
+    await pause(260);
+    return {
+      participantId,
+      displayName: "Noor",
+      trackCode: "SCZ7MH",
+      round: 3,
+      state: "submitted",
+      dueAt: nowSecs() + 86_400,
+      submittedAt: nowSecs(),
+      version: 3,
+      lateAddedByHost: false,
+    };
+  }
+  return invoke<ParticipantTurn>("host_submit_for_participant", {
+    eventId,
+    participantId,
+    path,
+  });
 }
 
 export async function setParticipantPaused(

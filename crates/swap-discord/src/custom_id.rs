@@ -9,11 +9,19 @@ pub enum Action {
     Claim,
     Submit,
     Skip,
+    /// Explain the offer in private. The offer DM carries no rule.
+    OfferHelp,
     Pause,
     Resume,
     Extend,
+    /// Ask the host for more time, after the reminder's Extend button.
+    ExtendAsk,
+    ExtendConfirm,
+    ExtendCancel,
     Leave,
     Title,
+    /// Explain stepping in for a track that needs a new editor.
+    StepIn,
     FillIn,
     AcceptFillIn,
     DeclineFillIn,
@@ -40,11 +48,16 @@ impl Action {
             Self::Claim => "claim",
             Self::Submit => "submit",
             Self::Skip => "skip",
+            Self::OfferHelp => "offer_help",
             Self::Pause => "pause",
             Self::Resume => "resume",
             Self::Extend => "extend",
+            Self::ExtendAsk => "extend_ask",
+            Self::ExtendConfirm => "extend_ok",
+            Self::ExtendCancel => "extend_no",
             Self::Leave => "leave",
             Self::Title => "title",
+            Self::StepIn => "step_in",
             Self::FillIn => "fillin",
             Self::AcceptFillIn => "accept_fill",
             Self::DeclineFillIn => "decline_fill",
@@ -67,11 +80,16 @@ impl Action {
             "claim" => Self::Claim,
             "submit" => Self::Submit,
             "skip" => Self::Skip,
+            "offer_help" => Self::OfferHelp,
             "pause" => Self::Pause,
             "resume" => Self::Resume,
             "extend" => Self::Extend,
+            "extend_ask" => Self::ExtendAsk,
+            "extend_ok" => Self::ExtendConfirm,
+            "extend_no" => Self::ExtendCancel,
             "leave" => Self::Leave,
             "title" => Self::Title,
+            "step_in" => Self::StepIn,
             "fillin" => Self::FillIn,
             "accept_fill" => Self::AcceptFillIn,
             "decline_fill" => Self::DeclineFillIn,
@@ -220,6 +238,25 @@ mod tests {
     }
 
     #[test]
+    fn the_reminder_actions_round_trip() {
+        for action in [
+            Action::ExtendAsk,
+            Action::ExtendConfirm,
+            Action::ExtendCancel,
+            Action::OfferHelp,
+            Action::StepIn,
+        ] {
+            let id = CustomId::new(
+                "evt-1",
+                action,
+                Some("a0123456789abcdef-1764412800".to_string()),
+            )
+            .unwrap();
+            assert_eq!(CustomId::parse(&id.to_string()).unwrap(), id);
+        }
+    }
+
+    #[test]
     fn malformed_ids_are_refused() {
         assert_eq!(CustomId::parse("claim"), Err(CustomIdError::Malformed));
         assert_eq!(
@@ -287,18 +324,23 @@ mod tests {
         fn every_action_round_trips(
             event in "[A-Za-z0-9_-]{1,32}",
             token in proptest::option::of("[A-Za-z0-9_-]{1,32}"),
-            action_index in 0usize..18,
+            action_index in 0usize..27,
         ) {
             let actions = [
                 Action::Join,
                 Action::Claim,
                 Action::Submit,
                 Action::Skip,
+                Action::OfferHelp,
                 Action::Pause,
                 Action::Resume,
                 Action::Extend,
+                Action::ExtendAsk,
+                Action::ExtendConfirm,
+                Action::ExtendCancel,
                 Action::Leave,
                 Action::Title,
+                Action::StepIn,
                 Action::FillIn,
                 Action::AcceptFillIn,
                 Action::DeclineFillIn,
@@ -308,6 +350,9 @@ mod tests {
                 Action::Status,
                 Action::Schedule,
                 Action::Help,
+                Action::Tracks,
+                Action::Region,
+                Action::Zone,
                 Action::Verify,
             ];
             let id = CustomId::new(event, actions[action_index], token).unwrap();

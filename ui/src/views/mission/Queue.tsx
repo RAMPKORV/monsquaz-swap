@@ -2,6 +2,7 @@
 // "Next call" and the rest as compact numbered rows.
 
 import type { Decision, LateSeed, MissionControl } from "../../types";
+import type { BotState } from "../../botState";
 
 export type QueueKind =
   | "Bot"
@@ -129,56 +130,60 @@ export function outageWindowLine(
   )} to ${formatInstant(to, timezone)}.`;
 }
 
+/** What the bot card calls each non-online state. */
+const botTitles: Partial<Record<BotState["kind"], string>> = {
+  // With no token nothing could run the bot: not news on mission control.
+  "restored-no-token": "The bot is stopped",
+  restored: "The bot is stopped",
+  "locked-elsewhere": "Another computer runs the bot",
+  "taken-over": "Another computer took over the bot",
+  stopped: "The bot is not running",
+  unknown: "The app could not check where the bot runs",
+  connecting: "The bot is connecting",
+  reconnecting: "The bot is reconnecting",
+  offline: "The bot is offline",
+};
+
+/**
+ * The Bot card reads the same state as the top bar pill (MSW-236). The event
+ * snapshot can lag the gateway, so the snapshot's bot status never decides it.
+ */
+function botItem(bot: BotState): QueueItem | null {
+  const title = botTitles[bot.kind];
+  if (!title) {
+    return null;
+  }
+  const sending =
+    bot.kind === "offline" ||
+    bot.kind === "reconnecting" ||
+    bot.kind === "connecting" ||
+    bot.kind === "stopped";
+  const waits =
+    sending && !/outbox/i.test(bot.detail)
+      ? " Offers, reminders, and receipts wait in the outbox."
+      : "";
+  return {
+    id: "bot",
+    kind: "Bot",
+    title,
+    summary: title,
+    consequence: `${bot.detail}${waits}${
+      sending ? " A file sent now may need a resend." : ""
+    }`,
+    at: null,
+  };
+}
+
 /** Build the queue, most urgent first. */
-export function buildQueue(mission: MissionControl): QueueItem[] {
+export function buildQueue(mission: MissionControl, bot: BotState): QueueItem[] {
   const event = mission.event;
   if (!event) {
     return [];
   }
   const items: QueueItem[] = [];
-  const lock = mission.bot.lock;
-  if (lock) {
-    const copy = {
-      foreign: [
-        "Another computer runs the bot",
-        "This computer does not send offers, reminders, or receipts. Check again in Settings, or take over there if the other computer is gone.",
-      ],
-      lost: [
-        "Another computer took over the bot",
-        "The bot stopped on this computer. Check again in Settings before you start it here.",
-      ],
-      free: [
-        "The bot is not running",
-        "No computer runs the bot. Offers and reminders wait in the outbox until you reconnect it in Settings.",
-      ],
-      unknown: [
-        "The app could not check where the bot runs",
-        "Open Settings and choose Check again.",
-      ],
-    }[lock];
-    items.push({
-      id: "bot",
-      kind: "Bot",
-      title: copy[0]!,
-      summary: copy[0]!,
-      consequence: copy[1]!,
-      at: null,
-    });
-  } else if (mission.bot.status === "Offline" || mission.bot.status === "Reconnecting") {
-    items.push({
-      id: "bot",
-      kind: "Bot",
-      title:
-        mission.bot.status === "Offline" ? "The bot is offline" : "The bot is reconnecting",
-      summary: mission.bot.detail,
-      // The detail may already name the outbox; say it once.
-      consequence: `${mission.bot.detail}${
-        /outbox/i.test(mission.bot.detail)
-          ? ""
-          : " Offers, reminders, and receipts wait in the outbox."
-      } A file sent now may need a resend.`,
-      at: null,
-    });
+  const botCard = botItem(bot);
+  if (botCard) {
+    items.push(botCard);
   }
   const decided = new Set<string>();
   for (const decision of mission.decisions) {
@@ -254,7 +259,7 @@ export function buildQueue(mission: MissionControl): QueueItem[] {
 
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { Button, Eyebrow, StatusChip } from "../../components";
+import { Button, Eyebrow } from "../../components";
 import { Icon, type IconName } from "../../icons";
 import { formatInstant, formatRelative, nowSecs } from "../../format";
 
@@ -280,6 +285,8 @@ export type QueueHandlers = {
   onLateSeed: (item: QueueItem, accept: boolean) => void;
   /** The bot posts the re-join note in the announcement channel. */
   onSendRejoinNote?: (item: QueueItem) => void;
+  /** MSW-201: pick a file and add it for the person on this card. */
+  onAddFile?: (item: QueueItem) => Promise<void>;
   onOpenSettings: () => void;
   /** On the join page the next step carries the page's one primary action. */
   joinPrimary?: { label: string; icon: IconName; run: () => void } | null;
@@ -338,6 +345,7 @@ function Actions({
   onCancel: () => void;
 }) {
   const main = primary ? "primary" : "secondary";
+  const [fileError, setFileError] = useState<string | null>(null);
   switch (item.kind) {
     case "Deadline": {
       const limit = (item.decision?.extensionsUsed ?? 0) >= 2;
@@ -364,6 +372,39 @@ function Actions({
             <span className="field-help">
               {name} never gets this track again. It moves on without them.
             </span>
+          </li>
+          <li>
+            <Button
+              variant="secondary"
+              icon="file"
+              disabled={!item.decision?.holderId}
+              onClick={() => {
+                setFileError(null);
+                void handlers
+                  .onAddFile?.(item)
+                  .catch((error: unknown) =>
+                    setFileError(
+                      typeof error === "string"
+                        ? error
+                        : error instanceof Error
+                          ? error.message
+                          : "The file was not added. Choose it again.",
+                    ),
+                  );
+              }}
+            >
+              Add their file…
+            </Button>
+            <span className="field-help">
+              {item.decision?.holderId
+                ? "Add the file they sent you. It counts as their turn."
+                : "This card has no person to add a file for."}
+            </span>
+            {fileError ? (
+              <small className="row-error" role="alert">
+                {fileError}
+              </small>
+            ) : null}
           </li>
           <li>
             <Button
@@ -486,25 +527,13 @@ function Actions({
         </ul>
       );
     case "Late seed":
-      // Neither choice can be undone, so neither is the green primary. The
-      // safe choice (no new track, no new claim) comes first.
+      // The irreversible choice must never read as the default (MSW-236):
+      // Accept leads as the primary, and Decline is a plain secondary.
       return (
         <ul className="queue__choices" role="list">
           <li>
             <Button
               variant={main}
-              onClick={() => handlers.onLateSeed(item, false)}
-            >
-              Decline
-            </Button>
-            <span className="field-help">
-              The seed is discarded. {item.personName ?? "The person"} gets a
-              short note. The event does not change.
-            </span>
-          </li>
-          <li>
-            <Button
-              variant="secondary"
               disabled={item.lateSeedAllowed === false}
               onClick={() => handlers.onLateSeed(item, true)}
             >
@@ -512,6 +541,18 @@ function Actions({
             </Button>
             <span className="field-help">
               Adds the track and the person to the event. This cannot be undone.
+            </span>
+          </li>
+          <li>
+            <Button
+              variant="secondary"
+              onClick={() => handlers.onLateSeed(item, false)}
+            >
+              Decline
+            </Button>
+            <span className="field-help">
+              The seed is discarded. {item.personName ?? "The person"} gets a
+              short note. The event does not change.
             </span>
           </li>
           <CancelChoice onCancel={onCancel} />
@@ -619,7 +660,16 @@ function Row({
         <span className="visually-hidden">Open:</span> {item.summary}
       </button>
       <span className="queue-row__time">{time ?? ""}</span>
-      <StatusChip tone="warn">Needs a call</StatusChip>
+      {/* The badge itself opens the item; it keeps the badge look. */}
+      <button
+        type="button"
+        className="status-chip status-chip--warn queue-row__open"
+        aria-label={`Needs a call: ${item.summary}`}
+        onClick={onOpen}
+      >
+        <Icon name="alert" size={14} />
+        <span>Needs a call</span>
+      </button>
     </li>
   );
 }

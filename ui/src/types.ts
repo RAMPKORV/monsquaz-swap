@@ -40,12 +40,15 @@ export type Scenario =
   | "quiet"
   | "published"
   | "leave"
-  | "stranded";
+  | "stranded"
+  | "untitled";
 
 export type MissionControl = {
   firstRun: boolean;
   event: EventSummary | null;
   bot: BotHealth;
+  /** Which computer runs the bot, so the pill is right before Settings opens. */
+  writer?: WriterStatus;
   nextAction: NextAction | null;
   decisions: Decision[];
   activity: ActivityEntry[];
@@ -209,8 +212,6 @@ export type BotHealth = {
   label: string;
   detail: string;
   lastSeen: string | null;
-  /** Set by the app from the bot status: the bot does not run on this computer. */
-  lock?: "foreign" | "lost" | "free" | "unknown";
 };
 
 export type NextAction = {
@@ -493,7 +494,28 @@ export type PersonRow = {
   /** The person holds a track past its deadline. */
   late?: boolean;
   /** The track the person holds now, when one exists. */
-  holding?: { trackCode: string; roundNo: number } | null;
+  holding?: {
+    trackCode: string;
+    roundNo: number;
+    /** The assignment state in plain words. */
+    state: string;
+    dueAt: number | null;
+    /** The host added the current version after the deadline. */
+    lateAddedByHost: boolean;
+  } | null;
+};
+
+/** The assignment state after the host adds a file for a person. */
+export type ParticipantTurn = {
+  participantId: string;
+  displayName: string;
+  trackCode: string;
+  round: number;
+  state: string;
+  dueAt: number | null;
+  submittedAt: number | null;
+  version: number;
+  lateAddedByHost: boolean;
 };
 
 export type AwayRange = {
@@ -618,6 +640,39 @@ export type PlanData = {
   warnings: PlannerWarning[];
   /** MSW-107/217: why the lock is refused, or null. */
   lockCheck: PlanLockCheck | null;
+};
+
+export type HandoverHeader = {
+  eventName: string;
+  mode: "Classic" | "Async";
+  commitment: string;
+  scheduleVersion: number;
+  exportedAt: number;
+  rounds: number;
+  tracks: number;
+  plannedCells: number;
+  gaps: number;
+  fillIns: number;
+  rows: number;
+};
+
+export type HandoverRow = {
+  /** The round as people see it. R1 is the seed round. */
+  round: number;
+  trackCode: string;
+  title: string | null;
+  holder: string | null;
+  plannedHolder: string | null;
+  status: "planned" | "offered" | "claimed" | "submitted" | "skipped" | "gap";
+  fillIn: boolean;
+  deadlineAt: number | null;
+  fileSha256: string | null;
+  versionCount: number;
+};
+
+export type HandoverSheet = {
+  header: HandoverHeader;
+  rows: HandoverRow[];
 };
 
 export type PlanHole = {

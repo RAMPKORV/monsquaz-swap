@@ -126,6 +126,9 @@ function FolderName({ name, max }: { name: string; max?: number }) {
 }
 
 function previewLive(preview: RestorePreview): string {
+  if (isNewerVersion(preview.appVersion, APP_VERSION)) {
+    return "The backup cannot be restored by this app.";
+  }
   return `Check passed. ${stalenessText[preview.staleness]}`;
 }
 
@@ -208,7 +211,8 @@ export function BackupCard({
   tokenConfigured: boolean;
   /** The one bot state that the shell, Settings, and this card share. */
   bot: BotState;
-  onEnterToken: () => void;
+  /** `replace` opens the bot dialog on its token field (MSW-233). */
+  onEnterToken: (intent?: "replace") => void;
   onRestored: () => void;
   onBotStopped: () => void;
   onBotLock: (writer: WriterStatus | "unknown") => void;
@@ -618,6 +622,7 @@ export function BackupCard({
           bot={bot}
           busy={busy}
           onReconnect={onEnterToken}
+          onReplaceToken={() => onEnterToken("replace")}
           onCheckAgain={handleCheckAgain}
           onSendToOthers={() => setDialog("send-to-others")}
           onOpenDecisions={onOpenDecisions}
@@ -983,7 +988,7 @@ function restoreBlockText(check: RestoreCheck): string {
   const who = people(check.unreadParticipants);
   switch (check.blockedReason) {
     case "other_bot":
-      return "The bot that is connected now is not the bot that was connected when the backup was made, so it cannot read those DMs. Connect the same bot account as the backup. Backups never hold the bot token, so enter that account's token again.";
+      return "The bot that is connected now is not the bot that was connected when the backup was made, so it cannot read those DMs. Connect the same bot account as the backup. Backups never hold the bot token. Choose Paste a new token.";
     case "offline":
       return "The bot could not reach Discord, so it could not read its DMs. Choose Reconnect bot, or send to the others.";
     case "no_access":
@@ -1012,6 +1017,7 @@ function RestoreCheckPanel({
   bot,
   busy,
   onReconnect,
+  onReplaceToken,
   onCheckAgain,
   onSendToOthers,
   onOpenDecisions,
@@ -1021,6 +1027,7 @@ function RestoreCheckPanel({
   bot: BotState;
   busy: boolean;
   onReconnect: () => void;
+  onReplaceToken: () => void;
   onCheckAgain: () => void;
   onSendToOthers: () => void;
   onOpenDecisions?: () => void;
@@ -1076,15 +1083,27 @@ function RestoreCheckPanel({
           }}
         />
         <div className="settings-header-actions restore-check__actions">
-          <Button
-            id="restore-check-reconnect"
-            variant="primary"
-            icon="bot"
-            disabled={busy}
-            onClick={onReconnect}
-          >
-            {reconnectLabel}
-          </Button>
+          {check.blockedReason === "other_bot" ? (
+            <Button
+              id="restore-check-token"
+              variant="primary"
+              icon="bot"
+              disabled={busy}
+              onClick={onReplaceToken}
+            >
+              Paste a new token
+            </Button>
+          ) : (
+            <Button
+              id="restore-check-reconnect"
+              variant="primary"
+              icon="bot"
+              disabled={busy}
+              onClick={onReconnect}
+            >
+              {reconnectLabel}
+            </Button>
+          )}
           <Button
             id="send-to-others-open"
             variant="secondary"
@@ -1609,6 +1628,9 @@ function RestoreWizard({
   const previewWarning =
     preview &&
     (preview.staleness === "older" || preview.staleness === "diverged");
+  const blockedNewer = preview
+    ? isNewerVersion(preview.appVersion, APP_VERSION)
+    : false;
 
   useEffect(() => {
     if (!focusTarget || busy) {
@@ -1813,8 +1835,29 @@ function RestoreWizard({
     );
   }
 
+  /** A failed restore names Check backup; this is that action. */
+  async function recheckPreview() {
+    if (!preview) {
+      return;
+    }
+    const id = preview.id;
+    setTyped("");
+    await step("preview", () => previewRestore(id), (checked) => {
+      setPreview(checked);
+      setLive(previewLive(checked));
+    });
+  }
+
   const applied = restoreFailed && restoreApplied;
-  const footer = done || applied ? (
+  const footer = busy === "restore" ? (
+    <p className="dialog__busy" role="status">
+      <Icon name="refresh" size={16} className="dialog__busy-icon" />
+      <span>
+        Restoring… Do not close the app. A restore cannot be cancelled once it
+        starts.
+      </span>
+    </p>
+  ) : done || applied ? (
     <>
       <Button variant="secondary" onClick={onClose}>
         Close
@@ -1823,18 +1866,23 @@ function RestoreWizard({
         id="restore-add-token"
         variant="primary"
         icon="bot"
-        onClick={onEnterToken}
+        onClick={() => onEnterToken()}
       >
         {tokenConfigured ? "Reconnect bot" : "Add bot token"}
       </Button>
     </>
   ) : restoreFailed ? (
     <>
-      <Button variant="secondary" disabled={busy !== null} onClick={onEnterToken}>
+      <Button variant="secondary" disabled={busy !== null} onClick={() => onEnterToken()}>
         {tokenConfigured ? "Reconnect bot" : "Add bot token"}
       </Button>
-      <Button variant="primary" disabled={busy !== null} onClick={backToChoice}>
-        Choose another backup
+      <Button
+        id="restore-check-button"
+        variant="primary"
+        disabled={busy !== null}
+        onClick={recheckPreview}
+      >
+        Check backup
       </Button>
     </>
   ) : preview ? (
@@ -1842,22 +1890,15 @@ function RestoreWizard({
       <Button variant="secondary" disabled={busy !== null} onClick={backToChoice}>
         Back
       </Button>
-      <Button
-        variant="danger"
-        disabled={
-          busy !== null ||
-          typed.trim() !== "RESTORE" ||
-          isNewerVersion(preview.appVersion, APP_VERSION)
-        }
-        describedBy={
-          isNewerVersion(preview.appVersion, APP_VERSION)
-            ? "restore-version-warning"
-            : undefined
-        }
-        onClick={submitRestore}
-      >
-        Restore
-      </Button>
+      {blockedNewer ? null : (
+        <Button
+          variant="danger"
+          disabled={busy !== null || typed.trim() !== "RESTORE"}
+          onClick={submitRestore}
+        >
+          Restore
+        </Button>
+      )}
     </>
   ) : (
     <>
@@ -1929,7 +1970,7 @@ function RestoreWizard({
         "restore-preview-summary",
         "restore-preview-events",
         "restore-preview-warning",
-        preview && isNewerVersion(preview.appVersion, APP_VERSION)
+        preview && blockedNewer
           ? "restore-version-warning"
           : null,
         "restore-consequence",
@@ -1985,9 +2026,6 @@ function RestoreWizard({
       {busy === "folder" ? <p>The app reads the folder.</p> : null}
       {busy === "preview" ? (
         <p>The app checks the backup. This can take a minute.</p>
-      ) : null}
-      {busy === "restore" ? (
-        <p>Restoring… Do not close the app.</p>
       ) : null}
 
       {applied ? (
@@ -2146,7 +2184,7 @@ function RestoreWizard({
           ) : null}
           {recoveryProblem ? <ProblemView problem={recoveryProblem} /> : null}
         </>
-      ) : preview ? (
+      ) : preview && !restoreFailed ? (
         <>
           <h3
             className="dialog__step-title"
@@ -2155,10 +2193,16 @@ function RestoreWizard({
           >
             Check result
           </h3>
-          {/* The outcome first, then which backup it was. */}
+          {/* The outcome first, then which backup it was. A blocked backup
+              does not claim a pass. */}
           <p id="restore-preview-summary">
-            Check passed: the event data and {preview.files}{" "}
-            {preview.files === 1 ? "file" : "files"}.{" "}
+            {blockedNewer
+              ? `The backup holds the event data and ${preview.files} ${
+                  preview.files === 1 ? "file" : "files"
+                }. `
+              : `Check passed: the event data and ${preview.files} ${
+                  preview.files === 1 ? "file" : "files"
+                }. `}
             {kindSentenceFor(preview.kind).replace(/^./, (c) => c.toUpperCase())}{" "}
             from {formatStamp(preview.createdAt, timezone)} ({timezone})
             {source?.folderName ? (
@@ -2172,44 +2216,46 @@ function RestoreWizard({
             ) : (
               "."
             )}
-            {preview.appVersion !== APP_VERSION
+            {!blockedNewer && preview.appVersion !== APP_VERSION
               ? ` This backup was made by app version ${preview.appVersion}. The app is version ${APP_VERSION}.`
               : ""}
           </p>
           <p id="restore-preview-events">Events: {eventsText(preview)}.</p>
-          {isNewerVersion(preview.appVersion, APP_VERSION) ? (
+          {blockedNewer ? (
             <p className="dialog__warning" id="restore-version-warning">
-              This backup was made by a newer app version. Update Monsquaz
-              Swap, then check again.
+              This app cannot restore this backup. This backup was made by app
+              version {preview.appVersion}. This app is version {APP_VERSION}.
+              Update Monsquaz Swap and restart it. Then open Restore from a
+              backup and choose Check backup.
             </p>
           ) : null}
-          <div id="restore-preview-warning">
-            {previewWarning ? (
-              <div
-                className={`warning warning--${
-                  preview.staleness === "diverged" ? "danger" : "warn"
-                }`}
-              >
-                <Icon name="alert" size={18} />
-                <div>
-                  <p>
-                    {stalenessText[preview.staleness]}
-                    {preview.staleness === "older"
-                      ? ` The current event data has ${preview.newerEntries} newer audit ${preview.newerEntries === 1 ? "entry" : "entries"}.`
-                      : ""}
-                  </p>
+          {blockedNewer ? null : (
+            <div id="restore-preview-warning">
+              {previewWarning ? (
+                <div
+                  className={`warning warning--${
+                    preview.staleness === "diverged" ? "danger" : "warn"
+                  }`}
+                >
+                  <Icon name="alert" size={18} />
+                  <div>
+                    <p>
+                      {stalenessText[preview.staleness]}
+                      {preview.staleness === "older"
+                        ? ` The current event data has ${preview.newerEntries} newer audit ${preview.newerEntries === 1 ? "entry" : "entries"}.`
+                        : ""}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            ) : (
-              <p className="field-help">{stalenessText[preview.staleness]}</p>
-            )}
-          </div>
+              ) : (
+                <p className="field-help">{stalenessText[preview.staleness]}</p>
+              )}
+            </div>
+          )}
           {/* A backup from a newer app cannot be restored here: no
               confirmation to fill in. Instructions are plain text, not an
               error. */}
-          {!restoreFailed &&
-          busy !== "restore" &&
-          !isNewerVersion(preview.appVersion, APP_VERSION) ? (
+          {!blockedNewer && busy !== "restore" ? (
             <>
               <p id="restore-consequence">
                 {preview.staleness === "none" ? (
@@ -2263,7 +2309,10 @@ function RestoreWizard({
           {source?.folderName ? (
             <>
               <p>
-                Restore folder: <FolderName name={source.folderName} max={52} />.
+                Restore folder:{" "}
+                <span className="folder-name-sentence">
+                  <FolderName name={source.folderName} max={52} />.
+                </span>
               </p>
               <p className="field-help">
                 Choose a different restore folder. The backup folder does not

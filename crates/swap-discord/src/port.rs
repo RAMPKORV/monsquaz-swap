@@ -322,6 +322,15 @@ pub trait DiscordPort: Send + Sync {
         reply: InteractionReply,
     ) -> Result<(), DiscordError>;
 
+    /// Answer an interaction with a new visible message (callback type 4,
+    /// without the ephemeral flag). The pressed message stays as it is. The
+    /// claim cap picker uses this, so the join message keeps its record.
+    async fn reply_message(
+        &self,
+        interaction: &InteractionRef,
+        reply: InteractionReply,
+    ) -> Result<(), DiscordError>;
+
     /// Answer an interaction with a modal (callback type 9). The modal is
     /// the one answer to that interaction.
     async fn show_modal(
@@ -349,6 +358,13 @@ pub struct ShownModal {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EphemeralReply {
+    pub interaction_id: String,
+    pub reply: InteractionReply,
+}
+
+/// A new visible message that answers an interaction (callback type 4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VisibleReply {
     pub interaction_id: String,
     pub reply: InteractionReply,
 }
@@ -416,6 +432,7 @@ struct FakeState {
     channel_files: Vec<SentChannelFile>,
     edits: Vec<EditedMessage>,
     replies: Vec<EphemeralReply>,
+    visible_replies: Vec<VisibleReply>,
     modals: Vec<ShownModal>,
     updates: Vec<InteractionUpdate>,
     inbound: Vec<(DiscordUserId, InboundDm)>,
@@ -543,6 +560,11 @@ impl FakeDiscord {
 
     pub fn ephemeral_replies(&self) -> Vec<EphemeralReply> {
         self.lock().replies.clone()
+    }
+
+    /// Every new visible message that answered an interaction, oldest first.
+    pub fn visible_replies(&self) -> Vec<VisibleReply> {
+        self.lock().visible_replies.clone()
     }
 
     pub fn modals(&self) -> Vec<ShownModal> {
@@ -911,6 +933,18 @@ impl DiscordPort for FakeDiscord {
         reply: InteractionReply,
     ) -> Result<(), DiscordError> {
         self.lock().replies.push(EphemeralReply {
+            interaction_id: interaction.id.clone(),
+            reply,
+        });
+        Ok(())
+    }
+
+    async fn reply_message(
+        &self,
+        interaction: &InteractionRef,
+        reply: InteractionReply,
+    ) -> Result<(), DiscordError> {
+        self.lock().visible_replies.push(VisibleReply {
             interaction_id: interaction.id.clone(),
             reply,
         });

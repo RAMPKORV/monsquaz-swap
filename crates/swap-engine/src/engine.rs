@@ -105,8 +105,18 @@ pub enum EngineError {
     PackRequired,
     #[error("this event uses no starter pack")]
     PackNotUsed,
+    #[error("a .{extension} file is not accepted for this pack type")]
+    PackTypeRejected { extension: String },
+    #[error("the pack zip has no module template")]
+    PackNoModule,
+    #[error("the pack zip has a .{first} module and a .{second} module")]
+    PackTwoFormats { first: String, second: String },
+    #[error("the pack zip cannot be opened")]
+    PackZipUnreadable,
     #[error("the pack is locked and cannot be replaced")]
-    PackLocked,
+    PackLocked { locked_at: i64 },
+    #[error("the seed round is already open")]
+    PackSeedRoundOpen,
     #[error("round {round} is not open")]
     RoundNotOpen { round: u32 },
     #[error("round {round} has no deadline")]
@@ -181,6 +191,8 @@ pub enum EngineError {
     RevealZip(String),
     #[error("the attachment was already processed")]
     AttachmentAlreadyProcessed,
+    #[error("That file is already the current version.")]
+    DuplicateFile,
     #[error("an extension must be between 1 and 12 hours")]
     InvalidExtensionHours,
     #[error("host decision not found: {0}")]
@@ -661,6 +673,55 @@ pub struct PackOutcome {
     pub size: u64,
 }
 
+/// The file extensions that each pack type accepts (D-044, D-087).
+fn pack_extensions(pack_type: PackType) -> &'static [&'static str] {
+    match pack_type {
+        PackType::TemplateSamples => {
+            &["zip", "it", "mptm", "xm", "mod", "s3m", "mtm", "669", "far"]
+        }
+        PackType::SamplesOnly => &["zip"],
+        PackType::ReferenceTrack => &[
+            "it", "mptm", "xm", "mod", "s3m", "mtm", "669", "far", "wav", "flac", "mp3", "ogg",
+        ],
+        PackType::None => &[],
+    }
+}
+
+const MODULE_EXTENSIONS: &[&str] = &["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "far"];
+
+/// The lower-case extension of a pack file name, or an empty string.
+fn pack_extension(filename: &str) -> String {
+    filename
+        .rsplit_once('.')
+        .map(|(_, extension)| extension.to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
+/// The distinct module formats inside a zip, in the order that they appear.
+/// A template pack holds one module format (D-087).
+fn zip_module_formats(bytes: &[u8]) -> Result<Vec<String>, EngineError> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))
+        .map_err(|_| EngineError::PackZipUnreadable)?;
+    let mut formats: Vec<String> = Vec::new();
+    for index in 0..archive.len() {
+        let entry = archive
+            .by_index(index)
+            .map_err(|_| EngineError::PackZipUnreadable)?;
+        if entry.is_dir() {
+            continue;
+        }
+        let name = entry
+            .name()
+            .map_err(|_| EngineError::PackZipUnreadable)?
+            .to_string();
+        let extension = pack_extension(&name);
+        if MODULE_EXTENSIONS.contains(&extension.as_str()) && !formats.contains(&extension) {
+            formats.push(extension);
+        }
+    }
+    Ok(formats)
+}
+
 /// Upload or replace the starter pack before Round 1 opens. The bytes stay in the
 /// local content store. The UI receives the opaque pack id and the hash, never
 /// the bytes or an absolute path.
@@ -673,12 +734,13 @@ pub fn upload_pack(
     now: i64,
 ) -> Result<PackOutcome, EngineError> {
     let event = load_event(db, event_id)?;
-    require_state(&event, EventState::Draft, "pack upload", "draft")?;
-    if parse_settings(&event)?.pack_type() == PackType::None {
+    let settings = parse_settings(&event)?;
+    let pack_type = settings.pack_type();
+    if pack_type == PackType::None {
         return Err(EngineError::PackNotUsed);
     }
     if bytes.is_empty() {
-        return Err(EngineError::PackRequired);
+        return Err(EngineError::File(FileError::Empty));
     }
     if bytes.len() as u64 > swap_files::DEFAULT_MAX_SIZE {
         return Err(EngineError::File(FileError::TooLarge {
@@ -686,8 +748,29 @@ pub fn upload_pack(
             max: swap_files::DEFAULT_MAX_SIZE,
         }));
     }
-    if PackRepo::get_for_event(db.conn(), event_id)?.is_some_and(|pack| pack.locked_at.is_some()) {
-        return Err(EngineError::PackLocked);
+    let extension = pack_extension(filename);
+    if !pack_extensions(pack_type).contains(&extension.as_str()) {
+        return Err(EngineError::PackTypeRejected { extension });
+    }
+    if pack_type == PackType::TemplateSamples && extension == "zip" {
+        let formats = zip_module_formats(bytes)?;
+        if formats.is_empty() {
+            return Err(EngineError::PackNoModule);
+        }
+        if formats.len() > 1 {
+            return Err(EngineError::PackTwoFormats {
+                first: formats[0].clone(),
+                second: formats[1].clone(),
+            });
+        }
+    }
+    if let Some(pack) = PackRepo::get_for_event(db.conn(), event_id)?
+        && let Some(locked_at) = pack.locked_at
+    {
+        return Err(EngineError::PackLocked { locked_at });
+    }
+    if event.state != EventState::Draft {
+        return Err(EngineError::PackSeedRoundOpen);
     }
     let blob = store.store(bytes)?;
     let id = format!("p{}", &blob.sha256[..16]);
@@ -738,26 +821,54 @@ pub(crate) fn event_pack(
     Ok(PackRepo::get_for_event(conn, event_id)?)
 }
 
-/// The caption of the pack DM. A reference track asks for its style, not its
-/// audio. The seed deadline is only a future action while it is in the future.
+/// The file formats that a seed may use, as one phrase: `.it`, `.it or .xm`,
+/// or `.it, .xm, or .mod`.
+fn format_list(extensions: &[String]) -> String {
+    match extensions {
+        [] => "a tracker module".to_string(),
+        [only] => format!(".{only}"),
+        [first, second] => format!(".{first} or .{second}"),
+        rest => {
+            let (last, earlier) = rest.split_last().expect("the list has a last item");
+            let earlier = earlier
+                .iter()
+                .map(|extension| format!(".{extension}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("{earlier}, or .{last}")
+        }
+    }
+}
+
+/// The caption of the pack DM. A first-timer reads the job in order: open the
+/// zip, make a track, export it in one named format, send that file. A
+/// reference track asks for its style, not its audio. The seed deadline is
+/// only a future action while it is in the future.
 pub(crate) fn pack_caption(
     pack_type: PackType,
     filename: &str,
     deadline_at: i64,
     now: i64,
+    extensions: &[String],
 ) -> String {
+    let formats = format_list(extensions);
     let send = if deadline_at > now {
-        format!("Send your seed before <t:{deadline_at}:f>.")
+        format!("Send that one file here before <t:{deadline_at}:f>.")
     } else {
-        "The seed deadline has passed. Send your seed here; the host reviews late seeds."
+        "Send that one file here. The seed deadline has passed. The host reviews late seeds."
             .to_string()
     };
-    if pack_type == PackType::ReferenceTrack {
-        format!(
-            "Reference track {filename}. Make your seed in its style. Do not use its audio. {send}"
-        )
-    } else {
-        format!("Starter pack {filename}. {send}")
+    match pack_type {
+        PackType::ReferenceTrack => format!(
+            "Reference track {filename}. Make one track in its style and export it as {formats}. Do not use its audio. {send}"
+        ),
+        PackType::SamplesOnly => format!(
+            "Starter pack {filename}.\n1. Open the zip and add the samples to a new track in your tracker.\n2. Export that track as {formats}.\n3. {send}"
+        ),
+        PackType::None => send,
+        PackType::TemplateSamples => format!(
+            "Starter pack {filename}.\n1. Open the zip and load the template in your tracker.\n2. Make one track and export it as {formats}.\n3. {send}"
+        ),
     }
 }
 
@@ -835,7 +946,13 @@ pub fn open_seed_round(
                     user_id: participant.user_id.clone(),
                     filename: pack.filename.clone(),
                     sha256: pack.sha256.clone(),
-                    caption: pack_caption(settings.pack_type(), &pack.filename, deadline_at, now),
+                    caption: pack_caption(
+                        settings.pack_type(),
+                        &pack.filename,
+                        deadline_at,
+                        now,
+                        &settings.normalized_extensions(),
+                    ),
                 },
                 now,
             )?;
@@ -1632,6 +1749,7 @@ pub fn accept_late_seed(
             audio_verified: seed.audio_verified,
             scrub_summary_json: seed.scrub_summary_json.clone(),
             created_at: now,
+            source: "participant".to_string(),
         },
     )?;
     LateSeedRepo::set_status(&transaction, event_id, late_seed_id, "accepted", now)?;
@@ -3845,6 +3963,7 @@ fn dispatch_async_wave_in(
                 updated_at: now,
                 extension_secs: 0,
                 claim_deadline_at: Some(due_at),
+                late_by_host: false,
             },
         ) {
             if matches!(error, EngineError::SeenPairOffer { .. }) {
@@ -4185,6 +4304,7 @@ pub fn open_round(
                 updated_at: now,
                 extension_secs: 0,
                 claim_deadline_at: Some(deadline_at),
+                late_by_host: false,
             },
         )?;
         move_track(
@@ -4456,7 +4576,28 @@ pub fn submit(
     request: &SubmitRequest<'_>,
     now: i64,
 ) -> Result<SubmitOutcome, EngineError> {
-    submit_inner(db, store, preparer, request, None, now)
+    submit_inner(
+        db,
+        store,
+        preparer,
+        request,
+        Submitter::Participant,
+        None,
+        now,
+    )
+}
+
+/// The host adds a file for a participant who cannot send it through Discord
+/// (MSW-201). Intake, the seen ledger, and the track move match a participant
+/// upload. A late add counts and marks the turn; the deadline still stands.
+pub fn submit_for_participant(
+    db: &Db,
+    store: &BlobStore,
+    preparer: &dyn DeliveryPreparer,
+    request: &SubmitRequest<'_>,
+    now: i64,
+) -> Result<SubmitOutcome, EngineError> {
+    submit_inner(db, store, preparer, request, Submitter::Host, None, now)
 }
 
 pub fn submit_attachment(
@@ -4467,7 +4608,22 @@ pub fn submit_attachment(
     source: SubmissionSource<'_>,
     now: i64,
 ) -> Result<SubmitOutcome, EngineError> {
-    submit_inner(db, store, preparer, request, Some(source), now)
+    submit_inner(
+        db,
+        store,
+        preparer,
+        request,
+        Submitter::Participant,
+        Some(source),
+        now,
+    )
+}
+
+/// Who sends the file. The participant path and the host path share the rest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Submitter {
+    Participant,
+    Host,
 }
 
 fn submit_inner(
@@ -4475,6 +4631,7 @@ fn submit_inner(
     store: &BlobStore,
     preparer: &dyn DeliveryPreparer,
     request: &SubmitRequest<'_>,
+    submitter: Submitter,
     source: Option<SubmissionSource<'_>>,
     now: i64,
 ) -> Result<SubmitOutcome, EngineError> {
@@ -4498,18 +4655,36 @@ fn submit_inner(
         .map_or(now, |sent_at| sent_at.min(now));
     // A deadline is soft: a late file still counts while the overdue decision
     // is open (the host has not decided or chose to keep waiting) or while an
-    // outage holds the deadline (D-054).
-    if EventRepo::round_model(db.conn(), request.event_id)? == 1
-        && assignment.due_at.is_some_and(|due_at| sent_at > due_at)
+    // outage holds the deadline (D-054). A host add is accepted after the
+    // deadline; the turn is marked late instead (MSW-201).
+    let past_deadline = EventRepo::round_model(db.conn(), request.event_id)? == 1
+        && assignment.due_at.is_some_and(|due_at| sent_at > due_at);
+    if past_deadline
         && HostDecisionRepo::open_for_assignment(db.conn(), &assignment.id, "overdue")?.is_none()
         && !is_held(
             &outage_holds(db.conn(), request.event_id)?,
             assignment.due_at,
         )
+        && submitter == Submitter::Participant
     {
         return Err(EngineError::DeadlinePassed);
     }
+    // A turn that is already submitted was resolved; a later host add is a
+    // correction, not a late turn.
+    let resolved = assignment.status == AssignmentStatus::Submitted;
+    let late_by_host = submitter == Submitter::Host && past_deadline && !resolved;
     let current = latest_file(db, request.event_id, &assignment.track_code)?;
+    if submitter == Submitter::Host {
+        let digest = swap_files::sha256_hex(request.bytes);
+        let same = current
+            .original_sha256
+            .as_deref()
+            .map_or(current.sha256.as_str(), |original| original)
+            == digest;
+        if same {
+            return Err(EngineError::DuplicateFile);
+        }
+    }
     let validated = settings
         .file_policy()
         .validate(request.filename, request.bytes)?;
@@ -4542,9 +4717,23 @@ fn submit_inner(
         now,
     );
     let late = assignment.due_at.is_some_and(|due_at| sent_at > due_at);
+    let mut file = file;
+    file.source = match submitter {
+        Submitter::Participant => "participant".to_string(),
+        Submitter::Host => "host".to_string(),
+    };
+    // The host add does not use "late": the host acts after the deadline on
+    // purpose, and the copy says the person can still send a newer file.
     let receipt = Effect::Dm {
         user_id: request.user_id.to_string(),
-        content: crate::delivery::receipt_content(&assignment.track_code, assignment.due_at, late),
+        content: match submitter {
+            Submitter::Participant => {
+                crate::delivery::receipt_content(&assignment.track_code, assignment.due_at, late)
+            }
+            Submitter::Host => {
+                crate::delivery::host_added_file(&assignment.track_code, assignment.due_at)
+            }
+        },
     };
     let transaction = begin(db)?;
     let current = EventRepo::get(&transaction, request.event_id)?
@@ -4557,7 +4746,7 @@ fn submit_inner(
         });
     }
     FileRepo::insert(&transaction, &file)?;
-    if !AssignmentRepo::submit(&transaction, &assignment.id, now, now)? {
+    if !AssignmentRepo::submit(&transaction, &assignment.id, now, now, late_by_host)? {
         return Err(EngineError::WrongAssignmentState(assignment.status));
     }
     SeenRepo::record(
@@ -4578,9 +4767,32 @@ fn submit_inner(
                 &open.id,
                 "addressed",
                 now,
-                "a submission arrived",
+                match submitter {
+                    Submitter::Participant => "a submission arrived",
+                    Submitter::Host => "the host added a file",
+                },
             )?;
         }
+    }
+    if submitter == Submitter::Host {
+        // The audit names the person and the track, never a path or a token.
+        let name = ParticipantRepo::get(&transaction, request.event_id, request.user_id)?
+            .map(|person| person.display_name)
+            .unwrap_or_else(|| "a participant".to_string());
+        AuditRepo::insert(
+            &transaction,
+            request.event_id,
+            now,
+            "Host",
+            "File added by host",
+            Some(&format!("{} · track {}", name, assignment.track_code)),
+            &serde_json::json!({
+                "userId": request.user_id,
+                "trackCode": assignment.track_code,
+                "late": late_by_host,
+            })
+            .to_string(),
+        )?;
     }
     move_track(
         &transaction,
@@ -5175,8 +5387,9 @@ fn safe_reveal_text(value: &str) -> String {
 }
 
 /// The reveal DM to one participant (MSW-224). It names only the tracks that
-/// this person edited, with their titles. It says where the album is. It uses
-/// no other participant's name and no internal word of the domain model.
+/// this person edited, with their titles and the seed owner, which the reveal
+/// publishes at the same moment. An untitled track keeps its code. It says
+/// where the album is and uses no internal word of the domain model.
 fn reveal_dm_content(
     event_name: &str,
     reveal_channel_id: &str,
@@ -5185,8 +5398,14 @@ fn reveal_dm_content(
 ) -> String {
     const LIMIT: usize = 1_900;
     let event_name = safe_reveal_text(event_name);
-    let footer =
-        format!("\n\nEvery track, every title, and all credits are in <#{reveal_channel_id}>.");
+    // The footer must not promise every title when a track has none.
+    let footer = if tracks.iter().all(|track| track.title.is_some()) {
+        format!("\n\nEvery track, every title, and all credits are in <#{reveal_channel_id}>.")
+    } else {
+        format!(
+            "\n\nEvery track and all credits are in <#{reveal_channel_id}>. A track without a title keeps its code."
+        )
+    };
     let mut content = format!("{event_name} is live — the reveal is here.");
     let mut edited = tracks
         .iter()
@@ -5195,13 +5414,12 @@ fn reveal_dm_content(
                 entry.participant_id == user_id && entry.status == AssignmentStatus::Submitted
             })
         })
-        .map(|track| match &track.title {
-            Some(title) => format!(
-                "• **{}** ({}) — you edited this track.",
-                safe_reveal_text(title),
-                track.track_code
-            ),
-            None => format!("• Track {} — you edited this track.", track.track_code),
+        .map(|track| {
+            let owner = safe_reveal_text(&track.seed_owner_name);
+            match &track.title {
+                Some(title) => format!("• **{}** — started by {owner}.", safe_reveal_text(title)),
+                None => format!("• Track {} — started by {owner}.", track.track_code),
+            }
         })
         .collect::<Vec<_>>();
     // Discord reads 2,000 characters. Keep the footer and drop the lines that
@@ -5866,6 +6084,19 @@ pub fn request_extension(
             None,
             &serde_json::json!({ "hours": hours, "assignmentId": assignment.id }).to_string(),
         )?;
+        // The host hears about every confirmed request, also when the first
+        // extension is approved without a decision card.
+        enqueue_effect(
+            &transaction,
+            event_id,
+            &Effect::HostAlert {
+                key: format!("extension-approved:{}:{now}", assignment.id),
+                content: format!(
+                    "A participant took {hours} more hours for a track. The new deadline is <t:{new_due}:f>."
+                ),
+            },
+            now,
+        )?;
         if notify {
             enqueue_effect(
                 &transaction,
@@ -6366,7 +6597,7 @@ pub fn decide_expiry(
                 &assignment.event_id,
                 &Effect::Dm {
                     user_id: assignment.participant_id.clone(),
-                    content: "The host paused your offers. Use /swap resume when you are ready."
+                    content: "The host paused your offers. Ask the host to resume you when you are ready."
                         .to_string(),
                 },
                 now,
@@ -6440,6 +6671,7 @@ pub fn decide_expiry(
                     updated_at: now,
                     extension_secs: 0,
                     claim_deadline_at: Some(due_at),
+                    late_by_host: false,
                 },
             )?;
             move_track(
@@ -6616,7 +6848,7 @@ pub(crate) fn apply_expiry_policy(
             event_id,
             &Effect::Dm {
                 user_id: assignment.participant_id.clone(),
-                content: "A second offer expired. The queue paused your offers until you use /swap resume or the host resumes you.".to_string(),
+                content: "A second offer expired. The queue paused your offers until the host resumes you.".to_string(),
             },
             now,
         )?;
@@ -7795,6 +8027,7 @@ fn file_record(
         audio_verified: stored.prepared.audio_verified,
         scrub_summary_json: stored.prepared.scrub_summary_json.clone(),
         created_at: now,
+        source: "participant".to_string(),
     }
 }
 
@@ -7865,6 +8098,57 @@ fn is_safe_id(value: &str) -> bool {
 #[cfg(test)]
 mod reveal_tests {
     use super::*;
+
+    #[test]
+    fn a_reveal_dm_names_the_titles_and_the_seed_owner() {
+        let track = TrackCredits {
+            track_code: "S7F3A".to_string(),
+            title: Some("Midnight Draft".to_string()),
+            seed_owner: "u1".to_string(),
+            seed_owner_name: "Seed".to_string(),
+            entries: vec![CreditEntry {
+                round: 0,
+                participant_id: "u2".to_string(),
+                display_name: "Editor".to_string(),
+                status: AssignmentStatus::Submitted,
+                fill_in: false,
+            }],
+            comments: Vec::new(),
+        };
+        let content = reveal_dm_content("Reveal", "channel-1", std::slice::from_ref(&track), "u2");
+        assert!(content.contains("**Midnight Draft**"), "{content}");
+        assert!(content.contains("started by Seed"), "{content}");
+        assert!(!content.contains("you edited this track"), "{content}");
+        assert!(
+            content.contains("Every track, every title, and all credits are in <#channel-1>."),
+            "{content}"
+        );
+    }
+
+    #[test]
+    fn an_untitled_reveal_dm_promises_no_title_and_keeps_the_code() {
+        let track = TrackCredits {
+            track_code: "S7F3A".to_string(),
+            title: None,
+            seed_owner: "u1".to_string(),
+            seed_owner_name: "Seed".to_string(),
+            entries: vec![CreditEntry {
+                round: 0,
+                participant_id: "u2".to_string(),
+                display_name: "Editor".to_string(),
+                status: AssignmentStatus::Submitted,
+                fill_in: false,
+            }],
+            comments: Vec::new(),
+        };
+        let content = reveal_dm_content("Reveal", "channel-1", &[track], "u2");
+        assert!(content.contains("Track S7F3A"), "{content}");
+        assert!(!content.contains("every title"), "{content}");
+        assert!(
+            content.contains("Every track and all credits are in <#channel-1>."),
+            "{content}"
+        );
+    }
 
     #[test]
     fn a_reveal_dm_respects_the_discord_limit() {
@@ -8228,6 +8512,95 @@ mod random_tests {
                 .unwrap()
                 .is_empty(),
             "the failed chain leaves no row"
+        );
+    }
+}
+
+#[cfg(test)]
+mod pack_caption_tests {
+    use super::{PackType, pack_caption};
+
+    fn extensions(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| (*value).to_string()).collect()
+    }
+
+    #[test]
+    fn a_starter_pack_tells_a_first_timer_the_three_steps() {
+        let text = pack_caption(
+            PackType::TemplateSamples,
+            "pack.zip",
+            1_764_412_800,
+            1_764_400_000,
+            &extensions(&["it"]),
+        );
+        assert!(text.starts_with("Starter pack pack.zip."), "{text}");
+        assert!(
+            text.contains("1. Open the zip and load the template in your tracker."),
+            "{text}"
+        );
+        assert!(
+            text.contains("2. Make one track and export it as .it."),
+            "{text}"
+        );
+        assert!(
+            text.contains("3. Send that one file here before <t:1764412800:f>."),
+            "{text}"
+        );
+        assert_eq!(text.matches("<t:").count(), 1, "{text}");
+    }
+
+    #[test]
+    fn a_samples_pack_names_the_export_format_it_accepts() {
+        let text = pack_caption(
+            PackType::SamplesOnly,
+            "pack.zip",
+            1_764_412_800,
+            1_764_400_000,
+            &extensions(&["it", "xm"]),
+        );
+        assert!(
+            text.contains("1. Open the zip and add the samples to a new track in your tracker."),
+            "{text}"
+        );
+        assert!(
+            text.contains("2. Export that track as .it or .xm."),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_reference_pack_names_the_format_and_forbids_its_audio() {
+        let text = pack_caption(
+            PackType::ReferenceTrack,
+            "reference.mp3",
+            1_764_412_800,
+            1_764_400_000,
+            &extensions(&["it"]),
+        );
+        assert!(
+            text.contains("Make one track in its style and export it as .it."),
+            "{text}"
+        );
+        assert!(text.contains("Do not use its audio."), "{text}");
+        assert!(
+            text.ends_with("Send that one file here before <t:1764412800:f>."),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_passed_seed_deadline_keeps_the_steps_and_names_the_host() {
+        let text = pack_caption(
+            PackType::TemplateSamples,
+            "pack.zip",
+            1_000,
+            2_000,
+            &extensions(&["it"]),
+        );
+        assert!(!text.contains("<t:"), "{text}");
+        assert!(
+            text.contains("3. Send that one file here. The seed deadline has passed. The host reviews late seeds."),
+            "{text}"
         );
     }
 }

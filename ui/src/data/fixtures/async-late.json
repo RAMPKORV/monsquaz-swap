@@ -519,7 +519,7 @@
           },
           {
             "label": "Pack Id",
-            "value": "p2ca5cdf90a43e080"
+            "value": "p25bda316b7315dd7"
           },
           {
             "label": "Round",
@@ -544,11 +544,11 @@
           },
           {
             "label": "File hash",
-            "value": "2ca5cdf90a43e0801e9dbc2c69110fdc1a6838abae776986b9b7e327fc122048"
+            "value": "25bda316b7315dd72dc79550cf6db68691608f95497e89b17a981f70c4514520"
           },
           {
             "label": "File size",
-            "value": "45"
+            "value": "150"
           }
         ],
         "id": "audit-2",
@@ -1037,7 +1037,7 @@
         "name": "Async Autumn Queue",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "p25bda316b7315dd7",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 10,
@@ -1155,7 +1155,8 @@
           "label": "Reveal",
           "state": "next"
         }
-      ]
+      ],
+      "writer": null
     },
     "people": {
       "event": {
@@ -1172,7 +1173,7 @@
         "name": "Async Autumn Queue",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "p25bda316b7315dd7",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 10,
@@ -1198,7 +1199,10 @@
           "expiryStrikes": 0,
           "handoffsUsed": 1,
           "holding": {
+            "dueAt": 1795725600,
+            "lateAddedByHost": false,
             "roundNo": 2,
+            "state": "claimed",
             "trackCode": "SP6SB8"
           },
           "id": "284019376512385024",
@@ -1237,7 +1241,10 @@
           "expiryStrikes": 0,
           "handoffsUsed": 1,
           "holding": {
+            "dueAt": 1795730400,
+            "lateAddedByHost": false,
             "roundNo": 2,
+            "state": "claimed",
             "trackCode": "SXPNS2"
           },
           "id": "284019376528223286",
@@ -1258,7 +1265,10 @@
           "expiryStrikes": 0,
           "handoffsUsed": 1,
           "holding": {
+            "dueAt": 1795720800,
+            "lateAddedByHost": false,
             "roundNo": 2,
+            "state": "claimed",
             "trackCode": "SA5BPJ"
           },
           "id": "284019376536142417",
@@ -1297,7 +1307,10 @@
           "expiryStrikes": 0,
           "handoffsUsed": 0,
           "holding": {
+            "dueAt": 1795629600,
+            "lateAddedByHost": false,
             "roundNo": 2,
+            "state": "offered",
             "trackCode": "SG9DBL"
           },
           "id": "284019376551980679",
@@ -1318,7 +1331,10 @@
           "expiryStrikes": 0,
           "handoffsUsed": 0,
           "holding": {
+            "dueAt": 1795629600,
+            "lateAddedByHost": false,
             "roundNo": 2,
+            "state": "offered",
             "trackCode": "SUENNZ"
           },
           "id": "284019376559899810",
@@ -1404,7 +1420,7 @@
         "name": "Async Autumn Queue",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "p25bda316b7315dd7",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 10,
@@ -1919,7 +1935,7 @@
         "name": "Async Autumn Queue",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p2ca5cdf90a43e080",
+        "packId": "p25bda316b7315dd7",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 10,

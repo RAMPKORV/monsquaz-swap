@@ -71,6 +71,31 @@ describe("mission phase line", () => {
     ).toBe("Round 3 complete · Round 4 is ready");
   });
 
+  it("names no control that is not on the screen", () => {
+    setNow(1_795_798_800 + 2 * 3600);
+    // The deadline passed: the next step owns the decision. The line must not
+    // tell the host to use Open Round 4, because no such control is shown.
+    const line = missionPhaseLine(event({}), "Europe/Stockholm");
+    expect(line).toContain("Round 3 deadline passed");
+    expect(line).not.toMatch(/Open Round|closes it|Reveal event/);
+  });
+
+  it("names a late seed only when one waits", () => {
+    setNow(1_795_798_800 + 1);
+    const seed = event({
+      round: 1,
+      phase: "seed-round",
+      seedRoundOpen: true,
+      seedDeadlineAt: 1_795_700_000,
+    });
+    expect(missionPhaseLine(seed, "Europe/Stockholm")).not.toMatch(
+      /late seed/i,
+    );
+    expect(
+      missionPhaseLine({ ...seed, lateSeedCount: 1 }, "Europe/Stockholm"),
+    ).toContain("1 late seed waits for the host");
+  });
+
   it("does not read as not started when all rounds are complete", () => {
     expect(
       missionPhaseLine(
@@ -82,6 +107,15 @@ describe("mission phase line", () => {
 });
 
 describe("quiet line", () => {
+  beforeEach(() => setNow(1_795_798_800 - 6 * 3600));
+  afterEach(() => setNow(null));
+
+  it("names the deadline while the round is open", () => {
+    expect(quietLine(event({}), "Europe/Stockholm")).toBe(
+      "Nothing needs you. Round 3 closes Fri 27 Nov · 18:00.",
+    );
+  });
+
   it("names the next round as the host task, not as nothing to do", () => {
     expect(quietLine(event({ phase: "between-rounds", round: 3, nextRound: 4 }))).toBe(
       "Round 4 is ready. Open it when you are.",
@@ -91,11 +125,11 @@ describe("quiet line", () => {
     );
   });
 
-  it("keeps the current round deadline in one calm sentence", () => {
-    // The empty state names the same control as the header: Open Round 4.
-    expect(quietLine(event({}), "Europe/Stockholm")).toBe(
-      "Nothing needs you. Open Round 4 when the work is in.",
-    );
+  it("says the round is past its deadline without naming a missing control", () => {
+    setNow(1_795_798_800 + 2 * 3600);
+    const line = quietLine(event({}), "Europe/Stockholm");
+    expect(line).toBe("Nothing needs you. Round 3 is past its deadline.");
+    expect(line).not.toMatch(/Open Round|closes it/);
   });
 });
 
@@ -164,6 +198,23 @@ describe("join card phase", () => {
     const card = joinCard(event({ ...joining, mode: "Async" }));
     expect(card.open).toBe(true);
     expect(card.open).toBe(true);
+  });
+
+  it("names a late seed only when one waits for the host", () => {
+    const closed = event({ ...joining, seedDeadlineAt: now - 3 * 3600 });
+    const none = joinCard({ ...closed, lateSeedCount: 0 });
+    expect(none.note).not.toMatch(/late seed/i);
+    expect(none.note).toBe("Seed intake is closed. Nobody can join now.");
+
+    const one = joinCard({ ...closed, lateSeedCount: 1 });
+    expect(one.note).toBe(
+      "Seed intake is closed. 1 late seed waits for your decision.",
+    );
+
+    const two = joinCard({ ...closed, lateSeedCount: 2 });
+    expect(two.note).toBe(
+      "Seed intake is closed. 2 late seeds wait for your decision.",
+    );
   });
 });
 

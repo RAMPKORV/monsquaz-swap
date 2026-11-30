@@ -142,7 +142,7 @@ function renderCard({
   }),
 }: {
   onRestored?: () => void;
-  onEnterToken?: () => void;
+  onEnterToken?: (intent?: "replace") => void;
   onBotStopped?: () => void;
   onBotLock?: (writer: BackupStatus["writer"] | "unknown") => void;
   onOpenDecisions?: () => void;
@@ -595,8 +595,21 @@ describe("BackupCard", () => {
       name: "Close is unavailable while the action runs",
     });
     expect(close).toBeDisabled();
+    // A busy restore disables every action, including navigation and the X.
+    expect(
+      within(dialog).queryByRole("button", { name: "Back" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("button", { name: "Restore" }),
+    ).not.toBeInTheDocument();
     expect(within(dialog).queryByLabelText("Confirmation")).not.toBeInTheDocument();
     expect(within(dialog).getByText(/Restoring…/i)).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        /A restore cannot be cancelled once it starts\./i,
+      ),
+    ).toBeInTheDocument();
+    expect(dialog.querySelector(".dialog__busy")).not.toBeNull();
     expect(dialog).toHaveAttribute("aria-busy", "true");
     await waitFor(() =>
       expect(
@@ -613,6 +626,24 @@ describe("BackupCard", () => {
       (await within(dialog).findAllByText(/1 event restored from the Daily backup/i))
         .length,
     ).toBeGreaterThan(0);
+  });
+
+  it("scrolls a focused control inside the dialog body into view", async () => {
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      renderCard();
+      const dialog = await openRestoreList();
+      const radio = within(dialog).getAllByRole("radio")[1];
+      radio.focus();
+      expect(scroll).toHaveBeenCalled();
+      expect(scroll.mock.instances[scroll.mock.instances.length - 1]).toBe(
+        radio,
+      );
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
   });
 
   // scenario: A restore keeps the bot token
@@ -696,11 +727,12 @@ describe("BackupCard", () => {
     expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("keeps the restore dialog open after a failed restore and offers Reconnect bot", async () => {
+  it("keeps the restore dialog open after a failed restore and gives the fix its action", async () => {
+    vi.mocked(previewRestore).mockResolvedValue(preview);
     vi.mocked(restoreBackup).mockRejectedValue({
       code: "MSW-BACKUP-003",
       message:
-        "The app could not restore the backup. The bot is off. The app did not change your event data. Check that the drive is connected and has free space, and that the folder is writable. Then check the backup again.",
+        "The app could not restore the backup. The bot is off. The app did not change your event data. Check that the drive is connected and has free space, and that the folder is writable. Then choose Check backup.",
       detail: "No space left on the drive.",
     });
     const onBotStopped = vi.fn();
@@ -713,13 +745,30 @@ describe("BackupCard", () => {
 
     const alert = await within(dialog).findByRole("alert");
     expect(alert).toHaveTextContent("did not change");
+    expect(alert).toHaveTextContent("Then choose Check backup.");
     expect(onBotStopped).toHaveBeenCalled();
+    // The stale preview warning is gone.
+    expect(
+      within(dialog).queryByText(/older than the event data/i),
+    ).toBeNull();
+    expect(
+      within(dialog).queryByRole("button", { name: "Choose another backup" }),
+    ).not.toBeInTheDocument();
+    const check = within(dialog).getByRole("button", { name: "Check backup" });
     expect(
       within(dialog).getByRole("button", { name: "Reconnect bot" }),
     ).toBeInTheDocument();
+    fireEvent.click(check);
+    await waitFor(() => expect(previewRestore).toHaveBeenCalledTimes(2));
+    expect(
+      within(dialog).queryByText(/The app could not restore the backup/i),
+    ).not.toBeInTheDocument();
     expect(
       within(dialog).queryByText(/The backup is now on this computer/i),
     ).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("heading", { name: "Check result" }),
+    ).toBeInTheDocument();
   });
 
   it("distinguishes a restore that applied before the audit failed", async () => {
@@ -767,7 +816,7 @@ describe("BackupCard", () => {
     ).toBeInTheDocument();
   });
 
-  it("warns when the backup was made by a newer app version", async () => {
+  it("blocks a backup made by a newer app version and offers no restore", async () => {
     vi.mocked(previewRestore).mockResolvedValue({
       ...preview,
       appVersion: "0.2.0",
@@ -776,16 +825,20 @@ describe("BackupCard", () => {
     const dialog = await openRestoreList();
     fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
     expect(
-      await within(dialog).findByText(/This backup was made by a newer app version/i),
+      await within(dialog).findByText(/cannot restore this backup/i),
     ).toBeInTheDocument();
+    expect(within(dialog).getByText(/choose Check backup/i)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Check passed/i)).toBeNull();
     expect(
-      within(dialog).getByText(/app version 0\.2\.0\. The app is version 0\.1\.1/i),
+      within(dialog).queryByText(/older than the event data/i),
+    ).toBeNull();
+    // A blocked restore offers no action that cannot work.
+    expect(
+      within(dialog).queryByRole("button", { name: "Restore" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Back" }),
     ).toBeInTheDocument();
-    // A blocked restore shows no confirmation to fill in.
-    expect(within(dialog).queryByLabelText("Confirmation")).toBeNull();
-    expect(
-      within(dialog).getByRole("button", { name: "Restore" }),
-    ).toBeDisabled();
   });
 
   it("says when a new machine adds data without replacing it", async () => {
@@ -935,7 +988,8 @@ describe("BackupCard", () => {
   });
 
   // scenario: A restore check with a different bot account does not end
-  it("names the same bot account, not a token in the backup", async () => {
+  it("names the same bot account and gives the token action in the card", async () => {
+    const onEnterToken = vi.fn();
     vi.mocked(loadBackupStatus).mockResolvedValue(
       status({
         restoreCheck: {
@@ -948,13 +1002,21 @@ describe("BackupCard", () => {
         },
       }),
     );
-    renderCard();
+    renderCard({ onEnterToken });
     expect(
       await screen.findByText(/same bot account as the backup/i),
     ).toBeInTheDocument();
+    expect(screen.getByText(/Choose Paste a new token/i)).toBeInTheDocument();
     expect(
       screen.queryByText(/token from the backup/i),
     ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Reconnect bot" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Paste a new token" }),
+    );
+    expect(onEnterToken).toHaveBeenCalledWith("replace");
     expect(
       screen.getByRole("button", { name: "Send to the others" }),
     ).toBeInTheDocument();
@@ -1375,7 +1437,7 @@ describe("BackupCard", () => {
     vi.mocked(purgeBackups).mockRejectedValue({
       code: "MSW-BACKUP-003",
       message:
-        "The app could not delete every backup. Check that the drive is connected and has free space, and that the folder is writable. Then choose Delete all backups again.",
+        "The app could not delete every backup. Check that the drive is connected and has free space, and that the folder is writable. Then choose Delete all backups.",
       detail: "The folder is read-only.",
     });
     renderCard();

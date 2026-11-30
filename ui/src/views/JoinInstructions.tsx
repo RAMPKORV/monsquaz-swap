@@ -22,6 +22,8 @@ export function JoinInstructions({
   detail = messages.join.detail,
   seedStep = messages.join.seedLabel,
   note = null,
+  open = true,
+  botOnline = false,
 }: {
   formats: string[];
   maxMib: number;
@@ -48,6 +50,10 @@ export function JoinInstructions({
   seedStep?: string | null;
   /** The line that replaces step 3 when intake has closed. */
   note?: string | null;
+  /** False when a person can no longer join: the card shows no instruction. */
+  open?: boolean;
+  /** True when the gateway answers, so retrying would join twice. */
+  botOnline?: boolean;
 }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
   const timer = useRef<number | null>(null);
@@ -59,7 +65,15 @@ export function JoinInstructions({
     exampleTimezone?.trim() ||
     localZone();
   const text = [
-    joinInstructions(zone, formats, maxMib, mode, exchangeRounds, handoffPolicy),
+    joinInstructions(
+      zone,
+      formats,
+      maxMib,
+      mode,
+      exchangeRounds,
+      handoffPolicy,
+      botOnline,
+    ),
     openSchedule
       ? "Open schedule: everyone can see who edits which track in each round. Seed owners, titles, and comments stay hidden until the reveal."
       : "",
@@ -133,24 +147,27 @@ export function JoinInstructions({
       ) : closed ? (
         <p className="field-help">{messages.join.closed}</p>
       ) : null}
-      <ol className="join-steps" role="list">
-        {/* Plain steps: the numbers carry the order, no bold needed. */}
-        <li>
-          <p>{messages.join.commandLead}</p>
-          <code>{messages.join.command}</code>
-          <p>{messages.join.retryShort}</p>
-        </li>
-        <li>
-          <p>{joinOptions(zone, mode, exchangeRounds, handoffPolicy)}</p>
-        </li>
-        {seedStep ? (
+      {/* A closed card sells no join: it keeps only the record of the formats. */}
+      {open ? (
+        <ol className="join-steps" role="list">
+          {/* Plain steps: the numbers carry the order, no bold needed. */}
           <li>
-            <p>
-              {seedStep} {messages.join.seedHelp}
-            </p>
+            <p>{messages.join.commandLead}</p>
+            <code>{messages.join.command}</code>
+            {botOnline ? null : <p>{messages.join.retryShort}</p>}
           </li>
-        ) : null}
-      </ol>
+          <li>
+            <p>{joinOptions(zone, mode, exchangeRounds, handoffPolicy)}</p>
+          </li>
+          {seedStep ? (
+            <li>
+              <p>
+                {seedStep} {messages.join.seedHelp}
+              </p>
+            </li>
+          ) : null}
+        </ol>
+      ) : null}
       <div className="join-formats">
         <span>{messages.join.formats}</span>
         <ul role="list">
@@ -162,9 +179,11 @@ export function JoinInstructions({
         </ul>
         <span>{format(messages.join.size, { size: maxMib })}</span>
       </div>
-      <p className="field-help">
-        {mode === "Async" ? messages.join.asyncNext : messages.join.next}
-      </p>
+      {open ? (
+        <p className="field-help">
+          {mode === "Async" ? messages.join.asyncNext : messages.join.next}
+        </p>
+      ) : null}
       {/* The copied text repeats the "what happens next" line above. */}
       <div className="join-actions">
         {hideCopy ? null : (

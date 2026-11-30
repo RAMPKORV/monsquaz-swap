@@ -40,7 +40,7 @@ export const messages = {
     copyFallback: "Select this text and copy it:",
     closed:
       "The roster is locked. These are the instructions this event used.",
-    closedDetail: "These are the instructions people used to join.",
+    closedDetail: "These are the formats this event used.",
     open: "Joining is open",
     preview: "Draft preview",
     previewHelp:
@@ -76,6 +76,16 @@ export function plural(
   return new Intl.PluralRules(locale).select(count) === "one" ? one : other;
 }
 
+/** A count and its noun: "1 late seed", "2 late seeds" (MSW-207). */
+export function countOf(
+  count: number,
+  one: string,
+  other: string = `${one}s`,
+  locale = "en",
+): string {
+  return `${count} ${plural(count, one, other, locale)}`;
+}
+
 export function joinInstructions(
   exampleTimezone: string,
   formats: string[],
@@ -83,11 +93,15 @@ export function joinInstructions(
   mode: "Classic" | "Async" = "Classic",
   exchangeRounds = 0,
   handoffPolicy: "Strict" | "Flexible" = "Strict",
+  /** The gateway answers now, so retrying the command would join twice. */
+  botOnline = false,
 ): string {
   const asyncMode = mode === "Async";
   return [
     messages.join.intro,
-    `1. ${messages.join.commandLabel} ${messages.join.retry}`,
+    `1. ${messages.join.commandLabel}${
+      botOnline ? "" : ` ${messages.join.retry}`
+    }`,
     `2. ${joinOptions(exampleTimezone, mode, exchangeRounds, handoffPolicy)}`,
     `3. ${messages.join.seedLabel} ${messages.join.seedHelp}`,
     `${messages.join.formats} ${formats.map((item) => `.${item}`).join(", ")}`,

@@ -24,11 +24,13 @@ import type {
   EventSummary,
   FillInReview,
   GuildOption,
+  HandoverSheet,
   HostProblem,
   HostSettings,
   LateSeed,
   MissionControl,
   PackInfo,
+  ParticipantTurn,
   PeopleData,
   PersonRow,
   CommitmentCheck,
@@ -53,6 +55,7 @@ import {
   demoChannels,
   demoMembers,
   demoGuilds,
+  demoHandover,
   demoMissionControl,
   demoPeople,
   demoPlan,
@@ -161,6 +164,7 @@ export function initialScenario(): Scenario {
     "quiet",
     "published",
     "leave",
+    "untitled",
   ];
   return allowed.includes(value as Scenario) ? (value as Scenario) : "default";
 }
@@ -278,6 +282,13 @@ export async function validateBotToken(token: string): Promise<BotPreview> {
 export async function loadBotGuilds(token: string): Promise<GuildOption[]> {
   if (isDemoMode()) {
     await pause(240);
+    const state = new URLSearchParams(window.location.search).get("botError");
+    if (state === "wait") {
+      return [];
+    }
+    if (state === "joined") {
+      return demoGuilds.slice(0, 1);
+    }
     return demoGuilds;
   }
   return invoke<GuildOption[]>("host_bot_guilds", { token });
@@ -488,6 +499,33 @@ export async function dispatchAsyncWave(): Promise<{ offers: number }> {  if (is
   return invoke<{ offers: number }>("host_async_dispatch");
 }
 
+/** MSW-201: the host adds a file for a participant who cannot send it. */
+export async function addFileForParticipant(
+  eventId: string,
+  participantId: string,
+  path: string,
+): Promise<ParticipantTurn> {
+  if (isDemoMode()) {
+    await pause(260);
+    return {
+      participantId,
+      displayName: "Noor",
+      trackCode: "SCZ7MH",
+      round: 3,
+      state: "submitted",
+      dueAt: nowSecs() + 86_400,
+      submittedAt: nowSecs(),
+      version: 3,
+      lateAddedByHost: false,
+    };
+  }
+  return invoke<ParticipantTurn>("host_submit_for_participant", {
+    eventId,
+    participantId,
+    path,
+  });
+}
+
 export async function setParticipantPaused(
   userId: string,
   paused: boolean,
@@ -547,6 +585,25 @@ let demoPlanState: PlanData | null = null;
 
 export function resetDemoPlan(): void {
   demoPlanState = null;
+}
+
+export async function loadHandover(): Promise<HandoverSheet> {
+  if (isDemoMode()) {
+    return demoHandover(initialScenario());
+  }
+  return invoke<HandoverSheet>("host_handover_sheet");
+}
+
+/** Write the sheet through the path that the save dialog returned. */
+export async function exportHandover(
+  path: string,
+  format: "csv" | "html",
+): Promise<void> {
+  if (isDemoMode()) {
+    await pause(200);
+    return;
+  }
+  await invoke<void>("host_export_handover", { path, format });
 }
 
 export async function loadPlan(scenario: Scenario): Promise<PlanData> {
@@ -1519,7 +1576,7 @@ export async function previewRestore(id: string): Promise<RestorePreview> {
     }
     if (state === "error") {
       throw new HostError(
-        "The app could not check this backup. The local service did not answer. The app did not change your event data. Choose Check backup again.",
+        "The app could not check this backup. The local service did not answer. The app did not change your event data. Choose Check backup.",
         "MSW-UI-001",
         "The local service did not answer.",
       );
@@ -1575,7 +1632,7 @@ export async function restoreBackup(
     }
     if (state === "failed") {
       throw new HostError(
-        "The app could not restore the backup. The bot is off. The app did not change your event data. Check that the drive is connected and has free space, and that the folder is writable. Then check the backup again.",
+        "The app could not restore the backup. The bot is off. The app did not change your event data. Check that the drive is connected and has free space, and that the folder is writable. Then choose Check backup.",
         "MSW-BACKUP-003",
         "No space left on the drive.",
       );

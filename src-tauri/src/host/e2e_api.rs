@@ -222,6 +222,8 @@ impl E2eHost {
                 db,
                 &self.settings,
                 self.gateway.clone(),
+                // The bridge has no writer lock. The real app reads it here.
+                None,
                 self.audio.clone(),
             )?),
             "host_create_event" => {
@@ -281,6 +283,28 @@ impl E2eHost {
                 remove_availability(db, &event.id, &id, now_secs())
                     .map_err(|error| error.to_string())?;
                 to_value(people_data(db)?)
+            }
+            "host_handover_sheet" => {
+                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                to_value(
+                    handover_sheet(db, &event.id, now_secs()).map_err(|error| error.to_string())?,
+                )
+            }
+            "host_export_handover" => {
+                let path = string(args, "path")?;
+                let format = string(args, "format")?;
+                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let sheet =
+                    handover_sheet(db, &event.id, now_secs()).map_err(|error| error.to_string())?;
+                let text = match format.as_str() {
+                    "csv" => crate::handover_export::handover_csv(&sheet),
+                    "html" => {
+                        crate::handover_export::handover_html(&sheet, &self.settings.timezone)
+                    }
+                    other => return Err(format!("unknown handover format: {other}")),
+                };
+                fs::write(&path, text).map_err(|error| error.to_string())?;
+                Ok(Value::Null)
             }
             "host_plan" => to_value(plan_data(db)?),
             "host_generate_plan" => to_value(generate_host_plan(db)?),
@@ -520,6 +544,23 @@ impl E2eHost {
                     "verified": outcome.verified
                 }))
             }
+            "host_submit_for_participant" => {
+                let event_id = string(args, "eventId")?;
+                let participant_id = string(args, "participantId")?;
+                let path = string(args, "path")?;
+                let store = swap_files::BlobStore::new(self.data_dir.join("files"));
+                let preparer = swap_engine::OpenMptPreparer::discover()
+                    .map_err(|error| format!("openmpt123 is not available: {error}"))?;
+                to_value(super::add_file_for_participant(
+                    db,
+                    &store,
+                    &preparer,
+                    &event_id,
+                    &participant_id,
+                    &path,
+                    now_secs(),
+                )?)
+            }
             "host_async_dispatch" => to_value(dispatch_host_async_wave(db)?),
             "host_start_async_event" => to_value(start_host_event_with_channel(db, None, false)?),
             "host_fill_in_review" => {
@@ -658,7 +699,9 @@ pub fn mission_control_json(
     health: Option<swap_discord::GatewayHealth>,
     audio: crate::audio::AudioStatusDto,
 ) -> Result<Value, String> {
-    to_value(mission_control_with_health(db, settings, health, audio)?)
+    to_value(mission_control_with_health(
+        db, settings, health, None, audio,
+    )?)
 }
 
 fn string(value: &Value, name: &str) -> Result<String, String> {

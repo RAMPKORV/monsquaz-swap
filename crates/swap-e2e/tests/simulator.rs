@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use swap_discord::{
-    AttachmentFetcher, DiscordGuildId, DiscordPort, DiscordUserId, GatewayConnector,
+    AttachmentFetcher, DiscordError, DiscordGuildId, DiscordPort, DiscordUserId, GatewayConnector,
     HttpAttachmentFetcher, HttpDiscordPort, InboundEvent, OutboundFile, OutboundMessage,
     SetupDirectory, TwilightConfig, TwilightConnector, TwilightSetup,
 };
@@ -489,4 +489,27 @@ async fn a_repeated_nonce_stores_one_message() {
     let state = sim.state();
     let channel = state.dm_by_user.get(&mira.0).unwrap();
     assert_eq!(state.messages.get(channel).map(Vec::len), Some(2));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_blocked_dm_answers_50007_and_allows_again() {
+    let sim = DiscordSim::start().await.unwrap();
+    let port = HttpDiscordPort::with_proxy(sim.token(), sim.http_host()).unwrap();
+    let mira = DiscordUserId::new(sim.participant("mira").unwrap());
+    let message = || OutboundMessage {
+        selects: Vec::new(),
+        nonce: None,
+        buttons: Vec::new(),
+        content: "A track is available.".to_string(),
+    };
+
+    port.send_dm(&mira, message()).await.unwrap();
+    sim.block_dm(&mira.0, true);
+    assert_eq!(
+        port.send_dm(&mira, message()).await,
+        Err(DiscordError::DmClosed),
+        "a blocked DM is the closed-DM error that starts the fallback"
+    );
+    sim.block_dm(&mira.0, false);
+    port.send_dm(&mira, message()).await.unwrap();
 }

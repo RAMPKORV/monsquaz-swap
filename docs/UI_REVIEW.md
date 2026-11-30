@@ -21,6 +21,7 @@ Capture each view in the required states. Use realistic sample data.
 | File browser | yes | yes | yes | yes | yes | yes |
 | Audit log | yes | yes | yes | yes | yes | yes |
 | Reveal presenter | yes | yes | yes | yes | yes | yes |
+| Handover sheet (print) | n/a | n/a | yes | n/a | yes | yes |
 | Export/reveal package | yes | yes | yes | yes | n/a | yes |
 | Settings | yes | n/a | yes | yes | yes | yes |
 | Backups and restore (Settings) | yes | yes | yes | yes | yes | yes |
@@ -96,6 +97,8 @@ Check:
 
 - the next action is obvious;
 - the host can recover from an error;
+- a notice that names a control shows that control inside the notice (same
+  row where it fits, under the text at 640 px), never elsewhere on the screen;
 - empty states explain what to do;
 - destructive actions confirm consequences;
 - jargon is defined;

@@ -63,6 +63,8 @@ import {
   openRound,
   revealEvent,
   exportRevealZip,
+  exportHandover,
+  loadHandover,
   repairGroups,
   startAsyncEvent,
   startEvent,
@@ -77,6 +79,7 @@ import {
   loadSetup,
   saveSettings,
   setParticipantPaused,
+  addFileForParticipant,
   markParticipantLeft,
   restoreParticipant,
   setTrackTitle,
@@ -255,14 +258,6 @@ export default function App() {
           : unknownLock
             ? "unknown"
             : null;
-  // The lock decides whether this computer runs the bot at all.
-  const missionShown = useMemo(
-    () =>
-      mission && botOffReason
-        ? { ...mission, bot: { ...mission.bot, lock: botOffReason } }
-        : mission,
-    [mission, botOffReason],
-  );
   // One bot state for the pill, the Settings chip and bot row, and the
   // Backups card (MSW-207, MSW-228). Every surface renders this value.
   const bot = useMemo(
@@ -324,6 +319,18 @@ export default function App() {
   const [botDialogOpen, setBotDialogOpen] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "bot",
   );
+  const [botDialogIntent, setBotDialogIntent] = useState<"replace" | null>(
+    () =>
+      isDemoMode() &&
+      new URLSearchParams(window.location.search).get("botReplace") === "1"
+        ? "replace"
+        : null,
+  );
+
+  function openBotDialog(intent?: "replace") {
+    setBotDialogIntent(intent ?? null);
+    setBotDialogOpen(true);
+  }
   const [redactionPreview, setRedactionPreview] = useState(false);
   const initialStatusMenuOpen =
     isDemoMode() &&
@@ -612,7 +619,7 @@ export default function App() {
     ) {
       // The bot dialog holds the channel map, including the reveal channel.
       setView("settings");
-      setBotDialogOpen(true);
+      openBotDialog();
       return;
     }
     if (label === "Open Mission control") {
@@ -774,6 +781,31 @@ export default function App() {
     );
     setPlan(next);
     setToast("Schedule saved as a new version.");
+  }
+
+  // MSW-201: the host picks the file; the engine runs the same intake and
+  // records the turn, the DM, and the audit entry.
+  async function handleAddFile(participantId: string, path: string) {
+    try {
+      const turn = await addFileForParticipant(
+        mission?.event?.id ?? "",
+        participantId,
+        path,
+      );
+      setToast(
+        turn.lateAddedByHost
+          ? `File added for ${turn.displayName}. The turn was late.`
+          : `File added for ${turn.displayName}.`,
+      );
+      reloadView();
+    } catch (error) {
+      // The reason stays next to the control the host used.
+      throw typeof error === "string"
+        ? error
+        : error instanceof Error
+          ? error.message
+          : "The file was not added. Choose it again.";
+    }
   }
 
   async function handleSetPaused(userId: string, paused: boolean) {
@@ -1008,6 +1040,33 @@ export default function App() {
     }
   }
 
+  async function handleLoadHandover() {
+    return loadHandover();
+  }
+
+  async function handleExportHandover(format: "csv" | "html") {
+    const path = await saveDialog({
+      defaultPath:
+        format === "csv"
+          ? "monsquaz-handover.csv"
+          : "monsquaz-handover.html",
+      filters:
+        format === "csv"
+          ? [{ name: "CSV", extensions: ["csv"] }]
+          : [{ name: "Printable page", extensions: ["html"] }],
+    });
+    if (!path) {
+      return false;
+    }
+    await exportHandover(path, format);
+    setToast(
+      format === "csv"
+        ? "Handover CSV saved."
+        : "Printable handover page saved.",
+    );
+    return true;
+  }
+
   async function handleExportReveal() {
     try {
       const path = await saveDialog({
@@ -1209,7 +1268,8 @@ export default function App() {
       </div>
     ) : view === "mission" && mission ? (
       <MissionControlView
-        data={missionShown ?? mission}
+        data={mission}
+        bot={bot}
         timezone={settings?.timezone}
         botConfigured={settings ? settings.botConfigured : true}
         channelsReady={channelsReady}
@@ -1220,6 +1280,7 @@ export default function App() {
             void handleSendOutageNote(item.decision);
           }
         }}
+        onAddFile={handleAddFile}
         onNavigate={(next) => setView(next)}
         onUploadPack={handleUploadPack}
         onOpenSeedRound={handleOpenSeedRound}
@@ -1233,6 +1294,8 @@ export default function App() {
         onStartFillInList={handleStartFillInList}
         carriedFillIn={carriedFillIn}
         onCarryTaken={() => setCarriedFillIn(null)}
+        onLoadHandover={handleLoadHandover}
+        onExportHandover={handleExportHandover}
       />
     ) : view === "setup" && setup ? (
       <SetupView
@@ -1256,6 +1319,7 @@ export default function App() {
         }}
         onAddAvailability={handleAddAvailability}
         onRemoveAvailability={handleRemoveAvailability}
+        onAddFile={handleAddFile}
         timezone={settings?.timezone}
       />
     ) : view === "plan" && plan ? (
@@ -1273,6 +1337,8 @@ export default function App() {
         onRepairGroups={handleRepairGroups}
         onStartEvent={handleStartEvent}
         onRedactionChange={setRedactionPreview}
+        onLoadHandover={handleLoadHandover}
+        onExportHandover={handleExportHandover}
         release={
           mission?.asyncOverview
             ? {
@@ -1382,7 +1448,7 @@ export default function App() {
         }}
         onSave={persistSettings}
         onTheme={changeTheme}
-        onConfigureBot={() => setBotDialogOpen(true)}
+        onConfigureBot={(intent) => openBotDialog(intent)}
         onDiscard={resetSettings}
         onTestNotification={async () => {
           try {
@@ -1500,7 +1566,7 @@ export default function App() {
               <kbd>Ctrl K</kbd>
             </button>
             <StatusMenu
-              mission={missionShown}
+              mission={mission}
               status={status}
               timezone={settings?.timezone}
               bot={bot}
@@ -1543,10 +1609,21 @@ export default function App() {
         {/* Both live regions stay in the grid, empty until a message comes, so
             a screen reader announces the first message too. The toast takes its
             own row: it can never cover the page or a primary action. */}
-        <div role="status" aria-live="polite" className="toast-region">
+        {/* An empty live region has no role: a permanent role="alert" would
+            answer every alert query in the app. */}
+        <div
+          role={
+            toast && toastTone(toast.text) !== "error" ? "status" : undefined
+          }
+          aria-live="polite"
+          className="toast-region"
+        >
           {toast && toastTone(toast.text) !== "error" ? toastBody : null}
         </div>
-        <div role="alert" className="toast-region">
+        <div
+          role={toast && toastTone(toast.text) === "error" ? "alert" : undefined}
+          className="toast-region"
+        >
           {toast && toastTone(toast.text) === "error" ? toastBody : null}
         </div>
       </div>
@@ -1564,6 +1641,7 @@ export default function App() {
         <BotSetupDialog
           settings={settings}
           lockReason={botOffReason}
+          replaceTokenOnOpen={botDialogIntent === "replace"}
           onSaved={(next) => {
             setBotStopped(false);
             setSettings((current) =>
@@ -1576,6 +1654,7 @@ export default function App() {
           }}
           onClose={() => {
             setBotDialogOpen(false);
+            setBotDialogIntent(null);
             if (!demo) {
               reloadView();
             }

@@ -483,7 +483,7 @@ kbd,
   cursor: pointer;
 }
 
-.icon-button:hover,
+.icon-button:hover:not(:disabled),
 .icon-button[aria-expanded="true"],
 .nav-item:hover,
 .nav-item--active,
@@ -491,6 +491,12 @@ kbd,
 .palette__item--active {
   background: var(--surface-2);
   color: var(--text);
+}
+
+.icon-button:disabled {
+  color: var(--faint);
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 .menu-anchor {
@@ -1760,15 +1766,49 @@ select.input {
 
 .bot-notice {
   display: flex;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   margin-top: 4px;
   color: var(--ok);
   font-size: var(--text-sm);
 }
 
+.bot-notice > span {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
 .bot-notice--warn {
   color: var(--warn);
+}
+
+.bot-wait {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.bot-wait__copy {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.bot-wait__title {
+  margin-bottom: 4px;
+  font-size: var(--text-sm);
+}
+
+.bot-wait__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .bot-notice > svg,
@@ -3057,6 +3097,7 @@ select.input {
 
 .dialog__header {
   display: flex;
+  flex: none;
   align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
@@ -3446,6 +3487,11 @@ select.input {
   overscroll-behavior: contain;
 }
 
+/* A focused control is scrolled clear of the body edge. */
+.dialog__body :is(button, input, select, textarea, a[href], summary, [tabindex]) {
+  scroll-margin-block: 16px;
+}
+
 .dialog__copy {
   margin: 0;
 }
@@ -3464,6 +3510,7 @@ select.input {
 
 .dialog__footer {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
@@ -3471,6 +3518,48 @@ select.input {
   border-top: 1px solid var(--line);
   background: var(--surface-2);
   border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+}
+
+/* The destructive action sits apart from the primary, at the start. */
+.dialog__footer-start {
+  margin-right: auto;
+}
+
+/* A cue that the body scrolls; it sits in the footer, so it hides nothing. */
+.dialog__more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: auto;
+  color: var(--faint);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.dialog__busy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.dialog__busy-icon {
+  animation: dialog-busy-spin 1s linear infinite;
+}
+
+@keyframes dialog-busy-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog__busy-icon {
+    animation: none;
+  }
 }
 
 .toast {
@@ -4366,6 +4455,15 @@ select.input {
   min-width: 0;
 }
 
+/* A warning that stacks a headline, a sentence, and a control. The flex gap
+   keeps the text rhythm that the design gate checks. */
+.untitled-warning {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
 .seed-round-row--field {
   align-items: flex-start;
 }
@@ -4694,6 +4792,18 @@ select.input {
   white-space: nowrap;
 }
 
+/* The badge is the row's second way in: keep the badge size and shape, not
+   the taller pill the top bar uses. */
+.queue-row__open {
+  min-height: 24px;
+  padding: 0 8px;
+  font-family: inherit;
+}
+
+.queue-row__open:hover {
+  text-decoration: underline;
+}
+
 .queue .next-call {
   padding: 16px;
   border: 1px solid var(--line);
@@ -4928,6 +5038,24 @@ select.input {
   background: var(--surface-2);
 }
 
+.row-menu__panel button:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.row-menu__hint {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.row-error {
+  display: block;
+  margin-top: 6px;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
 .handoff-count {
   color: var(--text);
   font-variant-numeric: tabular-nums;
@@ -5133,8 +5261,11 @@ select.input {
     overscroll-behavior-x: contain;
   }
 
+  /* Keep the step labels whole; the strip scrolls instead of clipping them
+     (MSW-236). */
   .sidebar__scroll .nav {
     width: max-content;
+    flex: none;
   }
 
   .sidebar__scroll .nav-item {
@@ -5287,6 +5418,36 @@ select.input {
 }
 
 @media (max-width: 640px) {
+  /* The step strip gets its own row, so no label is cut in half (MSW-236). */
+  .sidebar {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .sidebar__top {
+    order: 0;
+  }
+
+  .sidebar__bottom {
+    order: 1;
+    margin-left: auto;
+  }
+
+  .sidebar__scroll {
+    order: 2;
+    flex: 1 0 100%;
+    overflow: visible;
+  }
+
+  .sidebar__scroll .nav {
+    width: auto;
+    flex-wrap: wrap;
+  }
+
+  .sidebar__scroll .nav-item {
+    flex: 1 1 auto;
+  }
+
   .topbar__event .eyebrow {
     display: none;
   }
@@ -5564,9 +5725,15 @@ select.input {
 
 .backup-write-block {
   display: flex;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   color: var(--warn);
+}
+
+.backup-write-block > span {
+  flex: 1 1 14rem;
+  min-width: 0;
 }
 
 .backup-write-block svg {
@@ -5856,11 +6023,8 @@ select.input {
   scrollbar-gutter: stable;
   scrollbar-color: var(--line-strong) transparent;
   scrollbar-width: thin;
-  mask-image: linear-gradient(
-    to bottom,
-    var(--text) calc(100% - 56px),
-    transparent 100%
-  );
+  /* A soft edge shows there is more, without fading a control. */
+  box-shadow: inset 0 -12px 10px -10px var(--scrim);
 }
 
 .dialog__body--scroll-cue::-webkit-scrollbar {
@@ -5943,5 +6107,42 @@ select.input {
   .queue__more-head {
     flex-direction: column;
     align-items: flex-start;
+  }
+}
+
+/* The handover export dialog: counts, then the two save choices. */
+.handover-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin: 0 0 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+
+.handover-summary div {
+  min-width: 0;
+}
+
+.handover-summary dt {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.handover-summary dd {
+  margin: 4px 0 0;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .handover-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

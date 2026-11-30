@@ -84,13 +84,12 @@ pub async fn run() -> Result<(), String> {
         .route("/control/pack", post(control_pack))
         .route("/control/clock", post(control_clock))
         .route("/control/messages", get(control_messages))
-        .route("/control/dm", get(control_dm_read))
+        .route("/control/dm", get(control_dm_read).post(control_dm_block))
         .route("/control/scenario", post(control_scenario))
         .route("/control/interaction", post(control_interaction))
         .route("/control/assignment", get(control_assignment))
         .route("/control/state", get(control_state))
         .route("/control/ready", get(control_ready))
-        .route("/control/dm", post(control_dm))
         .route("/control/fallback", get(control_fallback))
         .route("/control/upload", post(control_upload))
         .route("/control/gateway", post(control_gateway))
@@ -159,6 +158,23 @@ async fn invoke(State(bridge): State<Arc<Bridge>>, Json(request): Json<InvokeReq
             bridge.app.gateway_health(),
             host.audio(),
         ));
+    }
+    // The pill reads the same gateway as mission control (MSW-236). The host
+    // command has no gateway field, so the bridge reports it here.
+    if request.command == "host_bot_status" {
+        let status = host.dispatch(&db, &request.command, &request.args);
+        return reply(status.map(|mut status| {
+            if let Some(health) = bridge.app.gateway_health() {
+                status["gateway"] = json!({
+                    "state": health.state.as_str(),
+                    "attempt": health.attempt,
+                    "lastError": health.last_error,
+                    "connectedAt": health.connected_at,
+                    "handlerErrors": health.handler_errors,
+                });
+            }
+            status
+        }));
     }
     reply(host.dispatch(&db, &request.command, &request.args))
 }
@@ -448,6 +464,44 @@ async fn control_dm_read(
 }
 
 #[derive(Deserialize)]
+struct DmBlockRequest {
+    user: String,
+    #[serde(default = "default_blocked")]
+    blocked: bool,
+}
+
+fn default_blocked() -> bool {
+    true
+}
+
+/// Block or allow the bot's direct messages to one participant. The blocked
+/// DM answers 50007, so the delivery worker uses the private-thread fallback.
+async fn control_dm_block(
+    State(bridge): State<Arc<Bridge>>,
+    Json(request): Json<DmBlockRequest>,
+) -> Response {
+    let Some(user) = bridge.app.sim.participant(&request.user) else {
+        return reply(Err(format!(
+            "the simulator has no participant {}",
+            request.user
+        )));
+    };
+    bridge.app.sim.block_dm(user, request.blocked);
+    reply(Ok(json!({ "user": user, "blocked": request.blocked })))
+}
+
+/// The private threads that a participant can read, with the bot's posts.
+async fn control_fallback(
+    State(bridge): State<Arc<Bridge>>,
+    Query(query): Query<UserQuery>,
+) -> Response {
+    let Some(user) = bridge.app.sim.participant(&query.user) else {
+        return reply(Err("unknown participant".to_string()));
+    };
+    reply(Ok(json!(bridge.app.sim.fallback_threads_for(user))))
+}
+
+#[derive(Deserialize)]
 struct ScenarioRequest {
     step: String,
 }
@@ -640,36 +694,6 @@ async fn control_ready(State(bridge): State<Arc<Bridge>>) -> Response {
         "ok": true,
         "token": bridge.app.sim.token(),
     })))
-}
-
-#[derive(Deserialize)]
-struct DmRequest {
-    user: String,
-    blocked: bool,
-}
-
-/// Block or allow the bot's direct messages to one participant. A blocked DM
-/// answers 50007, so the delivery worker uses the private-thread fallback.
-async fn control_dm(State(bridge): State<Arc<Bridge>>, Json(request): Json<DmRequest>) -> Response {
-    let Some(user) = bridge.app.sim.participant(&request.user) else {
-        return reply(Err(format!(
-            "the simulator has no participant {}",
-            request.user
-        )));
-    };
-    bridge.app.sim.block_dm(user, request.blocked);
-    reply(Ok(json!({ "user": user, "blocked": request.blocked })))
-}
-
-/// The private threads that a participant can read, with the bot's posts.
-async fn control_fallback(
-    State(bridge): State<Arc<Bridge>>,
-    Query(query): Query<MessageQuery>,
-) -> Response {
-    let Some(user) = bridge.app.sim.participant(&query.user) else {
-        return reply(Err("unknown participant".to_string()));
-    };
-    reply(Ok(json!(bridge.app.sim.fallback_threads_for(user))))
 }
 
 #[derive(Deserialize)]

@@ -3426,6 +3426,7 @@ mod tests {
                 updated_at: now,
                 extension_secs: 0,
                 claim_deadline_at: Some(now),
+                late_by_host: false,
             };
             let db = runner.db();
             // The database guard already refuses an own-track row. Drop the

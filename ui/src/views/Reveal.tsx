@@ -10,8 +10,9 @@ import {
 } from "../components";
 import { Icon } from "../icons";
 import { isDemoMode, previewUrl } from "../data/client";
-import { plural } from "../i18n";
+import { countOf } from "../i18n";
 import { HOST_COMMENT_AUTHOR } from "../types";
+import { lateSeedWait } from "./mission/lateSeeds";
 import type {
   AudioStatus,
   EventSummary,
@@ -58,6 +59,7 @@ export function RevealView({
   data,
   streamSafe,
   audio,
+  pendingLateSeeds = 0,
   onStreamSafeChange,
   onSetTitle,
   onAddComment,
@@ -71,6 +73,7 @@ export function RevealView({
   data: RevealPackage;
   streamSafe: boolean;
   audio?: AudioStatus;
+  pendingLateSeeds?: number;
   onStreamSafeChange: (value: boolean) => void;
   onSetTitle: (trackCode: string, title: string) => Promise<void>;
   onAddComment: (
@@ -164,6 +167,13 @@ export function RevealView({
     trackPeople.length > 0 ? trackPeople : people
   ).filter((person) => person.id !== HOST_COMMENT_AUTHOR);
   const previewOnly = !data.published;
+  // A track without a title shows its code in the published reveal. The host
+  // must see that before the publish, with the count and the place to fix it.
+  const untitled = useMemo(
+    () => data.album.filter((track) => !track.title),
+    [data.album],
+  );
+
   useEffect(() => {
     setTitleDraft(selected?.title ?? "");
   }, [selected?.trackCode, selected?.title]);
@@ -324,8 +334,8 @@ export function RevealView({
           <h1 tabIndex={-1}>Reveal show</h1>
           <p className="lede">
             {data.published
-              ? "The reveal is published. This window is the read-only show for the stream."
-              : "Check titles, credits, comments, and audio before you publish."}
+              ? "The reveal is published. Names, titles, credits, and comments are public in the reveal channel."
+              : "Check titles, credits, comments, and audio before you publish. Nothing is public yet."}
           </p>
         </div>
         <div className="reveal-header__actions">
@@ -411,19 +421,42 @@ export function RevealView({
         </div>
       ) : null}
 
+      {!data.published && untitled.length > 0 ? (
+        <div className="warning warning--warn" id="untitled-tracks">
+          <Icon name="alert" size={18} />
+          <div className="untitled-warning">
+            <strong>
+              {countOf(untitled.length, "track")}{" "}
+              {untitled.length === 1 ? "has" : "have"} no title.
+            </strong>
+            <p>
+              The reveal shows a track code until the track has a title. Name
+              each track in Host tools before you publish.
+            </p>
+            <Button
+              variant="secondary"
+              onClick={() => setSelectedCode(untitled[0]!.trackCode)}
+            >
+              Name the first track
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
       {streamSafe ? (
         <p className="reveal-safe-note" role="status">
           <Icon name="shield" size={16} />
           {data.published
-            ? " Names are hidden, so the public credits are hidden too. Choose Show names to show the reveal."
-            : " Participant names are hidden. Titles and comments stay available to you. Publishing stays available."}
+            ? " Names are hidden on this screen only. Choose Show names to read the published credits here."
+            : " Names are hidden on this screen only. The published reveal keeps every name and credit. Comment text is shown as written. Publishing stays available."}
         </p>
       ) : data.published ? null : (
         // A published reveal says so in the header; no second notice.
         <p className="reveal-names-note" role="status">
           <span>
-            Participant names are visible. Choose Hide names before you share
-            your screen.
+            {data.published
+              ? "Names are shown. Choose Hide names before you share your screen."
+              : "Participant names and the host tools are visible. Choose Hide names before you share your screen."}
           </span>
         </p>
       )}
@@ -436,7 +469,9 @@ export function RevealView({
         <nav className="card reveal-album" aria-label="Album order">
           <div className="card__header">
             <h2>Album</h2>
-            <span className="card__meta">{data.album.length} tracks</span>
+            <span className="card__meta">
+              {countOf(data.album.length, "track")}
+            </span>
           </div>
           <ol className="reveal-album__list" role="list">
             {data.album.map((track) => (
@@ -460,8 +495,8 @@ export function RevealView({
                   <span className="reveal-album__title">
                     <strong>{track.title ?? "Untitled track"}</strong>
                     <span>
-                      {track.trackCode} · {track.stats.edits}{" "}
-                      {track.stats.edits === 1 ? "edit" : "edits"}
+                      {track.trackCode} ·{" "}
+                      {countOf(track.stats.edits, "edit")}
                     </span>
                   </span>
                   <Icon name="arrow-right" size={15} />
@@ -546,7 +581,7 @@ export function RevealView({
               <div className="card__header">
                 <h2 id="reveal-lineage-title">Versions</h2>
                 <span className="card__meta">
-                  {selected.versions.length} versions
+                  {countOf(selected.versions.length, "version")}
                 </span>
               </div>
               <ol className="reveal-lineage" role="list">
@@ -629,12 +664,7 @@ export function RevealView({
                   Comments and answers
                 </h2>
                 <span className="card__meta">
-                  {selected.comments.length}{" "}
-                  {plural(
-                    selected.comments.length,
-                    "comment",
-                    "comments",
-                  )}
+                  {countOf(selected.comments.length, "comment")}
                 </span>
               </div>
               {selected.comments.length === 0 ? (
@@ -849,11 +879,18 @@ export function RevealView({
           }
         >
           <p>
-            The bot publishes the titles, credits, and comments to the reveal
-            channel. This ends anonymity and cannot be undone.
+            The bot publishes every title, name, credit, and comment in the
+            reveal channel. This ends anonymity and cannot be undone.
           </p>
+          {pendingLateSeeds > 0 ? (
+            <p className="dialog__meta">
+              {lateSeedWait(pendingLateSeeds)} Resolve them in mission control
+              before you publish.
+            </p>
+          ) : null}
           <p className="dialog__meta">
-            Check every comment first.{" "}
+            The album has {countOf(data.album.length, "track")}. Check every
+            comment first.{" "}
             <button
               type="button"
               className="link-button"
@@ -920,8 +957,8 @@ function AudioPlayer({
   name: string;
 }) {
   const url = previewUrl(version.fileId);
-  const [failed, setFailed] = useState(false);
   const noteId = useId();
+  const [failed, setFailed] = useState(false);
   return (
     <div className="reveal-audio">
       <div className="reveal-audio__head">

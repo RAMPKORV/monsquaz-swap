@@ -42,7 +42,8 @@
       "lateSeeds": [],
       "nextAction": null,
       "rounds": [],
-      "timeline": []
+      "timeline": [],
+      "writer": null
     },
     "people": {
       "event": null,

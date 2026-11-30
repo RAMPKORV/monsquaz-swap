@@ -31,7 +31,7 @@ pub use port::{
     AttachmentError, AttachmentFetcher, Button, ButtonStyle, ChannelMessage, DiscordError,
     DiscordPort, EphemeralReply, FakeAttachmentFetcher, FakeDiscord, InboundDm, InteractionReply,
     InteractionUpdate, ModalRequest, OutboundFile, OutboundMessage, OwnHistory, SelectMenu,
-    SelectOption, SentDm, SentFile, ShownModal, ThreadHistory,
+    SelectOption, SentDm, SentFile, ShownModal, ThreadHistory, VisibleReply,
 };
 pub use setup::{
     ApplicationInfo, BotIdentity, ChannelSummary, GuildSummary, MemberSummary,

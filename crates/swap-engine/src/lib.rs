@@ -12,6 +12,7 @@ pub mod effects;
 pub mod engine;
 pub mod fill_in;
 pub mod fill_in_chain;
+pub mod handover;
 pub mod ids;
 pub mod inbound;
 pub mod leave;
@@ -55,8 +56,8 @@ pub use engine::{
     reveal_package, reveal_with_channel, reveal_zip, send_outage_note, set_participant_ready,
     set_track_title, set_track_title_for_user, set_track_title_for_user_on_track, signup, skip,
     start_async_event, start_event, start_event_accepting_gaps, start_event_with_channel, submit,
-    submit_attachment, tick_deadlines, titles_waiting, unresolved_turns, upload_pack,
-    verify_commitment,
+    submit_attachment, submit_for_participant, tick_deadlines, titles_waiting, unresolved_turns,
+    upload_pack, verify_commitment,
 };
 pub use fill_in::{
     FillInCandidate, FillInIneligible, FillInOutcome, FillInReview, FillInTier, WaitingFillIn,
@@ -65,6 +66,7 @@ pub use fill_in::{
 pub use fill_in_chain::{
     AUTO_CHAIN_OFFERS, FillInListOutcome, pass_fill_in_unchanged, start_fill_in_list,
 };
+pub use handover::{HandoverHeader, HandoverRow, HandoverSheet, handover_sheet};
 pub use ids::{
     CommitmentInputs, RandomError, assignment_id, plan_commitment, plan_commitment_v2, track_code,
 };

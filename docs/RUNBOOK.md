@@ -59,6 +59,38 @@ The app stores the token in the OS keychain. It never shows the token again.
 5. Lock and commit. The bot posts the commitment.
 6. Keep the commitment message. You need it at reveal.
 
+### Handover sheet
+
+1. Select **Handover sheet** on Mission control or Schedule.
+2. Select **Save CSV** for a spreadsheet or **Save printable page** for a
+   paper copy.
+3. Use the sheet at any time. Before the lock it shows the planned cells.
+   During the event it shows the actual holder.
+4. Keep one copy offline. The sheet rebuilds the event if a ZIP is lost.
+
+The sheet has one row for each track and round. A gap row has no holder. A
+fill-in row names the fill-in and sets `fill_in` to `yes`.
+
+The CSV columns are, in order:
+
+| Column | Meaning |
+|---|---|
+| `round` | The round. R1 is the seed round. |
+| `track_code` | The track code. |
+| `title` | The title, when the host set one. |
+| `holder` | The person who holds the cell now, or the planned person. |
+| `planned_holder` | The planned person, when the plan has a cell. |
+| `status` | planned, offered, claimed, submitted, skipped, or gap. |
+| `fill_in` | yes when the holder is a fill-in or not the planned person. |
+| `deadline_utc` | The turn deadline in UTC. |
+| `file_sha256` | The SHA-256 of the delivered file. |
+| `version_count` | The file version at this cell. The seed file is 1. |
+
+The event block before the table names the event, the mode, the commitment,
+the schedule version, and the export time. The CSV uses UTC and a fixed
+column order. The printable page uses the host time zone and landscape
+pages. It has no script.
+
 ## 6. Active event
 
 ### Every release window

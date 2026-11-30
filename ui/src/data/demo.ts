@@ -15,6 +15,8 @@ import type {
   MemberOption,
   FillInCandidate,
   GuildOption,
+  HandoverRow,
+  HandoverSheet,
   HostSettings,
   MissionControl,
   PeopleData,
@@ -60,6 +62,7 @@ const scenarioFixture: Record<Scenario, string> = {
   "extension-ready": "active",
   "round-ready": "round-ready",
   "reveal-ready": "reveal-ready",
+  untitled: "reveal-untitled",
   "join-phase": "join-phase",
   "join-late": "join-late",
   "join-open": "join-phase",
@@ -165,18 +168,38 @@ export async function demoMissionControl(
       lastSeen: null,
     };
   }
+  if (new URLSearchParams(window.location.search).get("addFile") === "card") {
+    // Review-only state for MSW-201: show the missed deadline card first.
+    const index = mission.decisions.findIndex(
+      (decision) => decision.kind === "Deadline",
+    );
+    if (index > 0) {
+      mission.decisions.unshift(mission.decisions.splice(index, 1)[0]!);
+    }
+  }
   return mission;
 }
 
 export async function demoSettings(scenario: Scenario): Promise<HostSettings> {
   const fixture = await loadFixture(scenario);
+  // The gateway comes from the same snapshot the mission card reads, so the
+  // pill and the card cannot disagree (MSW-236).
+  const health = fixture.views.mission.bot;
   const settings: HostSettings = {
     ...fixture.views.settings,
     gateway: {
-      state: "online",
-      attempt: 0,
-      lastError: null,
-      connectedAt: fixture.now - 14,
+      state:
+        health.status === "Reconnecting"
+          ? "reconnecting"
+          : health.status === "Connecting"
+            ? "starting"
+            : health.status === "Offline"
+              ? "failed"
+              : "online",
+      attempt: health.status === "Online" ? 0 : 3,
+      lastError: health.status === "Online" ? null : health.detail,
+      connectedAt:
+        health.status === "Online" ? fixture.now - 14 : null,
       handlerErrors: 0,
     },
   };
@@ -291,6 +314,28 @@ export async function demoPeople(scenario: Scenario): Promise<PeopleData> {
       restorePending: false,
     };
   }
+  if (new URLSearchParams(window.location.search).get("turn") === "holding") {
+    // Review-only state for MSW-201: the first person holds a turn, so the
+    // add-file action is live.
+    if (people.rows[0]) {
+      people.rows[0] = {
+        ...people.rows[0],
+        holding: {
+          trackCode: "SCZ7MH",
+          roundNo: 3,
+          state: "Overdue",
+          dueAt: fixture.now - 3_600,
+          lateAddedByHost: false,
+        },
+      };
+    }
+  }
+  if (new URLSearchParams(window.location.search).get("turn") === "none") {
+    // Review-only state for MSW-201: a person with no held turn.
+    if (people.rows[0]) {
+      people.rows[0] = { ...people.rows[0], holding: null, late: false };
+    }
+  }
   if (scenario === "expiry") {
     // Review-only state. The engine fixture is not run through expiry yet.
     people.rows[0] = {
@@ -313,6 +358,75 @@ export async function demoPeople(scenario: Scenario): Promise<PeopleData> {
     }
   }
   return people;
+}
+
+/** The demo sheet mirrors the plan matrix and the seed owners. */
+export async function demoHandover(scenario: Scenario): Promise<HandoverSheet> {
+  const fixture = await loadFixture(scenario);
+  const plan = fixture.views.plan;
+  const event = plan.event;
+  const hash = "9f2c4e7a1b3d5f608192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8";
+  const rows: HandoverRow[] = plan.seedOwners.map((owner) => ({
+    round: 1,
+    trackCode: owner.trackCode,
+    title: null,
+    holder: owner.ownerName,
+    plannedHolder: owner.ownerName,
+    status: "submitted",
+    fillIn: false,
+    deadlineAt: event?.seedDeadlineAt ?? null,
+    fileSha256: hash,
+    versionCount: 1,
+  }));
+  for (const track of plan.matrix) {
+    for (const cell of track.cells) {
+      const state = cell.assignmentState;
+      const status: HandoverRow["status"] =
+        state === "submitted"
+          ? "submitted"
+          : state === "claimed" || state === "overdue"
+            ? "claimed"
+            : state === "offered"
+              ? "offered"
+              : state?.startsWith("skipped") || state === "offer expired"
+                ? "skipped"
+                : cell.participantName
+                  ? "planned"
+                  : "gap";
+      rows.push({
+        round: cell.round + 2,
+        trackCode: cell.trackCode,
+        title: null,
+        holder: status === "gap" ? null : cell.participantName,
+        plannedHolder: cell.participantName || null,
+        status,
+        fillIn: false,
+        deadlineAt: event?.roundDeadlineAt ?? null,
+        fileSha256: status === "submitted" ? hash : null,
+        versionCount: status === "submitted" ? 2 : 0,
+      });
+    }
+  }
+  return {
+    header: {
+      eventName: event?.name ?? "Demo swap",
+      mode: event?.mode ?? "Classic",
+      commitment: plan.commitment,
+      scheduleVersion: plan.version,
+      exportedAt: fixture.now,
+      rounds: plan.totalRounds,
+      tracks: plan.tracks,
+      plannedCells: plan.matrix.reduce(
+        (sum, track) =>
+          sum + track.cells.filter((cell) => cell.participantName).length,
+        0,
+      ),
+      gaps: plan.gaps,
+      fillIns: rows.filter((row) => row.fillIn).length,
+      rows: rows.length,
+    },
+    rows,
+  };
 }
 
 export async function demoPlan(scenario: Scenario): Promise<PlanData> {

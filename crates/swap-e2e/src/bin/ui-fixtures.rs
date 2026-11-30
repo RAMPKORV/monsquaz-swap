@@ -284,12 +284,13 @@ impl World {
 
     fn pack_and_open(&mut self, seed_deadline: i64) -> Result<()> {
         let now = self.now;
+        let pack = swap_e2e::pack_zip(&[("night-shift.mod", b"IMPM module template")]);
         upload_pack(
             &self.db,
             &self.store,
             &self.event,
             "night-shift-pack.zip",
-            b"PK\x03\x04night shift samples and a module template",
+            &pack,
             now,
         )
         .map_err(err)?;
@@ -1141,6 +1142,29 @@ fn reveal_ready() -> Result<Value> {
     )
 }
 
+/// One track stayed untitled, so the reveal view warns the host with the
+/// count and the fix path before the publish.
+fn reveal_untitled() -> Result<Value> {
+    let mut world = finished_world()?;
+    let code = swap_db::TrackRepo::list_for_event(world.db.conn(), &world.event)
+        .map_err(err)?
+        .first()
+        .map(|track| track.code.clone())
+        .unwrap_or_default();
+    world
+        .db
+        .conn()
+        .execute(
+            "DELETE FROM track_titles WHERE event_id = ?1 AND track_code = ?2",
+            (world.event.as_str(), code.as_str()),
+        )
+        .map_err(err)?;
+    world.snapshot(
+        "reveal-untitled",
+        "One track has no title. The reveal shows its code.",
+    )
+}
+
 fn published() -> Result<Value> {
     let mut world = finished_world()?;
     let at = world.now + HOUR;
@@ -1254,12 +1278,13 @@ fn run(out: &Path) -> Result<()> {
     let mut names = Vec::new();
     // New states go last: worlds share one event counter and one plan
     // generator, so a new world earlier would re-roll every fixture after it.
-    let added: [(&str, Phase); 5] = [
+    let added: [(&str, Phase); 6] = [
         ("join-empty", join_empty),
         ("join-seeded", join_seeded),
         ("join-closed", join_closed),
         ("join-offline", join_offline),
         ("fill-in-assigned", fill_in_assigned),
+        ("reveal-untitled", reveal_untitled),
     ];
     for (name, phase) in phases
         .iter()

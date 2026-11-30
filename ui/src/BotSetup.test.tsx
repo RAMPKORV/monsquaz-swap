@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { BotSetupDialog } from "./views/BotSetup";
 import {
   loadBotChannels,
@@ -264,5 +265,268 @@ describe("BotSetupDialog channel mapping", () => {
     ).toBeInTheDocument();
     expect(within(dialog).queryByLabelText("Bot token")).toBeNull();
     expect(within(dialog).queryByText(/paste the bot token/i)).toBeNull();
+  });
+});
+
+const TOKEN = "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc";
+const ONE_SERVER = [{ id: "900", name: "The Night Shift" }];
+const JOIN_CHANNELS = [
+  { id: "9001", name: "swap-announcements" },
+  { id: "9002", name: "swap-reveal" },
+];
+
+async function advance(milliseconds: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(milliseconds);
+  });
+}
+
+async function openWaiting() {
+  const onClose = vi.fn();
+  const onSaved = vi.fn();
+  const view = render(
+    <BotSetupDialog
+      settings={noToken()}
+      lockReason={null}
+      onClose={onClose}
+      onSaved={onSaved}
+    />,
+  );
+  fireEvent.change(screen.getByLabelText("Bot token"), {
+    target: { value: TOKEN },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
+  await screen.findByRole("heading", { name: "Waiting for the bot to join" });
+  return { ...view, onClose, onSaved };
+}
+
+describe("bot join detection", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    window.history.pushState({}, "", "/");
+    vi.mocked(validateBotToken).mockReset().mockResolvedValue({
+      botId: "900",
+      identity: "Monsquaz Bot (900)",
+      inviteUrl: "https://discord.com/oauth2/authorize",
+    });
+    vi.mocked(loadBotChannels).mockReset().mockResolvedValue(JOIN_CHANNELS);
+    vi.mocked(loadBotGuilds).mockReset();
+    vi.mocked(saveBotSetup).mockReset();
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // TODO(MSW-189): map after the Gherkin is approved: The app finds the server after the host adds the bot.
+  it("discovers a server by itself and selects the only one", async () => {
+    vi.mocked(loadBotGuilds).mockResolvedValueOnce([]).mockResolvedValue(ONE_SERVER);
+    await openWaiting();
+
+    expect(loadBotGuilds).toHaveBeenCalledTimes(1);
+    await advance(4_000);
+
+    expect(
+      await screen.findByText("Bot joined The Night Shift."),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Server")).toHaveValue("900");
+    expect(screen.getByLabelText("Announcement channel")).toHaveValue("9001");
+    expect(screen.getByRole("button", { name: "Save connection" })).toBeEnabled();
+  });
+
+  it("stops polling when the dialog closes", async () => {
+    vi.mocked(loadBotGuilds).mockResolvedValue([]);
+    const { unmount } = await openWaiting();
+    expect(loadBotGuilds).toHaveBeenCalledTimes(1);
+
+    unmount();
+    await advance(8_000);
+
+    expect(loadBotGuilds).toHaveBeenCalledTimes(1);
+  });
+
+  // TODO(MSW-190): map after the Gherkin is approved: Discord refuses a check while the app waits for the bot.
+  it("backs off after Discord refuses a check and says so", async () => {
+    vi.mocked(loadBotGuilds)
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new Error("Discord rate-limited the request"))
+      .mockResolvedValue([]);
+    await openWaiting();
+
+    await advance(4_000);
+    expect(
+      await screen.findByText("Discord is busy. The app tries again."),
+    ).toBeInTheDocument();
+    expect(loadBotGuilds).toHaveBeenCalledTimes(2);
+
+    // The next check waits twice as long: not at 4 s, yes at 8 s.
+    await advance(4_000);
+    expect(loadBotGuilds).toHaveBeenCalledTimes(2);
+    await advance(4_000);
+    expect(loadBotGuilds).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps Save and the channel pickers out of reach while waiting", async () => {
+    vi.mocked(loadBotGuilds).mockResolvedValue([]);
+    await openWaiting();
+
+    expect(screen.queryByLabelText("Server")).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Announcement channel"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Reveal channel")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Save connection" }),
+    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Open invite" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Copy invite link" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Check now" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled();
+  });
+
+  it("puts the keychain action inside its notice", async () => {
+    vi.mocked(loadBotGuilds).mockResolvedValue(ONE_SERVER);
+    vi.mocked(saveBotSetup).mockRejectedValue(
+      new Error("The OS keychain is not available."),
+    );
+    render(
+      <BotSetupDialog
+        settings={noToken()}
+        lockReason={null}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Bot token"), {
+      target: { value: TOKEN },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
+    await screen.findByText(/token accepted/i);
+    fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
+
+    const notice = (
+      await screen.findByText(/does not provide a keychain/i)
+    ).closest(".warning");
+    expect(notice).not.toBeNull();
+    expect(
+      within(notice as HTMLElement).queryByText(/select use this session/i),
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      within(notice as HTMLElement).getByRole("checkbox", {
+        name: /use this session only/i,
+      }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Save for this session" }),
+    ).toBeEnabled();
+  });
+
+  it("keeps the remove action in the footer, outside the scrolling body", async () => {
+    open("Robin");
+    const remove = screen.getByRole("button", { name: "Remove connection" });
+    expect(remove.closest(".dialog__footer")).not.toBeNull();
+    expect(remove.closest(".dialog__body")).toBeNull();
+    expect(
+      document.getElementById(remove.getAttribute("aria-describedby") ?? ""),
+    ).toHaveTextContent(/Deletes the stored token and the channel choices/i);
+    fireEvent.click(remove);
+    expect(
+      await screen.findByRole("dialog", {
+        name: "Remove the bot connection?",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens the token field when the restore check sends the host for a new token", async () => {
+    render(
+      <BotSetupDialog
+        settings={settings("Robin")}
+        lockReason={null}
+        replaceTokenOnOpen
+        onClose={() => undefined}
+        onSaved={() => undefined}
+      />,
+    );
+    const token = await screen.findByLabelText("Bot token");
+    await waitFor(() => expect(token).toHaveFocus());
+    expect(
+      screen.getByText(/Enter the token for the bot account that was connected/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/You do not need to paste it again/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("puts the channel refresh action inside its notice", async () => {
+    vi.mocked(loadBotGuilds).mockResolvedValue(ONE_SERVER);
+    vi.mocked(loadBotChannels).mockResolvedValue([]);
+    render(
+      <BotSetupDialog
+        settings={noToken()}
+        lockReason={null}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Bot token"), {
+      target: { value: TOKEN },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
+
+    const notice = (
+      await screen.findByText(/no text channels/i)
+    ).closest(".bot-notice");
+    expect(notice).not.toBeNull();
+    expect(
+      within(notice as HTMLElement).getByRole("button", {
+        name: "Refresh servers",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the previous connection when the host cancels", async () => {
+    vi.mocked(loadBotGuilds).mockResolvedValue([]);
+    vi.mocked(saveBotSetup).mockResolvedValue(settings("Robin"));
+    const previous = settings("Robin");
+
+    function Harness() {
+      const [isOpen, setOpen] = useState(true);
+      const [current, setCurrent] = useState(previous);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open setup
+          </button>
+          {isOpen ? (
+            <BotSetupDialog
+              settings={current}
+              lockReason={null}
+              onClose={() => setOpen(false)}
+              onSaved={setCurrent}
+            />
+          ) : null}
+        </>
+      );
+    }
+
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new token" }));
+    fireEvent.change(screen.getByLabelText("Bot token"), {
+      target: { value: TOKEN },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
+    await screen.findByRole("heading", { name: "Waiting for the bot to join" });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(saveBotSetup).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Open setup" }));
+    expect(await screen.findByText("Night Shift")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Waiting for the bot to join" }),
+    ).not.toBeInTheDocument();
   });
 });

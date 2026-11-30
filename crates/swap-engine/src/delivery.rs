@@ -288,9 +288,9 @@ impl PendingDelivery {
                 sha256,
                 ..
             } => format!("file:{track_code}:{user_id}:{sha256}"),
-            Self::Pack {
-                user_id, sha256, ..
-            } => format!("pack:{user_id}:{sha256}"),
+            // One starter pack per person and event, whatever the file hash
+            // of a re-upload. The join and the seed round can both ask.
+            Self::Pack { user_id, .. } => format!("pack:{user_id}"),
             Self::Channel {
                 channel_id,
                 content,
@@ -440,15 +440,14 @@ pub(crate) fn leave_button(event_id: &str) -> Vec<Button> {
         .unwrap_or_default()
 }
 
-/// The offer DM. It states the commitment, what editing means, and that only
-/// the holder can see the track. The Skip cost sits in the same copy as the
-/// buttons, so the person knows it before the tap. It has one imperative and
-/// one deadline.
-pub fn offer_content(track_code: &str, due_at: i64) -> String {
-    format!(
-        "Track {track_code} is available. If you claim it, the file comes to you. You must change the file and send it back here. No other participant can see this track. Claim before <t:{due_at}:f>.\nSkip removes this track from your turn and counts as seen: you never get it again."
-    )
+/// The offer DM: one decision and one deadline. The track code and the cost
+/// of Skip stay behind the "What happens?" button, which answers in private.
+pub fn offer_content(due_at: i64) -> String {
+    format!("A track for you. Due <t:{due_at}:f>.")
 }
+
+/// The private answer to the offer's "What happens?" button.
+pub const OFFER_EXPLANATION: &str = "Claim it and the file arrives. Change it, send it back. Skip uses your turn: you never get this track again. If you do nothing, the offer expires and you lose nothing.";
 
 /// The caption of the track file after a claim. Restore recovery reads it
 /// back as a claim (D-090), so keep the start `Track <code>. Your turn`.
@@ -489,6 +488,17 @@ pub fn receipt_content(track_code: &str, due_at: Option<i64>, late: bool) -> Str
     }
 }
 
+/// The DM when the host adds a file for a participant (MSW-201). The host
+/// name, any path, and the participant id stay out of the copy.
+pub fn host_added_file(track_code: &str, due_at: Option<i64>) -> String {
+    match due_at {
+        Some(due) => format!(
+            "The host added a file for track {track_code} on your behalf. You can still send a newer file until <t:{due}:f>."
+        ),
+        None => format!("The host added a file for track {track_code} on your behalf."),
+    }
+}
+
 /// The offer DM buttons: Claim this offer, Skip it, or Leave the event. The
 /// claim button carries the assignment, so a late press cannot claim a newer
 /// offer by mistake.
@@ -499,10 +509,13 @@ pub(crate) fn offer_buttons(event_id: &str, assignment_id: &str) -> Vec<Button> 
     // answers "That offer ended" instead of burning a newer track.
     let skip = CustomId::new(event_id, Action::Skip, Some(assignment_id.to_string()))
         .or_else(|_| CustomId::new(event_id, Action::Skip, None));
+    // The explanation is a private answer, not a paragraph in the offer.
+    let help = CustomId::new(event_id, Action::OfferHelp, None);
     let mut buttons = Vec::new();
     for (custom_id, label, style) in [
         (claim, "Claim", ButtonStyle::Primary),
         (skip, "Skip", ButtonStyle::Secondary),
+        (help, "What happens?", ButtonStyle::Secondary),
     ] {
         if let Ok(custom_id) = custom_id {
             buttons.push(Button {
@@ -605,12 +618,11 @@ impl DeliveryWorker {
             PendingDelivery::Offer {
                 event_id,
                 assignment_id,
-                track_code,
                 due_at,
                 ..
             } => {
                 buttons = offer_buttons(event_id, assignment_id);
-                offer_content(track_code, *due_at)
+                offer_content(*due_at)
             }
             PendingDelivery::File {
                 filename,
@@ -1060,11 +1072,10 @@ async fn deliver(
         PendingDelivery::Offer {
             user_id,
             assignment_id,
-            track_code,
             due_at,
             ..
         } => {
-            let content = offer_content(track_code, *due_at);
+            let content = offer_content(*due_at);
             discord
                 .send_dm(
                     &DiscordUserId::new(user_id.clone()),
@@ -1397,13 +1408,40 @@ mod tests {
     }
 
     #[test]
-    fn the_offer_states_the_commitment_privacy_and_one_deadline() {
-        let text = offer_content("S7F3A", 1_764_412_800);
-        assert!(text.contains("If you claim it, the file comes to you."));
-        assert!(text.contains("You must change the file and send it back here."));
-        assert!(text.contains("No other participant can see this track."));
+    fn the_offer_is_one_line_with_no_code_and_no_rule() {
+        let text = offer_content(1_764_412_800);
+        assert_eq!(text, "A track for you. Due <t:1764412800:f>.");
+        assert_eq!(text.lines().count(), 1, "{text}");
+        assert!(!text.contains("S7F3A"), "{text}");
+        assert!(!text.contains("track S7F3A"), "{text}");
+        assert!(!text.to_lowercase().contains("seen"), "{text}");
         assert_eq!(text.matches("<t:").count(), 1, "{text}");
-        assert!(text.contains("Claim before <t:1764412800:f>."), "{text}");
+    }
+
+    #[test]
+    fn the_offer_explanation_says_what_doing_nothing_costs() {
+        assert!(
+            OFFER_EXPLANATION
+                .ends_with("If you do nothing, the offer expires and you lose nothing."),
+            "{OFFER_EXPLANATION}"
+        );
+        // The explanation is private and carries no deadline.
+        assert!(!OFFER_EXPLANATION.contains("<t:"), "{OFFER_EXPLANATION}");
+    }
+
+    #[test]
+    fn the_offer_has_one_decision_and_a_private_explanation() {
+        let buttons = offer_buttons("evt-1", "a0123456789abcdef");
+        let labels: Vec<&str> = buttons.iter().map(|button| button.label.as_str()).collect();
+        assert_eq!(labels, ["Claim", "Skip", "What happens?", "Leave event"]);
+        let help = buttons
+            .iter()
+            .find(|button| button.label == "What happens?")
+            .unwrap();
+        assert!(
+            help.custom_id
+                .contains(&Action::OfferHelp.as_str().to_string())
+        );
     }
 
     #[test]
@@ -1436,6 +1474,25 @@ mod tests {
             skip_receipt("S7F3A", false),
             "You skipped track S7F3A. You are done with this track."
         );
+    }
+
+    #[test]
+    fn a_starter_pack_is_one_message_per_person_and_event() {
+        let first = PendingDelivery::Pack {
+            user_id: "u1".to_string(),
+            filename: "pack.zip".to_string(),
+            sha256: "a".repeat(64),
+            caption: "Starter pack pack.zip.".to_string(),
+        };
+        // A re-upload has other bytes and another hash.
+        let second = PendingDelivery::Pack {
+            user_id: "u1".to_string(),
+            filename: "pack.zip".to_string(),
+            sha256: "b".repeat(64),
+            caption: "Starter pack pack.zip.".to_string(),
+        };
+        assert_eq!(first.dedupe_key(10), second.dedupe_key(20));
+        assert_eq!(first.dedupe_key(10), "pack:u1");
     }
 
     #[tokio::test]

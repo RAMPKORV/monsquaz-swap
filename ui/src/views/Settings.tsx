@@ -51,7 +51,7 @@ export function SettingsView({
   onSettings: (next: HostSettings) => void;
   onSave: () => void;
   onTheme: (theme: HostSettings["theme"]) => void;
-  onConfigureBot: () => void;
+  onConfigureBot: (intent?: "replace") => void;
   onDiscard: () => void;
   onTestNotification: () => void;
   onRestored: () => void;
@@ -101,7 +101,7 @@ export function SettingsView({
               <Button
                 variant={settings.botConfigured ? "secondary" : "primary"}
                 icon="bot"
-                onClick={onConfigureBot}
+                onClick={() => onConfigureBot()}
                 disabled={backupDialogOpen}
               >
                 {settings.botConfigured ? "Reconnect bot" : "Add bot token"}
@@ -217,7 +217,7 @@ export function SettingsView({
                 </p>
               </div>
               {settings.botConfigured ? (
-                <Button variant="secondary" onClick={onConfigureBot}>
+                <Button variant="secondary" onClick={() => onConfigureBot()}>
                   Map channels
                 </Button>
               ) : null}

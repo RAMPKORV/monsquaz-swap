@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  countOf,
   format,
   joinInstructions,
+  messages,
   plural,
 } from "./i18n";
 
@@ -40,6 +42,23 @@ describe("i18n", () => {
     expect(text).toContain("20 MiB");
   });
 
+  it("drops the run-it-again advice while the bot is online", () => {
+    const online = joinInstructions(
+      "Europe/Stockholm",
+      ["it"],
+      20,
+      "Classic",
+      0,
+      "Strict",
+      true,
+    );
+    expect(online).not.toMatch(/run \/swap join again/i);
+    expect(online).not.toMatch(/within a minute/i);
+    expect(online).toContain("1. Run /swap join in the server.");
+    const offline = joinInstructions("Europe/Stockholm", ["it"], 20);
+    expect(offline).toMatch(/run \/swap join again/i);
+  });
+
   it("drops the blocking warning from the strict options", () => {
     const text = joinInstructions("Europe/Stockholm", ["it"], 20, "Classic", 4);
     expect(text).toContain("your claim cap (4–20), the number of tracks you will edit, and your timezone");
@@ -57,5 +76,43 @@ describe("i18n", () => {
     expect(text).not.toMatch(/handoff|roster|queue/);
     expect(text).not.toContain("Choose how many exchange tracks");
     expect(text).not.toContain("locks the roster, and opens the exchange rounds");
+  });
+});
+
+describe("count copy", () => {
+  it("uses one plural helper for every count", () => {
+    expect(countOf(1, "late seed")).toBe("1 late seed");
+    expect(countOf(2, "late seed")).toBe("2 late seeds");
+    expect(countOf(0, "track")).toBe("0 tracks");
+    expect(countOf(1, "person", "people")).toBe("1 person");
+    expect(countOf(3, "person", "people")).toBe("3 people");
+  });
+
+  // The catalog keeps the noun out of the template, so the caller passes the
+  // plural form. A hardcoded plural after {count} is the "1 late seeds" bug.
+  it("keeps every catalog count plural-safe", () => {
+    const counts: Array<[string, string]> = [];
+    function walk(prefix: string, value: unknown) {
+      if (typeof value === "string") {
+        if (value.includes("{count}")) {
+          counts.push([prefix, value]);
+        }
+        return;
+      }
+      if (value && typeof value === "object") {
+        for (const [key, child] of Object.entries(value)) {
+          walk(prefix ? `${prefix}.${key}` : key, child);
+        }
+      }
+    }
+    walk("", messages);
+
+    expect(counts.length).toBeGreaterThan(0);
+    for (const [path, template] of counts) {
+      expect(template, `${path} needs a {label} noun`).toContain("{label}");
+      expect(template, `${path} hardcodes a plural`).not.toMatch(
+        /\{count\} [a-z-]+s\b/,
+      );
+    }
   });
 });

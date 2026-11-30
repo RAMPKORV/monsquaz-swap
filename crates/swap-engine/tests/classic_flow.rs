@@ -708,7 +708,7 @@ async fn the_reveal_dms_each_participant_their_credits_once() {
     let (user_id, content) = dms[0];
     assert_eq!(user_id, &round[1].0);
     assert!(content.contains("Track title 1"), "{content}");
-    assert!(content.contains("you edited"), "{content}");
+    assert!(content.contains("You edited:"), "{content}");
     assert!(content.contains("<#reveal-channel>"), "{content}");
     assert!(!content.contains(leaver_track), "{content}");
     assert!(!content.contains("Track title 0"), "{content}");
@@ -6059,28 +6059,20 @@ async fn the_deadline_prompt_offers_the_file_and_extension_buttons() {
         .iter()
         .map(|button| button.label.as_str())
         .collect();
-    assert_eq!(
-        labels,
-        [
-            "1 more hour",
-            "6 more hours",
-            "12 more hours",
-            "Leave event"
-        ]
-    );
-    // Each hour button carries its hour count for this turn.
-    let hours: Vec<String> = prompt.message.buttons[..3]
-        .iter()
-        .map(|button| {
-            let token = swap_discord::CustomId::parse(&button.custom_id)
-                .unwrap()
-                .token()
-                .unwrap()
-                .to_string();
-            token.split('-').next().unwrap().to_string()
-        })
-        .collect();
-    assert_eq!(hours, ["1", "6", "12"]);
+    assert_eq!(labels, ["Extend", "Leave event"]);
+    // Extend carries the turn and its current deadline, so a late press is
+    // answered instead of extending a newer deadline.
+    let token = swap_discord::CustomId::parse(&prompt.message.buttons[0].custom_id)
+        .unwrap()
+        .token()
+        .unwrap()
+        .to_string();
+    let (assignment_id, due_at) = swap_engine::preferences::parse_extend_ask_token(&token).unwrap();
+    let assignment = AssignmentRepo::latest_for_participant(fixture.db.conn(), EVENT, &user_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(assignment_id, assignment.id);
+    assert_eq!(Some(due_at), assignment.due_at);
 }
 
 // scenario: An extension message says to send the edited file
@@ -6149,4 +6141,341 @@ async fn no_file_reaches_a_channel_before_the_reveal() {
         "the commitment is public"
     );
     assert!(discord.channel_files().is_empty(), "no file in any channel");
+}
+
+// The host adds a file for a participant who cannot send it (MSW-201).
+// Proposed scenario (MSW-201, not mapped until the Gherkin is approved):
+// The host adds a file for a participant after the deadline
+#[test]
+fn the_host_adds_a_file_after_the_deadline_and_the_round_can_continue() {
+    use swap_engine::{DeadlineReport, submit_for_participant, tick_deadlines};
+
+    let settings = EventSettings {
+        round_window_secs: 100,
+        final_round_window_secs: 100,
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(3, 0, settings);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open_at(0, T4);
+    let (user_id, assignment_id, track_code) = offers[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T4,
+    )
+    .unwrap();
+    let due_at = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    assert_eq!(due_at, T4 + 100);
+
+    let report: DeadlineReport = tick_deadlines(&fixture.db, T4 + 200).unwrap();
+    assert_eq!(report.overdue, 1);
+    assert!(
+        HostDecisionRepo::open_for_assignment(fixture.db.conn(), &assignment_id, "overdue")
+            .unwrap()
+            .is_some()
+    );
+
+    let bytes = seed_bytes(101);
+    let outcome = submit_for_participant(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &user_id,
+            filename: "late-edit.it",
+            bytes: &bytes,
+        },
+        T4 + 300,
+    )
+    .unwrap();
+    assert_eq!(outcome.version, 2);
+
+    let assignment = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(assignment.status, AssignmentStatus::Submitted);
+    assert_eq!(assignment.due_at, Some(due_at), "the deadline stays");
+    assert_eq!(assignment.submitted_at, Some(T4 + 300), "the real time");
+    assert!(assignment.late_by_host, "the turn is marked late by host");
+    assert!(
+        HostDecisionRepo::open_for_assignment(fixture.db.conn(), &assignment_id, "overdue")
+            .unwrap()
+            .is_none(),
+        "the overdue decision is closed"
+    );
+    assert!(SeenRepo::has(fixture.db.conn(), EVENT, &track_code, &user_id).unwrap());
+    assert_eq!(
+        TrackRepo::get(fixture.db.conn(), EVENT, &track_code)
+            .unwrap()
+            .unwrap()
+            .state,
+        TrackState::Submitted
+    );
+
+    let dm = outcome
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Dm { content, .. } => Some(content.clone()),
+            _ => None,
+        })
+        .expect("the participant gets one DM");
+    assert_eq!(
+        dm,
+        format!(
+            "The host added a file for track {track_code} on your behalf. You can still send a newer file until <t:{due_at}:f>."
+        )
+    );
+    assert!(!dm.contains("Got your edit"), "not the participant receipt");
+    assert!(!dm.contains(&user_id), "no user id in the copy");
+
+    let files = FileRepo::list_for_track(fixture.db.conn(), EVENT, &track_code).unwrap();
+    assert_eq!(files.last().unwrap().source, "host");
+
+    let audit = AuditRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    let entry = audit
+        .iter()
+        .find(|entry| entry.action == "File added by host")
+        .expect("the audit records the host add");
+    assert_eq!(entry.at, T4 + 300, "the audit uses the real time");
+    assert_eq!(entry.actor, "Host");
+    let subject = entry.subject.clone().unwrap_or_default();
+    let name = ParticipantRepo::get(fixture.db.conn(), EVENT, &user_id)
+        .unwrap()
+        .unwrap()
+        .display_name;
+    assert!(subject.contains(&name), "{subject}");
+    assert!(subject.contains(&track_code), "{subject}");
+    assert!(!entry.detail_json.contains("late-edit.it"), "no path");
+    assert!(!entry.detail_json.contains("/"), "no path");
+}
+
+// Proposed scenario (MSW-201, not mapped until the Gherkin is approved):
+// The host cannot add a file when the person has no turn
+#[test]
+fn the_host_cannot_add_a_file_without_an_active_turn() {
+    use swap_engine::submit_for_participant;
+
+    let fixture = Fixture::new(3, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open_at(0, T4);
+    let (claimed_user, _, _) = offers[0].clone();
+    let (offered_user, _, _) = offers[1].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &offers[0].1,
+        &claimed_user,
+        T4,
+    )
+    .unwrap();
+
+    let bytes = seed_bytes(102);
+    // An offer that is not claimed is not a turn.
+    let refused = submit_for_participant(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &offered_user,
+            filename: "edit.it",
+            bytes: &bytes,
+        },
+        T4 + 10,
+    )
+    .unwrap_err();
+    assert!(matches!(refused, EngineError::NoActiveAssignment));
+}
+
+// Proposed scenario (MSW-201, not mapped until the Gherkin is approved):
+// A second add of the same file is refused
+#[test]
+fn a_duplicate_host_add_is_refused() {
+    use swap_engine::submit_for_participant;
+
+    let fixture = Fixture::new(3, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open_at(0, T4);
+    let (user_id, assignment_id, _) = offers[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T4,
+    )
+    .unwrap();
+    let bytes = seed_bytes(103);
+    let request = SubmitRequest {
+        event_id: EVENT,
+        user_id: &user_id,
+        filename: "edit.it",
+        bytes: &bytes,
+    };
+    submit_for_participant(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &request,
+        T6,
+    )
+    .unwrap();
+    let again = submit_for_participant(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &request,
+        T6 + 1,
+    )
+    .unwrap_err();
+    assert!(matches!(again, EngineError::DuplicateFile));
+    assert_eq!(
+        again.to_string(),
+        "That file is already the current version."
+    );
+}
+
+// Proposed scenario (MSW-201, not mapped until the Gherkin is approved):
+// A host add goes through the same intake as a participant upload
+#[test]
+fn a_host_add_is_scrubbed_and_uses_the_participant_intake() {
+    use swap_engine::submit_for_participant;
+
+    let fixture = Fixture::new(3, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open_at(0, T4);
+    let (user_id, assignment_id, track_code) = offers[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T4,
+    )
+    .unwrap();
+    let bytes = seed_bytes(104);
+    let outcome = submit_for_participant(
+        &fixture.db,
+        &fixture.store,
+        &ScrubbingPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &user_id,
+            filename: "edit.it",
+            bytes: &bytes,
+        },
+        T6,
+    )
+    .unwrap();
+    assert_ne!(outcome.sha256, outcome.original_sha256);
+    let files = FileRepo::list_for_track(fixture.db.conn(), EVENT, &track_code).unwrap();
+    let file = files.last().unwrap();
+    assert_eq!(file.holder_id, user_id);
+    assert_eq!(file.scrub_summary_json, "{\"song_name\":true}");
+    assert!(file.audio_verified);
+
+    let bad = submit_for_participant(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &user_id,
+            filename: "malware.exe",
+            bytes: b"MZ",
+        },
+        T6 + 1,
+    )
+    .unwrap_err();
+    assert!(matches!(
+        bad,
+        EngineError::File(FileError::UnsupportedExtension(_))
+    ));
+}
+
+// The host add DM must not name the host, a file, a path, or a person id.
+#[test]
+fn the_host_add_copy_has_no_second_sentence_without_a_deadline() {
+    assert_eq!(
+        swap_engine::delivery::host_added_file("S7F3A", Some(1_764_412_800)),
+        "The host added a file for track S7F3A on your behalf. You can still send a newer file until <t:1764412800:f>."
+    );
+    assert_eq!(
+        swap_engine::delivery::host_added_file("S7F3A", None),
+        "The host added a file for track S7F3A on your behalf."
+    );
+}
+
+// A host add after an on-time submission is a correction, not a late turn.
+#[test]
+fn a_host_correction_after_an_on_time_submission_is_not_marked_late() {
+    use swap_engine::submit_for_participant;
+
+    let settings = EventSettings {
+        round_window_secs: 100,
+        final_round_window_secs: 100,
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(3, 0, settings);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open_at(0, T4);
+    let (user_id, assignment_id, _) = offers[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T4,
+    )
+    .unwrap();
+    submit(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &user_id,
+            filename: "edit.it",
+            bytes: &seed_bytes(105),
+        },
+        T4 + 50,
+    )
+    .unwrap();
+    submit_for_participant(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &SubmitRequest {
+            event_id: EVENT,
+            user_id: &user_id,
+            filename: "fixed.it",
+            bytes: &seed_bytes(106),
+        },
+        T4 + 150,
+    )
+    .unwrap();
+    let assignment = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap();
+    assert!(!assignment.late_by_host);
+    assert_eq!(assignment.submitted_at, Some(T4 + 150), "the real time");
 }

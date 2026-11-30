@@ -4,9 +4,12 @@ import type {
   Decision,
   EventSummary,
   FillInReview,
+  HandoverSheet,
+  HostProblem,
   MissionControl,
   PackInfo,
 } from "../types";
+import { describeHostError } from "../data/client";
 import {
   Button,
   Dialog,
@@ -18,6 +21,7 @@ import {
   StatusChip,
 } from "../components";
 import { FillInLauncher, type FillInTarget } from "../FillInLauncher";
+import { HandoverSheetDialog } from "../HandoverSheet";
 import { Icon } from "../icons";
 import {
   formatInstant,
@@ -27,6 +31,7 @@ import {
   zonedEpoch,
 } from "../format";
 import { JoinInstructions } from "./JoinInstructions";
+import type { BotState } from "../botState";
 import { Queue, type QueueHandlers } from "./mission/Queue";
 import { RoundRows } from "./mission/RoundRows";
 import { buildQueue, type QueueItem } from "./mission/Queue";
@@ -43,15 +48,18 @@ import {
 } from "./mission/phase";
 import { lengthSummary } from "./mission/length";
 import { messages } from "../i18n";
+import { pickFile } from "../pick";
 
 export function MissionControlView({
   data,
   timezone,
+  bot,
   botConfigured,
   channelsReady,
   onAction,
   onDecision,
   onSendRejoinNote,
+  onAddFile,
   onNavigate,
   onUploadPack,
   onOpenSeedRound,
@@ -65,14 +73,20 @@ export function MissionControlView({
   onStartFillInList,
   carriedFillIn,
   onCarryTaken,
+  onLoadHandover,
+  onExportHandover,
 }: {
   data: MissionControl;
   timezone?: string;
+  /** The pill's one bot state: the card and the instructions read it too. */
+  bot: BotState;
   botConfigured: boolean;
   channelsReady: boolean;
   onAction: (label: string) => void;
   onDecision: (decision: Decision, action: string) => void;
   onSendRejoinNote: (item: QueueItem) => void;
+  /** MSW-201: add a file for the person on a missed card. */
+  onAddFile?: (participantId: string, path: string) => Promise<void>;
   onNavigate: (view: "audit" | "settings" | "setup") => void;
   onUploadPack: (path: string) => Promise<PackInfo>;
   onOpenSeedRound: (deadlineAt: number, channelId: string | null) => Promise<void>;
@@ -104,11 +118,16 @@ export function MissionControlView({
   carriedFillIn?: FillInTarget | null;
   /** Called once the carried target is in the dialog state. */
   onCarryTaken?: () => void;
+  onLoadHandover: () => Promise<HandoverSheet>;
+  onExportHandover: (format: "csv" | "html") => Promise<boolean>;
 }) {
+  const query = new URLSearchParams(window.location.search);
+  const [handoverOpen, setHandoverOpen] = useState(
+    () => query.get("dialog") === "handover",
+  );
   const [copyRequest, setCopyRequest] = useState(0);
   const [closeRequest, setCloseRequest] = useState(0);
   const [uploadRequest, setUploadRequest] = useState(0);
-  const query = new URLSearchParams(window.location.search);
   const [confirmReveal, setConfirmReveal] = useState(
     query.get("dialog") === "reveal",
   );
@@ -122,7 +141,7 @@ export function MissionControlView({
     if (query.get("dialog") !== "fillin") {
       return null;
     }
-    const item = buildQueue(data).find((entry) => entry.kind === "Fill-in");
+    const item = buildQueue(data, bot).find((entry) => entry.kind === "Fill-in");
     if (!item?.trackCode) {
       return null;
     }
@@ -158,7 +177,7 @@ export function MissionControlView({
   }
 
   const event = data.event;
-  const queue = buildQueue(data);
+  const queue = buildQueue(data, bot);
   const zone = timezone;
   const moveDeadlineAt = moveDeadline
     ? zonedEpoch(moveDeadline, zone)
@@ -224,6 +243,18 @@ export function MissionControlView({
       }
     },
     onSendRejoinNote,
+    onAddFile: async (item) => {
+      // The person is known; the host picks only the file.
+      const participantId = item.decision?.holderId;
+      if (!participantId) {
+        throw new Error("This card has no person to add a file for.");
+      }
+      const path = await pickFile();
+      if (!path) {
+        return;
+      }
+      await onAddFile?.(participantId, path);
+    },
     onOpenSettings: () => onNavigate("settings"),
     joinPrimary,
     onOpenPlanner: () => onAction("Open schedule planner"),
@@ -235,6 +266,17 @@ export function MissionControlView({
       <PageHeader
         title={event.name}
         description={missionPhaseLine(event, zone, data.asyncOverview)}
+        actions={
+          <div className="header-actions">
+            <Button
+              variant="secondary"
+              icon="download"
+              onClick={() => setHandoverOpen(true)}
+            >
+              Handover sheet
+            </Button>
+          </div>
+        }
       />
 
       <p
@@ -289,6 +331,8 @@ export function MissionControlView({
           detail={join.open ? undefined : messages.join.closedDetail}
           seedStep={join.seedStep}
           note={join.note}
+          open={join.open}
+          botOnline={bot.kind === "online"}
           hideCopy={!join.open || joinPrimary?.icon === "copy"}
         />
       ) : null}
@@ -619,6 +663,12 @@ export function MissionControlView({
           ) : null}
         </Dialog>
       ) : null}
+      <HandoverSheetDialog
+        open={handoverOpen}
+        onClose={() => setHandoverOpen(false)}
+        onLoad={onLoadHandover}
+        onExport={onExportHandover}
+      />
     </div>
   );
 }
@@ -778,7 +828,7 @@ function AsyncCard({
         <div>
           <h2 id="async-overview-title">Async queue</h2>
           <p className="card__subtitle">
-            One global queue. People claim when they are ready. No fixed groups.
+            One global queue. Claiming is on demand. No fixed groups.
           </p>
         </div>
         <StatusChip tone="info">Claim-first</StatusChip>
@@ -994,6 +1044,23 @@ export function MissionControlSkeleton() {
   );
 }
 
+/** The file kinds that each pack type accepts (D-087). The picker offers no other. */
+function packFileExtensions(packType: EventSummary["packType"]): string[] {
+  switch (packType) {
+    case "Reference track":
+      return [
+        "it", "mptm", "xm", "mod", "s3m", "mtm", "669", "far",
+        "mp3", "ogg", "flac", "wav",
+      ];
+    case "Samples only":
+      return ["zip"];
+    case "None":
+      return [];
+    default:
+      return ["zip", "it", "mptm", "xm", "mod", "s3m", "mtm", "669", "far"];
+  }
+}
+
 function SeedRoundCard({
   event,
   lateSeeds,
@@ -1025,9 +1092,14 @@ function SeedRoundCard({
   const [busy, setBusy] = useState(false);
   const [extending, setExtending] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
-  const [error, setError] = useState<string | null>(() =>
+  const [problem, setProblem] = useState<HostProblem | null>(() =>
     new URLSearchParams(window.location.search).get("seedError") === "1"
-      ? "The file is larger than 20 MiB."
+      ? {
+          code: "MSW-PACK-001",
+          message:
+            "The file is 24.0 MiB and the limit is 20.0 MiB, so choose a smaller one.",
+          detail: null,
+        }
       : null,
   );
   const [deadlineError, setDeadlineError] = useState<string | null>(null);
@@ -1069,7 +1141,7 @@ function SeedRoundCard({
   const isTauri = "__TAURI_INTERNALS__" in window;
 
   async function choosePack() {
-    setError(null);
+    setProblem(null);
     try {
       let path = "demo-pack.zip";
       if (isTauri) {
@@ -1079,7 +1151,7 @@ function SeedRoundCard({
           filters: [
             {
               name: event.packType === "Reference track" ? "Reference track" : "Starter pack",
-              extensions: packExtensions,
+              extensions: packFileExtensions(event.packType),
             },
           ],
         });
@@ -1091,11 +1163,7 @@ function SeedRoundCard({
       setBusy(true);
       setPack(await onUploadPack(path));
     } catch (uploadError) {
-      setError(
-        uploadError instanceof Error
-          ? uploadError.message
-          : `The ${packNoun(event.packType)} could not be uploaded.`,
-      );
+      setProblem(describeHostError(uploadError));
     } finally {
       setBusy(false);
     }
@@ -1149,7 +1217,7 @@ function SeedRoundCard({
 
   const ready = !event.packNeeded || pack !== null || event.packId !== null;
   const noun = packNoun(event.packType);
-  const packExtensions = packFileTypes(event.packType);
+  const packExtensions = packFileExtensions(event.packType);
   const make = packMake(event.packType);
   const asyncMode = event.mode === "Async";
   // The card reads its own phase: intake can close before the host does.
@@ -1196,12 +1264,14 @@ function SeedRoundCard({
         </StatusChip>
       </div>
 
-      {error ? (
+      {problem ? (
         <div className="banner banner--danger" role="alert">
           <Icon name="alert" size={20} />
           <div>
-            <strong>The {noun} could not be uploaded.</strong> {error} Try
-            again, or choose a different file.
+            <p>{problem.message}</p>
+            <p className="banner__meta">
+              Error code <code>{problem.code}</code>
+            </p>
           </div>
         </div>
       ) : null}
@@ -1443,13 +1513,6 @@ function SeedRoundCard({
       ) : null}
     </section>
   );
-}
-
-/** The files the picker accepts and the seed card lists, per pack type. */
-function packFileTypes(packType: EventSummary["packType"]): string[] {
-  return packType === "Reference track"
-    ? ["it", "xm", "mod", "s3m", "mp3", "ogg", "flac", "wav"]
-    : ["zip", "7z", "rar", "it", "xm", "mod", "s3m"];
 }
 
 function defaultSeedDeadline() {

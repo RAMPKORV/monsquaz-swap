@@ -1593,12 +1593,6 @@ function RestoreWizard({
   const [selected, setSelected] = useState<string | null>(null);
   const [preview, setPreview] = useState<RestorePreview | null>(null);
   const [done, setDone] = useState<RestoreDone | null>(null);
-  const [typed, setTyped] = useState(() =>
-    isDemoMode() &&
-    new URLSearchParams(window.location.search).get("armed") === "1"
-      ? "RESTORE"
-      : "",
-  );
   const [busy, setBusy] = useState<"folder" | "preview" | "restore" | null>(
     null,
   );
@@ -1939,7 +1933,6 @@ function RestoreWizard({
       const first = next.backups.find((item) => item.complete);
       setSelected(first?.id ?? null);
       setPreview(null);
-      setTyped("");
       setFocusTarget(
         first ? "restore-check-button" : "restore-choose-folder",
       );
@@ -1982,7 +1975,6 @@ function RestoreWizard({
     setProblem(null);
     setRestoreFailed(false);
     setRestoreApplied(false);
-    setTyped("");
     setLive("");
     const next = complete.find((item) => item.id !== damaged);
     setFocusTarget(
@@ -1995,13 +1987,13 @@ function RestoreWizard({
   }
 
   async function submitRestore() {
-    if (!preview || typed.trim() !== "RESTORE") {
+    if (!preview) {
       return;
     }
     onBotStopped();
     await step(
       "restore",
-      () => restoreBackup(preview.id, typed.trim()),
+      () => restoreBackup(preview.id, "RESTORE"),
       (result) => {
         setDone(result);
         setLive(doneLive(result, preview));
@@ -2017,7 +2009,6 @@ function RestoreWizard({
       return;
     }
     const id = preview.id;
-    setTyped("");
     await step("preview", () => previewRestore(id), (checked) => {
       setPreview(checked);
       setLive(previewLive(checked));
@@ -2069,7 +2060,7 @@ function RestoreWizard({
       {blockedNewer ? null : (
         <Button
           variant="danger"
-          disabled={busy !== null || typed.trim() !== "RESTORE"}
+          disabled={busy !== null}
           onClick={submitRestore}
         >
           Restore
@@ -2141,22 +2132,6 @@ function RestoreWizard({
   );
 
   const doneKind = preview?.kind ?? null;
-  const describedBy = preview
-    ? [
-        "restore-preview-summary",
-        "restore-preview-events",
-        "restore-preview-warning",
-        preview && blockedNewer
-          ? "restore-version-warning"
-          : null,
-        "restore-consequence",
-        typed.length > 0 && typed.trim() !== "RESTORE"
-          ? "restore-confirm-hint"
-          : null,
-      ]
-        .filter(Boolean)
-        .join(" ")
-    : undefined;
   const dense = overflowing && !preview && !done && !restoreApplied;
 
   return (
@@ -2439,56 +2414,26 @@ function RestoreWizard({
               )}
             </div>
           )}
-          {/* A backup from a newer app cannot be restored here: no
-              confirmation to fill in. Instructions are plain text, not an
-              error. */}
+          {/* One plain confirm: the replaced data is kept, so the host does
+              not type a word (D-077). */}
           {!blockedNewer && busy !== "restore" ? (
-            <>
-              <p id="restore-consequence">
-                {preview.staleness === "none" ? (
-                  <>
-                    The app stops the bot and installs the backup for{" "}
-                    {eventsText(preview)}. This computer has no event data, so
-                    there is no recovery folder. Type <code>RESTORE</code> in
-                    capital letters to continue.
-                  </>
-                ) : (
-                  <>
-                    The app stops the bot and replaces the event data for{" "}
-                    {eventsText(preview)}. The app keeps the replaced event data
-                    in a recovery folder. Type <code>RESTORE</code> in capital
-                    letters to continue.
-                  </>
-                )}
-              </p>
-              <Field label="Confirmation" htmlFor="restore-confirm">
-                <input
-                  id="restore-confirm"
-                  className="input"
-                  value={typed}
-                  autoComplete="off"
-                  disabled={busy !== null}
-                  aria-invalid={typed.length > 0 && typed.trim() !== "RESTORE"}
-                  aria-describedby={describedBy}
-                  onKeyDown={(event) => {
-                    stopEnter(event);
-                    if (event.key === "Enter" && typed.trim() === "RESTORE") {
-                      void submitRestore();
-                    }
-                  }}
-                  onChange={(event) => setTyped(event.target.value)}
-                />
-              </Field>
-              {typed.length > 0 && typed.trim() !== "RESTORE" ? (
-                <p
-                  className="field-error"
-                  id="restore-confirm-hint"
-                  role="alert"
-                >
-                  Type RESTORE in capital letters.
-                </p>
-              ) : null}
-            </>
+            <p id="restore-consequence">
+              {preview.staleness === "none" ? (
+                <>
+                  The app stops the bot and installs the backup for{" "}
+                  {eventsText(preview)}. This computer has no event data, so the
+                  app makes no recovery folder.
+                </>
+              ) : (
+                <>
+                  The app stops the bot and replaces the event data for{" "}
+                  {eventsText(preview)} with the backup's event data. The app
+                  keeps the current event data as a recovery copy in the app's
+                  recovery folder on this computer. Changes made after this
+                  backup are not in the backup. They are in the recovery copy.
+                </>
+              )}
+            </p>
           ) : null}
         </>
       ) : (

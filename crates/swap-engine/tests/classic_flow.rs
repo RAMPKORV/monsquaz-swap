@@ -3040,6 +3040,28 @@ fn locking_the_schedule_publishes_the_latest_commitment() {
     );
 }
 
+// The host may raise a claim cap during schedule review (MSW-237).
+#[test]
+fn the_host_can_raise_a_claim_cap_during_schedule_review() {
+    let fixture = Fixture::new(2, 0);
+    fixture.lock_roster_only();
+    let user_id = user(0);
+    // The participant path stays shut after the signups close.
+    assert!(
+        swap_engine::preferences::set_participant_tracks(&fixture.db, EVENT, &user_id, 3, T2)
+            .is_err()
+    );
+    let cap = swap_engine::preferences::set_claim_cap_by_host(&fixture.db, EVENT, &user_id, 3, T2)
+        .unwrap();
+    assert_eq!(cap, 3);
+    let entries = AuditRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    let entry = entries
+        .iter()
+        .find(|entry| entry.action == "Claim cap set")
+        .unwrap();
+    assert_eq!(entry.actor, "Host");
+}
+
 // scenario: The first extension auto-approves up to 6 hours
 #[test]
 fn the_first_small_extension_is_automatic_and_the_third_is_refused() {
@@ -3107,6 +3129,27 @@ fn the_first_small_extension_is_automatic_and_the_third_is_refused() {
             .state,
         TrackState::InCustody
     );
+
+    // The log says who acted: the participant asked, the bot auto-approved,
+    // and the host approved the later request.
+    let entries = AuditRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    let requested = entries
+        .iter()
+        .find(|entry| entry.action == "Extension requested")
+        .unwrap();
+    assert_eq!(requested.actor, user_id);
+    let automatic = entries
+        .iter()
+        .find(|entry| entry.action == "Extension approved" && entry.at == T4 + 10)
+        .unwrap();
+    assert_eq!(automatic.actor, "worker");
+    assert!(automatic.detail_json.contains("The bot approved"));
+    let by_host = entries
+        .iter()
+        .find(|entry| entry.action == "Extension approved" && entry.at == T4 + 30)
+        .unwrap();
+    assert_eq!(by_host.actor, "Host");
+    assert!(by_host.detail_json.contains("The host approved"));
 }
 
 // scenario: Comments are published with attribution
@@ -3187,6 +3230,12 @@ fn the_reveal_package_carries_titles_comments_and_credits() {
         T6,
     )
     .unwrap();
+    let entries = AuditRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    let comment = entries
+        .iter()
+        .find(|entry| entry.action == "Track comment added")
+        .unwrap();
+    assert_eq!(comment.actor, user_id);
     let redacted = add_track_comment(
         &fixture.db,
         EVENT,

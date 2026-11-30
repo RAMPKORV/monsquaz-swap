@@ -183,6 +183,7 @@ function IneligibleList({
   return (
     <details className="eligible-ineligible" open={open}>
       <summary>
+        <Icon name="chevron-down" size={16} />
         {countOf(people.length, "person", "people")} cannot take it now
       </summary>
       <ul role="list">

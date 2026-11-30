@@ -273,12 +273,12 @@
           }
         ],
         "id": "audit-27",
-        "reason": "The host dispatched an async release wave.",
+        "reason": "The bot dispatched an async release wave.",
         "subject": "Wave 2"
       },
       {
         "action": "Async wave dispatched",
-        "actor": "Bot",
+        "actor": "Host",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
         "changes": [],

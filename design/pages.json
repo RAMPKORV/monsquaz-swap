@@ -88,6 +88,12 @@
       "contrast": true
     },
     {
+      "id": "people-claim",
+      "query": "demo=1&static=1&view=people&dialog=claim",
+      "contrast": true,
+      "focus": true
+    },
+    {
       "id": "mission-join",
       "query": "demo=1&static=1&view=mission&state=join-phase",
       "contrast": true
@@ -234,6 +240,12 @@
       "id": "plan-stranded",
       "query": "demo=1&static=1&view=plan&state=stranded",
       "contrast": true
+    },
+    {
+      "id": "plan-infeasible",
+      "query": "demo=1&static=1&view=plan&state=infeasible",
+      "contrast": true,
+      "focus": true
     },
     {
       "id": "plan-edit-no-swap",

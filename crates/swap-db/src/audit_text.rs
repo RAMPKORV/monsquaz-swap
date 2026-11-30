@@ -12,10 +12,7 @@ fn copy_for(action: &str) -> Option<(&'static str, &'static str)> {
     Some(match action {
         "Async gap skipped" => ("Async queue", "The async queue skipped an empty gap."),
         "Async offer" => ("Async queue", "The async queue offered a track."),
-        "Async release wave" => (
-            "Async release",
-            "The host dispatched an async release wave.",
-        ),
+        "Async release wave" => ("Async release", "The bot dispatched an async release wave."),
         "Async release wave failed" => (
             "Async release",
             "The release wave failed. The bot retries the pending deliveries.",
@@ -38,7 +35,7 @@ fn copy_for(action: &str) -> Option<(&'static str, &'static str)> {
             ("Outage", "The bot extended the deadlines after an outage.")
         }
         "Deadlines held after an outage" => {
-            ("Outage", "The host held the deadlines after an outage.")
+            ("Outage", "The bot held the deadlines after an outage.")
         }
         "Deliveries cancelled" => (
             "Delivery",

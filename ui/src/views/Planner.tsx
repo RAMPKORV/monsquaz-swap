@@ -6,10 +6,59 @@ import {
 } from "react";
 import type { FillInReview, PlanData, PlanEditCandidate } from "../types";
 import { Button, Dialog, EmptyState, NoEventState, PageHeader, Skeleton, StatusChip } from "../components";
+import type { StatusTone } from "../components";
 import { FillInLauncher, type FillInTarget } from "../FillInLauncher";
 import { Icon } from "../icons";
 import { plural } from "../i18n";
 import { formatInstant } from "../format";
+
+/** The plan status chip. "Locked" never stands without its empty-cell count. */
+export function planChip(input: {
+  infeasible: boolean;
+  noPlan: boolean;
+  status: PlanData["status"];
+  committed: boolean;
+  holeCount: number;
+}): { label: string; tone: StatusTone } {
+  const { infeasible, noPlan, status, committed, holeCount } = input;
+  if (infeasible) {
+    return { label: "Infeasible", tone: "danger" };
+  }
+  if (noPlan) {
+    return { label: status, tone: "muted" };
+  }
+  if (committed) {
+    return holeCount > 0
+      ? { label: `Locked · ${holeCount} empty cells`, tone: "warn" }
+      : { label: "Locked", tone: "ok" };
+  }
+  return holeCount > 0
+    ? { label: `Draft · ${holeCount} empty cells`, tone: "warn" }
+    : { label: status, tone: "info" };
+}
+
+/**
+ * The fix for a refused plan. The notice names the cause; the primary action
+ * opens the control that changes it, not a rebuild that cannot.
+ */
+export function infeasibleFix(detail: string): { label: string; detail: string } {
+  if (/claim cap/i.test(detail)) {
+    return {
+      label: "Open participants",
+      detail: "Raise the claim cap for the person named in the notice.",
+    };
+  }
+  if (/Participation/i.test(detail)) {
+    return {
+      label: "Open participation settings",
+      detail: "Set Participation to Cap-limited in Event setup.",
+    };
+  }
+  return {
+    label: "Open event setup",
+    detail: "Change the setting named in the notice.",
+  };
+}
 
 
 export function PlannerView({
@@ -381,17 +430,16 @@ export function PlannerView({
   // or a missing person). The primary stays disabled for every block.
   const lockBlocked =
     !data.committed && (holes.length > 0 || data.gaps > 0 || data.lockCheck !== null);
-  const chipLabel = infeasible
-    ? "Infeasible"
-    : noPlan
-      ? data.status
-      : data.committed
-        ? holeCount > 0
-          ? `Locked · ${holeCount} empty cells`
-          : "Locked"
-        : holeCount > 0
-          ? `Draft · ${holeCount} empty cells`
-          : data.status;
+  const chip = planChip({
+    infeasible,
+    noPlan,
+    status: data.status,
+    committed: data.committed,
+    holeCount,
+  });
+  const fix = infeasible
+    ? infeasibleFix(data.warnings[0]?.detail ?? "")
+    : null;
 
   return (
     <div className="view">
@@ -407,21 +455,7 @@ export function PlannerView({
         actions={
           <div className="header-actions">
             {viewAsParticipant ? null : (
-              <StatusChip
-                tone={
-                  infeasible
-                    ? "danger"
-                    : noPlan
-                      ? "muted"
-                      : holeCount > 0
-                        ? "warn"
-                        : data.committed
-                          ? "ok"
-                          : "info"
-                }
-              >
-                {chipLabel}
-              </StatusChip>
+              <StatusChip tone={chip.tone}>{chip.label}</StatusChip>
             )}
             <Button
               variant="secondary"
@@ -429,8 +463,8 @@ export function PlannerView({
               onClick={() => setViewAsParticipant(!viewAsParticipant)}
             >
               {viewAsParticipant
-                ? "Exit participant view"
-                : "View as a participant"}
+                ? "Exit participant preview"
+                : "Preview one participant's turns"}
             </Button>
           </div>
         }
@@ -440,9 +474,9 @@ export function PlannerView({
         <div className="banner banner--info" role="status">
           <Icon name="eye-off" size={20} />
           <div>
-            <strong>Not the participant app.</strong> Only
-            this sample participant's assignments are visible. The participant
-            app also shows dates.
+            <strong>Participant preview.</strong> This is not the participant
+            app. Only this sample participant's assignments are visible. The
+            participant app also shows dates.
             <span className="banner__meta">
               Sample participant: {viewer ? viewer.participantName : "none"}.
             </span>
@@ -617,10 +651,22 @@ export function PlannerView({
             ) : null}
           </div>
           <div className="infeasible-panel__actions">
+            {fix ? (
+              <div className="infeasible-panel__action-copy">
+                <Button
+                  variant="primary"
+                  icon="settings"
+                  onClick={() => onAction(fix.label)}
+                >
+                  {fix.label}
+                </Button>
+                <span className="field-help">{fix.detail}</span>
+              </div>
+            ) : null}
             <div className="infeasible-panel__action-copy">
               <Button
-                variant="primary"
-                icon="shuffle"
+                variant="secondary"
+                icon="refresh"
                 onClick={() => setConfirmRebuild(true)}
               >
                 Rebuild draft…

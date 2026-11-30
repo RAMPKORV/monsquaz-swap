@@ -1497,6 +1497,29 @@ pub async fn host_set_participant_paused(
     .await
 }
 
+/// The host raises one claim cap after a strict plan is refused (MSW-237).
+#[tauri::command]
+pub async fn host_set_claim_cap(
+    app: AppHandle,
+    user_id: String,
+    claim_cap: u32,
+) -> Result<PeopleDataDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        swap_engine::preferences::set_claim_cap_by_host(
+            &db,
+            &event.id,
+            &user_id,
+            claim_cap,
+            now_secs(),
+        )
+        .map_err(|error| error.to_string())?;
+        people_data(&db)
+    })
+    .await
+}
+
 fn set_participant_paused(db: &Db, user_id: &str, paused: bool) -> Result<PeopleDataDto, String> {
     let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
     let mut participant = ParticipantRepo::get(db.conn(), &event.id, user_id)
@@ -2386,7 +2409,7 @@ fn plan_error_copy(error: &EngineError) -> String {
             allowed,
             required,
         } => format!(
-            "{participant}'s claim cap is {allowed}, but full coverage needs {required} editing rounds from everyone. Raise {participant}'s claim cap in Participants, or switch Participation to Cap-limited in Setup."
+            "{participant}'s claim cap is {allowed}, but full coverage needs {required} editing rounds from everyone. Raise {participant}'s claim cap in Participants, or set Participation to Cap-limited in Event setup."
         ),
         other => other.to_string(),
     }
@@ -4608,7 +4631,7 @@ fn audit_log(db: &Db, settings: &SettingsDto) -> Result<Vec<AuditEntryDto>, Stri
                 id: format!("audit-{}", entry.id),
                 at: format_local_time(entry.at, &settings.timezone),
                 at_seconds: entry.at,
-                actor: audit_actor(&entry.actor),
+                actor: audit_actor(&entry.actor, &names),
                 action: entry.action,
                 subject,
                 reason: audit_reason(&entry.detail_json),
@@ -4631,10 +4654,15 @@ fn audit_subject(detail_json: &str) -> Option<String> {
 }
 
 /// The background worker acts as the bot. The host knows "Bot", not "worker".
-fn audit_actor(actor: &str) -> String {
+/// A participant is named when the roster knows the display name.
+fn audit_actor(actor: &str, names: &std::collections::HashMap<String, String>) -> String {
     match actor {
         "worker" | "engine" | "system" => "Bot".to_string(),
-        other => other.to_string(),
+        "host" | "Host" => "Host".to_string(),
+        other => names
+            .get(other)
+            .cloned()
+            .unwrap_or_else(|| other.to_string()),
     }
 }
 
@@ -5169,12 +5197,16 @@ mod tests {
     }
     #[test]
     fn the_audit_log_names_the_bot_and_readable_subjects() {
-        assert_eq!(audit_actor("worker"), "Bot");
-        assert_eq!(audit_actor("Host"), "Host");
-        let names = std::collections::HashMap::from([(
-            "284019376583657203".to_string(),
-            "Mira".to_string(),
-        )]);
+        let names = std::collections::HashMap::from([
+            ("284019376583657203".to_string(), "Mira".to_string()),
+            ("u-2".to_string(), "Kwame".to_string()),
+        ]);
+        assert_eq!(audit_actor("worker", &names), "Bot");
+        assert_eq!(audit_actor("Host", &names), "Host");
+        assert_eq!(audit_actor("host", &names), "Host");
+        // A participant action is named, not called "Bot".
+        assert_eq!(audit_actor("u-2", &names), "Kwame");
+        assert_eq!(audit_actor("Participant", &names), "Participant");
         assert_eq!(readable_subject("284019376583657203", &names, None), "Mira");
         assert_eq!(
             readable_subject("p2ca5cdf90a43e080", &names, Some("p2ca5cdf90a43e080")),
@@ -5192,7 +5224,7 @@ mod tests {
         });
         assert_eq!(
             copy,
-            "Kwame's claim cap is 3, but full coverage needs 11 editing rounds from everyone. Raise Kwame's claim cap in Participants, or switch Participation to Cap-limited in Setup."
+            "Kwame's claim cap is 3, but full coverage needs 11 editing rounds from everyone. Raise Kwame's claim cap in Participants, or set Participation to Cap-limited in Event setup."
         );
         assert!(!copy.contains("handoff"));
     }

@@ -44,6 +44,40 @@ function renderView() {
 }
 
 describe("AuditLogView", () => {
+  it("disables Export CSV on a log with no event and says why", () => {
+    render(
+      <AuditLogView
+        entries={[]}
+        hasEvent={false}
+        timezone="Europe/Stockholm"
+        onExport={vi.fn()}
+        onNavigate={vi.fn()}
+      />,
+    );
+    const exportButton = screen.getByRole("button", { name: "Export CSV" });
+    expect(exportButton).toBeDisabled();
+    const reason = screen.getByText("There is no event yet. Nothing is recorded.");
+    expect(exportButton).toHaveAttribute("aria-describedby", reason.id);
+    expect(screen.queryByText(/Event timezone/i)).not.toBeInTheDocument();
+  });
+
+  it("disables Export CSV on an empty log for an event and says why", () => {
+    render(
+      <AuditLogView
+        entries={[]}
+        hasEvent
+        timezone="Europe/Stockholm"
+        onExport={vi.fn()}
+        onNavigate={vi.fn()}
+      />,
+    );
+    const exportButton = screen.getByRole("button", { name: "Export CSV" });
+    expect(exportButton).toBeDisabled();
+    expect(exportButton).toHaveAccessibleDescription(
+      "No entries are recorded yet.",
+    );
+  });
+
   it("shows the subject and the reason as text", () => {
     renderView();
     expect(screen.getByText("SP6SB8 · Hana (R3)")).toBeInTheDocument();

@@ -1108,7 +1108,7 @@
       "version": 0,
       "warnings": [
         {
-          "detail": "Kwame's claim cap is 3, but full coverage needs 11 editing rounds from everyone. Raise Kwame's claim cap in Participants, or switch Participation to Cap-limited in Setup.",
+          "detail": "Kwame's claim cap is 3, but full coverage needs 11 editing rounds from everyone. Raise Kwame's claim cap in Participants, or set Participation to Cap-limited in Event setup.",
           "id": "infeasible-strict",
           "severity": "danger",
           "title": "The plan cannot give everyone every round"

@@ -605,7 +605,6 @@ pub struct EventDraftDto {
     round_window_hours: i64,
     quiet_hours_start: u8,
     quiet_hours_end: u8,
-    allowlist: Vec<String>,
     pack_type: String,
     pack_required: bool,
     group_mode: String,
@@ -920,7 +919,6 @@ fn settings_from_draft(draft: &EventDraftDto, base: &EventSettings) -> EventSett
         rounds: draft.rounds,
         claim_window_secs: (draft.claim_window_hours.max(1)) * 3600,
         round_window_secs: (draft.round_window_hours.max(1)) * 3600,
-        allowed_extensions: draft.allowlist.clone(),
         pack_type: Some(draft.pack_type.clone()),
         pack_required: Some(draft.pack_required),
         group_mode: Some(draft.group_mode.clone()),
@@ -964,10 +962,6 @@ fn default_draft() -> EventDraftDto {
         round_window_hours: 24,
         quiet_hours_start: 22,
         quiet_hours_end: 8,
-        allowlist: swap_files::DEFAULT_EXTENSIONS
-            .iter()
-            .map(|extension| (*extension).to_string())
-            .collect(),
         pack_type: "Module template + samples".to_string(),
         pack_required: true,
         group_mode: "Lookup".to_string(),
@@ -1005,7 +999,6 @@ fn draft_from(event: &EventRecord, settings: &EventSettings) -> EventDraftDto {
         round_window_hours: settings.round_window_secs / 3600,
         quiet_hours_start: settings.quiet_hours_start,
         quiet_hours_end: settings.quiet_hours_end,
-        allowlist: settings.allowed_extensions.clone(),
         pack_type: settings
             .pack_type
             .clone()
@@ -4813,7 +4806,7 @@ fn mission_control_with_health(
         timeline,
         facts,
         join: JoinInfoDto {
-            formats: settings_json.allowed_extensions.clone(),
+            formats: settings_json.track_extensions(),
             max_file_mib: settings_json.max_file_bytes / (1024 * 1024),
         },
         late_seeds,

@@ -219,7 +219,7 @@
           },
           {
             "label": "Pack Id",
-            "value": "p25bda316b7315dd7"
+            "value": "pc1b1548da9c0cfa9"
           },
           {
             "label": "Round",
@@ -244,11 +244,15 @@
           },
           {
             "label": "File hash",
-            "value": "25bda316b7315dd72dc79550cf6db68691608f95497e89b17a981f70c4514520"
+            "value": "c1b1548da9c0cfa9ef7bf07fd0e2bf6b7c9ca6be68a51bae89f07cb866f2b4df"
           },
           {
             "label": "File size",
-            "value": "150"
+            "value": "152"
+          },
+          {
+            "label": "Track Format",
+            "value": "mptm"
           }
         ],
         "id": "audit-2",
@@ -265,7 +269,7 @@
         "details": [
           {
             "label": "Allowed extensions",
-            "value": "it, xm, mod, s3m, mptm"
+            "value": "it, mptm, xm, mod, s3m, mtm, 669, wav, flac, mp3"
           },
           {
             "label": "Async late seeds",
@@ -466,7 +470,7 @@
         "name": "Winter Tracker Marathon",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p25bda316b7315dd7",
+        "packId": "pc1b1548da9c0cfa9",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 26,
@@ -520,10 +524,6 @@
       "firstRun": false,
       "join": {
         "formats": [
-          "it",
-          "xm",
-          "mod",
-          "s3m",
           "mptm"
         ],
         "maxFileMib": 20
@@ -1184,7 +1184,7 @@
         "name": "Winter Tracker Marathon",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p25bda316b7315dd7",
+        "packId": "pc1b1548da9c0cfa9",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 26,
@@ -1749,7 +1749,7 @@
         "name": "Winter Tracker Marathon",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p25bda316b7315dd7",
+        "packId": "pc1b1548da9c0cfa9",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 26,
@@ -3857,7 +3857,7 @@
           "versions": [
             {
               "createdAt": 1794924000,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "cd552fd4fe2a2c14f6f60d4228f68290",
               "finalVersion": false,
               "holderId": "284019376583657203",
@@ -3869,7 +3869,7 @@
             },
             {
               "createdAt": 1795656600,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "87942fedbbfb0e4d36656159ec557794",
               "finalVersion": false,
               "holderId": "284019376551980679",
@@ -3881,7 +3881,7 @@
             },
             {
               "createdAt": 1795829400,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "f429da902760183ada0b14c3583f0b18",
               "finalVersion": false,
               "holderId": "284019376607414596",
@@ -3893,7 +3893,7 @@
             },
             {
               "createdAt": 1796002200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "13162fbc405949db0c7bcbadc6ff65ac",
               "finalVersion": false,
               "holderId": "284019376567818941",
@@ -3905,7 +3905,7 @@
             },
             {
               "createdAt": 1796175000,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "7fabda5eabbe53c875a70b84020cd068",
               "finalVersion": true,
               "holderId": "284019376615333727",
@@ -3970,7 +3970,7 @@
           "versions": [
             {
               "createdAt": 1794895200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "39eada77698f3601ff94323d4cc5a0a4",
               "finalVersion": false,
               "holderId": "284019376551980679",
@@ -3982,7 +3982,7 @@
             },
             {
               "createdAt": 1795662000,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "a6808519d4f43fee52d88c3a9ca5a5b0",
               "finalVersion": false,
               "holderId": "284019376607414596",
@@ -3994,7 +3994,7 @@
             },
             {
               "createdAt": 1795834800,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "c56cda45eded718f775e092707da60ec",
               "finalVersion": false,
               "holderId": "284019376567818941",
@@ -4006,7 +4006,7 @@
             },
             {
               "createdAt": 1796007600,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "320284e859527b7c28e6104e8f7f7650",
               "finalVersion": false,
               "holderId": "284019376512385024",
@@ -4018,7 +4018,7 @@
             },
             {
               "createdAt": 1796180400,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "4891b0c52b58472cac777ea7f965e2ba",
               "finalVersion": false,
               "holderId": "284019376647010251",
@@ -4030,7 +4030,7 @@
             },
             {
               "createdAt": 1796317200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "dbfc0622bff33d3f63ae49712c66e478",
               "finalVersion": true,
               "holderId": "284019376623252858",
@@ -4095,7 +4095,7 @@
           "versions": [
             {
               "createdAt": 1794945600,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "6f665b80548e3352af1ab3d25c5e5b3a",
               "finalVersion": false,
               "holderId": "284019376607414596",
@@ -4107,7 +4107,7 @@
             },
             {
               "createdAt": 1795624200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "02d0b0dde9292965be031a8a5e2b5784",
               "finalVersion": false,
               "holderId": "284019376567818941",
@@ -4119,7 +4119,7 @@
             },
             {
               "createdAt": 1795797000,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "fae85b4ed8ec6ee0f5fcb690a358133a",
               "finalVersion": false,
               "holderId": "284019376512385024",
@@ -4131,7 +4131,7 @@
             },
             {
               "createdAt": 1795969800,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "8e52b0ac6d8764f3bb7a4671e4a0ab68",
               "finalVersion": false,
               "holderId": "284019376591576334",
@@ -4143,7 +4143,7 @@
             },
             {
               "createdAt": 1796142600,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "21bd060a02225b06ff859d5321764eba",
               "finalVersion": false,
               "holderId": "284019376583657203",
@@ -4155,7 +4155,7 @@
             },
             {
               "createdAt": 1796304600,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "b5275b6796bd511901a4418c5d962cfc",
               "finalVersion": true,
               "holderId": "284019376575738072",
@@ -4220,7 +4220,7 @@
           "versions": [
             {
               "createdAt": 1794880800,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "e3e45bb1d02ff7c4d1100d0091eb481a",
               "finalVersion": false,
               "holderId": "284019376536142417",
@@ -4232,7 +4232,7 @@
             },
             {
               "createdAt": 1795653900,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "774eb10f64caedd71ad65a51bc84cfc8",
               "finalVersion": false,
               "holderId": "284019376575738072",
@@ -4244,7 +4244,7 @@
             },
             {
               "createdAt": 1795826700,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "2536681d21e9eba7fe795880e3d840b4",
               "finalVersion": false,
               "holderId": "284019376520304155",
@@ -4256,7 +4256,7 @@
             },
             {
               "createdAt": 1795999500,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "91cc12bf8d4ef59482388383d4cf72ca",
               "finalVersion": false,
               "holderId": "284019376559899810",
@@ -4268,7 +4268,7 @@
             },
             {
               "createdAt": 1796172300,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "4c0b12d84b1fd7cd63487bb21472aa44",
               "finalVersion": false,
               "holderId": "284019376599495465",
@@ -4280,7 +4280,7 @@
             },
             {
               "createdAt": 1796314500,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "b8a0bd7ab684e1ba1f3d0f059dd88cae",
               "finalVersion": true,
               "holderId": "284019376591576334",
@@ -4338,7 +4338,7 @@
           "versions": [
             {
               "createdAt": 1794938400,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "d78d12a6cf7e135b8dadcd6f91c9d6bc",
               "finalVersion": false,
               "holderId": "284019376599495465",
@@ -4350,7 +4350,7 @@
             },
             {
               "createdAt": 1795667400,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "4422bd493ae31d48cec6eb649747ee6a",
               "finalVersion": false,
               "holderId": "284019376544061548",
@@ -4362,7 +4362,7 @@
             },
             {
               "createdAt": 1795840200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "fe61bd61f8b3ff8199134f773833bf9c",
               "finalVersion": false,
               "holderId": "284019376559899810",
@@ -4374,7 +4374,7 @@
             },
             {
               "createdAt": 1796013000,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "6af768046419096e55ccd7985e9b2326",
               "finalVersion": false,
               "holderId": "284019376575738072",
@@ -4386,7 +4386,7 @@
             },
             {
               "createdAt": 1796185800,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "89e3bd307d123b0f28d1a9ba54bd74d4",
               "finalVersion": true,
               "holderId": "284019376536142417",
@@ -4451,7 +4451,7 @@
           "versions": [
             {
               "createdAt": 1794981600,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "f67967d2e87744fc2975c0192d3b02ba",
               "finalVersion": false,
               "holderId": "284019376647010251",
@@ -4463,7 +4463,7 @@
             },
             {
               "createdAt": 1795648500,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "9f469b670b3b06fe01013fad9e8b5066",
               "finalVersion": false,
               "holderId": "284019376528223286",
@@ -4475,7 +4475,7 @@
             },
             {
               "createdAt": 1795821300,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "32b0f0c49fd5fd1164446961c4617d24",
               "finalVersion": false,
               "holderId": "284019376654929382",
@@ -4487,7 +4487,7 @@
             },
             {
               "createdAt": 1795994100,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "7871f0abe2051ad8840da6437d7b8176",
               "finalVersion": false,
               "holderId": "284019376615333727",
@@ -4499,7 +4499,7 @@
             },
             {
               "createdAt": 1796166900,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "0bdc460976a010eb6a2f5c6d7583ded0",
               "finalVersion": false,
               "holderId": "284019376575738072",
@@ -4511,7 +4511,7 @@
             },
             {
               "createdAt": 1796312700,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "eceff0dd5da6df4a90f14c6f8a9cd9c6",
               "finalVersion": true,
               "holderId": "284019376567818941",
@@ -4576,7 +4576,7 @@
           "versions": [
             {
               "createdAt": 1794996000,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "805a463af241d55db0f4f02da377ad64",
               "finalVersion": false,
               "holderId": "284019376662848513",
@@ -4588,7 +4588,7 @@
             },
             {
               "createdAt": 1795637700,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "c61b46223470f3245e4afd38995d79d6",
               "finalVersion": false,
               "holderId": "284019376599495465",
@@ -4600,7 +4600,7 @@
             },
             {
               "createdAt": 1795810500,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "59859b7fc90be937838f14cdab0b6a88",
               "finalVersion": false,
               "holderId": "284019376536142417",
@@ -4612,7 +4612,7 @@
             },
             {
               "createdAt": 1795983300,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "03f3f07a666356667b2ee764d9cb1656",
               "finalVersion": false,
               "holderId": "284019376544061548",
@@ -4624,7 +4624,7 @@
             },
             {
               "createdAt": 1796156100,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "975e45d7fafe4c79881b04fc634422e4",
               "finalVersion": false,
               "holderId": "284019376567818941",
@@ -4636,7 +4636,7 @@
             },
             {
               "createdAt": 1796309100,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "240cf6557aaa5b9121764cbd46aeec8c",
               "finalVersion": true,
               "holderId": "284019376512385024",
@@ -4694,7 +4694,7 @@
           "versions": [
             {
               "createdAt": 1794931200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "90a2a0f7e60f657ecc1f29244813893a",
               "finalVersion": false,
               "holderId": "284019376591576334",
@@ -4706,7 +4706,7 @@
             },
             {
               "createdAt": 1795618800,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "fd384b9a51746f6b6780695a24380b7c",
               "finalVersion": false,
               "holderId": "284019376512385024",
@@ -4718,7 +4718,7 @@
             },
             {
               "createdAt": 1795791600,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "69cdf63cbcd97958f9a016dfee608a8e",
               "finalVersion": false,
               "holderId": "284019376551980679",
@@ -4730,7 +4730,7 @@
             },
             {
               "createdAt": 1795964400,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "71b64bcbcd1633dd611dc8555127c364",
               "finalVersion": false,
               "holderId": "284019376583657203",
@@ -4742,7 +4742,7 @@
             },
             {
               "createdAt": 1796137200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "de4bf66e387b3dcacdc5962d63eabb6a",
               "finalVersion": true,
               "holderId": "284019376559899810",
@@ -4800,7 +4800,7 @@
           "versions": [
             {
               "createdAt": 1794902400,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "4ae1a110a3e047b7c454703d7774f7e4",
               "finalVersion": false,
               "holderId": "284019376559899810",
@@ -4812,7 +4812,7 @@
             },
             {
               "createdAt": 1795626900,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "b7774bb30f4551a42bbbca3e9164d2d6",
               "finalVersion": false,
               "holderId": "284019376520304155",
@@ -4824,7 +4824,7 @@
             },
             {
               "createdAt": 1795799700,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "88ba4b68d5d2aaf90ea7927e9be2311c",
               "finalVersion": false,
               "holderId": "284019376575738072",
@@ -4836,7 +4836,7 @@
             },
             {
               "createdAt": 1795972500,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "f54ff60b4137b4e6fb777fa5d0ce58aa",
               "finalVersion": false,
               "holderId": "284019376662848513",
@@ -4848,7 +4848,7 @@
             },
             {
               "createdAt": 1796145300,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "5347d869b1768068e40f77244148795a",
               "finalVersion": true,
               "holderId": "284019376551980679",
@@ -4906,7 +4906,7 @@
           "versions": [
             {
               "createdAt": 1794888000,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "e6b22dc74611767b5dfaf1a236e9d1d0",
               "finalVersion": false,
               "holderId": "284019376544061548",
@@ -4918,7 +4918,7 @@
             },
             {
               "createdAt": 1795651200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "7a1c8324daac6c8e68e89a03739b043a",
               "finalVersion": false,
               "holderId": "284019376536142417",
@@ -4930,7 +4930,7 @@
             },
             {
               "createdAt": 1795824000,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "0d86d8826f4762a150327d1cfb23aaec",
               "finalVersion": false,
               "holderId": "284019376599495465",
@@ -4942,7 +4942,7 @@
             },
             {
               "createdAt": 1795996800,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "a0f12de003e258b4f1ff26492212268a",
               "finalVersion": false,
               "holderId": "284019376520304155",
@@ -4954,7 +4954,7 @@
             },
             {
               "createdAt": 1796169600,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "345b833d987d4ec7e6e90e660fef2a40",
               "finalVersion": true,
               "holderId": "284019376662848513",
@@ -5012,7 +5012,7 @@
           "versions": [
             {
               "createdAt": 1794859200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "c7c5d89b2d1844da7c3e63631dca002a",
               "finalVersion": false,
               "holderId": "284019376512385024",
@@ -5024,7 +5024,7 @@
             },
             {
               "createdAt": 1795635000,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "5b302df8c1b33aed652ebab4bfed94c4",
               "finalVersion": false,
               "holderId": "284019376591576334",
@@ -5036,7 +5036,7 @@
             },
             {
               "createdAt": 1795807800,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "b7f52d7d0c9ecfd0f2940fde8d77af2a",
               "finalVersion": false,
               "holderId": "284019376583657203",
@@ -5048,7 +5048,7 @@
             },
             {
               "createdAt": 1795980600,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "4b5f82daa139c5e3dadb966d20f69f40",
               "finalVersion": true,
               "holderId": "284019376607414596",
@@ -5106,7 +5106,7 @@
           "versions": [
             {
               "createdAt": 1794952800,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "c2a1e40f14a9628382b187a61aee192c",
               "finalVersion": false,
               "holderId": "284019376615333727",
@@ -5118,7 +5118,7 @@
             },
             {
               "createdAt": 1795629600,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "2f378eb1800e6c70a90d6ff82717d16a",
               "finalVersion": false,
               "holderId": "284019376631171989",
@@ -5130,7 +5130,7 @@
             },
             {
               "createdAt": 1795975200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "e9768eca3ddf4ea95b26748d671431ac",
               "finalVersion": false,
               "holderId": "284019376639091120",
@@ -5142,7 +5142,7 @@
             },
             {
               "createdAt": 1796148000,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "560c396ca944589642895ababa36f22e",
               "finalVersion": true,
               "holderId": "284019376607414596",
@@ -5200,7 +5200,7 @@
           "versions": [
             {
               "createdAt": 1794909600,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "104b398567153acf59dafcfa41293554",
               "finalVersion": false,
               "holderId": "284019376567818941",
@@ -5212,7 +5212,7 @@
             },
             {
               "createdAt": 1795643100,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "7ce0e427d27a44bcccc75ba4cd8dfeba",
               "finalVersion": false,
               "holderId": "284019376583657203",
@@ -5224,7 +5224,7 @@
             },
             {
               "createdAt": 1795815900,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "371fe440904b26f59715208f4e5ae124",
               "finalVersion": false,
               "holderId": "284019376591576334",
@@ -5236,7 +5236,7 @@
             },
             {
               "createdAt": 1795988700,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "a3b58ee2fbb030e28c89ce1c09dc5b16",
               "finalVersion": false,
               "holderId": "284019376551980679",
@@ -5248,7 +5248,7 @@
             },
             {
               "createdAt": 1796161500,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "5df48efbb981131bb11db7945903440c",
               "finalVersion": true,
               "holderId": "284019376623252858",
@@ -5313,7 +5313,7 @@
           "versions": [
             {
               "createdAt": 1794960000,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "ca8a399e24e61d08ed956039bfa8f7ea",
               "finalVersion": false,
               "holderId": "284019376623252858",
@@ -5325,7 +5325,7 @@
             },
             {
               "createdAt": 1795640400,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "a9fcc30b9159403aecaddc0b95dfe5ae",
               "finalVersion": false,
               "holderId": "284019376615333727",
@@ -5337,7 +5337,7 @@
             },
             {
               "createdAt": 1795813200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "3d67186925f4364d137153d9c222c044",
               "finalVersion": false,
               "holderId": "284019376631171989",
@@ -5349,7 +5349,7 @@
             },
             {
               "createdAt": 1795986000,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "832818506823541401fffb137a6af37e",
               "finalVersion": false,
               "holderId": "284019376528223286",
@@ -5361,7 +5361,7 @@
             },
             {
               "createdAt": 1796158800,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "16926dadfcbe4a27fc4b861ee3f42f00",
               "finalVersion": false,
               "holderId": "284019376520304155",
@@ -5373,7 +5373,7 @@
             },
             {
               "createdAt": 1796310000,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "5c536d953eed67ee1634996a820522be",
               "finalVersion": true,
               "holderId": "284019376544061548",
@@ -5431,7 +5431,7 @@
           "versions": [
             {
               "createdAt": 1794974400,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "efbdc2f2d3885e0133cfd855d9a76324",
               "finalVersion": false,
               "holderId": "284019376639091120",
@@ -5443,7 +5443,7 @@
             },
             {
               "createdAt": 1795659300,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "357ec2da15b77bc89202b1775a98cfce",
               "finalVersion": false,
               "holderId": "284019376623252858",
@@ -5455,7 +5455,7 @@
             },
             {
               "createdAt": 1795832100,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "c8e91837aa5271db8febafa22e4cab78",
               "finalVersion": false,
               "holderId": "284019376615333727",
@@ -5467,7 +5467,7 @@
             },
             {
               "createdAt": 1796004900,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "0eaa181eec818fa28bd5b86b6b4edfae",
               "finalVersion": false,
               "holderId": "284019376654929382",
@@ -5479,7 +5479,7 @@
             },
             {
               "createdAt": 1796177700,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "a2146d7c811c85b58fcc836384654ca4",
               "finalVersion": true,
               "holderId": "284019376631171989",
@@ -5544,7 +5544,7 @@
           "versions": [
             {
               "createdAt": 1794967200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "2ec31dfa00c894cdbb36e7ec3833bd34",
               "finalVersion": false,
               "holderId": "284019376631171989",
@@ -5556,7 +5556,7 @@
             },
             {
               "createdAt": 1795632300,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "9b58c89c6c2d9ebac4d4d0b6140577ea",
               "finalVersion": false,
               "holderId": "284019376654929382",
@@ -5568,7 +5568,7 @@
             },
             {
               "createdAt": 1795805100,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "07ee733ed792a8a7a1be36a20b860bc4",
               "finalVersion": false,
               "holderId": "284019376623252858",
@@ -5580,7 +5580,7 @@
             },
             {
               "createdAt": 1795977900,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "74841de142f7b2948cfebaf8f78c6f0e",
               "finalVersion": false,
               "holderId": "284019376647010251",
@@ -5592,7 +5592,7 @@
             },
             {
               "createdAt": 1796150700,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "e119c883ae5cbc81f101bbb15bf4d28c",
               "finalVersion": false,
               "holderId": "284019376591576334",
@@ -5604,7 +5604,7 @@
             },
             {
               "createdAt": 1796307300,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "4daf732619c1c66e68753271678f76da",
               "finalVersion": true,
               "holderId": "284019376615333727",
@@ -5662,7 +5662,7 @@
           "versions": [
             {
               "createdAt": 1794988800,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "ba451dc88526d05be61d5a5b06f2ab4c",
               "finalVersion": false,
               "holderId": "284019376654929382",
@@ -5674,7 +5674,7 @@
             },
             {
               "createdAt": 1795670100,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "26dac86af08bda48b751dae6d9c278b6",
               "finalVersion": false,
               "holderId": "284019376639091120",
@@ -5686,7 +5686,7 @@
             },
             {
               "createdAt": 1795842900,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "9370730d5bf0e4353ff55b8b321562a4",
               "finalVersion": false,
               "holderId": "284019376528223286",
@@ -5698,7 +5698,7 @@
             },
             {
               "createdAt": 1796015700,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "00061dafc755ee2235ba9b51d76429ca",
               "finalVersion": false,
               "holderId": "284019376631171989",
@@ -5710,7 +5710,7 @@
             },
             {
               "createdAt": 1796188500,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "a8d35143ea19b024691134adbc1a761a",
               "finalVersion": true,
               "holderId": "284019376512385024",
@@ -5775,7 +5775,7 @@
           "versions": [
             {
               "createdAt": 1794866400,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "3c3da6a17eb4a63726d3f2eed2b93598",
               "finalVersion": false,
               "holderId": "284019376520304155",
@@ -5787,7 +5787,7 @@
             },
             {
               "createdAt": 1795664700,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "cfa7fbff134f9c4a9b3663335bf2146a",
               "finalVersion": false,
               "holderId": "284019376662848513",
@@ -5799,7 +5799,7 @@
             },
             {
               "createdAt": 1795837500,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "6312515ca7ea925d08e35c67c738c054",
               "finalVersion": false,
               "holderId": "284019376544061548",
@@ -5811,7 +5811,7 @@
             },
             {
               "createdAt": 1796010300,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "5b29fbcd97add7d8d145ead91b1e5b2a",
               "finalVersion": false,
               "holderId": "284019376536142417",
@@ -5823,7 +5823,7 @@
             },
             {
               "createdAt": 1796183100,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "ee94512b2c48cdeb72218fa1f859f948",
               "finalVersion": false,
               "holderId": "284019376654929382",
@@ -5835,7 +5835,7 @@
             },
             {
               "createdAt": 1796318100,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "81fea688c0e3c3fe13a99a86a77fa41a",
               "finalVersion": true,
               "holderId": "284019376528223286",
@@ -5900,7 +5900,7 @@
           "versions": [
             {
               "createdAt": 1794916800,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "1568fbe6557eba11578580888cfa40ac",
               "finalVersion": false,
               "holderId": "284019376575738072",
@@ -5912,7 +5912,7 @@
             },
             {
               "createdAt": 1795645800,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "0d80a6574541ff8c55dfb1100e7101fa",
               "finalVersion": false,
               "holderId": "284019376559899810",
@@ -5924,7 +5924,7 @@
             },
             {
               "createdAt": 1795818600,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "a0eafbb4d9dcf59f02ef78bc2417f9e8",
               "finalVersion": false,
               "holderId": "284019376662848513",
@@ -5936,7 +5936,7 @@
             },
             {
               "createdAt": 1795991400,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "7131352f5d518e949d332c7c15e84978",
               "finalVersion": false,
               "holderId": "284019376599495465",
@@ -5948,7 +5948,7 @@
             },
             {
               "createdAt": 1796164200,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "049b8a8cf1ec84a7d0fdb9563ea1cffc",
               "finalVersion": false,
               "holderId": "284019376528223286",
@@ -5960,7 +5960,7 @@
             },
             {
               "createdAt": 1796311800,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "9805dfea86877abacc5321951d7f9510",
               "finalVersion": true,
               "holderId": "284019376520304155",
@@ -6025,7 +6025,7 @@
           "versions": [
             {
               "createdAt": 1794873600,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "2b7035481b2270cd6bf3c2e27052da94",
               "finalVersion": false,
               "holderId": "284019376528223286",
@@ -6037,7 +6037,7 @@
             },
             {
               "createdAt": 1795621500,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "2387dfb90ae5b648136ea4d774a861f0",
               "finalVersion": false,
               "holderId": "284019376647010251",
@@ -6049,7 +6049,7 @@
             },
             {
               "createdAt": 1795794300,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "b6f235169f80ac5b565bc611bd60333c",
               "finalVersion": false,
               "holderId": "284019376639091120",
@@ -6061,7 +6061,7 @@
             },
             {
               "createdAt": 1795967100,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "4a5c8a74341ba26e02483d20dbd7a3e8",
               "finalVersion": false,
               "holderId": "284019376623252858",
@@ -6073,7 +6073,7 @@
             },
             {
               "createdAt": 1796139900,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "ddc6dfd1c8b698812afad14a48010c04",
               "finalVersion": false,
               "holderId": "284019376544061548",
@@ -6085,7 +6085,7 @@
             },
             {
               "createdAt": 1796303700,
-              "extension": "it",
+              "extension": "mptm",
               "fileId": "d5de8a42b879ddfc04b3a599eaa70268",
               "finalVersion": true,
               "holderId": "284019376607414596",
@@ -6189,13 +6189,6 @@
     },
     "setup": {
       "draft": {
-        "allowlist": [
-          "it",
-          "xm",
-          "mod",
-          "s3m",
-          "mptm"
-        ],
         "asyncClaimsPerParticipant": null,
         "asyncExpectedSongs": null,
         "asyncLateSeeds": false,
@@ -6243,7 +6236,7 @@
         "name": "Winter Tracker Marathon",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p25bda316b7315dd7",
+        "packId": "pc1b1548da9c0cfa9",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 26,

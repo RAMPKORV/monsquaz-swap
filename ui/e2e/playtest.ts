@@ -121,12 +121,12 @@ export async function openHost(page: Page, bridge: Bridge): Promise<void> {
     page.getByRole("heading", { name: "Set up Monsquaz Swap" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Add bot token" }).click();
+  await page.getByRole("button", { name: "Add bot key" }).click();
   await expect(
     page.getByRole("heading", { name: "Connect the Discord bot" }),
   ).toBeVisible();
   await page.locator("#bot-token").fill(token);
-  await page.getByRole("button", { name: "Validate token" }).click();
+  await page.getByRole("button", { name: "Check key" }).click();
   await expect(page.getByText("Monsquaz Test Bot")).toBeVisible();
   await page
     .locator("#bot-guild")

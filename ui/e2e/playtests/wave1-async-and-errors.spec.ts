@@ -78,9 +78,9 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
 
   // --- Connect the bot -------------------------------------------------
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Add bot token" }).click();
+  await page.getByRole("button", { name: "Add bot key" }).click();
   await page.locator("#bot-token").fill(token);
-  await page.getByRole("button", { name: "Validate token" }).click();
+  await page.getByRole("button", { name: "Check key" }).click();
   await expect(page.getByText("Monsquaz Test Bot")).toBeVisible();
   await page
     .locator("#bot-guild")
@@ -156,7 +156,7 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
   await page.getByRole("button", { name: "Start async queue" }).click();
   await waitEvent(bridge, "Active");
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Async queue" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Queue" })).toBeVisible();
   await shot(page, dir, 14, "async-queue-active");
   await read(page, "async queue active");
 

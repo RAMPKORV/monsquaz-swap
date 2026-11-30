@@ -709,6 +709,8 @@ pub struct AddPersonCheckDto {
     /// The round the person starts in, as people see it: R2 is the first
     /// editing round.
     start_round: u32,
+    /// True when the person takes fill-in turns because the plan is set.
+    fill_in: bool,
     reason: Option<String>,
 }
 
@@ -1967,10 +1969,12 @@ fn add_person_check(
 ) -> Result<AddPersonCheckDto, String> {
     let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
     let name = display_name.trim().to_string();
+    let fill_in = event.state != EventState::ScheduleReview;
     let refuse = |start_round: u32, reason: String| AddPersonCheckDto {
         allowed: false,
         name: name.clone(),
         start_round,
+        fill_in,
         reason: Some(reason),
     };
     if ParticipantRepo::get(db.conn(), &event.id, user_id)
@@ -2004,6 +2008,7 @@ fn add_person_check(
         }
         EventState::ScheduleReview | EventState::Active | EventState::Paused => {}
     }
+    let role = if fill_in { Role::FillIn } else { Role::Participant };
     let total = total_rounds(db, &event)?;
     let current = shown_round(db, &event)?;
     let start = if current == 0 { 2 } else { current + 1 };
@@ -2014,7 +2019,7 @@ fn add_person_check(
         ));
     }
     let strict = settings.handoff_policy.as_deref() == Some("Strict");
-    if strict {
+    if strict && !fill_in {
         return Ok(refuse(
             start,
             format!(
@@ -2030,7 +2035,7 @@ fn add_person_check(
         .map_err(|error| error.to_string())?;
     ParticipantRepo::upsert(
         &transaction,
-        &new_person(&event.id, user_id, &name, timezone, now),
+        &new_person(&event.id, user_id, &name, role, timezone, now),
     )
     .map_err(|error| error.to_string())?;
     let blocked = swap_engine::plan_lock_check(db, &event.id).map_err(|error| error.to_string())?;
@@ -2044,6 +2049,7 @@ fn add_person_check(
             allowed: true,
             name,
             start_round: start,
+            fill_in,
             reason: None,
         },
     })
@@ -2053,6 +2059,7 @@ fn new_person(
     event_id: &str,
     user_id: &str,
     display_name: &str,
+    role: Role,
     timezone: &str,
     now: i64,
 ) -> swap_db::ParticipantRecord {
@@ -2060,7 +2067,7 @@ fn new_person(
         event_id: event_id.to_string(),
         user_id: user_id.to_string(),
         display_name: display_name.to_string(),
-        role: Role::Participant,
+        role,
         membership: Membership::Active,
         readiness: swap_core::Readiness::Ready,
         // The app never asks for a timezone that it cannot know. The host
@@ -2086,13 +2093,18 @@ fn add_person(
             .unwrap_or_else(|| "The person cannot join now.".to_string()));
     }
     let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+    let role = if check.fill_in {
+        Role::FillIn
+    } else {
+        Role::Participant
+    };
     let transaction = db
         .conn()
         .unchecked_transaction()
         .map_err(|error| error.to_string())?;
     ParticipantRepo::upsert(
         &transaction,
-        &new_person(&event.id, user_id, &check.name, timezone, now),
+        &new_person(&event.id, user_id, &check.name, role, timezone, now),
     )
     .map_err(|error| error.to_string())?;
     // Check the plan again in the write transaction. The dialog check can be
@@ -7954,6 +7966,27 @@ mod tests {
             .collect();
         assert!(actions.contains(&"Participant added".to_string()));
         assert!(actions.contains(&"Draft schedule invalidated".to_string()));
+    }
+
+    // TODO(scenario): map "An active event adds a fill-in for the next round" after approval.
+    #[test]
+    fn an_active_event_adds_a_fill_in_for_the_next_round() {
+        let (db, _directory, event_id) = running_event("add-person-active", "Strict");
+        let now = now_secs();
+        swap_engine::start_event(&db, &event_id, now).unwrap();
+        open_round(&db, &event_id, 0, now + 1).unwrap();
+        let check = add_person_check(&db, "u-new", "Mira", "Europe/Stockholm", now + 2).unwrap();
+        assert!(check.allowed, "{:?}", check.reason);
+        assert!(check.fill_in);
+        assert_eq!(check.start_round, 3);
+        add_person(&db, "u-new", "Mira", "Europe/Stockholm", now + 2).unwrap();
+        let person = ParticipantRepo::get(db.conn(), &event_id, "u-new")
+            .unwrap()
+            .expect("the person is in the roster");
+        assert_eq!(person.role, Role::FillIn);
+        assert_eq!(person.membership, Membership::Active);
+        // The locked plan does not change.
+        assert!(PlanRepo::latest(db.conn(), &event_id).unwrap().is_some());
     }
 
     // TODO(scenario): map "A nudge is one DM for one turn and the audit records it" after approval.

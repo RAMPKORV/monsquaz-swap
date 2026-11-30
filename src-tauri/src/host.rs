@@ -3515,7 +3515,12 @@ fn mission_control_with_health(
             outage_to: None,
         });
     }
-    if let Ok(open) = swap_db::HostDecisionRepo::list_open(db.conn(), &event.id) {
+    // A decision from an earlier phase is not a call to action. The reveal
+    // closes every open decision; an older backup can still hold one, so the
+    // mission never shows a card from a finished event or a closed round.
+    if !matches!(event.state, EventState::Reveal | EventState::Archived)
+        && let Ok(open) = swap_db::HostDecisionRepo::list_open(db.conn(), &event.id)
+    {
         let strikes = ExpiryStateRepo::list_for_event(db.conn(), &event.id).unwrap_or_default();
         let assignments = AssignmentRepo::list_for_event(db.conn(), &event.id).unwrap_or_default();
         let participants =
@@ -3526,6 +3531,9 @@ fn mission_control_with_health(
                 .assignment_id
                 .as_deref()
                 .and_then(|id| assignments.iter().find(|assignment| assignment.id == id));
+            if assignment.is_some_and(|assignment| assignment.round + 2 < event_summary.round) {
+                continue;
+            }
             let track_code = assignment
                 .map(|assignment| assignment.track_code.clone())
                 .unwrap_or_else(|| "the track".to_string());
@@ -5879,6 +5887,47 @@ mod tests {
             .find(|fact| fact.label == "People")
             .unwrap();
         assert_eq!(people.value, "3 active");
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn a_414_day_old_fill_in_card_is_not_the_next_call() {
+        let (db, directory) = test_db("stale-fill-in");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Stale Card".to_string(),
+                rounds: Some(2),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let now = now_secs();
+        swap_db::HostDecisionRepo::insert(
+            db.conn(),
+            &swap_db::HostDecisionRecord {
+                id: "d-stale-fill-in".to_string(),
+                event_id: created.id.clone(),
+                assignment_id: None,
+                kind: "fill_in".to_string(),
+                status: "open".to_string(),
+                requested_hours: None,
+                created_at: now - 414 * 86_400,
+                decided_at: None,
+                reason: None,
+            },
+        )
+        .unwrap();
+        // A restored backup can hold this card after the event revealed.
+        EventRepo::set_state(db.conn(), &created.id, EventState::Reveal, now).unwrap();
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        assert!(
+            mission.decisions.iter().all(|card| card.kind != "Fill-in"),
+            "a card from an earlier phase must not be the next call"
+        );
+        assert!(mission.next_action.is_none());
 
         drop(db);
         fs::remove_dir_all(directory).unwrap();

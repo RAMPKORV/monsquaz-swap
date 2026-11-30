@@ -1547,6 +1547,90 @@ async fn a_signup_seed_attachment_creates_a_seeded_participant() {
     );
 }
 
+#[tokio::test]
+async fn a_seed_cancels_the_queued_seed_ask() {
+    use std::sync::{Arc, Mutex};
+
+    use swap_discord::{
+        DiscordChannelId, DiscordUserId, DmAttachment, FakeAttachmentFetcher, InboundEvent,
+        InteractionRef, MessageId, SlashCommand,
+    };
+    use swap_engine::{FixedClock, InboundService};
+
+    let fixture = Fixture::new(0, 0);
+    let discord = Arc::new(swap_discord::FakeDiscord::new());
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    let url = "https://cdn.discordapp.com/attachments/1/2/seed.it";
+    fetcher.add(url, &seed_bytes(7));
+    let db = Arc::new(Mutex::new(fixture.db));
+    let service = InboundService::new(
+        db.clone(),
+        fixture.store.clone(),
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        fetcher,
+        Arc::new(FixedClock(T5)),
+    );
+    service
+        .process(InboundEvent::SlashCommand {
+            interaction: InteractionRef::new("i-join", "token"),
+            user_id: DiscordUserId::new("user-seed"),
+            guild_id: None,
+            author_name: Some("Sam".to_string()),
+            command: SlashCommand::Join,
+            options: Default::default(),
+        })
+        .await
+        .unwrap();
+    let pending = {
+        let db = db.lock().unwrap();
+        DeliveryRepo::pending(db.conn(), 10).unwrap()
+    };
+    assert!(
+        pending.iter().any(|row| row.kind == "pack"),
+        "the join queues the pack ask"
+    );
+
+    service
+        .process(InboundEvent::DmAttachment {
+            user_id: DiscordUserId::new("user-seed"),
+            channel_id: DiscordChannelId::new("dm-1"),
+            message_id: MessageId::new("m-seed"),
+            author_name: Some("Sam".to_string()),
+            attachment: DmAttachment {
+                id: "a-seed".to_string(),
+                filename: "seed.it".to_string(),
+                size: seed_bytes(7).len() as u64,
+                url: url.to_string(),
+            },
+        })
+        .await
+        .unwrap();
+    let pending = {
+        let db = db.lock().unwrap();
+        DeliveryRepo::pending(db.conn(), 10).unwrap()
+    };
+    assert!(
+        !pending.iter().any(|row| row.kind == "pack"),
+        "the seed cancels the pack ask"
+    );
+
+    service.drain_pending().await.unwrap();
+    assert!(
+        discord
+            .sent_dms()
+            .iter()
+            .any(|dm| dm.message.content.contains("Seed received"))
+    );
+    assert!(
+        !discord
+            .sent_dms()
+            .iter()
+            .any(|dm| dm.message.content.contains("Send your seed")),
+        "the bot never asks for a seed that arrived"
+    );
+}
+
 /// Send one seed DM from a newcomer through the inbound service.
 type Newcomer = (
     std::sync::Arc<std::sync::Mutex<Db>>,
@@ -1975,6 +2059,92 @@ async fn the_deadline_tick_is_idempotent_and_marks_overdue_without_moving_the_tr
     );
 }
 
+#[tokio::test]
+async fn the_reminder_ladder_sends_each_step_once_in_order() {
+    use swap_engine::tick_deadlines;
+
+    let base = T4;
+    let settings = EventSettings {
+        round_window_secs: 100,
+        final_round_window_secs: 100,
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(3, 0, settings);
+    fixture
+        .db
+        .conn()
+        .execute("UPDATE participants SET timezone = 'Asia/Tokyo'", [])
+        .unwrap();
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open(0);
+    let (user_id, assignment_id, track_code) = offers[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        base,
+    )
+    .unwrap();
+
+    assert_eq!(tick_deadlines(&fixture.db, base + 10).unwrap().reminders, 0);
+    // One clock jump past 95% must deliver 50, 80, and 95 once, in order.
+    assert_eq!(tick_deadlines(&fixture.db, base + 96).unwrap().reminders, 3);
+    let discord = swap_discord::FakeDiscord::new();
+    dispatch_pending(&fixture.db, &fixture.store, &discord, base + 96, 100)
+        .await
+        .unwrap();
+    let steps: Vec<String> = discord
+        .sent_dms()
+        .into_iter()
+        .map(|dm| dm.message.content)
+        .filter(|text| text.contains(&track_code) && text.contains("of your time is gone"))
+        .collect();
+    assert_eq!(steps.len(), 3, "{steps:?}");
+    assert!(steps[0].contains("50%"), "{}", steps[0]);
+    assert!(steps[1].contains("80%"), "{}", steps[1]);
+    assert!(steps[2].contains("95%"), "{}", steps[2]);
+    assert!(
+        steps
+            .iter()
+            .all(|text| text.contains("Send your file here before"))
+    );
+    assert_eq!(tick_deadlines(&fixture.db, base + 97).unwrap().reminders, 0);
+
+    let deadline = tick_deadlines(&fixture.db, base + 100).unwrap();
+    assert_eq!(deadline.reminders, 1);
+    dispatch_pending(&fixture.db, &fixture.store, &discord, base + 100, 100)
+        .await
+        .unwrap();
+    let timeline: Vec<String> = discord
+        .sent_dms()
+        .into_iter()
+        .map(|dm| dm.message.content)
+        .filter(|text| text.contains(&track_code))
+        .collect();
+    assert_eq!(
+        timeline
+            .iter()
+            .filter(|text| text.contains("of your time is gone"))
+            .count(),
+        3,
+        "{timeline:?}"
+    );
+    assert_eq!(
+        timeline
+            .iter()
+            .filter(|text| text.contains("has passed"))
+            .count(),
+        1,
+        "{timeline:?}"
+    );
+    let last = timeline.last().unwrap();
+    assert!(last.contains("has passed"), "{last}");
+    assert!(last.contains("Send your file here"), "{last}");
+}
+
 // scenario: Quiet hours delay a non-urgent reminder
 #[test]
 fn quiet_hours_delay_a_reminder_without_moving_the_deadline() {
@@ -2045,7 +2215,7 @@ fn quiet_hours_can_be_turned_off() {
 }
 
 #[test]
-fn reminders_do_not_burst_after_quiet_hours() {
+fn reminders_catch_up_once_after_quiet_hours() {
     use swap_engine::tick_deadlines;
 
     let base = 25_130_i64;
@@ -2070,7 +2240,8 @@ fn reminders_do_not_burst_after_quiet_hours() {
     .unwrap();
     assert_eq!(tick_deadlines(&fixture.db, base + 20).unwrap().reminders, 0);
     assert_eq!(tick_deadlines(&fixture.db, base + 50).unwrap().reminders, 0);
-    assert_eq!(tick_deadlines(&fixture.db, base + 99).unwrap().reminders, 1);
+    // Every missed step is delivered once, in order, after quiet hours.
+    assert_eq!(tick_deadlines(&fixture.db, base + 99).unwrap().reminders, 3);
     assert_eq!(tick_deadlines(&fixture.db, base + 99).unwrap().reminders, 0);
 }
 
@@ -3663,7 +3834,7 @@ async fn a_join_command_creates_a_signed_up_participant() {
     assert!(discord.sent_dms().iter().any(|dm| {
         dm.message
             .content
-            .starts_with("You're in. Now send your seed here")
+            .starts_with("You're in. Your starter pack arrives in this chat")
     }));
 }
 
@@ -4880,6 +5051,68 @@ fn the_reveal_zip_carries_the_tracks_and_credits() {
     assert!(bytes.windows(12).any(|window| window == b"credits.json"));
 }
 
+#[test]
+fn the_reveal_dismisses_a_414_day_old_fill_in_card() {
+    let fixture = Fixture::new(2, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let round = fixture.open(0);
+    for (index, (user_id, assignment_id, _)) in round.iter().enumerate() {
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            assignment_id,
+            user_id,
+            T5,
+        )
+        .unwrap();
+        submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &SubmitRequest {
+                event_id: EVENT,
+                user_id,
+                filename: "edit.it",
+                bytes: &seed_bytes(120 + index as u8),
+            },
+            T6,
+        )
+        .unwrap();
+    }
+    HostDecisionRepo::insert(
+        fixture.db.conn(),
+        &swap_db::HostDecisionRecord {
+            id: "d-stale-fill-in".to_string(),
+            event_id: EVENT.to_string(),
+            assignment_id: None,
+            kind: "fill_in".to_string(),
+            status: "open".to_string(),
+            requested_hours: None,
+            created_at: T6 - 414 * 86_400,
+            decided_at: None,
+            reason: None,
+        },
+    )
+    .unwrap();
+    reveal(&fixture.db, EVENT, T7).unwrap();
+    assert!(
+        HostDecisionRepo::list_open(fixture.db.conn(), EVENT)
+            .unwrap()
+            .is_empty(),
+        "the reveal closes a card from an earlier phase"
+    );
+    let audit = AuditRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    assert!(
+        audit.iter().any(|entry| {
+            entry.action == "Earlier-phase card closed"
+                && entry.detail_json.contains("earlier phase")
+        }),
+        "the audit log explains the hidden card"
+    );
+}
+
 /// Read one file from the reveal ZIP.
 fn zip_entry(bytes: &[u8], name: &str) -> Option<Vec<u8>> {
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
@@ -5371,7 +5604,7 @@ async fn the_deadline_prompt_offers_the_file_and_extension_buttons() {
         .find(|dm| dm.user_id.0 == user_id && dm.message.content.contains("has passed"))
         .expect("the bot sends the deadline prompt");
     assert!(prompt.message.content.contains(&track_code));
-    assert!(prompt.message.content.contains("send your file here"));
+    assert!(prompt.message.content.contains("Send your file here"));
     assert!(
         !prompt.message.content.contains("/swap"),
         "D-086: buttons, not a slash command"

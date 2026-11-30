@@ -827,6 +827,13 @@ async fn a_fill_in_decision_alert_reaches_the_host() {
     // turn opens a host decision.
     skip(&fixture.db, EVENT, &chosen, T4 + 20).unwrap();
     assert_eq!(fill_in_decisions(&fixture.db), 1);
+    let audit = AuditRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    assert!(
+        audit.iter().any(|entry| {
+            entry.action == "Fill-in card opened" && entry.subject.as_deref() == Some(&track)
+        }),
+        "the audit log keeps the hidden card findable"
+    );
 
     let db = Arc::new(Mutex::new(fixture.db));
     let discord = FakeDiscord::new();

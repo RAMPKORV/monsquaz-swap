@@ -28,15 +28,18 @@ async fn a_seed_round_collects_seeds_and_sends_the_pack() {
 
     let mira = app.sim.participant("mira").unwrap();
     app.join(mira).expect("the join must send");
+    app.wait_for_dm(mira, "Starter pack", timeout())
+        .await
+        .expect("the pack DM must arrive before the seed ask");
     app.send_file(mira, "mira.mod", &mod_track("Mira seed", 0, 0), "my seed")
         .expect("the seed must send");
 
     app.wait_for_participant(&event, mira, timeout())
         .await
         .expect("the participant must exist");
-    app.wait_for_dm(mira, "Starter pack", timeout())
+    app.wait_for_dm(mira, "Seed received", timeout())
         .await
-        .expect("the pack DM must arrive");
+        .expect("the seed receipt must arrive");
 
     let membership = app.with_db(|db| {
         swap_db::ParticipantRepo::get(db.conn(), &event, mira)

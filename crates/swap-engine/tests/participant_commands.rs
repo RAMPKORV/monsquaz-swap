@@ -622,7 +622,7 @@ async fn join_asks_for_the_claim_cap_with_buttons() {
     let join = last_dm_message(&discord, user_id);
     assert!(
         join.content
-            .starts_with("You're in. Now send your seed here"),
+            .starts_with("You're in. Your starter pack arrives in this chat"),
         "{}",
         join.content
     );

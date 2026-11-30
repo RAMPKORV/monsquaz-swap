@@ -1856,12 +1856,14 @@ impl DeliveryRepo {
         Self::due(conn, i64::MAX, limit)
     }
 
-    /// The pending rows whose backoff has ended at `now`.
+    /// The pending rows whose backoff has ended at `now`. Rows enqueued in
+    /// the same second keep their insertion order, so a message ladder stays
+    /// in order.
     pub fn due(conn: &Connection, now: i64, limit: usize) -> Result<Vec<DeliveryRecord>, DbError> {
         let mut statement = conn.prepare(&format!(
             "SELECT {DELIVERY_COLUMNS}
              FROM deliveries WHERE status = 'pending' AND next_attempt_at <= ?1
-             ORDER BY updated_at, id LIMIT ?2"
+             ORDER BY updated_at, rowid LIMIT ?2"
         ))?;
         let rows = statement
             .query_map(params![now, limit as i64], row_to_delivery)?
@@ -1943,6 +1945,31 @@ impl DeliveryRepo {
         )?;
         let mut ids = statement
             .query_map(params![event_id, recipient_id, now, reason], |row| {
+                row.get::<_, String>(0)
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        ids.sort();
+        Ok(ids)
+    }
+
+    /// Cancel every unsent row of one kind for one recipient in one event.
+    /// Returns the ids of the cancelled rows.
+    pub fn cancel_pending_of_kind(
+        conn: &Connection,
+        event_id: &str,
+        recipient_id: &str,
+        kind: &str,
+        now: i64,
+        reason: &str,
+    ) -> Result<Vec<String>, DbError> {
+        let mut statement = conn.prepare(
+            "UPDATE deliveries
+             SET status = 'cancelled', updated_at = ?4, last_error = ?5
+             WHERE event_id = ?1 AND recipient_id = ?2 AND kind = ?3 AND status = 'pending'
+             RETURNING id",
+        )?;
+        let mut ids = statement
+            .query_map(params![event_id, recipient_id, kind, now, reason], |row| {
                 row.get::<_, String>(0)
             })?
             .collect::<Result<Vec<_>, _>>()?;

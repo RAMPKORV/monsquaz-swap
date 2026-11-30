@@ -68,9 +68,15 @@ pub enum RecoveryOutcome {
 pub fn evidence(content: &str) -> Option<(String, Evidence)> {
     let (code, kind) = if let Some(rest) = content.strip_prefix("Track ") {
         // "Track X. Your turn: ..." and the older "Track X. Your turn. Due ..."
+        // The late final receipt is also evidence for the same track.
         let (code, rest) = rest.split_once('.')?;
-        rest.starts_with(" Your turn")
-            .then_some((code, Evidence::Claimed))?
+        if rest.starts_with(" Your turn") {
+            (code, Evidence::Claimed)
+        } else if rest.starts_with(" Your file is in;") {
+            (code, Evidence::Submitted)
+        } else {
+            return None;
+        }
     } else if let Some(rest) = content.strip_prefix("Received version ") {
         // "Received version N of track X. ..." (two older forms)
         let (_, rest) = rest.split_once(" of track ")?;

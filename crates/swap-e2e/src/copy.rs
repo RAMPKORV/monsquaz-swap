@@ -109,8 +109,16 @@ pub fn participant_copy_defects(text: &str) -> Vec<&'static str> {
     // seen". An old queued message may still say it; the word stays internal
     // everywhere else.
     let plain = strip_timestamps(text).replace("counts as seen", "counts as used");
-    if plain.contains("/swap ") {
+    // D-086: a slash command carries no options. `/swap status` is the one
+    // command a participant message can name (MSW-251); any other is a
+    // syntax to memorise.
+    if has_other_slash_command(&plain) {
         defects.push("a slash command");
+    }
+    // The deadline message used to say "press a time button" while the button
+    // said Extend (MSW-251).
+    if plain.to_lowercase().contains("time button") {
+        defects.push("a button that does not exist");
     }
     // The reveal DM deliberately names each track and its code. Every other
     // participant DM names a track by its title, or by "track" and the code.
@@ -135,6 +143,34 @@ pub fn participant_copy_defects(text: &str) -> Vec<&'static str> {
         defects.push("an internal word");
     }
     defects
+}
+
+/// The defects in one participant DM: the copy checks, and the event name in
+/// the first line so two swaps stay apart in a phone's notification list
+/// (MSW-251).
+pub fn participant_dm_defects(text: &str, event_name: &str) -> Vec<&'static str> {
+    let mut defects = participant_copy_defects(text);
+    if !text.starts_with(event_name) {
+        defects.push("no event name");
+    }
+    defects
+}
+
+/// True when the text names a slash command besides `/swap status`.
+fn has_other_slash_command(text: &str) -> bool {
+    let mut rest = text;
+    while let Some(start) = rest.find("/swap ") {
+        let tail = &rest[start + "/swap ".len()..];
+        let command: String = tail
+            .chars()
+            .take_while(|character| character.is_ascii_alphabetic())
+            .collect();
+        if command != "status" {
+            return true;
+        }
+        rest = tail;
+    }
+    false
 }
 
 /// The reveal DM starts with this sentence. It names titles and track codes,
@@ -232,7 +268,7 @@ fn has_placeholder(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{copy_defects, participant_copy_defects};
+    use super::{copy_defects, participant_copy_defects, participant_dm_defects};
 
     #[test]
     fn an_internal_word_fails_participant_copy() {
@@ -257,8 +293,45 @@ mod tests {
     #[test]
     fn a_slash_command_fails_participant_copy() {
         assert_eq!(
-            participant_copy_defects("Run /swap status in the server."),
+            participant_copy_defects("Run /swap join in the server."),
             vec!["a slash command"]
+        );
+        // /swap status is the one command a participant message can name.
+        assert!(
+            participant_copy_defects(
+                "You will edit up to 4 tracks. Change that any time with /swap status."
+            )
+            .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_button_label_that_does_not_exist_fails() {
+        assert_eq!(
+            participant_copy_defects(
+                "The deadline has passed. Send your file, or press a time button for more time."
+            ),
+            vec!["a button that does not exist"]
+        );
+    }
+
+    #[test]
+    fn a_participant_dm_without_the_event_name_fails() {
+        assert_eq!(
+            participant_dm_defects("A track for you. Due <t:1764412800:f>.", "Test Swap"),
+            vec!["no event name"]
+        );
+        assert!(
+            participant_dm_defects(
+                "Test Swap: A track for you. Due <t:1764412800:f>.",
+                "Test Swap"
+            )
+            .is_empty()
+        );
+        // The reveal DM names the event in its first sentence.
+        assert!(
+            participant_dm_defects("Test Swap is live — the reveal is here.", "Test Swap")
+                .is_empty()
         );
     }
 
@@ -302,7 +375,7 @@ mod tests {
 
     #[test]
     fn the_starter_pack_copy_passes() {
-        let text = "Starter pack pack.zip.\n1. Open the zip and load the template in your tracker.\n2. Make one track and export it as .it.\n3. Send that one file here before <t:1764412800:f>.";
+        let text = "Starter pack pack.zip. Use a computer with a tracker (free: OpenMPT). A tracker is a music app that edits these files.\n1. Open the zip and load the template in your tracker.\n2. Make one track and export it as .it.\n3. Send that one file here before <t:1764412800:f>.";
         assert_eq!(participant_copy_defects(text), Vec::<&str>::new());
     }
 

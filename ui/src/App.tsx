@@ -93,6 +93,7 @@ import {
   redactTrackComment,
   sendTestNotification,
 } from "./data/client";
+import type { PublishResult } from "./PublishDialog";
 import {
   MissionControlSkeleton,
   MissionControlView,
@@ -579,6 +580,19 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [view, scenario]);
 
+  // Mission control offers the reveal from its own snapshot, which does not
+  // refresh the reveal package. Load the package when the reveal becomes the
+  // next step, so the shared publish dialog never shows stale turns (MSW-254).
+  useEffect(() => {
+    if (
+      view !== "mission" ||
+      mission?.nextAction?.actionLabel !== "Reveal event"
+    ) {
+      return;
+    }
+    loadRevealPackage(scenario).then(setRevealPackage).catch(() => undefined);
+  }, [view, mission?.nextAction?.actionLabel, scenario]);
+
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const modal = document.querySelector(
@@ -608,8 +622,8 @@ export default function App() {
       heading?.scrollIntoView({ block: "start" });
       setToast(
         label === "Set up seed intake"
-          ? "Choose the pack and the seed deadline, then open seed intake."
-          : "Choose the pack and the seed deadline, then open Round 1.",
+          ? "Choose the starter pack and the seed deadline, then open seed intake."
+          : "Choose the starter pack and the seed deadline, then open Round 1.",
       );
       return;
     }
@@ -694,7 +708,7 @@ export default function App() {
       }
       return;
     }
-    if (label === "Lock roster") {
+    if (label === "Close joining") {
       try {
         const result = await lockRoster();
         setToast(
@@ -702,7 +716,7 @@ export default function App() {
         );
         reloadView();
       } catch (error) {
-        showError(`Could not lock the roster. ${errorDetail(error)}`);
+        showError(`Could not close joining. ${errorDetail(error)}`);
       }
       return;
     }
@@ -723,25 +737,6 @@ export default function App() {
       }
       return;
     }
-    if (label === "Reveal event") {
-      try {
-        const revealed = await revealEvent();
-        if (!revealed.published) {
-          showError(
-            `Reveal blocked by ${revealed.blocked.length} active assignment(s). Resolve them first.`,
-          );
-        } else {
-          setToast(
-            `Reveal recorded. ${revealed.tracks.length} track credits are queued for the reveal channel.`,
-          );
-          setView("reveal");
-        }
-        reloadView();
-      } catch (error) {
-        showError(`Could not reveal the event. ${errorDetail(error)}`);
-      }
-      return;
-    }
     setToast(
       demo
         ? `Preview: “${label}” does not change Discord yet.`
@@ -755,6 +750,32 @@ export default function App() {
       : error instanceof Error
         ? error.message
         : "The command failed.";
+  }
+
+  /** The name a person sees, never the absolute path (MSW-254). */
+  function fileName(path: string) {
+    return path.split(/[\\/]/).pop() || path;
+  }
+
+  /** The last folder name, so a toast can name the place without a path. */
+  function folderName(path: string) {
+    const parts = path.split(/[\\/]/).filter(Boolean);
+    return parts.length > 1 ? parts[parts.length - 2]! : "";
+  }
+
+  /** Focus a heading after a screen change has rendered it. */
+  function focusWhenReady(selector: string, tries = 30) {
+    requestAnimationFrame(() => {
+      const element = document.querySelector<HTMLElement>(selector);
+      if (!element) {
+        if (tries > 0) {
+          focusWhenReady(selector, tries - 1);
+        }
+        return;
+      }
+      element.scrollIntoView?.({ block: "start" });
+      element.focus();
+    });
   }
 
   async function handleGeneratePlan() {
@@ -1121,10 +1142,72 @@ export default function App() {
       if (!path) {
         return;
       }
-      await exportRevealZip(path);
-      setToast(`Reveal ZIP saved to ${path}.`);
+      const saved = await exportRevealZip(path);
+      // MSW-254: the host chose the folder, so the name is the news. A raw
+      // absolute path is implementation detail and unreadable in a toast.
+      const folder = folderName(saved);
+      setToast(
+        folder
+          ? `Reveal ZIP saved as ${fileName(saved)} in ${folder}.`
+          : `Reveal ZIP saved as ${fileName(saved)}.`,
+      );
     } catch (error) {
       showError(`Could not export the reveal. ${errorDetail(error)}`);
+    }
+  }
+
+  async function handleSetTrackTitle(trackCode: string, title: string) {
+    try {
+      setRevealPackage(await setTrackTitle(trackCode, title));
+    } catch (error) {
+      showError(`Could not save the title. ${errorDetail(error)}`);
+      throw error;
+    }
+  }
+
+  /**
+   * MSW-254: the one publish path. Mission control and the Reveal tab both
+   * confirm with the same dialog and both land here.
+   */
+  async function publishReveal(): Promise<PublishResult> {
+    try {
+      const revealed = await revealEvent();
+      if (!revealed.published) {
+        // The reveal show owns the turn list. Show it with the engine's
+        // refusal, so a mission publish that races a new turn still explains
+        // itself (MSW-254).
+        const packageData = await loadRevealPackage(scenario);
+        if (packageData) {
+          setRevealPackage({
+            ...packageData,
+            publishBlockers: revealed.blocked,
+          });
+        }
+        setView("reveal");
+        return { published: false, blocked: revealed.blocked };
+      }
+      // The screen reports the package's own publish state. Forcing
+      // `published` here once claimed a reveal that the package still
+      // showed as a preview (MSW-243).
+      const packageData = await loadRevealPackage(scenario);
+      if (packageData) {
+        setRevealPackage(packageData);
+      }
+      if (!packageData?.published) {
+        return {
+          published: false,
+          blocked: packageData?.publishBlockers ?? [],
+        };
+      }
+      setToast("Reveal published to the reveal channel.");
+      setView("reveal");
+      // Mission control still shows the pre-reveal next step until it loads
+      // again. Refresh it quietly; the reveal view is already current.
+      void loadMissionControl(scenario).then(setMission).catch(() => undefined);
+      return { published: true, blocked: [] };
+    } catch (error) {
+      showError(`Could not reveal the event. ${errorDetail(error)}`);
+      throw error;
     }
   }
 
@@ -1167,7 +1250,7 @@ export default function App() {
       setToast(
         mission?.event?.packNeeded === false
           ? "Round 1 is open."
-          : "Round 1 is open. The pack is queued for delivery.",
+          : "Round 1 is open. The starter pack is queued for delivery.",
       );
       reloadView();
     } catch (error) {
@@ -1351,6 +1434,16 @@ export default function App() {
         onCarryTaken={() => setCarriedFillIn(null)}
         onLoadHandover={handleLoadHandover}
         onExportHandover={handleExportHandover}
+        publish={{
+          album: revealPackage?.album ?? [],
+          blockers: revealPackage?.publishBlockers ?? [],
+          onSetTitle: handleSetTrackTitle,
+          onPublish: publishReveal,
+          onReviewTurns: () => {
+            setView("reveal");
+            focusWhenReady("#publish-blockers-title");
+          },
+        }}
       />
     ) : view === "setup" && setup ? (
       <SetupView
@@ -1451,18 +1544,12 @@ export default function App() {
           requestAnimationFrame(focusTurn);
         }}
         mode={mission?.event?.mode}
+        pendingLateSeeds={mission?.lateSeeds.length ?? 0}
         decisions={mission?.decisions}
         onDecision={(decision, action) => {
           void handleDecision(decision, action);
         }}
-        onSetTitle={async (trackCode, title) => {
-          try {
-            setRevealPackage(await setTrackTitle(trackCode, title));
-          } catch (error) {
-            showError(`Could not save the title. ${errorDetail(error)}`);
-            throw error;
-          }
-        }}
+        onSetTitle={handleSetTrackTitle}
         onAddComment={async (trackCode, participantId, kind, body) => {
           try {
             setRevealPackage(
@@ -1481,32 +1568,7 @@ export default function App() {
             throw error;
           }
         }}
-        onPublish={async () => {
-          try {
-            const revealed = await revealEvent();
-            if (!revealed.published) {
-              return { published: false, blocked: revealed.blocked };
-            }
-            // The screen reports the package's own publish state. Forcing
-            // `published` here once claimed a reveal that the package still
-            // showed as a preview (MSW-243).
-            const packageData = await loadRevealPackage(scenario);
-            if (packageData) {
-              setRevealPackage(packageData);
-            }
-            if (!packageData?.published) {
-              return {
-                published: false,
-                blocked: packageData?.publishBlockers ?? [],
-              };
-            }
-            setView("reveal");
-            return { published: true, blocked: [] };
-          } catch (error) {
-            showError(`Could not reveal the event. ${errorDetail(error)}`);
-            throw error;
-          }
-        }}
+        onPublish={publishReveal}
       />
     ) : view === "settings" && settings ? (
       <SettingsView
@@ -1541,6 +1603,7 @@ export default function App() {
         onBotStopped={handleBotStopped}
         onBotLock={handleBotLock}
         onOpenDecisions={() => setView("mission")}
+        onOpenPeople={() => setView("people")}
         backupRefresh={backupRefresh}
         mode={mission?.event?.mode}
       />
@@ -1940,8 +2003,6 @@ function Sidebar({
               entry.view === "plan" && mission?.event?.mode === "Async"
                 ? "Queue"
                 : entry.label;
-            // Narrow screens get a short label, never a clipped word.
-            const shortLabel = entry.view === "people" ? "People" : label;
             return (
               <button
                 key={entry.view}
@@ -1960,12 +2021,7 @@ function Sidebar({
                 <span className="nav-item__index" aria-hidden="true">
                   {entry.step}
                 </span>{" "}
-                <span className="nav-item__label">
-                  <span className="nav-item__label--wide">{label}</span>
-                  <span className="nav-item__label--short" aria-hidden="true">
-                    {shortLabel}
-                  </span>
-                </span>
+                <span className="nav-item__label">{label}</span>
                 {state !== "next" ? (
                   <span
                     className={`nav-item__marker nav-item__marker--${state}`}

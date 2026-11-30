@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use swap_core::{AssignmentStatus, Membership};
 use swap_db::{
     AssignmentRepo, AuditRepo, Connection, Db, DbError, DeliveryRecord, DeliveryRepo, DmCursorRepo,
-    HostDecisionRepo, MetaRepo, ParticipantRepo, Transaction, TransactionBehavior,
+    EventRepo, HostDecisionRepo, MetaRepo, ParticipantRepo, Transaction, TransactionBehavior,
 };
 use swap_discord::{
     Action, Button, ButtonStyle, CustomId, DiscordChannelId, DiscordError, DiscordPort,
@@ -634,6 +634,8 @@ impl DeliveryWorker {
         let Some(user_id) = user_of(delivery) else {
             return Ok(false);
         };
+        let event_name = event_name(db_guard(self).conn(), &row.event_id);
+        let named = |content: &str| crate::copy::name_event(&event_name, content);
         let thread = match &row.fallback_thread_id {
             Some(thread) => DiscordChannelId::new(thread.clone()),
             None => {
@@ -654,7 +656,7 @@ impl DeliveryWorker {
         let nonce = Some(delivery_nonce(&row.id));
         let mut buttons = Vec::new();
         let content = match delivery {
-            PendingDelivery::Dm { content, .. } => content.clone(),
+            PendingDelivery::Dm { content, .. } => named(content),
             PendingDelivery::Offer {
                 event_id,
                 assignment_id,
@@ -662,7 +664,7 @@ impl DeliveryWorker {
                 ..
             } => {
                 buttons = offer_buttons(event_id, assignment_id);
-                offer_content(*due_at)
+                named(&offer_content(*due_at))
             }
             PendingDelivery::File {
                 filename,
@@ -688,7 +690,7 @@ impl DeliveryWorker {
                             buttons: Vec::new(),
                             filename: filename.clone(),
                             bytes,
-                            caption: caption.clone(),
+                            caption: named(caption),
                         },
                     )
                     .await?;
@@ -696,8 +698,8 @@ impl DeliveryWorker {
             }
             PendingDelivery::Prompt { content, .. }
             | PendingDelivery::ClaimReminder { content, .. }
-            | PendingDelivery::RevealDm { content, .. } => content.clone(),
-            PendingDelivery::Left { .. } => crate::restore_recovery::LEFT_TEXT.to_string(),
+            | PendingDelivery::RevealDm { content, .. } => named(content),
+            PendingDelivery::Left { .. } => named(crate::restore_recovery::LEFT_TEXT),
             PendingDelivery::ButtonDm {
                 content,
                 buttons: stored,
@@ -709,7 +711,7 @@ impl DeliveryWorker {
                 ..
             } => {
                 buttons = stored.clone();
-                content.clone()
+                named(content)
             }
             PendingDelivery::ActionPrompt {
                 event_id,
@@ -718,11 +720,11 @@ impl DeliveryWorker {
                 ..
             } => {
                 buttons = prompt_buttons(event_id, Some(action));
-                content.clone()
+                named(content)
             }
             PendingDelivery::Restore { event_id, .. } => {
                 buttons = restore_buttons(event_id);
-                RESTORE_TEXT.to_string()
+                named(RESTORE_TEXT)
             }
             PendingDelivery::Channel { .. }
             | PendingDelivery::ChannelFile { .. }
@@ -888,10 +890,12 @@ impl DeliveryWorker {
                     if stopped {
                         continue;
                     }
+                    let name = event_name(db_guard(self).conn(), &row.event_id);
                     deliver(
                         &self.store,
                         discord,
                         &row.event_id,
+                        &name,
                         &delivery,
                         &delivery_nonce(&row.id),
                     )
@@ -1252,7 +1256,17 @@ pub async fn dispatch_pending(
             }
             continue;
         }
-        match deliver(store, discord, &row.event_id, &delivery, &nonce).await {
+        let event_name = event_name(db.conn(), &row.event_id);
+        match deliver(
+            store,
+            discord,
+            &row.event_id,
+            &event_name,
+            &delivery,
+            &nonce,
+        )
+        .await
+        {
             Ok(_) => {
                 DeliveryRepo::mark_sent(db.conn(), &row.id, now)?;
                 report.sent += 1;
@@ -1314,10 +1328,12 @@ async fn deliver(
     store: &BlobStore,
     discord: &dyn DiscordPort,
     event_id: &str,
+    event_name: &str,
     delivery: &PendingDelivery,
     nonce: &str,
 ) -> Result<Option<MessageId>, DiscordError> {
     let nonce = Some(nonce.to_string());
+    let named = |content: &str| crate::copy::name_event(event_name, content);
     match delivery {
         PendingDelivery::Dm { user_id, content }
         | PendingDelivery::RevealDm {
@@ -1329,7 +1345,7 @@ async fn deliver(
                     selects: Vec::new(),
                     nonce: nonce.clone(),
                     buttons: Vec::new(),
-                    content: content.clone(),
+                    content: named(content),
                 },
             )
             .await
@@ -1340,7 +1356,7 @@ async fn deliver(
             due_at,
             ..
         } => {
-            let content = offer_content(*due_at);
+            let content = named(&offer_content(*due_at));
             discord
                 .send_dm(
                     &DiscordUserId::new(user_id.clone()),
@@ -1372,7 +1388,7 @@ async fn deliver(
                         buttons: leave_button(event_id),
                         filename: filename.clone(),
                         bytes,
-                        caption: caption.clone(),
+                        caption: named(caption),
                     },
                 )
                 .await
@@ -1395,7 +1411,7 @@ async fn deliver(
                         buttons: leave_button(event_id),
                         filename: filename.clone(),
                         bytes,
-                        caption: caption.clone(),
+                        caption: named(caption),
                     },
                 )
                 .await
@@ -1450,7 +1466,7 @@ async fn deliver(
                 OutboundMessage {
                     selects: Vec::new(),
                     nonce: nonce.clone(),
-                    content: content.clone(),
+                    content: named(content),
                     buttons: leave_button(event_id),
                 },
             )
@@ -1467,7 +1483,7 @@ async fn deliver(
                 OutboundMessage {
                     selects: Vec::new(),
                     nonce: nonce.clone(),
-                    content: content.clone(),
+                    content: named(content),
                     buttons: prompt_buttons(event_id, Some(action)),
                 },
             )
@@ -1479,7 +1495,7 @@ async fn deliver(
                 OutboundMessage {
                     selects: Vec::new(),
                     nonce: nonce.clone(),
-                    content: crate::restore_recovery::LEFT_TEXT.to_string(),
+                    content: named(crate::restore_recovery::LEFT_TEXT),
                     buttons: Vec::new(),
                 },
             )
@@ -1501,7 +1517,7 @@ async fn deliver(
                 OutboundMessage {
                     selects: Vec::new(),
                     nonce: nonce.clone(),
-                    content: content.clone(),
+                    content: named(content),
                     buttons: buttons.clone(),
                 },
             )
@@ -1515,7 +1531,7 @@ async fn deliver(
                 OutboundMessage {
                     selects: Vec::new(),
                     nonce: nonce.clone(),
-                    content: RESTORE_TEXT.to_string(),
+                    content: named(RESTORE_TEXT),
                     buttons: restore_buttons(event_id),
                 },
             )
@@ -1528,6 +1544,15 @@ async fn deliver(
             "the status post must use the delivery worker".to_string(),
         )),
     }
+}
+
+/// The event name for the first line of every participant message.
+pub(crate) fn event_name(conn: &Connection, event_id: &str) -> String {
+    EventRepo::get(conn, event_id)
+        .ok()
+        .flatten()
+        .map(|event| event.name)
+        .unwrap_or_default()
 }
 
 /// The rows the worker may send now (D-090). While a restore check waits,
@@ -2141,8 +2166,8 @@ mod worker_alerts {
         let worker = DeliveryWorker::new(db.clone(), store);
         let report = worker.drain(&discord, 21, 10).await.unwrap();
         assert_eq!(report.sent, 2);
-        assert_eq!(discord.sent_dms()[0].message.content, "second");
-        assert_eq!(discord.sent_dms()[1].message.content, "first");
+        assert_eq!(discord.sent_dms()[0].message.content, "Test Swap: second");
+        assert_eq!(discord.sent_dms()[1].message.content, "Test Swap: first");
     }
 
     #[tokio::test]

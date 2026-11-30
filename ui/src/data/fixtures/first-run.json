@@ -78,6 +78,7 @@
       "album": [],
       "eventName": "",
       "eventState": "Draft",
+      "posts": [],
       "publishBlockers": [],
       "published": false
     },

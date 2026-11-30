@@ -66,6 +66,16 @@ pub enum RecoveryOutcome {
 /// sent is here; `the_parser_reads_every_caption_the_app_has_sent` lists
 /// them. An offer alone is not evidence: a track only offered is not seen.
 pub fn evidence(content: &str) -> Option<(String, Evidence)> {
+    evidence_body(content).or_else(|| {
+        // Every participant DM starts with the event name and a colon
+        // (MSW-251), so the known captions can follow one prefix.
+        content
+            .split_once(": ")
+            .and_then(|(_, rest)| evidence_body(rest))
+    })
+}
+
+fn evidence_body(content: &str) -> Option<(String, Evidence)> {
     let (code, kind) = if let Some(rest) = content.strip_prefix("Track ") {
         // "Track X. Your turn: ..." and the older "Track X. Your turn. Due ..."
         // The late final receipt is also evidence for the same track.
@@ -92,7 +102,13 @@ pub fn evidence(content: &str) -> Option<(String, Evidence)> {
 
 /// True when a bot message says that the person left the event.
 pub fn left_evidence(content: &str) -> bool {
+    let content = content.split_once(": ").map_or(content, |(_, rest)| rest);
     content.starts_with("You left the swap.") || content.starts_with("You left the event.")
+}
+
+/// The text after an optional event name prefix.
+fn after_event_name(content: &str) -> &str {
+    content.split_once(": ").map_or(content, |(_, rest)| rest)
 }
 
 fn is_code(code: &str) -> bool {
@@ -429,7 +445,7 @@ fn last_membership(contents: &[String]) -> Option<bool> {
     contents.iter().rev().find_map(|content| {
         if left_evidence(content) {
             Some(true)
-        } else if content.starts_with(WELCOME_TEXT) {
+        } else if after_event_name(content).starts_with(WELCOME_TEXT) {
             Some(false)
         } else {
             None

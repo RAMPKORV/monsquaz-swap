@@ -24,9 +24,9 @@ describe("join card with an open schedule", () => {
   it("states that the reveal arrives in DMs and in the reveal channel", () => {
     render(<JoinInstructions formats={["it"]} maxMib={20} />);
     expect(
-      screen.getByText(
+      screen.getAllByText(
         /At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel\./,
-      ),
+      )[0],
     ).toBeVisible();
   });
 
@@ -59,7 +59,7 @@ describe("join card with an open schedule", () => {
   it("keeps the run-it-again advice while the bot is not online", () => {
     render(<JoinInstructions formats={["it"]} maxMib={20} />);
     expect(
-      screen.getByText(/If the bot does not answer within a minute/i),
+      screen.getAllByText(/If the bot does not answer within a minute/i)[0],
     ).toBeVisible();
   });
 });

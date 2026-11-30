@@ -73,25 +73,32 @@ export function joinCard(event: EventSummary): JoinCardCopy {
     );
   }
   if (event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs()) {
+    // The chip reads the same state as the live close action, so it never
+    // says "Joining is closed" beside "Close joining" (MSW-252).
     // The card names a late seed only when one waits (MSW-236).
     return card(
-      "Joining is closed",
+      "Seed deadline passed",
       event.lateSeedCount > 0
-        ? `Seed intake is closed. ${countOf(event.lateSeedCount, "late seed")} ${
+        ? `${countOf(event.lateSeedCount, "late seed")} ${
             event.lateSeedCount === 1 ? "waits" : "wait"
           } for your decision.`
-        : "Seed intake is closed. Close the round when you are ready.",
+        : "Seed intake is closed.",
       null,
     );
   }
   if (allSeedsIn(event)) {
     return card(
       "Every seed is in",
-      "Every expected seed is in. Close the round to lock the roster.",
+      "Every expected seed is in.",
       null,
     );
   }
   return card("Joining is open", null, messages.join.seedLabel);
+}
+
+/** The close action is live exactly while the join phase is open. */
+export function canCloseJoin(event: EventSummary): boolean {
+  return event.stage === "Join phase" && event.seedRoundOpen;
 }
 
 /** Every expected seed is in: the people without a track count is zero. */
@@ -144,7 +151,7 @@ export function missionPhaseLine(
               ? `${countOf(event.lateSeedCount, "late seed")} ${
                   event.lateSeedCount === 1 ? "waits" : "wait"
                 } for the host`
-              : "close the round when you are ready"
+              : "close joining when you are ready"
           }`
         : `Seed round closes ${instant(event.seedDeadlineAt)} (${relative(event.seedDeadlineAt)})`;
     case "seed-complete":
@@ -199,7 +206,7 @@ export function quietLine(
             ? `Nothing needs you. The seed deadline passed; ${countOf(event.lateSeedCount, "late seed")} ${
                 event.lateSeedCount === 1 ? "waits" : "wait"
               } for you.`
-            : "Nothing needs you. The seed deadline passed; close the round when you are ready."
+            : "Nothing needs you. The seed deadline passed; close joining when you are ready."
           : `Nothing needs you. The seed round closes ${instant(event.seedDeadlineAt)}.`
         : "Nothing needs you. The seed round is open.";
     case "exchange-round":

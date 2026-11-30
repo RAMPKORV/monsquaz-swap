@@ -1,5 +1,16 @@
 //! Participant copy that more than one place sends.
 
+/// Put the event name first, so two swaps stay apart in a DM list (MSW-251).
+/// A message that already names the event keeps its text.
+pub(crate) fn name_event(event_name: &str, content: &str) -> String {
+    let name = event_name.trim();
+    if name.is_empty() || content.starts_with(name) {
+        content.to_string()
+    } else {
+        format!("{name}: {content}")
+    }
+}
+
 /// The answer when a turn has no extension left. A deadline that has already
 /// passed is not a future action.
 pub(crate) fn no_more_extensions(track_code: &str, due_at: i64, now: i64) -> String {

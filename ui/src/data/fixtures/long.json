@@ -2897,28 +2897,16 @@
       "version": 1,
       "warnings": [
         {
-          "detail": "The groups have 5 and 7 people. Rebalance them if the event allows it.",
+          "detail": "The groups have 5 and 7 people.",
           "id": "group-size-unequal",
           "severity": "info",
           "title": "Groups are unequal"
         },
         {
-          "detail": "Phase 2 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
-          "id": "group-fallback-1",
+          "detail": "The plan could not fill these phases inside the seed groups. It uses tracks from every group. No person gets the same track twice.",
+          "id": "group-fallback",
           "severity": "warn",
-          "title": "Phase 2 used the global pool"
-        },
-        {
-          "detail": "Phase 3 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
-          "id": "group-fallback-2",
-          "severity": "warn",
-          "title": "Phase 3 used the global pool"
-        },
-        {
-          "detail": "Phase 4 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
-          "id": "group-fallback-3",
-          "severity": "warn",
-          "title": "Phase 4 used the global pool"
+          "title": "Phases 2–4 used tracks from every group"
         }
       ]
     },
@@ -3669,6 +3657,9 @@
       ],
       "eventName": "Night Shift Vol. 2: The Extended Director's Cut With Bonus Patterns",
       "eventState": "Active",
+      "posts": [
+        "Night Shift Vol. 2: The Extended Director's Cut With Bonus Patterns — reveal\n**SUENNZ** (SUENNZ)\nStarted by Zeynep · edited by Priya\n**Sawtooth Sunrise** (SV76T6)\nStarted by Precious Thandiwe Ndlovu-Okonkwo · edited by Tomáš · 1 skipped turn\n**Chip Lullaby** (SUDJCA)\nStarted by Oluwaseun Adebayo-Lindqvist · edited by Zeynep, Priya\n**SZCHAD** (SZCHAD)\nStarted by Hana · edited by Maximiliana Fernández-Oyelaran, Bartholomew \"Bassline\" Kristiansen\n**Midnight Draft** (S37GD2)\nStarted by Tomáš · edited by Oluwaseun Adebayo-Lindqvist, Precious Thandiwe Ndlovu-Okonkwo\n**SA5BPJ** (SA5BPJ)\nStarted by Ilya · edited by Guðmundur Sigurðsson-Haraldsdóttir, Hana\n**Vector Rain** (SP6SB8)\nStarted by Guðmundur Sigurðsson-Haraldsdóttir · edited by Bartholomew \"Bassline\" Kristiansen\n**Low Tide Loader** (SCZ7MH)\nStarted by Maximiliana Fernández-Oyelaran · edited by Ilya · 1 skipped turn\n**Static Bloom** (SG9DBL)\nStarted by Priya · edited by Precious Thandiwe Ndlovu-Okonkwo, Tomáš\n**Tracker Ghosts** (SXPNS2)\nStarted by Bartholomew \"Bassline\" Kristiansen · edited by Anastasiya Volodymyrivna Shevchenko, Maximiliana Fernández-Oyelaran\n**SHCB7Z** (SHCB7Z)\nStarted by Jonas · edited by Guðmundur Sigurðsson-Haraldsdóttir · 1 skipped turn\n**Glass Elevator** (S3HP9J)\nStarted by Anastasiya Volodymyrivna Shevchenko · edited by Jonas, Ilya"
+      ],
       "publishBlockers": [
         {
           "message": "Round 3, Vector Rain (SP6SB8): no final file from Jonas.",

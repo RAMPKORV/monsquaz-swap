@@ -12,7 +12,8 @@ import { Icon } from "../icons";
 import { previewUrl } from "../data/client";
 import { countOf } from "../i18n";
 import { HOST_COMMENT_AUTHOR } from "../types";
-import { lateSeedWait } from "./mission/lateSeeds";
+import { PublishDialog, shortBlocker } from "../PublishDialog";
+import type { PublishResult } from "../PublishDialog";
 import type {
   AudioStatus,
   Decision,
@@ -86,7 +87,7 @@ export function RevealView({
     body: string,
   ) => Promise<void>;
   onRedact: (commentId: string) => Promise<void>;
-  onPublish: () => Promise<{ published: boolean; blocked: PublishBlocker[] }>;
+  onPublish: () => Promise<PublishResult>;
   onAction: (message: string) => void;
   onExport: () => Promise<void>;
   onGoToMission: (blocker: PublishBlocker) => void;
@@ -166,7 +167,6 @@ export function RevealView({
     trackPeople.length > 0 ? trackPeople : people
   ).filter((person) => person.id !== HOST_COMMENT_AUTHOR);
   const previewOnly = !data.published;
-  const untitledTracks = data.album.filter((track) => !track.title?.trim());
   const blockedTurns = publishBlocked.filter(
     (blocked) => blocked.trackCode !== null,
   ).length;
@@ -266,42 +266,19 @@ export function RevealView({
   }
 
   async function publish() {
-    if (busy) {
-      return;
-    }
-    setBusy(true);
-    try {
-      const result = await onPublish();
-      if (!result.published) {
-        setPublishBlocked(result.blocked);
-        return;
-      }
+    const result = await onPublish();
+    if (!result.published) {
+      setPublishBlocked(result.blocked);
+    } else {
       setPublishBlocked([]);
-      setConfirmPublish(false);
-      onAction("Reveal published to the reveal channel.");
-    } catch {
-      // The app reports the error.
-    } finally {
-      setBusy(false);
     }
+    return result;
   }
 
   function reviewBlockers() {
     const heading = document.getElementById("publish-blockers-title");
     heading?.scrollIntoView?.({ block: "start" });
     heading?.focus();
-  }
-
-  function nameTrack(trackCode: string) {
-    setConfirmPublish(false);
-    setSelectedCode(trackCode);
-    // Wait for the selected track's host tools to render, then focus the
-    // title field. The track is already chosen, so nothing is asked again.
-    window.setTimeout(() => {
-      const field = document.getElementById("reveal-title");
-      field?.scrollIntoView?.({ block: "center" });
-      field?.focus();
-    }, 0);
   }
 
   async function confirmRedact() {
@@ -407,7 +384,7 @@ export function RevealView({
           <div>
             <strong>
               {blockedTurns > 0
-                ? `${countOf(blockedTurns, "turn")} still ${
+                ? `${countOf(blockedTurns, "track")} still ${
                     blockedTurns === 1 ? "needs" : "need"
                   } a decision.`
                 : mode === "Async"
@@ -415,11 +392,11 @@ export function RevealView({
                   : "You can publish when every round is done."}
             </strong>
             <p className="reveal-gate__note">
-              Publish stays off until each turn is resolved. The turns are
+              Publish stays off until each track is resolved. The tracks are
               listed after the album.
             </p>
             <Button variant="secondary" onClick={reviewBlockers}>
-              Review the turns
+              Review the tracks
             </Button>
           </div>
         </div>
@@ -949,92 +926,17 @@ export function RevealView({
       ) : null}
 
       {confirmPublish ? (
-        <Dialog
-          title="Publish the reveal?"
-          initialFocusId="publish-cancel"
+        <PublishDialog
+          album={data.album}
+          blockers={publishBlocked}
+          posts={data.posts}
+          maskPosts={streamSafe}
+          pendingLateSeeds={pendingLateSeeds}
+          onSetTitle={onSetTitle}
+          onPublish={publish}
           onClose={() => setConfirmPublish(false)}
-          footer={
-            <>
-              <Button
-                id="publish-cancel"
-                variant="secondary"
-                onClick={() => setConfirmPublish(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="danger"
-                className="dialog__danger-action"
-                onClick={() => void publish()}
-              >
-                Publish reveal
-              </Button>
-            </>
-          }
-        >
-          <p>
-            The bot publishes every title, name, credit, and comment in the
-            reveal channel. This ends anonymity and cannot be undone.
-          </p>
-          {untitledTracks.length > 0 ? (
-            <div className="reveal-publish__untitled">
-              <p>
-                <strong>
-                  {countOf(untitledTracks.length, "track")}{" "}
-                  {untitledTracks.length === 1 ? "has" : "have"} no title.
-                </strong>{" "}
-                {untitledTracks.length === 1 ? "It publishes" : "Each publishes"}{" "}
-                as “Untitled track”.
-              </p>
-              {streamSafe ? (
-                <p className="dialog__meta">
-                  Choose Show names to name them before you publish.
-                </p>
-              ) : (
-                <ul className="reveal-publish__fixes" role="list">
-                  {untitledTracks.map((track) => (
-                    <li key={track.trackCode}>
-                      <span>
-                        Track {track.position} · {track.trackCode}
-                      </span>
-                      <Button
-                        variant="quiet"
-                        onClick={() => nameTrack(track.trackCode)}
-                      >
-                        Name this track
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          ) : null}
-          {pendingLateSeeds > 0 ? (
-            <p className="dialog__meta">
-              {lateSeedWait(pendingLateSeeds)} Resolve them in mission control
-              before you publish.
-            </p>
-          ) : null}
-          <p className="dialog__meta">
-            The album has {countOf(data.album.length, "track")}. Check every
-            comment first.{" "}
-            <button
-              type="button"
-              className="link-button"
-              onClick={() => {
-                setConfirmPublish(false);
-                // Focus moves after the dialog has closed and given focus back.
-                window.setTimeout(() => {
-                  const heading = document.getElementById("reveal-comments-title");
-                  heading?.scrollIntoView?.({ block: "start" });
-                  heading?.focus();
-                }, 0);
-              }}
-            >
-              Open comments
-            </button>
-          </p>
-        </Dialog>
+          onReviewTurns={reviewBlockers}
+        />
       ) : null}
 
       {redactTarget ? (
@@ -1073,13 +975,6 @@ export function RevealView({
 }
 
 /** The row states the turn; the menu states the choices. */
-function shortBlocker(message: string): string {
-  return message.replace(
-    / Mark the turn missed, extend the deadline, or keep waiting\.$/,
-    "",
-  );
-}
-
 function AudioPlayer({
   label,
   version,

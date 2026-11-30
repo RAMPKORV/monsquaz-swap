@@ -295,7 +295,7 @@ fn the_length_cannot_go_below_the_planned_rounds() {
         update_event_settings(&fixture.db, EVENT, "Winter Swap", &next, "Host", T2).unwrap_err();
     assert_eq!(
         error.to_string(),
-        "The event already has 2 exchange rounds. The length cannot go below that."
+        "The event already has 2 editing rounds. A shorter length would drop a planned round."
     );
     assert_eq!(fixture.settings().rounds, None);
 }

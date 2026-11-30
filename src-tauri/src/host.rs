@@ -10,6 +10,7 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, State};
 
 use swap_core::{AssignmentStatus, EventState, Membership, Role, RoundKind, RoundStatus};
+use swap_db::delete::{EventDeleteError, delete_event};
 use swap_db::{
     AssignmentRepo, AuditRepo, AvailabilityRepo, Db, DeadlineRepo, EventRecord, EventRepo,
     ExpiryStateRepo, LateSeedRepo, MetaRepo, PackRepo, ParticipantRepo, PlanRepo, RestoreRepo,
@@ -286,6 +287,8 @@ pub struct RevealPackageDto {
     /// accept the reveal: no open assignment and every planned round opened.
     publish_blockers: Vec<PublishBlockerDto>,
     album: Vec<RevealShowTrackDto>,
+    /// The exact channel messages that the reveal sends, in order.
+    posts: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1925,15 +1928,27 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
     let (groups, group_of) = planner_groups(&settings, &participants, &tracks);
     let mut warnings = planner_group_warnings(&settings, &participants, plan.rounds);
     let phases = planner_phases(&settings, &assignments, &tracks, &group_of, plan.rounds);
-    for phase in phases.iter().filter(|phase| phase.global_pool) {
+    let fallback: Vec<u32> = phases
+        .iter()
+        .filter(|phase| phase.global_pool)
+        .map(|phase| phase.index + 1)
+        .collect();
+    if let (Some(first), Some(last)) = (fallback.first(), fallback.last()) {
+        let label = if first == last {
+            format!("Phase {first}")
+        } else {
+            format!("Phases {first}–{last}")
+        };
+        let detail = if first == last {
+            "The plan could not fill this phase inside the seed groups. It uses tracks from every group. No person gets the same track twice.".to_string()
+        } else {
+            "The plan could not fill these phases inside the seed groups. It uses tracks from every group. No person gets the same track twice.".to_string()
+        };
         warnings.push(PlannerWarningDto {
-            id: format!("group-fallback-{}", phase.index),
+            id: "group-fallback".to_string(),
             severity: "warn".to_string(),
-            title: format!("Phase {} used the global pool", phase.index + 1),
-            detail: format!(
-                "Phase {} could not fill inside its groups, so it uses every track and keeps the seen ledger.",
-                phase.index + 1
-            ),
+            title: format!("{label} used tracks from every group"),
+            detail,
         });
     }
     let group_for = |owner_id: &str| {
@@ -2195,9 +2210,7 @@ fn planner_group_warnings(
                 id: "group-size-unequal".to_string(),
                 severity: "info".to_string(),
                 title: "Groups are unequal".to_string(),
-                detail: format!(
-                    "The groups have {smallest} and {largest} people. Rebalance them if the event allows it."
-                ),
+                detail: format!("The groups have {smallest} and {largest} people."),
             },
             swap_core::GroupWarning::Cadence { phases } => PlannerWarningDto {
                 id: "group-cadence".to_string(),
@@ -2387,6 +2400,95 @@ pub async fn host_generate_plan(app: AppHandle) -> Result<PlanDataDto, String> {
     .await
 }
 
+/// The result of deleting the current event (MSW-152).
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventDeleteDto {
+    event_name: String,
+    files_removed: usize,
+    /// A local copy that the delete could not clear. The event data is gone.
+    warning: Option<String>,
+}
+
+fn event_delete_error(error: EventDeleteError) -> String {
+    match error {
+        EventDeleteError::NotFound => {
+            "MSW-EVENT-004: There is no event to delete.".to_string()
+        }
+        EventDeleteError::JoiningOpen => {
+            "MSW-EVENT-001: People can still join the event. Close joining, then delete the event."
+                .to_string()
+        }
+        EventDeleteError::OpenRound => {
+            "MSW-EVENT-002: The event has an open round. Finish the round, then delete the event."
+                .to_string()
+        }
+        EventDeleteError::LiveOffer => {
+            "MSW-EVENT-003: The event has a live offer. Finish the round, then delete the event."
+                .to_string()
+        }
+        EventDeleteError::Db(_) => {
+            "MSW-EVENT-005: The app could not delete the event. The app did not change the event data. Choose Delete event data again."
+                .to_string()
+        }
+    }
+}
+
+/// Remove the blobs and previews that no other event references. Returns the
+/// number of blobs removed and whether any file stayed behind.
+fn remove_event_files(data: &Path, hashes: &[String]) -> (usize, bool) {
+    let store = swap_files::BlobStore::new(data.join("files"));
+    let mut files_removed = 0;
+    let mut warning = false;
+    for hash in hashes {
+        match store.remove(hash) {
+            Ok(true) => files_removed += 1,
+            Ok(false) => {}
+            Err(_) => warning = true,
+        }
+        let preview = data.join("previews").join(format!("{hash}.wav"));
+        if let Err(error) = fs::remove_file(&preview)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            warning = true;
+        }
+    }
+    (files_removed, warning)
+}
+
+/// Delete the current event from this computer. The database rows go first,
+/// inside one transaction. Then the app removes the blobs that no other event
+/// uses, their previews, and the app's own recovery copies. The backup folder
+/// that the host selected is an export and stays unchanged.
+#[tauri::command]
+pub async fn host_delete_event(app: AppHandle) -> Result<EventDeleteDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| event_delete_error(EventDeleteError::NotFound))?;
+        let report = delete_event(&db, &event.id, now_secs()).map_err(event_delete_error)?;
+        let data = data_directory(&app)?;
+
+        let (files_removed, mut warning) =
+            remove_event_files(&data, &report.removable_blobs);
+        if swap_db::backup::delete_event_from_recovery_copies(&data, &report.event_id).is_err() {
+            warning = true;
+        }
+        if swap_db::backup::remove_staged_restore(&data, "monsquaz.db").is_err() {
+            warning = true;
+        }
+
+        Ok(EventDeleteDto {
+            event_name: report.event_name,
+            files_removed,
+            warning: warning.then(|| {
+                "The event is deleted. The app could not clear one local copy. Check that this computer has free space, then restart the app."
+                    .to_string()
+            }),
+        })
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn host_handover_sheet(app: AppHandle) -> Result<swap_engine::HandoverSheet, String> {
     crate::off_main_thread(move || {
@@ -2475,7 +2577,7 @@ fn generate_host_plan(db: &Db) -> Result<PlanDataDto, String> {
     let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
     let now = now_secs();
     if event.state == EventState::Signup {
-        return Err("Lock the roster before you generate the schedule.".to_string());
+        return Err("Close joining before you generate the schedule.".to_string());
     }
     generate_schedule(db, &event.id, now).map_err(|error| match error {
         EngineError::Db(_) => action_error(error),
@@ -2756,17 +2858,17 @@ fn pack_upload_error(error: EngineError, event: &EventRecord) -> String {
             "{CODE_PACK_UNREADABLE}: The zip cannot be opened, so choose the file again or make a new zip."
         ),
         EngineError::PackLocked { locked_at } => format!(
-            "{CODE_PACK_LOCKED}: The pack locked on {} when Round 1 opened, and this event keeps it, so use a new event to change it.",
+            "{CODE_PACK_LOCKED}: The {label} locked on {} when Round 1 opened, and this event keeps it, so use a new event to change it.",
             format_local_time(
                 locked_at,
                 settings.host_timezone.as_deref().unwrap_or("UTC")
             )
         ),
         EngineError::PackSeedRoundOpen => format!(
-            "{CODE_PACK_SEED_OPEN}: The seed round has already opened, and the pack cannot change after it, so use a new event to change it."
+            "{CODE_PACK_SEED_OPEN}: The seed round has already opened, and the {label} cannot change after it, so use a new event to change it."
         ),
         EngineError::PackNotUsed => format!(
-            "{CODE_PACK_UNUSED}: This event takes no pack, so set the pack type in Event setup before the seed round opens."
+            "{CODE_PACK_UNUSED}: This event takes no starter pack, so set the starter pack type in Event setup before the seed round opens."
         ),
         other => other.to_string(),
     }
@@ -3343,6 +3445,7 @@ fn reveal_package_dto(secret: &[u8; 32], db: &Db) -> Result<RevealPackageDto, St
             published: false,
             publish_blockers: Vec::new(),
             album: Vec::new(),
+            posts: Vec::new(),
         });
     };
     let package = reveal_package(db, &event.id).map_err(|error| error.to_string())?;
@@ -3428,6 +3531,7 @@ fn reveal_package_dto(secret: &[u8; 32], db: &Db) -> Result<RevealPackageDto, St
                 },
             })
             .collect(),
+        posts: package.posts,
     })
 }
 
@@ -4006,28 +4110,28 @@ fn mission_control_with_health(
         let missing = missing_seeds;
         Some(NextActionDto {
             eyebrow: "Next action".to_string(),
-            title: "Lock the roster".to_string(),
+            title: "Close joining".to_string(),
             detail: if settings_json.mode == Mode::Async {
                 if missing == 0 {
-                    "All seeds are in. Lock the roster to close seed intake, then start the queue."
+                    "All seeds are in. Close joining to lock the roster, then start the queue."
                         .to_string()
                 } else {
                     format!(
-                        "{} and {}. Locking closes seed intake, then you start the queue.",
+                        "{} and {}. Close joining locks the roster, then you start the queue.",
                         seeds_in(event_summary.tracks),
                         people_need_seed(missing)
                     )
                 }
             } else if missing == 0 {
-                "All seeds are in. Lock the roster to close seed intake and build the schedule."
+                "All seeds are in. Close joining locks the roster and builds the schedule."
                     .to_string()
             } else {
                 format!(
-                    "{} seeds are in and {} people still need a seed. Locking closes seed intake; those people can then take an empty track.",
+                    "{} seeds are in and {} people still need a seed. Close joining locks the roster; those people can then take an empty track.",
                     event_summary.tracks, missing
                 )
             },
-            action_label: "Lock roster".to_string(),
+            action_label: "Close joining".to_string(),
             secondary_label: None,
             tone: "attention".to_string(),
         })
@@ -4222,7 +4326,7 @@ fn mission_control_with_health(
                             .map(|participant| participant.display_name.as_str())
                             .unwrap_or("A participant")
                     ),
-                    "They can still get this track later. Pause them, offer the track again, or dismiss."
+                    "They can still get this track later. Pause them, offer the track again, or close the alert."
                         .to_string(),
                 )
             } else {
@@ -4398,7 +4502,7 @@ fn mission_control_with_health(
         facts.insert(
             3,
             EventFactDto {
-                label: "Expected songs".to_string(),
+                label: "Expected tracks".to_string(),
                 value: settings_json
                     .async_expected_songs
                     .map(|songs| songs.to_string())
@@ -5726,8 +5830,11 @@ mod tests {
         let (_, _, event) = pack_event("pack-unused", "None", true);
         let text = pack_upload_error(EngineError::PackNotUsed, &event);
         assert!(text.starts_with(CODE_PACK_UNUSED), "{text}");
-        assert!(text.contains("takes no pack"), "{text}");
-        assert!(text.contains("set the pack type in Event setup"), "{text}");
+        assert!(text.contains("takes no starter pack"), "{text}");
+        assert!(
+            text.contains("set the starter pack type in Event setup"),
+            "{text}"
+        );
     }
 
     #[test]
@@ -6575,7 +6682,7 @@ mod tests {
         assert!(
             plan.warnings
                 .iter()
-                .any(|warning| warning.id == "group-fallback-4" && warning.severity == "warn")
+                .any(|warning| warning.id == "group-fallback" && warning.severity == "warn")
         );
         // MSW-107: a generated group plan passes the independent plan check.
         assert!(plan.lock_check.is_none());
@@ -7103,7 +7210,7 @@ mod tests {
         assert_eq!(event.participants, 4);
         assert_eq!(event.seeded, 2);
         let action = mission.next_action.unwrap();
-        assert_eq!(action.action_label, "Lock roster");
+        assert_eq!(action.action_label, "Close joining");
         assert!(action.detail.contains("2 people still need a seed"));
         drop(db);
         fs::remove_dir_all(directory).unwrap();
@@ -7430,5 +7537,41 @@ mod tests {
 
         drop(db);
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn the_event_delete_removes_its_blobs_and_previews_and_keeps_the_other_event_files() {
+        let directory = tempfile::tempdir().unwrap();
+        let data = directory.path();
+        let removed = "a".repeat(64);
+        let kept = "b".repeat(64);
+        for hash in [&removed, &kept] {
+            let folder = data.join("files").join(&hash[..2]);
+            fs::create_dir_all(&folder).unwrap();
+            fs::write(folder.join(hash), b"blob").unwrap();
+        }
+        fs::create_dir_all(data.join("previews")).unwrap();
+        fs::write(data.join("previews").join(format!("{removed}.wav")), b"wav").unwrap();
+        fs::write(data.join("previews").join(format!("{kept}.wav")), b"wav").unwrap();
+
+        let (files_removed, warning) = remove_event_files(data, std::slice::from_ref(&removed));
+
+        assert_eq!(files_removed, 1);
+        assert!(!warning);
+        assert!(
+            !data
+                .join("files")
+                .join(&removed[..2])
+                .join(&removed)
+                .exists()
+        );
+        assert!(
+            !data
+                .join("previews")
+                .join(format!("{removed}.wav"))
+                .exists()
+        );
+        assert!(data.join("files").join(&kept[..2]).join(&kept).exists());
+        assert!(data.join("previews").join(format!("{kept}.wav")).exists());
     }
 }

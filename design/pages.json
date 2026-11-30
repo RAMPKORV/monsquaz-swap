@@ -75,6 +75,11 @@
       "query": "demo=1&static=1&view=mission&dialog=decision"
     },
     {
+      "id": "mission-missed",
+      "query": "demo=1&static=1&view=mission&dialog=missed",
+      "contrast": true
+    },
+    {
       "id": "mission-fill-in",
       "query": "demo=1&static=1&view=mission&dialog=fillin",
       "contrast": true
@@ -299,6 +304,21 @@
       "query": "demo=1&static=1&view=plan&state=flexible&dialog=edit&nocandidates=1"
     },
     {
+      "id": "plan-edit-no-swap-light",
+      "query": "demo=1&static=1&view=plan&state=flexible&dialog=edit&nocandidates=1&theme=light"
+    },
+    {
+      "id": "plan-locked",
+      "query": "demo=1&static=1&view=plan",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "plan-locked-light",
+      "query": "demo=1&static=1&view=plan&theme=light",
+      "contrast": true
+    },
+    {
       "id": "plan-light",
       "query": "demo=1&static=1&view=plan&state=dense&theme=light",
       "contrast": true
@@ -333,6 +353,19 @@
     {
       "id": "reveal-publish",
       "query": "demo=1&static=1&view=reveal&state=reveal-ready&dialog=publish&stream=0"
+    },
+    {
+      "id": "reveal-publish-safe",
+      "query": "demo=1&static=1&view=reveal&state=reveal-ready&dialog=publish",
+      "contrast": true
+    },
+    {
+      "id": "reveal-publish-untitled",
+      "query": "demo=1&static=1&view=reveal&state=reveal-ready&titles=missing&dialog=publish&stream=0"
+    },
+    {
+      "id": "mission-publish-untitled",
+      "query": "demo=1&static=1&view=mission&state=reveal-ready&titles=missing&dialog=reveal"
     },
     {
       "id": "reveal-blocked",

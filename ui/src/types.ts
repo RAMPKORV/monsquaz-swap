@@ -714,6 +714,8 @@ export type RevealPackage = {
   /** What stops a publish now, in plain words. Empty when it can publish. */
   publishBlockers?: PublishBlocker[];
   album: RevealAlbumTrack[];
+  /** The exact channel messages that the reveal sends, in order. */
+  posts?: string[];
 };
 
 export type RevealAlbumTrack = {

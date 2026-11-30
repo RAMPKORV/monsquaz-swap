@@ -36,7 +36,7 @@ async fn a_blocked_dm_lands_in_a_private_thread_and_the_host_sees_it() {
             thread
                 .messages
                 .iter()
-                .any(|message| message.content.starts_with("A track for you."))
+                .any(|message| message.content.contains("A track for you."))
         })
     })
     .await

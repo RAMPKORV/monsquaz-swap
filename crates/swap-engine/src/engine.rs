@@ -283,7 +283,9 @@ pub enum EngineError {
         label: &'static str,
         when: &'static str,
     },
-    #[error("The event already has {planned} exchange rounds. The length cannot go below that.")]
+    #[error(
+        "The event already has {planned} editing rounds. A shorter length would drop a planned round."
+    )]
     RoundsBelowPlan { planned: u32 },
     #[error("The mode cannot change because seeds exist.")]
     ModeHasSeeds,
@@ -448,6 +450,8 @@ pub struct RevealPackage {
     pub event_state: EventState,
     pub published: bool,
     pub album: Vec<RevealTrack>,
+    /// The exact channel messages that the reveal sends, in order.
+    pub posts: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -866,11 +870,11 @@ pub(crate) fn pack_caption(
             "Reference track {filename}. Make one track in its style and export it as {formats}. Do not use its audio. {send}"
         ),
         PackType::SamplesOnly => format!(
-            "Starter pack {filename}.\n1. Open the zip and add the samples to a new track in your tracker.\n2. Export that track as {formats}.\n3. {send}"
+            "Starter pack {filename}. Use a computer with a tracker (free: OpenMPT). A tracker is a music app that edits these files.\n1. Open the zip and add the samples to a new track in your tracker.\n2. Export that track as {formats}.\n3. {send}"
         ),
         PackType::None => send,
         PackType::TemplateSamples => format!(
-            "Starter pack {filename}.\n1. Open the zip and load the template in your tracker.\n2. Make one track and export it as {formats}.\n3. {send}"
+            "Starter pack {filename}. Use a computer with a tracker (free: OpenMPT). A tracker is a music app that edits these files.\n1. Open the zip and load the template in your tracker.\n2. Make one track and export it as {formats}.\n3. {send}"
         ),
     }
 }
@@ -4828,6 +4832,39 @@ fn submit_inner(
     {
         return Err(EngineError::AttachmentAlreadyProcessed);
     }
+    // The seed owner learns that the seed is finished, so a track card that
+    // says "is in" never reads as their own edit (MSW-251). No name appears.
+    let seed_notice = if !resolved
+        && let Some(track) = TrackRepo::get(&transaction, request.event_id, &assignment.track_code)?
+        && track.owner_id != request.user_id
+    {
+        let own_due = AssignmentRepo::latest_for_participant(
+            &transaction,
+            request.event_id,
+            &track.owner_id,
+        )?
+        .filter(|turn| {
+            matches!(
+                turn.status,
+                AssignmentStatus::Offered | AssignmentStatus::Claimed | AssignmentStatus::Overdue
+            )
+        })
+        .and_then(|turn| turn.due_at);
+        let content = match own_due {
+            Some(due) => format!(
+                "Someone finished editing the track you seeded. Your own edit is still due <t:{due}:f>."
+            ),
+            None => "Someone finished editing the track you seeded.".to_string(),
+        };
+        let notice = Effect::Dm {
+            user_id: track.owner_id,
+            content,
+        };
+        enqueue_effect(&transaction, request.event_id, &notice, now)?;
+        Some(notice)
+    } else {
+        None
+    };
     enqueue_effect(&transaction, request.event_id, &receipt, now)?;
     let (title_request, fallback_request) = if assignment.status != AssignmentStatus::Submitted
         && let Some(plan) = PlanRepo::latest(&transaction, request.event_id)?
@@ -4875,6 +4912,9 @@ fn submit_inner(
     commit(transaction)?;
 
     let mut effects = vec![receipt];
+    if let Some(notice) = seed_notice {
+        effects.push(notice);
+    }
     if let Some(effect) = title_request {
         effects.push(effect);
     }
@@ -5611,11 +5651,30 @@ pub fn reveal_package(db: &Db, event_id: &str) -> Result<RevealPackage, EngineEr
             album.push(track);
         }
     }
+    // The host reads the exact channel posts before the publish. Build them
+    // from the same album so the preview cannot drift from the reveal.
+    let credits: Vec<TrackCredits> = album
+        .iter()
+        .map(|track| TrackCredits {
+            track_code: track.track_code.clone(),
+            title: track.title.clone(),
+            seed_owner: track.seed_owner_id.clone(),
+            seed_owner_name: track.seed_owner_name.clone(),
+            entries: track.credits.clone(),
+            comments: track.comments.clone(),
+        })
+        .collect();
+    let posts = reveal_messages(
+        &event.name,
+        &credits,
+        parse_settings(&event)?.skip_visibility,
+    );
     Ok(RevealPackage {
         event_name: event.name,
         event_state: event.state,
         published: matches!(event.state, EventState::Reveal | EventState::Archived),
         album,
+        posts,
     })
 }
 
@@ -7640,7 +7699,7 @@ impl EventTick<'_> {
             if DeadlineRepo::mark_reminder(self.conn, &assignment.id, "deadline_reminded")? {
                 let content = if extensions_left > 0 {
                     format!(
-                        "The edit deadline for track {} has passed. Send your file here to finish, or press a time button for more time.",
+                        "The edit deadline for track {} has passed. Send your file here to finish, or press Extend for more time.",
                         assignment.track_code
                     )
                 } else {
@@ -7680,8 +7739,23 @@ impl EventTick<'_> {
                 )
             });
         if quiet {
+            // A due step waits for the quiet hours to end. Remember that the
+            // wait, not a slow tick, delayed the reminder (MSW-251).
+            let deadline = DeadlineRepo::get(self.conn, &assignment.id)?;
+            let waiting = [
+                (50_i64, deadline.as_ref().is_some_and(|row| row.reminded_50)),
+                (80, deadline.as_ref().is_some_and(|row| row.reminded_80)),
+                (95, deadline.as_ref().is_some_and(|row| row.reminded_95)),
+            ]
+            .into_iter()
+            .any(|(step, reminded)| percent >= step && !reminded);
+            if waiting {
+                DeadlineRepo::mark_deferred(self.conn, &assignment.id)?;
+            }
             return Ok(());
         }
+        let deferred = DeadlineRepo::get(self.conn, &assignment.id)?
+            .is_some_and(|deadline| deadline.reminder_deferred);
         let mut pending = Vec::new();
         for (step, column) in [
             (50_i64, "reminded_50"),
@@ -7692,6 +7766,24 @@ impl EventTick<'_> {
                 pending.push((step, column));
             }
         }
+        // A tick can find more than one step due: quiet hours, a restart, or
+        // a slow clock. A phone gets the latest step once, not a burst of
+        // stale ones (MSW-251).
+        if pending.len() > 1
+            && let Some(latest) = pending.last().copied()
+        {
+            for (step, column) in &pending {
+                if *step != latest.0 {
+                    DeadlineRepo::mark_reminder(self.conn, &assignment.id, column)?;
+                }
+            }
+            pending = vec![latest];
+        }
+        let defer_note = if deferred {
+            "Your quiet hours deferred this reminder. "
+        } else {
+            ""
+        };
         for (step, column) in &pending {
             if !DeadlineRepo::mark_reminder(self.conn, &assignment.id, column)? {
                 continue;
@@ -7702,7 +7794,7 @@ impl EventTick<'_> {
             let (content, action) = if extensions_left > 0 {
                 (
                     format!(
-                        "Track {}: {step}% of your time is gone. Send your file here before <t:{due_at}:f>.",
+                        "{defer_note}Track {}: {step}% of your time is gone. Send your file here before <t:{due_at}:f>.",
                         assignment.track_code
                     ),
                     Some(PromptAction::Extend {
@@ -7716,7 +7808,10 @@ impl EventTick<'_> {
                 DeadlineRepo::mark_reminder(self.conn, &assignment.id, "reminded_80")?;
                 DeadlineRepo::mark_reminder(self.conn, &assignment.id, "reminded_95")?;
                 (
-                    crate::copy::no_more_extensions(&assignment.track_code, due_at, self.now),
+                    format!(
+                        "{defer_note}{}",
+                        crate::copy::no_more_extensions(&assignment.track_code, due_at, self.now)
+                    ),
                     None,
                 )
             };
@@ -7732,6 +7827,9 @@ impl EventTick<'_> {
                 self.now,
             )?;
             report.reminders += 1;
+        }
+        if deferred {
+            DeadlineRepo::clear_deferred(self.conn, &assignment.id)?;
         }
         Ok(())
     }
@@ -8594,6 +8692,14 @@ mod pack_caption_tests {
             &extensions(&["it"]),
         );
         assert!(text.starts_with("Starter pack pack.zip."), "{text}");
+        assert!(
+            text.contains("Use a computer with a tracker (free: OpenMPT)."),
+            "{text}"
+        );
+        assert!(
+            text.contains("A tracker is a music app that edits these files."),
+            "{text}"
+        );
         assert!(
             text.contains("1. Open the zip and load the template in your tracker."),
             "{text}"

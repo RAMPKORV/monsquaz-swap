@@ -1051,7 +1051,7 @@
           "value": "10 anonymous tracks"
         },
         {
-          "label": "Expected songs",
+          "label": "Expected tracks",
           "value": "10"
         },
         {
@@ -1821,6 +1821,9 @@
       ],
       "eventName": "Async Autumn Queue",
       "eventState": "Active",
+      "posts": [
+        "Async Autumn Queue — reveal\n**SUENNZ** (SUENNZ)\nStarted by Zeynep\n**SV76T6** (SV76T6)\nStarted by Sofía · edited by Kwame\n**SUDJCA** (SUDJCA)\nStarted by Lena K · edited by Mateus\n**SA5BPJ** (SA5BPJ)\nStarted by Ilya\n**SP6SB8** (SP6SB8)\nStarted by Kwame\n**SCZ7MH** (SCZ7MH)\nStarted by Noor · edited by Jonas\n**SG9DBL** (SG9DBL)\nStarted by Priya\n**SXPNS2** (SXPNS2)\nStarted by Mateus\n**SHCB7Z** (SHCB7Z)\nStarted by Jonas · edited by Zeynep\n**S3HP9J** (S3HP9J)\nStarted by Aiko · edited by Priya"
+      ],
       "publishBlockers": [],
       "published": false
     },

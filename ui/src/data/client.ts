@@ -277,6 +277,13 @@ export async function validateBotToken(token: string): Promise<BotPreview> {
 export async function loadBotGuilds(token: string): Promise<GuildOption[]> {
   if (isDemoMode()) {
     await pause(240);
+    const state = new URLSearchParams(window.location.search).get("botError");
+    if (state === "wait") {
+      return [];
+    }
+    if (state === "joined") {
+      return demoGuilds.slice(0, 1);
+    }
     return demoGuilds;
   }
   return invoke<GuildOption[]>("host_bot_guilds", { token });

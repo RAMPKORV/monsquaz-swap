@@ -1758,15 +1758,49 @@ select.input {
 
 .bot-notice {
   display: flex;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   margin-top: 4px;
   color: var(--ok);
   font-size: var(--text-sm);
 }
 
+.bot-notice > span {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
 .bot-notice--warn {
   color: var(--warn);
+}
+
+.bot-wait {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.bot-wait__copy {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.bot-wait__title {
+  margin-bottom: 4px;
+  font-size: var(--text-sm);
+}
+
+.bot-wait__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .bot-notice > svg,
@@ -5561,9 +5595,15 @@ select.input {
 
 .backup-write-block {
   display: flex;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   color: var(--warn);
+}
+
+.backup-write-block > span {
+  flex: 1 1 14rem;
+  min-width: 0;
 }
 
 .backup-write-block svg {

@@ -358,6 +358,7 @@ pub fn set_participant_tracks(
     let count = count.clamp(minimum_tracks(&settings), MAX_TRACKS);
     let mut participant = member(db, event_id, user_id)?;
     if participant.max_handoffs != count {
+        let before = participant.max_handoffs;
         participant.max_handoffs = count;
         participant.updated_at = now;
         ParticipantRepo::upsert(db.conn(), &participant)?;
@@ -368,7 +369,11 @@ pub fn set_participant_tracks(
             "Participant",
             "Claim cap set",
             None,
-            &serde_json::json!({ "claimCap": count }).to_string(),
+            &serde_json::json!({
+                "claimCap": count,
+                "changes": [{ "label": "Claim cap", "before": before, "after": count }],
+            })
+            .to_string(),
         )?;
     }
     Ok(count)

@@ -1607,6 +1607,9 @@ impl AuditRepo {
         subject: Option<&str>,
         detail_json: &str,
     ) -> Result<String, DbError> {
+        // MSW-218: every entry records what and why. The text is part of the
+        // hash, so the host log and the CSV export can always show it.
+        let (subject, detail_json) = crate::audit_text::text(action, subject, detail_json);
         let previous = Self::last_hash(conn, event_id)?;
         let payload = serde_json::json!([
             previous.as_deref().unwrap_or(""),
@@ -1614,7 +1617,7 @@ impl AuditRepo {
             at,
             actor,
             action,
-            subject.unwrap_or(""),
+            subject.as_deref().unwrap_or(""),
             detail_json
         ])
         .to_string();

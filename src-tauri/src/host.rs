@@ -24,8 +24,8 @@ use swap_engine::{
     move_round_deadline, next_async_release, open_round, open_seed_round, pass_fill_in_unchanged,
     pending_late_seeds, plan_edit_candidates, redact_track_comment, reject_late_seed,
     remove_availability, reopen_seed_round, repair_group_schedule, request_restore, reveal_package,
-    reveal_with_channel, reveal_zip, set_track_title, start_async_event, start_event_with_channel,
-    upload_pack, verify_commitment,
+    reveal_with_channel, reveal_zip, set_track_title, start_async_event,
+    start_event_accepting_gaps, start_event_with_channel, upload_pack, verify_commitment,
 };
 
 #[cfg(feature = "e2e")]
@@ -405,7 +405,26 @@ pub struct AuditEntryDto {
     action: String,
     subject: String,
     reason: String,
+    /// Before and after values for the action, when it changed a value.
+    changes: Vec<AuditChangeDto>,
+    /// The other recorded values, as plain label and text.
+    details: Vec<AuditFieldDto>,
     code: String,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditChangeDto {
+    label: String,
+    before: String,
+    after: String,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditFieldDto {
+    label: String,
+    value: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -669,6 +688,16 @@ struct PlanBlockDto {
     tracks: Vec<String>,
     /// Every person who can still take one of `tracks`; fewer than `tracks`.
     eligible: Vec<String>,
+    /// The empty cells when the plan has gaps (MSW-217).
+    holes: Vec<PlanHoleDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PlanHoleDto {
+    /// The round number as people see it (R2 is the first exchange round).
+    round: u32,
+    track_code: String,
 }
 
 impl From<swap_engine::PlanBlock> for PlanBlockDto {
@@ -679,6 +708,14 @@ impl From<swap_engine::PlanBlock> for PlanBlockDto {
             reason: block.reason,
             tracks: block.tracks,
             eligible: block.eligible,
+            holes: block
+                .holes
+                .into_iter()
+                .map(|hole| PlanHoleDto {
+                    round: hole.round_no,
+                    track_code: hole.track_code,
+                })
+                .collect(),
         }
     }
 }
@@ -3099,7 +3136,10 @@ fn friendly_plan_error(db: &Db, event_id: &str, error: EngineError) -> String {
 }
 
 #[tauri::command]
-pub async fn host_start_event(app: AppHandle) -> Result<PlanDataDto, String> {
+pub async fn host_start_event(
+    app: AppHandle,
+    accept_gaps: Option<bool>,
+) -> Result<PlanDataDto, String> {
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
         let settings = read_settings(&app).unwrap_or_default();
@@ -3111,6 +3151,7 @@ pub async fn host_start_event(app: AppHandle) -> Result<PlanDataDto, String> {
             } else {
                 Some(channel.as_str())
             },
+            accept_gaps.unwrap_or(false),
         );
         if result.is_ok() {
             #[cfg(feature = "live")]
@@ -3121,7 +3162,11 @@ pub async fn host_start_event(app: AppHandle) -> Result<PlanDataDto, String> {
     .await
 }
 
-fn start_host_event_with_channel(db: &Db, channel_id: Option<&str>) -> Result<PlanDataDto, String> {
+fn start_host_event_with_channel(
+    db: &Db,
+    channel_id: Option<&str>,
+    accept_gaps: bool,
+) -> Result<PlanDataDto, String> {
     let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
     let now = now_secs();
     let settings: swap_engine::EventSettings =
@@ -3130,6 +3175,8 @@ fn start_host_event_with_channel(db: &Db, channel_id: Option<&str>) -> Result<Pl
     // in one transaction (MSW-147).
     if settings.mode == swap_engine::Mode::Async {
         start_async_event(db, &event.id, now).map_err(action_error)?;
+    } else if accept_gaps {
+        start_event_accepting_gaps(db, &event.id, channel_id, now).map_err(action_error)?;
     } else {
         start_event_with_channel(db, &event.id, channel_id, now).map_err(action_error)?;
     }
@@ -3990,24 +4037,54 @@ fn audit_log(db: &Db, settings: &SettingsDto) -> Result<Vec<AuditEntryDto>, Stri
         .ok()
         .flatten()
         .map(|pack| pack.id);
+    // A deadline row names its assignment: the track, the holder, and the round.
+    let assignment_subjects: std::collections::HashMap<String, String> =
+        AssignmentRepo::list_for_event(db.conn(), &event.id)
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .map(|assignment| {
+                let name = names
+                    .get(&assignment.participant_id)
+                    .cloned()
+                    .unwrap_or_else(|| assignment.participant_id.clone());
+                (
+                    assignment.id,
+                    format!(
+                        "{} · {} (R{})",
+                        assignment.track_code,
+                        name,
+                        assignment.round + 2
+                    ),
+                )
+            })
+            .collect();
     Ok(entries
         .into_iter()
-        .map(|entry| AuditEntryDto {
-            id: format!("audit-{}", entry.id),
-            at: format_local_time(entry.at, &settings.timezone),
-            at_seconds: entry.at,
-            actor: audit_actor(&entry.actor),
-            action: entry.action,
-            subject: readable_subject(
-                &entry
-                    .subject
-                    .or_else(|| audit_subject(&entry.detail_json))
-                    .unwrap_or_default(),
-                &names,
-                pack_id.as_deref(),
-            ),
-            reason: audit_reason(&entry.detail_json),
-            code: format!("A-{:04}", entry.id),
+        .map(|entry| {
+            let detail = serde_json::from_str::<serde_json::Value>(&entry.detail_json)
+                .unwrap_or(serde_json::Value::Null);
+            let subject = entry
+                .subject
+                .or_else(|| audit_subject(&entry.detail_json))
+                .unwrap_or_default();
+            let subject = detail
+                .get("assignmentId")
+                .and_then(serde_json::Value::as_str)
+                .and_then(|id| assignment_subjects.get(id))
+                .cloned()
+                .unwrap_or_else(|| readable_subject(&subject, &names, pack_id.as_deref()));
+            AuditEntryDto {
+                id: format!("audit-{}", entry.id),
+                at: format_local_time(entry.at, &settings.timezone),
+                at_seconds: entry.at,
+                actor: audit_actor(&entry.actor),
+                action: entry.action,
+                subject,
+                reason: audit_reason(&entry.detail_json),
+                changes: audit_changes(&detail, &settings.timezone, &names),
+                details: audit_details(&detail, &settings.timezone),
+                code: format!("A-{:04}", entry.id),
+            }
         })
         .collect())
 }
@@ -4056,6 +4133,165 @@ fn audit_reason(detail_json: &str) -> String {
                 .map(str::to_string)
         })
         .unwrap_or_default()
+}
+
+/// The before and after values of the action, when it changed a value.
+fn audit_changes(
+    detail: &serde_json::Value,
+    timezone: &str,
+    names: &std::collections::HashMap<String, String>,
+) -> Vec<AuditChangeDto> {
+    let mut changes = Vec::new();
+    if let Some(list) = detail.get("changes").and_then(serde_json::Value::as_array) {
+        for change in list {
+            let label = change
+                .get("label")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("Value");
+            changes.push(AuditChangeDto {
+                label: label.to_string(),
+                before: audit_value(change.get("before"), timezone),
+                after: audit_value(change.get("after"), timezone),
+            });
+        }
+    }
+    // Older rows store the moved deadlines as two keys. Read them the same way.
+    if changes.is_empty()
+        && let (Some(before), Some(after)) =
+            (detail.get("oldDeadlineAt"), detail.get("newDeadlineAt"))
+    {
+        changes.push(AuditChangeDto {
+            label: "Deadline".to_string(),
+            before: audit_value(Some(before), timezone),
+            after: audit_value(Some(after), timezone),
+        });
+    }
+    // A schedule edit records the old and the new holder. Show their names.
+    if changes.is_empty()
+        && let Some(after) = detail.get("to").and_then(serde_json::Value::as_str)
+    {
+        let name = |id: &str| {
+            names
+                .get(id)
+                .cloned()
+                .unwrap_or_else(|| "Nobody".to_string())
+        };
+        let before = detail
+            .get("from")
+            .and_then(serde_json::Value::as_str)
+            .filter(|id| !id.is_empty())
+            .map(name)
+            .unwrap_or_else(|| "Nobody".to_string());
+        changes.push(AuditChangeDto {
+            label: "Holder".to_string(),
+            before,
+            after: name(after),
+        });
+    }
+    changes
+}
+
+/// The other recorded values, as text. A tooltip never carries information
+/// that the detail view does not show (MSW-218).
+fn audit_details(detail: &serde_json::Value, timezone: &str) -> Vec<AuditFieldDto> {
+    let Some(object) = detail.as_object() else {
+        return Vec::new();
+    };
+    object
+        .iter()
+        .filter(|(key, value)| {
+            !value.is_null()
+                && !matches!(
+                    key.as_str(),
+                    "reason"
+                        | "subject"
+                        | "changes"
+                        | "oldDeadlineAt"
+                        | "newDeadlineAt"
+                        | "from"
+                        | "to"
+                        | "commitment"
+                )
+        })
+        .map(|(key, value)| {
+            let label = audit_label(key);
+            AuditFieldDto {
+                value: audit_value(Some(value), timezone),
+                label,
+            }
+        })
+        .filter(|field| !field.value.is_empty())
+        .collect()
+}
+
+fn audit_value(value: Option<&serde_json::Value>, timezone: &str) -> String {
+    match value {
+        None | Some(serde_json::Value::Null) => String::new(),
+        Some(serde_json::Value::String(text)) => text.clone(),
+        Some(serde_json::Value::Bool(flag)) => {
+            if *flag {
+                "Yes".to_string()
+            } else {
+                "No".to_string()
+            }
+        }
+        Some(serde_json::Value::Number(number)) => match number.as_i64() {
+            // A time is an epoch second. A small number is a count.
+            Some(seconds) if seconds >= 1_000_000_000 => format_local_time(seconds, timezone),
+            _ => number.to_string(),
+        },
+        Some(serde_json::Value::Array(items)) => items
+            .iter()
+            .map(|item| audit_value(Some(item), timezone))
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join(", "),
+        Some(other) => other.to_string(),
+    }
+}
+
+/// A key from the detail JSON as a plain label.
+fn audit_label(key: &str) -> String {
+    let known = match key {
+        "assignmentId" => "Assignment",
+        "trackCode" => "Track",
+        "claimCap" => "Claim cap",
+        "hours" => "Extra hours",
+        "sha256" => "File hash",
+        "size" => "File size",
+        "filename" => "File",
+        "userId" => "Participant",
+        "deadlineAt" => "Deadline",
+        "round" => "Round",
+        "action" => "Decision",
+        "moved" => "Turns moved",
+        "announced" => "Posted in the channel",
+        "acceptedHoles" => "Empty cells that the host confirmed",
+        "kind" => "Kind",
+        "key" => "Alert key",
+        _ => "",
+    };
+    if !known.is_empty() {
+        return known.to_string();
+    }
+    let mut label = String::new();
+    for (index, character) in key.chars().enumerate() {
+        if character == '_' {
+            label.push(' ');
+            continue;
+        }
+        if character.is_uppercase() && index > 0 {
+            label.push(' ');
+        }
+        if label.is_empty() {
+            for upper in character.to_uppercase() {
+                label.push(upper);
+            }
+        } else {
+            label.push(character);
+        }
+    }
+    label
 }
 
 pub(crate) fn read_settings(app: &AppHandle) -> Result<SettingsDto, String> {
@@ -4890,6 +5126,60 @@ mod tests {
         let _ = fs::remove_dir_all(directory);
     }
 
+    /// MSW-218: every audited action writes a subject and a reason, and a
+    /// changed value writes its before and after values.
+    #[test]
+    fn every_audited_action_records_what_and_why() {
+        let (db, directory) = test_db("audit-text");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Audit Text".to_string(),
+                rounds: Some(2),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        seed_person(&db, &created.id, "u-alice", "Alice");
+        seed_track(&db, &created.id, "A1", "u-alice");
+        let now = now_secs();
+        extend_seed_deadline(&db, &created.id, now + 8 * 86_400, now).unwrap();
+        swap_engine::preferences::set_participant_tracks(&db, &created.id, "u-alice", 3, now)
+            .unwrap();
+        set_participant_paused(&db, "u-alice", true).unwrap();
+        set_participant_paused(&db, "u-alice", false).unwrap();
+
+        let entries = audit_log(&db, &SettingsDto::default()).unwrap();
+        assert!(entries.len() >= 6, "{} entries", entries.len());
+        for entry in &entries {
+            assert!(
+                !entry.subject.trim().is_empty(),
+                "{} has no subject",
+                entry.action
+            );
+            assert!(
+                !entry.reason.trim().is_empty(),
+                "{} has no reason",
+                entry.action
+            );
+        }
+        let moved = entries
+            .iter()
+            .find(|entry| entry.action == "Seed deadline moved")
+            .expect("the deadline move is audited");
+        assert_eq!(moved.changes.len(), 1);
+        assert_eq!(moved.changes[0].label, "Deadline");
+        assert_ne!(moved.changes[0].before, moved.changes[0].after);
+        assert!(!moved.changes[0].before.is_empty());
+        let cap = entries
+            .iter()
+            .find(|entry| entry.action == "Claim cap set")
+            .expect("the claim cap is audited");
+        assert_eq!(cap.changes[0].label, "Claim cap");
+        assert_ne!(cap.changes[0].before, cap.changes[0].after);
+        let _ = fs::remove_dir_all(directory);
+    }
+
     #[test]
     fn the_setup_people_and_plan_commands_read_the_same_event() {
         let (db, directory) = test_db("event-round-trip");
@@ -5137,7 +5427,7 @@ mod tests {
             seed_track(&db, &created.id, &code, &id);
         }
         lock_host_roster(&db).unwrap();
-        start_host_event_with_channel(&db, None).unwrap();
+        start_host_event_with_channel(&db, None, false).unwrap();
         let wave = dispatch_host_async_wave(&db).unwrap();
         assert_eq!(wave.offers, 4);
         let entries = AuditRepo::list_for_event(db.conn(), &created.id).unwrap();
@@ -5236,7 +5526,7 @@ mod tests {
 
         fail_audit(&db, "Event started");
         assert_eq!(
-            start_host_event_with_channel(&db, None).unwrap_err(),
+            start_host_event_with_channel(&db, None, false).unwrap_err(),
             ACTION_NOT_RECORDED
         );
         assert_eq!(
@@ -5247,7 +5537,7 @@ mod tests {
             EventState::ScheduleReview
         );
         heal_audit(&db);
-        start_host_event_with_channel(&db, None).unwrap();
+        start_host_event_with_channel(&db, None, false).unwrap();
 
         drop(db);
         fs::remove_dir_all(directory).unwrap();
@@ -5275,7 +5565,7 @@ mod tests {
         lock_host_roster(&db).unwrap();
         fail_audit(&db, "Event started");
         assert_eq!(
-            start_host_event_with_channel(&db, None).unwrap_err(),
+            start_host_event_with_channel(&db, None, false).unwrap_err(),
             ACTION_NOT_RECORDED
         );
         assert_eq!(
@@ -5594,7 +5884,7 @@ mod tests {
         let entries = audit_log(&db, &SettingsDto::default()).unwrap();
         assert_eq!(entries[0].subject, "Plan v2");
 
-        let started = start_host_event_with_channel(&db, None).unwrap();
+        let started = start_host_event_with_channel(&db, None, false).unwrap();
         assert!(started.committed);
         assert_eq!(started.status, "Committed");
         let entries = audit_log(&db, &SettingsDto::default()).unwrap();
@@ -5640,7 +5930,7 @@ mod tests {
         }
         lock_host_roster(&db).unwrap();
         generate_host_plan(&db).unwrap();
-        start_host_event_with_channel(&db, None).unwrap();
+        start_host_event_with_channel(&db, None, false).unwrap();
         let event = current_event(&db).unwrap().unwrap();
         open_round(&db, &event.id, 0, now_secs()).unwrap();
         let assignment = AssignmentRepo::list_for_event(db.conn(), &event.id)
@@ -5720,7 +6010,7 @@ mod tests {
         let plan = generate_host_plan(&db).unwrap();
         assert_eq!(DeliveryRepo::count_pending(db.conn()).unwrap(), 0);
 
-        let started = start_host_event_with_channel(&db, Some("announce")).unwrap();
+        let started = start_host_event_with_channel(&db, Some("announce"), false).unwrap();
         assert!(started.committed);
         assert_eq!(started.commitment, plan.commitment);
         assert_eq!(DeliveryRepo::count_pending(db.conn()).unwrap(), 1);

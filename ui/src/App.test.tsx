@@ -1344,6 +1344,38 @@ describe("App", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("refuses the lock while empty cells exist and names them", async () => {
+    setUrl("?demo=1&state=flexible");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    fireEvent.click(screen.getByRole("button", { name: /Schedule/ }));
+    await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
+    expect(screen.getByText("Draft · 15 empty cells")).toBeInTheDocument();
+    const lock = screen.getByRole("button", { name: "Lock schedule" });
+    expect(lock).toBeDisabled();
+    expect(
+      screen.getByText(/15 cells are empty: R05 /),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/and 11 more/)).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Lock with empty cells…" }),
+    );
+    const dialog = screen.getByRole("dialog", {
+      name: "Lock with empty cells?",
+    });
+    expect(
+      within(dialog).getByText(/15 planned cells stay empty/),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Lock with 15 empty cells" }),
+    ).toBeInTheDocument();
+    expect(within(dialog).getAllByText(/^Round 5, track /).length).toBeGreaterThan(
+      0,
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("generates a preview schedule from the planner", async () => {
     setUrl("?demo=1&state=not-started");
     render(<App />);

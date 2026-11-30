@@ -42,6 +42,49 @@ function expectNoErrorState() {
   expect(document.querySelector(".state-panel--error")).toBeNull();
 }
 
+
+// A real mouse sends pointerdown before click. A menu item must survive that
+// press and still run its command (MSW-205).
+function pressWithMouse(element: HTMLElement) {
+  fireEvent.pointerDown(element);
+  fireEvent.click(element);
+}
+
+async function openParticipantMenu() {
+  fireEvent.click(await screen.findByRole("button", { name: /Participants/ }));
+  await screen.findByRole("heading", { level: 1, name: /Participants/ });
+  fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
+  return screen.getByRole("menu");
+}
+
+const rowMenuCases = [
+  {
+    scenario: "?demo=1",
+    item: "Pause offers",
+    effect: /the participant is paused/i,
+  },
+  {
+    scenario: "?demo=1&state=expiry",
+    item: "Resume offers",
+    effect: /expiry strikes and the cooldown are cleared/i,
+  },
+  {
+    scenario: "?demo=1",
+    item: "Mark as left…",
+    effect: /No one is editing|goes back to the queue unchanged|holds no track now/i,
+  },
+  {
+    scenario: "?demo=1&state=leave",
+    item: "Restore",
+    effect: /the bot sends one DM/i,
+  },
+  {
+    scenario: "?demo=1",
+    item: "Away dates (auto-resume)",
+    effect: /Away dates for Noor/i,
+  },
+];
+
 beforeEach(() => {
   window.sessionStorage.clear();
   resetDemoReveal();
@@ -1541,6 +1584,31 @@ describe("App", () => {
       await screen.findByText(/expiry strikes and the cooldown are cleared/i),
     ).toBeInTheDocument();
   });
+
+  it.each(rowMenuCases)(
+    "runs the $item row-menu item with a mouse in $scenario",
+    async ({ scenario, item, effect }) => {
+      setUrl(scenario);
+      render(<App />);
+      const menu = await openParticipantMenu();
+      pressWithMouse(within(menu).getByRole("menuitem", { name: item }));
+      expect(await screen.findByText(effect)).toBeInTheDocument();
+    },
+  );
+
+  it.each(rowMenuCases)(
+    "runs the $item row-menu item with a keyboard in $scenario",
+    async ({ scenario, item, effect }) => {
+      setUrl(scenario);
+      render(<App />);
+      const menu = await openParticipantMenu();
+      const target = within(menu).getByRole("menuitem", { name: item });
+      // Enter and Space on a focused button produce a click with no pointer press.
+      target.focus();
+      fireEvent.click(target);
+      expect(await screen.findByText(effect)).toBeInTheDocument();
+    },
+  );
 
   it("marks a participant as left only after two confirmations", async () => {
     render(<App />);

@@ -740,6 +740,35 @@ describe("App", () => {
     expect(await screen.findByText(/Round 4 opened/i)).toBeInTheDocument();
   });
 
+  // TODO(scenario): map "Mission control opens the next round when only stranded tracks remain" after approval.
+  it("opens the next round with the stranded tracks stated, pass inline", async () => {
+    setUrl("?demo=1&state=stranded-round");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    // The header says the round is complete and the next one is ready.
+    expect(
+      screen.getByText("Round 2 complete · Round 3 is ready"),
+    ).toBeInTheDocument();
+    // A skipped turn is no longer a "needs someone" card.
+    expect(screen.queryByText(/needs someone/)).not.toBeInTheDocument();
+    // The next step is the next round, and it names what stays empty.
+    expect(
+      screen.getByText(/Track \w+ will stay empty\./),
+    ).toBeInTheDocument();
+    const primary = screen.getByRole("button", { name: "Open Round 3" });
+    expect(primary).toHaveClass("button--primary");
+    // The pass sits inline next to the statement: it is never the only way.
+    const pass = screen.getByRole("button", {
+      name: /Pass track \w+ unchanged/,
+    });
+    expect(pass).toHaveClass("button--secondary");
+    expect(screen.getByText(/You cannot undo it\./)).toBeInTheDocument();
+    fireEvent.click(pass);
+    expect(
+      await screen.findByText(/Track passed unchanged/i),
+    ).toBeInTheDocument();
+  });
+
   it("locks the roster from mission control", async () => {
     setUrl("?demo=1&state=lock-ready");
     render(<App />);

@@ -24,10 +24,15 @@
 \*     due time, and a claim keeps it.
 \* A gap is a planned cell that has no offer: the plan gives it to no one, the
 \* planned person left before the round opened, or the pair is already seen.
+\* A hole is a planned cell whose person cannot take a turn now but did not
+\* leave: the person is paused, has no seed, or is at the claim cap. The round
+\* opens for everyone else, and the hole becomes a record with the status
+\* skipped_before_claim (D-052). The record does not mark the pair seen, and it
+\* starts the same fill-in flow as a stranded assignment.
 \* An auto-chain starts only from a stranded assignment, because
 \* on_slot_stranded is the only entry point. A gap can be host-listed or
 \* host-appointed. Exhaust opens a host decision only when a stranded
-\* assignment exists.
+\* assignment exists, so a hole opens a decision and a gap does not.
 \*
 \* The model checks the default ReofferAfterExpiry::Never policy: an expired
 \* pair is never offered again. The after-cooldown, last-resort, and
@@ -40,7 +45,7 @@ CONSTANTS Participants, Tracks, Rounds, Owner, Plan, Tier1,
           HandoffCap, RoundWindow, FillInClaimWindow, FillInEditWindow,
           HostDue, RestoreWindow,
           AutoChainOffers, HostList, MaxTime, NoOne,
-          InitialSeen, InitialFinished
+          InitialSeen, InitialFinished, Unavailable
 
 ASSUME Participants # {}
 ASSUME Tracks # {}
@@ -49,6 +54,7 @@ ASSUME NoOne \notin Participants
 ASSUME Owner \in [Tracks -> Participants \cup {NoOne}]
 ASSUME Plan \in [Rounds -> [Tracks -> Participants \cup {NoOne}]]
 ASSUME Tier1 \subseteq Participants
+ASSUME Unavailable \subseteq Participants
 ASSUME HandoffCap \in Nat
 ASSUME RoundWindow \in Nat
 ASSUME FillInClaimWindow \in Nat
@@ -252,14 +258,28 @@ PlannedPerson(r) ==
     ELSE NoOne
 
 \* The engine opens a planned offer when the person is active, does not own
-\* the track, and has not seen it. It does not check the handoff cap. The
-\* model does not check readiness or plan generation.
+\* the track, and has not seen it. A person who cannot take a turn now is in
+\* Unavailable, and the cell becomes a hole. The model does not check readiness
+\* or plan generation.
 CanPlan(r, t) ==
     LET p == Plan[r][t]
     IN IF p = NoOne THEN FALSE
        ELSE /\ membership[p] = "active"
+            /\ p \notin Unavailable
             /\ p /= Owner[t]
             /\ <<t, p>> \notin seen
+
+\* A planned cell whose person cannot take a turn now, and who did not leave.
+\* The cell becomes a hole with a skipped_before_claim record (D-052).
+PlannedUnavailable(r) ==
+    LET t == PlannedTrack(r)
+        p == Plan[r][t]
+    IN /\ HasPlannedCell(r)
+       /\ p /= NoOne
+       /\ membership[p] = "active"
+       /\ p \in Unavailable
+       /\ p /= Owner[t]
+       /\ <<t, p>> \notin seen
 
 PlannedPossible(r) ==
     HasPlannedCell(r) /\ CanPlan(r, PlannedTrack(r))
@@ -365,6 +385,12 @@ AppointRecord(t, p, r, tier, t1open) ==
 SkippedStatus(was_claimed) ==
     IF was_claimed THEN "skipped_after_claim" ELSE "skipped_before_claim"
 
+\* The record of a hole: a planned cell whose person cannot take a turn now.
+\* The status is terminal, so the fill-in flow treats the cell as stranded. The
+\* record does not mark the pair seen.
+HoleRecord(r, t, p) ==
+    [ PlannedRecord(r, t, p) EXCEPT !.status = "skipped_before_claim" ]
+
 \* ---------------------------------------------------------------------------
 \* Round open and the planned turn
 \* ---------------------------------------------------------------------------
@@ -377,10 +403,13 @@ HostOpenRound(r) ==
     /\ LET t == PlannedTrack(r)
            p == PlannedPerson(r)
            can == PlannedPossible(r)
+           hole == PlannedUnavailable(r)
        IN /\ opened' = opened \cup {r}
           /\ host_opened' = host_opened \cup {r}
           /\ round' = r
-          /\ planned' = (IF can THEN PlannedRecord(r, t, p) ELSE NoOffer)
+          /\ planned' = (IF can THEN PlannedRecord(r, t, p)
+                         ELSE IF hole THEN HoleRecord(r, t, p)
+                         ELSE NoOffer)
           /\ fill' = NoOffer
           /\ chain' = IdleChain
           /\ decision' = NoDecision
@@ -389,6 +418,26 @@ HostOpenRound(r) ==
           /\ UNCHANGED <<expired, now, membership, seen, regular_seen,
                           extra_used, budget_used, restore_person, restore_status,
                           restore_at, restore_answer_at, restored_round>>
+
+\* The round open opens a fill-in card for a hole (D-052). This is the
+\* host-appoints flow of on_slot_stranded: the host gets one card per hole. A
+\* genuine planned skip opens no card, and neither does a cell that already has
+\* an offer or a resolution. The model keeps one decision slot, so the card
+\* opens only while no chain holds it.
+OpenHoleCard ==
+    /\ planned /= NoOffer
+    /\ planned.source = "planned"
+    /\ planned.status = "skipped_before_claim"
+    /\ planned.person \in Unavailable
+    /\ planned.round = round
+    /\ decision = NoDecision
+    /\ chain.status = "idle"
+    /\ StrandedAssignment(<<planned.round, planned.track>>)
+    /\ decision' = <<planned.round, planned.track>>
+    /\ UNCHANGED <<now, membership, round, opened, host_opened, planned, fill,
+                    chain, seen, regular_seen, extra_used, budget_used,
+                    resolved_tracks, expired, restore_person, restore_status,
+                    restore_at, restore_answer_at, restored_round>>
 
 \* A disabled action. The mutation set enables it to show that the model has no
 \* silent round advance: only HostOpenRound may change round and opened.
@@ -866,6 +915,7 @@ RestoreExpire(p) ==
 
 Next ==
     \/ \E r \in Rounds : HostOpenRound(r)
+    \/ OpenHoleCard
     \/ AutoAdvance
     \/ \E cell \in Cells : StartAutoChain(cell)
     \/ \E cell \in Cells : StartHostList(cell)
@@ -948,6 +998,12 @@ NoExpiredReoffer ==
 NoOwnTrack ==
     /\ (planned /= NoOffer => planned.person /= Owner[planned.track])
     /\ (fill /= NoOffer => fill.person /= Owner[fill.track])
+
+\* A hole never consumes the round for the absent person: the pair stays out of
+\* the seen ledger, because the person never received the track (D-052).
+NoHoleSeen ==
+    (planned /= NoOffer /\ planned.status = "skipped_before_claim")
+        => <<planned.track, planned.person>> \notin seen
 
 Tier1BeforeTier2 ==
     chain.first_tier = 2 => chain.first_tier1_open = FALSE
@@ -1075,6 +1131,7 @@ Inv ==
     /\ NoRepeat
     /\ NoExpiredReoffer
     /\ NoOwnTrack
+    /\ NoHoleSeen
     /\ Tier1BeforeTier2
     /\ Tier2OnlyNoTier1
     /\ OneExtraPerRound

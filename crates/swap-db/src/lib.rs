@@ -23,7 +23,7 @@ pub use repos::{
     LateSeedRepo, MetaRepo, OutageHoldRecord, OutageHoldRepo, PackRecord, PackRepo,
     ParticipantRecord, ParticipantRepo, PlanAssignmentRecord, PlanCommitmentMeta, PlanRecord,
     PlanRepo, PrivacyRepo, ProcessedAttachmentRepo, RestoreRecord, RestoreRepo, RoundRepo,
-    SeedOwnerRepo, SeenPairRecord, SeenRepo, TrackCommentRecord, TrackCommentRepo, TrackRecord,
-    TrackRepo, TrackTitleRecord, TrackTitleRepo,
+    SeedOwnerRepo, SeedRefusalRecord, SeedRefusalRepo, SeenPairRecord, SeenRepo,
+    TrackCommentRecord, TrackCommentRepo, TrackRecord, TrackRepo, TrackTitleRecord, TrackTitleRepo,
 };
 pub use rusqlite::{Connection, Transaction, TransactionBehavior};

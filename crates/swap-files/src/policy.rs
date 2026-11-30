@@ -427,9 +427,12 @@ mod tests {
     use std::io::{Cursor, Write};
 
     fn zip_bytes(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        zip_bytes_with(entries, zip::CompressionMethod::Stored)
+    }
+
+    fn zip_bytes_with(entries: &[(&str, &[u8])], method: zip::CompressionMethod) -> Vec<u8> {
         let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
-        let options = zip::write::SimpleFileOptions::default()
-            .compression_method(zip::CompressionMethod::Stored);
+        let options = zip::write::SimpleFileOptions::default().compression_method(method);
         for (name, data) in entries {
             writer.start_file(*name, options).unwrap();
             writer.write_all(data).unwrap();
@@ -467,6 +470,20 @@ mod tests {
         assert!(matches!(
             FilePolicy::from_extensions(["zip"]).validate("pack.zip", &bytes),
             Err(FileError::UnsafeArchive(message)) if message == "too many entries"
+        ));
+    }
+
+    // scenario: An archive bomb is refused
+    #[test]
+    fn rejects_a_zip_with_a_high_expansion_ratio() {
+        let zeros = vec![0u8; 1024 * 1024];
+        let bytes = zip_bytes_with(
+            &[("bomb.it", zeros.as_slice())],
+            zip::CompressionMethod::Deflated,
+        );
+        assert!(matches!(
+            FilePolicy::from_extensions(["zip"]).validate("pack.zip", &bytes),
+            Err(FileError::UnsafeArchive(message)) if message == "compression ratio is too high"
         ));
     }
 

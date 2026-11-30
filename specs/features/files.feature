@@ -44,7 +44,6 @@ Feature: Files, packs, and metadata
     And the bot offers a link download or a host import
     And the app records which fallback the host used
 
-  @pending
   Scenario: A corrupt file is rejected
     Given a truncated module file
     When a participant submits the file
@@ -70,14 +69,12 @@ Feature: Files, packs, and metadata
     Then the host can import the file manually
     And the app records the source
 
-  @pending
   Scenario: A stored file has a stable identity
     Given a stored file
     Then the app records its hash, size, extension, and storage path
     And the app gives the UI an opaque file ID
     And the UI never receives the absolute path
 
-  @pending
   Scenario: The host previews a module
     Given a stored module file
     When the host opens the preview

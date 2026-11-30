@@ -120,6 +120,14 @@ pub fn participant_copy_defects(text: &str) -> Vec<&'static str> {
     if plain.to_lowercase().contains("time button") {
         defects.push("a button that does not exist");
     }
+    // MSW-200: a refused seed must name the reason. The old sentence taught
+    // nothing, so this exact sentence cannot come back.
+    if plain
+        .to_lowercase()
+        .contains("not allowed. check the format and size")
+    {
+        defects.push("a refusal with no reason");
+    }
     // The reveal DM deliberately names each track and its code. Every other
     // participant DM names a track by its title, or by "track" and the code.
     if !is_reveal_dm(text) && has_bare_track_code(&plain) {
@@ -393,6 +401,44 @@ mod tests {
     fn a_reveal_dm_with_titles_and_the_seed_owner_passes() {
         let text = "Sunday Swap is live — the reveal is here.\n\nYou edited:\n• **Midnight Draft** — started by Mira.\n• Track S7F3A — started by Jonas.\n\nEvery track and all credits are in <#900000000000000012>. A track without a title keeps its code.";
         assert_eq!(participant_copy_defects(text), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_vague_seed_refusal_fails_the_guard() {
+        // MSW-200: the old sentence named no reason, so it must not return.
+        assert_eq!(
+            participant_copy_defects("That seed file is not allowed. Check the format and size."),
+            vec!["a refusal with no reason"]
+        );
+    }
+
+    #[test]
+    fn every_seed_refusal_sentence_passes_the_guard() {
+        use swap_engine::copy::{
+            seed_refused_archive, seed_refused_audio, seed_refused_empty, seed_refused_extension,
+            seed_refused_mismatch, seed_refused_name, seed_refused_no_extension, seed_refused_tags,
+            seed_refused_too_large, seed_refused_unknown, seed_refused_unreadable,
+        };
+        let formats = ["it".to_string(), "xm".to_string(), "wav".to_string()];
+        for text in [
+            seed_refused_too_large(9_961_472, 8_388_608),
+            seed_refused_empty(),
+            seed_refused_no_extension(),
+            seed_refused_extension("ogg", &formats),
+            seed_refused_unknown(),
+            seed_refused_mismatch("it", "an XM module", "xm"),
+            seed_refused_name(),
+            seed_refused_archive(),
+            seed_refused_unreadable(),
+            seed_refused_tags(),
+            seed_refused_audio(),
+        ] {
+            assert_eq!(
+                participant_copy_defects(&text),
+                Vec::<&str>::new(),
+                "{text}"
+            );
+        }
     }
 
     #[test]

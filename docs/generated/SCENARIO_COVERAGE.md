@@ -2,7 +2,7 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 480 scenarios. Mapped: 365. Pending: 115. Exempt: 0.
+Total: 480 scenarios. Mapped: 372. Pending: 108. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
@@ -11,7 +11,7 @@ Total: 480 scenarios. Mapped: 365. Pending: 115. Exempt: 0.
 | `core_invariants.feature` (cucumber) | 7 | 7 | 0 | 0 |
 | `deadlines_and_extensions.feature` | 35 | 27 | 8 | 0 |
 | `delivery.feature` | 21 | 12 | 9 | 0 |
-| `files.feature` | 29 | 18 | 11 | 0 |
+| `files.feature` | 29 | 21 | 8 | 0 |
 | `fill_ins.feature` | 32 | 30 | 2 | 0 |
 | `groups.feature` | 15 | 11 | 4 | 0 |
 | `handover.feature` | 5 | 3 | 2 | 0 |
@@ -19,10 +19,10 @@ Total: 480 scenarios. Mapped: 365. Pending: 115. Exempt: 0.
 | `join_and_seed.feature` | 63 | 48 | 15 | 0 |
 | `ops.feature` | 95 | 84 | 11 | 0 |
 | `participation.feature` | 14 | 11 | 3 | 0 |
-| `privacy.feature` | 8 | 2 | 6 | 0 |
+| `privacy.feature` | 8 | 3 | 5 | 0 |
 | `reveal.feature` | 27 | 15 | 12 | 0 |
 | `scheduling.feature` | 23 | 18 | 5 | 0 |
-| `security.feature` | 10 | 3 | 7 | 0 |
+| `security.feature` | 10 | 6 | 4 | 0 |
 | `ux_guidance.feature` | 1 | 1 | 0 | 0 |
 
 ## Unmapped scenarios
@@ -80,10 +80,7 @@ Total: 480 scenarios. Mapped: 365. Pending: 115. Exempt: 0.
 - The pack check reports an unknown sample (pending)
 - Added instruments and altered pack samples are allowed (pending)
 - An oversized file uses the fallback (pending)
-- A corrupt file is rejected (pending)
 - The bot downloads an external link (pending)
-- A stored file has a stable identity (pending)
-- The host previews a module (pending)
 - The app names what is lost without the audio tool (pending)
 - An unreadable pack zip is refused (pending)
 
@@ -151,7 +148,6 @@ Total: 480 scenarios. Mapped: 365. Pending: 115. Exempt: 0.
 ### `privacy.feature`
 
 - Joining records consent (pending)
-- Telemetry is off by default (pending)
 - Diagnostics are redacted (pending)
 - Backups expire (pending)
 - The album license is stated (pending)
@@ -182,10 +178,7 @@ Total: 480 scenarios. Mapped: 365. Pending: 115. Exempt: 0.
 
 ### `security.feature`
 
-- The token never reaches the UI or a log (pending)
-- File bytes never cross the IPC boundary (pending)
 - An executable is blocked (pending)
-- An archive bomb is refused (pending)
 - A parser crash does not crash the app (pending)
 - The bot uses no privileged intents or self-bot (pending)
 - A co-host mapping view is audited (pending)

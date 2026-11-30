@@ -43,6 +43,8 @@ import { buildQueue, type QueueItem } from "./mission/Queue";
 import {
   allSeedsIn,
   canCloseJoin,
+  emptyTracksLine,
+  exchangeRangeLine,
   gapLine,
   joinCard,
   missionPhaseLine,
@@ -199,6 +201,17 @@ export function MissionControlView({
   const event = data.event;
   const queue = buildQueue(data, bot);
   const zone = timezone;
+  // The closing round's tracks that will stay empty, and the stranded turns
+  // that get their pass inline on the next-step card (MSW-253).
+  const closingRound = data.rounds.find(
+    (row) => row.state === "current" && row.kind === "exchange",
+  );
+  const emptyTracks = closingRound
+    ? closingRound.cells.flatMap((cell, index) =>
+        cell === "gap" ? [closingRound.trackCodes[index]] : [],
+      )
+    : [];
+  const strandedTurns = (data.unresolved ?? []).filter((turn) => turn.passOnly);
   const moveDeadlineAt = moveDeadline
     ? zonedEpoch(moveDeadline, zone)
     : Number.NaN;
@@ -315,6 +328,11 @@ export function MissionControlView({
             zone={zone}
             overview={data.asyncOverview}
             nextAction={data.nextAction}
+            emptyTracks={emptyTracks}
+            passTurns={strandedTurns}
+            onPassFillIn={(trackCode, roundNo) => {
+              void onPassFillIn(trackCode, roundNo);
+            }}
             onAction={onAction}
             onConfirmReveal={() => setConfirmReveal(true)}
             // In the Join phase the seed card owns the close-and-lock dialog:
@@ -670,6 +688,9 @@ function QuietState({
   zone,
   overview,
   nextAction,
+  emptyTracks,
+  passTurns,
+  onPassFillIn,
   onAction,
   onConfirmReveal,
   onConfirmLock,
@@ -679,6 +700,11 @@ function QuietState({
   zone?: string;
   overview?: MissionControl["asyncOverview"];
   nextAction: MissionControl["nextAction"];
+  /** The tracks in the closing round that have no file. */
+  emptyTracks: string[];
+  /** The unresolved turns of the closing round that no person can take. */
+  passTurns: NonNullable<MissionControl["unresolved"]>;
+  onPassFillIn: (trackCode: string, roundNo: number) => void;
   onAction: (label: string) => void;
   onConfirmReveal: () => void;
   onConfirmLock: () => void;
@@ -727,6 +753,14 @@ function QuietState({
   // A step with work uses the same Next step card as the queue in every
   // phase; only a truly quiet page uses the calm check line.
   if (action) {
+    // Opening the next round or the reveal leaves the empty tracks empty. The
+    // card states them, and a stranded turn gets its pass inline (MSW-253):
+    // the irreversible pass is never the only way forward.
+    const opening =
+      action.label.startsWith("Open Round ") ||
+      action.label.startsWith("Reveal");
+    const stranded = opening ? passTurns : [];
+    const empty = opening ? emptyTracksLine(emptyTracks) : null;
     return (
       <div className="queue">
         <section className="card next-call" aria-labelledby="quiet-title">
@@ -740,6 +774,7 @@ function QuietState({
             {action.detail ? (
               <p className="queue__consequence">{action.detail}</p>
             ) : null}
+            {empty ? <p className="queue__consequence">{empty}</p> : null}
           </div>
           <div className="queue__actions">
             <Button
@@ -749,6 +784,19 @@ function QuietState({
             >
               {action.label}
             </Button>
+            {stranded.map((turn) => (
+              <div key={turn.trackCode}>
+                <Button
+                  variant="secondary"
+                  onClick={() => onPassFillIn(turn.trackCode, turn.roundNo)}
+                >
+                  Pass track {turn.trackCode} unchanged
+                </Button>
+                <span className="field-help">
+                  It goes on unchanged. You cannot undo it.
+                </span>
+              </div>
+            ))}
           </div>
         </section>
       </div>
@@ -1274,11 +1322,9 @@ function SeedRoundCard({
           <p className="card__subtitle">
             {asyncMode
               ? `Each participant makes one track${make}. When intake closes, the roster locks and the queue opens.`
-              : `Each seeded participant makes one track${make}. Round 1 is the seed round and counts in the event length. ${
-                  event.totalRounds
-                    ? `Rounds 2 to ${event.totalRounds} are editing rounds.`
-                    : "The later rounds are editing rounds."
-                } A person without a seed becomes a fill-in when the roster locks.`}
+              : `Each seeded participant makes one track${make}. Round 1 is the seed round and counts in the event length. ${exchangeRangeLine(
+                  event.totalRounds,
+                )} A person without a seed becomes a fill-in when the roster locks.`}
           </p>
         </div>
         <StatusChip tone={seedTone}>

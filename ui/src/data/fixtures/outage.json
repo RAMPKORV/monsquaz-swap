@@ -560,6 +560,10 @@
             "value": "anonymous_aggregate"
           },
           {
+            "label": "Status post",
+            "value": "Yes"
+          },
+          {
             "label": "Swap cadence",
             "value": "K rounds"
           }
@@ -1173,6 +1177,18 @@
           "id": "reveal",
           "label": "Reveal",
           "state": "next"
+        }
+      ],
+      "unresolved": [
+        {
+          "passOnly": false,
+          "roundNo": 3,
+          "trackCode": "SP6SB8"
+        },
+        {
+          "passOnly": false,
+          "roundNo": 3,
+          "trackCode": "SUENNZ"
         }
       ],
       "writer": null
@@ -3697,6 +3713,7 @@
         "roundWindowHours": 48,
         "rounds": null,
         "scheduleVisibility": "Hidden",
+        "statusPost": true,
         "swapCadence": "K rounds"
       },
       "editable": [

@@ -14,6 +14,7 @@ use swap_db::{
 
 use crate::engine::{EngineError, begin_transition, commit, parse_settings};
 use crate::settings::{EventSettings, ExpiryProtection, FillInFlow, Mode, ReofferAfterExpiry};
+use crate::status_post;
 
 /// When the settings of an event lock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,6 +83,7 @@ const FIELDS: &[(&str, &str)] = &[
     ("fill_in_window", "The fill-in edit window"),
     ("fill_in_claim_window", "The fill-in claim window"),
     ("fill_in_flow", "The fill-in flow"),
+    ("status_post", "The status post"),
 ];
 
 /// The fields that the classic planner reads. A change clears a plan.
@@ -230,6 +232,7 @@ pub fn update_event_settings(
         }
     }
     commit(transaction)?;
+    status_post::refresh_quietly(db, event_id, None, now);
     Ok(SettingsUpdate {
         plan_cleared,
         notice,
@@ -427,6 +430,10 @@ fn setting_values(name: &str, settings: &EventSettings) -> BTreeMap<&'static str
             FillInFlow::HostList => "Host list",
         }
         .to_string(),
+    );
+    values.insert(
+        "status_post",
+        if settings.status_post { "On" } else { "Off" }.to_string(),
     );
     values
 }

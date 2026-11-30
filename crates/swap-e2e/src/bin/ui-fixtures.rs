@@ -863,6 +863,47 @@ fn round_ready() -> Result<Value> {
     )
 }
 
+/// Round 2 is resolved apart from stranded tracks (MSW-253): two people
+/// skipped and one missed the deadline, and nobody finished a turn. No person
+/// can take an empty track, so Round 3 is the next step.
+fn stranded_round() -> Result<Value> {
+    let mut shape = Shape::classic();
+    shape.seeded = 3;
+    shape.fill_ins = 0;
+    shape.rounds = Some(2);
+    let mut world = World::new()?;
+    world.create(&shape)?;
+    world.at(CREATED + HOUR)?;
+    world.pack_and_open(CREATED + 7 * DAY)?;
+    for index in 0..world.people.len() {
+        world.join(index, CREATED + 2 * HOUR + index as i64 * 5 * HOUR)?;
+    }
+    world.lock_and_plan(CREATED + 7 * DAY)?;
+    world.start(CREATED + 7 * DAY + 2 * HOUR)?;
+    let offered = world.open(0, R3_CLOSE - 4 * DAY)?;
+    for (index, assignment) in offered.iter().enumerate() {
+        let at = R3_CLOSE - 4 * DAY + HOUR + index as i64 * 1_800;
+        if index < 2 {
+            world.claim_one(assignment, at)?;
+            skip(
+                &world.db,
+                &world.event,
+                &assignment.participant_id,
+                at + HOUR,
+            )
+            .map_err(err)?;
+        }
+    }
+    // The last offer expires. Nobody submits a file, so no person is free to
+    // take an empty track.
+    tick_deadlines(&world.db, R3_CLOSE - 2 * DAY).map_err(err)?;
+    world.at(R3_CLOSE - 2 * DAY + HOUR)?;
+    world.snapshot(
+        "stranded-round",
+        "Round 2 is complete apart from tracks that no person can take. Round 3 is ready to open.",
+    )
+}
+
 fn long() -> Result<Value> {
     let mut shape = Shape::classic();
     shape.name = "Night Shift Vol. 2: The Extended Director's Cut With Bonus Patterns";
@@ -1278,13 +1319,14 @@ fn run(out: &Path) -> Result<()> {
     let mut names = Vec::new();
     // New states go last: worlds share one event counter and one plan
     // generator, so a new world earlier would re-roll every fixture after it.
-    let added: [(&str, Phase); 6] = [
+    let added: [(&str, Phase); 7] = [
         ("join-empty", join_empty),
         ("join-seeded", join_seeded),
         ("join-closed", join_closed),
         ("join-offline", join_offline),
         ("fill-in-assigned", fill_in_assigned),
         ("reveal-untitled", reveal_untitled),
+        ("stranded-round", stranded_round),
     ];
     for (name, phase) in phases
         .iter()

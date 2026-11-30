@@ -56,6 +56,19 @@ pub struct MissionControlDto {
     /// Slots the host passed unchanged. The queue hides their gap cards, so a
     /// pass never reopens the same card (MSW-243).
     passed_turns: Vec<PassedTurnDto>,
+    /// The current round's turns with no resolution yet (MSW-253). A gap card
+    /// appears only for these, so a skipped turn never asks again.
+    unresolved: Vec<UnresolvedTurnDto>,
+}
+
+/// One turn in the open round that still needs a resolution.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnresolvedTurnDto {
+    track_code: String,
+    round_no: u32,
+    /// No person can take the track, so the pass is the only resolution.
+    pass_only: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -622,6 +635,10 @@ pub struct EventDraftDto {
     fill_in_claim_window_hours: Option<i64>,
     #[serde(default)]
     fill_in_flow: Option<FillInFlow>,
+    /// Keep one status post in the announcement channel (MSW-196). The
+    /// default is on. A missing value keeps the stored value.
+    #[serde(default)]
+    status_post: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -932,6 +949,7 @@ fn settings_from_draft(draft: &EventDraftDto, base: &EventSettings) -> EventSett
         fill_in_window_secs: draft.fill_in_window_hours.unwrap_or(24) * 3600,
         fill_in_claim_window_secs: draft.fill_in_claim_window_hours.unwrap_or(6) * 3600,
         fill_in_flow: draft.fill_in_flow.unwrap_or_default(),
+        status_post: draft.status_post.unwrap_or(base.status_post),
         // shortcut: the setup UI has no skip visibility control, add one when setup gains reveal options
         ..base.clone()
     }
@@ -970,6 +988,7 @@ fn default_draft() -> EventDraftDto {
         fill_in_window_hours: Some(24),
         fill_in_claim_window_hours: Some(6),
         fill_in_flow: Some(FillInFlow::HostAppoints),
+        status_post: Some(true),
     }
 }
 
@@ -1031,6 +1050,7 @@ fn draft_from(event: &EventRecord, settings: &EventSettings) -> EventDraftDto {
         fill_in_window_hours: Some(settings.fill_in_window_secs / 3600),
         fill_in_claim_window_hours: Some(settings.fill_in_claim_window_secs / 3600),
         fill_in_flow: Some(settings.fill_in_flow),
+        status_post: Some(settings.status_post),
     }
 }
 
@@ -1228,12 +1248,29 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
         1
     } else if current_exchange > 0 {
         current_exchange + 1
+    } else if seed_round.is_some() {
+        // The seed round is Round 1, complete, before Round 2 opens. Never
+        // "Round 0 complete" (MSW-253).
+        1
     } else {
         0
     };
+    // The current round is complete apart from stranded turns when the only
+    // unresolved turns are tracks that no person can take (MSW-253). Then
+    // nothing is open and the next step is the next round.
+    let stranded_only = if current_exchange > 0 && settings.mode == Mode::Classic {
+        let turns = unresolved_turns(db, &event.id, current_exchange - 1)
+            .map_err(|error| error.to_string())?;
+        !turns.is_empty()
+            && turns
+                .iter()
+                .all(|turn| turn_is_stranded(db, &event.id, turn))
+    } else {
+        false
+    };
     let round_deadline_at = if seed_round_open {
         seed_deadline_at
-    } else if round > 0 {
+    } else if round >= 2 {
         RoundRepo::get(db.conn(), &event.id, round)
             .map_err(|error| error.to_string())?
             .and_then(|record| record.deadline_at)
@@ -1254,6 +1291,7 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
         )
     }) || (!seed_round_open
         && current_exchange > 0
+        && !stranded_only
         && !unresolved_turns(db, &event.id, current_exchange - 1)
             .map(|turns| turns.is_empty())
             .unwrap_or(true));
@@ -1499,7 +1537,12 @@ pub async fn host_update_event(
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
         let host_settings = read_settings(&app).unwrap_or_default();
-        update_host_event(&db, draft, &host_settings.timezone)
+        let data = update_host_event(&db, draft, &host_settings.timezone);
+        if data.is_ok() {
+            #[cfg(feature = "live")]
+            app.state::<crate::live_runtime::LiveRuntime>().wake();
+        }
+        data
     })
     .await
 }
@@ -2514,6 +2557,80 @@ pub async fn host_export_handover(
     .await
 }
 
+/// Save the runbook ZIP: one Markdown page and one printable page.
+#[tauri::command]
+pub async fn host_export_runbook(app: AppHandle, path: String) -> Result<(), String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let now = now_secs();
+        let zip =
+            swap_engine::runbook_zip(&db, &event.id, now).map_err(|error| error.to_string())?;
+        fs::write(&path, zip).map_err(|error| error.to_string())?;
+        AuditRepo::insert(
+            db.conn(),
+            &event.id,
+            now,
+            "Host",
+            "Runbook exported",
+            Some(&event.name),
+            "{}",
+        )
+        .map_err(|_| ACTION_NOT_RECORDED.to_string())?;
+        Ok(())
+    })
+    .await
+}
+
+/// One person's folder in the keepsake ZIP. The host uses the name to choose
+/// the recipient. The ZIP itself holds no name before the reveal.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeepsakeFolderDto {
+    folder: String,
+    user_id: String,
+    display_name: String,
+    tracks: Vec<String>,
+}
+
+/// Save the keepsake ZIP and return the host-only folder map.
+#[tauri::command]
+pub async fn host_export_keepsakes(
+    app: AppHandle,
+    path: String,
+) -> Result<Vec<KeepsakeFolderDto>, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let store = open_store(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let now = now_secs();
+        let batch = swap_engine::keepsakes(&db, &store, &event.id, now)
+            .map_err(|error| error.to_string())?;
+        fs::write(&path, batch.zip).map_err(|error| error.to_string())?;
+        AuditRepo::insert(
+            db.conn(),
+            &event.id,
+            now,
+            "Host",
+            "Keepsakes exported",
+            Some(&event.name),
+            &serde_json::json!({ "folders": batch.folders.len() }).to_string(),
+        )
+        .map_err(|_| ACTION_NOT_RECORDED.to_string())?;
+        Ok(batch
+            .folders
+            .into_iter()
+            .map(|folder| KeepsakeFolderDto {
+                folder: folder.folder,
+                user_id: folder.user_id,
+                display_name: folder.display_name,
+                tracks: folder.tracks,
+            })
+            .collect())
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn host_repair_groups(app: AppHandle) -> Result<PlanDataDto, String> {
     crate::off_main_thread(move || {
@@ -3299,6 +3416,35 @@ fn people_need_seed(count: usize) -> String {
     }
 }
 
+/// True when no person can take this unresolved turn, so a pass is the only
+/// resolution (MSW-253).
+fn turn_is_stranded(db: &Db, event_id: &str, turn: &swap_engine::UnresolvedTurn) -> bool {
+    swap_engine::fill_in_candidates(db, event_id, &turn.track_code, turn.round, now_secs())
+        .map(|candidates| candidates.is_empty())
+        .unwrap_or(false)
+        && swap_engine::fill_in_passable(db, event_id, &turn.track_code, turn.round)
+            .unwrap_or(false)
+}
+
+/// The turns of one exchange round with no resolution yet, and whether no
+/// person can take each one. The queue asks only for these turns (MSW-253).
+fn unresolved_dtos(
+    db: &Db,
+    event_id: &str,
+    round_index: u32,
+) -> Result<Vec<UnresolvedTurnDto>, String> {
+    let mut turns = Vec::new();
+    for turn in unresolved_turns(db, event_id, round_index).map_err(|error| error.to_string())? {
+        let pass_only = turn_is_stranded(db, event_id, &turn);
+        turns.push(UnresolvedTurnDto {
+            track_code: turn.track_code,
+            round_no: turn.round,
+            pass_only,
+        });
+    }
+    Ok(turns)
+}
+
 /// A pending assignment that blocks the reveal. Assignment rounds are
 /// zero-based exchange indexes, so Round = index + 2. The host can see
 /// titles, so a titled track reads "Title (CODE)". An async event speaks of
@@ -3354,6 +3500,11 @@ fn publish_blockers(
     let mut blockers = Vec::new();
     for round in 0..plan.rounds {
         for turn in unresolved_turns(db, event_id, round).map_err(|error| error.to_string())? {
+            // A turn that no person can take no longer blocks the reveal: the
+            // reveal passes it unchanged (MSW-253).
+            if turn_is_stranded(db, event_id, &turn) {
+                continue;
+            }
             let name = participants
                 .iter()
                 .find(|person| person.user_id == turn.participant_id)
@@ -3903,6 +4054,7 @@ fn mission_control_with_health(
             async_overview: None,
             rounds: Vec::new(),
             passed_turns: Vec::new(),
+            unresolved: Vec::new(),
         });
     };
     let event_summary = summary(db, &event)?;
@@ -4050,10 +4202,19 @@ fn mission_control_with_health(
             tone: "attention".to_string(),
         })
     } else if matches!(event.state, EventState::Active) {
-        let unresolved_here = event_summary.round >= 2
-            && !unresolved_turns(db, &event.id, event_summary.round - 2)
-                .map(|turns| turns.is_empty())
-                .unwrap_or(true);
+        let current_index = event_summary.round.checked_sub(2);
+        let turns = current_index
+            .map(|index| unresolved_turns(db, &event.id, index))
+            .transpose()
+            .map_err(|error| error.to_string())?
+            .unwrap_or_default();
+        // A stranded turn is one that no person can take. Opening the next
+        // round passes it unchanged, so it is not a dead end (MSW-253).
+        let only_stranded = !turns.is_empty()
+            && turns
+                .iter()
+                .all(|turn| turn_is_stranded(db, &event.id, turn));
+        let unresolved_here = !turns.is_empty() && !only_stranded;
         if settings_json.mode == Mode::Async {
             Some(NextActionDto {
                 eyebrow: "Next action".to_string(),
@@ -4200,6 +4361,48 @@ fn mission_control_with_health(
             outage_to: None,
             pass_only: false,
         });
+    }
+    // MSW-258: a refused seed is a host alert. One card per participant,
+    // track, and reason. The card names the reason and the fix, and never the
+    // track code. An accepted seed resolves the row, so the card goes. The
+    // card lives while the app still takes seeds: the open seed round, or an
+    // async event that accepts late seeds.
+    let takes_late_seeds = settings_json.mode == Mode::Async
+        && settings_json.async_late_seeds == Some(true)
+        && event.state == EventState::Active;
+    if ((!roster_locked && event_summary.seed_round_open) || takes_late_seeds)
+        && let Ok(refusals) = swap_db::SeedRefusalRepo::list_open(db.conn(), &event.id)
+    {
+        for refusal in refusals {
+            decisions.push(DecisionDto {
+                id: format!("seed-refused-{}-{}", refusal.user_id, refusal.reason_code),
+                kind: "Seeds".to_string(),
+                title: format!("{} sent a seed that was refused", refusal.display_name),
+                detail: format!(
+                    "File {}: {} {}",
+                    refusal.filename, refusal.reason, refusal.fix
+                ),
+                due: "Before roster lock".to_string(),
+                action_label: "Review participants".to_string(),
+                assignment_id: None,
+                decision_id: None,
+                requested_hours: None,
+                deadline: None,
+                new_deadline: None,
+                extensions_used: None,
+                due_at: Some(refusal.created_at),
+                track_code: None,
+                round_no: None,
+                can_reoffer: false,
+                holder_name: Some(refusal.display_name.clone()),
+                holder_state: None,
+                holder_id: None,
+                holder_strikes: 0,
+                outage_from: None,
+                outage_to: None,
+                pass_only: false,
+            });
+        }
     }
     // A decision from an earlier phase is not a call to action. The reveal
     // closes every open decision; an older backup can still hold one, so the
@@ -4574,6 +4777,22 @@ fn mission_control_with_health(
         None
     };
     let rounds = round_rows(db, &event, &event_summary)?;
+    let unresolved = if settings_json.mode == Mode::Classic {
+        event_summary
+            .round
+            .checked_sub(2)
+            .filter(|_| {
+                matches!(
+                    event.state,
+                    EventState::Active | EventState::Paused | EventState::Signup
+                )
+            })
+            .map(|index| unresolved_dtos(db, &event.id, index))
+            .transpose()?
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
     let mut passed: Vec<(u32, String)> = swap_engine::host_passed_slots(db.conn(), &event.id)
         .map_err(|error| error.to_string())?
         .into_iter()
@@ -4602,6 +4821,7 @@ fn mission_control_with_health(
         rounds,
         audio,
         passed_turns,
+        unresolved,
     })
 }
 
@@ -5705,6 +5925,40 @@ mod tests {
         assert!(!json.contains("secret"));
     }
 
+    // scenario: File bytes never cross the IPC boundary
+    #[test]
+    fn the_reveal_version_dto_carries_only_an_opaque_file_id() {
+        let dto = RevealShowVersionDto {
+            version: 2,
+            holder_id: "u1".to_string(),
+            holder_name: "Mira".to_string(),
+            role: "edit".to_string(),
+            round: Some(1),
+            file_id: "00112233445566778899aabbccddeeff".to_string(),
+            extension: "it".to_string(),
+            created_at: 1_700_000_000,
+            playable: true,
+            final_version: false,
+        };
+        let json = serde_json::to_value(&dto).unwrap();
+        let object = json.as_object().unwrap();
+
+        assert_eq!(object["fileId"], "00112233445566778899aabbccddeeff");
+        for forbidden in [
+            "bytes",
+            "storagePath",
+            "storage_path",
+            "sha256",
+            "path",
+            "url",
+        ] {
+            assert!(!object.contains_key(forbidden), "{forbidden}: {json}");
+        }
+        let encoded = json.to_string();
+        assert!(!encoded.contains("/home"), "{encoded}");
+        assert!(!encoded.contains("files/"), "{encoded}");
+    }
+
     fn test_db(name: &str) -> (Db, PathBuf) {
         let directory = std::env::temp_dir().join(format!("monsquaz-{name}-{}", now_nanos()));
         fs::create_dir_all(&directory).unwrap();
@@ -5958,7 +6212,8 @@ mod tests {
         assert!(mission.next_action.is_none());
         assert_eq!(mission.rounds[1].state, "current");
 
-        // The reveal names the exact turn and carries the link target.
+        // The reveal names the live turn and carries the link target. The
+        // expired turn is stranded, so it no longer blocks (MSW-253).
         let blockers = publish_blockers(
             &db,
             &event_id,
@@ -5966,31 +6221,64 @@ mod tests {
             &Mode::Classic,
         )
         .unwrap();
+        let live = AssignmentRepo::list_active(db.conn(), &event_id).unwrap();
+        let live_turn = live.first().expect("one offer is still live");
         let turn = blockers
             .iter()
-            .find(|blocker| blocker.track_code.as_deref() == Some(assignment.track_code.as_str()))
+            .find(|blocker| blocker.track_code.as_deref() == Some(live_turn.track_code.as_str()))
             .expect("the reveal names the blocking turn");
         assert_eq!(turn.round_no, Some(2));
+        assert!(turn.message.contains("no final file"), "{}", turn.message);
         assert!(
-            turn.message.contains("the offer expired"),
-            "{}",
-            turn.message
+            blockers.iter().all(
+                |blocker| blocker.track_code.as_deref() != Some(assignment.track_code.as_str())
+            ),
+            "a stranded turn does not block the reveal"
         );
         // One line per blocker: the fix is the queue action, not a sentence.
-        assert!(turn.message.ends_with("the offer expired."));
+        assert!(turn.message.ends_with('.'));
 
-        // The host expires each offer and passes each track. Every turn is
-        // resolved, so the round closes; the reveal names none of them.
+        // The host expires each offer. Nobody can take an empty track, so
+        // every turn is stranded and the reveal is the next step, without a
+        // separate pass first (MSW-253).
         for active in AssignmentRepo::list_active(db.conn(), &event_id).unwrap() {
             let deadline = active.claim_deadline_at.or(active.due_at).unwrap_or(due);
             swap_engine::expire_offer(&db, &event_id, &active.id, deadline).unwrap();
         }
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        let summary = mission.event.as_ref().unwrap();
+        assert_eq!(summary.phase, "rounds-complete");
+        assert!(matches!(
+            mission
+                .next_action
+                .as_ref()
+                .map(|action| action.action_label.as_str()),
+            Some("Reveal event") | Some("Map the reveal channel")
+        ));
+        assert_eq!(mission.unresolved.len(), 3);
+        assert!(mission.unresolved.iter().all(|turn| turn.pass_only));
+        // The reveal names none of them: the reveal passes them unchanged.
+        let blockers = publish_blockers(
+            &db,
+            &event_id,
+            &std::collections::HashMap::new(),
+            &Mode::Classic,
+        )
+        .unwrap();
+        assert!(
+            blockers.is_empty(),
+            "a stranded turn does not block the reveal: {blockers:?}"
+        );
+
+        // The host passes each track from the card. Every turn is resolved,
+        // and the reveal names none of them.
         for turn in swap_engine::unresolved_turns(&db, &event_id, 0).unwrap() {
             pass_fill_in_unchanged(&db, &event_id, &turn.track_code, turn.round, due + 1).unwrap();
         }
         let mission = mission_control(&db, &SettingsDto::default()).unwrap();
         let summary = mission.event.as_ref().unwrap();
         assert_eq!(summary.phase, "rounds-complete");
+        assert!(mission.unresolved.is_empty());
         // The passed slots stay off the mission queue after the pass.
         assert_eq!(mission.passed_turns.len(), 3);
         assert!(
@@ -7328,7 +7616,8 @@ mod tests {
             "Open Round 2"
         );
         assert_eq!(mission.event.as_ref().unwrap().stage, "Active");
-        assert_eq!(mission.event.as_ref().unwrap().round, 0);
+        // The seed round is Round 1, complete, so the next round is 2.
+        assert_eq!(mission.event.as_ref().unwrap().round, 1);
 
         let event = current_event(&db).unwrap().unwrap();
         open_round(&db, &event.id, 0, now_secs()).unwrap();
@@ -7415,6 +7704,133 @@ mod tests {
         fs::remove_dir_all(directory).unwrap();
     }
 
+    // MSW-258: one host card per participant, track, and reason. The card
+    // names the person and the fix, never the track code. A retry storm keeps
+    // one card, and the card goes when the seed arrives.
+    #[test]
+    fn a_refused_seed_is_one_host_card_until_the_seed_arrives() {
+        let (db, directory) = test_db("seed-refused-card");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Refusals".to_string(),
+                rounds: Some(2),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        seed_person(&db, &created.id, "u-dana", "Dana");
+        seed_person(&db, &created.id, "u-eli", "Eli");
+        let record = swap_db::SeedRefusalRecord {
+            event_id: created.id.clone(),
+            user_id: "u-dana".to_string(),
+            track_code: String::new(),
+            reason_code: "too_large".to_string(),
+            display_name: "Dana".to_string(),
+            filename: "R15.it".to_string(),
+            reason: "That file is 23.8 MB. This event takes up to 8 MB. Send a smaller file."
+                .to_string(),
+            fix: "Ask them for a smaller export, or raise the event's file limit.".to_string(),
+            created_at: now_secs(),
+        };
+        assert!(
+            swap_db::SeedRefusalRepo::record(db.conn(), &record).unwrap(),
+            "the first refusal is a new card"
+        );
+        // A retry with the same reason is the same refusal.
+        assert!(
+            !swap_db::SeedRefusalRepo::record(db.conn(), &record).unwrap(),
+            "a repeated refusal adds no card"
+        );
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        let cards: Vec<_> = mission
+            .decisions
+            .iter()
+            .filter(|decision| decision.id.starts_with("seed-refused-"))
+            .collect();
+        assert_eq!(cards.len(), 1);
+        assert!(cards[0].title.contains("Dana"));
+        assert!(cards[0].detail.contains("R15.it"));
+        assert!(cards[0].detail.contains("23.8 MB"));
+        assert!(cards[0].detail.contains("raise the event's file limit"));
+        assert!(cards[0].track_code.is_none());
+        assert!(!cards[0].detail.contains("Eli"));
+
+        // A different reason is a different card.
+        let mut empty = record.clone();
+        empty.reason_code = "empty".to_string();
+        empty.reason =
+            "That file is empty. Export the track again and send the new file.".to_string();
+        assert!(swap_db::SeedRefusalRepo::record(db.conn(), &empty).unwrap());
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        assert_eq!(
+            mission
+                .decisions
+                .iter()
+                .filter(|decision| decision.id.starts_with("seed-refused-"))
+                .count(),
+            2
+        );
+
+        // The seed arrived: every card for that person goes.
+        swap_db::SeedRefusalRepo::resolve_for_user(db.conn(), &created.id, "u-dana", now_secs())
+            .unwrap();
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        assert!(
+            mission
+                .decisions
+                .iter()
+                .all(|decision| !decision.id.starts_with("seed-refused-")),
+            "an accepted seed clears the refusal cards"
+        );
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn a_refusal_card_hides_the_track_code_of_a_replacement() {
+        let (db, directory) = test_db("seed-refused-track");
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Track Refusal".to_string(),
+                rounds: Some(2),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        seed_person(&db, &created.id, "u-dana", "Dana");
+        seed_track(&db, &created.id, "SD4NA", "u-dana");
+        swap_db::SeedRefusalRepo::record(
+            db.conn(),
+            &swap_db::SeedRefusalRecord {
+                event_id: created.id.clone(),
+                user_id: "u-dana".to_string(),
+                track_code: "SD4NA".to_string(),
+                reason_code: "too_large".to_string(),
+                display_name: "Dana".to_string(),
+                filename: "R15.it".to_string(),
+                reason: "Send a smaller file.".to_string(),
+                fix: "Ask them for a smaller export.".to_string(),
+                created_at: now_secs(),
+            },
+        )
+        .unwrap();
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        let card = mission
+            .decisions
+            .iter()
+            .find(|decision| decision.id.starts_with("seed-refused-"))
+            .unwrap();
+        assert!(card.track_code.is_none());
+        assert!(!card.detail.contains("SD4NA"));
+        assert!(!card.title.contains("SD4NA"));
+
+        drop(db);
+        fs::remove_dir_all(directory).unwrap();
+    }
+
     #[test]
     fn a_414_day_old_fill_in_card_is_not_the_next_call() {
         let (db, directory) = test_db("stale-fill-in");
@@ -7486,9 +7902,15 @@ mod tests {
         let started = start_host_event_with_channel(&db, Some("announce"), false).unwrap();
         assert!(started.committed);
         assert_eq!(started.commitment, plan.commitment);
-        assert_eq!(DeliveryRepo::count_pending(db.conn()).unwrap(), 1);
-
         let pending = DeliveryRepo::pending(db.conn(), 10).unwrap();
+        assert_eq!(
+            pending
+                .iter()
+                .filter(|delivery| delivery.kind == "channel")
+                .count(),
+            1,
+            "the announcement holds the commitment"
+        );
         let channel = pending
             .iter()
             .find(|delivery| delivery.kind == "channel")

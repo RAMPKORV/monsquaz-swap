@@ -3,9 +3,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use chrono::{Duration as ChronoDuration, NaiveDate, Offset, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
 use swap_core::{
-    AssignmentStatus, AsyncCandidate, EventState, Membership, ParticipantId, Readiness, Role,
-    RoundKind, RoundStatus, Schedule, StateError, TrackCode, TrackSpec, TrackState, album_order,
-    choose_async_offers,
+    AssignmentStatus, AsyncCandidate, EventState, HoleReason, Membership, ParticipantId, Readiness,
+    Role, RoundKind, RoundStatus, Schedule, StateError, TrackCode, TrackSpec, TrackState,
+    album_order, choose_async_offers, round_hole_reason,
 };
 use swap_db::{
     AssignmentRecord, AssignmentRepo, AuditRepo, AvailabilityRecord, AvailabilityRepo, Connection,
@@ -32,6 +32,7 @@ use crate::settings::{
     EventSettings, ExpiryProtection, Mode, PackType, ReofferAfterExpiry, SettingsError,
     SkipVisibility,
 };
+use crate::status_post;
 
 /// The author id for a note that belongs to the host. Discord user ids are
 /// numeric, so no participant can have this id.
@@ -81,8 +82,6 @@ pub enum EngineError {
     ParticipantLeft,
     #[error("the participant must seed a track before this action")]
     NotSeeded,
-    #[error("the participant is not ready for a new offer: {0}")]
-    ParticipantNotReady(String),
     #[error(
         "participant {participant} allows {allowed} handoffs but the strict event needs {required}"
     )]
@@ -645,6 +644,7 @@ pub fn signup(
                 existing.updated_at = now;
                 ParticipantRepo::upsert(&transaction, &existing)?;
                 commit(transaction)?;
+                status_post::refresh_quietly(db, event_id, None, now);
                 return Ok(());
             }
             Membership::Seeded | Membership::Active => return Err(EngineError::AlreadySeeded),
@@ -667,6 +667,7 @@ pub fn signup(
         },
     )?;
     commit(transaction)?;
+    status_post::refresh_quietly(db, event_id, None, now);
     Ok(())
 }
 
@@ -1023,6 +1024,7 @@ pub fn open_seed_round(
         }
     }
     commit(transaction)?;
+    status_post::refresh_quietly(db, event_id, channel_id, now);
     Ok(SeedOpenOutcome {
         deadline_at,
         pack_id: pack.map(|pack| pack.id),
@@ -1247,6 +1249,7 @@ pub fn join_with_seed(
         )?;
         enqueue_effect(&transaction, request.event_id, &receipt, now)?;
         commit(transaction)?;
+        status_post::refresh_quietly(db, request.event_id, None, now);
         return Ok(JoinOutcome {
             track_code: track.code,
             sha256: delivery_blob.sha256,
@@ -1346,6 +1349,7 @@ pub fn join_with_seed(
         )?;
         enqueue_effect(&transaction, request.event_id, &receipt, now)?;
         commit(transaction)?;
+        status_post::refresh_quietly(db, request.event_id, None, now);
         return Ok(JoinOutcome {
             track_code: code,
             sha256: delivery_blob.sha256,
@@ -1406,6 +1410,7 @@ pub fn join_with_seed(
     FileRepo::insert(&transaction, &file)?;
     enqueue_effect(&transaction, request.event_id, &receipt, now)?;
     commit(transaction)?;
+    status_post::refresh_quietly(db, request.event_id, None, now);
 
     Ok(JoinOutcome {
         track_code: code,
@@ -1501,6 +1506,7 @@ pub fn lock_roster(db: &Db, event_id: &str, now: i64) -> Result<LockOutcome, Eng
         &serde_json::json!({ "active": active, "fillIns": fill_ins }).to_string(),
     )?;
     commit(transaction)?;
+    status_post::refresh_quietly(db, event_id, None, now);
     Ok(LockOutcome { active, fill_ins })
 }
 
@@ -3154,6 +3160,7 @@ fn start_event_inner(
         .to_string(),
     )?;
     commit(transaction)?;
+    status_post::refresh_quietly(db, event_id, channel_id, now);
     Ok(StartOutcome {
         plan_version: plan.version,
         commitment: plan.commitment,
@@ -3299,6 +3306,7 @@ pub fn set_participant_ready(
         )?;
     }
     commit(transaction)?;
+    status_post::refresh_quietly(db, event_id, None, now);
     Ok(())
 }
 
@@ -4118,15 +4126,10 @@ pub fn open_round(
     }
     // MSW-213: a round closes only when every turn in it is resolved. The
     // next round is the one control that closes this one, so it refuses while
-    // a turn still has no submission, skip resolution, or host pass.
-    for previous in 0..round {
-        if let Some(turn) = unresolved_turns(db, event_id, previous)?.first() {
-            return Err(EngineError::TurnUnresolved {
-                round: turn.round,
-                track: turn.track_code.clone(),
-            });
-        }
-    }
+    // a turn still has a submission to make or a person to appoint. A turn
+    // that no person can take is stranded, and opening passes it unchanged
+    // (MSW-253): the host never meets an irreversible confirm as the only
+    // way forward.
     let settings = parse_settings(&event)?;
     let planned = PlanRepo::list_assignments(db.conn(), event_id, plan.version)?;
     let for_round: Vec<&PlanAssignmentRecord> = planned
@@ -4208,6 +4211,9 @@ pub fn open_round(
             return Err(EngineError::SeedRoundNotOpen);
         }
     }
+    for previous in 0..round {
+        pass_stranded_round(&transaction, event_id, previous, &settings, now)?;
+    }
     RoundRepo::close_open_rounds(&transaction, event_id, now)?;
     crate::fill_in_chain::on_round_open(&transaction, event_id, now)?;
     if !RoundRepo::plan_to_open(&transaction, event_id, round_no, now, deadline_at)? {
@@ -4228,6 +4234,11 @@ pub fn open_round(
         )?;
     }
     let participants = ParticipantRepo::list_for_event(&transaction, event_id)?;
+    let seeded: HashSet<String> = TrackRepo::list_for_event(&transaction, event_id)?
+        .into_iter()
+        .map(|track| track.owner_id)
+        .collect();
+    let worked = AssignmentRepo::list_for_event(&transaction, event_id)?;
     for planned_assignment in &for_round {
         let participant = participants
             .iter()
@@ -4235,30 +4246,32 @@ pub fn open_round(
             .ok_or_else(|| {
                 EngineError::ParticipantNotFound(planned_assignment.participant_id.clone())
             })?;
-        if participant.membership == Membership::Left {
-            // D-051: the planned turn of a person who left is a gap. The
-            // track passes unchanged; nobody gets an offer for this cell.
-            AuditRepo::insert(
+        // D-052: the round opens for every person who can take a track. The
+        // cell of a person who cannot take one becomes a hole. The plan does
+        // not change, and the pair does not become seen.
+        let hole = round_hole_reason(
+            participant.membership,
+            participant.readiness,
+            seeded.contains(&participant.user_id),
+            planned_turns_worked(&worked, event_id, &participant.user_id, round),
+            participant.max_handoffs,
+        );
+        if let Some(reason) = hole {
+            audit_planned_turn_skipped(
                 &transaction,
                 event_id,
+                round_no,
+                planned_assignment,
+                reason,
                 now,
-                "Host",
-                "Planned turn skipped",
-                Some(&format!("R{round_no}")),
-                &serde_json::json!({
-                    "round": round_no,
-                    "trackCode": planned_assignment.track_code,
-                    "reason": "the participant left",
-                })
-                .to_string(),
             )?;
+            // D-051: the planned turn of a person who left stays a gap with no
+            // assignment row. Every other hole records a row, so the fill-in
+            // flow has a cell to fill.
+            if reason != HoleReason::Left {
+                open_hole(&transaction, event_id, round, planned_assignment, now)?;
+            }
             continue;
-        }
-        if participant.membership != Membership::Active || participant.readiness != Readiness::Ready
-        {
-            return Err(EngineError::ParticipantNotReady(
-                planned_assignment.participant_id.clone(),
-            ));
         }
         if SeenRepo::has(
             &transaction,
@@ -4350,12 +4363,193 @@ pub fn open_round(
         .to_string(),
     )?;
     commit(transaction)?;
+    status_post::refresh_quietly(db, event_id, None, now);
 
     Ok(OpenRoundOutcome {
         round,
         offers: effects.len(),
         effects,
     })
+}
+
+/// The id of a hole row. The suffix keeps a hole apart from the planned offer
+/// id, so the fill-in flow treats the cell as stranded and never as an offer.
+fn hole_assignment_id(event_id: &str, index: u32, track_code: &str) -> String {
+    format!("{}-hole", assignment_id(event_id, index, track_code))
+}
+
+/// True when the row records a hole. A hole is not a turn that the person
+/// took, so participant surfaces do not show it (D-052).
+fn is_hole_row(event_id: &str, assignment: &AssignmentRecord) -> bool {
+    assignment.id == hole_assignment_id(event_id, assignment.round, &assignment.track_code)
+}
+
+/// The planned turns that a person worked in an earlier round. The claim cap
+/// limits planned turns, so an extra turn or a dedicated fill-in does not
+/// count toward it (D-063).
+fn planned_turns_worked(
+    assignments: &[AssignmentRecord],
+    event_id: &str,
+    user_id: &str,
+    before_round: u32,
+) -> u32 {
+    assignments
+        .iter()
+        .filter(|assignment| {
+            assignment.participant_id == user_id
+                && assignment.round < before_round
+                && assignment.status.records_seen()
+                && assignment.id
+                    == assignment_id(event_id, assignment.round, &assignment.track_code)
+        })
+        .count() as u32
+}
+
+/// D-052: record why a planned turn cannot happen. The audit entry is the
+/// durable record, so the reason survives a later host restore.
+fn audit_planned_turn_skipped(
+    conn: &Connection,
+    event_id: &str,
+    round_no: u32,
+    planned: &PlanAssignmentRecord,
+    reason: HoleReason,
+    now: i64,
+) -> Result<(), EngineError> {
+    let reason_text = match reason {
+        HoleReason::Left => "the participant left",
+        HoleReason::Paused => "the participant is paused",
+        HoleReason::NoSeed => "the participant has no seed",
+        HoleReason::CapReached => "the participant reached the claim cap",
+    };
+    AuditRepo::insert(
+        conn,
+        event_id,
+        now,
+        "Host",
+        "Planned turn skipped",
+        Some(&format!("R{round_no}")),
+        &serde_json::json!({
+            "round": round_no,
+            "trackCode": planned.track_code,
+            "reasonCode": reason.code(),
+            "reason": reason_text,
+        })
+        .to_string(),
+    )?;
+    Ok(())
+}
+
+/// D-052: the live row of one hole. The row records the hole and starts the
+/// existing fill-in flow for the cell. The pair is not marked seen, because
+/// the person never received the track.
+fn open_hole(
+    conn: &Connection,
+    event_id: &str,
+    index: u32,
+    planned: &PlanAssignmentRecord,
+    now: i64,
+) -> Result<(), EngineError> {
+    let row = AssignmentRecord {
+        id: hole_assignment_id(event_id, index, &planned.track_code),
+        event_id: event_id.to_string(),
+        track_code: planned.track_code.clone(),
+        participant_id: planned.participant_id.clone(),
+        round: index,
+        status: AssignmentStatus::SkippedBeforeClaim,
+        // The hole is created with the round, so it sorts after older rows.
+        offered_at: now,
+        claimed_at: None,
+        due_at: None,
+        submitted_at: None,
+        created_at: now,
+        updated_at: now,
+        extension_secs: 0,
+        claim_deadline_at: None,
+        late_by_host: false,
+    };
+    AssignmentRepo::insert(conn, &row)?;
+    crate::fill_in_chain::on_slot_stranded(conn, &row, now)?;
+    Ok(())
+}
+
+/// One hole in a classic round (D-052).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoundHole {
+    pub round_no: u32,
+    pub track_code: String,
+    pub participant_id: String,
+    pub reason: HoleReason,
+}
+
+/// Every hole in one round, so the mission can show one fill-in card for each
+/// with the reason. The reason comes from the audit entry that the round open
+/// wrote, so a later host restore does not rewrite the history of the hole.
+pub fn round_holes(db: &Db, event_id: &str, round_no: u32) -> Result<Vec<RoundHole>, EngineError> {
+    if round_no < 2 {
+        return Ok(Vec::new());
+    }
+    let index = round_no - 2;
+    let Some(plan) = PlanRepo::latest(db.conn(), event_id)? else {
+        return Ok(Vec::new());
+    };
+    let planned = PlanRepo::list_assignments(db.conn(), event_id, plan.version)?;
+    let mut reasons: HashMap<String, HoleReason> = HashMap::new();
+    for entry in AuditRepo::list_for_event(db.conn(), event_id)? {
+        if entry.action != "Planned turn skipped" {
+            continue;
+        }
+        let detail: serde_json::Value =
+            serde_json::from_str(&entry.detail_json).unwrap_or_default();
+        if detail["round"].as_u64() != Some(u64::from(round_no)) {
+            continue;
+        }
+        if let (Some(track), Some(code)) =
+            (detail["trackCode"].as_str(), detail["reasonCode"].as_str())
+            && let Some(reason) = HoleReason::from_code(code)
+        {
+            reasons.insert(track.to_string(), reason);
+        }
+    }
+    let participants = ParticipantRepo::list_for_event(db.conn(), event_id)?;
+    let seeded: HashSet<String> = TrackRepo::list_for_event(db.conn(), event_id)?
+        .into_iter()
+        .map(|track| track.owner_id)
+        .collect();
+    let worked = AssignmentRepo::list_for_event(db.conn(), event_id)?;
+    let mut holes = Vec::new();
+    for row in planned.iter().filter(|row| row.round == index) {
+        let hole_row = AssignmentRepo::get(
+            db.conn(),
+            &hole_assignment_id(event_id, index, &row.track_code),
+        )?;
+        let is_hole = hole_row
+            .is_some_and(|assignment| assignment.status == AssignmentStatus::SkippedBeforeClaim);
+        let participant = participants
+            .iter()
+            .find(|participant| participant.user_id == row.participant_id);
+        let derived = participant.and_then(|participant| {
+            round_hole_reason(
+                participant.membership,
+                participant.readiness,
+                seeded.contains(&participant.user_id),
+                planned_turns_worked(&worked, event_id, &participant.user_id, index),
+                participant.max_handoffs,
+            )
+        });
+        if !is_hole && derived.is_none() {
+            continue;
+        }
+        let Some(reason) = reasons.get(&row.track_code).copied().or(derived) else {
+            continue;
+        };
+        holes.push(RoundHole {
+            round_no,
+            track_code: row.track_code.clone(),
+            participant_id: row.participant_id.clone(),
+            reason,
+        });
+    }
+    Ok(holes)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -5126,15 +5320,13 @@ pub fn reveal_with_channel(
         });
     }
     // MSW-213: the reveal names the exact turn that still needs a resolution
-    // instead of a generic "resolve it in mission control".
+    // instead of a generic "resolve it in mission control". A turn that no
+    // person can take is stranded, and the reveal passes it unchanged
+    // (MSW-253).
+    let settings = parse_settings(&current)?;
     if let Some(plan) = PlanRepo::latest(&transaction, event_id)? {
         for round in 0..plan.rounds {
-            if let Some(turn) = unresolved_turns_conn(&transaction, event_id, round)?.first() {
-                return Err(EngineError::TurnUnresolved {
-                    round: turn.round,
-                    track: turn.track_code.clone(),
-                });
-            }
+            pass_stranded_round(&transaction, event_id, round, &settings, now)?;
         }
     }
     let pending = LateSeedRepo::list_pending(&transaction, event_id)?.len();
@@ -5318,6 +5510,10 @@ pub fn reveal_with_channel(
         enqueue_effect(&transaction, event_id, effect, now + index as i64)?;
     }
     commit(transaction)?;
+    if let Some(channel_id) = reveal_channel_id.filter(|channel| !channel.trim().is_empty()) {
+        status_post::record_reveal_channel(db.conn(), event_id, channel_id)?;
+    }
+    status_post::refresh_quietly(db, event_id, reveal_channel_id, now);
     Ok(RevealOutcome { tracks, effects })
 }
 
@@ -7422,6 +7618,37 @@ pub(crate) fn unresolved_turns_conn(
     Ok(unresolved)
 }
 
+/// Pass each unresolved turn in one round that no person can take, and refuse
+/// the first turn that still has a candidate. The next round and the reveal
+/// call it inside their transaction, so a stranded track stays empty without
+/// a separate host confirmation (MSW-253).
+pub(crate) fn pass_stranded_round(
+    conn: &Connection,
+    event_id: &str,
+    round_index: u32,
+    settings: &EventSettings,
+    now: i64,
+) -> Result<(), EngineError> {
+    for turn in unresolved_turns_conn(conn, event_id, round_index)? {
+        if crate::fill_in::no_fill_in_candidates(
+            conn,
+            event_id,
+            &turn.track_code,
+            round_index,
+            settings,
+            now,
+        )? {
+            crate::fill_in_chain::pass_in(conn, event_id, &turn.track_code, turn.round, now)?;
+        } else {
+            return Err(EngineError::TurnUnresolved {
+                round: turn.round,
+                track: turn.track_code,
+            });
+        }
+    }
+    Ok(())
+}
+
 /// The slots that the host explicitly passed unchanged, keyed by domain round
 /// and track code. The audit entry is the durable record (MSW-213).
 pub fn host_passed_slots(
@@ -7462,6 +7689,7 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
         for error in results.into_iter().filter_map(Result::err) {
             first_error.get_or_insert(error);
         }
+        status_post::refresh_quietly(db, &event.id, None, now);
     }
     first_error.map_or(Ok(report), Err)
 }
@@ -7907,7 +8135,11 @@ pub fn participant_schedule(
     let assignments = AssignmentRepo::list_for_event(db.conn(), event_id)?;
     let own = assignments
         .iter()
-        .filter(|assignment| assignment.participant_id == user_id)
+        // A hole is not a turn for the absent person (D-052). The person never
+        // received the track, so their own record does not show it.
+        .filter(|assignment| {
+            assignment.participant_id == user_id && !is_hole_row(event_id, assignment)
+        })
         .map(|assignment| ParticipantTurn {
             round_no: assignment.round + 2,
             track_code: assignment.track_code.clone(),

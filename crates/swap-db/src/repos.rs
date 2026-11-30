@@ -1784,6 +1784,12 @@ impl PrivacyRepo {
             "DELETE FROM restore_requests WHERE event_id = ?1 AND user_id = ?2",
             params![event_id, old_id],
         )?;
+        // A seed refusal holds a display name and a file name. The host alert
+        // goes with the person (MSW-258).
+        conn.execute(
+            "DELETE FROM seed_refusals WHERE event_id = ?1 AND user_id = ?2",
+            params![event_id, old_id],
+        )?;
         // Chain lists hold JSON strings; replace the quoted id exactly.
         let old_json = serde_json::to_string(old_id)?;
         let new_json = serde_json::to_string(new_id)?;
@@ -2759,6 +2765,101 @@ fn row_to_outage_hold(row: &Row<'_>) -> rusqlite::Result<OutageHoldRecord> {
         event_id: row.get(1)?,
         offline_from: row.get(2)?,
         offline_to: row.get(3)?,
+    })
+}
+
+/// One refused seed, held as a host alert (MSW-258). The row names the reason
+/// and the one action that fixes it. An accepted seed resolves it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SeedRefusalRecord {
+    pub event_id: String,
+    pub user_id: String,
+    /// Empty for a join. The host card never shows it.
+    pub track_code: String,
+    pub reason_code: String,
+    pub display_name: String,
+    pub filename: String,
+    pub reason: String,
+    pub fix: String,
+    pub created_at: i64,
+}
+
+pub struct SeedRefusalRepo;
+
+impl SeedRefusalRepo {
+    /// Record one refusal. Returns true only for a new alert, so a retry of
+    /// the same participant, track, and reason adds no card and no audit
+    /// entry.
+    pub fn record(conn: &Connection, refusal: &SeedRefusalRecord) -> Result<bool, DbError> {
+        let changed = conn.execute(
+            "INSERT INTO seed_refusals
+                (event_id, user_id, track_code, reason_code, display_name, filename,
+                 reason, fix, created_at, resolved_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, NULL)
+             ON CONFLICT(event_id, user_id, track_code, reason_code) DO UPDATE SET
+                display_name = excluded.display_name,
+                filename = excluded.filename,
+                reason = excluded.reason,
+                fix = excluded.fix,
+                created_at = excluded.created_at,
+                resolved_at = NULL
+             WHERE seed_refusals.resolved_at IS NOT NULL",
+            params![
+                &refusal.event_id,
+                &refusal.user_id,
+                &refusal.track_code,
+                &refusal.reason_code,
+                &refusal.display_name,
+                &refusal.filename,
+                &refusal.reason,
+                &refusal.fix,
+                refusal.created_at,
+            ],
+        )?;
+        Ok(changed > 0)
+    }
+
+    /// The alerts that still wait, newest first.
+    pub fn list_open(conn: &Connection, event_id: &str) -> Result<Vec<SeedRefusalRecord>, DbError> {
+        let mut statement = conn.prepare(
+            "SELECT event_id, user_id, track_code, reason_code, display_name, filename,
+                    reason, fix, created_at
+             FROM seed_refusals
+             WHERE event_id = ?1 AND resolved_at IS NULL
+             ORDER BY created_at DESC, reason_code",
+        )?;
+        let rows = statement
+            .query_map(params![event_id], row_to_seed_refusal)?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    /// An accepted seed clears every alert for the person.
+    pub fn resolve_for_user(
+        conn: &Connection,
+        event_id: &str,
+        user_id: &str,
+        now: i64,
+    ) -> Result<usize, DbError> {
+        Ok(conn.execute(
+            "UPDATE seed_refusals SET resolved_at = ?3
+             WHERE event_id = ?1 AND user_id = ?2 AND resolved_at IS NULL",
+            params![event_id, user_id, now],
+        )?)
+    }
+}
+
+fn row_to_seed_refusal(row: &Row<'_>) -> rusqlite::Result<SeedRefusalRecord> {
+    Ok(SeedRefusalRecord {
+        event_id: row.get(0)?,
+        user_id: row.get(1)?,
+        track_code: row.get(2)?,
+        reason_code: row.get(3)?,
+        display_name: row.get(4)?,
+        filename: row.get(5)?,
+        reason: row.get(6)?,
+        fix: row.get(7)?,
+        created_at: row.get(8)?,
     })
 }
 

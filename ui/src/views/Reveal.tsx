@@ -9,10 +9,11 @@ import {
   StatusChip,
 } from "../components";
 import { Icon } from "../icons";
-import { isDemoMode, previewUrl } from "../data/client";
+import { previewUrl } from "../data/client";
 import { countOf } from "../i18n";
 import { lateSeedWait } from "./mission/lateSeeds";
 import type {
+  Decision,
   EventSummary,
   PublishBlocker,
   RevealAlbumTrack,
@@ -65,6 +66,8 @@ export function RevealView({
   onAction,
   onExport,
   onGoToMission,
+  decisions = [],
+  onDecision,
   mode,
 }: {
   data: RevealPackage;
@@ -83,6 +86,11 @@ export function RevealView({
   onAction: (message: string) => void;
   onExport: () => Promise<void>;
   onGoToMission: (blocker: PublishBlocker) => void;
+  decisions?: Decision[];
+  onDecision?: (
+    decision: Decision,
+    action: "extend" | "missed" | "wait",
+  ) => void;
   mode?: EventSummary["mode"];
 }) {
   const [selectedCode, setSelectedCode] = useState(
@@ -94,22 +102,13 @@ export function RevealView({
   const [confirmStreamOff, setConfirmStreamOff] = useState(false);
   // The engine refuses a reveal while a round is open or still to come. The
   // package says why before the host tries.
-  const [publishBlocked, setPublishBlocked] = useState<PublishBlocker[]>(() => {
-    if (
-      isDemoMode() &&
-      new URLSearchParams(window.location.search).get("blocked") === "1"
-    ) {
-      return [
-        {
-          message:
-            "Round 12, Midnight Draft (SUENNZ): no final file from Ana. Mark the turn missed, extend the deadline, or keep waiting.",
-          trackCode: "SUENNZ",
-          roundNo: 12,
-        },
-      ];
-    }
-    return data.publishBlockers ?? [];
-  });
+  // The package is the single source for the round, the track, and the
+  // reason. A demo overlay must never invent a different turn than the
+  // sidebar and the album show.
+  const [publishBlocked, setPublishBlocked] = useState<PublishBlocker[]>(
+    () => data.publishBlockers ?? [],
+  );
+  const [missTarget, setMissTarget] = useState<Decision | null>(null);
   const [titleDraft, setTitleDraft] = useState("");
   const [commentBody, setCommentBody] = useState("");
   const [commentKind, setCommentKind] = useState("comment");
@@ -159,6 +158,16 @@ export function RevealView({
   }, [selected]);
   const commentChoices = trackPeople.length > 0 ? trackPeople : people;
   const previewOnly = !data.published;
+  const untitledTracks = data.album.filter((track) => !track.title?.trim());
+  const blockedTurns = publishBlocked.filter(
+    (blocked) => blocked.trackCode !== null,
+  ).length;
+  const decisionFor = (blocked: PublishBlocker) =>
+    decisions.find(
+      (decision) =>
+        decision.trackCode === blocked.trackCode &&
+        decision.roundNo === blocked.roundNo,
+    );
 
   useEffect(() => {
     setTitleDraft(selected?.title ?? "");
@@ -266,6 +275,24 @@ export function RevealView({
     }
   }
 
+  function reviewBlockers() {
+    const heading = document.getElementById("publish-blockers-title");
+    heading?.scrollIntoView?.({ block: "start" });
+    heading?.focus();
+  }
+
+  function nameTrack(trackCode: string) {
+    setConfirmPublish(false);
+    setSelectedCode(trackCode);
+    // Wait for the selected track's host tools to render, then focus the
+    // title field. The track is already chosen, so nothing is asked again.
+    window.setTimeout(() => {
+      const field = document.getElementById("reveal-title");
+      field?.scrollIntoView?.({ block: "center" });
+      field?.focus();
+    }, 0);
+  }
+
   async function confirmRedact() {
     if (!redactTarget || busy) {
       return;
@@ -365,42 +392,25 @@ export function RevealView({
       </header>
 
       {!data.published && publishBlocked.length > 0 ? (
-        <div className="warning warning--warn" id="publish-blockers">
+        <div className="warning warning--warn">
           <Icon name="clock" size={18} />
           <div>
             <strong>
-              {mode === "Async"
-                ? "You can publish when the queue is done."
-                : "You can publish when every round is done."}
+              {blockedTurns > 0
+                ? `${countOf(blockedTurns, "turn")} still ${
+                    blockedTurns === 1 ? "needs" : "need"
+                  } a decision.`
+                : mode === "Async"
+                  ? "You can publish when the queue is done."
+                  : "You can publish when every round is done."}
             </strong>
-            <ul className="publish-blockers">
-              {publishBlocked.map((blocked) => (
-                <li key={blocked.message}>
-                  {blocked.message}
-                  {blocked.trackCode ? (
-                    <Button
-                      variant="quiet"
-                      onClick={() => onGoToMission(blocked)}
-                    >
-                      Show this turn
-                    </Button>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-            {publishBlocked.some((blocked) => !blocked.trackCode) ? (
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  onGoToMission(
-                    publishBlocked.find((blocked) => !blocked.trackCode) ??
-                      publishBlocked[0]!,
-                  )
-                }
-              >
-                Go to mission control
-              </Button>
-            ) : null}
+            <p className="reveal-gate__note">
+              Publish stays off until each turn is resolved. The turns are
+              listed after the album.
+            </p>
+            <Button variant="secondary" onClick={reviewBlockers}>
+              Review the turns
+            </Button>
           </div>
         </div>
       ) : null}
@@ -710,34 +720,42 @@ export function RevealView({
                     <fieldset className="reveal-tool__fieldset">
                       <legend>Add a comment or answer</legend>
                       <div className="reveal-tool__row">
-                        <label htmlFor="comment-author">Author</label>
-                        <select
-                          id="comment-author"
-                          className="input"
-                          value={commentAuthor}
-                          onChange={(event) =>
-                            setCommentAuthor(event.target.value)
-                          }
-                        >
-                          <option value="" disabled>
-                            Choose a person
-                          </option>
-                          {commentChoices.map((person) => (
-                            <option key={person.id} value={person.id}>
-                              {person.name}
+                        <div className="reveal-tool__pair">
+                          <label htmlFor="comment-author">Author</label>
+                          <select
+                            id="comment-author"
+                            className="input"
+                            value={commentAuthor}
+                            onChange={(event) =>
+                              setCommentAuthor(event.target.value)
+                            }
+                          >
+                            <option value="" disabled>
+                              Choose a person
                             </option>
-                          ))}
-                        </select>
-                        <label htmlFor="comment-kind">Kind</label>
-                        <select
-                          id="comment-kind"
-                          className="input"
-                          value={commentKind}
-                          onChange={(event) => setCommentKind(event.target.value)}
-                        >
-                          <option value="comment">Comment</option>
-                          <option value="questionnaire">Questionnaire answer</option>
-                        </select>
+                            {commentChoices.map((person) => (
+                              <option key={person.id} value={person.id}>
+                                {person.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="reveal-tool__pair">
+                          <label htmlFor="comment-kind">Kind</label>
+                          <select
+                            id="comment-kind"
+                            className="input"
+                            value={commentKind}
+                            onChange={(event) =>
+                              setCommentKind(event.target.value)
+                            }
+                          >
+                            <option value="comment">Comment</option>
+                            <option value="questionnaire">
+                              Questionnaire answer
+                            </option>
+                          </select>
+                        </div>
                       </div>
                       <label htmlFor="reveal-comment">Comment or answer</label>
                       <textarea
@@ -772,6 +790,119 @@ export function RevealView({
           </article>
         ) : null}
       </div>
+
+      {publishBlocked.length > 0 ? (
+        <section
+          className="card reveal-blockers"
+          id="publish-blockers"
+          aria-labelledby="publish-blockers-title"
+        >
+          <div className="card__header">
+            <h2 id="publish-blockers-title" tabIndex={-1}>
+              Turns to resolve
+            </h2>
+            <span className="card__meta">
+              {blockedTurns > 0
+                ? countOf(blockedTurns, "turn")
+                : countOf(publishBlocked.length, "turn")}
+            </span>
+          </div>
+          <ul className="publish-blockers" role="list">
+            {publishBlocked
+              .filter((blocked) => blocked.trackCode)
+              .map((blocked) => {
+              const decision = decisionFor(blocked);
+              return (
+                <li key={blocked.message} className="publish-blocker">
+                  <span className="publish-blocker__text">
+                    {shortBlocker(blocked.message)}
+                  </span>
+                  {blocked.trackCode ? (
+                    <span className="publish-blocker__actions">
+                      <Button
+                        variant="quiet"
+                        onClick={() => onGoToMission(blocked)}
+                      >
+                        Show this turn
+                      </Button>
+                      {decision ? (
+                        <select
+                          className="input publish-blocker__menu"
+                          aria-label={`More actions for ${blocked.trackCode}`}
+                          value=""
+                          onChange={(event) => {
+                            const action = event.target.value;
+                            if (action === "missed") {
+                              setMissTarget(decision);
+                            } else if (action === "extend" || action === "wait") {
+                              onDecision?.(decision, action);
+                            }
+                          }}
+                        >
+                          <option value="" disabled>
+                            More actions
+                          </option>
+                          <option value="extend">Extend 6 hours</option>
+                          <option value="missed">Mark missed…</option>
+                          <option value="wait">Keep waiting</option>
+                        </select>
+                      ) : null}
+                    </span>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+          {publishBlocked
+            .filter((blocked) => !blocked.trackCode)
+            .map((blocked) => (
+              <p key={blocked.message} className="reveal-blockers__round">
+                {blocked.message}{" "}
+                <Button variant="secondary" onClick={() => onGoToMission(blocked)}>
+                  Go to mission control
+                </Button>
+              </p>
+            ))}
+        </section>
+      ) : null}
+
+      {missTarget ? (
+        <Dialog
+          title="Mark the turn missed?"
+          initialFocusId="reveal-miss-cancel"
+          onClose={() => setMissTarget(null)}
+          footer={
+            <>
+              <Button
+                id="reveal-miss-cancel"
+                variant="quiet"
+                onClick={() => setMissTarget(null)}
+              >
+                Keep waiting
+              </Button>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  const decision = missTarget;
+                  setMissTarget(null);
+                  onDecision?.(decision, "missed");
+                }}
+              >
+                Mark missed
+              </Button>
+            </>
+          }
+        >
+          <p>
+            Missed turn: {missTarget.holderName ?? "this person"} never gets
+            this track again;{" "}
+            {mode === "Async"
+              ? "it goes back to the queue."
+              : "it moves on unchanged or to a fill-in."}{" "}
+            This cannot be undone.
+          </p>
+        </Dialog>
+      ) : null}
 
       {confirmStreamOff ? (
         <Dialog
@@ -836,6 +967,39 @@ export function RevealView({
             The bot publishes every title, name, credit, and comment in the
             reveal channel. This ends anonymity and cannot be undone.
           </p>
+          {untitledTracks.length > 0 ? (
+            <div className="reveal-publish__untitled">
+              <p>
+                <strong>
+                  {countOf(untitledTracks.length, "track")}{" "}
+                  {untitledTracks.length === 1 ? "has" : "have"} no title.
+                </strong>{" "}
+                {untitledTracks.length === 1 ? "It publishes" : "Each publishes"}{" "}
+                as “Untitled track”.
+              </p>
+              {streamSafe ? (
+                <p className="dialog__meta">
+                  Choose Show names to name them before you publish.
+                </p>
+              ) : (
+                <ul className="reveal-publish__fixes" role="list">
+                  {untitledTracks.map((track) => (
+                    <li key={track.trackCode}>
+                      <span>
+                        Track {track.position} · {track.trackCode}
+                      </span>
+                      <Button
+                        variant="quiet"
+                        onClick={() => nameTrack(track.trackCode)}
+                      >
+                        Name this track
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : null}
           {pendingLateSeeds > 0 ? (
             <p className="dialog__meta">
               {lateSeedWait(pendingLateSeeds)} Resolve them in mission control
@@ -896,6 +1060,14 @@ export function RevealView({
         </Dialog>
       ) : null}
     </div>
+  );
+}
+
+/** The row states the turn; the menu states the choices. */
+function shortBlocker(message: string): string {
+  return message.replace(
+    / Mark the turn missed, extend the deadline, or keep waiting\.$/,
+    "",
   );
 }
 

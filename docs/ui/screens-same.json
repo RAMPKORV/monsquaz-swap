@@ -1,4 +1,9 @@
 {
+  "reveal-blocked-dark-1024|reveal-populated-dark-1024": "The default demo fixture is already blocked, so the forced blocked query renders the same reveal; the capture still guards the blocked layout.",
+  "reveal-blocked-dark-1280|reveal-populated-dark-1280": "The default demo fixture is already blocked, so the forced blocked query renders the same reveal; the capture still guards the blocked layout.",
+  "reveal-blocked-dark-zoom200|reveal-populated-dark-zoom200": "The default demo fixture is already blocked, so the forced blocked query renders the same reveal; the capture still guards the blocked layout.",
+  "reveal-blocked-light-1024|reveal-populated-light-1024": "The default demo fixture is already blocked, so the forced blocked query renders the same reveal; the capture still guards the blocked layout.",
+  "reveal-blocked-light-1280|reveal-populated-light-1280": "The default demo fixture is already blocked, so the forced blocked query renders the same reveal; the capture still guards the blocked layout.",
   "mission-join-dark-1280|mission-join-long-zone-dark-1280": "The join card shows the example zone only in the copied text, not on screen, so a long IANA name renders the same pixels. The capture still guards the layout at 1280.",
   "settings-bot-dialog-dark-1024|settings-bot-test-intent-off-dark-1024": "The demo has no intent-off fixture, so both captures use the same query; the intent note needs a demo state (MSW-189).",
   "settings-bot-dialog-dark-1280|settings-bot-test-intent-off-dark-1280": "The demo has no intent-off fixture, so both captures use the same query; the intent note needs a demo state (MSW-189).",

@@ -1347,6 +1347,10 @@ export default function App() {
           requestAnimationFrame(focusTurn);
         }}
         mode={mission?.event?.mode}
+        decisions={mission?.decisions}
+        onDecision={(decision, action) => {
+          void handleDecision(decision, action);
+        }}
         onSetTitle={async (trackCode, title) => {
           try {
             setRevealPackage(await setTrackTitle(trackCode, title));
@@ -1720,6 +1724,35 @@ function Sidebar({
 }) {
   const states = lifecycleState(mission, botConfigured);
   const phase = phaseLabel(mission);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [moreSteps, setMoreSteps] = useState(false);
+
+  // At 200% the event steps scroll sideways. Show a cue only while more
+  // steps wait to the right, so a clipped label is never the only hint.
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) {
+      return;
+    }
+    const update = () =>
+      setMoreSteps(
+        element.scrollWidth - element.clientWidth - element.scrollLeft > 2,
+      );
+    update();
+    element.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(update);
+    observer?.observe(element);
+    return () => {
+      element.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      observer?.disconnect();
+    };
+  }, [view, phase, mission]);
+
   const item = (target: ViewKey) => ({
     className: `nav-item${view === target ? " nav-item--active" : ""}`,
     "aria-current": view === target ? ("page" as const) : undefined,
@@ -1730,9 +1763,12 @@ function Sidebar({
     <aside className="sidebar">
       <div className="sidebar__top">
         <nav className="nav" aria-label="Main">
-          <button type="button" {...item("mission")}>
+          <button type="button" {...item("mission")} title="Mission control">
             <Icon name="compass" size={18} />
-            <span className="nav-item__label">Mission control</span>
+            <span className="nav-item__label">
+              <span className="nav-item__label--wide">Mission control</span>
+              <span className="nav-item__label--short">Mission</span>
+            </span>
             {phase ? (
               <span className="nav-item__detail" aria-hidden="true">
                 {phase}
@@ -1742,7 +1778,10 @@ function Sidebar({
         </nav>
       </div>
 
-      <div className="sidebar__scroll">
+      <div
+        className={`sidebar__scroll${moreSteps ? " sidebar__scroll--more" : ""}`}
+        ref={scrollRef}
+      >
         <nav className="nav" aria-labelledby="nav-event-label">
           <Eyebrow as="h2" className="nav__eyebrow" id="nav-event-label">
             Event
@@ -1753,6 +1792,8 @@ function Sidebar({
               entry.view === "plan" && mission?.event?.mode === "Async"
                 ? "Queue"
                 : entry.label;
+            // Narrow screens get a short label, never a clipped word.
+            const shortLabel = entry.view === "people" ? "People" : label;
             return (
               <button
                 key={entry.view}
@@ -1771,7 +1812,12 @@ function Sidebar({
                 <span className="nav-item__index" aria-hidden="true">
                   {entry.step}
                 </span>{" "}
-                <span className="nav-item__label">{label}</span>
+                <span className="nav-item__label">
+                  <span className="nav-item__label--wide">{label}</span>
+                  <span className="nav-item__label--short" aria-hidden="true">
+                    {shortLabel}
+                  </span>
+                </span>
                 {state !== "next" ? (
                   <span
                     className={`nav-item__marker nav-item__marker--${state}`}

@@ -642,6 +642,10 @@ kbd,
   white-space: nowrap;
 }
 
+.nav-item__label--short {
+  display: none;
+}
+
 .nav-item__index {
   width: 16px;
   flex: none;
@@ -3457,6 +3461,84 @@ select.input {
   list-style: disc;
 }
 
+.reveal-gate__note {
+  margin: var(--space-1) 0 var(--space-2);
+}
+
+.reveal-blockers {
+  margin-top: var(--space-4);
+}
+
+.reveal-blockers .publish-blockers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.publish-blocker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--line);
+}
+
+.publish-blocker:first-child {
+  border-top: 0;
+}
+
+.publish-blocker__text {
+  min-width: 12rem;
+  flex: 1 1 18rem;
+}
+
+.publish-blocker__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.publish-blocker__menu {
+  width: auto;
+  min-width: 0;
+  max-width: 13rem;
+}
+
+.reveal-blockers__round {
+  margin: var(--space-2) 0 0;
+  color: var(--muted);
+}
+
+.reveal-publish__untitled {
+  margin-top: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+}
+
+.reveal-publish__untitled p {
+  margin: 0;
+}
+
+.reveal-publish__fixes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reveal-publish__fixes li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
 .dialog-list {
   display: grid;
   gap: 8px;
@@ -4139,17 +4221,24 @@ select.input {
   gap: 8px;
 }
 
-/* Author and Kind: each label sits above its select. The author name must
-   fit, so Author gets the room. */
+/* Author and Kind: each label sits above its select. Both fields share the
+   row and can shrink, so a long option never pushes past the card. */
 .reveal-tool__fieldset .reveal-tool__row {
-  display: grid;
-  grid-template-columns: minmax(12rem, 1fr) max-content;
-  grid-template-rows: auto auto;
-  grid-auto-flow: column;
-  gap: var(--space-1) var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
-.reveal-tool__row .input {
+.reveal-tool__pair {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.reveal-tool__pair .input {
+  width: 100%;
   min-width: 0;
 }
 
@@ -5172,13 +5261,36 @@ select.input {
     border-bottom: 1px solid var(--line);
   }
 
-  /* A single strip: the event steps scroll sideways, the utilities stay put. */
+  /* A single strip: the event steps scroll sideways, the utilities stay put.
+     Short labels keep every step whole; a fade says when more steps wait to
+     the right. */
   .sidebar__scroll {
     min-width: 0;
     flex: 1 1 auto;
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
+  }
+
+  .sidebar__scroll--more {
+    -webkit-mask-image: linear-gradient(
+      to right,
+      var(--text) calc(100% - 24px),
+      transparent
+    );
+    mask-image: linear-gradient(
+      to right,
+      var(--text) calc(100% - 24px),
+      transparent
+    );
+  }
+
+  .nav-item__label--wide {
+    display: none;
+  }
+
+  .nav-item__label--short {
+    display: inline;
   }
 
   .sidebar__scroll .nav {

@@ -2524,6 +2524,79 @@ describe("App", () => {
     expect(screen.getAllByText("Untitled track").length).toBeGreaterThan(1);
   });
 
+  it("leads with the album, then one action per blocked turn", async () => {
+    setUrl("?demo=1&view=reveal&stream=0&state=dense");
+    render(<App />);
+    await screen.findByRole("button", { name: /Show names|Hide names/ });
+    const summary = await screen.findByText(/10 turns still need a decision/i);
+    const album = screen.getByRole("navigation", { name: "Album order" });
+    const list = document.getElementById("publish-blockers");
+    expect(list).not.toBeNull();
+    // The decision, the album, and the real content come before the list.
+    expect(
+      summary.compareDocumentPosition(list!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      album.compareDocumentPosition(list!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const rows = within(list!).getAllByRole("listitem");
+    expect(rows.length).toBeGreaterThanOrEqual(10);
+    // One action per row; the long options move to the menu.
+    expect(within(rows[0]!).getAllByRole("button")).toHaveLength(1);
+    expect(
+      within(rows[0]!).getByRole("button", { name: "Show this turn" }),
+    ).toBeInTheDocument();
+    expect(rows[0]).not.toHaveTextContent("Mark the turn missed");
+  });
+
+  it("offers the other turn choices in one menu per row", async () => {
+    setUrl("?demo=1&view=reveal&stream=0");
+    render(<App />);
+    await screen.findByRole("button", { name: /Show names|Hide names/ });
+    const list = document.getElementById("publish-blockers");
+    expect(list).not.toBeNull();
+    const menu = within(list!).getByLabelText("More actions for SP6SB8");
+    fireEvent.change(menu, { target: { value: "extend" } });
+    expect(
+      await screen.findByText(/host action “extend”/i),
+    ).toBeInTheDocument();
+  });
+
+  it("names the sidebar round and album title in the blocked notice", async () => {
+    setUrl("?demo=1&view=reveal&stream=0&dialog=publish&blocked=1");
+    render(<App />);
+    await screen.findByRole("button", { name: /Show names|Hide names/ });
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    expect(await within(nav).findByText("Round 3")).toBeInTheDocument();
+    const list = document.getElementById("publish-blockers");
+    expect(list).not.toBeNull();
+    expect(list).toHaveTextContent("Round 3, Vector Rain (SP6SB8)");
+    expect(list).not.toHaveTextContent("Round 12");
+    const album = screen.getByRole("navigation", { name: "Album order" });
+    expect(within(album).getByTitle("Vector Rain")).toHaveTextContent("SP6SB8");
+  });
+
+  it("warns about untitled tracks and offers a fix for each", async () => {
+    setUrl(
+      "?demo=1&view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish",
+    );
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Publish the reveal?",
+    });
+    expect(within(dialog).getByText(/4 tracks have no title/i)).toBeInTheDocument();
+    const fixes = within(dialog).getAllByRole("button", {
+      name: "Name this track",
+    });
+    expect(fixes).toHaveLength(4);
+    fireEvent.click(fixes[0]!);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByLabelText("Track title")).toHaveValue("");
+    await waitFor(() =>
+      expect(document.activeElement).toHaveAttribute("id", "reveal-title"),
+    );
+  });
+
   it("shows a recoverable error state", async () => {
     setUrl("?demo=1&state=error");
     render(<App />);
@@ -2668,7 +2741,7 @@ describe("toast lifecycle", () => {
       "Test notification sent.",
     );
     await showNotificationToast();
-    fireEvent.click(screen.getByRole("button", { name: "Mission control" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Mission control/ }));
     await advance(0);
     expect(
       screen.queryByText("Test notification sent."),
@@ -2678,7 +2751,7 @@ describe("toast lifecycle", () => {
   it("keeps an error toast on navigation", async () => {
     vi.mocked(sendTestNotification).mockRejectedValueOnce(new Error("offline"));
     await showNotificationToast();
-    fireEvent.click(screen.getByRole("button", { name: "Mission control" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Mission control/ }));
     await advance(0);
     expect(
       screen.getByText("Could not send the test notification."),

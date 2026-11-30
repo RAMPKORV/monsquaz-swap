@@ -113,7 +113,7 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
     .getByRole("dialog")
     .getByRole("button", { name: "Lock schedule" })
     .click();
-  await page.getByRole("button", { name: "Mission control" }).click();
+  await page.getByRole("button", { name: /^Mission control/ }).click();
   await expect(
     page.getByRole("button", { name: "Open Round 2" }),
   ).toBeVisible();

@@ -1,0 +1,3 @@
+{
+  "mission-join-dark-1280|mission-join-long-zone-dark-1280": "The join card shows the example zone only in the copied text, not on screen, so a long IANA name renders the same pixels. The capture still guards the layout at 1280."
+}

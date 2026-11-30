@@ -378,6 +378,9 @@ struct DecisionDto {
     holder_id: Option<String>,
     /// The holder's expiry strikes; Dismiss all leaves out repeat offenders.
     holder_strikes: u32,
+    /// The outage window, on the welcome-back card (D-054).
+    outage_from: Option<i64>,
+    outage_to: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -3055,6 +3058,24 @@ pub async fn host_extend_after_outage(
 }
 
 #[tauri::command]
+pub async fn host_send_outage_note(app: AppHandle, decision_id: String) -> Result<bool, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let settings = read_settings(&app).unwrap_or_default();
+        let channel = settings.announcement_channel_id.trim().to_string();
+        if channel.is_empty() {
+            return Err("Map the announcement channel in Settings first.".to_string());
+        }
+        let queued = swap_engine::send_outage_note(&db, &decision_id, &channel, now_secs())
+            .map_err(|error| error.to_string())?;
+        #[cfg(feature = "live")]
+        app.state::<crate::live_runtime::LiveRuntime>().wake();
+        Ok(queued)
+    })
+    .await
+}
+
+#[tauri::command]
 pub async fn host_decide_expiry(
     app: AppHandle,
     decision_id: String,
@@ -3422,14 +3443,20 @@ fn mission_control_with_health(
             tone: "attention".to_string(),
         })
     } else if !roster_locked {
-        Some(NextActionDto {
-            eyebrow: "Next action".to_string(),
-            title: "Invite the first people".to_string(),
-            detail: "The event exists. Share the join instructions so people can send one seed track to the bot.".to_string(),
-            action_label: "Set up Round 1".to_string(),
-            secondary_label: None,
-            tone: "info".to_string(),
-        })
+        // An open seed round owns the next step: the Seeds decision carries
+        // the copy action, so no separate next action competes with it.
+        if event_summary.seed_round_open {
+            None
+        } else {
+            Some(NextActionDto {
+                eyebrow: "Next action".to_string(),
+                title: "Invite the first people".to_string(),
+                detail: "The event exists. Share the join instructions so people can send one seed track to the bot.".to_string(),
+                action_label: "Set up Round 1".to_string(),
+                secondary_label: None,
+                tone: "info".to_string(),
+            })
+        }
     } else if settings_json.mode == Mode::Async {
         Some(NextActionDto {
             eyebrow: "Next action".to_string(),
@@ -3459,7 +3486,7 @@ fn mission_control_with_health(
         })
     };
     let mut decisions = Vec::new();
-    if !roster_locked && seeded && missing_seeds > 0 {
+    if !roster_locked && event_summary.seed_round_open && missing_seeds > 0 {
         decisions.push(DecisionDto {
             id: "missing-seeds".to_string(),
             kind: "Seeds".to_string(),
@@ -3484,6 +3511,8 @@ fn mission_control_with_health(
             holder_state: None,
             holder_id: None,
             holder_strikes: 0,
+            outage_from: None,
+            outage_to: None,
         });
     }
     if let Ok(open) = swap_db::HostDecisionRepo::list_open(db.conn(), &event.id) {
@@ -3505,6 +3534,7 @@ fn mission_control_with_health(
                     .iter()
                     .find(|participant| participant.user_id == assignment.participant_id)
             });
+            let mut outage_window: Option<(i64, i64)> = None;
             let (kind, title, detail) = if decision.kind == "extension" {
                 (
                     "Extension",
@@ -3545,11 +3575,14 @@ fn mission_control_with_health(
                     },
                 )
             } else if decision.kind == "outage" {
-                let length = swap_db::OutageHoldRepo::get(db.conn(), &decision.id)
+                let hold = swap_db::OutageHoldRepo::get(db.conn(), &decision.id)
                     .ok()
-                    .flatten()
+                    .flatten();
+                let length = hold
+                    .as_ref()
                     .map(|hold| outage_length(hold.offline_to - hold.offline_from))
                     .unwrap_or_else(|| "an unknown time".to_string());
+                outage_window = hold.map(|hold| (hold.offline_from, hold.offline_to));
                 outage_shift = length.clone();
                 let tracks = swap_engine::outage_held_tracks(db, &event.id, &decision.id)
                     .unwrap_or_default();
@@ -3567,7 +3600,7 @@ fn mission_control_with_health(
                     "Outage",
                     format!("The bot was offline for {length}"),
                     format!(
-                        "{held} Extend {length} gives the time back, and the bot tells each holder the new deadline. Anyone who ran /swap join during the outage must run it again."
+                        "{held} Extend {length} gives the time back, and the bot tells each holder the new deadline. People whose join command never reached the bot cannot be listed; the announcement tells everyone in the outage window to run /swap join again."
                     ),
                 )
             } else if decision.kind == "expiry" {
@@ -3650,6 +3683,8 @@ fn mission_control_with_health(
                     })
                     .map(|state| state.strikes)
                     .unwrap_or(0),
+                outage_from: outage_window.map(|(from, _)| from),
+                outage_to: outage_window.map(|(_, to)| to),
             });
         }
     }

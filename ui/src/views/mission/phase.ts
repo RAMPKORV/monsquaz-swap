@@ -6,6 +6,7 @@
 
 import type { AsyncOverview, EventSummary } from "../../types";
 import { formatInstant, formatRelative, nowSecs } from "../../format";
+import { messages } from "../../i18n";
 
 /** What the host uploads for the pack type (D-044). */
 export function packNoun(packType: EventSummary["packType"]): string {
@@ -29,6 +30,69 @@ export function packMake(packType: EventSummary["packType"]): string {
 /** The round in prose. The round grid alone uses the short R01 code. */
 export function roundName(round: number): string {
   return `Round ${round}`;
+}
+
+/** What the join card may offer, derived from the event state (never a literal). */
+export type JoinCardCopy = {
+  /** A person can join and send a seed now. */
+  open: boolean;
+  /** The state word in the card header. */
+  meta: string;
+  /** Step 3, or null when seed intake has closed. */
+  seedStep: string | null;
+  /** The line that replaces the seed step, when intake has closed. */
+  note: string | null;
+  /** The state word and its note, for one-line assertions. */
+  headline: string;
+};
+
+/**
+ * The join card state. Seed intake closes on the seed deadline, on the roster
+ * lock, and when every expected seed is in. A closed card never sells a join.
+ */
+export function joinCard(event: EventSummary): JoinCardCopy {
+  const card = (
+    meta: string,
+    note: string | null,
+    seedStep: string | null,
+  ): JoinCardCopy => ({
+    open: seedStep !== null,
+    meta,
+    seedStep,
+    note,
+    headline: [meta, note ?? ""].filter(Boolean).join(" "),
+  });
+  if (event.phase === "setup" || (!event.seedRoundOpen && event.phase === "seed-round")) {
+    return card("Joining has not opened", "Open the seed round to start intake.", null);
+  }
+  if (event.phase !== "seed-round") {
+    return card(
+      "Joining is closed",
+      "The roster is locked. Nobody can join now.",
+      null,
+    );
+  }
+  if (event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs()) {
+    return card(
+      "Joining is closed",
+      "Seed intake is closed. A late seed waits for your decision.",
+      null,
+    );
+  }
+  if (allSeedsIn(event)) {
+    return card(
+      "Every seed is in",
+      "Every expected seed is in. Close the round to lock the roster.",
+      null,
+    );
+  }
+  return card("Joining is open", null, messages.join.seedLabel);
+}
+
+/** Every expected seed is in: the people without a track count is zero. */
+export function allSeedsIn(event: EventSummary): boolean {
+  const expectedSeeders = Math.max(0, event.participants - event.fillIns);
+  return expectedSeeders > 0 && event.seeded >= expectedSeeders;
 }
 
 export function missionPhaseLine(

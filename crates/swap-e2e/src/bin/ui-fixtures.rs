@@ -498,7 +498,17 @@ fn join_world(seeds: usize, shape: Shape) -> Result<World> {
 }
 
 fn join_phase() -> Result<Value> {
-    let mut world = join_world(6, Shape::classic())?;
+    let mut world = join_phase_world()?;
+    world.at(CREATED + 2 * DAY + 3 * HOUR)?;
+    world.snapshot(
+        "join-phase",
+        "The seed round is open. 6 of 12 seeds are in.",
+    )
+}
+
+/// The seed round is open. Six people seeded and six signed up without one.
+fn join_phase_world() -> Result<World> {
+    let world = join_world(6, Shape::classic())?;
     // Six more people signed up without a seed. They become fill-ins when the
     // roster locks. The join card shows 6 of 12 expected seeds.
     for (index, person) in world.people[6..].to_vec().iter().enumerate() {
@@ -513,10 +523,64 @@ fn join_phase() -> Result<Value> {
         )
         .map_err(err)?;
     }
-    world.at(CREATED + 2 * DAY + 3 * HOUR)?;
+    Ok(world)
+}
+
+/// The seed round is open and no seed has arrived.
+fn join_empty() -> Result<Value> {
+    let mut world = join_world(0, Shape::classic())?;
+    for (index, person) in world.people.clone().iter().enumerate() {
+        signup(
+            &world.db,
+            &world.event,
+            &person.id,
+            &person.name,
+            person.timezone,
+            person.cap,
+            CREATED + 3 * DAY + index as i64 * 900,
+        )
+        .map_err(err)?;
+    }
+    world.at(CREATED + 3 * DAY + 3 * HOUR)?;
+    world.snapshot("join-empty", "Seed intake is open. No seed is in yet.")
+}
+
+/// Every expected seed is in and the round still waits for the roster lock.
+fn join_seeded() -> Result<Value> {
+    let mut world = join_world(12, Shape::classic())?;
+    world.at(CREATED + 4 * DAY)?;
     world.snapshot(
-        "join-phase",
-        "The seed round is open. 6 of 12 seeds are in.",
+        "join-seeded",
+        "Every expected seed is in. The round waits for the roster lock.",
+    )
+}
+
+/// The seed deadline passed three hours ago with no late seed yet.
+fn join_closed() -> Result<Value> {
+    let mut world = join_phase_world()?;
+    world.at(CREATED + 7 * DAY + 3 * HOUR)?;
+    world.snapshot(
+        "join-closed",
+        "The seed deadline passed three hours ago. Join instructions stay visible but closed.",
+    )
+}
+
+/// The seed round is open and the bot is offline.
+fn join_offline() -> Result<Value> {
+    let mut world = join_phase_world()?;
+    let now = CREATED + 2 * DAY + 3 * HOUR;
+    world.at(now)?;
+    world.host.set_gateway(Some(GatewayHealth {
+        state: GatewayState::Reconnecting,
+        attempt: 4,
+        last_error: Some("Discord did not answer the gateway".to_string()),
+        connected_at: None,
+        last_event_at: Some(now - 40 * 60),
+        handler_errors: 0,
+    }));
+    world.snapshot(
+        "join-offline",
+        "Seed intake is open and the bot cannot reach Discord.",
     )
 }
 
@@ -763,6 +827,25 @@ fn active_quiet() -> Result<Value> {
     world.snapshot(
         "active-quiet",
         "Round 3 closes in 6 hours. Two fill-in offers wait for an answer. Nothing needs the host.",
+    )
+}
+
+/// Both skipped tracks have a fill-in who claimed the offer and is at work.
+fn fill_in_assigned() -> Result<Value> {
+    let mut world = active_world(Shape::classic())?;
+    round_three(&mut world, false, true)?;
+    let offered = AssignmentRepo::list_active(world.db.conn(), &world.event)
+        .map_err(err)?
+        .into_iter()
+        .filter(|assignment| assignment.status == AssignmentStatus::Offered)
+        .collect::<Vec<_>>();
+    for (index, assignment) in offered.iter().enumerate() {
+        world.claim_one(assignment, R3_CLOSE - 4 * HOUR + index as i64 * 600)?;
+    }
+    world.at(R3_CLOSE - 3 * HOUR)?;
+    world.snapshot(
+        "fill-in-assigned",
+        "Round 3 closes in 3 hours. The two fill-ins claimed their tracks and are at work.",
     )
 }
 
@@ -1166,10 +1249,20 @@ fn run(out: &Path) -> Result<()> {
         ("async-late", async_late),
     ];
     let mut names = Vec::new();
+    // New states go last: worlds share one event counter and one plan
+    // generator, so a new world earlier would re-roll every fixture after it.
+    let added: [(&str, Phase); 5] = [
+        ("join-empty", join_empty),
+        ("join-seeded", join_seeded),
+        ("join-closed", join_closed),
+        ("join-offline", join_offline),
+        ("fill-in-assigned", fill_in_assigned),
+    ];
     for (name, phase) in phases
         .iter()
         .copied()
         .chain([("published", published as Phase)])
+        .chain(added.iter().copied())
     {
         let mut value = phase().map_err(|error| format!("{name}: {error}"))?;
         normalize(&mut value, name, &mut BTreeMap::new());

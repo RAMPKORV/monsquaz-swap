@@ -31,7 +31,9 @@ import { Queue, type QueueHandlers } from "./mission/Queue";
 import { RoundRows } from "./mission/RoundRows";
 import { buildQueue, type QueueItem } from "./mission/Queue";
 import {
+  allSeedsIn,
   gapLine,
+  joinCard,
   missionPhaseLine,
   packMake,
   packNoun,
@@ -47,6 +49,7 @@ export function MissionControlView({
   botConfigured,
   onAction,
   onDecision,
+  onSendRejoinNote,
   onNavigate,
   onUploadPack,
   onOpenSeedRound,
@@ -64,6 +67,7 @@ export function MissionControlView({
   botConfigured: boolean;
   onAction: (label: string) => void;
   onDecision: (decision: Decision, action: string) => void;
+  onSendRejoinNote: (item: QueueItem) => void;
   onNavigate: (view: "audit" | "settings" | "setup") => void;
   onUploadPack: (path: string) => Promise<PackInfo>;
   onOpenSeedRound: (deadlineAt: number, channelId: string | null) => Promise<void>;
@@ -137,14 +141,11 @@ export function MissionControlView({
     Number.isFinite(moveDeadlineAt) &&
     moveDeadlineAt > (event?.roundDeadlineAt ?? nowSecs()) + 60 &&
     moveDeadlineAt <= nowSecs() + 365 * 86_400;
-  const joinCopyPrimary =
-    event.phase === "seed-round" &&
-    !(
-      event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs()
-    ) &&
-    !allSeedsIn(event);
+  const join = joinCard(event);
   // The next step carries the page's one primary action. On the join page it
-  // copies the instructions while seeds are missing, then closes the round.
+  // copies the instructions while a person can still join, then closes the
+  // round.
+  const joinCopyPrimary = join.open;
   const canClose =
     event.seedRoundOpen && event.seeded >= 2 && data.lateSeeds.length === 0;
   const joinPrimary: QueueHandlers["joinPrimary"] =
@@ -196,6 +197,7 @@ export function MissionControlView({
         void onDecideLateSeed(item.lateSeedId, accept);
       }
     },
+    onSendRejoinNote,
     onOpenSettings: () => onNavigate("settings"),
     joinPrimary,
     onOpenPlanner: () => onAction("Open schedule planner"),
@@ -257,7 +259,11 @@ export function MissionControlView({
           handoffPolicy={event.handoffPolicy}
           mode={event.mode}
           copyRequest={copyRequest}
-          hideCopy={joinPrimary?.icon === "copy"}
+          meta={join.meta}
+          detail={join.open ? undefined : messages.join.closedDetail}
+          seedStep={join.seedStep}
+          note={join.note}
+          hideCopy={!join.open || joinPrimary?.icon === "copy"}
         />
       ) : null}
 
@@ -589,12 +595,6 @@ export function MissionControlView({
       ) : null}
     </div>
   );
-}
-
-/** Every expected seed is in: the seeders without a track count is zero. */
-function allSeedsIn(event: EventSummary): boolean {
-  const expectedSeeders = Math.max(0, event.participants - event.fillIns);
-  return expectedSeeders > 0 && event.seeded >= expectedSeeders;
 }
 
 function QuietState({
@@ -1114,6 +1114,21 @@ function SeedRoundCard({
   const packExtensions = packFileTypes(event.packType);
   const make = packMake(event.packType);
   const asyncMode = event.mode === "Async";
+  // The card reads its own phase: intake can close before the host does.
+  const seedClosed =
+    event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs();
+  // The chip reads the same state as the join card and the next step.
+  const seedState = !event.seedRoundOpen
+    ? "Not open"
+    : seedClosed
+      ? "Deadline passed"
+      : allSeedsIn(event)
+        ? "Every seed is in"
+        : "Open";
+  const seedTone = !event.seedRoundOpen ? "info" : seedClosed ? "warn" : "ok";
+  const lateSeedNames = lateSeeds
+    .map((seed) => `${seed.displayName} (${seed.trackCode})`)
+    .join(", ");
   const openLabel = asyncMode ? "open seed intake" : "open Round 1";
   // A disabled Open says why, next to the button.
   const openBlocker = !ready
@@ -1138,8 +1153,8 @@ function SeedRoundCard({
                 } A person without a seed becomes a fill-in when the roster locks.`}
           </p>
         </div>
-        <StatusChip tone={event.seedRoundOpen ? "ok" : "info"}>
-          {event.seedRoundOpen ? "Open" : "Not open"}
+        <StatusChip tone={seedTone}>
+          {seedState}
         </StatusChip>
       </div>
 
@@ -1254,9 +1269,9 @@ function SeedRoundCard({
         <>
           {lateSeeds.length > 0 ? (
             <p className="field-help field-help--danger" id="late-seed-help">
-              Accept or decline {lateSeeds.length} late{" "}
-              {lateSeeds.length === 1 ? "seed" : "seeds"} before you close Round
-              1.
+              Accept or decline the late {lateSeeds.length === 1 ? "seed" : "seeds"}{" "}
+              from {lateSeedNames} before you close{" "}
+              {asyncMode ? "seed intake" : "Round 1"}.
             </p>
           ) : null}
           {extending ? (
@@ -1317,7 +1332,9 @@ function SeedRoundCard({
             </div>
           )}
           <p className="field-help">
-            Closing stops seed intake and locks the roster.{" "}
+            {seedClosed
+              ? "Closing locks the roster. "
+              : "Closing stops seed intake and locks the roster. "}
             {asyncMode
               ? "The queue can start after the roster is locked."
               : "New people cannot join after this."}

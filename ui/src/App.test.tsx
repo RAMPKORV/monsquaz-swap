@@ -737,6 +737,97 @@ describe("App", () => {
     );
   });
 
+  it("closes the join card when the seed deadline passed", async () => {
+    setUrl("?demo=1&state=join-closed&view=mission");
+    render(<App />);
+    const heading = await screen.findByRole("heading", {
+      name: "Invite participants",
+    });
+    const card = heading.closest("section")!;
+    expect(card.textContent).not.toMatch(
+      /Joining is open|Make one track|before the seed deadline|Copy join instructions/,
+    );
+    expect(card.textContent).toContain("Seed intake is closed");
+    expect(
+      within(card).queryByRole("button", { name: "Copy join instructions" }),
+    ).toBeNull();
+  });
+
+  it("never sells a join the event does not offer", async () => {
+    for (const state of [
+      "join-closed",
+      "join-seeded",
+      "join-late",
+      "join-empty",
+      "join-offline",
+    ]) {
+      setUrl(`?demo=1&state=${state}&view=mission`);
+      const { unmount } = render(<App />);
+      await screen.findByRole("heading", {
+        level: 1,
+        name: "Night Shift Vol. 2",
+      });
+      const text = document.body.textContent ?? "";
+      const open = state === "join-empty" || state === "join-offline";
+      if (open) {
+        expect(text, state).toContain("Joining is open");
+      } else {
+        expect(text, state).not.toContain("Joining is open");
+        expect(text, state).not.toContain("Make one track");
+        expect(text, state).not.toContain("Copy join instructions");
+      }
+      unmount();
+    }
+  });
+
+  it("says when no seed has arrived and when every seed is in", async () => {
+    setUrl("?demo=1&state=join-empty&view=mission");
+    const { unmount } = render(<App />);
+    let card = (
+      await screen.findByRole("heading", { name: "Invite participants" })
+    ).closest("section")!;
+    expect(card.textContent).toContain("Joining is open");
+    expect(screen.getByText(/0 of 12 participants/)).toBeInTheDocument();
+    unmount();
+
+    setUrl("?demo=1&state=join-seeded&view=mission");
+    render(<App />);
+    card = (
+      await screen.findByRole("heading", { name: "Invite participants" })
+    ).closest("section")!;
+    expect(card.textContent).toContain("Every expected seed is in");
+    expect(card.textContent).not.toContain("Joining is open");
+    expect(
+      within(card).queryByRole("button", { name: "Copy join instructions" }),
+    ).toBeNull();
+  });
+
+  it("puts the welcome-back card first with the re-join list and its message", async () => {
+    setUrl("?demo=1&state=outage&view=mission");
+    render(<App />);
+    const card = await screen.findByRole("region", {
+      name: "The bot was offline for 3 hours",
+    });
+    expect(
+      within(card).getByText(
+        /Outage window for \/swap join: .+ to .+\./,
+      ),
+    ).toBeInTheDocument();
+    // The host learns why the card names the window and not names.
+    expect(card.textContent).toContain(
+      "People whose join command never reached the bot cannot be listed; the announcement tells everyone in the outage window to run /swap join again.",
+    );
+    expect(
+      within(card).getByRole("button", { name: "Extend 3 hours" }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(card).getByRole("button", { name: "Send them the message" }),
+    );
+    expect(
+      await screen.findByText(/the bot would post the re-join note now/),
+    ).toBeInTheDocument();
+  });
+
   it("puts the one primary action in the next step", async () => {
     setUrl("?demo=1&state=join-phase&view=mission");
     const { unmount } = render(<App />);

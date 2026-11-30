@@ -131,6 +131,27 @@
       "focus": true
     },
     {
+      "id": "people-nudge",
+      "query": "demo=1&static=1&view=people&turn=holding&nudged=1",
+      "contrast": true
+    },
+    {
+      "id": "people-hide-codes",
+      "query": "demo=1&static=1&view=people&turn=holding&hideCodes=1",
+      "contrast": true
+    },
+    {
+      "id": "people-add-person",
+      "query": "demo=1&static=1&view=people&dialog=add-person&person=1184276030002",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "people-add-person-refused",
+      "query": "demo=1&static=1&view=people&state=not-started&dialog=add-person&person=1184276030002",
+      "contrast": true
+    },
+    {
       "id": "mission-join",
       "query": "demo=1&static=1&view=mission&state=join-phase",
       "contrast": true

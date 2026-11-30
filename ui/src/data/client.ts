@@ -8,6 +8,7 @@ import {
   sendNotification,
 } from "@tauri-apps/plugin-notification";
 import type {
+  AddPersonCheck,
   AuditEntry,
   BackupItem,
   BackupStatus,
@@ -29,6 +30,7 @@ import type {
   HostSettings,
   LateSeed,
   MissionControl,
+  NudgeResult,
   PackInfo,
   ParticipantTurn,
   PeopleData,
@@ -53,7 +55,11 @@ import {
   demoBotPreview,
   demoBotPreviewFor,
   demoChannels,
+  demoAddPerson,
+  demoCheckAddPerson,
   demoMembers,
+  demoNudge,
+  demoNudgeNeeding,
   demoGuilds,
   demoHandover,
   demoMissionControl,
@@ -488,6 +494,49 @@ export async function loadPeople(scenario: Scenario): Promise<PeopleData> {
     return demoPeople(scenario);
   }
   return invoke<PeopleData>("host_people");
+}
+
+/** MSW-246: one nudge for the turn a person holds now. */
+export async function nudgePerson(userId: string): Promise<NudgeResult> {
+  if (isDemoMode()) {
+    return demoNudge(userId);
+  }
+  return invoke<NudgeResult>("host_nudge_person", { userId });
+}
+
+/** MSW-246: one action for every person who needs a nudge now. */
+export async function nudgeNeeding(): Promise<number> {
+  if (isDemoMode()) {
+    return demoNudgeNeeding();
+  }
+  return invoke<number>("host_nudge_needing");
+}
+
+/** MSW-246: the plan re-check before the host adds a person. */
+export async function checkAddPerson(
+  userId: string,
+  displayName: string,
+): Promise<AddPersonCheck> {
+  if (isDemoMode()) {
+    await pause(220);
+    return demoCheckAddPerson(userId, displayName);
+  }
+  return invoke<AddPersonCheck>("host_check_add_person", {
+    userId,
+    displayName,
+  });
+}
+
+/** MSW-246: add a person for the rounds that have not opened. */
+export async function addPerson(
+  userId: string,
+  displayName: string,
+): Promise<PeopleData> {
+  if (isDemoMode()) {
+    await pause(260);
+    return demoAddPerson(userId, displayName);
+  }
+  return invoke<PeopleData>("host_add_person", { userId, displayName });
 }
 
 export async function startAsyncEvent(): Promise<EventSummary> {

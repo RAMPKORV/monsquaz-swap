@@ -409,6 +409,11 @@
           "joinedAt": 1795111200,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "No turn is due now."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": null,
@@ -427,6 +432,11 @@
           "joinedAt": 1795112100,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "No turn is due now."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": null,
@@ -445,6 +455,11 @@
           "joinedAt": 1795113000,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "No turn is due now."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": null,
@@ -463,6 +478,11 @@
           "joinedAt": 1795113900,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "No turn is due now."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": null,
@@ -481,6 +501,11 @@
           "joinedAt": 1795114800,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "No turn is due now."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": null,
@@ -499,6 +524,11 @@
           "joinedAt": 1795115700,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "No turn is due now."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": null,
@@ -517,6 +547,11 @@
           "joinedAt": 1795116600,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "No turn is due now."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": null,
@@ -535,6 +570,11 @@
           "joinedAt": 1795117500,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "No turn is due now."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": null,
@@ -553,6 +593,11 @@
           "joinedAt": 1795118400,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "No turn is due now."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": null,
@@ -571,6 +616,11 @@
           "joinedAt": 1795119300,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "No turn is due now."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": null,
@@ -589,6 +639,11 @@
           "joinedAt": 1795120200,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "No turn is due now."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": null,
@@ -607,6 +662,11 @@
           "joinedAt": 1795121100,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "No turn is due now."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": null,

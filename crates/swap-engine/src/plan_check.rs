@@ -422,6 +422,7 @@ mod tests {
         assert!(block.tracks.is_empty(), "R03 can still be complete");
     }
 
+    // scenario: The plan check explains a round that cannot be complete
     #[test]
     fn an_infeasible_round_names_the_tracks_and_the_eligible_people() {
         // Ann seeded two tracks. Three tracks, two people besides the
@@ -431,7 +432,16 @@ mod tests {
         let block = check(&plan, &owners).unwrap_err();
         assert_eq!(block.round_no, 2);
         assert_eq!(block.reason, "no complete round exists");
-        assert!(block.tracks.contains(&"SC".to_string()));
+        let mut tracks = block.tracks.clone();
+        tracks.sort();
+        assert_eq!(tracks, vec!["SA", "SB", "SC", "SD"]);
+        let mut eligible = block.eligible.clone();
+        eligible.sort();
+        assert_eq!(
+            eligible,
+            vec!["Ann".to_string(), "Bo".to_string(), "Cy".to_string()],
+            "every person who can take the named tracks is listed"
+        );
         assert!(block.eligible.len() < block.tracks.len());
         assert!(block.to_string().contains("can go only to"));
     }

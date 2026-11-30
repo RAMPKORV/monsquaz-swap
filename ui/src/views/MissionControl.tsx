@@ -38,6 +38,7 @@ import { RoundRows } from "./mission/RoundRows";
 import { buildQueue, type QueueItem } from "./mission/Queue";
 import {
   allSeedsIn,
+  canCloseJoin,
   gapLine,
   joinCard,
   missionPhaseLine,
@@ -189,23 +190,22 @@ export function MissionControlView({
   const join = joinCard(event);
   // The join phase owns one primary: close joining, after one confirmation.
   // "Copy join instructions" stays in the join card as a secondary action.
-  const joinCopyHidden = !join.open;
+  // The chip and this button read the same state (MSW-252).
   const canClose =
     event.seedRoundOpen && event.seeded >= 2 && data.lateSeeds.length === 0;
-  const joinPrimary: QueueHandlers["joinPrimary"] =
-    event.stage !== "Join phase" || !event.seedRoundOpen
-      ? null
-      : {
-          label: "Close joining",
-          icon: "lock",
-          run: () => setCloseRequest((count) => count + 1),
-          disabled: !canClose,
-          describedBy: canClose
-            ? undefined
-            : data.lateSeeds.length > 0
-              ? "late-seed-help"
-              : "seed-minimum-help",
-        };
+  const joinPrimary: QueueHandlers["joinPrimary"] = !canCloseJoin(event)
+    ? null
+    : {
+        label: "Close joining",
+        icon: "lock",
+        run: () => setCloseRequest((count) => count + 1),
+        disabled: !canClose,
+        describedBy: canClose
+          ? undefined
+          : data.lateSeeds.length > 0
+            ? "late-seed-help"
+            : "seed-minimum-help",
+      };
   const queuePrimary = true;
 
   const handlers: QueueHandlers = {
@@ -324,9 +324,9 @@ export function MissionControlView({
           detail={join.open ? undefined : messages.join.closedDetail}
           seedStep={join.seedStep}
           note={join.note}
+          open={join.open}
           botOnline={bot.kind === "online"}
-          hideCopy={joinCopyHidden}
-          printSteps={joinCopyHidden}
+          printSteps={join.open}
         />
       ) : null}
 
@@ -487,7 +487,7 @@ export function MissionControlView({
 
       {confirmLock ? (
         <Dialog
-          title="Lock the roster?"
+          title="Close joining?"
           initialFocusId="lock-cancel"
           onClose={() => setConfirmLock(false)}
           footer={
@@ -497,16 +497,16 @@ export function MissionControlView({
                 variant="secondary"
                 onClick={() => setConfirmLock(false)}
               >
-                Cancel
+                Keep it open
               </Button>
               <Button
                 variant="primary"
                 onClick={() => {
                   setConfirmLock(false);
-                  onAction("Lock roster");
+                  onAction("Close joining");
                 }}
               >
-                Lock roster
+                Close joining
               </Button>
             </>
           }
@@ -711,7 +711,7 @@ function QuietState({
       onConfirmReveal();
       return;
     }
-    if (label === "Lock roster") {
+    if (label === "Close joining") {
       onConfirmLock();
       return;
     }
@@ -1471,9 +1471,7 @@ function SeedRoundCard({
                       : undefined
                 }
               >
-                {asyncMode
-                  ? "Close seed intake and lock roster"
-                  : "Close seed round and lock roster"}
+                Close joining
               </Button>
               )}
               <Button
@@ -1489,8 +1487,8 @@ function SeedRoundCard({
           )}
           <p className="field-help">
             {seedClosed
-              ? "Closing locks the roster. "
-              : "Closing stops seed intake and locks the roster. "}
+              ? "Closing joining locks the roster. "
+              : "Closing joining stops seed intake and locks the roster. "}
             {asyncMode
               ? "The queue can start after the roster is locked."
               : "New people cannot join after this."}
@@ -1534,7 +1532,7 @@ function SeedRoundCard({
 
       {confirmClose ? (
         <Dialog
-          title={asyncMode ? "Close seed intake?" : "Close joining?"}
+          title="Close joining?"
           onClose={() => setConfirmClose(false)}
           footer={
             <>
@@ -1547,7 +1545,7 @@ function SeedRoundCard({
                 onClick={closeRound}
                 disabled={busy}
               >
-                Close and lock roster
+                Close joining
               </Button>
             </>
           }

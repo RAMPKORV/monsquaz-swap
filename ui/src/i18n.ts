@@ -11,7 +11,7 @@ export const messages = {
   join: {
     title: "Invite participants",
     detail:
-      "Send these instructions in the server before you lock the roster.",
+      "Send these instructions in the server while joining is open.",
     intro: "Join the swap:",
     commandLabel: "Run /swap join in the server.",
     /** On screen the code box shows the command, so the words do not repeat it. */
@@ -38,8 +38,8 @@ export const messages = {
     copyFailed: "Could not copy. Select the text below and copy it.",
     copyFallback: "Select this text and copy it:",
     closed:
-      "The roster is locked. These are the instructions this event used.",
-    closedDetail: "These are the formats this event used.",
+      "The roster is locked. Nobody can join now.",
+    closedDetail: "Nobody can join now. These are the formats this event used.",
     open: "Joining is open",
     preview: "Draft preview",
     previewHelp:

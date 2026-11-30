@@ -198,7 +198,7 @@ describe("App", () => {
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     expect(
       await screen.findByText(
-        /Another computer took over the bot\. The bot stopped on this computer\. Choose Check again\./,
+        /Another computer took over the bot\. The bot stopped on this computer\./,
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText("Gateway")).not.toBeInTheDocument();
@@ -212,7 +212,7 @@ describe("App", () => {
         kind: "restored",
         pill: "Bot stopped",
         chip: "Stopped",
-        detail: /The restore stopped the bot\. Choose Reconnect bot/i,
+        detail: /The restore stopped the bot\. Start it again/i,
         restoreCard: true,
       },
       {
@@ -225,9 +225,9 @@ describe("App", () => {
       },
       {
         url: "?demo=1&state=offline&view=settings",
-        kind: "offline",
-        pill: "Bot offline",
-        chip: "Offline",
+        kind: "rejected-key",
+        pill: "Bot key rejected",
+        chip: "Key rejected",
         detail: /Discord rejected the bot key/i,
         restoreCard: false,
       },
@@ -680,11 +680,11 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     fireEvent.click(
-      screen.getByRole("button", { name: "Close joining" }),
+      screen.getAllByRole("button", { name: "Close joining" })[0]!,
     );
     const dialog = await screen.findByRole("dialog", { name: "Close joining?" });
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Close and lock roster" }),
+      within(dialog).getByRole("button", { name: "Close joining" }),
     );
     expect(await screen.findByText(/Seed round closed\./i)).toBeInTheDocument();
   });
@@ -708,7 +708,7 @@ describe("App", () => {
     expect(
       await screen.findByText(/Discord rejected the bot key/i),
     ).toBeInTheDocument();
-    expect(screen.getAllByText("Offline").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Key rejected").length).toBeGreaterThan(0);
   });
 
   it("reviews an extension decision", async () => {
@@ -1088,7 +1088,13 @@ describe("App", () => {
     expect(card.textContent).not.toMatch(
       /Joining is open|Make one track|before the seed deadline|Copy join instructions/,
     );
+    // The chip reads the same state as the live close control.
+    expect(card.textContent).toContain("Seed deadline passed");
+    expect(card.textContent).not.toContain("Joining is closed");
     expect(card.textContent).toContain("Seed intake is closed");
+    // Nobody can join, so the card prints no command.
+    expect(card.textContent).not.toContain("Run this in the server");
+    expect(card.textContent).not.toContain("/swap join");
     expect(
       within(card).queryByRole("button", { name: "Copy join instructions" }),
     ).toBeNull();
@@ -1121,6 +1127,8 @@ describe("App", () => {
         expect(text, state).not.toContain("Joining is open");
         expect(text, state).not.toContain("Make one track");
         expect(text, state).not.toContain("Copy join instructions");
+        expect(text, state).not.toContain("Run this in the server");
+        expect(text, state).not.toContain("/swap join");
       }
       unmount();
     }
@@ -1181,15 +1189,15 @@ describe("App", () => {
     const close = within(next).getByRole("button", { name: "Close joining" });
     expect(close).toHaveClass("button--primary");
     expect(document.querySelectorAll(".button--primary")).toHaveLength(1);
-    // The phase owns the close; the copy action stays secondary and prints
-    // nothing on screen.
+    // The phase owns the close; the copy action stays secondary.
     const card = (
       await screen.findByRole("heading", { name: "Invite participants" })
     ).closest("section")!;
     expect(
       within(card).getByRole("button", { name: "Copy join instructions" }),
     ).toHaveClass("button--secondary");
-    expect(card.textContent).not.toContain("Run this in the server");
+    // The instructions print while joining is open.
+    expect(card.textContent).toContain("Run this in the server");
     fireEvent.click(close);
     const dialog = await screen.findByRole("dialog", {
       name: "Close joining?",
@@ -1197,6 +1205,20 @@ describe("App", () => {
     expect(
       within(dialog).getByText(/New participants cannot join after this/),
     ).toBeInTheDocument();
+  });
+
+  it("names one close action for the join phase", async () => {
+    for (const state of ["join-phase", "join-closed", "join-seeded"]) {
+      setUrl(`?demo=1&state=${state}&view=mission`);
+      const { unmount } = render(<App />);
+      await screen.findByRole("heading", { name: "Invite participants" });
+      const text = document.body.textContent ?? "";
+      expect(text, state).not.toMatch(
+        /Lock roster|Lock the roster|Close seed round and lock roster|Close seed intake and lock roster/,
+      );
+      expect(text, state).not.toMatch(/close the round when you are ready/i);
+      unmount();
+    }
   });
 
   it("puts the one primary action in the next step", async () => {
@@ -1243,23 +1265,22 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
-  it("prints the join steps on screen only when the card carries no copy action", async () => {
-    setUrl("?demo=1&state=join-closed&view=mission");
+  it("prints the join steps while joining is open", async () => {
+    setUrl("?demo=1&state=join-phase&view=mission");
     render(<App />);
     const heading = await screen.findByRole("heading", {
       name: "Invite participants",
     });
     const card = heading.closest("section")!;
     expect(card.textContent).not.toMatch(/\{[a-z]+\}/);
-    // The record of the closed join keeps the steps and has no copy action.
     expect(card.textContent).toContain("Run this in the server:");
     expect(card.textContent?.match(/\/swap join/g)).toHaveLength(1);
     expect(card.textContent).toMatch(
       /The bot then asks in your DMs how many tracks you will edit/,
     );
     expect(
-      within(card).queryByRole("button", { name: "Copy join instructions" }),
-    ).toBeNull();
+      within(card).getByRole("button", { name: "Copy join instructions" }),
+    ).toHaveClass("button--secondary");
   });
 
   // TODO(scenario): map "The late seed appears only when one waits" after
@@ -1406,14 +1427,11 @@ describe("App", () => {
     setUrl("?demo=1&view=mission&state=lock-ready");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    const lock = screen
-      .getAllByRole("button", {
-        name: /^(Lock roster|Close joining|Close seed round and lock roster)$/,
-      })[0]!;
+    const lock = screen.getAllByRole("button", { name: "Close joining" })[0]!;
     fireEvent.click(lock);
     const dialog = await screen.findByRole("dialog");
     expect(
-      within(dialog).getByRole("button", { name: "Close and lock roster" }),
+      within(dialog).getByRole("button", { name: "Close joining" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Lock the roster?" })).toBeNull();
   });
@@ -3244,7 +3262,7 @@ describe("classic seed round", () => {
       within(dialog).getByText(/Seed intake stops and the roster locks/),
     ).toBeInTheDocument();
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Close and lock roster" }),
+      within(dialog).getByRole("button", { name: "Close joining" }),
     );
     expect(
       await screen.findByText(/Seed round closed\./),
@@ -3584,7 +3602,7 @@ describe("async queue", () => {
       ["Pause Kwame", "No offers until you resume them on Participants."],
       ["Pause Kwame 24 h", /^Offers to Kwame start again on /],
       ["Offer again", "Kwame gets SV76T6 again now."],
-      ["Dismiss", "Close this alert. The track stays in the queue."],
+      ["Close", "Close this alert. The track stays in the queue."],
     ] as const;
     for (const [name, consequence] of choices) {
       const button = within(card).getByRole("button", { name });
@@ -3594,15 +3612,16 @@ describe("async queue", () => {
     }
     expect(card.querySelector(".button--primary")).toBeNull();
     expect(within(card).queryByText(/not seen/)).toBeNull();
-    fireEvent.click(within(card).getByRole("button", { name: "Dismiss" }));
+    expect(within(card).queryByRole("button", { name: "Cancel" })).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Close" }));
     expect(await screen.findByText(/host action “ignore”/i)).toBeInTheDocument();
   });
 
-  it("dismisses every expiry in one step", async () => {
+  it("closes every expiry in one step", async () => {
     setUrl("?demo=1&state=expiry&view=mission");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Async Autumn Queue" });
-    fireEvent.click(screen.getByRole("button", { name: /^Dismiss all \d+ expired offers$/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Close all \d+ expired offers$/ }));
     expect(await screen.findByText(/host action “ignore”/i)).toBeInTheDocument();
   });
 

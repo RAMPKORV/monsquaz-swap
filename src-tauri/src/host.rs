@@ -2463,7 +2463,7 @@ fn generate_host_plan(db: &Db) -> Result<PlanDataDto, String> {
     let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
     let now = now_secs();
     if event.state == EventState::Signup {
-        return Err("Lock the roster before you generate the schedule.".to_string());
+        return Err("Close joining before you generate the schedule.".to_string());
     }
     generate_schedule(db, &event.id, now).map_err(|error| match error {
         EngineError::Db(_) => action_error(error),
@@ -3994,28 +3994,28 @@ fn mission_control_with_health(
         let missing = missing_seeds;
         Some(NextActionDto {
             eyebrow: "Next action".to_string(),
-            title: "Lock the roster".to_string(),
+            title: "Close joining".to_string(),
             detail: if settings_json.mode == Mode::Async {
                 if missing == 0 {
-                    "All seeds are in. Lock the roster to close seed intake, then start the queue."
+                    "All seeds are in. Close joining to lock the roster, then start the queue."
                         .to_string()
                 } else {
                     format!(
-                        "{} and {}. Locking closes seed intake, then you start the queue.",
+                        "{} and {}. Close joining locks the roster, then you start the queue.",
                         seeds_in(event_summary.tracks),
                         people_need_seed(missing)
                     )
                 }
             } else if missing == 0 {
-                "All seeds are in. Lock the roster to close seed intake and build the schedule."
+                "All seeds are in. Close joining locks the roster and builds the schedule."
                     .to_string()
             } else {
                 format!(
-                    "{} seeds are in and {} people still need a seed. Locking closes seed intake; those people can then take an empty track.",
+                    "{} seeds are in and {} people still need a seed. Close joining locks the roster; those people can then take an empty track.",
                     event_summary.tracks, missing
                 )
             },
-            action_label: "Lock roster".to_string(),
+            action_label: "Close joining".to_string(),
             secondary_label: None,
             tone: "attention".to_string(),
         })
@@ -4210,7 +4210,7 @@ fn mission_control_with_health(
                             .map(|participant| participant.display_name.as_str())
                             .unwrap_or("A participant")
                     ),
-                    "They can still get this track later. Pause them, offer the track again, or dismiss."
+                    "They can still get this track later. Pause them, offer the track again, or close the alert."
                         .to_string(),
                 )
             } else {
@@ -7091,7 +7091,7 @@ mod tests {
         assert_eq!(event.participants, 4);
         assert_eq!(event.seeded, 2);
         let action = mission.next_action.unwrap();
-        assert_eq!(action.action_label, "Lock roster");
+        assert_eq!(action.action_label, "Close joining");
         assert!(action.detail.contains("2 people still need a seed"));
         drop(db);
         fs::remove_dir_all(directory).unwrap();

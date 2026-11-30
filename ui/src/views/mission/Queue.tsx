@@ -62,8 +62,8 @@ function fromDecision(decision: Decision, mode: "Classic" | "Async"): QueueItem 
     const name = decision.holderName ?? "the holder";
     consequence =
       mode === "Classic"
-        ? `Extend: 6 more hours. Mark missed: the track moves on without ${name}. Keep waiting: nothing changes.`
-        : `Extend: 6 more hours. Mark missed: the track goes back to the queue without ${name}. Keep waiting: nothing changes.`;
+        ? `Extend: 6 more hours. Mark missed: the track moves on without ${name}. Close: the deadline stays where it is.`
+        : `Extend: 6 more hours. Mark missed: the track goes back to the queue without ${name}. Close: the deadline stays where it is.`;
   } else if (kind === "Extension") {
     consequence = `${decision.detail} Approve moves the deadline${
       decision.newDeadline ? ` to ${decision.newDeadline}` : ""
@@ -141,6 +141,7 @@ const botTitles: Partial<Record<BotState["kind"], string>> = {
   unknown: "The app could not check where the bot runs",
   connecting: "The bot is connecting",
   reconnecting: "The bot is reconnecting",
+  "rejected-key": "Discord rejected the bot key",
   offline: "The bot is offline",
 };
 
@@ -157,11 +158,18 @@ function botItem(bot: BotState): QueueItem | null {
     bot.kind === "offline" ||
     bot.kind === "reconnecting" ||
     bot.kind === "connecting" ||
+    bot.kind === "rejected-key" ||
     bot.kind === "stopped";
   const waits =
     sending && !/outbox/i.test(bot.detail)
       ? " Offers, reminders, and receipts wait in the outbox."
       : "";
+  const fix =
+    bot.kind === "rejected-key"
+      ? " Open connection settings to add a new bot key."
+      : bot.kind === "reconnecting" || bot.kind === "connecting"
+        ? ""
+        : " Open connection settings.";
   return {
     id: "bot",
     kind: "Bot",
@@ -169,7 +177,7 @@ function botItem(bot: BotState): QueueItem | null {
     summary: title,
     consequence: `${bot.detail}${waits}${
       sending ? " A file sent now may need a resend." : ""
-    }`,
+    }${fix}`,
     at: null,
   };
 }
@@ -328,16 +336,20 @@ function index(position: number): string {
   return String(position + 1).padStart(2, "0");
 }
 
-/** A card can always be closed without a decision. */
-function CancelChoice({ onCancel }: { onCancel: () => void }) {
+/** One close action per card. The consequence says what stays. */
+function CloseChoice({
+  onClose,
+  consequence,
+}: {
+  onClose: () => void;
+  consequence: string;
+}) {
   return (
     <li>
-      <Button variant="quiet" onClick={onCancel}>
-        Cancel
+      <Button variant="quiet" onClick={onClose}>
+        Close
       </Button>
-      <span className="field-help">
-        Close this card. The decision stays in the queue.
-      </span>
+      <span className="field-help">{consequence}</span>
     </li>
   );
 }
@@ -418,18 +430,10 @@ function Actions({
               </small>
             ) : null}
           </li>
-          <li>
-            <Button
-              variant="quiet"
-              onClick={() => handlers.onDecision(item, "wait")}
-            >
-              Keep waiting
-            </Button>
-            <span className="field-help">
-              Nothing changes. The deadline stays where it is.
-            </span>
-          </li>
-          <CancelChoice onCancel={onCancel} />
+          <CloseChoice
+            onClose={onCancel}
+            consequence="Close this card. The deadline stays where it is."
+          />
         </ul>
       );
     }
@@ -472,7 +476,7 @@ function Actions({
               [ExpiryAction, string, string]
             >)
           : []),
-        ["ignore", "Dismiss", "Close this alert. The track stays in the queue."],
+        ["ignore", "Close", "Close this alert. The track stays in the queue."],
       ];
       return (
         <ul className="queue__choices" role="list">
@@ -484,7 +488,6 @@ function Actions({
               <span className="field-help">{consequence}</span>
             </li>
           ))}
-          <CancelChoice onCancel={onCancel} />
         </ul>
       );
     }
@@ -516,7 +519,10 @@ function Actions({
               The deadline stays. The holder gets a message.
             </span>
           </li>
-          <CancelChoice onCancel={onCancel} />
+          <CloseChoice
+            onClose={onCancel}
+            consequence="Close this card. The decision stays in the queue."
+          />
         </ul>
       );
     case "Fill-in":
@@ -538,7 +544,10 @@ function Actions({
                 when the next round opens. You cannot undo it.
               </span>
             </li>
-            <CancelChoice onCancel={onCancel} />
+            <CloseChoice
+              onClose={onCancel}
+              consequence="Close this card. The track waits for another call."
+            />
           </ul>
         );
       }
@@ -557,7 +566,10 @@ function Actions({
               otherwise and goes on unchanged when the round closes.
             </span>
           </li>
-          <CancelChoice onCancel={onCancel} />
+          <CloseChoice
+            onClose={onCancel}
+            consequence="Close this card. The track waits for another call."
+          />
         </ul>
       );
     case "Late seed":
@@ -589,7 +601,10 @@ function Actions({
               short note. The event does not change.
             </span>
           </li>
-          <CancelChoice onCancel={onCancel} />
+          <CloseChoice
+            onClose={onCancel}
+            consequence="Close this card. The seed waits for your decision."
+          />
         </ul>
       );
     case "Bot":
@@ -711,7 +726,7 @@ function Row({
 }
 
 /**
- * The expiries that Dismiss all can close: a person with two or more strikes,
+ * The expiries that Close all can close: a person with two or more strikes,
  * or with more than one expiry in the batch, stays a single row for the host
  * to decide.
  */
@@ -832,13 +847,13 @@ export function Queue({
                   className="link-button"
                   aria-describedby="dismiss-all-help"
                   onClick={() => {
-                    // One Dismiss per expired offer, so the audit has each one.
+                    // One Close per expired offer, so the audit has each one.
                     for (const expiry of expiries) {
                       handlers.onDecision(expiry, "ignore");
                     }
                   }}
                 >
-                  Dismiss all {expiries.length} expired offers
+                  Close all {expiries.length} expired offers
                 </button>
                 <span className="field-help" id="dismiss-all-help">
                   Close these alerts. The tracks stay in the queue. Each

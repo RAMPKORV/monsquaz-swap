@@ -323,11 +323,11 @@
       },
       "lateSeeds": [],
       "nextAction": {
-        "actionLabel": "Lock roster",
-        "detail": "6 seeds are in and 6 people still need a seed. Locking closes seed intake; those people can then take an empty track.",
+        "actionLabel": "Close joining",
+        "detail": "6 seeds are in and 6 people still need a seed. Close joining locks the roster; those people can then take an empty track.",
         "eyebrow": "Next action",
         "secondaryLabel": null,
-        "title": "Lock the roster",
+        "title": "Close joining",
         "tone": "attention"
       },
       "passedTurns": [],

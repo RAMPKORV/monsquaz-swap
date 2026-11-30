@@ -2051,7 +2051,11 @@ fn add_person_check(
         }
         EventState::ScheduleReview | EventState::Active | EventState::Paused => {}
     }
-    let role = if fill_in { Role::FillIn } else { Role::Participant };
+    let role = if fill_in {
+        Role::FillIn
+    } else {
+        Role::Participant
+    };
     let total = total_rounds(db, &event)?;
     let current = shown_round(db, &event)?;
     let start = if current == 0 { 2 } else { current + 1 };
@@ -2155,7 +2159,10 @@ fn add_person(
     if let Some(block) =
         swap_engine::plan_lock_check(db, &event.id).map_err(|error| error.to_string())?
     {
-        return Err(format!("The current plan cannot take {}. {block}", check.name));
+        return Err(format!(
+            "The current plan cannot take {}. {block}",
+            check.name
+        ));
     }
     // A draft plan does not include the new person. Set it aside, with the
     // same audit entry that a restore writes, so the host generates it again.

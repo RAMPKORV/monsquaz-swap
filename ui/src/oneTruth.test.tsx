@@ -5,7 +5,7 @@
 // (c) one plural helper for late seed counts, and the count text matches;
 // (d) the card and the publish summary use one count source.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import App from "./App";
 import { resetDemoPlan, resetDemoReveal } from "./data/client";
 import { RevealView } from "./views/Reveal";

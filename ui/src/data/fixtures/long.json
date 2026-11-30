@@ -416,7 +416,7 @@
           },
           {
             "label": "Pack Id",
-            "value": "p2ca5cdf90a43e080"
+            "value": "p25bda316b7315dd7"
           },
           {
             "label": "Round",
@@ -441,11 +441,11 @@
           },
           {
             "label": "File hash",
-            "value": "2ca5cdf90a43e0801e9dbc2c69110fdc1a6838abae776986b9b7e327fc122048"
+            "value": "25bda316b7315dd72dc79550cf6db68691608f95497e89b17a981f70c4514520"
           },
           {
             "label": "File size",
-            "value": "45"
+            "value": "150"
           }
         ],
         "id": "audit-2",
@@ -1243,7 +1243,13 @@
           "displayName": "Maximiliana Fernández-Oyelaran",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
-          "holding": null,
+          "holding": {
+            "dueAt": 1795798800,
+            "lateAddedByHost": false,
+            "roundNo": 3,
+            "state": "submitted",
+            "trackCode": "SXPNS2"
+          },
           "id": "284019376512385024",
           "joinedAt": 1794859200,
           "late": false,
@@ -1261,7 +1267,13 @@
           "displayName": "Bartholomew \"Bassline\" Kristiansen",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
-          "holding": null,
+          "holding": {
+            "dueAt": 1795798800,
+            "lateAddedByHost": false,
+            "roundNo": 3,
+            "state": "submitted",
+            "trackCode": "SZCHAD"
+          },
           "id": "284019376520304155",
           "joinedAt": 1794877200,
           "late": false,
@@ -1279,7 +1291,13 @@
           "displayName": "Anastasiya Volodymyrivna Shevchenko",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
-          "holding": null,
+          "holding": {
+            "dueAt": 1795626000,
+            "lateAddedByHost": false,
+            "roundNo": 2,
+            "state": "submitted",
+            "trackCode": "SXPNS2"
+          },
           "id": "284019376528223286",
           "joinedAt": 1794895200,
           "late": false,
@@ -1298,7 +1316,10 @@
           "expiryStrikes": 0,
           "handoffsUsed": 2,
           "holding": {
+            "dueAt": 1795820400,
+            "lateAddedByHost": false,
             "roundNo": 3,
+            "state": "claimed",
             "trackCode": "SUENNZ"
           },
           "id": "284019376536142417",
@@ -1318,7 +1339,13 @@
           "displayName": "Guðmundur Sigurðsson-Haraldsdóttir",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
-          "holding": null,
+          "holding": {
+            "dueAt": 1795798800,
+            "lateAddedByHost": false,
+            "roundNo": 3,
+            "state": "submitted",
+            "trackCode": "SHCB7Z"
+          },
           "id": "284019376544061548",
           "joinedAt": 1794931200,
           "late": false,
@@ -1336,7 +1363,13 @@
           "displayName": "Precious Thandiwe Ndlovu-Okonkwo",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
-          "holding": null,
+          "holding": {
+            "dueAt": 1795798800,
+            "lateAddedByHost": false,
+            "roundNo": 3,
+            "state": "submitted",
+            "trackCode": "S37GD2"
+          },
           "id": "284019376551980679",
           "joinedAt": 1794949200,
           "late": false,
@@ -1354,7 +1387,13 @@
           "displayName": "Ilya",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
-          "holding": null,
+          "holding": {
+            "dueAt": 1795798800,
+            "lateAddedByHost": false,
+            "roundNo": 3,
+            "state": "submitted",
+            "trackCode": "S3HP9J"
+          },
           "id": "284019376559899810",
           "joinedAt": 1794967200,
           "late": false,
@@ -1372,7 +1411,13 @@
           "displayName": "Priya",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
-          "holding": null,
+          "holding": {
+            "dueAt": 1795798800,
+            "lateAddedByHost": false,
+            "roundNo": 3,
+            "state": "submitted",
+            "trackCode": "SUDJCA"
+          },
           "id": "284019376567818941",
           "joinedAt": 1794985200,
           "late": false,
@@ -1391,7 +1436,10 @@
           "expiryStrikes": 0,
           "handoffsUsed": 2,
           "holding": {
+            "dueAt": 1795798800,
+            "lateAddedByHost": false,
             "roundNo": 3,
+            "state": "overdue",
             "trackCode": "SP6SB8"
           },
           "id": "284019376575738072",
@@ -1411,7 +1459,13 @@
           "displayName": "Zeynep",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
-          "holding": null,
+          "holding": {
+            "dueAt": 1795626000,
+            "lateAddedByHost": false,
+            "roundNo": 2,
+            "state": "submitted",
+            "trackCode": "SUDJCA"
+          },
           "id": "284019376583657203",
           "joinedAt": 1795021200,
           "late": false,
@@ -1429,7 +1483,13 @@
           "displayName": "Tomáš",
           "expiryStrikes": 0,
           "handoffsUsed": 2,
-          "holding": null,
+          "holding": {
+            "dueAt": 1795798800,
+            "lateAddedByHost": false,
+            "roundNo": 3,
+            "state": "submitted",
+            "trackCode": "SG9DBL"
+          },
           "id": "284019376591576334",
           "joinedAt": 1795039200,
           "late": false,
@@ -1447,7 +1507,13 @@
           "displayName": "Hana",
           "expiryStrikes": 0,
           "handoffsUsed": 1,
-          "holding": null,
+          "holding": {
+            "dueAt": 1795798800,
+            "lateAddedByHost": false,
+            "roundNo": 3,
+            "state": "submitted",
+            "trackCode": "SA5BPJ"
+          },
           "id": "284019376599495465",
           "joinedAt": 1795057200,
           "late": false,
@@ -1483,10 +1549,7 @@
           "displayName": "Ada",
           "expiryStrikes": 0,
           "handoffsUsed": 0,
-          "holding": {
-            "roundNo": 3,
-            "trackCode": "SCZ7MH"
-          },
+          "holding": null,
           "id": "284019376615333727",
           "joinedAt": 1795111800,
           "late": false,

@@ -39,7 +39,8 @@ pub struct MissionControlDto {
     first_run: bool,
     event: Option<EventSummaryDto>,
     bot: BotHealthDto,
-    /// The bot lock holder, so the shell pill is right before Settings opens.
+    /// Which computer runs the bot, so the shell pill is right before Settings
+    /// opens.
     writer: Option<crate::backup_host::WriterDto>,
     next_action: Option<NextActionDto>,
     decisions: Vec<DecisionDto>,

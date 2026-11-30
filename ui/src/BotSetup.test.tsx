@@ -307,7 +307,7 @@ describe("bot join detection", () => {
     vi.useRealTimers();
   });
 
-  // scenario: The app finds the server after the host adds the bot
+  // TODO(MSW-189): map after the Gherkin is approved: The app finds the server after the host adds the bot.
   it("discovers a server by itself and selects the only one", async () => {
     vi.mocked(loadBotGuilds).mockResolvedValueOnce([]).mockResolvedValue(ONE_SERVER);
     await openWaiting();
@@ -334,7 +334,7 @@ describe("bot join detection", () => {
     expect(loadBotGuilds).toHaveBeenCalledTimes(1);
   });
 
-  // scenario: Discord refuses a check while the app waits for the bot
+  // TODO(MSW-190): map after the Gherkin is approved: Discord refuses a check while the app waits for the bot.
   it("backs off after Discord refuses a check and says so", async () => {
     vi.mocked(loadBotGuilds)
       .mockResolvedValueOnce([])

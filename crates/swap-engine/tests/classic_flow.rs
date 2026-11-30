@@ -4816,6 +4816,14 @@ fn the_reveal_dismisses_a_414_day_old_fill_in_card() {
             .is_empty(),
         "the reveal closes a card from an earlier phase"
     );
+    let audit = AuditRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    assert!(
+        audit.iter().any(|entry| {
+            entry.action == "Earlier-phase card closed"
+                && entry.detail_json.contains("earlier phase")
+        }),
+        "the audit log explains the hidden card"
+    );
 }
 
 /// Read one file from the reveal ZIP.

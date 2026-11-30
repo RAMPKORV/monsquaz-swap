@@ -4873,12 +4873,31 @@ pub fn reveal_with_channel(
     let next = current.state.transition_to(EventState::Reveal)?;
     for decision in HostDecisionRepo::list_open(&transaction, event_id)? {
         // The reveal ends every phase: a card from an older round is stale.
+        let track_code = decision
+            .assignment_id
+            .as_deref()
+            .and_then(|id| AssignmentRepo::get(&transaction, id).ok().flatten())
+            .map(|assignment| assignment.track_code);
         HostDecisionRepo::close(
             &transaction,
             &decision.id,
             "addressed",
             now,
-            "the event revealed",
+            "the event revealed; the card is from an earlier phase",
+        )?;
+        AuditRepo::insert(
+            &transaction,
+            event_id,
+            now,
+            "Host",
+            "Earlier-phase card closed",
+            track_code.as_deref(),
+            &serde_json::json!({
+                "reason": "This card is from an earlier phase. The reveal closed it.",
+                "kind": decision.kind,
+                "assignmentId": decision.assignment_id,
+            })
+            .to_string(),
         )?;
     }
     EventRepo::set_state(&transaction, event_id, next, now)?;

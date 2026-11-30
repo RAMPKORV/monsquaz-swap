@@ -10,7 +10,7 @@ leave, handoff, and scheduling rules. The natural-language source wins.
 A stale model is a defect.
 
 **PASS means model satisfiability and entailment, not implementation.**
-Formalized scenarios marked `@pending`: **3/61**.
+Formalized scenarios marked `@pending`: **2/61**.
 The pilot has 61 formalized scenarios from 53 source scenarios.
 The other Gherkin scenarios are outside the modeled scope.
 
@@ -25,7 +25,7 @@ Defaults are separate from the current event settings. A host-set
 
 - Solver: `z3 5.3.2`
 - Rules: **67** must rules.
-- Formalized scenarios: **61** (3 pending).
+- Formalized scenarios: **61** (2 pending).
 - Reachable premises: **14**.
 - Rule pairs checked: **2211**.
 - Participants: **3**, tracks: **3**, rounds: **3**, turns: **6**, invitations: **2**.

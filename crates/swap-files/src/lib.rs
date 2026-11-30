@@ -14,7 +14,10 @@ pub mod scrub;
 pub mod store;
 
 pub use audio::audio_payload;
-pub use pack::{PackManifest, PackReport, SampleInfo, check_samples};
+pub use pack::{
+    ModuleProfile, PackBaseline, PackReport, ReviewReason, SampleInfo, intake_report,
+    module_profile, pack_baseline,
+};
 pub use policy::{
     DEFAULT_EXTENSIONS, DEFAULT_MAX_SIZE, FileError, FileKind, FilePolicy, ValidatedFile,
     sha256_hex,

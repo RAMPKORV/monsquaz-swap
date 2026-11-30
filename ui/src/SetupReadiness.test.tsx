@@ -64,7 +64,7 @@ describe("Setup Review readiness", () => {
 
     const list = readinessList();
     expect(within(list).getByText("Bot")).toBeInTheDocument();
-    expect(within(list).getByText("No bot token")).toBeInTheDocument();
+    expect(within(list).getByText("No bot key")).toBeInTheDocument();
     expect(
       within(list).getByRole("button", { name: "Connect the bot" }),
     ).toBeInTheDocument();

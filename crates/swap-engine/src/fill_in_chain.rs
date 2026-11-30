@@ -493,7 +493,7 @@ fn open_decision(
         event_id,
         &Effect::HostAlert {
             key: decision_id,
-            content: "A stranded track needs a fill-in decision.".to_string(),
+            content: "A track with no holder needs your decision.".to_string(),
         },
         now,
     )?;

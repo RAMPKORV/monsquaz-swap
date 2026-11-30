@@ -11,9 +11,9 @@ test("the host runs an async queue from intake to the reveal", async ({
 
   // Connect the bot.
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Add bot token" }).click();
+  await page.getByRole("button", { name: "Add bot key" }).click();
   await page.locator("#bot-token").fill(token);
-  await page.getByRole("button", { name: "Validate token" }).click();
+  await page.getByRole("button", { name: "Check key" }).click();
   await expect(page.getByText("Monsquaz Test Bot")).toBeVisible();
   await page
     .locator("#bot-guild")
@@ -28,7 +28,7 @@ test("the host runs an async queue from intake to the reveal", async ({
   // Create the async event.
   await page.getByRole("button", { name: "1 Setup", exact: true }).click();
   await page.locator("#event-name").fill("Browser Async");
-  await page.getByRole("radio", { name: /Async/ }).click();
+  await page.getByRole("radio", { name: /Queue/ }).click();
   await page.locator("#async-songs").fill("4");
   await page.locator("#async-claims").fill("2");
   await page.getByRole("button", { name: "Continue" }).click();
@@ -64,10 +64,10 @@ test("the host runs an async queue from intake to the reveal", async ({
     .getByRole("button", { name: "Close and lock roster", exact: true })
     .click();
   await expect(page.locator(".toast")).toContainText("Seed intake closed");
-  await page.getByRole("button", { name: "Start async queue" }).click();
+  await page.getByRole("button", { name: "Start queue" }).click();
   await waitEvent(bridge, "Active");
   await expect(
-    page.getByRole("heading", { name: "Async queue", exact: true }),
+    page.getByRole("heading", { name: "Queue", exact: true }),
   ).toBeVisible();
 
   // After the queue starts, the next call is Send offers now. Nothing else is
@@ -88,7 +88,7 @@ test("the host runs an async queue from intake to the reveal", async ({
       await page.setViewportSize({ width, height });
       await page.goto(`${bridge.url}?theme=${theme}&view=mission`);
       await expect(
-        page.getByRole("heading", { name: "Async queue" }),
+        page.getByRole("heading", { name: "Queue", exact: true }),
       ).toBeVisible();
       await page.screenshot({
         path: `../target/e2e/screens/async-mission-${theme}-${width}.png`,
@@ -119,7 +119,7 @@ test("the host runs an async queue from intake to the reveal", async ({
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(bridge.url);
   await expect(
-    page.getByRole("heading", { name: "Async queue" }),
+    page.getByRole("heading", { name: "Queue", exact: true }),
   ).toBeVisible();
 
   // Send one wave and let every person claim and submit.
@@ -134,7 +134,7 @@ test("the host runs an async queue from intake to the reveal", async ({
 
   // The queue overview shows real coverage.
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Async queue", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Queue", exact: true })).toBeVisible();
   await expect(page.getByText(/4 of 8/).first()).toBeVisible();
   await expect(page.getByText(/pairs wait for an offer/).first()).toBeVisible();
   await page.screenshot({
@@ -156,7 +156,7 @@ test("the host runs an async queue from intake to the reveal", async ({
   await page.setViewportSize({ width: 1024, height: 700 });
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "Async queue", exact: true }),
+    page.getByRole("heading", { name: "Queue", exact: true }),
   ).toBeVisible();
   await page.screenshot({
     path: "../target/e2e/screens/async-queue-1024.png",

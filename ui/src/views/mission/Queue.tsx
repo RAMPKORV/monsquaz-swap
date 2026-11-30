@@ -229,10 +229,10 @@ export function buildQueue(mission: MissionControl, bot: BotState): QueueItem[] 
       items.push({
         id: `fill-in-${code}-${current.round}`,
         kind: "Fill-in",
-        title: `Track ${code} needs a fill-in`,
+        title: `Track ${code} needs someone`,
         summary: `No one is editing ${code} in Round ${current.round}`,
         consequence:
-          "Appoint a fill-in to edit the track in this round. Without one, the track passes on unchanged when the round closes.",
+          "Ask someone to edit the track in this round. Without one, the track passes on unchanged when the round closes.",
         at: current.deadlineAt,
         trackCode: code,
         roundNo: current.round,

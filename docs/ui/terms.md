@@ -18,6 +18,8 @@ One term per concept. The copy gate fails on a banned synonym in host copy.
 | The one instant a single offer is due | due time | due date |
 | The instant a round closes | round deadline | round due time |
 | The claim reminder failure | The claim reminder must be before the end of the claim window. | Set the claim reminder |
+| A file size | MB | MiB |
+| The private thread the bot opens when a direct message fails | Private thread if a direct message fails | Private-thread fallback |
 
 Review terms. These stay a review judgement because the banned word is also
 a domain word or a DTO value:
@@ -27,6 +29,15 @@ a domain word or a DTO value:
 - Planner status chip: "Locked", not "Committed". `Committed` stays the DTO value.
 - Settings row for the computer that runs the bot: "Bot runs on", not "Bot lock".
 - Bot state in the top-bar pill only. The round shows in Mission control.
+- Mode choice labels are "Rounds" and "Queue". `Classic` and `Async` stay the
+  DTO values, and the mode name appears only when the consequence differs.
+  Event facts and phase lines use the same two labels.
+- The join step says "how many tracks you will edit (5–20)". "Claim cap" stays
+  the host term for the limit; the participant reads the plain number.
+- The value the host pastes is a "bot key". Discord calls it a token, so one
+  help line says "Discord calls this a token." and the step quotes Discord's
+  own "Reset Token" button. No other interface copy uses "token" (the gate
+  rule is `token-word` in `scripts/copy-lint.mjs`).
 
 Only unambiguous synonyms are gated. Words whose meaning depends on the sentence
 (for example "wave" for the handoff cycle against "release" for the daily

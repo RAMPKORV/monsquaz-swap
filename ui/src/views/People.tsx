@@ -324,7 +324,7 @@ export function PeopleView({
         <p className="banner banner--warn">
           <Icon name="alert" size={16} />
           {riskRow?.displayName ?? "One participant"} did not get the join DM.
-          Review the fallback in settings.
+          Review the private thread setting.
           <button
             type="button"
             className="link-button"
@@ -662,7 +662,7 @@ export function PeopleView({
                     <li>
                       {data.event?.mode === "Async"
                         ? `After: track ${leaveFor.row.holding.trackCode} goes back to the queue unchanged.`
-                        : `After: track ${leaveFor.row.holding.trackCode} has no holder in Round ${leaveFor.row.holding.roundNo}. You choose a fill-in.`}
+                        : `After: track ${leaveFor.row.holding.trackCode} has no holder in Round ${leaveFor.row.holding.roundNo}. You choose who takes the track.`}
                     </li>
                   </>
                 ) : (
@@ -699,7 +699,7 @@ export function PeopleView({
             <p>
               {leaveFor.leave
                 ? leaveFor.row.holding
-                  ? `Mark ${leaveFor.row.displayName} as left now? Track ${leaveFor.row.holding.trackCode} then has no holder in Round ${leaveFor.row.holding.roundNo}. The fill-in chooser opens for that track.`
+                  ? `Mark ${leaveFor.row.displayName} as left now? Track ${leaveFor.row.holding.trackCode} then has no holder in Round ${leaveFor.row.holding.roundNo}. The chooser opens for that track.`
                   : `Mark ${leaveFor.row.displayName} as left now? The audit log records this.`
                 : `Send the restore DM to ${leaveFor.row.displayName} now? The audit log records this.`}
             </p>
@@ -743,7 +743,7 @@ export function PeopleView({
         >
           {data.event?.mode === "Async" ? (
             <p>
-              Async events send offers in waves, so an away range does not
+              This event sends offers in waves, so an away range does not
               change a plan. Use Pause to stop this person&apos;s offers until
               they are ready again.
             </p>
@@ -755,7 +755,7 @@ export function PeopleView({
           ) : (
             <p>
               The planner skips this person in the rounds that overlap the away
-              dates. Each empty round needs a fill-in or a manual edit.
+              dates. Each empty round needs someone to take it, or a manual edit.
             </p>
           )}
           {awayFor.away.length > 0 ? (

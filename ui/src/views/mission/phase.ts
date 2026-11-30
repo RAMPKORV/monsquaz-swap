@@ -125,9 +125,9 @@ export function missionPhaseLine(
         : `Async seed intake closes ${instant(event.seedDeadlineAt)} (${relative(event.seedDeadlineAt)})`;
     }
     if (overview) {
-      return `Async queue · wave ${overview.nextWave} · next release ${instant(overview.nextReleaseAt)}`;
+      return `Queue · wave ${overview.nextWave} · next release ${instant(overview.nextReleaseAt)}`;
     }
-    return "Async queue";
+    return "Queue";
   }
   switch (event.phase) {
     case "setup":
@@ -185,11 +185,11 @@ export function quietLine(
         : "Choose the seed deadline, then open seed intake.";
     }
     if (event.phase === "seed-round" && event.seedDeadlineAt) {
-      return `Nothing needs you. Async seed intake closes ${instant(event.seedDeadlineAt)}.`;
+      return `Nothing needs you. Seed intake closes ${instant(event.seedDeadlineAt)}.`;
     }
     return overview
       ? `Nothing needs you. Wave ${overview.nextWave} releases ${instant(overview.nextReleaseAt)}.`
-      : "Nothing needs you. The async queue is open.";
+      : "Nothing needs you. The queue is open.";
   }
   switch (event.phase) {
     case "seed-round":

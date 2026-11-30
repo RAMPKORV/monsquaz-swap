@@ -1562,7 +1562,7 @@
       "facts": [
         {
           "label": "Mode",
-          "value": "Async queue"
+          "value": "Queue"
         },
         {
           "label": "People",

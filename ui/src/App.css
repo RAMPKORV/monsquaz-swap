@@ -1633,6 +1633,7 @@ select.input {
 .bot-guide ol {
   margin: 8px 0 0;
   padding-left: 16px;
+  list-style: decimal;
 }
 
 .bot-invite-url {

@@ -846,7 +846,7 @@ async fn a_fill_in_decision_alert_reaches_the_host() {
         discord
             .channel_messages()
             .iter()
-            .any(|message| message.message.content.contains("fill-in decision")),
+            .any(|message| message.message.content.contains("needs your decision")),
         "the host must see the fill-in decision"
     );
     let _ = outcome;

@@ -361,7 +361,7 @@ export function SetupView({
                 </h2>
                 <p className="card__subtitle">
                   {step === 2 && draft.mode === "Async"
-                    ? "Async uses one global queue. Claims, release waves, and late seeds are set in Basics. There are no groups."
+                    ? "The queue has one list for everyone. Claims, release waves, and late seeds are set in Basics. There are no groups."
                     : stepIntro(step, editing)}
                 </p>
               </div>
@@ -709,7 +709,7 @@ function BasicsStep({
             >
               <Icon name={mode === "Classic" ? "shuffle" : "calendar"} size={20} />
               <span>
-                <strong>{mode}</strong>
+                <strong>{mode === "Classic" ? "Rounds" : "Queue"}</strong>
                 <small>
                   {mode === "Classic"
                     ? "Rounds, groups, and one track per person each round."
@@ -730,8 +730,8 @@ function BasicsStep({
             helpId="rounds-help"
             help={
               draft.handoffPolicy === "Strict"
-                ? "Classic events have one seed round plus one editing round for each other track. Leave empty to use the seeded track count. When everyone edits every round, the limit is 20."
-                : "Classic events have one seed round plus one editing round for each other track. Leave empty to use the seeded track count. Enter 1 to 40."
+                ? "This event has one seed round plus one editing round for each other track. Leave empty to use the seeded track count. When everyone edits every round, the limit is 20."
+                : "This event has one seed round plus one editing round for each other track. Leave empty to use the seeded track count. Enter 1 to 40."
             }
           >
             <input
@@ -1308,7 +1308,7 @@ function FilesStep({
           <Icon name="shield" size={18} />
           Metadata scrub and A/B render
         </span>
-        <span className="card__meta">20 MiB cap</span>
+        <span className="card__meta">20 MB cap</span>
       </div>
     </div>
   );
@@ -1631,7 +1631,7 @@ function ReadinessCheck({
         <ReadinessItem
           state={botReady ? "ready" : "blocked"}
           label="Bot"
-          value={botReady ? "Connected" : "No bot token"}
+          value={botReady ? "Connected" : "No bot key"}
           action={botReady ? undefined : "Connect the bot"}
           onAction={onAction}
         />

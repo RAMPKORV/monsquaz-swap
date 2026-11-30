@@ -104,7 +104,7 @@ export function SettingsView({
                 onClick={() => onConfigureBot()}
                 disabled={backupDialogOpen}
               >
-                {settings.botConfigured ? "Reconnect bot" : "Add bot token"}
+                {settings.botConfigured ? "Reconnect bot" : "Add bot key"}
               </Button>
             )
           }
@@ -123,9 +123,9 @@ export function SettingsView({
           {dirty
             ? "Unsaved changes. Save before you quit the app."
             : !settings.botConfigured
-              ? "No bot token is stored."
+              ? "No bot key is stored."
               : settings.tokenStorage === "session"
-                ? "Settings are saved. The bot token lasts for this session only."
+                ? "Settings are saved. The bot key lasts for this session only."
                 : "Your data stays on this computer."}
         </p>
 
@@ -139,7 +139,7 @@ export function SettingsView({
               <div>
                 <h2 id="connection-title">Discord connection</h2>
                 <p className="card__subtitle">
-                  The bot runs with your own token.
+                  The bot runs with your own key.
                 </p>
               </div>
               <StatusChip tone={connectionTone}>{connectionLabel}</StatusChip>
@@ -174,12 +174,12 @@ export function SettingsView({
 
             <div className="bot-storage">
               <div>
-                <span className="field-label">Token storage</span>
+                <span className="field-label">Key storage</span>
                 <span className="field-help">
                   {settings.tokenStorage === "keychain"
                     ? "Saved in the operating system keychain."
                     : settings.tokenStorage === "session"
-                      ? "The token is stored only until you quit the app. The bot stops then. Add the token again after a restart."
+                      ? "The key is stored only until you quit the app. The bot stops then. Add the key again after a restart."
                       : "Not stored."}
                 </span>
               </div>
@@ -201,8 +201,8 @@ export function SettingsView({
               <Toggle
                 checked={settings.dmFallback}
                 onChange={(next) => update("dmFallback", next)}
-                label="Private-thread fallback"
-                description="If a direct message fails, the bot opens a private thread with the participant and writes an audit entry. You and server moderators can open the thread. The bot never sends a track through a public channel."
+                label="Private thread if a direct message fails"
+                description="The bot opens a private thread that you and moderators can read; it never posts a track in a public channel."
               />
             </div>
           </section>

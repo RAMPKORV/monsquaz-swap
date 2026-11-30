@@ -229,7 +229,7 @@
           "canReoffer": false,
           "deadline": null,
           "decisionId": null,
-          "detail": "A person without a seed becomes a fill-in when the roster locks. You can wait or invite another seed.",
+          "detail": "A person without a seed can take an empty track after the roster locks. You can wait or invite another seed.",
           "due": "Before roster lock",
           "dueAt": null,
           "extensionsUsed": null,
@@ -283,7 +283,7 @@
       "facts": [
         {
           "label": "Mode",
-          "value": "Classic, 1 rounds"
+          "value": "Rounds"
         },
         {
           "label": "People",

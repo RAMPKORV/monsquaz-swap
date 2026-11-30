@@ -256,14 +256,6 @@ export default function App() {
           : unknownLock
             ? "unknown"
             : null;
-  // The lock decides whether this computer runs the bot at all.
-  const missionShown = useMemo(
-    () =>
-      mission && botOffReason
-        ? { ...mission, bot: { ...mission.bot, lock: botOffReason } }
-        : mission,
-    [mission, botOffReason],
-  );
   // One bot state for the pill, the Settings chip and bot row, and the
   // Backups card (MSW-207, MSW-228). Every surface renders this value.
   const bot = useMemo(
@@ -1229,7 +1221,8 @@ export default function App() {
       </div>
     ) : view === "mission" && mission ? (
       <MissionControlView
-        data={missionShown ?? mission}
+        data={mission}
+        bot={bot}
         timezone={settings?.timezone}
         botConfigured={settings ? settings.botConfigured : true}
         channelsReady={channelsReady}
@@ -1487,7 +1480,7 @@ export default function App() {
               <kbd>Ctrl K</kbd>
             </button>
             <StatusMenu
-              mission={missionShown}
+              mission={mission}
               status={status}
               timezone={settings?.timezone}
               bot={bot}

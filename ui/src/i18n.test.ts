@@ -42,6 +42,23 @@ describe("i18n", () => {
     expect(text).toContain("20 MiB");
   });
 
+  it("drops the run-it-again advice while the bot is online", () => {
+    const online = joinInstructions(
+      "Europe/Stockholm",
+      ["it"],
+      20,
+      "Classic",
+      0,
+      "Strict",
+      true,
+    );
+    expect(online).not.toMatch(/run \/swap join again/i);
+    expect(online).not.toMatch(/within a minute/i);
+    expect(online).toContain("1. Run /swap join in the server.");
+    const offline = joinInstructions("Europe/Stockholm", ["it"], 20);
+    expect(offline).toMatch(/run \/swap join again/i);
+  });
+
   it("drops the blocking warning from the strict options", () => {
     const text = joinInstructions("Europe/Stockholm", ["it"], 20, "Classic", 4);
     expect(text).toContain("your claim cap (4–20), the number of tracks you will edit, and your timezone");

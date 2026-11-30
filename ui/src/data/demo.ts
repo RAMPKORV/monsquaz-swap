@@ -179,13 +179,24 @@ export async function demoMissionControl(
 
 export async function demoSettings(scenario: Scenario): Promise<HostSettings> {
   const fixture = await loadFixture(scenario);
+  // The gateway comes from the same snapshot the mission card reads, so the
+  // pill and the card cannot disagree (MSW-236).
+  const health = fixture.views.mission.bot;
   const settings: HostSettings = {
     ...fixture.views.settings,
     gateway: {
-      state: "online",
-      attempt: 0,
-      lastError: null,
-      connectedAt: fixture.now - 14,
+      state:
+        health.status === "Reconnecting"
+          ? "reconnecting"
+          : health.status === "Connecting"
+            ? "starting"
+            : health.status === "Offline"
+              ? "failed"
+              : "online",
+      attempt: health.status === "Online" ? 0 : 3,
+      lastError: health.status === "Online" ? null : health.detail,
+      connectedAt:
+        health.status === "Online" ? fixture.now - 14 : null,
       handlerErrors: 0,
     },
   };

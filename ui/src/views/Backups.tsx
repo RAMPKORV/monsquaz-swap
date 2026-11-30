@@ -16,6 +16,7 @@ import {
   backupNow,
   chooseBackupFolder,
   chooseRestoreFolder,
+  deleteIncompleteBackup,
   describeHostError,
   isDemoMode,
   loadBackupStatus,
@@ -107,6 +108,17 @@ function eventCount(count: number): string {
   return `${count} ${count === 1 ? "event" : "events"}`;
 }
 
+function fileCount(count: number): string {
+  return `${count} ${count === 1 ? "file" : "files"}`;
+}
+
+/** The loss the preview measured, in the words it measured. */
+function lossText(count: number): string {
+  return count === 0
+    ? "The restore removes the changes after the backup."
+    : `The restore removes ${count} audit ${count === 1 ? "entry" : "entries"} after the backup.`;
+}
+
 /** Keep both ends of a long folder name on one line. */
 function middleEllipsis(value: string, max = 38): string {
   if (value.length <= max) {
@@ -129,7 +141,7 @@ function previewLive(preview: RestorePreview): string {
   if (isNewerVersion(preview.appVersion, APP_VERSION)) {
     return "The backup cannot be restored by this app.";
   }
-  return `Check passed. ${stalenessText[preview.staleness]}`;
+  return `Check passed. ${stalenessSentence(preview)}`;
 }
 
 function doneLive(done: RestoreDone, preview: RestorePreview | null): string {
@@ -204,6 +216,7 @@ export function BackupCard({
   onBotStopped,
   onBotLock,
   onOpenDecisions,
+  onOpenPeople,
   onDialogChange,
   refreshToken = 0,
 }: {
@@ -217,6 +230,8 @@ export function BackupCard({
   onBotStopped: () => void;
   onBotLock: (writer: WriterStatus | "unknown") => void;
   onOpenDecisions?: () => void;
+  /** The copy names People; the words are a link that goes there. */
+  onOpenPeople?: () => void;
   onDialogChange?: (open: boolean) => void;
   refreshToken?: number;
 }) {
@@ -243,7 +258,7 @@ export function BackupCard({
   const [busy, setBusy] = useState(false);
   const [focusTarget, setFocusTarget] = useState<string | null>(null);
   const [dialog, setDialog] = useState<
-    "restore" | "purge" | "takeover" | "send-to-others" | null
+    "restore" | "purge" | "takeover" | "send-to-others" | "delete" | null
   >(() => {
     const value = new URLSearchParams(window.location.search).get("dialog");
     return value === "restore" ||
@@ -253,6 +268,7 @@ export function BackupCard({
       ? value
       : null;
   });
+  const [deleteTarget, setDeleteTarget] = useState<BackupItem | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -495,7 +511,9 @@ export function BackupCard({
       ? "The app could not check where the bot runs. Choose Check again."
       : foreign
         ? `Another computer checked in at ${formatInstant(writer.heartbeatAt ?? 0, timezone)}. The bot stays off on this computer while the other computer checks in. If you stopped the other bot, wait 5 minutes, then choose Check again. Take over only if you cannot wait.`
-        : writerState === "own"
+        : lostLockAt
+          ? `Another computer took over the bot at ${formatInstant(lostLockAt, timezone)} and the bot stopped on this computer. Choose Check again to clear the takeover, then ${tokenConfigured ? "Reconnect bot" : "add the bot key"} to start the bot.`
+          : writerState === "own"
           ? tokenConfigured
             ? bot.kind === "online"
               ? `This computer runs the bot. Checked ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
@@ -626,6 +644,7 @@ export function BackupCard({
           onCheckAgain={handleCheckAgain}
           onSendToOthers={() => setDialog("send-to-others")}
           onOpenDecisions={onOpenDecisions}
+          onOpenPeople={onOpenPeople}
         />
       ) : null}
 
@@ -642,7 +661,9 @@ export function BackupCard({
                     ? "The app cannot read the backup folder until the status loads. Choose Retry."
                     : status?.folderName
                       ? writeBlocked
-                        ? "The app does not write here while another computer runs the bot."
+                        ? foreign
+                          ? "The app does not write here while another computer runs the bot."
+                          : "The app does not write here until you choose Check again."
                         : "Keep this folder off this computer's disk and out of a cloud-synced folder."
                       : "Choose a folder on another disk or a USB drive, not a cloud-synced folder. Automatic backups are off until you choose a folder."}
 
@@ -666,19 +687,6 @@ export function BackupCard({
           <div>
             <span className="field-label">Bot runs on</span>
             <span className="field-help">{writerHelp}</span>
-            {lostLockAt ? (
-              <p className="bot-lock__history">
-                <Icon name="alert" size={14} />
-                <span>
-                  Another computer took over the bot at{" "}
-                  {formatInstant(lostLockAt, timezone)}. The bot stopped on
-                  this computer.{" "}
-                  {foreign
-                    ? "The other computer still checks in. If you stopped the other bot, wait 5 minutes, then choose Check again. Take over only if you cannot wait."
-                    : `Choose Check again to clear the takeover. Then ${tokenConfigured ? "Reconnect bot" : "add the bot key"} to start the bot, or Back up now.`}
-                </span>
-              </p>
-            ) : null}
           </div>
           <div className="bot-lock">
             <StatusPill tone={writerTone} icon="lock">
@@ -839,8 +847,8 @@ export function BackupCard({
           <>
             {incomplete > 0 ? (
               <p className="backup-history__note">
-                The last backup did not finish. The app cannot restore it. It
-                stays in the folder until you choose Delete all backups.
+                The last backup did not finish. The app cannot restore it.
+                Choose Delete to remove it from the folder.
               </p>
             ) : null}
             <ul
@@ -857,11 +865,27 @@ export function BackupCard({
                     </span>
                     <span className="field-help">{eventsText(item)}</span>
                   </div>
-                  <span className="backup-history__time">
-                    {item.complete
-                      ? formatStamp(item.createdAt, timezone)
-                      : "Not written"}
-                  </span>
+                  <div className="backup-history__end">
+                    <span className="backup-history__time">
+                      {item.complete
+                        ? formatStamp(item.createdAt, timezone)
+                        : "Not written"}
+                    </span>
+                    {item.complete ? null : (
+                      <Button
+                        variant="quiet"
+                        icon="trash"
+                        ariaLabel="Delete the incomplete backup"
+                        disabled={busy || loading}
+                        onClick={() => {
+                          setDeleteTarget(item);
+                          setDialog("delete");
+                        }}
+                      >
+                        Delete
+                      </Button>
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -928,12 +952,37 @@ export function BackupCard({
           </p>
         </TypedConfirm>
       ) : null}
+      {dialog === "delete" && deleteTarget ? (
+        <DeleteBackupDialog
+          folderName={status?.folderName ?? null}
+          onClose={() => {
+            setDialog(null);
+            setDeleteTarget(null);
+          }}
+          onSuccess={() => {
+            const message = "The incomplete backup is deleted.";
+            setNotice(message);
+            announce(message);
+          }}
+          onConfirm={async () => {
+            await apply(() => deleteIncompleteBackup(deleteTarget.id));
+          }}
+        />
+      ) : null}
       {dialog === "send-to-others" ? (
         <SendToOthersDialog
           waiting={
             status?.restoreCheck?.state === "waiting"
               ? null
               : (status?.restoreCheck?.unreadParticipants ?? 0)
+          }
+          onOpenPeople={
+            onOpenPeople
+              ? () => {
+                  setDialog(null);
+                  onOpenPeople();
+                }
+              : undefined
           }
           onClose={() => setDialog(null)}
           onConfirm={async () => {
@@ -1023,6 +1072,7 @@ function RestoreCheckPanel({
   onCheckAgain,
   onSendToOthers,
   onOpenDecisions,
+  onOpenPeople,
 }: {
   check: RestoreCheck;
   timezone: string;
@@ -1033,6 +1083,7 @@ function RestoreCheckPanel({
   onCheckAgain: () => void;
   onSendToOthers: () => void;
   onOpenDecisions?: () => void;
+  onOpenPeople?: () => void;
 }) {
   if (check.state === "finished") {
     const summary = check.summary;
@@ -1127,7 +1178,20 @@ function RestoreCheckPanel({
           {people(check.unreadParticipants)} still{" "}
           {check.unreadParticipants === 1 ? "waits" : "wait"}: the bot sends
           them no offer, no file, and no DM until it can read their DMs. To
-          stop the wait, remove the participant in People.
+          stop the wait, remove the participant in{" "}
+          {onOpenPeople ? (
+            <button
+              type="button"
+              className="link-button"
+              aria-label="Open People"
+              onClick={onOpenPeople}
+            >
+              People
+            </button>
+          ) : (
+            "People"
+          )}
+          .
         </p>
       </div>
     );
@@ -1197,17 +1261,98 @@ function RestoreCheckPanel({
   );
 }
 
-function SendToOthersDialog({
-  waiting,
+function DeleteBackupDialog({
+  folderName,
   onClose,
+  onSuccess,
   onConfirm,
 }: {
-  waiting: number | null;
+  folderName: string | null;
   onClose: () => void;
+  onSuccess: () => void;
   onConfirm: () => Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<HostProblem | null>(null);
+
+  async function confirm() {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await onConfirm();
+      onClose();
+      window.setTimeout(onSuccess, 0);
+    } catch (reason) {
+      setProblem(describeHostError(reason));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog
+      title="Delete this backup?"
+      labelledBy="delete-backup-title"
+      onClose={() => {
+        if (!busy) {
+          onClose();
+        }
+      }}
+      closeDisabled={busy}
+      initialFocusId="delete-backup-cancel"
+      returnFocusId="backups-title"
+      busy={busy}
+      footer={
+        <>
+          <Button
+            id="delete-backup-cancel"
+            variant="secondary"
+            disabled={busy}
+            onClick={onClose}
+          >
+            Cancel
+          </Button>
+          <Button variant="danger" disabled={busy} onClick={confirm}>
+            Delete
+          </Button>
+        </>
+      }
+    >
+      <p>
+        The app cannot restore this backup. It removes{" "}
+        {folderName ? `the backup in ${folderName}` : "the backup"} from the
+        folder. You cannot undo this.
+      </p>
+      {problem ? <ProblemView problem={problem} /> : null}
+    </Dialog>
+  );
+}
+
+function SendToOthersDialog({
+  waiting,
+  onClose,
+  onOpenPeople,
+  onConfirm,
+}: {
+  waiting: number | null;
+  onClose: () => void;
+  onOpenPeople?: () => void;
+  onConfirm: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<HostProblem | null>(null);
+  const peopleLink = onOpenPeople ? (
+    <button
+      type="button"
+      className="link-button"
+      aria-label="Open People"
+      onClick={onOpenPeople}
+    >
+      People
+    </button>
+  ) : (
+    "People"
+  );
 
   async function confirm() {
     setBusy(true);
@@ -1251,13 +1396,13 @@ function SendToOthersDialog({
           <>
             If the bot has not read a person's DMs yet, they wait: the bot
             sends them no offer, no file, and no DM until it can read their
-            DMs, or until you remove them in People.
+            DMs, or until you remove them in {peopleLink}.
           </>
         ) : (
           <>
             {people(waiting)} still {waiting === 1 ? "waits" : "wait"}: the bot
             sends them no offer, no file, and no DM until it can read their
-            DMs, or until you remove them in People.
+            DMs, or until you remove them in {peopleLink}.
           </>
         )}{" "}
         The audit log records your choice.
@@ -1405,15 +1550,24 @@ function TypedConfirm({
   );
 }
 
-const stalenessText: Record<RestorePreview["staleness"], string> = {
+const stalenessText: Record<
+  Exclude<RestorePreview["staleness"], "older">,
+  string
+> = {
   none: "This computer has no event data. The app installs the backup. The bot stops. There is no current data to replace, so the app makes no recovery folder.",
   same: "The backup matches the event data on this computer.",
-  older:
-    "This backup is older than the event data on this computer. The restore removes claims and submissions after the backup. Before the bot sends again, it reads its own DMs and finds each track that it sent after the backup. Restore only if you must.",
   newer: "This backup has changes that this computer does not have.",
   diverged:
     "This backup comes from a different history. Before the bot sends again, it reads its own DMs and finds each track that each person already had. Restore only if you must.",
 };
+
+/** An old backup names the loss that the preview measured. */
+function stalenessSentence(preview: RestorePreview): string {
+  if (preview.staleness !== "older") {
+    return stalenessText[preview.staleness];
+  }
+  return `This backup is older than the event data on this computer. ${lossText(preview.newerEntries)} Before the bot sends again, it reads its own DMs and finds each track that it sent after the backup. Restore only if you must.`;
+}
 
 function RestoreWizard({
   timezone,
@@ -1704,6 +1858,26 @@ function RestoreWizard({
     if (!busy) {
       onClose();
     }
+  }
+
+  /** Close onto the Backups card, where the copy says the result appears. */
+  function goToCard() {
+    onClose();
+    window.setTimeout(() => {
+      const heading = document.getElementById("backups-title");
+      heading?.scrollIntoView?.({ block: "start" });
+      heading?.focus();
+    }, 0);
+  }
+
+  /** Close onto Check again, where the copy says the control is. */
+  function goToCheckAgain() {
+    onClose();
+    window.setTimeout(() => {
+      const button = document.getElementById("check-bot-lock");
+      button?.scrollIntoView?.({ block: "center" });
+      button?.focus();
+    }, 0);
   }
 
   async function step<T>(
@@ -2154,15 +2328,25 @@ function RestoreWizard({
             <p id="restore-check-note">
               The bot sends nothing until it reads its own DMs. It finds each
               track that it sent after the backup, so nobody gets a track
-              again. The check starts when the bot starts. The Backups card
+              again. The check starts when the bot starts. The{" "}
+              <button type="button" className="link-button" onClick={goToCard}>
+                Backups card
+              </button>{" "}
               shows the result.
             </p>
           ) : null}
           <p>{bot.detail}</p>
           {tokenConfigured ? (
             <p>
-              If it does not start, Check again and Take over are in the Bot
-              runs on row of Settings › Backups and restore.
+              If it does not start,{" "}
+              <button
+                type="button"
+                className="link-button"
+                onClick={goToCheckAgain}
+              >
+                Check again
+              </button>{" "}
+              and Take over are on the Bot runs on row.
             </p>
           ) : null}
           {done.keptPrevious && preview?.staleness !== "none" ? (
@@ -2198,19 +2382,23 @@ function RestoreWizard({
           {/* The outcome first, then which backup it was. A blocked backup
               does not claim a pass. */}
           <p id="restore-preview-summary">
-            {blockedNewer
-              ? `The backup holds the event data and ${preview.files} ${
-                  preview.files === 1 ? "file" : "files"
-                }. `
-              : `Check passed: the event data and ${preview.files} ${
-                  preview.files === 1 ? "file" : "files"
-                }. `}
-            {kindSentenceFor(preview.kind).replace(/^./, (c) => c.toUpperCase())}{" "}
-            from {formatStamp(preview.createdAt, timezone)} ({timezone})
+            {blockedNewer ? (
+              <>
+                The backup holds the event data and{" "}
+                {fileCount(preview.files)}. It is{" "}
+                {kindSentenceFor(preview.kind)} from{" "}
+                {formatStamp(preview.createdAt, timezone)} ({timezone})
+              </>
+            ) : (
+              <>
+                The check passed. The event data and{" "}
+                {fileCount(preview.files)} match {kindSentenceFor(preview.kind)}{" "}
+                from {formatStamp(preview.createdAt, timezone)} ({timezone})
+              </>
+            )}
             {source?.folderName ? (
               <>
-                {" "}
-                in{" "}
+                , in{" "}
                 <span className="folder-name-sentence">
                   <FolderName name={source.folderName} max={44} />.
                 </span>
@@ -2242,15 +2430,12 @@ function RestoreWizard({
                   <Icon name="alert" size={18} />
                   <div>
                     <p>
-                      {stalenessText[preview.staleness]}
-                      {preview.staleness === "older"
-                        ? ` The current event data has ${preview.newerEntries} newer audit ${preview.newerEntries === 1 ? "entry" : "entries"}.`
-                        : ""}
+                      {stalenessSentence(preview)}
                     </p>
                   </div>
                 </div>
               ) : (
-                <p className="field-help">{stalenessText[preview.staleness]}</p>
+                <p className="field-help">{stalenessSentence(preview)}</p>
               )}
             </div>
           )}

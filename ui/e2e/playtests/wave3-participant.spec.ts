@@ -136,9 +136,9 @@ test("Tomas joins a five-person classic swap from his phone", async ({
 
   const has = (dm: Dm, label: string): boolean =>
     dm.buttons.some((candidate) => candidate.label === label);
-  const isOffer = (dm: Dm): boolean =>
-    dm.content.startsWith("A track for you.");
-  const isJoin = (dm: Dm): boolean => dm.content.startsWith("You're in.");
+  // MSW-251: every participant DM names the event first.
+  const isOffer = (dm: Dm): boolean => dm.content.includes("A track for you.");
+  const isJoin = (dm: Dm): boolean => dm.content.includes("You're in.");
 
   // ---------------------------------------------------------------- host ---
   await page.goto(bridge.url);
@@ -170,8 +170,9 @@ test("Tomas joins a five-person classic swap from his phone", async ({
   console.log(`JOIN BUTTONS ${JSON.stringify(joinDm.buttons.map((b) => b.label))}`);
   console.log(`PACK ${packDm.content}`);
 
-  // The cap picker: Tomas picks the only offered number and reads the answer.
-  await press("Set a lower limit", (dm) => dm.content.startsWith("You're in."));
+  // The cap picker: the join asks for no number. One control opens it, and
+  // Tomas picks 4 and reads the answer.
+  await press("Change limit", isJoin);
   const picker = await waitFor("the claim cap picker", async () =>
     (await richDms()).find((dm) => dm.content.includes("How many tracks")),
   );
@@ -214,7 +215,7 @@ test("Tomas joins a five-person classic swap from his phone", async ({
 
   await act(bridge, THEO, "seed");
   await waitFor("Tomas's seed receipt", async () =>
-    (await richDms()).find((dm) => dm.content.startsWith("Seed received")),
+    (await richDms()).find((dm) => dm.content.includes("Seed received")),
   );
   await read("seed receipt");
 
@@ -237,9 +238,10 @@ test("Tomas joins a five-person classic swap from his phone", async ({
   await note("roster-lock-dialog");
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Close and lock roster", exact: true })
+    .getByRole("button", { name: "Close joining", exact: true })
     .click();
-  await expect(page.locator(".toast")).toContainText(/Seed (round|intake) closed/);
+  // The toast is brief; the state it names is the assertion.
+  await expect(page.getByText(/Round 1 complete/)).toBeVisible();
   await note("roster-locked");
 
   await page.getByRole("button", { name: "Open schedule planner" }).click();
@@ -288,10 +290,12 @@ test("Tomas joins a five-person classic swap from his phone", async ({
 
   await press("Claim", isOffer);
   const card = await waitFor("Tomas's track card", async () =>
-    (await richDms()).find((dm) => dm.content.startsWith("Track ") && dm.content.includes("Your turn")),
+    (await richDms()).find(
+      (dm) => dm.content.includes("Track ") && dm.content.includes("Your turn"),
+    ),
   );
   await waitFor("Tomas's track card", async () =>
-    (await richDms()).find((dm) => dm.content.startsWith("Your track:")),
+    (await richDms()).find((dm) => dm.content.includes("Your track:")),
   );
   await read("claimed: track card and file");
   console.log(`CARD ${card.content}`);
@@ -413,7 +417,7 @@ test("Tomas joins a five-person classic swap from his phone", async ({
 
   const reveal = await waitFor("Tomas's reveal DM", async () =>
     (await richDms()).find((dm) =>
-      dm.content.startsWith("Tomas Test Swap is live"),
+      dm.content.includes("Tomas Test Swap is live"),
     ),
   );
   await read("reveal");

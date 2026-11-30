@@ -22,15 +22,24 @@ export type BotState = {
     | "online"
     | "connecting"
     | "reconnecting"
+    | "rejected-key"
     | "offline";
   tone: StatusTone;
   /** The top-bar pill. */
   pill: string;
   /** The short chip word. */
   chip: string;
-  /** One sentence that says what the bot does now and what to choose. */
+  /**
+   * One sentence that says what the bot does now. It never names a control:
+   * each surface names the control it shows (MSW-252).
+   */
   detail: string;
 };
+
+/** Discord refused the key: a new key is the only fix, never a retry. */
+function rejectedKey(gateway?: GatewayStatus): boolean {
+  return /rejected the bot (key|token)/i.test(gateway?.lastError ?? "");
+}
 
 export function botState({
   configured,
@@ -69,8 +78,7 @@ export function botState({
       tone: "warn",
       pill: "Bot unknown",
       chip: "Unknown",
-      detail:
-        "The app could not check which computer runs the bot. Choose Check again.",
+      detail: "The app could not check which computer runs the bot.",
     };
   }
   if (writer?.state === "foreign") {
@@ -90,7 +98,7 @@ export function botState({
       pill: "Bot stopped",
       chip: "Stopped",
       detail:
-        "The restore stopped the bot. Choose Reconnect bot to start it and check its messages.",
+        "The restore stopped the bot. Start it again to send offers and collect files.",
     };
   }
   if (writer?.lostLockAt) {
@@ -100,7 +108,18 @@ export function botState({
       pill: "Bot stopped",
       chip: "Stopped",
       detail:
-        "Another computer took over the bot. The bot stopped on this computer. Choose Check again.",
+        "Another computer took over the bot. The bot stopped on this computer.",
+    };
+  }
+  // A rejected key never heals by reconnecting, so it is its own state.
+  if (gateway?.state !== "online" && rejectedKey(gateway)) {
+    return {
+      kind: "rejected-key",
+      tone: "danger",
+      pill: "Bot key rejected",
+      chip: "Key rejected",
+      detail:
+        "Discord rejected the bot key. The bot cannot start with this key.",
     };
   }
   if (writer?.state === "free") {
@@ -109,7 +128,7 @@ export function botState({
       tone: "muted",
       pill: "Bot stopped",
       chip: "Stopped",
-      detail: "No computer runs the bot. Choose Reconnect bot to start it.",
+      detail: "No computer runs the bot.",
     };
   }
   if (gateway?.state === "online") {
@@ -146,6 +165,6 @@ export function botState({
     tone: "danger",
     pill: "Bot offline",
     chip: "Offline",
-    detail: `${gateway?.lastError ? `${gateway.lastError}. ` : ""}The bot is not running. Choose Reconnect bot to start it.`,
+    detail: `${gateway?.lastError ? `${gateway.lastError}. ` : ""}The bot is not running.`,
   };
 }

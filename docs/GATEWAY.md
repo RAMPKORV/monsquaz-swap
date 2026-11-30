@@ -145,8 +145,8 @@ still confirm the dedupe (MSW-044).
   mapped reveal channel in the same transaction as the state change. The
   messages contain final titles, ordered credits, anonymous gaps, fill-in
   marks, statistics, and non-redacted comments.
-- `/swap join` records the optional timezone and claim cap, then sends the
-  seed instructions. It refuses a user who is active in another event or seeded in an event that
+- `/swap join` records the host zone and the derived claim cap, then sends the
+  seed instructions. It asks for no value. `/swap status` can lower the cap. It refuses a user who is active in another event or seeded in an event that
   has not started. It seeds
   the inbound cursor to the instruction message, so a seed sent during a short
   outage is backfilled. A seed attachment calls `join_with_seed`.
@@ -183,7 +183,8 @@ entry and a direct message.
   host must be a thread member to read the alert. Keep the announcement channel
   free of participants, or add a host-alert channel before beta.
 - The DM handshake test message and away dates are not collected in this slice.
-  The join DM asks for the claim cap and the timezone with buttons (D-086).
-  Before a choice, the count is 20 and the zone is the host zone or UTC.
+  The join DM asks for no value (D-086, MSW-251). It names the most tracks the
+  person can edit and offers one Change limit button. The zone is the host zone
+  or UTC until the person changes it from `/swap status`.
 - A live guild smoke test must confirm the nonce dedupe (MSW-044).
 - The real test guild smoke test needs `DISCORD_TOKEN` and `DISCORD_GUILD`.

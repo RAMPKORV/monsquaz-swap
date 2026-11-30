@@ -323,11 +323,11 @@
       },
       "lateSeeds": [],
       "nextAction": {
-        "actionLabel": "Lock roster",
-        "detail": "6 seeds are in and 6 people still need a seed. Locking closes seed intake; those people can then take an empty track.",
+        "actionLabel": "Close joining",
+        "detail": "6 seeds are in and 6 people still need a seed. Close joining locks the roster; those people can then take an empty track.",
         "eyebrow": "Next action",
         "secondaryLabel": null,
-        "title": "Lock the roster",
+        "title": "Close joining",
         "tone": "attention"
       },
       "passedTurns": [],
@@ -983,6 +983,9 @@
       ],
       "eventName": "Night Shift Vol. 2",
       "eventState": "Signup",
+      "posts": [
+        "Night Shift Vol. 2 — reveal\n**SV76T6** (SV76T6)\nStarted by Sofía\n**SUDJCA** (SUDJCA)\nStarted by Lena K\n**SP6SB8** (SP6SB8)\nStarted by Kwame\n**SCZ7MH** (SCZ7MH)\nStarted by Noor\n**SXPNS2** (SXPNS2)\nStarted by Mateus\n**S3HP9J** (S3HP9J)\nStarted by Aiko"
+      ],
       "publishBlockers": [],
       "published": false
     },

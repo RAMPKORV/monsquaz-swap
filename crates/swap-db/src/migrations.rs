@@ -643,6 +643,11 @@ CREATE TABLE outage_holds (
 ALTER TABLE files ADD COLUMN source TEXT NOT NULL DEFAULT 'participant';
 ALTER TABLE assignments ADD COLUMN late_by_host INTEGER NOT NULL DEFAULT 0;
 "#,
+    r#"
+-- Migration 018: quiet hours can defer a reminder step (MSW-251). The flag
+-- tells the next awake tick to send the latest step once and name the reason.
+ALTER TABLE assignment_deadlines ADD COLUMN reminder_deferred INTEGER NOT NULL DEFAULT 0;
+"#,
 ];
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;

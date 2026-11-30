@@ -10,7 +10,7 @@ leave, handoff, and scheduling rules. The natural-language source wins.
 A stale model is a defect.
 
 **PASS means model satisfiability and entailment, not implementation.**
-Formalized scenarios marked `@pending`: **3/61**.
+Formalized scenarios marked `@pending`: **2/61**.
 The pilot has 61 formalized scenarios from 53 source scenarios.
 The other Gherkin scenarios are outside the modeled scope.
 
@@ -25,7 +25,7 @@ Defaults are separate from the current event settings. A host-set
 
 - Solver: `z3 5.3.2`
 - Rules: **67** must rules.
-- Formalized scenarios: **61** (3 pending).
+- Formalized scenarios: **61** (2 pending).
 - Reachable premises: **14**.
 - Rule pairs checked: **2211**.
 - Participants: **3**, tracks: **3**, rounds: **3**, turns: **6**, invitations: **2**.
@@ -127,7 +127,7 @@ postcondition.
 | `S-REVEAL-LATE-SEED` | The reveal waits for late seed decisions | The reveal waits for late seed decisions | [`specs/features/join_and_seed.feature`](../../specs/features/join_and_seed.feature) | no | PASS | PASS | `R-REVEAL-NO-LATE-SEED` |
 | `S-SOFT-DEADLINE` | A soft deadline does not move a track | A soft deadline does not move a track | [`specs/features/deadlines_and_extensions.feature`](../../specs/features/deadlines_and_extensions.feature) | no | PASS | PASS | `R-NO-AUTO-ADVANCE` |
 | `S-OUTAGE-HOLD` | The host can move the open deadlines after an outage | The host can move the open deadlines after an outage | [`specs/features/deadlines_and_extensions.feature`](../../specs/features/deadlines_and_extensions.feature) | no | PASS | PASS | `R-NO-AUTO-ADVANCE` |
-| `S-ONE-OPEN-ROUND` | The host opens at most one round at a time | The host opens at most one round at a time | [`specs/features/deadlines_and_extensions.feature`](../../specs/features/deadlines_and_extensions.feature) | yes | PASS | PASS | `R-ONE-OPEN-ROUND` |
+| `S-ONE-OPEN-ROUND` | The host opens at most one round at a time | The host opens at most one round at a time | [`specs/features/deadlines_and_extensions.feature`](../../specs/features/deadlines_and_extensions.feature) | no | PASS | PASS | `R-ONE-OPEN-ROUND` |
 | `S-LEAVE-HOLDING` | A participant leaves while holding a track | A participant leaves while holding a track | [`specs/features/join_and_seed.feature`](../../specs/features/join_and_seed.feature) | no | PASS | PASS | `R-LEAVE-SEEN`, `R-LEAVE-NO-FUTURE` |
 | `S-LEAVER-RETURN` | A confirmed restore starts at the next round | A confirmed restore starts at the next round | [`specs/features/join_and_seed.feature`](../../specs/features/join_and_seed.feature) | no | PASS | PASS | `R-RESTORE-FILLIN-ONLY`, `R-RESTORE-EXPIRY`, `R-RESTORE-EXPIRY-SETTING` |
 | `S-RESTORE-EXPIRY` | An expired restore invitation blocks action | A restore invitation expires after 7 days | [`specs/features/join_and_seed.feature`](../../specs/features/join_and_seed.feature) | no | PASS | PASS | `R-RESTORE-EXPIRED-BLOCKS`, `R-RESTORE-EXPIRY-SETTING` |

@@ -143,13 +143,13 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
   await read(page, "seed intake with four seeds");
 
   await page
-    .getByRole("button", { name: /^(Close joining|Lock roster|Close seed (intake|round) and lock roster)$/ })
+    .getByRole("button", { name: "Close joining" })
     .first()
     .click();
   await shot(page, dir, 12, "lock-roster-dialog");
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Close and lock roster", exact: true })
+    .getByRole("button", { name: "Close joining", exact: true })
     .click();
   await expect(page.locator(".toast")).toContainText(/Seed (round|intake) closed\./);
   await shot(page, dir, 13, "roster-locked");

@@ -8,6 +8,7 @@ import {
   formatWeekdayDay,
   localZone,
   parseZonedInput,
+  roundWords,
   toZonedInput,
 } from "./format";
 
@@ -15,6 +16,14 @@ import {
 const friday = Date.UTC(2026, 10, 27, 17, 0) / 1000;
 
 describe("format", () => {
+  it("writes an audit round as prose, never as a code", () => {
+    expect(roundWords("SP6SB8 · Hana (R3)")).toBe("SP6SB8 · Hana (Round 3)");
+    expect(roundWords("R01")).toBe("Round 1");
+    expect(roundWords("R6 and Round 3")).toBe("Round 6 and Round 3");
+    // A track code is not a round.
+    expect(roundWords("R3ABC")).toBe("R3ABC");
+  });
+
   it("formats an instant in an explicit zone", () => {
     expect(formatInstant(friday, "Europe/Stockholm")).toBe("Fri 27 Nov · 18:00");
     expect(formatInstant(friday, "UTC")).toBe("Fri 27 Nov · 17:00");

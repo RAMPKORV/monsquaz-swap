@@ -3040,20 +3040,37 @@ fn locking_the_schedule_publishes_the_latest_commitment() {
     );
 }
 
-// The host may raise a claim cap during schedule review (MSW-237).
+// scenario: Strict participation requires a high enough claim cap
 #[test]
-fn the_host_can_raise_a_claim_cap_during_schedule_review() {
-    let fixture = Fixture::new(2, 0);
-    fixture.lock_roster_only();
+fn strict_participation_refuses_a_low_claim_cap_and_the_host_can_raise_it() {
+    let fixture = Fixture::new(5, 0);
     let user_id = user(0);
-    // The participant path stays shut after the signups close.
+    // The participant sets a cap below the exchange count before the lock.
+    swap_engine::preferences::set_participant_tracks(&fixture.db, EVENT, &user_id, 3, T1).unwrap();
+    fixture.lock_roster_only();
+    // A participant cannot change the cap after the signups close.
     assert!(
-        swap_engine::preferences::set_participant_tracks(&fixture.db, EVENT, &user_id, 3, T2)
+        swap_engine::preferences::set_participant_tracks(&fixture.db, EVENT, &user_id, 4, T2)
             .is_err()
     );
-    let cap = swap_engine::preferences::set_claim_cap_by_host(&fixture.db, EVENT, &user_id, 3, T2)
+    let error = generate_schedule(&fixture.db, EVENT, T2).unwrap_err();
+    match error {
+        EngineError::InsufficientHandoffs {
+            participant,
+            allowed,
+            required,
+        } => {
+            assert_eq!(participant, "User 0");
+            assert_eq!(allowed, 3);
+            assert_eq!(required, 4);
+        }
+        other => panic!("expected a claim cap refusal, got {other:?}"),
+    }
+    // The host raises the cap during schedule review and the plan fits.
+    let cap = swap_engine::preferences::set_claim_cap_by_host(&fixture.db, EVENT, &user_id, 4, T2)
         .unwrap();
-    assert_eq!(cap, 3);
+    assert_eq!(cap, 4);
+    assert!(generate_schedule(&fixture.db, EVENT, T3).is_ok());
     let entries = AuditRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
     let entry = entries
         .iter()

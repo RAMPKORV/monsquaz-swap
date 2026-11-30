@@ -4,7 +4,6 @@ Feature: Participation, availability, and schedule visibility
   The host chooses what participants see.
   The seed is not an edit.
 
-  @pending
   Scenario: Strict participation requires a high enough claim cap
     Given a classic event with 6 exchange rounds
     And a participant with a claim cap of 4

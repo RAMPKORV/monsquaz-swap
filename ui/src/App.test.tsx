@@ -1027,7 +1027,13 @@ describe("App", () => {
     setUrl("?demo=1&state=join-late&view=mission");
     const late = render(<App />);
     next = await screen.findByRole("region", { name: "Hana sent a late seed" });
-    expect(within(next).getByRole("button", { name: "Accept seed" })).toHaveClass("button--primary");
+    // Decline is the safe default; Accept cannot be undone.
+    expect(within(next).getByRole("button", { name: "Decline" })).toHaveClass(
+      "button--primary",
+    );
+    expect(within(next).getByRole("button", { name: "Accept seed" })).toHaveClass(
+      "button--secondary",
+    );
     expect(document.body.textContent).not.toMatch(/Nothing needs you/);
     late.unmount();
 
@@ -2729,10 +2735,34 @@ describe("async queue", () => {
       await screen.findByRole("heading", { name: "Async queue" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/8 of 40/)).toBeInTheDocument();
+    // Exposed, offered, and waiting come from one coverage count and add up.
+    expect(
+      screen.getByText("8 exposed · 2 offered of 90 possible."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/80 pairs wait for an offer\. Not offered yet\./),
+    ).toBeInTheDocument();
+    // The event fact names both waves, so no 18:00 sits beside a 20:00.
+    expect(
+      screen.getByText("18:00 and 20:00 Europe/Stockholm, two waves"),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Send offers now" }));
     expect(
       await screen.findByText("Wave dispatched. 4 offers queued."),
     ).toBeInTheDocument();
+  });
+
+  it("explains a late seed's quota against the claim cap", async () => {
+    setUrl("?demo=1&state=async-late&view=mission");
+    render(<App />);
+    expect(
+      await screen.findByText(
+        /Lou gets 5 claims: the claim cap of 4 plus one late-join allowance\./,
+      ),
+    ).toBeInTheDocument();
+    const capRow = screen.getByText("Claim cap").closest(".facts__row");
+    expect(capRow).not.toBeNull();
+    expect(within(capRow as HTMLElement).getByText("4")).toBeInTheDocument();
   });
 });
 
@@ -2850,7 +2880,7 @@ describe("async queue", () => {
     ).toBeInTheDocument();
     expect(
       within(dialog).getByText(
-        "Pass now. The track goes on unchanged when the next round opens.",
+        /Passing ends this round for the track\. It goes on unchanged when the next round opens\. You cannot undo it\./,
       ),
     ).toBeInTheDocument();
     expect(
@@ -2858,7 +2888,28 @@ describe("async queue", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("passes a stranded track unchanged", async () => {
+  // TODO(scenario): map "The empty fill-in dialog does not pass on Enter"
+  // after the owner approves the Gherkin.
+  it("opens the empty dialog on Cancel, not on Pass unchanged", async () => {
+    setUrl("?demo=1&dialog=fillin&fillinFlow=host_appoints&fillinEmpty=1");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Assign a fill-in",
+    });
+    const pass = await within(dialog).findByRole("button", {
+      name: "Pass unchanged",
+    });
+    // The footer is replaced once the empty review loads; requery it.
+    const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+    await waitFor(() => expect(cancel).toHaveFocus());
+    expect(pass).not.toHaveFocus();
+    // Nothing is passed until the host asks for it and confirms.
+    expect(
+      screen.queryByText("Track passed unchanged. The next round opens normally."),
+    ).not.toBeInTheDocument();
+  });
+
+  it("asks before it passes a stranded track and can restore it", async () => {
     setUrl("?demo=1&dialog=fillin&fillinFlow=host_appoints&fillinEmpty=1");
     render(<App />);
     const dialog = await screen.findByRole("dialog", {
@@ -2866,6 +2917,42 @@ describe("async queue", () => {
     });
     fireEvent.click(
       await within(dialog).findByRole("button", { name: "Pass unchanged" }),
+    );
+    expect(
+      await within(dialog).findByText(/Pass track .* unchanged\?/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Track passed unchanged. The next round opens normally."),
+    ).not.toBeInTheDocument();
+
+    // Restore: keep the track open and return to the reasons.
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Keep the track open" }),
+    );
+    expect(
+      within(dialog).queryByText(/Pass track .* unchanged\?/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Track passed unchanged. The next round opens normally."),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByText("No one can take this track now."),
+    ).toBeInTheDocument();
+  });
+
+  it("passes a stranded track unchanged after the confirm", async () => {
+    setUrl("?demo=1&dialog=fillin&fillinFlow=host_appoints&fillinEmpty=1");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Assign a fill-in",
+    });
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: "Pass unchanged" }),
+    );
+    fireEvent.click(
+      await within(dialog).findByRole("button", {
+        name: "Pass the track unchanged",
+      }),
     );
     expect(
       await screen.findByText(

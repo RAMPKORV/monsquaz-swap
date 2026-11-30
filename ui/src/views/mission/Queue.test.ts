@@ -93,6 +93,7 @@ describe("buildQueue", () => {
             allowed: true,
             reasonCode: null,
             reason: null,
+            claimCap: 1,
             lateJoinerQuota: 2,
             trackMinEditors: 1,
           },
@@ -106,6 +107,7 @@ describe("buildQueue", () => {
             allowed: false,
             reasonCode: "capacity_full",
             reason: "No participant can claim another track (claim cap reached).",
+            claimCap: 1,
             lateJoinerQuota: 2,
             trackMinEditors: 1,
           },
@@ -114,15 +116,18 @@ describe("buildQueue", () => {
     };
     const queue = buildQueue(asyncMission);
     expect(queue.map((item) => item.kind)).toEqual(["Late seed", "Late seed"]);
-    expect(queue[0].consequence).toContain("Accept adds track SLATE and Lou to the event.");
-    expect(queue[0].consequence).toContain("Lou gets 2 claims");
+    expect(queue[0].consequence).toContain(
+      "Accept adds track SLATE and Lou to the queue.",
+    );
+    expect(queue[0].consequence).toContain(
+      "Lou gets 2 claims: the claim cap of 1 plus one late-join allowance.",
+    );
     expect(queue[0].consequence).toContain("needs 1 editor");
+    expect(queue[0].personName).toBe("Lou");
     // Both outcomes name the track and what the person is told.
     expect(queue[0].summary).toBe("Track SLATE waits for your review");
-    expect(queue[0].consequence).toContain(
-      "Decline tells Lou the host could not add the seed; Lou can still get a track to edit later.",
-    );
-    expect(queue[1].consequence).toContain("Track SFULL stays out of the event");
+    expect(queue[0].consequence).toContain("Decline sends Lou a short note.");
+    expect(queue[1].consequence).toContain("You cannot accept this seed.");
     const refused = buildQueue({
       ...asyncMission,
       lateSeeds: asyncMission.lateSeeds.slice(1),
@@ -181,6 +186,76 @@ describe("buildQueue", () => {
     expect(buildQueue(mission([decisionItem], [current]))).toHaveLength(1);
     const next: RoundRow = { ...current, round: 4 };
     expect(buildQueue(mission([decisionItem], [next]))).toHaveLength(2);
+  });
+
+  // TODO(scenario): map "A decision card offers Cancel and states each
+  // consequence" after the owner approves the Gherkin.
+  it("offers Cancel and closes the card without a decision", () => {
+    const items = buildQueue(
+      mission([
+        decision({
+          id: "deadline",
+          kind: "Deadline",
+          title: "Tove's deadline passed",
+          holderName: "Tove",
+          assignmentId: "assignment-1",
+        }),
+      ]),
+    );
+    const onDecision = vi.fn();
+    const handlers = { onDecision } as unknown as QueueHandlers;
+    render(createElement(Queue, { items, handlers, empty: null }));
+    expect(
+      screen.getByText("Tove never gets this track again. It moves on without them."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onDecision).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("heading", { name: "Tove's deadline passed" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("Waiting for a call")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Open: Tove's deadline passed" }),
+    ).toBeInTheDocument();
+  });
+
+  it("puts the safe late-seed choice first", () => {
+    const base = mission([]);
+    const asyncMission: MissionControl = {
+      ...base,
+      event: { ...base.event!, mode: "Async" },
+      lateSeeds: [
+        {
+          id: "late-1",
+          displayName: "Lou",
+          trackCode: "SLATE",
+          createdAt: 1,
+          feasibility: {
+            allowed: true,
+            reasonCode: null,
+            reason: null,
+            claimCap: 4,
+            lateJoinerQuota: 5,
+            trackMinEditors: 4,
+          },
+        },
+      ],
+    };
+    const items = buildQueue(asyncMission);
+    const handlers = {} as unknown as QueueHandlers;
+    render(createElement(Queue, { items, handlers, empty: null }));
+    const buttons = screen
+      .getAllByRole("button")
+      .map((button) => button.textContent?.trim());
+    expect(buttons.indexOf("Decline")).toBeLessThan(
+      buttons.indexOf("Accept seed"),
+    );
+    expect(
+      screen.getByText(/This cannot be undone\./),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/the claim cap of 4 plus one late-join allowance/),
+    ).toBeInTheDocument();
   });
 
   it("puts the welcome-back card first and extends with one action", () => {

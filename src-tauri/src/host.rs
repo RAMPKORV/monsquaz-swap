@@ -18,14 +18,14 @@ use swap_db::{
 use swap_engine::{
     CreditEntry, EngineError, EventSettings, ExpiryProtection, FillInFlow, LeaveActor, Mode,
     ReofferAfterExpiry, SettingsLock, TrackCredits, accept_late_seed, add_availability,
-    add_track_comment, assign_fill_in, async_coverage, create_event_in, decide_expiry,
-    dispatch_async_wave, edit_plan_assignment, editable_fields, extend_seed_deadline,
-    fill_in_available, fill_in_candidates, fill_in_review, generate_schedule,
-    late_seed_feasibility, leave_event, lock_roster, move_round_deadline, next_async_release,
-    open_round, open_seed_round, pass_fill_in_unchanged, pending_late_seeds, plan_edit_candidates,
-    redact_track_comment, reject_late_seed, remove_availability, reopen_seed_round,
-    repair_group_schedule, request_restore, reveal_package, reveal_with_channel, reveal_zip,
-    set_track_title, start_async_event, start_event_with_channel, unresolved_turns,
+    add_track_comment, assign_fill_in, async_coverage, async_release_wall_times, create_event_in,
+    decide_expiry, dispatch_async_wave, edit_plan_assignment, editable_fields,
+    extend_seed_deadline, fill_in_available, fill_in_candidates, fill_in_review,
+    generate_schedule, late_seed_feasibility, leave_event, lock_roster, move_round_deadline,
+    next_async_release, open_round, open_seed_round, pass_fill_in_unchanged, pending_late_seeds,
+    plan_edit_candidates, redact_track_comment, reject_late_seed, remove_availability,
+    reopen_seed_round, repair_group_schedule, request_restore, reveal_package, reveal_with_channel,
+    reveal_zip, set_track_title, start_async_event, start_event_with_channel, unresolved_turns,
     update_event_settings, upload_pack, verify_commitment,
 };
 
@@ -71,6 +71,7 @@ pub struct AsyncOverviewDto {
     people: usize,
     exposed_pairs: usize,
     possible_pairs: usize,
+    offered_pairs: usize,
     claimed_handoffs: usize,
     target_handoffs: usize,
     paused: usize,
@@ -191,6 +192,7 @@ pub struct LateSeedFeasibilityDto {
     allowed: bool,
     reason_code: Option<&'static str>,
     reason: Option<&'static str>,
+    claim_cap: Option<u32>,
     late_joiner_quota: Option<u32>,
     track_min_editors: Option<u32>,
 }
@@ -207,6 +209,7 @@ fn late_seed_dto(db: &Db, seed: swap_db::LateSeedRecord, now: i64) -> Result<Lat
             allowed: check.allowed,
             reason_code: check.reason_code,
             reason: check.reason,
+            claim_cap: check.claim_cap,
             late_joiner_quota: check.late_joiner_quota,
             track_min_editors: check.track_min_editors,
         },
@@ -3859,16 +3862,15 @@ fn mission_control_with_health(
                     .unwrap_or_else(|| "From roster".to_string()),
             },
         );
+        let (first_wave, second_wave) = async_release_wall_times(&settings_json);
         facts.insert(
             5,
             EventFactDto {
                 label: "Release".to_string(),
                 value: format!(
-                    "{} {}, two waves",
-                    settings_json
-                        .async_release_time
-                        .as_deref()
-                        .unwrap_or("18:00"),
+                    "{} and {} {}, two waves",
+                    first_wave,
+                    second_wave,
                     settings_json.host_timezone.as_deref().unwrap_or("UTC")
                 ),
             },
@@ -3893,6 +3895,7 @@ fn mission_control_with_health(
             people: coverage.participants,
             exposed_pairs: coverage.exposed_pairs,
             possible_pairs: coverage.possible_pairs,
+            offered_pairs: coverage.offered_pairs,
             claimed_handoffs: coverage.claimed_handoffs,
             target_handoffs: coverage.target_handoffs,
             paused: ParticipantRepo::list_for_event(db.conn(), &event.id)

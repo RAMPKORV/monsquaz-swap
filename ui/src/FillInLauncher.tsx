@@ -512,6 +512,7 @@ export function FillInLauncher({
   const [query, setQuery] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [customDue, setCustomDue] = useState(false);
+  const [confirmPass, setConfirmPass] = useState(false);
   const [defaultDue] = useState(() =>
     Math.max(
       target.deadlineAt ?? 0,
@@ -632,13 +633,21 @@ export function FillInLauncher({
       return;
     }
     focusedFirstLoad.current = true;
+    // Never focus the pass action: it is irreversible and it is not the
+    // default. An empty dialog opens on Cancel; a full one on its offer.
     const id = loadError
       ? "fill-in-retry"
       : candidates.length === 0
-        ? "fill-in-pass"
+        ? "fill-in-cancel"
         : "fill-in-primary";
     document.getElementById(id)?.focus();
   }, [loading, loadError, candidates.length]);
+
+  useEffect(() => {
+    if (confirmPass) {
+      document.getElementById("fill-in-keep")?.focus();
+    }
+  }, [confirmPass]);
 
   return (
     <Dialog
@@ -647,14 +656,28 @@ export function FillInLauncher({
       onClose={onClose}
       footer={
         empty ? (
-          <Button
-            id="fill-in-pass"
-            variant="primary"
-            onClick={passUnchanged}
-            disabled={busy}
-          >
-            {busy ? "Passing…" : "Pass unchanged"}
-          </Button>
+          <>
+            <p className="dialog__footer-note">
+              Passing ends this round for the track. It goes on unchanged when
+              the next round opens. You cannot undo it.
+            </p>
+            <Button
+              id="fill-in-cancel"
+              variant="secondary"
+              onClick={onClose}
+              disabled={busy}
+            >
+              Cancel
+            </Button>
+            <Button
+              id="fill-in-pass"
+              variant="danger"
+              onClick={() => setConfirmPass(true)}
+              disabled={busy}
+            >
+              Pass unchanged
+            </Button>
+          </>
         ) : (
           <>
             <Button
@@ -709,9 +732,38 @@ export function FillInLauncher({
             failure. Every active person has a reason.
           </p>
           <IneligibleList people={review?.ineligible ?? []} open />
-          <p className="field-help">
-            Pass now. The track goes on unchanged when the next round opens.
-          </p>
+          {confirmPass ? (
+            <div className="fill-in-confirm" role="alert">
+              <p>
+                <strong>Pass track {target.trackCode} unchanged?</strong> It
+                goes on unchanged when the next round opens. This cannot be
+                undone.
+              </p>
+              <div className="header-actions">
+                <Button
+                  id="fill-in-keep"
+                  variant="secondary"
+                  onClick={() => {
+                    setConfirmPass(false);
+                    requestAnimationFrame(() =>
+                      document.getElementById("fill-in-pass")?.focus(),
+                    );
+                  }}
+                  disabled={busy}
+                >
+                  Keep the track open
+                </Button>
+                <Button
+                  id="fill-in-confirm-pass"
+                  variant="danger"
+                  onClick={passUnchanged}
+                  disabled={busy}
+                >
+                  {busy ? "Passing…" : "Pass the track unchanged"}
+                </Button>
+              </div>
+            </div>
+          ) : null}
           {actionError ? (
             <p className="dialog__error" role="alert">
               {actionError}

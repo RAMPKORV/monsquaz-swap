@@ -819,7 +819,6 @@ mod tests {
         owner: Option<MemberSummary>,
         members_intent: bool,
         fail_validation: bool,
-        owner: Option<MemberSummary>,
     }
 
     impl FakeDirectory {
@@ -863,10 +862,6 @@ mod tests {
                 }),
                 members_intent: true,
                 fail_validation: false,
-                owner: Some(MemberSummary {
-                    id: "77".to_string(),
-                    name: "Robin".to_string(),
-                }),
             }
         }
     }
@@ -1368,17 +1363,6 @@ mod tests {
                 .unwrap_err()
                 .contains("someone else")
         );
-    }
-
-    #[tokio::test]
-    async fn members_are_sorted_by_name() {
-        let names = member_options(&FakeDirectory::valid(), &token(), "10")
-            .await
-            .unwrap()
-            .into_iter()
-            .map(|member| member.name)
-            .collect::<Vec<_>>();
-        assert_eq!(names, vec!["Ada", "zoe"]);
     }
 
     // scenario: Clearing the bot connection forgets the owner

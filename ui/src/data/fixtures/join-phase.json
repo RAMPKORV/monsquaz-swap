@@ -979,6 +979,7 @@
       "announcementChannelName": "swap-announcements",
       "botConfigured": true,
       "botIdentity": "Monsquaz Bot",
+      "botMembersIntent": true,
       "botOwnerId": "1184276030001",
       "botOwnerName": "Robin",
       "dmFallback": true,
@@ -1036,6 +1037,35 @@
         "scheduleVisibility": "Hidden",
         "swapCadence": "K rounds"
       },
+      "editable": [
+        "name",
+        "mode",
+        "rounds",
+        "claim_window",
+        "round_length",
+        "allowlist",
+        "pack_type",
+        "pack_required",
+        "group_mode",
+        "group_count",
+        "group_size",
+        "rotation",
+        "swap_cadence",
+        "schedule_visibility",
+        "handoff_policy",
+        "async_expected_songs",
+        "claim_cap",
+        "release_time",
+        "late_seeds",
+        "host_timezone",
+        "claim_reminder",
+        "expiry_protection",
+        "reoffer_after_expiry",
+        "quiet_hours",
+        "fill_in_window",
+        "fill_in_claim_window",
+        "fill_in_flow"
+      ],
       "event": {
         "exchangeCap": null,
         "exchangeRounds": 5,
@@ -1068,6 +1098,9 @@
         "tracks": 6
       },
       "firstRun": false,
+      "locked": false,
+      "lockedWhen": null,
+      "notice": null,
       "warnings": []
     }
   }

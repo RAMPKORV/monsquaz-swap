@@ -3,6 +3,7 @@ import {
   Button,
   Dialog,
   EmptyState,
+  NoEventState,
   PageHeader,
   Skeleton,
   StatusChip,
@@ -285,19 +286,23 @@ export function RevealView({
           title="Reveal show"
           description={`The host-only presenter appears after the event has tracks. Start the event and open ${mode === "Async" ? "the queue" : "a round"} first.`}
         />
-        <EmptyState
-          icon="sparkles"
-          title="The album is not ready"
-          detail={`The reveal show appears after the event has tracks. Start the event and open ${mode === "Async" ? "the queue" : "a round"} first.`}
-          action={
-            <Button
-              variant="primary"
-              onClick={() => onAction("Open event setup")}
-            >
-              Open event setup
-            </Button>
-          }
-        />
+        {data.eventName ? (
+          <EmptyState
+            icon="sparkles"
+            title="The album is not ready"
+            detail={`The reveal show appears after the event has tracks. Start the event and open ${mode === "Async" ? "the queue" : "a round"} first.`}
+            action={
+              <Button
+                variant="primary"
+                onClick={() => onAction("Open event setup")}
+              >
+                Open event setup
+              </Button>
+            }
+          />
+        ) : (
+          <NoEventState onOpenSetup={() => onAction("Open event setup")} />
+        )}
       </div>
     );
   }

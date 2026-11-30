@@ -13,6 +13,7 @@ import {
   BrandMark,
   PageHeader,
   Eyebrow,
+  NoEventState,
   StatusChip,
   statusIcon,
   type StatusTone,
@@ -29,6 +30,7 @@ import type {
   RevealPackage,
   Scenario,
   SetupData,
+  SetupReadiness,
   Theme,
   ViewKey,
   Decision,
@@ -42,6 +44,7 @@ import {
   initialView,
   isDemoMode,
   createEvent,
+  saveEventSettings,
   decideDeadline,
   decideExpiry,
   extendAfterOutage,
@@ -95,6 +98,7 @@ import { BotSetupDialog } from "./views/BotSetup";
 import { AuditLogSkeleton, AuditLogView } from "./views/AuditLog";
 import { SetupSkeleton, SetupView } from "./views/Setup";
 import { PeopleSkeleton, PeopleView } from "./views/People";
+import type { FillInTarget } from "./FillInLauncher";
 import { PlannerSkeleton, PlannerView } from "./views/Planner";
 import { RevealSkeleton, RevealView } from "./views/Reveal";
 
@@ -115,6 +119,40 @@ const utilityItems: Array<{ view: ViewKey; label: string; icon: IconName }> = [
   { view: "settings", label: "Settings", icon: "settings" },
 ];
 
+/** A confirmation is readable five times over; longer would only linger. */
+const TOAST_DWELL_MS = 5000;
+
+export type ToastTone = "success" | "info" | "warning" | "error";
+
+/**
+ * Everything the host must act on stays until dismissed. A confirmation or a
+ * preview leaves on its own. The copy is host-written, so the prefix decides.
+ */
+export function toastTone(text: string): ToastTone {
+  if (
+    text.startsWith("Could not") ||
+    text.startsWith("Notifications are blocked")
+  ) {
+    return "error";
+  }
+  if (
+    text.startsWith("Reveal blocked") ||
+    text.startsWith("Resolve ") ||
+    text.startsWith("The bot asks ")
+  ) {
+    return "warning";
+  }
+  if (text.startsWith("Preview:")) {
+    return "info";
+  }
+  return "success";
+}
+
+function isTransientToast(text: string): boolean {
+  const tone = toastTone(text);
+  return tone === "success" || tone === "info";
+}
+
 export default function App() {
   const scenario = useMemo<Scenario>(() => initialScenario(), []);
   const demo = useMemo(() => isDemoMode(), []);
@@ -126,9 +164,18 @@ export default function App() {
   const [status, setStatus] = useState<LoadStatus>("loading");
   const [mission, setMission] = useState<MissionControl | null>(null);
   const [setup, setSetup] = useState<SetupData | null>(null);
+  // A refusal or a failure from the last setup save (MSW-202). The demo
+  // preview opens this state with ?setupProblem.
+  const [setupProblem, setSetupProblem] = useState<string | null>(() =>
+    isDemoMode() &&
+    new URLSearchParams(window.location.search).has("setupProblem")
+      ? "The event already has 6 exchange rounds. The length cannot go below that."
+      : null,
+  );
   const [people, setPeople] = useState<PeopleData | null>(null);
   const [plan, setPlan] = useState<PlanData | null>(null);
   const [revealPackage, setRevealPackage] = useState<RevealPackage | null>(null);
+  const [carriedFillIn, setCarriedFillIn] = useState<FillInTarget | null>(null);
   const [streamSafe, setStreamSafe] = useState(() => {
     const stored = window.sessionStorage.getItem("msw.reveal.streamSafe");
     if (stored === "0") {
@@ -169,6 +216,28 @@ export default function App() {
   // Without a bot token, "no computer runs the bot" and "could not check"
   // are not news: nothing could run it. Another computer running it still is.
   const botSetUp = settings?.botConfigured ?? true;
+  // Setup Review checks that the bot can reach the server, both channels, and
+  // the pack. The pack upload starts a round, after the event exists.
+  const setupReadiness: SetupReadiness | null = settings
+    ? {
+        botConfigured: settings.botConfigured,
+        server: settings.guildId
+          ? settings.guildName || "Chosen server"
+          : null,
+        announcementChannel: settings.announcementChannelId
+          ? settings.announcementChannelName || "Chosen channel"
+          : null,
+        revealChannel: settings.revealChannelId
+          ? settings.revealChannelName || "Chosen channel"
+          : null,
+        packUploaded: setup?.event?.packId != null,
+      }
+    : null;
+  const channelsReady = Boolean(
+    settings?.guildId &&
+      settings.announcementChannelId &&
+      settings.revealChannelId,
+  );
   // An own lock is not a reason: the gateway state says whether the bot runs.
   const botOffReason:
     | "foreign"
@@ -238,14 +307,14 @@ export default function App() {
     return value === "light" || value === "dark" ? value : "system";
   });
   const [systemTheme, setSystemTheme] = useState<Theme>("dark");
-  // The tone comes from the caller, not from the words: an error is an
-  // alert with the alert icon, anything else a polite status.
-  const [toast, setToastState] = useState<{ text: string; tone: "ok" | "error" } | null>(
+  const [toast, setToastState] = useState<{ text: string; id: number } | null>(
     null,
   );
-  const setToast = (text: string | null) =>
-    setToastState(text === null ? null : { text, tone: "ok" });
-  const showError = (text: string) => setToastState({ text, tone: "error" });
+  const [toastHovered, setToastHovered] = useState(false);
+  const [toastFocused, setToastFocused] = useState(false);
+  const toastId = useRef(0);
+  const toastDwellLeft = useRef(TOAST_DWELL_MS);
+  const toastTouched = useRef(false);
   const [botDialogOpen, setBotDialogOpen] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "bot",
   );
@@ -258,6 +327,56 @@ export default function App() {
       isDemoMode() &&
       new URLSearchParams(window.location.search).get("palette") === "1",
   );
+
+  function setToast(text: string | null) {
+    toastTouched.current = true;
+    setToastHovered(false);
+    setToastFocused(false);
+    setToastState(text === null ? null : { text, id: ++toastId.current });
+  }
+
+  // An error is an alert that stays until dismissed; the words carry the tone.
+  const showError = (text: string) => setToast(text);
+
+  // A screen change clears a stale confirmation. A toast that the same action
+  // just produced, such as a save that closes its dialog, stays.
+  useEffect(() => {
+    if (toastTouched.current) {
+      return;
+    }
+    setToastState((current) =>
+      current && isTransientToast(current.text) ? null : current,
+    );
+  }, [view, botDialogOpen, paletteOpen]);
+
+  useEffect(() => {
+    toastTouched.current = false;
+  });
+
+  // Each message gets the full dwell window. A pause keeps what is left, so
+  // leaving the toast does not restart it.
+  useEffect(() => {
+    toastDwellLeft.current = TOAST_DWELL_MS;
+  }, [toast?.id]);
+
+  const toastPaused = toastHovered || toastFocused;
+  useEffect(() => {
+    if (!toast || !isTransientToast(toast.text) || toastPaused) {
+      return;
+    }
+    const startedAt = Date.now();
+    const remaining = toastDwellLeft.current;
+    const timer = window.setTimeout(() => {
+      setToastState(null);
+    }, remaining);
+    return () => {
+      window.clearTimeout(timer);
+      toastDwellLeft.current = Math.max(
+        0,
+        remaining - (Date.now() - startedAt),
+      );
+    };
+  }, [toast, toastPaused]);
 
   const resolvedTheme: Theme =
     themeChoice === "system" ? systemTheme : themeChoice;
@@ -407,6 +526,9 @@ export default function App() {
     if (view !== "plan") {
       setRedactionPreview(false);
     }
+    if (view !== "setup") {
+      setSetupProblem(null);
+    }
   }, [view]);
 
   useEffect(() => {
@@ -477,10 +599,18 @@ export default function App() {
       setView("setup");
       return;
     }
-    if (label === "Connect the bot" || label === "Map the reveal channel") {
+    if (
+      label === "Connect the bot" ||
+      label === "Map the reveal channel" ||
+      label === "Choose the server and channels"
+    ) {
       // The bot dialog holds the channel map, including the reveal channel.
       setView("settings");
       setBotDialogOpen(true);
+      return;
+    }
+    if (label === "Open Mission control") {
+      setView("mission");
       return;
     }
     if (label === "Open schedule planner") {
@@ -903,6 +1033,20 @@ export default function App() {
     }
   }
 
+  async function handleSaveSetup(draft: EventDraft) {
+    try {
+      const saved = await saveEventSettings(draft);
+      setSetup(saved);
+      setSetupProblem(null);
+      setToast("Settings saved.");
+      reloadView();
+    } catch (error) {
+      const detail = errorDetail(error);
+      setSetupProblem(detail);
+      setToast(`Could not save the settings. ${detail}`);
+    }
+  }
+
   async function handleUploadPack(path: string) {
     return uploadPack(path);
   }
@@ -1027,6 +1171,7 @@ export default function App() {
         : mission?.event
           ? "Event"
           : null;
+  const hasEvent = Boolean(mission?.event);
   const topbarTitle =
     status === "error"
       ? "Couldn't start"
@@ -1061,6 +1206,7 @@ export default function App() {
         data={missionShown ?? mission}
         timezone={settings?.timezone}
         botConfigured={settings ? settings.botConfigured : true}
+        channelsReady={channelsReady}
         onAction={notify}
         onDecision={handleDecision}
         onSendRejoinNote={(item) => {
@@ -1079,12 +1225,18 @@ export default function App() {
         onAssignFillIn={handleAssignFillIn}
         onPassFillIn={handlePassFillIn}
         onStartFillInList={handleStartFillInList}
+        carriedFillIn={carriedFillIn}
+        onCarryTaken={() => setCarriedFillIn(null)}
       />
     ) : view === "setup" && setup ? (
       <SetupView
         data={setup}
         timezone={settings?.timezone}
+        readiness={setupReadiness}
+        onAction={notify}
+        problem={setupProblem}
         onCreate={handleCreateEvent}
+        onSave={handleSaveSetup}
       />
     ) : view === "people" && people ? (
       <PeopleView
@@ -1092,6 +1244,10 @@ export default function App() {
         onAction={notify}
         onSetPaused={handleSetPaused}
         onLeaveChange={handleLeaveChange}
+        onCarryFillIn={(target) => {
+          setCarriedFillIn(target);
+          setView("mission");
+        }}
         onAddAvailability={handleAddAvailability}
         onRemoveAvailability={handleRemoveAvailability}
         timezone={settings?.timezone}
@@ -1253,29 +1409,21 @@ export default function App() {
         }}
         onNavigate={() => setView(mission?.event ? "mission" : "setup")}
       />
-    ) : (
+    ) : hasEvent ? (
       <div className="view">
         <ErrorState code={errorCode} detail={startDetail} onRetry={retry} />
       </div>
+    ) : (
+      // With no event, a missing screen is an expected state, not a failure:
+      // show the first-run guidance instead of the error state.
+      <div className="view">
+        <PageHeader
+          title={viewTitles[view]}
+          description="This page opens after you create an event."
+        />
+        <NoEventState onOpenSetup={() => setView("setup")} />
+      </div>
     );
-
-  const toastBody = toast ? (
-    <div className={`toast toast--${toast.tone}`}>
-      <Icon name={toast.tone === "error" ? "alert" : "check"} size={18} />
-      <span>{toast.text}</span>
-      <button
-        type="button"
-        className="toast__close"
-        aria-label="Dismiss message"
-        onClick={() => {
-          setToast(null);
-          focusMainHeading();
-        }}
-      >
-        <Icon name="x" size={16} />
-      </button>
-    </div>
-  ) : null;
 
   return (
     <>
@@ -1362,14 +1510,41 @@ export default function App() {
         mode={mission?.event?.mode}
       />
 
-      {/* Both live regions stay in the page, empty until a message comes, so
-          a screen reader announces the first message too. */}
-      <div role="status" aria-live="polite" className="toast-region">
-        {toast?.tone === "ok" ? toastBody : null}
-      </div>
-      <div role="alert" className="toast-region">
-        {toast?.tone === "error" ? toastBody : null}
-      </div>
+      {toast ? (
+        <div
+          className="toast"
+          role={
+            toast.text.startsWith("Could not") ||
+            toast.text.startsWith("Notifications are blocked")
+              ? "alert"
+              : "status"
+          }
+          onPointerEnter={() => setToastHovered(true)}
+          onPointerLeave={() => setToastHovered(false)}
+          onFocus={() => setToastFocused(true)}
+          onBlur={(event) => {
+            if (
+              !event.currentTarget.contains(event.relatedTarget as Node | null)
+            ) {
+              setToastFocused(false);
+            }
+          }}
+        >
+          <Icon name="check" size={18} />
+          <span>{toast.text}</span>
+          <button
+            type="button"
+            className="toast__close"
+            aria-label="Dismiss message"
+            onClick={() => {
+              setToast(null);
+              focusMainHeading();
+            }}
+          >
+            <Icon name="x" size={16} />
+          </button>
+        </div>
+      ) : null}
 
       {botDialogOpen && settings ? (
         <BotSetupDialog
@@ -1397,7 +1572,7 @@ export default function App() {
   );
 }
 
-function mergeBotSettings(
+export function mergeBotSettings(
   current: HostSettings,
   next: HostSettings,
 ): HostSettings {
@@ -1405,6 +1580,9 @@ function mergeBotSettings(
     ...current,
     botConfigured: next.botConfigured,
     botIdentity: next.botIdentity,
+    botOwnerId: next.botOwnerId,
+    botOwnerName: next.botOwnerName,
+    botMembersIntent: next.botMembersIntent,
     tokenStorage: next.tokenStorage,
     keychainError: false,
     guildId: next.guildId,
@@ -1700,7 +1878,7 @@ function StatusMenu({
                 <dd>{phaseLabel(mission) ?? event.stage}</dd>
               </>
             ) : null}
-            <dt>Time zone</dt>
+            <dt>Event timezone</dt>
             <dd>{timezone ?? "System"}</dd>
           </dl>
           <div className="popover__foot">

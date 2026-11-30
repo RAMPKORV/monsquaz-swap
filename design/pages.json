@@ -23,6 +23,28 @@
       "focus": true
     },
     {
+      "id": "mission-first-run",
+      "query": "demo=1&static=1&view=mission&state=empty",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "mission-first-run-light",
+      "query": "demo=1&static=1&view=mission&state=empty&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "shell-command-palette-first-run",
+      "query": "demo=1&static=1&view=mission&state=empty&palette=1",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "shell-command-palette-first-run-light",
+      "query": "demo=1&static=1&view=mission&state=empty&palette=1&theme=light",
+      "contrast": true
+    },
+    {
       "id": "mission-dense",
       "query": "demo=1&static=1&view=mission&state=dense"
     },
@@ -102,13 +124,59 @@
       "focus": true
     },
     {
+      "id": "setup-light",
+      "query": "demo=1&static=1&view=setup&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "setup-unlocked",
+      "query": "demo=1&static=1&view=setup&state=seed-setup",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "setup-unlocked-light",
+      "query": "demo=1&static=1&view=setup&state=seed-setup&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "setup-refused",
+      "query": "demo=1&static=1&view=setup&state=seed-setup&setupProblem=1",
+      "contrast": true
+    },
+    {
+      "id": "setup-revealed",
+      "query": "demo=1&static=1&view=setup&state=published",
+      "contrast": true
+    },
+    {
       "id": "setup-review",
-      "query": "demo=1&static=1&view=setup&step=review",
+      "query": "demo=1&static=1&view=setup&state=seed-setup&step=review",
+      "contrast": true
+    },
+    {
+      "id": "setup-review-blocked",
+      "query": "demo=1&static=1&view=setup&step=review&state=seed-setup&readiness=blocked&pack=uploaded",
+      "contrast": true
+    },
+    {
+      "id": "setup-review-blocked-light",
+      "query": "demo=1&static=1&view=setup&step=review&state=seed-setup&readiness=blocked&pack=uploaded&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "setup-review-ready",
+      "query": "demo=1&static=1&view=setup&step=review&state=seed-setup&readiness=ready&pack=uploaded",
+      "contrast": true
+    },
+    {
+      "id": "setup-review-ready-light",
+      "query": "demo=1&static=1&view=setup&step=review&state=seed-setup&readiness=ready&pack=uploaded&theme=light",
       "contrast": true
     },
     {
       "id": "setup-groups",
-      "query": "demo=1&static=1&view=setup&step=2",
+      "query": "demo=1&static=1&view=setup&state=seed-setup&step=2",
       "contrast": true
     },
     {
@@ -116,6 +184,21 @@
       "query": "demo=1&static=1&view=people",
       "contrast": true,
       "focus": true
+    },
+    {
+      "id": "people-first-run",
+      "query": "demo=1&static=1&view=people&state=empty",
+      "contrast": true
+    },
+    {
+      "id": "people-first-run-light",
+      "query": "demo=1&static=1&view=people&state=empty&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "plan-first-run",
+      "query": "demo=1&static=1&view=plan&state=empty",
+      "contrast": true
     },
     {
       "id": "plan-dense",
@@ -161,6 +244,11 @@
       "query": "demo=1&static=1&view=reveal&stream=0",
       "contrast": true,
       "focus": true
+    },
+    {
+      "id": "reveal-first-run",
+      "query": "demo=1&static=1&view=reveal&state=empty",
+      "contrast": true
     },
     {
       "id": "reveal-dense",
@@ -214,9 +302,50 @@
       "query": "demo=1&static=1&view=settings&dialog=bot"
     },
     {
+      "id": "settings-bot-one-channel",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botChannels=one",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-one-channel-light",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botChannels=one&theme=light",
+      "contrast": true
+    },
+    {
       "id": "settings-bot-light",
       "query": "demo=1&static=1&view=settings&dialog=bot&theme=light",
       "contrast": true
+    },
+    {
+      "id": "settings-bot-map",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botMap=1",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-map-light",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botMap=1&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-test-owner",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botIntent=on",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-test-picker",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botIntent=on&botPicker=1"
+    },
+    {
+      "id": "settings-bot-test-intent-off",
+      "query": "demo=1&static=1&view=settings&dialog=bot"
+    },
+    {
+      "id": "settings-bot-long",
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=long"
+    },
+    {
+      "id": "settings-bot-long-light",
+      "query": "demo=1&static=1&view=settings&dialog=bot&state=long&theme=light"
     },
     {
       "id": "settings-backups",
@@ -479,6 +608,14 @@
       "id": "settings-restore-check-blocked-light",
       "query": "demo=1&static=1&view=settings&backup=restore-blocked&scroll=backups&theme=light",
       "contrast": true
+    },
+    {
+      "id": "overlap-fixture-fail",
+      "fixture": "overlap-fail"
+    },
+    {
+      "id": "overlap-fixture-pass",
+      "fixture": "overlap-pass"
     }
   ]
 }

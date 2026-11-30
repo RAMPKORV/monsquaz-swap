@@ -11,6 +11,25 @@ code does not implement yet. The named issue builds it. Range enforcement is a
 target specification: the app rejects only a value at or below zero for the
 time windows today.
 
+## The roster lock and the setup form
+
+The setup form changes every setting while the event is in Draft or Signup.
+After the roster lock (`lock_roster`), the setup form changes only two settings:
+
+- the round length, for the rounds that are not open yet (MSW-114);
+- the quiet hours.
+
+The form shows every other setting as read-only and names the lock. The engine
+refuses a change with one sentence that names when the setting locked (MSW-202).
+The app never accepts a change that breaks stored data. The rounds cannot go
+below the planned rounds or the opened rounds. The mode cannot change when seeds
+exist. The format list and the pack type cannot change when files are stored.
+
+The `Lock at commit` column below states whether the event rules need the value
+to stay fixed. MSW-202 makes the setup surface stricter: a row marked `No` is
+still read-only in setup after the lock, because it has no separate change
+action.
+
 ## 1. Event identity
 
 | Setting | Default | Options | Lock at commit |

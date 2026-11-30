@@ -1141,6 +1141,11 @@ button.status-chip:hover {
   font-size: var(--text-sm);
 }
 
+/* The readiness action is a pair with the sentence above it. */
+.setup-steps p + .link-button {
+  margin-top: 4px;
+}
+
 .decision__side {
   display: flex;
   flex-direction: column;
@@ -1645,12 +1650,19 @@ select.input {
   margin: 0;
 }
 
+.bot-saved-map > .bot-links {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 4px 8px;
+}
+
 
 
 
 .bot-identity {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
   padding: 8px;
@@ -1659,21 +1671,36 @@ select.input {
   background: var(--surface-2);
 }
 
+/* The value keeps a readable track. A value wider than the space left by the
+   action buttons wraps below them instead of into a narrow column. */
+.bot-identity .connection-row__copy {
+  flex: 1 1 auto;
+}
+
 .bot-identity__actions {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
+  margin-left: auto;
 }
 
 .bot-mapping {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 12px;
+  gap: 12px;
+  margin-top: 4px;
 }
 
 .bot-mapping > .field:first-child {
   grid-column: 1 / -1;
+}
+
+/* The same-channel note spans the mapping form. */
+.bot-channel-note {
+  grid-column: 1 / -1;
+  margin: 0;
 }
 
 .bot-fallback {
@@ -1909,10 +1936,16 @@ select.input {
 }
 
 .table-card--bounded:focus-visible,
-.matrix-scroll:focus-visible,
-.palette__search:focus-within {
+.matrix-scroll:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
+}
+
+/* A bounded table shows that more rows wait below (MSW-220). */
+.table-scroll-cue {
+  margin: var(--space-1) 0 0;
+  color: var(--faint);
+  font-size: var(--text-xs);
 }
 
 .audit-table,
@@ -1991,6 +2024,14 @@ select.input {
 .cell-subject {
   color: var(--text);
   font-size: var(--text-sm);
+}
+
+/* A subject or a reason can hold a title, a name, or an id with no break
+   opportunity. The value wraps in its own cell instead of widening the table
+   or painting over the next column. */
+.cell-subject,
+.cell-reason {
+  overflow-wrap: anywhere;
 }
 
 .cell-reason {
@@ -2127,6 +2168,7 @@ select.input {
   display: flex;
   align-items: center;
   gap: 4px;
+  overflow-wrap: anywhere;
 }
 
 .risk-mark {
@@ -2738,6 +2780,7 @@ select.input {
   bottom: 0;
   z-index: 2;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 8px;
   /* A solid footer across the card's full width, so a scrolled field never
@@ -2747,6 +2790,11 @@ select.input {
   border-top: 1px solid var(--line);
   border-radius: 0 0 var(--radius-md) var(--radius-md);
   background: var(--surface);
+}
+
+.wizard-actions > .field-help {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 .choice-row {
@@ -2863,6 +2911,75 @@ select.input {
   overflow-wrap: anywhere;
   color: var(--text);
   font-size: var(--text-sm);
+}
+
+.page-header__note {
+  color: var(--faint);
+  font-size: var(--text-sm);
+}
+
+.readiness {
+  min-width: 0;
+}
+
+.readiness-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.readiness-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  padding: var(--space-3) 8px;
+}
+
+.readiness-item + .readiness-item {
+  border-top: 1px solid var(--line);
+}
+
+.readiness-item svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.readiness-item--ready svg {
+  color: var(--ok);
+}
+
+.readiness-item--blocked svg {
+  color: var(--warn);
+}
+
+.readiness-item--note svg {
+  color: var(--muted);
+}
+
+.readiness-item__copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.readiness-item__copy strong {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.readiness-item__copy span {
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.readiness-item .link-button {
+  flex: none;
+  align-self: center;
+  margin-left: auto;
 }
 
 .warning {
@@ -3256,6 +3373,28 @@ select.input {
   gap: var(--space-3);
 }
 
+/* The consequence stays beside its button, in normal reading contrast. */
+.dialog__footer-note {
+  max-width: 46ch;
+  margin: 0 auto 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.fill-in-confirm {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--danger) 6%, transparent);
+}
+
+.fill-in-confirm p {
+  margin: 0;
+}
+
 .dialog__error {
   margin: 8px 0 0;
   color: var(--danger);
@@ -3348,9 +3487,11 @@ select.input {
   box-shadow: var(--shadow-dialog);
   color: var(--text);
   font-size: var(--text-md);
-  /* A toast must not block the action behind it. Only the close button takes
-     pointer events. */
-  pointer-events: none;
+  /* The timer pauses while the pointer is over the toast, so the toast must
+     take pointer events. It is small and sits at the screen corner. */
+  pointer-events: auto;
+  /* The toast leaves at once. It has no exit animation, so a reduced-motion
+     user sees the same instant dismissal as everyone else. */
 }
 
 .toast > svg {
@@ -3476,9 +3617,9 @@ select.input {
 
 .palette__search input {
   min-width: 0;
+  min-height: 24px;
   flex: 1;
   border: 0;
-  outline: 0;
   background: transparent;
   color: var(--text);
   font-size: var(--text-md);
@@ -3502,6 +3643,7 @@ select.input {
   gap: 8px;
   width: 100%;
   min-height: 32px;
+  overflow-wrap: anywhere;
   padding: 0 8px;
   border: 0;
   border-radius: var(--radius-sm);
@@ -3519,6 +3661,7 @@ select.input {
 
 .palette__item small {
   margin-left: auto;
+  flex: none;
   color: var(--faint);
   font-size: var(--text-xs);
 }
@@ -3742,10 +3885,15 @@ select.input {
   gap: 24px;
 }
 
+.reveal-track-head > div:first-child {
+  min-width: 0;
+}
+
 .reveal-track-head h2 {
   margin: 4px 0 4px;
   font-size: var(--text-2xl);
   line-height: 1.15;
+  overflow-wrap: anywhere;
 }
 
 .reveal-track-code {
@@ -3862,6 +4010,7 @@ select.input {
   padding: 8px 0;
   border-top: 1px solid var(--line);
   font-size: var(--text-md);
+  overflow-wrap: anywhere;
 }
 
 .reveal-credits li > span:first-child {
@@ -4442,6 +4591,12 @@ select.input {
   width: 100%;
 }
 
+/* A choice's consequence sits beside it and stays readable. */
+.queue__choices .field-help {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
 .queue__more-head {
   display: flex;
   flex-wrap: wrap;
@@ -4827,9 +4982,21 @@ select.input {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .people-table .col-timezone,
+  /* The person's zone and join date stay visible. The zone wraps; a long
+     IANA name never pushes the menu off the row (MSW-220). */
+  .people-table th,
+  .people-table td {
+    padding-right: var(--space-2);
+    padding-left: var(--space-2);
+  }
+
+  .people-table .col-timezone {
+    width: 140px;
+    overflow-wrap: break-word;
+  }
+
   .people-table .col-joined {
-    display: none;
+    white-space: nowrap;
   }
 
   .person-meta {
@@ -5249,6 +5416,11 @@ select.input {
     font-size: var(--text-xs);
   }
 
+  /* A stacked audit card skips a fact that has no value (MSW-220). */
+  .audit-table td.cell-empty {
+    display: none;
+  }
+
   .people-table .person-cell {
     margin-bottom: 4px;
   }
@@ -5319,6 +5491,14 @@ select.input {
   grid-column: 1 / -1;
 }
 
+
+/* A value can be a bot name, an id, or a url with no break opportunity. It
+   wraps inside its own track instead of painting under the action buttons
+   (design overlap rule). */
+.connection-row__copy > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 
 .channel-map__value--path {
   display: block;

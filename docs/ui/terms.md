@@ -17,6 +17,7 @@ One term per concept. The copy gate fails on a banned synonym in host copy.
 | Hours to edit after a claim | edit window | edit period, submit window, edit deadline |
 | The one instant a single offer is due | due time | due date |
 | The instant a round closes | round deadline | round due time |
+| The claim reminder failure | The claim reminder must be before the end of the claim window. | Set the claim reminder |
 
 Review terms. These stay a review judgement because the banned word is also
 a domain word or a DTO value:
@@ -30,6 +31,15 @@ a domain word or a DTO value:
 Only unambiguous synonyms are gated. Words whose meaning depends on the sentence
 (for example "wave" for the handoff cycle against "release" for the daily
 dispatch) stay a review judgement, because a regex cannot tell them apart.
+
+Copy consistency rules:
+
+- One setup failure keeps one sentence. The field and the disabled button show
+  the same sentence. Do not write a second sentence for the same failure.
+- A host clock time uses the 24-hour form: "18:00". Do not write "6:00 PM".
+- A setup step number is "1", "2", or "3". Do not use "01", "02", or "03".
+- The editing-rounds default says "Leave empty" in the help and the input hint.
+  Do not use "Automatic" for that default.
 
 Rules:
 

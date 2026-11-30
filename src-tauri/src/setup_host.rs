@@ -56,6 +56,10 @@ pub trait TokenStore: Send + Sync {
 const KEYCHAIN_SERVICE: &str = "dev.monsquaz.swap";
 const KEYCHAIN_ACCOUNT: &str = "discord-bot-token";
 
+/// The one message that asks for a paste, used only when no token is stored.
+const MISSING_TOKEN: &str =
+    "No bot token is stored on this computer. Paste the bot token to connect Discord.";
+
 #[derive(Debug, Default)]
 pub struct KeychainStore;
 
@@ -161,6 +165,17 @@ impl BotRuntime {
     pub fn current_token(&self) -> Result<Option<String>, String> {
         self.read_token(&KeychainStore)
     }
+
+    /// A typed token wins. Otherwise the stored token serves the request, so
+    /// a saved connection never asks the host to paste it again (D-077).
+    fn resolve(&self, token: &str) -> Result<String, String> {
+        let token = token.trim();
+        if !token.is_empty() {
+            return Ok(token.to_string());
+        }
+        self.read_token(&KeychainStore)?
+            .ok_or_else(|| MISSING_TOKEN.to_string())
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -169,18 +184,20 @@ pub struct BotPreviewDto {
     pub bot_id: String,
     pub identity: String,
     pub invite_url: String,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GuildOptionDto {
-    pub id: String,
-    pub name: String,
+    /// The test message picker needs "Server Members Intent".
+    pub members_intent: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemberOptionDto {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GuildOptionDto {
     pub id: String,
     pub name: String,
 }
@@ -221,6 +238,8 @@ pub struct GatewayStatusDto {
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BotSetupInput {
+    /// Empty: keep the stored token and change only the mapping.
+    #[serde(default)]
     pub token: String,
     pub guild_id: String,
     pub announcement_channel_id: String,
@@ -278,7 +297,7 @@ impl SetupDirectory for DisabledDirectory {
         ))
     }
 
-    async fn application_owner(&self, _token: &str) -> Result<MemberSummary, SetupError> {
+    async fn application(&self, _token: &str) -> Result<swap_discord::ApplicationInfo, SetupError> {
         Err(SetupError::Discord(
             "this build does not include Discord support".to_string(),
         ))
@@ -288,7 +307,7 @@ impl SetupDirectory for DisabledDirectory {
         &self,
         _token: &str,
         _guild_id: &str,
-    ) -> Result<Vec<MemberSummary>, SetupError> {
+    ) -> Result<Vec<swap_discord::MemberSummary>, SetupError> {
         Err(SetupError::Discord(
             "this build does not include Discord support".to_string(),
         ))
@@ -312,8 +331,10 @@ fn live_port(_token: &str) -> Result<std::sync::Arc<dyn DiscordPort>, String> {
     Err("this build does not include Discord support".to_string())
 }
 
+// The screen shows the bot name only. The id stays in `bot_id` for the invite
+// url and never reaches the UI (D-077).
 fn identity_label(identity: &BotIdentity) -> String {
-    format!("{} ({})", identity.username, identity.id)
+    identity.username.clone()
 }
 
 async fn preview(directory: &dyn SetupDirectory, token: &str) -> Result<BotPreviewDto, String> {
@@ -322,10 +343,15 @@ async fn preview(directory: &dyn SetupDirectory, token: &str) -> Result<BotPrevi
         .validate_token(token)
         .await
         .map_err(|error| error.to_string())?;
+    let application = directory
+        .application(token)
+        .await
+        .map_err(|error| error.to_string())?;
     Ok(BotPreviewDto {
         invite_url: invite_url(&identity.id, RECOMMENDED_PERMISSIONS),
         bot_id: identity.id.clone(),
         identity: identity_label(&identity),
+        members_intent: application.members_intent,
     })
 }
 
@@ -393,7 +419,17 @@ async fn save_setup(
     settings: &mut SettingsDto,
     input: &BotSetupInput,
 ) -> Result<(), String> {
-    let token = input.token();
+    let token = match input.token() {
+        "" => session
+            .get()
+            .map_err(|error| error.message())?
+            .or(keychain.get().map_err(|error| error.message())?)
+            .ok_or_else(|| MISSING_TOKEN.to_string())?,
+        token => token.to_string(),
+    };
+    let new_token = !input.token().is_empty();
+    let token = token.as_str();
+
     let identity = directory
         .validate_token(token)
         .await
@@ -420,9 +456,6 @@ async fn save_setup(
         .iter()
         .find(|channel| channel.id == input.reveal_channel_id.trim())
         .ok_or_else(|| "Choose a reveal channel in this server.".to_string())?;
-    if announcement.id == reveal.id {
-        return Err("Choose two different channels for announcements and the reveal.".to_string());
-    }
     let host = match input.host_channel_id.trim() {
         "" => None,
         id => Some(
@@ -433,26 +466,32 @@ async fn save_setup(
         ),
     };
 
-    if input.allow_session_only {
-        session.set(token).map_err(|error| error.message())?;
-        let _ = keychain.delete();
-        settings.token_storage = "session".to_string();
-    } else {
-        keychain.set(token).map_err(|error| error.message())?;
-        session.delete().map_err(|error| error.message())?;
-        settings.token_storage = "keychain".to_string();
+    if new_token {
+        if input.allow_session_only {
+            session.set(token).map_err(|error| error.message())?;
+            let _ = keychain.delete();
+            settings.token_storage = "session".to_string();
+        } else {
+            keychain.set(token).map_err(|error| error.message())?;
+            session.delete().map_err(|error| error.message())?;
+            settings.token_storage = "keychain".to_string();
+        }
     }
 
     // The owner is only the default test recipient. A failed lookup must not
     // block the save: the host can still pick someone else.
-    let owner = directory.application_owner(token).await.ok();
+    let application = directory.application(token).await.ok();
+    let owner = application
+        .as_ref()
+        .and_then(|application| application.owner.clone());
     settings.bot_configured = true;
-    settings.bot_identity = format!("{} ({})", identity.username, identity.id);
+    settings.bot_identity = identity_label(&identity);
     settings.bot_owner_id = owner
         .as_ref()
         .map(|owner| owner.id.clone())
         .unwrap_or_default();
     settings.bot_owner_name = owner.map(|owner| owner.name).unwrap_or_default();
+    settings.bot_members_intent = application.is_some_and(|application| application.members_intent);
     settings.guild_id = guild.id.clone();
     settings.guild_name = guild.name.clone();
     settings.announcement_channel_id = announcement.id.clone();
@@ -571,6 +610,7 @@ fn clear_bot_fields(settings: &mut SettingsDto) {
     settings.bot_identity.clear();
     settings.bot_owner_id.clear();
     settings.bot_owner_name.clear();
+    settings.bot_members_intent = false;
     settings.token_storage = "none".to_string();
     settings.guild_id.clear();
     settings.guild_name.clear();
@@ -587,16 +627,31 @@ pub async fn host_bot_validate(token: String) -> Result<BotPreviewDto, String> {
     preview(directory().as_ref(), &token).await
 }
 
+/// Read the saved bot again with the stored token, for the test message state.
 #[tauri::command]
-pub async fn host_bot_guilds(token: String) -> Result<Vec<GuildOptionDto>, String> {
+pub async fn host_bot_preview(runtime: State<'_, BotRuntime>) -> Result<BotPreviewDto, String> {
+    let token = runtime
+        .read_token(&KeychainStore)?
+        .ok_or_else(|| "Save the bot token before you check the bot.".to_string())?;
+    preview(directory().as_ref(), &token).await
+}
+
+#[tauri::command]
+pub async fn host_bot_guilds(
+    runtime: State<'_, BotRuntime>,
+    token: String,
+) -> Result<Vec<GuildOptionDto>, String> {
+    let token = runtime.resolve(&token)?;
     guild_options(directory().as_ref(), &token).await
 }
 
 #[tauri::command]
 pub async fn host_bot_channels(
+    runtime: State<'_, BotRuntime>,
     token: String,
     guild_id: String,
 ) -> Result<Vec<ChannelOptionDto>, String> {
+    let token = runtime.resolve(&token)?;
     channel_options(directory().as_ref(), &token, &guild_id).await
 }
 
@@ -753,14 +808,18 @@ mod tests {
     use super::*;
     use std::sync::Mutex;
 
-    use swap_discord::{ChannelSummary, FakeDiscord, GuildSummary, MemberSummary, SetupError};
+    use swap_discord::{
+        ApplicationInfo, ChannelSummary, FakeDiscord, GuildSummary, MemberSummary, SetupError,
+    };
 
     struct FakeDirectory {
         identity: BotIdentity,
         guilds: Vec<GuildSummary>,
         channels: Vec<ChannelSummary>,
-        fail_validation: bool,
+        members: Vec<MemberSummary>,
         owner: Option<MemberSummary>,
+        members_intent: bool,
+        fail_validation: bool,
     }
 
     impl FakeDirectory {
@@ -788,11 +847,22 @@ mod tests {
                         name: "swap-chat".to_string(),
                     },
                 ],
-                fail_validation: false,
+                members: vec![
+                    MemberSummary {
+                        id: "77".to_string(),
+                        name: "Mira".to_string(),
+                    },
+                    MemberSummary {
+                        id: "78".to_string(),
+                        name: "Jonas".to_string(),
+                    },
+                ],
                 owner: Some(MemberSummary {
                     id: "77".to_string(),
                     name: "Robin".to_string(),
                 }),
+                members_intent: true,
+                fail_validation: false,
             }
         }
     }
@@ -818,10 +888,11 @@ mod tests {
             Ok(self.channels.clone())
         }
 
-        async fn application_owner(&self, _token: &str) -> Result<MemberSummary, SetupError> {
-            self.owner
-                .clone()
-                .ok_or_else(|| SetupError::Discord("no owner".to_string()))
+        async fn application(&self, _token: &str) -> Result<ApplicationInfo, SetupError> {
+            Ok(ApplicationInfo {
+                owner: self.owner.clone(),
+                members_intent: self.members_intent,
+            })
         }
 
         async fn members(
@@ -829,16 +900,7 @@ mod tests {
             _token: &str,
             _guild_id: &str,
         ) -> Result<Vec<MemberSummary>, SetupError> {
-            Ok(vec![
-                MemberSummary {
-                    id: "2".to_string(),
-                    name: "zoe".to_string(),
-                },
-                MemberSummary {
-                    id: "1".to_string(),
-                    name: "Ada".to_string(),
-                },
-            ])
+            Ok(self.members.clone())
         }
 
         async fn send_test_dm(&self, _token: &str, _user_id: &str) -> Result<String, SetupError> {
@@ -932,12 +994,80 @@ mod tests {
     async fn validation_returns_the_identity_and_invite_url() {
         let directory = FakeDirectory::valid();
         let preview = preview(&directory, &token()).await.unwrap();
-        assert_eq!(preview.identity, "Monsquaz Bot (900)");
+        assert_eq!(preview.identity, "Monsquaz Bot");
+        assert!(!preview.identity.contains("900"));
+        assert_eq!(preview.bot_id, "900");
         assert!(preview.invite_url.contains("client_id=900"));
         assert!(
             preview
                 .invite_url
                 .contains("scope=bot%20applications.commands")
+        );
+        assert!(preview.members_intent);
+    }
+
+    #[tokio::test]
+    async fn the_saved_connection_records_the_bot_owner() {
+        let directory = FakeDirectory::valid();
+        let keychain = MemoryStore::default();
+        let session = MemoryStore::default();
+        let mut settings = settings();
+
+        save_setup(&directory, &keychain, &session, &mut settings, &input())
+            .await
+            .unwrap();
+
+        assert_eq!(settings.bot_owner_id, "77");
+        assert_eq!(settings.bot_owner_name, "Robin");
+    }
+
+    #[tokio::test]
+    async fn an_unknown_owner_still_saves_the_connection() {
+        let mut directory = FakeDirectory::valid();
+        directory.owner = None;
+        let keychain = MemoryStore::default();
+        let session = MemoryStore::default();
+        let mut settings = settings();
+
+        save_setup(&directory, &keychain, &session, &mut settings, &input())
+            .await
+            .unwrap();
+
+        assert!(settings.bot_owner_id.is_empty());
+        assert!(settings.bot_owner_name.is_empty());
+        assert!(settings.bot_configured);
+    }
+
+    #[test]
+    fn the_test_message_goes_to_the_owner_or_the_picked_person() {
+        let mut settings = settings();
+        assert_eq!(
+            test_recipient(&settings, None).unwrap_err(),
+            "The app does not know the bot owner. Select Send to someone else and choose a person."
+                .to_string()
+        );
+        settings.bot_owner_id = "77".to_string();
+        assert_eq!(test_recipient(&settings, None), Ok("77".to_string()));
+        assert_eq!(test_recipient(&settings, Some("88")), Ok("88".to_string()));
+        assert_eq!(test_recipient(&settings, Some("  ")), Ok("77".to_string()));
+    }
+
+    #[tokio::test]
+    async fn members_are_sorted_by_name() {
+        let directory = FakeDirectory::valid();
+        let members = member_options(&directory, &token(), "10").await.unwrap();
+        assert_eq!(
+            members,
+            vec![
+                MemberOptionDto {
+                    id: "78".to_string(),
+                    name: "Jonas".to_string(),
+                },
+                MemberOptionDto {
+                    id: "77".to_string(),
+                    name: "Mira".to_string(),
+                },
+            ]
         );
     }
 
@@ -1007,7 +1137,7 @@ mod tests {
             .unwrap();
         assert_eq!(session.token(), Some(token()));
         assert_eq!(settings.token_storage, "session");
-        assert_eq!(settings.bot_identity, "Monsquaz Bot (900)");
+        assert_eq!(settings.bot_identity, "Monsquaz Bot");
     }
 
     #[tokio::test]
@@ -1072,7 +1202,7 @@ mod tests {
 
     // scenario: The host maps the announcement and reveal channels
     #[tokio::test]
-    async fn announcements_and_the_reveal_must_differ() {
+    async fn the_same_channel_can_hold_the_announcements_and_the_reveal() {
         let directory = FakeDirectory::valid();
         let keychain = MemoryStore::default();
         let session = MemoryStore::default();
@@ -1082,8 +1212,13 @@ mod tests {
             ..input()
         };
 
-        let result = save_setup(&directory, &keychain, &session, &mut settings, &input).await;
-        assert!(result.unwrap_err().contains("two different channels"));
+        save_setup(&directory, &keychain, &session, &mut settings, &input)
+            .await
+            .unwrap();
+        assert_eq!(settings.announcement_channel_id, "11");
+        assert_eq!(settings.announcement_channel_name, "swap-announcements");
+        assert_eq!(settings.reveal_channel_id, "11");
+        assert_eq!(settings.reveal_channel_name, "swap-announcements");
     }
 
     // scenario: The bot lock message goes to the host channel
@@ -1119,6 +1254,71 @@ mod tests {
         );
         clear_bot_fields(&mut settings);
         assert!(settings.host_channel_id.is_empty() && settings.host_channel_name.is_empty());
+    }
+
+    // MSW-226: a stored token serves the channel change.
+    #[tokio::test]
+    async fn saving_without_a_new_token_reuses_the_stored_token() {
+        let directory = FakeDirectory::valid();
+        let keychain = MemoryStore::default();
+        keychain.set(&token()).unwrap();
+        let session = MemoryStore::default();
+        let mut settings = settings();
+        settings.token_storage = "keychain".to_string();
+        let input = BotSetupInput {
+            token: String::new(),
+            ..input()
+        };
+
+        save_setup(&directory, &keychain, &session, &mut settings, &input)
+            .await
+            .unwrap();
+
+        assert_eq!(keychain.token(), Some(token()));
+        assert_eq!(settings.token_storage, "keychain");
+        assert_eq!(settings.guild_name, "Night Shift");
+        assert_eq!(settings.announcement_channel_name, "swap-announcements");
+    }
+
+    // MSW-226: the first run names the missing token.
+    #[tokio::test]
+    async fn saving_without_a_token_is_refused_when_none_is_stored() {
+        let directory = FakeDirectory::valid();
+        let keychain = MemoryStore::default();
+        let session = MemoryStore::default();
+        let mut settings = settings();
+        let input = BotSetupInput {
+            token: String::new(),
+            ..input()
+        };
+
+        let result = save_setup(&directory, &keychain, &session, &mut settings, &input).await;
+
+        assert_eq!(
+            result,
+            Err(
+                "No bot token is stored on this computer. Paste the bot token to connect Discord."
+                    .to_string()
+            )
+        );
+        assert!(keychain.token().is_none());
+        assert!(!settings.bot_configured);
+    }
+
+    // MSW-226: the secondary action replaces the token.
+    #[tokio::test]
+    async fn a_new_token_replaces_the_stored_token() {
+        let directory = FakeDirectory::valid();
+        let keychain = MemoryStore::default();
+        keychain.set("old-token").unwrap();
+        let session = MemoryStore::default();
+        let mut settings = settings();
+
+        save_setup(&directory, &keychain, &session, &mut settings, &input())
+            .await
+            .unwrap();
+
+        assert_eq!(keychain.token(), Some(token()));
     }
 
     #[tokio::test]
@@ -1164,17 +1364,6 @@ mod tests {
                 .unwrap_err()
                 .contains("someone else")
         );
-    }
-
-    #[tokio::test]
-    async fn members_are_sorted_by_name() {
-        let names = member_options(&FakeDirectory::valid(), &token(), "10")
-            .await
-            .unwrap()
-            .into_iter()
-            .map(|member| member.name)
-            .collect::<Vec<_>>();
-        assert_eq!(names, vec!["Ada", "zoe"]);
     }
 
     // scenario: Clearing the bot connection forgets the owner
@@ -1269,7 +1458,9 @@ mod tests {
         session.set("session-token").unwrap();
         let mut settings = settings();
         settings.bot_configured = true;
-        settings.bot_identity = "Monsquaz Bot (900)".to_string();
+        settings.bot_identity = "Monsquaz Bot".to_string();
+        settings.bot_owner_id = "77".to_string();
+        settings.bot_owner_name = "Robin".to_string();
         settings.token_storage = "keychain".to_string();
         settings.guild_id = "10".to_string();
         settings.guild_name = "Night Shift".to_string();
@@ -1284,6 +1475,8 @@ mod tests {
         assert!(session.token().is_none());
         assert!(!settings.bot_configured);
         assert!(settings.bot_identity.is_empty());
+        assert!(settings.bot_owner_id.is_empty());
+        assert!(settings.bot_owner_name.is_empty());
         assert_eq!(settings.token_storage, "none");
         assert!(settings.guild_id.is_empty());
         assert!(settings.announcement_channel_id.is_empty());

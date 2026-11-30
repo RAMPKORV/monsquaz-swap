@@ -29,6 +29,15 @@ pub struct MemberSummary {
     pub name: String,
 }
 
+/// The application settings that the test message needs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApplicationInfo {
+    /// The application owner, or the team owner. The test message default.
+    pub owner: Option<MemberSummary>,
+    /// "Server Members Intent" on the Bot page. The member picker needs it.
+    pub members_intent: bool,
+}
+
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum SetupError {
     #[error("the bot token is empty")]
@@ -72,9 +81,9 @@ pub trait SetupDirectory: Send + Sync {
         guild_id: &str,
     ) -> Result<Vec<ChannelSummary>, SetupError>;
 
-    /// The person who owns the bot application. For a team application, the
-    /// team owner.
-    async fn application_owner(&self, token: &str) -> Result<MemberSummary, SetupError>;
+    /// The bot application settings, with the owner. For a team application,
+    /// the owner is the team owner.
+    async fn application(&self, token: &str) -> Result<ApplicationInfo, SetupError>;
 
     /// The human members of the guild that the bot can see.
     async fn members(&self, token: &str, guild_id: &str) -> Result<Vec<MemberSummary>, SetupError>;

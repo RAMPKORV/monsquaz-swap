@@ -278,6 +278,9 @@ export function collectRhythmPairsInPage(rule) {
   const dense = rule.dense.join(", ");
   const visible = (element) => {
     if (element.closest("[aria-hidden='true'], .visually-hidden")) return false;
+    // A closed details skips its content. Chrome keeps the boxes, so check the
+    // container rather than the computed display.
+    if (element.closest("details:not([open])")) return false;
     const style = getComputedStyle(element);
     if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) {
       return false;

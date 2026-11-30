@@ -37,6 +37,7 @@ import {
   missionPhaseLine,
   packMake,
   packNoun,
+  pairsLine,
   quietLine,
   roundName,
 } from "./mission/phase";
@@ -47,6 +48,7 @@ export function MissionControlView({
   data,
   timezone,
   botConfigured,
+  channelsReady,
   onAction,
   onDecision,
   onSendRejoinNote,
@@ -61,10 +63,13 @@ export function MissionControlView({
   onAssignFillIn,
   onPassFillIn,
   onStartFillInList,
+  carriedFillIn,
+  onCarryTaken,
 }: {
   data: MissionControl;
   timezone?: string;
   botConfigured: boolean;
+  channelsReady: boolean;
   onAction: (label: string) => void;
   onDecision: (decision: Decision, action: string) => void;
   onSendRejoinNote: (item: QueueItem) => void;
@@ -95,6 +100,10 @@ export function MissionControlView({
     roundNo: number,
     participantIds: string[],
   ) => Promise<void>;
+  /** MSW-219: a target carried from the leave dialog. */
+  carriedFillIn?: FillInTarget | null;
+  /** Called once the carried target is in the dialog state. */
+  onCarryTaken?: () => void;
 }) {
   const [copyRequest, setCopyRequest] = useState(0);
   const [closeRequest, setCloseRequest] = useState(0);
@@ -107,6 +116,9 @@ export function MissionControlView({
   const [confirmMiss, setConfirmMiss] = useState<QueueItem | null>(null);
   const [moveDeadline, setMoveDeadline] = useState<string | null>(null);
   const [fillInTarget, setFillInTarget] = useState<FillInTarget | null>(() => {
+    if (carriedFillIn) {
+      return carriedFillIn;
+    }
     if (query.get("dialog") !== "fillin") {
       return null;
     }
@@ -127,8 +139,22 @@ export function MissionControlView({
     };
   });
 
+  // The carried target is one-shot: the dialog owns it from here.
+  useEffect(() => {
+    if (carriedFillIn) {
+      onCarryTaken?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   if (data.firstRun || !data.event) {
-    return <FirstRun botConfigured={botConfigured} onAction={onAction} />;
+    return (
+      <FirstRun
+        botConfigured={botConfigured}
+        channelsReady={channelsReady}
+        onAction={onAction}
+      />
+    );
   }
 
   const event = data.event;
@@ -377,7 +403,7 @@ export function MissionControlView({
             </dl>
             <p className="facts__zone">
               <Icon name="clock" size={14} />
-              Times in {zone ?? "UTC"}
+              Event timezone: {zone ?? "UTC"}
             </p>
           </section>
         </aside>
@@ -772,9 +798,7 @@ function AsyncCard({
         </div>
         <div>
           <dt>Pairs</dt>
-          <dd>
-            {overview.exposedPairs} of {overview.possiblePairs} possible
-          </dd>
+          <dd>{pairsLine(overview)}</dd>
         </div>
       </dl>
         <div className="seed-round-row">
@@ -840,11 +864,18 @@ function ActivityCard({
 
 function FirstRun({
   botConfigured,
+  channelsReady,
   onAction,
 }: {
   botConfigured: boolean;
+  channelsReady: boolean;
   onAction: (label: string) => void;
 }) {
+  const nextAction = !botConfigured
+    ? "Connect the bot"
+    : !channelsReady
+      ? "Choose the server and channels"
+      : "Start setup";
   return (
     <div className="view">
       <PageHeader
@@ -854,7 +885,7 @@ function FirstRun({
       <div className="first-run">
         <ol className="setup-steps">
           <li>
-            <span className="setup-steps__index">01</span>
+            <span className="setup-steps__index">1</span>
             <div>
               <h2>{botConfigured ? "Bot connected" : "Connect the bot"}</h2>
               <p>
@@ -865,17 +896,26 @@ function FirstRun({
             </div>
           </li>
           <li>
-            <span className="setup-steps__index">02</span>
+            <span className="setup-steps__index">2</span>
             <div>
               <h2>Choose the server and channels</h2>
               <p>
                 Pick the server, the announcement channel, and the reveal
                 channel. Invite the bot with the shown permissions.
               </p>
+              {!channelsReady ? (
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => onAction("Choose the server and channels")}
+                >
+                  Choose the server and channels
+                </button>
+              ) : null}
             </div>
           </li>
           <li>
-            <span className="setup-steps__index">03</span>
+            <span className="setup-steps__index">3</span>
             <div>
               <h2>Collect seeds</h2>
               <p>
@@ -889,11 +929,9 @@ function FirstRun({
           <Button
             variant="primary"
             icon="arrow-right"
-            onClick={() =>
-              onAction(botConfigured ? "Start setup" : "Connect the bot")
-            }
+            onClick={() => onAction(nextAction)}
           >
-            {botConfigured ? "Start setup" : "Connect the bot"}
+            {nextAction}
           </Button>
           {botConfigured ? (
             <p>Choose the event shape next. Nothing is sent until you start the event.</p>

@@ -82,7 +82,12 @@ describe("expiry next step", () => {
       expect(within(card).getByText(consequence)).toBeInTheDocument();
     }
     expect(card.querySelector(".button--primary")).toBeNull();
-    expect(within(card).queryByRole("button", { name: "Cancel" })).toBeNull();
+    const cancel = within(card).getByRole("button", { name: "Cancel" });
+    expect(within(card).getByText(
+      "Close this card. The decision stays in the queue.",
+    )).toBeInTheDocument();
+    fireEvent.click(cancel);
+    expect(screen.getByText("Waiting for a call")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -92,7 +97,8 @@ describe("expiry next step", () => {
       <Queue items={[expiry("1", "Kwame", 1, false)]} handlers={handlers()} empty={null} />,
     );
     expect(screen.queryByRole("button", { name: "Offer again" })).toBeNull();
-    expect(screen.getAllByRole("button")).toHaveLength(3);
+    // Three choices plus Cancel.
+    expect(screen.getAllByRole("button")).toHaveLength(4);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -111,7 +117,8 @@ describe("expiry next step", () => {
       "Close these alerts. The tracks stay in the queue. Each expired offer still counts for that person.",
     );
     const card = screen.getByRole("region", { name: "Kwame did not claim track T1" });
-    expect(within(card).getAllByRole("button")).toHaveLength(4);
+    // Four choices plus Cancel.
+    expect(within(card).getAllByRole("button")).toHaveLength(5);
     fireEvent.click(all);
     expect(h.onDecision).toHaveBeenCalledTimes(3);
     for (const item of items) {
@@ -201,7 +208,7 @@ describe("one card per turn", () => {
     expect(items[0]!.kind).toBe("Fill-in");
   });
 
-  it("passes the track unchanged from the fill-in card", () => {
+  it("opens the fill-in launcher from the fill-in card", () => {
     const h = handlers();
     const decision = {
       id: "host-a:fill_in:1",
@@ -215,7 +222,7 @@ describe("one card per turn", () => {
     } as QueueItem["decision"];
     const items = buildQueue(mission([decision]));
     render(<Queue items={items} handlers={h} empty={null} />);
-    fireEvent.click(screen.getByRole("button", { name: "Pass the track unchanged" }));
-    expect(h.onPassFillIn).toHaveBeenCalledWith(items[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Appoint a fill-in" }));
+    expect(h.onAppointFillIn).toHaveBeenCalledWith(items[0]);
   });
 });

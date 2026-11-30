@@ -3630,6 +3630,7 @@
       "announcementChannelName": "swap-announcements",
       "botConfigured": true,
       "botIdentity": "Monsquaz Bot",
+      "botMembersIntent": true,
       "botOwnerId": "1184276030001",
       "botOwnerName": "Robin",
       "dmFallback": true,
@@ -3687,6 +3688,10 @@
         "scheduleVisibility": "Hidden",
         "swapCadence": "K rounds"
       },
+      "editable": [
+        "round_length",
+        "quiet_hours"
+      ],
       "event": {
         "exchangeCap": null,
         "exchangeRounds": 11,
@@ -3719,6 +3724,9 @@
         "tracks": 12
       },
       "firstRun": false,
+      "locked": true,
+      "lockedWhen": "after the roster lock",
+      "notice": null,
       "warnings": []
     }
   }

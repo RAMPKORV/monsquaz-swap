@@ -9,8 +9,8 @@ use swap_db::{
 use swap_engine::{
     DeliveryPreparer, Effect, EngineError, EventSettings, JoinRequest, LeaveActor, Mode,
     PassthroughPreparer, PreparedBytes, SubmitRequest, accept_late_seed, add_availability,
-    add_track_comment, assign_fill_in, async_coverage, claim, create_event,
-    create_event_with_secret, dispatch, dispatch_async_release, dispatch_async_wave,
+    add_track_comment, assign_fill_in, async_coverage, async_release_wall_times, claim,
+    create_event, create_event_with_secret, dispatch, dispatch_async_release, dispatch_async_wave,
     dispatch_pending, edit_plan_assignment, event_status, expire_offer, fill_in_candidates,
     generate_schedule, join_with_seed, late_seed_feasibility, leave_event, lock_roster,
     move_round_deadline, next_async_release, open_round, open_seed_round, participant_schedule,
@@ -582,6 +582,86 @@ async fn the_reveal_dms_each_participant_their_credits_once() {
             .filter(|dm| dm.message.content.starts_with("Test Swap is live"))
             .count(),
         1
+    );
+}
+
+#[tokio::test]
+async fn one_channel_holds_the_announcement_and_the_reveal() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = BlobStore::new(directory.path().join("blobs"));
+    let db = Db::open_in_memory().unwrap();
+    create_event_with_secret(
+        &db,
+        EVENT,
+        "One Channel",
+        42,
+        &EventSettings::default(),
+        Some(SECRET),
+        T0,
+    )
+    .unwrap();
+    MetaRepo::set(db.conn(), "host.current_event", EVENT).unwrap();
+    let blob = store.store(b"IMPMtest-pack").unwrap();
+    PackRepo::insert(
+        db.conn(),
+        &PackRecord {
+            id: "pack-1".to_string(),
+            event_id: EVENT.to_string(),
+            filename: "pack.zip".to_string(),
+            sha256: blob.sha256.clone(),
+            size: blob.size,
+            storage_path: blob.relative_path.clone(),
+            created_at: T0,
+            locked_at: None,
+        },
+    )
+    .unwrap();
+    let opened = open_seed_round(&db, EVENT, T0 + 1_000_000, Some("one-channel"), T0).unwrap();
+    let announcement = seed_post(&opened.effects);
+    assert!(announcement.contains("Round 1 is open"));
+    for index in 0..4 {
+        join(&db, &store, index);
+    }
+    lock_roster(&db, EVENT, T1).unwrap();
+    generate_schedule(&db, EVENT, T2).unwrap();
+    start_event(&db, EVENT, T3).unwrap();
+    for (round, expires) in [(0, T4 + 86_401), (1, T4 + 172_801), (2, T4 + 259_201)] {
+        let outcome = open_round(&db, EVENT, round, T4).unwrap();
+        for (_, assignment_id, _) in offers(&outcome.effects) {
+            expire_offer(&db, EVENT, &assignment_id, expires).unwrap();
+        }
+        pass_unresolved_in(&db, EVENT, round + 2, expires + 1);
+    }
+    let revealed = reveal_with_channel(&db, EVENT, Some("one-channel"), T6).unwrap();
+    assert!(!revealed.effects.is_empty());
+
+    let discord = swap_discord::FakeDiscord::new();
+    dispatch_pending(&db, &store, &discord, T4 + 259_400, 100)
+        .await
+        .unwrap();
+    let messages = discord.channel_messages();
+    assert!(messages.len() >= 2, "{messages:?}");
+    assert!(
+        messages
+            .iter()
+            .all(|message| message.channel_id.0 == "one-channel")
+    );
+    assert!(
+        messages
+            .iter()
+            .any(|message| message.message.content == announcement)
+    );
+    assert!(
+        messages
+            .iter()
+            .any(|message| message.message.content.contains("— reveal"))
+    );
+    assert!(!discord.channel_files().is_empty());
+    assert!(
+        discord
+            .channel_files()
+            .iter()
+            .all(|file| file.channel_id.0 == "one-channel")
     );
 }
 
@@ -4722,6 +4802,11 @@ fn a_late_async_seed_waits_for_review_and_joins_the_queue() {
     let seed = pending_late_seeds(&fixture.db, EVENT).unwrap().remove(0);
     let check = late_seed_feasibility(&fixture.db, EVENT, &seed.id, T4).unwrap();
     assert!(check.allowed, "{check:?}");
+    assert_eq!(
+        check.claim_cap,
+        Some(1),
+        "the quota names the cap beside it: 1 plus one allowance"
+    );
     assert_eq!(check.late_joiner_quota, Some(2));
     assert_eq!(check.track_min_editors, Some(1));
 
@@ -4943,8 +5028,56 @@ fn async_coverage_reports_exposed_pairs_and_expired_gaps() {
     assert_eq!(coverage.participants, 3);
     assert_eq!(coverage.tracks, 3);
     assert_eq!(coverage.exposed_pairs, 1);
+    assert_eq!(coverage.offered_pairs, 0, "every offer expired");
     assert!(coverage.gaps.iter().any(|gap| gap.reason == "expired"));
     assert!(coverage.gaps.iter().any(|gap| gap.track_code == track_code));
+    assert_eq!(
+        coverage.exposed_pairs + coverage.offered_pairs + coverage.gaps.len(),
+        coverage.possible_pairs,
+        "the screen adds exposed, offered, and waiting; they cover every pair"
+    );
+}
+
+#[test]
+fn async_coverage_counts_open_offers() {
+    let fixture = async_fixture(EventSettings {
+        mode: Mode::Async,
+        ..EventSettings::default()
+    });
+    let offers = dispatch_async_wave(&fixture.db, EVENT, T4).unwrap();
+    assert!(offers.offers > 0);
+    let coverage = async_coverage(&fixture.db, EVENT).unwrap();
+    assert_eq!(
+        coverage.offered_pairs, offers.offers,
+        "an open offer is an offered pair"
+    );
+    assert_eq!(
+        coverage.exposed_pairs + coverage.offered_pairs + coverage.gaps.len(),
+        coverage.possible_pairs
+    );
+}
+
+#[test]
+fn async_release_fact_shows_both_wave_times_from_one_setting() {
+    let settings = EventSettings {
+        mode: Mode::Async,
+        async_release_time: Some("18:00".to_string()),
+        ..EventSettings::default()
+    };
+    assert_eq!(
+        async_release_wall_times(&settings),
+        ("18:00".to_string(), "20:00".to_string())
+    );
+    let late = EventSettings {
+        mode: Mode::Async,
+        async_release_time: Some("23:30".to_string()),
+        ..EventSettings::default()
+    };
+    assert_eq!(
+        async_release_wall_times(&late),
+        ("23:30".to_string(), "01:30".to_string()),
+        "the second wave wraps past midnight"
+    );
 }
 
 #[test]

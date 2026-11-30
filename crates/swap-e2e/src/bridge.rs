@@ -66,8 +66,8 @@ pub async fn run() -> Result<(), String> {
         reveal_id: app.sim.reveal_channel().to_string(),
         reveal_name: "reveal".to_string(),
         bot_identity: "Monsquaz Test Bot".to_string(),
-        bot_owner_id: String::new(),
-        bot_owner_name: String::new(),
+        bot_owner_id: "910000000000000001".to_string(),
+        bot_owner_name: "Mira".to_string(),
     };
     let host = E2eHost::new(app.workspace.root().to_path_buf(), defaults);
     let state = Arc::new(Bridge {
@@ -105,7 +105,15 @@ pub async fn run() -> Result<(), String> {
 }
 
 async fn invoke(State(bridge): State<Arc<Bridge>>, Json(request): Json<InvokeRequest>) -> Response {
-    if let Some(result) = bot_command(&bridge.app, &request.command, &request.args).await {
+    let owner_id = {
+        let host = bridge
+            .host
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        host.bot_owner_id().to_string()
+    };
+    if let Some(result) = bot_command(&bridge.app, &owner_id, &request.command, &request.args).await
+    {
         return reply(result);
     }
     let db = bridge
@@ -144,6 +152,7 @@ async fn invoke(State(bridge): State<Arc<Bridge>>, Json(request): Json<InvokeReq
 
 async fn bot_command(
     app: &HeadlessApp,
+    owner_id: &str,
     command: &str,
     args: &Value,
 ) -> Option<Result<Value, String>> {
@@ -156,12 +165,14 @@ async fn bot_command(
                     "botId": identity.id,
                     "identity": identity.username,
                     "inviteUrl": invite_url(app.sim.application_id(), swap_discord::RECOMMENDED_PERMISSIONS),
+                    // The simulator grants the member list to the test bot.
+                    "membersIntent": true,
                 })),
                 Err(error) => Err(error.to_string()),
             })
         }
         "host_bot_guilds" => {
-            let token = args.get("token").and_then(Value::as_str)?.to_string();
+            let token = command_token(app, args);
             Some(match setup.guilds(&token).await {
                 Ok(guilds) => Ok(Value::Array(
                     guilds
@@ -173,7 +184,7 @@ async fn bot_command(
             })
         }
         "host_bot_channels" => {
-            let token = args.get("token").and_then(Value::as_str)?.to_string();
+            let token = command_token(app, args);
             let guild_id = args.get("guildId").and_then(Value::as_str)?.to_string();
             Some(match setup.channels(&token, &guild_id).await {
                 Ok(channels) => Ok(Value::Array(
@@ -198,23 +209,18 @@ async fn bot_command(
             })
         }
         "host_bot_test_dm" => {
-            let token = bridge_token(app);
-            let picked = args
+            // The owner is the default recipient, as in the real command.
+            let user_id = args
                 .get("userId")
                 .and_then(Value::as_str)
-                .map(str::to_string);
-            let (user_id, recipient) = match picked {
-                Some(id) => (id, String::new()),
-                None => match setup.application_owner(&token).await {
-                    Ok(owner) => (owner.id, owner.name),
-                    Err(error) => return Some(Err(error.to_string())),
-                },
-            };
+                .map(str::to_string)
+                .unwrap_or_else(|| owner_id.to_string());
+            let token = bridge_token(app);
             Some(
                 setup
                     .send_test_dm(&token, &user_id)
                     .await
-                    .map(|id| json!({ "messageId": id, "recipient": recipient }))
+                    .map(|id| json!({ "messageId": id, "recipient": "" }))
                     .map_err(|error| error.to_string()),
             )
         }
@@ -224,6 +230,16 @@ async fn bot_command(
 
 fn bridge_token(app: &HeadlessApp) -> String {
     app.sim.token().to_string()
+}
+
+/// The UI leaves the token empty when the saved connection already holds it.
+fn command_token(app: &HeadlessApp, args: &Value) -> String {
+    args.get("token")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|token| !token.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| bridge_token(app))
 }
 
 fn reply(result: Result<Value, String>) -> Response {

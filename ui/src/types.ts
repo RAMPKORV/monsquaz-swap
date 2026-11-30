@@ -73,6 +73,8 @@ export type AsyncOverview = {
   people: number;
   exposedPairs: number;
   possiblePairs: number;
+  /** Pairs with an open offer. Exposed, offered, and gaps sum to possible. */
+  offeredPairs: number;
   claimedHandoffs: number;
   targetHandoffs: number;
   paused: number;
@@ -156,6 +158,8 @@ export type LateSeed = {
     allowed: boolean;
     reasonCode: string | null;
     reason: string | null;
+    /** The event claim cap, when it has one. The quota is this plus one. */
+    claimCap: number | null;
     lateJoinerQuota: number | null;
     trackMinEditors: number | null;
   };
@@ -308,6 +312,8 @@ export type HostSettings = {
   /** The default test message recipient. Empty when Discord did not say. */
   botOwnerId: string;
   botOwnerName: string;
+  /** "Server Members Intent" at the save. The member picker needs it. */
+  botMembersIntent?: boolean;
   tokenStorage: "keychain" | "session" | "none";
   keychainError?: boolean;
   guildId: string;
@@ -334,14 +340,16 @@ export type BotPreview = {
   botId: string;
   identity: string;
   inviteUrl: string;
+  /** The member picker needs "Server Members Intent". */
+  membersIntent?: boolean;
 };
 
-export type GuildOption = {
+export type MemberOption = {
   id: string;
   name: string;
 };
 
-export type MemberOption = {
+export type GuildOption = {
   id: string;
   name: string;
 };
@@ -432,6 +440,23 @@ export type SetupData = {
   event: EventSummary | null;
   draft: EventDraft;
   warnings: SetupWarning[];
+  /** True when the roster lock or the reveal froze most settings (MSW-202). */
+  locked: boolean;
+  /** The plain phrase that says when the settings locked. */
+  lockedWhen: string | null;
+  /** The setting keys that the form can still change. */
+  editable: string[];
+  /** A note from the last save, such as a cleared plan (MSW-202). */
+  notice: string | null;
+};
+
+/** What the host has connected, for the setup readiness check. */
+export type SetupReadiness = {
+  botConfigured: boolean;
+  server: string | null;
+  announcementChannel: string | null;
+  revealChannel: string | null;
+  packUploaded: boolean;
 };
 
 export type PersonRow = {

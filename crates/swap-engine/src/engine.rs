@@ -260,6 +260,20 @@ pub enum EngineError {
     Confirmation(&'static str),
     #[error("no restore check is waiting")]
     NoRestoreCheck,
+    /// MSW-202: a field that the roster lock froze.
+    #[error("{label} cannot change {when}.")]
+    SettingsLocked {
+        label: &'static str,
+        when: &'static str,
+    },
+    #[error("The event already has {planned} exchange rounds. The length cannot go below that.")]
+    RoundsBelowPlan { planned: u32 },
+    #[error("The mode cannot change because seeds exist.")]
+    ModeHasSeeds,
+    #[error("The allowlist cannot change because files are stored.")]
+    FormatHasFiles,
+    #[error("The starter pack type cannot change because a pack or file is stored.")]
+    PackTypeHasFiles,
 }
 
 #[derive(Debug, Clone)]
@@ -1384,6 +1398,9 @@ pub struct LateSeedFeasibility {
     pub allowed: bool,
     pub reason_code: Option<&'static str>,
     pub reason: Option<&'static str>,
+    /// The event claim cap, when the event has one. The screen shows it with
+    /// the quota so the host can read "cap plus one allowance".
+    pub claim_cap: Option<u32>,
     /// The claims of the late joiner in a capped async event: the claim cap
     /// plus one.
     pub late_joiner_quota: Option<u32>,
@@ -1419,6 +1436,7 @@ fn late_seed_feasibility_on(
         allowed: false,
         reason_code: Some(code),
         reason: Some(reason),
+        claim_cap: settings.async_claims_per_participant,
         late_joiner_quota: None,
         track_min_editors: None,
     };
@@ -1428,6 +1446,7 @@ fn late_seed_feasibility_on(
                 allowed: true,
                 reason_code: None,
                 reason: None,
+                claim_cap: settings.async_claims_per_participant,
                 late_joiner_quota: None,
                 track_min_editors: None,
             }
@@ -1468,6 +1487,7 @@ fn late_seed_feasibility_on(
             allowed: true,
             reason_code: None,
             reason: None,
+            claim_cap: None,
             late_joiner_quota: None,
             track_min_editors: None,
         });
@@ -1519,6 +1539,7 @@ fn late_seed_feasibility_on(
         allowed: true,
         reason_code: None,
         reason: None,
+        claim_cap: Some(cap),
         late_joiner_quota: Some(cap + 1),
         track_min_editors: Some(minimum),
     })
@@ -3087,6 +3108,9 @@ pub struct AsyncCoverage {
     pub participants: usize,
     pub exposed_pairs: usize,
     pub possible_pairs: usize,
+    /// Pairs with an offer that is still open. Exposed, offered, and gaps
+    /// cover every possible pair, so a screen can add them up.
+    pub offered_pairs: usize,
     pub claimed_handoffs: usize,
     pub target_handoffs: usize,
     pub gaps: Vec<AsyncGap>,
@@ -3228,11 +3252,23 @@ pub fn async_coverage(db: &Db, event_id: &str) -> Result<AsyncCoverage, EngineEr
     let possible_pairs = tracks
         .len()
         .saturating_mul(participants.len().saturating_sub(1));
+    let offered_pairs = assignments
+        .iter()
+        .filter(|assignment| assignment.status == AssignmentStatus::Offered)
+        .map(|assignment| {
+            (
+                assignment.track_code.as_str(),
+                assignment.participant_id.as_str(),
+            )
+        })
+        .collect::<HashSet<_>>()
+        .len();
     Ok(AsyncCoverage {
         tracks: tracks.len(),
         participants: participants.len(),
         exposed_pairs: seen.len(),
         possible_pairs,
+        offered_pairs,
         claimed_handoffs: seen.len(),
         target_handoffs: participants.len().saturating_mul(target_claims),
         gaps,
@@ -3255,6 +3291,18 @@ fn async_release_parts(settings: &EventSettings) -> (u32, u32) {
             Some((hour, minute))
         })
         .unwrap_or((18, 0))
+}
+
+/// The two daily wave labels for a screen, from the one release setting and
+/// the one wave offset. `next_async_release` uses the same settings.
+pub fn async_release_wall_times(settings: &EventSettings) -> (String, String) {
+    let (hour, minute) = async_release_parts(settings);
+    let minutes_in_day = 24 * 60;
+    let first = i64::from(hour) * 60 + i64::from(minute);
+    let offset = settings.async_wave_offset_secs / 60;
+    let second = (first + offset).rem_euclid(minutes_in_day);
+    let label = |total: i64| format!("{:02}:{:02}", total / 60, total % 60);
+    (label(first), label(second))
 }
 
 fn release_zone(settings: &EventSettings) -> Tz {
@@ -7581,7 +7629,10 @@ pub fn event_status(db: &Db, event_id: &str) -> Result<EventStatus, EngineError>
 /// Begin the transaction for an event state transition. The database runs its
 /// transition hook first (the pre-transition backup); a hook error refuses the
 /// transition before anything changes.
-fn begin_transition<'a>(db: &'a Db, event_id: &str) -> Result<Transaction<'a>, EngineError> {
+pub(crate) fn begin_transition<'a>(
+    db: &'a Db,
+    event_id: &str,
+) -> Result<Transaction<'a>, EngineError> {
     db.before_transition(event_id)?;
     begin(db)
 }

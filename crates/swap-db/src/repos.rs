@@ -240,6 +240,20 @@ impl EventRepo {
         Ok(())
     }
 
+    /// Store the edited name and settings of an event (MSW-202).
+    pub fn set_setup(
+        conn: &Connection,
+        id: &str,
+        name: &str,
+        settings_json: &str,
+        updated_at: i64,
+    ) -> Result<bool, DbError> {
+        Ok(conn.execute(
+            "UPDATE events SET name = ?2, settings_json = ?3, updated_at = ?4 WHERE id = ?1",
+            params![id, name, settings_json, updated_at],
+        )? > 0)
+    }
+
     pub fn seed_round_closed_at(conn: &Connection, id: &str) -> Result<Option<i64>, DbError> {
         Ok(conn
             .query_row(
@@ -1340,6 +1354,18 @@ impl FileRepo {
         .optional()?
         .map(FileRecord::try_from)
         .transpose()
+    }
+
+    /// True when the event has any stored file (MSW-202).
+    pub fn any_for_event(conn: &Connection, event_id: &str) -> Result<bool, DbError> {
+        Ok(conn
+            .query_row(
+                "SELECT 1 FROM files WHERE event_id = ?1 LIMIT 1",
+                params![event_id],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
     }
 
     pub fn list_for_track(
@@ -2923,6 +2949,22 @@ impl RoundRepo {
                AND deadline_at IS NOT NULL",
             params![event_id, after_round as i64, delta],
         )?)
+    }
+
+    /// Move one planned round to a new deadline (MSW-202). A round that is
+    /// open or closed keeps its deadline.
+    pub fn set_planned_deadline(
+        conn: &Connection,
+        event_id: &str,
+        round_no: u32,
+        deadline_at: i64,
+    ) -> Result<bool, DbError> {
+        Ok(conn.execute(
+            "UPDATE event_rounds
+             SET deadline_at = ?3, original_deadline_at = ?3
+             WHERE event_id = ?1 AND round_no = ?2 AND status = 'planned'",
+            params![event_id, round_no as i64, deadline_at],
+        )? > 0)
     }
 }
 

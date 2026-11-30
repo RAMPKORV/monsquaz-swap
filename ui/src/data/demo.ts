@@ -9,6 +9,7 @@
 import type {
   AuditEntry,
   BackupStatus,
+  EventDraft,
   BotPreview,
   ChannelOption,
   MemberOption,
@@ -106,14 +107,15 @@ export async function demoMissionControl(
   scenario: Scenario,
 ): Promise<MissionControl> {
   const mission = (await loadFixture(scenario)).views.mission;
-  const flow = new URLSearchParams(window.location.search).get("fillinFlow");
+  const query = new URLSearchParams(window.location.search);
+  const flow = query.get("fillinFlow");
   if (
     mission.event &&
     (flow === "host_appoints" || flow === "auto_chain" || flow === "host_list")
   ) {
     mission.event.fillInFlow = flow;
   }
-  const packType = new URLSearchParams(window.location.search).get("packType");
+  const packType = query.get("packType");
   if (
     mission.event &&
     (packType === "None" || packType === "Samples only" || packType === "Reference track")
@@ -134,6 +136,16 @@ export async function demoMissionControl(
       label: "No bot connected",
       detail: "Connect a bot token to send offers and collect files.",
       lastSeen: null,
+    };
+  }
+  // The readiness states keep the event empty but connect the bot.
+  const readiness = query.get("readiness");
+  if (readiness === "channels" || readiness === "ready") {
+    mission.bot = {
+      status: "Online",
+      label: "Monsquaz Bot",
+      detail: "Connected to Discord. Offers and receipts can leave the outbox.",
+      lastSeen: mission.bot.lastSeen,
     };
   }
   if (scenario === "offline") {
@@ -168,6 +180,32 @@ export async function demoSettings(scenario: Scenario): Promise<HostSettings> {
       handlerErrors: 0,
     },
   };
+  // The readiness screenshots and tests choose how much of Discord is set up.
+  const readiness = new URLSearchParams(window.location.search).get(
+    "readiness",
+  );
+  if (readiness === "ready") {
+    return settings;
+  }
+  if (readiness === "blocked" || readiness === "channels") {
+    return {
+      ...settings,
+      gateway: readiness === "blocked" ? undefined : settings.gateway,
+      botConfigured: readiness === "channels",
+      botIdentity: readiness === "channels" ? settings.botIdentity : "",
+      botOwnerId: readiness === "channels" ? settings.botOwnerId : "",
+      botOwnerName: readiness === "channels" ? settings.botOwnerName : "",
+      tokenStorage: readiness === "channels" ? settings.tokenStorage : "none",
+      guildId: "",
+      guildName: "",
+      announcementChannelId: "",
+      announcementChannelName: "",
+      revealChannelId: "",
+      revealChannelName: "",
+      hostChannelId: "",
+      hostChannelName: "",
+    };
+  }
   if (scenario === "empty") {
     return {
       ...settings,
@@ -204,9 +242,40 @@ export async function demoSettings(scenario: Scenario): Promise<HostSettings> {
 
 export async function demoSetup(scenario: Scenario): Promise<SetupData> {
   const setup = (await loadFixture(scenario)).views.setup;
-  if (scenario === "async-invalid") {
+  const params = new URLSearchParams(window.location.search);
+  if (scenario === "async-invalid" || params.get("asyncInvalid") === "1") {
     setup.draft.claimReminderHours = setup.draft.claimWindowHours;
   }
+  const query = new URLSearchParams(window.location.search);
+  const packType = query.get("packType");
+  if (
+    packType === "None" ||
+    packType === "Samples only" ||
+    packType === "Reference track" ||
+    packType === "Module template + samples"
+  ) {
+    setup.draft.packType = packType;
+    if (setup.event) {
+      setup.event.packType = packType;
+      setup.event.packNeeded = packType !== "None";
+    }
+  }
+  if (query.get("pack") === "uploaded" && setup.event) {
+    setup.event.packId = "pack-demo";
+  }
+  // Review-only overlay: show the async form on an event under edit. No
+  // engine fixture keeps an async event before the roster lock.
+  if (params.get("mode") === "Async") {
+    setup.draft.mode = "Async";
+  }
+  return setup;
+}
+
+/// Preview save. The demo keeps the page fixture and shows the new values.
+export async function demoSaveSetup(draft: EventDraft): Promise<SetupData> {
+  const state = new URLSearchParams(window.location.search).get("state");
+  const setup = (await loadFixture((state ?? "default") as Scenario)).views.setup;
+  setup.draft = draft;
   return setup;
 }
 
@@ -314,20 +383,33 @@ export async function demoFillInCandidates(
 
 export const demoBotPreview: BotPreview = {
   botId: "1184276038192",
-  identity: "Monsquaz Bot (1184276038192)",
+  identity: "Monsquaz Bot",
   inviteUrl:
     "https://discord.com/oauth2/authorize?client_id=1184276038192&scope=bot%20applications.commands&permissions=117760",
+  membersIntent: false,
 };
-
-export const demoGuilds: GuildOption[] = [
-  { id: "1184276038192", name: "The Night Shift" },
-  { id: "1184276038193", name: "Basement Tapes" },
-];
 
 export const demoMembers: MemberOption[] = [
   { id: "1184276030002", name: "Mira" },
   { id: "1184276030001", name: "Robin" },
   { id: "1184276030003", name: "Tove" },
+];
+
+// Bot names can be long and have no spaces. The identity row must wrap such a
+// name, not paint it under the action buttons.
+export function demoBotPreviewFor(scenario: Scenario): BotPreview {
+  if (scenario !== "long") {
+    return demoBotPreview;
+  }
+  return {
+    ...demoBotPreview,
+    identity: "MonsquazBotWithAVeryLongUnbrokenDisplayName1576631372657983781",
+  };
+}
+
+export const demoGuilds: GuildOption[] = [
+  { id: "1184276038192", name: "The Night Shift" },
+  { id: "1184276038193", name: "Basement Tapes" },
 ];
 
 export const demoChannels: ChannelOption[] = [
@@ -336,6 +418,19 @@ export const demoChannels: ChannelOption[] = [
   { id: "1184276040003", name: "swap-chat" },
   { id: "1184276040004", name: "swap-help" },
 ];
+
+/// The demo channel list for one server. `botChannels=one` and
+/// `botChannels=none` narrow it for tests and screenshots.
+export function demoBotChannels(): ChannelOption[] {
+  const pick = new URLSearchParams(window.location.search).get("botChannels");
+  if (pick === "one") {
+    return demoChannels.slice(0, 1);
+  }
+  if (pick === "none") {
+    return [];
+  }
+  return demoChannels;
+}
 
 export type BackupScenario =
   | "default"

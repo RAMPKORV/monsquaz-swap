@@ -120,7 +120,18 @@
       "status": "locked",
       "description": "Every element with the status-chip class contains an icon (svg) and non-empty text. Status never uses color alone."
     },
-    "pink-scope": {
+    "overlap": {
+      "status": "locked",
+      "description": "A text box outside an interactive control must not intersect a visible button, link, input, select, textarea, or summary on the same paint layer. Text in one layer may cover text in another, as a dialog or a popover does. An unbreakable value (an id, a url, a path) that escapes its grid or flex track is the defect this rule catches.",
+      "fixtures": {
+        "overlap-fixture-fail": "must report at least one overlap",
+        "overlap-fixture-pass": "must report no overlap"
+      }
+    },
+    "rule-self-test": {
+      "status": "locked",
+      "description": "Each fixture page in design/pages.json must produce the result its fixture field names. The overlap rule is proven on every run: overlap-fail must report a collision and overlap-pass must report none."
+    },    "pink-scope": {
       "status": "locked",
       "description": "The --brand-pink tokens may appear only in rules whose selectors contain .brand or .reveal. Token definitions are allowed."
     },

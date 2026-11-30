@@ -25,6 +25,7 @@ mod queues;
 pub mod queues;
 pub mod restore_recovery;
 pub mod settings;
+pub mod settings_update;
 pub mod writer_lease;
 
 pub use clock::{Clock, FixedClock, SystemClock};
@@ -42,8 +43,8 @@ pub use engine::{
     RevealPackage, RevealStats, RevealTrack, RevealVersion, RevealVersionRole, ScheduleOutcome,
     SeedOpenOutcome, SkipOutcome, StartOutcome, SubmissionSource, SubmitOutcome, SubmitRequest,
     TrackCredits, UnresolvedTurn, VerifyOutcome, accept_late_seed, add_availability,
-    add_track_comment, async_coverage, claim, create_event, create_event_in,
-    create_event_with_secret, decide_deadline, decide_expiry, decide_extension,
+    add_track_comment, async_coverage, async_release_wall_times, claim, create_event,
+    create_event_in, create_event_with_secret, decide_deadline, decide_expiry, decide_extension,
     dispatch_async_release, dispatch_async_wave, edit_plan_assignment, event_status, expire_offer,
     extend_after_outage, extend_seed_deadline, generate_schedule, join_with_seed,
     late_seed_feasibility, list_availability, lock_roster, move_round_deadline, next_async_release,
@@ -80,3 +81,4 @@ pub use settings::{
     EventSettings, ExpiryProtection, FillInFlow, Mode, PackType, ReofferAfterExpiry, SettingsError,
     SkipVisibility,
 };
+pub use settings_update::{SettingsLock, SettingsUpdate, editable_fields, update_event_settings};

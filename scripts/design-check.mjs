@@ -570,6 +570,29 @@ async function renderedChecks(pageDef, page) {
       `${pageDef.id} ${item.selector} "${item.text}" missing ${item.missing}`,
     );
   }
+  // The overlap rule proves itself on the fixture pages: one page must report
+  // a collision, one must report none. A change to the rule that stops it
+  // working fails here instead of passing every page silently.
+  if (pageDef.fixture) {
+    const expected = pageDef.fixture === "overlap-fail";
+    if ((audit.overlap.length > 0) !== expected) {
+      emit(
+        "rule-self-test",
+        `${pageDef.id}|overlap`,
+        `${pageDef.id} expected ${expected ? "an overlap finding" : "no overlap finding"}, found ${audit.overlap.length}`,
+      );
+    }
+  }
+  for (const item of audit.overlap) {
+    if (pageDef.fixture) {
+      continue;
+    }
+    emit(
+      "overlap",
+      `${pageDef.id}|${item.selector}|${item.control}`,
+      `${pageDef.id} ${item.selector} "${item.text}" at ${item.rect} overlaps ${item.control} "${item.controlText}" at ${item.controlRect}`,
+    );
+  }
   if (pageDef.id === "mission-fill-in") {
     const ratio = await runStep(
       pageDef.id,
@@ -806,8 +829,23 @@ async function focusChecks(pageDef, url) {
   }
 }
 
+const fixtureCache = new Map();
+// A fixture page is a static file under design/fixtures/. It goes to the
+// browser as a data url, so it needs no server route and never reaches the app
+// bundle.
+async function pageUrl(pageDef) {
+  if (!pageDef.fixture) {
+    return `${baseUrl}/?${pageDef.query}`;
+  }
+  const file = `design/fixtures/${pageDef.fixture}.html`;
+  if (!fixtureCache.has(file)) {
+    fixtureCache.set(file, await read(file));
+  }
+  return `data:text/html;charset=utf-8,${encodeURIComponent(fixtureCache.get(file))}`;
+}
+
 async function auditPage(pageDef) {
-  const url = `${baseUrl}/?${pageDef.query}`;
+  const url = await pageUrl(pageDef);
   const out = path.join(root, artifacts, pageDef.id);
   const began = Date.now();
   console.log(
@@ -855,7 +893,8 @@ async function auditPage(pageDef) {
           );
         }
         await capture(pageDef, page, path.join(out, `${viewport}.png`), viewport);
-        if (shellViewports.includes(viewport)) {
+        // A fixture page proves one rule in isolation; it has no app shell.
+        if (shellViewports.includes(viewport) && !pageDef.fixture) {
           await shellChecks(pageDef, page);
         }
         const shotFindings = await runStep(
@@ -1156,6 +1195,17 @@ function renderedAuditInPage({ typeFloor, copySources }) {
     if (element.closest("[aria-hidden='true'], .visually-hidden")) {
       return false;
     }
+    // A closed details keeps the layout boxes of its content, so its text has
+    // a real rect even though nothing paints. Only the summary shows.
+    for (let node = element; node; node = node.parentElement) {
+      if (node.tagName === "DETAILS" && !node.open) {
+        const summary = node.querySelector(":scope > summary");
+        if (!summary || !summary.contains(element)) {
+          return false;
+        }
+        break;
+      }
+    }
     const style = getComputedStyle(element);
     if (
       style.display === "none" ||
@@ -1174,6 +1224,7 @@ function renderedAuditInPage({ typeFloor, copySources }) {
     target: [],
     status: [],
     actionColor: [],
+    overlap: [],
   };
 
   // Type floor and copy hygiene over visible text nodes.
@@ -1272,6 +1323,123 @@ function renderedAuditInPage({ typeFloor, copySources }) {
       height: Math.round(rect.height),
       text: (element.textContent || element.getAttribute("aria-label") || "").trim().slice(0, 40),
     });
+  }
+
+  // Overlap: a text box outside an interactive control must not paint over a
+  // visible button or input. A long unbreakable value (an id, a url, a path)
+  // escapes its grid or flex track and runs under the neighbour. Only
+  // elements on the same paint layer count: a popover or a dialog above the
+  // page legally covers the text below it.
+  const layerOf = (element) => {
+    for (let node = element; node && node !== document.body; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      const raised =
+        style.position === "fixed" ||
+        style.position === "absolute" ||
+        style.position === "sticky";
+      if (
+        node.matches("[role='dialog'], [role='alertdialog'], [role='menu']") ||
+        (raised && style.zIndex !== "auto")
+      ) {
+        return node;
+      }
+    }
+    return document.body;
+  };
+  // Only the painted part of a rect can collide. A scroll container or the
+  // viewport clips the rest, so text scrolled out of view is not a finding.
+  const paintedRect = (element, rect) => {
+    let left = 0;
+    let top = 0;
+    let right = window.innerWidth;
+    let bottom = window.innerHeight;
+    for (let node = element.parentElement; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.overflowX === "visible" && style.overflowY === "visible") {
+        continue;
+      }
+      const clip = node.getBoundingClientRect();
+      left = Math.max(left, clip.left);
+      top = Math.max(top, clip.top);
+      right = Math.min(right, clip.right);
+      bottom = Math.min(bottom, clip.bottom);
+    }
+    const painted = {
+      left: Math.max(left, rect.left),
+      top: Math.max(top, rect.top),
+      right: Math.min(right, rect.right),
+      bottom: Math.min(bottom, rect.bottom),
+    };
+    return painted.right - painted.left > 1 && painted.bottom - painted.top > 1
+      ? painted
+      : null;
+  };
+  const controls = [...interactive]
+    .filter(visible)
+    .map((element) => ({
+      element,
+      rect: paintedRect(element, element.getBoundingClientRect()),
+      layer: layerOf(element),
+    }))
+    .filter((control) => control.rect);
+  // The painted extent of the text, not the box: an unbreakable token
+  // overflows its own box, and only the text range shows where the glyphs go.
+  const range = document.createRange();
+  const reported = new Set();
+  const overlapWalker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = overlapWalker.nextNode(); node; node = overlapWalker.nextNode()) {
+    const text = node.textContent.replace(/\s+/g, " ").trim();
+    const box = node.parentElement;
+    if (
+      !text ||
+      !box ||
+      !visible(box) ||
+      box.closest(
+        "button, a[href], input, select, textarea, [role='button'], summary, script, style",
+      )
+    ) {
+      continue;
+    }
+    range.selectNodeContents(node);
+    const rects = [...range.getClientRects()].filter(
+      (rect) => rect.width > 1 && rect.height > 1,
+    );
+    const layer = layerOf(box);
+    for (const control of controls) {
+      if (control.layer !== layer) {
+        continue;
+      }
+      if (control.element.contains(box) || box.contains(control.element)) {
+        continue;
+      }
+      const rect = rects
+        .map((candidate) => paintedRect(box, candidate))
+        .filter(Boolean)
+        .find(
+          (candidate) =>
+            candidate.left < control.rect.right - 1 &&
+            candidate.right > control.rect.left + 1 &&
+            candidate.top < control.rect.bottom - 1 &&
+            candidate.bottom > control.rect.top + 1,
+        );
+      if (!rect) {
+        continue;
+      }
+      const key = `${box}|${control.element}`;
+      if (reported.has(key)) {
+        break;
+      }
+      reported.add(key);
+      result.overlap.push({
+        selector: describe(box),
+        control: describe(control.element),
+        text: text.slice(0, 80),
+        controlText: (control.element.textContent || "").trim().slice(0, 40),
+        rect: `${Math.round(rect.left)},${Math.round(rect.top)}..${Math.round(rect.right)},${Math.round(rect.bottom)}`,
+        controlRect: `${Math.round(control.rect.left)},${Math.round(control.rect.top)}..${Math.round(control.rect.right)},${Math.round(control.rect.bottom)}`,
+      });
+      break;
+    }
   }
 
   // Green text means the action. Quiet and secondary buttons stay neutral.

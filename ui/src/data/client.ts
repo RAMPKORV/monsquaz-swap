@@ -1,5 +1,6 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { nowSecs } from "../format";
+import { peopleCsv } from "../peopleStatus";
 import {
   isPermissionGranted,
   requestPermission,
@@ -28,6 +29,7 @@ import type {
   MissionControl,
   PackInfo,
   PeopleData,
+  PersonRow,
   CommitmentCheck,
   PlanData,
   PlanEditCandidate,
@@ -44,7 +46,9 @@ import type {
 import {
   demoAuditLog,
   demoBackupStatus,
+  demoBotChannels,
   demoBotPreview,
+  demoBotPreviewFor,
   demoChannels,
   demoMembers,
   demoGuilds,
@@ -52,6 +56,7 @@ import {
   demoPeople,
   demoPlan,
   demoRevealPackage,
+  demoSaveSetup,
   demoSettings,
   demoSetup,
   type BackupScenario,
@@ -264,7 +269,7 @@ export async function validateBotToken(token: string): Promise<BotPreview> {
         "MSW-BOT-001",
       );
     }
-    return demoBotPreview;
+    return demoBotPreviewFor(initialScenario());
   }
   return invoke<BotPreview>("host_bot_validate", { token });
 }
@@ -283,7 +288,7 @@ export async function loadBotChannels(
 ): Promise<ChannelOption[]> {
   if (isDemoMode()) {
     await pause(240);
-    return demoChannels;
+    return demoBotChannels();
   }
   return invoke<ChannelOption[]>("host_bot_channels", { token, guildId });
 }
@@ -325,10 +330,18 @@ export async function saveBotSetup(
   return invoke<HostSettings>("host_bot_save", { input });
 }
 
-/** Members of the saved server. The backend reads the stored token. */
-export async function loadBotMembers(): Promise<MemberOption[]> {
+/** Read the saved bot again with the stored token. */
+export async function previewSavedBot(): Promise<BotPreview> {
   if (isDemoMode()) {
     await pause(200);
+    return demoBotPreview;
+  }
+  return invoke<BotPreview>("host_bot_preview");
+}
+
+export async function loadBotMembers(): Promise<MemberOption[]> {
+  if (isDemoMode()) {
+    await pause(240);
     return demoMembers;
   }
   return invoke<MemberOption[]>("host_bot_members");
@@ -399,6 +412,16 @@ export async function sendTestNotification(): Promise<string> {
   return "Test notification sent.";
 }
 
+/** Download a CSV through the browser. The file never leaves this computer. */
+function downloadCsv(filename: string, text: string): void {
+  const blob = new Blob([text], { type: "text/csv;charset=utf-8" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
 export function exportAuditCsv(entries: AuditEntry[]): void {
   const header = ["time", "actor", "action", "subject", "reason", "code"];
   const rows = entries.map((entry) =>
@@ -413,14 +436,12 @@ export function exportAuditCsv(entries: AuditEntry[]): void {
       .map((value) => `"${value.replace(/"/g, '""')}"`)
       .join(","),
   );
-  const blob = new Blob([[header.join(","), ...rows].join("\n")], {
-    type: "text/csv;charset=utf-8",
-  });
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = "monsquaz-audit-log.csv";
-  link.click();
-  URL.revokeObjectURL(link.href);
+  downloadCsv("monsquaz-audit-log.csv", [header.join(","), ...rows].join("\n"));
+}
+
+/** The roster snapshot uses the status that the view shows (MSW-220). */
+export function exportPeopleCsv(rows: PersonRow[], timezone?: string): void {
+  downloadCsv("monsquaz-participants.csv", peopleCsv(rows, timezone));
 }
 
 export async function loadSetup(scenario: Scenario): Promise<SetupData> {
@@ -1179,6 +1200,15 @@ export async function createEvent(draft: EventDraft): Promise<EventSummary> {
     };
   }
   return invoke<EventSummary>("host_create_event", { draft });
+}
+
+/// Save the settings of the current event (MSW-202). Never creates an event.
+export async function saveEventSettings(draft: EventDraft): Promise<SetupData> {
+  if (isDemoMode()) {
+    await pause(360);
+    return demoSaveSetup(draft);
+  }
+  return invoke<SetupData>("host_update_event", { draft });
 }
 
 export async function uploadPack(path: string): Promise<PackInfo> {

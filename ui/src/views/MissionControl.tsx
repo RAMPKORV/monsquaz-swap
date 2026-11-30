@@ -8,7 +8,11 @@ import type {
   HostProblem,
   MissionControl,
   PackInfo,
+  PublishBlocker,
+  RevealAlbumTrack,
 } from "../types";
+import type { PublishResult } from "../PublishDialog";
+import { PublishDialog } from "../PublishDialog";
 import { describeHostError } from "../data/client";
 import {
   Button,
@@ -77,6 +81,7 @@ export function MissionControlView({
   onCarryTaken,
   onLoadHandover,
   onExportHandover,
+  publish,
 }: {
   data: MissionControl;
   timezone?: string;
@@ -122,6 +127,14 @@ export function MissionControlView({
   onCarryTaken?: () => void;
   onLoadHandover: () => Promise<HandoverSheet>;
   onExportHandover: (format: "csv" | "html") => Promise<boolean>;
+  /** MSW-254: the same dialog and checks as the Reveal tab. */
+  publish: {
+    album: RevealAlbumTrack[];
+    blockers: PublishBlocker[];
+    onSetTitle: (trackCode: string, title: string) => Promise<void>;
+    onPublish: () => Promise<PublishResult>;
+    onReviewTurns: () => void;
+  };
 }) {
   const query = new URLSearchParams(window.location.search);
   const [handoverOpen, setHandoverOpen] = useState(
@@ -526,38 +539,18 @@ export function MissionControlView({
       ) : null}
 
       {confirmReveal ? (
-        <Dialog
-          title="Reveal the event?"
-          initialFocusId="reveal-cancel"
+        <PublishDialog
+          album={publish.album}
+          blockers={publish.blockers}
+          pendingLateSeeds={data.lateSeeds.length}
+          onSetTitle={publish.onSetTitle}
+          onPublish={publish.onPublish}
           onClose={() => setConfirmReveal(false)}
-          footer={
-            <>
-              <Button
-                id="reveal-cancel"
-                variant="secondary"
-                onClick={() => setConfirmReveal(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="danger"
-                onClick={() => {
-                  setConfirmReveal(false);
-                  onAction("Reveal event");
-                }}
-              >
-                Reveal event
-              </Button>
-            </>
-          }
-        >
-          <p>
-            Credits, participant names, and the assignment history become
-            public in the reveal channel. This ends anonymity and cannot be
-            undone. If the bot is offline, the message waits in the queue. Make
-            sure every track is final before you continue.
-          </p>
-        </Dialog>
+          onReviewTurns={() => {
+            setConfirmReveal(false);
+            publish.onReviewTurns();
+          }}
+        />
       ) : null}
 
 

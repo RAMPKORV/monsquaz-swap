@@ -920,9 +920,13 @@ export async function decideExpiry(
 }
 
 let demoRevealState: RevealPackage | null = null;
+// A title the host names in the demo survives a package reload, so the
+// untitled review state keeps only the tracks that still have no title.
+const demoSavedTitles = new Map<string, string>();
 
 export function resetDemoReveal(): void {
   demoRevealState = null;
+  demoSavedTitles.clear();
 }
 
 export async function loadRevealPackage(
@@ -952,17 +956,28 @@ export async function loadRevealPackage(
     if (!demoRevealState) {
       throw new Error("The demo reveal fixture is missing.");
     }
-    const result = structuredClone(demoRevealState);
     // A review state for the untitled warning: the engine fixture names every
-    // track, so blank the first four in the demo only.
+    // track, so blank the first four in the demo only. Apply it on every load
+    // so a reload keeps them blank, and restore any title named in this
+    // session (MSW-254).
     if (
       new URLSearchParams(window.location.search).get("titles") === "missing"
     ) {
-      result.album = result.album.map((track, index) =>
-        index < 4 ? { ...track, title: null } : track,
+      demoRevealState.album = demoRevealState.album.map((track, index) =>
+        index < 4 && !demoSavedTitles.has(track.trackCode)
+          ? { ...track, title: null }
+          : track,
       );
     }
-    return result;
+    for (const [trackCode, title] of demoSavedTitles) {
+      const track = demoRevealState.album.find(
+        (item) => item.trackCode === trackCode,
+      );
+      if (track) {
+        track.title = title;
+      }
+    }
+    return structuredClone(demoRevealState);
   }
   return invoke<RevealPackage>("host_reveal_package");
 }
@@ -986,6 +1001,7 @@ export async function setTrackTitle(
 ): Promise<RevealPackage> {
   if (isDemoMode()) {
     await pause(200);
+    demoSavedTitles.set(trackCode, title.trim());
     return demoRevealUpdate((packageData) => {
       const track = packageData.album.find((item) => item.trackCode === trackCode);
       if (track) {

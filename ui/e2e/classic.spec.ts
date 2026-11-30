@@ -268,12 +268,13 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
     }
   }
 
-  // Reveal, then export the ZIP.
+  // Reveal, then export the ZIP. The mission route uses the same publish
+  // dialog and the same confirm as the Reveal tab (MSW-254).
   await page.reload();
   await page.getByRole("button", { name: "Reveal event" }).click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Reveal event" })
+    .getByRole("button", { name: "Publish reveal" })
     .click();
   await expect(page.getByRole("heading", { name: "Reveal show" })).toBeVisible();
   await expect(page.getByText(/Browser Classic/).first()).toBeVisible();

@@ -737,6 +737,12 @@ shot reveal-untitled-dark-640 "view=reveal&stream=0&state=reveal-ready&titles=mi
 shot reveal-untitled-light-640 "view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish" 640 900
 shot reveal-untitled-dark-zoom200 "view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish" 640 1600
 shot reveal-untitled-light-zoom200 "view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish" 640 1600
+shot mission-reveal-untitled-dark-1280 "view=mission&state=reveal-ready&titles=missing&dialog=reveal" 1280 800
+shot mission-reveal-untitled-light-1280 "view=mission&state=reveal-ready&titles=missing&dialog=reveal" 1280 800
+shot mission-reveal-untitled-dark-1024 "view=mission&state=reveal-ready&titles=missing&dialog=reveal" 1024 700
+shot mission-reveal-untitled-light-1024 "view=mission&state=reveal-ready&titles=missing&dialog=reveal" 1024 700
+shot mission-reveal-untitled-dark-640 "view=mission&state=reveal-ready&titles=missing&dialog=reveal" 640 900
+shot mission-reveal-untitled-light-640 "view=mission&state=reveal-ready&titles=missing&dialog=reveal" 640 900
 shot reveal-published-dark-1280 "view=reveal&stream=0&published=1" 1280 800
 shot reveal-published-light-1280 "view=reveal&stream=0&published=1" 1280 800
 shot reveal-published-dark-1024 "view=reveal&stream=0&published=1" 1024 700

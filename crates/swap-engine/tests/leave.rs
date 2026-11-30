@@ -15,8 +15,8 @@ use swap_engine::{
     Effect, EngineError, EventSettings, FillInFlow, FixedClock, InboundService, JoinRequest,
     LEAVE_CONFIRM_SECS, LeaveActor, PassthroughPreparer, SubmitRequest, answer_restore, claim,
     create_event_with_secret, generate_schedule, join_with_seed, leave_event, lock_roster,
-    open_round, open_seed_round, request_restore, reveal_package, start_event, submit,
-    tick_deadlines,
+    open_round, open_seed_round, request_restore, reveal_package, start_event,
+    start_event_accepting_gaps, submit, tick_deadlines,
 };
 use swap_files::BlobStore;
 
@@ -96,7 +96,8 @@ impl Fixture {
     fn lock_and_start(&mut self) {
         lock_roster(&self.db, EVENT, T1).unwrap();
         self.plan = generate_schedule(&self.db, EVENT, T2).unwrap().assignments;
-        start_event(&self.db, EVENT, T3).unwrap();
+        // A leaver can leave empty cells. The host confirms them (MSW-217).
+        start_event_accepting_gaps(&self.db, EVENT, None, T3).unwrap();
     }
 
     fn claim_and_submit(&self, user_id: &str, assignment_id: &str, now: i64) {

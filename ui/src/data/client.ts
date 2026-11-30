@@ -1131,12 +1131,16 @@ export async function revealEvent(): Promise<RevealData> {
   return invoke<RevealData>("host_reveal");
 }
 
-export async function startEvent(): Promise<PlanData> {
+export async function startEvent(
+  acceptEmptyCells = false,
+): Promise<PlanData> {
   if (isDemoMode()) {
     await pause(360);
     return demoPlan("default");
   }
-  return invoke<PlanData>("host_start_event");
+  return invoke<PlanData>("host_start_event", {
+    acceptGaps: acceptEmptyCells,
+  });
 }
 
 export async function createEvent(draft: EventDraft): Promise<EventSummary> {

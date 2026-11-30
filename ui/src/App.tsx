@@ -848,13 +848,17 @@ export default function App() {
     }
   }
 
-  async function handleStartEvent() {
+  async function handleStartEvent(acceptEmptyCells = false) {
     if (demo) {
-      setToast("Preview: the schedule is locked and the event starts.");
+      setToast(
+        acceptEmptyCells
+          ? "Preview: the schedule is locked with empty cells."
+          : "Preview: the schedule is locked and the event starts.",
+      );
       return;
     }
     try {
-      await startEvent();
+      await startEvent(acceptEmptyCells);
       setToast("Schedule locked. The event is live.");
       reloadView();
     } catch (error) {

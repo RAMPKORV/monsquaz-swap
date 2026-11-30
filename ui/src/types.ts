@@ -275,7 +275,22 @@ export type AuditEntry = {
   action: string;
   subject: string;
   reason: string;
+  /** Before and after values for the action, when it changed a value. */
+  changes: AuditChange[];
+  /** The other recorded values, as plain label and text. */
+  details: AuditDetail[];
   code: string;
+};
+
+export type AuditChange = {
+  label: string;
+  before: string;
+  after: string;
+};
+
+export type AuditDetail = {
+  label: string;
+  value: string;
 };
 
 export type GatewayStatus = {
@@ -567,6 +582,23 @@ export type PlanData = {
   groups: PlannerGroup[];
   phases: PlannerPhase[];
   warnings: PlannerWarning[];
+  /** MSW-107/217: why the lock is refused, or null. */
+  lockCheck: PlanLockCheck | null;
+};
+
+export type PlanHole = {
+  /** The round number as people see it; R2 is the first exchange round. */
+  round: number;
+  trackCode: string;
+};
+
+export type PlanLockCheck = {
+  round: number;
+  reason: string;
+  message: string;
+  tracks: string[];
+  eligible: string[];
+  holes: PlanHole[];
 };
 
 export type PublishBlocker = {

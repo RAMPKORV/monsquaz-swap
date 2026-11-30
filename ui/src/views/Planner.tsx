@@ -59,7 +59,7 @@ export function PlannerView({
     participantIds: string[],
   ) => Promise<void>;
   onRepairGroups: () => void;
-  onStartEvent: () => void;
+  onStartEvent: (acceptEmptyCells?: boolean) => void;
   onRedactionChange: (active: boolean) => void;
   release?: { wave: number; at: number } | null;
 }) {
@@ -68,6 +68,7 @@ export function PlannerView({
   );
   const [activeCell, setActiveCell] = useState<string | null>(null);
   const [confirmLock, setConfirmLock] = useState(false);
+  const [confirmGapsLock, setConfirmGapsLock] = useState(false);
   const [confirmReplace, setConfirmReplace] = useState(false);
   const [confirmRebuild, setConfirmRebuild] = useState(false);
   const [editCell, setEditCell] = useState<{
@@ -373,6 +374,36 @@ export function PlannerView({
   const warningNeedsAction = visibleWarnings.some(
     (warning) => warning.severity !== "info",
   );
+  // MSW-217: the server names every empty cell. The Lock schedule button stays
+  // disabled until the host fills or confirms them.
+  const holes = data.lockCheck?.holes ?? [];
+  const gapCount = data.committed ? data.gaps : Math.max(holes.length, data.gaps);
+  const holeCount = gapCount;
+  const firstHoles = holes
+    .slice(0, 4)
+    .map((hole) => `R${String(hole.round).padStart(2, "0")} ${hole.trackCode}`)
+    .join(", ");
+  const holeSummary =
+    holeCount === 0
+      ? ""
+      : `${holeCount === 1 ? "1 cell is empty" : `${holeCount} cells are empty`}${
+          firstHoles ? `: ${firstHoles}` : ""
+        }${holeCount > 4 ? ` and ${holeCount - 4} more` : ""}.`;
+  // The independent plan check can also refuse a plan with no holes (a repeat
+  // or a missing person). The primary stays disabled for every block.
+  const lockBlocked =
+    !data.committed && (holes.length > 0 || data.gaps > 0 || data.lockCheck !== null);
+  const chipLabel = infeasible
+    ? "Infeasible"
+    : noPlan
+      ? data.status
+      : data.committed
+        ? holeCount > 0
+          ? `Locked · ${holeCount} empty cells`
+          : "Locked"
+        : holeCount > 0
+          ? `Draft · ${holeCount} empty cells`
+          : data.status;
 
   return (
     <div className="view">
@@ -394,12 +425,14 @@ export function PlannerView({
                     ? "danger"
                     : noPlan
                       ? "muted"
-                      : data.committed
-                        ? "ok"
-                        : "info"
+                      : holeCount > 0
+                        ? "warn"
+                        : data.committed
+                          ? "ok"
+                          : "info"
                 }
               >
-                {data.status === "Committed" ? "Locked" : data.status}
+                {chipLabel}
               </StatusChip>
             )}
             <Button
@@ -491,9 +524,26 @@ export function PlannerView({
               ) : null}
             </div>
             <span>
-              Locking posts a short checksum in the announcement channel.
-              Participants compare the checksum to confirm that the schedule did
-              not change. A new schedule version has a new checksum.
+              {lockBlocked ? (
+                holeCount > 0 ? (
+                  <>
+                    <strong>Lock schedule is unavailable.</strong> {holeSummary}{" "}
+                    Fill the empty cells, or lock with empty cells and confirm
+                    what stays empty.
+                  </>
+                ) : (
+                  <>
+                    <strong>Lock schedule is unavailable.</strong>{" "}
+                    {data.lockCheck?.message} Fix the plan before you lock.
+                  </>
+                )
+              ) : (
+                <>
+                  Locking posts a short checksum in the announcement channel.
+                  Participants compare the checksum to confirm that the schedule
+                  did not change. A new schedule version has a new checksum.
+                </>
+              )}
             </span>
           </div>
           <div className="plan-actions">
@@ -517,9 +567,19 @@ export function PlannerView({
             >
               Replace draft…
             </Button>
+            {holeCount > 0 ? (
+              <Button
+                variant="secondary"
+                icon="lock"
+                onClick={() => setConfirmGapsLock(true)}
+              >
+                Lock with empty cells…
+              </Button>
+            ) : null}
             <Button
               variant="primary"
               icon="lock"
+              disabled={lockBlocked}
               onClick={() => setConfirmLock(true)}
             >
               Lock schedule
@@ -1282,6 +1342,53 @@ export function PlannerView({
             {data.event?.openSchedule
               ? "Everyone can already see who edits which track. Locking does not reveal an owner, a track title, or a comment."
               : "Locking does not reveal an owner, a track title, or a comment."}
+          </p>
+        </Dialog>
+      ) : null}
+
+      {confirmGapsLock ? (
+        <Dialog
+          title="Lock with empty cells?"
+          onClose={() => setConfirmGapsLock(false)}
+          footer={
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => setConfirmGapsLock(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                icon="lock"
+                onClick={() => {
+                  setConfirmGapsLock(false);
+                  onStartEvent(true);
+                }}
+              >
+                Lock with {holeCount}{" "}
+                {holeCount === 1 ? "empty cell" : "empty cells"}
+              </Button>
+            </>
+          }
+        >
+          <p>
+            {holeCount === 1
+              ? "One planned cell stays empty."
+              : `${holeCount} planned cells stay empty.`}{" "}
+            No participant gets a turn in these cells. The turns do not happen.
+          </p>
+          <ul className="lock-holes">
+            {holes.map((hole) => (
+              <li key={`${hole.round}-${hole.trackCode}`}>
+                Round {hole.round}, track {hole.trackCode}
+              </li>
+            ))}
+          </ul>
+          <p className="field-help">
+            Fill the cells with a manual edit, or replace the draft, to give
+            every cell a holder. The audit log records the empty cells that you
+            confirm.
           </p>
         </Dialog>
       ) : null}

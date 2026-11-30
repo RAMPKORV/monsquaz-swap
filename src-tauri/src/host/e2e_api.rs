@@ -251,6 +251,10 @@ impl E2eHost {
             "host_repair_groups" => to_value(repair_host_groups(db)?),
             "host_start_event" => {
                 let channel = self.settings.announcement_channel_id.trim().to_string();
+                let accept_gaps = args
+                    .get("acceptGaps")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
                 to_value(start_host_event_with_channel(
                     db,
                     if channel.is_empty() {
@@ -258,6 +262,7 @@ impl E2eHost {
                     } else {
                         Some(channel.as_str())
                     },
+                    accept_gaps,
                 )?)
             }
             "host_lock_roster" => to_value(lock_host_roster(db)?),
@@ -480,7 +485,7 @@ impl E2eHost {
                 }))
             }
             "host_async_dispatch" => to_value(dispatch_host_async_wave(db)?),
-            "host_start_async_event" => to_value(start_host_event_with_channel(db, None)?),
+            "host_start_async_event" => to_value(start_host_event_with_channel(db, None, false)?),
             "host_fill_in_review" => {
                 let track_code = string(args, "trackCode")?;
                 let round_no = u32_arg(args, "roundNo")?;

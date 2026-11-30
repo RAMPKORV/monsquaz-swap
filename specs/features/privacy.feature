@@ -25,7 +25,6 @@ Feature: Privacy and data control
     And the app keeps a hash-only audit record where needed
     And the app reports what it removed
 
-  @pending
   Scenario: Telemetry is off by default
     Given a new installation
     When the app starts

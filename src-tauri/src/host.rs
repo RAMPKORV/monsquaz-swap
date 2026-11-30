@@ -5601,6 +5601,40 @@ mod tests {
         assert!(!json.contains("secret"));
     }
 
+    // scenario: File bytes never cross the IPC boundary
+    #[test]
+    fn the_reveal_version_dto_carries_only_an_opaque_file_id() {
+        let dto = RevealShowVersionDto {
+            version: 2,
+            holder_id: "u1".to_string(),
+            holder_name: "Mira".to_string(),
+            role: "edit".to_string(),
+            round: Some(1),
+            file_id: "00112233445566778899aabbccddeeff".to_string(),
+            extension: "it".to_string(),
+            created_at: 1_700_000_000,
+            playable: true,
+            final_version: false,
+        };
+        let json = serde_json::to_value(&dto).unwrap();
+        let object = json.as_object().unwrap();
+
+        assert_eq!(object["fileId"], "00112233445566778899aabbccddeeff");
+        for forbidden in [
+            "bytes",
+            "storagePath",
+            "storage_path",
+            "sha256",
+            "path",
+            "url",
+        ] {
+            assert!(!object.contains_key(forbidden), "{forbidden}: {json}");
+        }
+        let encoded = json.to_string();
+        assert!(!encoded.contains("/home"), "{encoded}");
+        assert!(!encoded.contains("files/"), "{encoded}");
+    }
+
     fn test_db(name: &str) -> (Db, PathBuf) {
         let directory = std::env::temp_dir().join(format!("monsquaz-{name}-{}", now_nanos()));
         fs::create_dir_all(&directory).unwrap();

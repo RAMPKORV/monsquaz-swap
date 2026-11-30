@@ -75,7 +75,6 @@ Feature: Files, packs, and metadata
     And the app gives the UI an opaque file ID
     And the UI never receives the absolute path
 
-  @pending
   Scenario: The host previews a module
     Given a stored module file
     When the host opens the preview

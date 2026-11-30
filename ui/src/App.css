@@ -3176,6 +3176,28 @@ select.input {
   gap: var(--space-3);
 }
 
+/* The consequence stays beside its button, in normal reading contrast. */
+.dialog__footer-note {
+  max-width: 46ch;
+  margin: 0 auto 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+
+.fill-in-confirm {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--danger) 6%, transparent);
+}
+
+.fill-in-confirm p {
+  margin: 0;
+}
+
 .dialog__error {
   margin: 8px 0 0;
   color: var(--danger);
@@ -4360,6 +4382,12 @@ select.input {
 
 .queue__choices .button {
   width: 100%;
+}
+
+/* A choice's consequence sits beside it and stays readable. */
+.queue__choices .field-help {
+  color: var(--muted);
+  font-size: var(--text-sm);
 }
 
 .queue__more-head {

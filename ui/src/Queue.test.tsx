@@ -75,7 +75,12 @@ describe("expiry next step", () => {
       expect(within(card).getByText(consequence)).toBeInTheDocument();
     }
     expect(card.querySelector(".button--primary")).toBeNull();
-    expect(within(card).queryByRole("button", { name: "Cancel" })).toBeNull();
+    const cancel = within(card).getByRole("button", { name: "Cancel" });
+    expect(within(card).getByText(
+      "Close this card. The decision stays in the queue.",
+    )).toBeInTheDocument();
+    fireEvent.click(cancel);
+    expect(screen.getByText("Waiting for a call")).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -85,7 +90,8 @@ describe("expiry next step", () => {
       <Queue items={[expiry("1", "Kwame", 1, false)]} handlers={handlers()} empty={null} />,
     );
     expect(screen.queryByRole("button", { name: "Offer again" })).toBeNull();
-    expect(screen.getAllByRole("button")).toHaveLength(3);
+    // Three choices plus Cancel.
+    expect(screen.getAllByRole("button")).toHaveLength(4);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -104,7 +110,8 @@ describe("expiry next step", () => {
       "Close these alerts. The tracks stay in the queue. Each expired offer still counts for that person.",
     );
     const card = screen.getByRole("region", { name: "Kwame did not claim track T1" });
-    expect(within(card).getAllByRole("button")).toHaveLength(4);
+    // Four choices plus Cancel.
+    expect(within(card).getAllByRole("button")).toHaveLength(5);
     fireEvent.click(all);
     expect(h.onDecision).toHaveBeenCalledTimes(3);
     for (const item of items) {

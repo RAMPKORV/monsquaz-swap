@@ -586,6 +586,7 @@
         ],
         "nextReleaseAt": 1795633200,
         "nextWave": 2,
+        "offeredPairs": 2,
         "paused": 0,
         "people": 10,
         "possiblePairs": 90,
@@ -653,7 +654,7 @@
         },
         {
           "label": "Release",
-          "value": "18:00 Europe/Stockholm, two waves"
+          "value": "18:00 and 20:00 Europe/Stockholm, two waves"
         },
         {
           "label": "Timezone",
@@ -678,6 +679,7 @@
           "displayName": "Lou",
           "feasibility": {
             "allowed": true,
+            "claimCap": 4,
             "lateJoinerQuota": 5,
             "reason": null,
             "reasonCode": null,

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { gapLine, missionPhaseLine, quietLine } from "./phase";
+import { gapLine, missionPhaseLine, pairsLine, quietLine } from "./phase";
 import { setNow } from "../../format";
 import type { EventSummary } from "../../types";
 
@@ -99,6 +99,7 @@ describe("async wave lines", () => {
     people: 10,
     exposedPairs: 0,
     possiblePairs: 80,
+    offeredPairs: 0,
     claimedHandoffs: 0,
     targetHandoffs: 0,
     paused: 0,
@@ -124,7 +125,9 @@ describe("gap line", () => {
   const base = { gapCount: 80, gapReasons: [{ reason: "not offered", count: 80 }] };
 
   it("drops the count when one reason covers every gap", () => {
-    expect(gapLine(base as never)).toBe("80 pairs are not exposed. Not offered yet.");
+    expect(gapLine(base as never)).toBe(
+      "80 pairs wait for an offer. Not offered yet.",
+    );
   });
 
   it("labels each reason in sentence case", () => {
@@ -136,6 +139,16 @@ describe("gap line", () => {
           { reason: "claim cap", count: 3 },
         ],
       } as never),
-    ).toBe("5 pairs are not exposed. Expired: 2 · Claim cap reached: 3");
+    ).toBe("5 pairs wait for an offer. Expired: 2 · Claim cap reached: 3");
+  });
+
+  it("adds exposed, offered, and waiting to the possible count", () => {
+    expect(
+      pairsLine({
+        exposedPairs: 8,
+        offeredPairs: 2,
+        possiblePairs: 90,
+      } as never),
+    ).toBe("8 exposed · 2 offered of 90 possible.");
   });
 });

@@ -138,9 +138,14 @@ const gapReasonLabels: Record<string, string> = {
   "skipped before claim": "Skipped before claim",
 };
 
+/** The exposed and offered pairs, beside the possible count. */
+export function pairsLine(overview: AsyncOverview): string {
+  return `${overview.exposedPairs} exposed · ${overview.offeredPairs} offered of ${overview.possiblePairs} possible.`;
+}
+
 /** The async coverage gap line. One reason that covers every gap needs no count. */
 export function gapLine(overview: AsyncOverview): string {
-  const head = `${overview.gapCount} pairs are not exposed.`;
+  const head = `${overview.gapCount} pairs wait for an offer.`;
   const label = (reason: string) => gapReasonLabels[reason] ?? reason;
   const [only, ...rest] = overview.gapReasons;
   if (!only) {

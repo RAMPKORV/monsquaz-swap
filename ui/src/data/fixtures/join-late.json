@@ -160,6 +160,7 @@
           "displayName": "Hana",
           "feasibility": {
             "allowed": true,
+            "claimCap": null,
             "lateJoinerQuota": null,
             "reason": null,
             "reasonCode": null,

@@ -35,6 +35,7 @@ import {
   missionPhaseLine,
   packMake,
   packNoun,
+  pairsLine,
   quietLine,
   roundName,
 } from "./mission/phase";
@@ -768,9 +769,7 @@ function AsyncCard({
         </div>
         <div>
           <dt>Pairs</dt>
-          <dd>
-            {overview.exposedPairs} of {overview.possiblePairs} possible
-          </dd>
+          <dd>{pairsLine(overview)}</dd>
         </div>
       </dl>
       <div className="seed-round-row">

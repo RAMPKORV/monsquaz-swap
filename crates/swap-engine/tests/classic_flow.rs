@@ -9,13 +9,13 @@ use swap_db::{
 use swap_engine::{
     DeliveryPreparer, Effect, EngineError, EventSettings, JoinRequest, Mode, PassthroughPreparer,
     PreparedBytes, SubmitRequest, accept_late_seed, add_availability, add_track_comment,
-    assign_fill_in, async_coverage, claim, create_event, create_event_with_secret, dispatch,
-    dispatch_async_release, dispatch_async_wave, dispatch_pending, edit_plan_assignment,
-    event_status, expire_offer, fill_in_candidates, generate_schedule, join_with_seed,
-    late_seed_feasibility, lock_roster, move_round_deadline, next_async_release, open_round,
-    open_seed_round, participant_schedule, pending_late_seeds, plan_edit_candidates,
-    plan_lock_check, redact_track_comment, reject_late_seed, reveal, reveal_package,
-    reveal_with_channel, reveal_zip, set_participant_ready, set_track_title,
+    assign_fill_in, async_coverage, async_release_wall_times, claim, create_event,
+    create_event_with_secret, dispatch, dispatch_async_release, dispatch_async_wave,
+    dispatch_pending, edit_plan_assignment, event_status, expire_offer, fill_in_candidates,
+    generate_schedule, join_with_seed, late_seed_feasibility, lock_roster, move_round_deadline,
+    next_async_release, open_round, open_seed_round, participant_schedule, pending_late_seeds,
+    plan_edit_candidates, plan_lock_check, redact_track_comment, reject_late_seed, reveal,
+    reveal_package, reveal_with_channel, reveal_zip, set_participant_ready, set_track_title,
     set_track_title_for_user, set_track_title_for_user_on_track, signup, skip, start_async_event,
     start_event, start_event_with_channel, submit, tick_deadlines, upload_pack, verify_commitment,
 };
@@ -4189,6 +4189,11 @@ fn a_late_async_seed_waits_for_review_and_joins_the_queue() {
     let seed = pending_late_seeds(&fixture.db, EVENT).unwrap().remove(0);
     let check = late_seed_feasibility(&fixture.db, EVENT, &seed.id, T4).unwrap();
     assert!(check.allowed, "{check:?}");
+    assert_eq!(
+        check.claim_cap,
+        Some(1),
+        "the quota names the cap beside it: 1 plus one allowance"
+    );
     assert_eq!(check.late_joiner_quota, Some(2));
     assert_eq!(check.track_min_editors, Some(1));
 
@@ -4410,8 +4415,56 @@ fn async_coverage_reports_exposed_pairs_and_expired_gaps() {
     assert_eq!(coverage.participants, 3);
     assert_eq!(coverage.tracks, 3);
     assert_eq!(coverage.exposed_pairs, 1);
+    assert_eq!(coverage.offered_pairs, 0, "every offer expired");
     assert!(coverage.gaps.iter().any(|gap| gap.reason == "expired"));
     assert!(coverage.gaps.iter().any(|gap| gap.track_code == track_code));
+    assert_eq!(
+        coverage.exposed_pairs + coverage.offered_pairs + coverage.gaps.len(),
+        coverage.possible_pairs,
+        "the screen adds exposed, offered, and waiting; they cover every pair"
+    );
+}
+
+#[test]
+fn async_coverage_counts_open_offers() {
+    let fixture = async_fixture(EventSettings {
+        mode: Mode::Async,
+        ..EventSettings::default()
+    });
+    let offers = dispatch_async_wave(&fixture.db, EVENT, T4).unwrap();
+    assert!(offers.offers > 0);
+    let coverage = async_coverage(&fixture.db, EVENT).unwrap();
+    assert_eq!(
+        coverage.offered_pairs, offers.offers,
+        "an open offer is an offered pair"
+    );
+    assert_eq!(
+        coverage.exposed_pairs + coverage.offered_pairs + coverage.gaps.len(),
+        coverage.possible_pairs
+    );
+}
+
+#[test]
+fn async_release_fact_shows_both_wave_times_from_one_setting() {
+    let settings = EventSettings {
+        mode: Mode::Async,
+        async_release_time: Some("18:00".to_string()),
+        ..EventSettings::default()
+    };
+    assert_eq!(
+        async_release_wall_times(&settings),
+        ("18:00".to_string(), "20:00".to_string())
+    );
+    let late = EventSettings {
+        mode: Mode::Async,
+        async_release_time: Some("23:30".to_string()),
+        ..EventSettings::default()
+    };
+    assert_eq!(
+        async_release_wall_times(&late),
+        ("23:30".to_string(), "01:30".to_string()),
+        "the second wave wraps past midnight"
+    );
 }
 
 #[test]

@@ -30,6 +30,8 @@ export type QueueItem = {
   trackCode?: string;
   roundNo?: number;
   lateSeedId?: string;
+  /** The person on the late seed, for the choice consequences. */
+  personName?: string;
   /** False when the host review refuses the late seed. */
   lateSeedAllowed?: boolean;
 };
@@ -81,12 +83,19 @@ function plural(count: number, noun: string): string {
 }
 
 function lateSeedItem(seed: LateSeed): QueueItem {
-  const { allowed, reason, lateJoinerQuota, trackMinEditors } = seed.feasibility;
+  const { allowed, reason, claimCap, lateJoinerQuota, trackMinEditors } =
+    seed.feasibility;
   const decline = `Decline sends ${seed.displayName} a short note.`;
+  const quota =
+    lateJoinerQuota === null
+      ? ""
+      : claimCap === null
+        ? ` ${seed.displayName} gets ${plural(lateJoinerQuota, "claim")}.`
+        : ` ${seed.displayName} gets ${plural(lateJoinerQuota, "claim")}: the claim cap of ${claimCap} plus one late-join allowance.`;
   const quotas =
     lateJoinerQuota !== null && trackMinEditors !== null
-      ? ` ${seed.displayName} gets ${plural(lateJoinerQuota, "claim")}. The track needs ${plural(trackMinEditors, "editor")} and goes first until it has them.`
-      : "";
+      ? `${quota} The track needs ${plural(trackMinEditors, "editor")} and is offered first until it has them.`
+      : quota;
   return {
     id: `late-seed-${seed.id}`,
     kind: "Late seed",
@@ -98,6 +107,7 @@ function lateSeedItem(seed: LateSeed): QueueItem {
     at: seed.createdAt,
     trackCode: seed.trackCode,
     lateSeedId: seed.id,
+    personName: seed.displayName,
     lateSeedAllowed: allowed,
   };
 }
@@ -263,39 +273,75 @@ function index(position: number): string {
   return String(position + 1).padStart(2, "0");
 }
 
-/** The inline actions for the expanded item. The first one is the primary. */
+/** A card can always be closed without a decision. */
+function CancelChoice({ onCancel }: { onCancel: () => void }) {
+  return (
+    <li>
+      <Button variant="quiet" onClick={onCancel}>
+        Cancel
+      </Button>
+      <span className="field-help">
+        Close this card. The decision stays in the queue.
+      </span>
+    </li>
+  );
+}
+
+/** The inline actions for the expanded item. The safe choice comes first. */
 function Actions({
   item,
   handlers,
   primary,
   timezone,
+  onCancel,
 }: {
   item: QueueItem;
   handlers: QueueHandlers;
   primary: boolean;
   timezone?: string;
+  onCancel: () => void;
 }) {
   const main = primary ? "primary" : "secondary";
   switch (item.kind) {
     case "Deadline": {
       const limit = (item.decision?.extensionsUsed ?? 0) >= 2;
+      const name = item.decision?.holderName ?? "the holder";
       return (
-        <>
-          <Button
-            variant={main}
-            icon="clock"
-            disabled={limit}
-            onClick={() => handlers.onDecision(item, "extend")}
-          >
-            {limit ? "Extension limit reached" : "Extend 6 hours"}
-          </Button>
-          <Button variant="danger" onClick={() => handlers.onMarkMissed(item)}>
-            Mark missed
-          </Button>
-          <Button variant="quiet" onClick={() => handlers.onDecision(item, "wait")}>
-            Keep waiting
-          </Button>
-        </>
+        <ul className="queue__choices" role="list">
+          <li>
+            <Button
+              variant={main}
+              icon="clock"
+              disabled={limit}
+              onClick={() => handlers.onDecision(item, "extend")}
+            >
+              {limit ? "Extension limit reached" : "Extend 6 hours"}
+            </Button>
+            <span className="field-help">
+              The deadline moves 6 hours. Nothing is marked missed.
+            </span>
+          </li>
+          <li>
+            <Button variant="danger" onClick={() => handlers.onMarkMissed(item)}>
+              Mark missed
+            </Button>
+            <span className="field-help">
+              {name} never gets this track again. It moves on without them.
+            </span>
+          </li>
+          <li>
+            <Button
+              variant="quiet"
+              onClick={() => handlers.onDecision(item, "wait")}
+            >
+              Keep waiting
+            </Button>
+            <span className="field-help">
+              Nothing changes. The deadline stays where it is.
+            </span>
+          </li>
+          <CancelChoice onCancel={onCancel} />
+        </ul>
       );
     }
     case "Outage":
@@ -338,48 +384,91 @@ function Actions({
               <span className="field-help">{consequence}</span>
             </li>
           ))}
+          <CancelChoice onCancel={onCancel} />
         </ul>
       );
     }
     case "Extension":
       return (
-        <>
-          <Button
-            variant={main}
-            icon="check"
-            onClick={() => handlers.onDecision(item, "approve")}
-          >
-            Approve {item.decision?.requestedHours ?? 6} hours
-          </Button>
-          <Button variant="danger" onClick={() => handlers.onDecision(item, "refuse")}>
-            Refuse
-          </Button>
-        </>
+        <ul className="queue__choices" role="list">
+          <li>
+            <Button
+              variant={main}
+              icon="check"
+              onClick={() => handlers.onDecision(item, "approve")}
+            >
+              Approve {item.decision?.requestedHours ?? 6} hours
+            </Button>
+            <span className="field-help">
+              The deadline moves
+              {item.decision?.newDeadline ? ` to ${item.decision.newDeadline}` : ""}.
+              The holder gets a message.
+            </span>
+          </li>
+          <li>
+            <Button
+              variant="danger"
+              onClick={() => handlers.onDecision(item, "refuse")}
+            >
+              Refuse
+            </Button>
+            <span className="field-help">
+              The deadline stays. The holder gets a message.
+            </span>
+          </li>
+          <CancelChoice onCancel={onCancel} />
+        </ul>
       );
     case "Fill-in":
       return (
-        <Button
-          variant={main}
-          icon="shuffle"
-          onClick={() => handlers.onAppointFillIn(item)}
-        >
-          Appoint a fill-in
-        </Button>
+        <ul className="queue__choices" role="list">
+          <li>
+            <Button
+              variant={main}
+              icon="shuffle"
+              onClick={() => handlers.onAppointFillIn(item)}
+            >
+              Appoint a fill-in
+            </Button>
+            <span className="field-help">
+              Choose a person for the track in this round. The track waits
+              otherwise and goes on unchanged when the round closes.
+            </span>
+          </li>
+          <CancelChoice onCancel={onCancel} />
+        </ul>
       );
     case "Late seed":
+      // Neither choice can be undone, so neither is the green primary. The
+      // safe choice (no new track, no new claim) comes first.
       return (
-        <>
-          <Button
-            variant={main}
-            disabled={item.lateSeedAllowed === false}
-            onClick={() => handlers.onLateSeed(item, true)}
-          >
-            Accept seed
-          </Button>
-          <Button variant="secondary" onClick={() => handlers.onLateSeed(item, false)}>
-            Decline
-          </Button>
-        </>
+        <ul className="queue__choices" role="list">
+          <li>
+            <Button
+              variant={main}
+              onClick={() => handlers.onLateSeed(item, false)}
+            >
+              Decline
+            </Button>
+            <span className="field-help">
+              The seed is discarded. {item.personName ?? "The person"} gets a
+              short note. The event does not change.
+            </span>
+          </li>
+          <li>
+            <Button
+              variant="secondary"
+              disabled={item.lateSeedAllowed === false}
+              onClick={() => handlers.onLateSeed(item, true)}
+            >
+              Accept seed
+            </Button>
+            <span className="field-help">
+              Adds the track and the person to the event. This cannot be undone.
+            </span>
+          </li>
+          <CancelChoice onCancel={onCancel} />
+        </ul>
       );
     case "Bot":
       return (
@@ -517,10 +606,18 @@ export function Queue({
   primary?: boolean;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
+  // Cancel closes the card without a decision; the item stays in the list.
+  const [closedId, setClosedId] = useState<string | null>(null);
   if (items.length === 0) {
     return <>{empty}</>;
   }
-  const expanded = items.find((item) => item.id === openId) ?? items[0]!;
+  const first = items[0]!;
+  const expanded =
+    openId !== null
+      ? items.find((item) => item.id === openId) ?? null
+      : closedId === first.id
+        ? null
+        : first;
   const expiries = batchDismissable(items);
   const rest = items.filter((item) => item !== expanded);
   const rows = rest.map((item) => (
@@ -534,29 +631,46 @@ export function Queue({
 
   return (
     <div className="queue">
-      <section className="card next-call" aria-labelledby="next-call-title">
-        <div className="next-call__copy">
-          <div className="next-call__head">
-            <Eyebrow as="span">Next step</Eyebrow>
-            <Meta item={expanded} />
+      {expanded ? (
+        <section className="card next-call" aria-labelledby="next-call-title">
+          <div className="next-call__copy">
+            <div className="next-call__head">
+              <Eyebrow as="span">Next step</Eyebrow>
+              <Meta item={expanded} />
+            </div>
+            <h2 className="queue__title" id="next-call-title" tabIndex={-1}>
+              {expanded.title}
+            </h2>
+            <p className="queue__consequence">{expanded.consequence}</p>
           </div>
-          <h2 className="queue__title" id="next-call-title" tabIndex={-1}>
-            {expanded.title}
-          </h2>
-          <p className="queue__consequence">{expanded.consequence}</p>
-        </div>
-        <div className="queue__actions">
-          <Actions item={expanded} handlers={handlers} primary={primary} timezone={timezone} />
-
-        </div>
-      </section>
+          <div className="queue__actions">
+            <Actions
+              item={expanded}
+              handlers={handlers}
+              primary={primary}
+              timezone={timezone}
+              onCancel={() => {
+                setOpenId(null);
+                setClosedId(expanded.id);
+              }}
+            />
+          </div>
+        </section>
+      ) : null}
       {rows.length > 0 ? (
         <section className="card queue__more" aria-labelledby="queue-more-title">
           <div className="queue__more-head">
-            <h3 id="queue-more-title">Also waiting</h3>
+            <h3 id="queue-more-title">
+              {expanded ? "Also waiting" : "Waiting for a call"}
+            </h3>
+            {!expanded ? (
+              <p className="field-help">
+                No decision is open. Choose one to review it.
+              </p>
+            ) : null}
             {/* The batch action belongs to the list, not to the four
                 decision choices on the Next step card. */}
-            {expanded.kind === "Expiry" && expiries.length > 1 ? (
+            {expanded?.kind === "Expiry" && expiries.length > 1 ? (
               <span className="queue__batch">
                 <button
                   type="button"

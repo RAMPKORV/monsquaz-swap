@@ -690,6 +690,7 @@
         ],
         "nextReleaseAt": 1795712400,
         "nextWave": 1,
+        "offeredPairs": 0,
         "paused": 0,
         "people": 10,
         "possiblePairs": 90,
@@ -978,7 +979,7 @@
         },
         {
           "label": "Release",
-          "value": "18:00 Europe/Stockholm, two waves"
+          "value": "18:00 and 20:00 Europe/Stockholm, two waves"
         },
         {
           "label": "Timezone",

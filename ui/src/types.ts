@@ -68,6 +68,8 @@ export type AsyncOverview = {
   people: number;
   exposedPairs: number;
   possiblePairs: number;
+  /** Pairs with an open offer. Exposed, offered, and gaps sum to possible. */
+  offeredPairs: number;
   claimedHandoffs: number;
   targetHandoffs: number;
   paused: number;
@@ -151,6 +153,8 @@ export type LateSeed = {
     allowed: boolean;
     reasonCode: string | null;
     reason: string | null;
+    /** The event claim cap, when it has one. The quota is this plus one. */
+    claimCap: number | null;
     lateJoinerQuota: number | null;
     trackMinEditors: number | null;
   };

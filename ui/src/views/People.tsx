@@ -1327,7 +1327,11 @@ export function PeopleView({
               <li>
                 {addCheck.fillIn
                   ? `${addCheck.name} takes fill-in turns, because the plan is set.`
-                  : `${addCheck.name} has seen no tracks. Every track in the plan is new to ${addCheck.name}.`}
+                  : `${addCheck.name} can take any track in the plan.`}
+              </li>
+              <li>
+                {addCheck.name} has seen no tracks, so no track is closed to{" "}
+                {addCheck.name}.
               </li>
               <li>History is unchanged. Past credits keep their names.</li>
               {addCheck.allowed &&

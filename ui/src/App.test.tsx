@@ -466,7 +466,7 @@ describe("App", () => {
     const dialog = await screen.findByRole("dialog", { name: "Add a person" });
     await within(dialog).findByText("Mira starts at Round 2.");
     expect(dialog).toHaveTextContent(
-      "Mira has seen no tracks. Every track in the plan is new to Mira.",
+      "Mira has seen no tracks, so no track is closed to Mira.",
     );
     expect(dialog).toHaveTextContent(
       "History is unchanged. Past credits keep their names.",

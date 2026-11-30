@@ -2424,6 +2424,80 @@ pub async fn host_export_handover(
     .await
 }
 
+/// Save the runbook ZIP: one Markdown page and one printable page.
+#[tauri::command]
+pub async fn host_export_runbook(app: AppHandle, path: String) -> Result<(), String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let now = now_secs();
+        let zip =
+            swap_engine::runbook_zip(&db, &event.id, now).map_err(|error| error.to_string())?;
+        fs::write(&path, zip).map_err(|error| error.to_string())?;
+        AuditRepo::insert(
+            db.conn(),
+            &event.id,
+            now,
+            "Host",
+            "Runbook exported",
+            Some(&event.name),
+            "{}",
+        )
+        .map_err(|_| ACTION_NOT_RECORDED.to_string())?;
+        Ok(())
+    })
+    .await
+}
+
+/// One person's folder in the keepsake ZIP. The host uses the name to choose
+/// the recipient. The ZIP itself holds no name before the reveal.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeepsakeFolderDto {
+    folder: String,
+    user_id: String,
+    display_name: String,
+    tracks: Vec<String>,
+}
+
+/// Save the keepsake ZIP and return the host-only folder map.
+#[tauri::command]
+pub async fn host_export_keepsakes(
+    app: AppHandle,
+    path: String,
+) -> Result<Vec<KeepsakeFolderDto>, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let store = open_store(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let now = now_secs();
+        let batch = swap_engine::keepsakes(&db, &store, &event.id, now)
+            .map_err(|error| error.to_string())?;
+        fs::write(&path, batch.zip).map_err(|error| error.to_string())?;
+        AuditRepo::insert(
+            db.conn(),
+            &event.id,
+            now,
+            "Host",
+            "Keepsakes exported",
+            Some(&event.name),
+            &serde_json::json!({ "folders": batch.folders.len() }).to_string(),
+        )
+        .map_err(|_| ACTION_NOT_RECORDED.to_string())?;
+        Ok(batch
+            .folders
+            .into_iter()
+            .map(|folder| KeepsakeFolderDto {
+                folder: folder.folder,
+                user_id: folder.user_id,
+                display_name: folder.display_name,
+                tracks: folder.tracks,
+            })
+            .collect())
+    })
+    .await
+}
+
 #[tauri::command]
 pub async fn host_repair_groups(app: AppHandle) -> Result<PlanDataDto, String> {
     crate::off_main_thread(move || {

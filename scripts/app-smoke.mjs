@@ -71,7 +71,9 @@ async function click(label) {
        return nodes.find((node) => {
          const names = [
            node.getAttribute("aria-label"),
-           node.querySelector(".nav-item__label")?.textContent,
+           // The nav keeps a wide and a short label; the wide one names it.
+           node.querySelector(".nav-item__label--wide")?.textContent ??
+             node.querySelector(".nav-item__label")?.textContent,
            node.textContent,
          ].map((name) => (name || "").trim());
          return node.offsetParent !== null && !node.disabled &&

@@ -20,4 +20,13 @@ describe("join card with an open schedule", () => {
     );
     expect(text).not.toMatch(/no anonymity|seed owners, editor names/);
   });
+
+  it("states that the reveal arrives in DMs and in the reveal channel", () => {
+    render(<JoinInstructions formats={["it"]} maxMib={20} />);
+    expect(
+      screen.getByText(
+        /At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel\./,
+      ),
+    ).toBeVisible();
+  });
 });

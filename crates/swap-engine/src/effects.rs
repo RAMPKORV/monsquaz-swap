@@ -52,6 +52,14 @@ pub enum Effect {
         content: String,
         action: Option<PromptAction>,
     },
+    /// The reveal DM: one per participant, with their credits and where the
+    /// album is (MSW-224). The outbox key is stable per person and event, so
+    /// a second publish or a restart never sends it twice.
+    RevealDm {
+        user_id: String,
+        event_id: String,
+        content: String,
+    },
     /// The one claim reminder for an offer (MSW-086). The delivery worker
     /// drops it when the offer is no longer open.
     ClaimReminder {
@@ -148,6 +156,20 @@ pub async fn dispatch(
                             nonce: None,
                             content: content.clone(),
                             buttons: crate::delivery::leave_button(event_id),
+                        },
+                    )
+                    .await
+            }
+            Effect::RevealDm {
+                user_id, content, ..
+            } => {
+                discord
+                    .send_dm(
+                        &DiscordUserId::new(user_id.clone()),
+                        OutboundMessage {
+                            nonce: None,
+                            content: content.clone(),
+                            buttons: Vec::new(),
                         },
                     )
                     .await

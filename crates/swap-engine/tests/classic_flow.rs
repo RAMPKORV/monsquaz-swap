@@ -7,17 +7,18 @@ use swap_db::{
     PlanRepo, PrivacyRepo, RoundRepo, SeenRepo, TrackRepo,
 };
 use swap_engine::{
-    DeliveryPreparer, Effect, EngineError, EventSettings, JoinRequest, Mode, PassthroughPreparer,
-    PreparedBytes, SubmitRequest, accept_late_seed, add_availability, add_track_comment,
-    assign_fill_in, async_coverage, claim, create_event, create_event_with_secret, dispatch,
-    dispatch_async_release, dispatch_async_wave, dispatch_pending, edit_plan_assignment,
-    event_status, expire_offer, fill_in_candidates, generate_schedule, join_with_seed,
-    late_seed_feasibility, lock_roster, move_round_deadline, next_async_release, open_round,
-    open_seed_round, participant_schedule, pending_late_seeds, plan_edit_candidates,
-    plan_lock_check, redact_track_comment, reject_late_seed, reveal, reveal_package,
-    reveal_with_channel, reveal_zip, set_participant_ready, set_track_title,
-    set_track_title_for_user, set_track_title_for_user_on_track, signup, skip, start_async_event,
-    start_event, start_event_with_channel, submit, tick_deadlines, upload_pack, verify_commitment,
+    DeliveryPreparer, Effect, EngineError, EventSettings, JoinRequest, LeaveActor, Mode,
+    PassthroughPreparer, PreparedBytes, SubmitRequest, accept_late_seed, add_availability,
+    add_track_comment, assign_fill_in, async_coverage, claim, create_event,
+    create_event_with_secret, dispatch, dispatch_async_release, dispatch_async_wave,
+    dispatch_pending, edit_plan_assignment, event_status, expire_offer, fill_in_candidates,
+    generate_schedule, join_with_seed, late_seed_feasibility, leave_event, lock_roster,
+    move_round_deadline, next_async_release, open_round, open_seed_round, participant_schedule,
+    pending_late_seeds, plan_edit_candidates, plan_lock_check, redact_track_comment,
+    reject_late_seed, reveal, reveal_package, reveal_with_channel, reveal_zip,
+    set_participant_ready, set_track_title, set_track_title_for_user,
+    set_track_title_for_user_on_track, signup, skip, start_async_event, start_event,
+    start_event_with_channel, submit, tick_deadlines, upload_pack, verify_commitment,
 };
 use swap_files::{BlobStore, FileError, FileKind, PrepareError, sha256_hex};
 
@@ -484,6 +485,103 @@ async fn the_classic_loop_reaches_a_reveal() {
             && message.message.content.contains("S")
             && !message.message.content.to_lowercase().contains("sha")
     }));
+}
+
+// The reveal reaches every remaining participant in one DM. It names the
+// tracks they edited with their titles and where the album is. A person who
+// left gets no DM (D-051). A second publish and a restart send nothing twice.
+#[tokio::test]
+async fn the_reveal_dms_each_participant_their_credits_once() {
+    let fixture = Fixture::new(2, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let round = fixture.open(0);
+    for (index, (user_id, assignment_id, track_code)) in round.iter().enumerate() {
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            assignment_id,
+            user_id,
+            T5,
+        )
+        .unwrap();
+        submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &SubmitRequest {
+                event_id: EVENT,
+                user_id,
+                filename: "edit.it",
+                bytes: &seed_bytes(140 + index as u8),
+            },
+            T6,
+        )
+        .unwrap();
+        set_track_title(
+            &fixture.db,
+            EVENT,
+            track_code,
+            &format!("Track title {index}"),
+            user_id,
+            T6 + 1,
+        )
+        .unwrap();
+    }
+    let (leaver, _, leaver_track) = &round[0];
+    leave_event(&fixture.db, EVENT, leaver, LeaveActor::Participant, T6 + 2).unwrap();
+
+    let revealed = reveal_with_channel(&fixture.db, EVENT, Some("reveal-channel"), T7).unwrap();
+    let dms = revealed
+        .effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::RevealDm {
+                user_id, content, ..
+            } => Some((user_id, content)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(dms.len(), 1, "one DM for the one participant who stayed");
+    let (user_id, content) = dms[0];
+    assert_eq!(user_id, &round[1].0);
+    assert!(content.contains("Track title 1"), "{content}");
+    assert!(content.contains("you edited"), "{content}");
+    assert!(content.contains("<#reveal-channel>"), "{content}");
+    assert!(!content.contains(leaver_track), "{content}");
+    assert!(!content.contains("Track title 0"), "{content}");
+
+    let discord = swap_discord::FakeDiscord::new();
+    let first = dispatch_pending(&fixture.db, &fixture.store, &discord, T7, 100)
+        .await
+        .unwrap();
+    let reveal_dms = discord
+        .sent_dms()
+        .into_iter()
+        .filter(|dm| dm.message.content.starts_with("Test Swap is live"))
+        .collect::<Vec<_>>();
+    assert_eq!(reveal_dms.len(), 1);
+    assert_eq!(reveal_dms[0].user_id.0, round[1].0);
+    assert!(first.sent > 0);
+
+    // A second publish is refused, and the persisted outbox is not resent.
+    assert!(matches!(
+        reveal_with_channel(&fixture.db, EVENT, Some("reveal-channel"), T7 + 1),
+        Err(EngineError::WrongEventState { .. })
+    ));
+    let restart = dispatch_pending(&fixture.db, &fixture.store, &discord, T7 + 2, 100)
+        .await
+        .unwrap();
+    assert_eq!(restart.sent, 0);
+    assert_eq!(
+        discord
+            .sent_dms()
+            .into_iter()
+            .filter(|dm| dm.message.content.starts_with("Test Swap is live"))
+            .count(),
+        1
+    );
 }
 
 // scenario: An expiry returns the track without a seen mark

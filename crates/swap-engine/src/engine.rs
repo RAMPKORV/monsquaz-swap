@@ -4862,6 +4862,25 @@ pub fn reveal_with_channel(
                     content: seal_caption(recipe, commitment),
                 });
             }
+            for participant in &participants {
+                // A person who left or was removed gets no reveal DM (D-051).
+                if matches!(
+                    participant.membership,
+                    Membership::Left | Membership::Removed
+                ) {
+                    continue;
+                }
+                effects.push(Effect::RevealDm {
+                    user_id: participant.user_id.clone(),
+                    event_id: event_id.to_string(),
+                    content: reveal_dm_content(
+                        &event.name,
+                        channel_id,
+                        &tracks,
+                        &participant.user_id,
+                    ),
+                });
+            }
             effects
         })
         .unwrap_or_default();
@@ -4993,6 +5012,64 @@ fn safe_reveal_text(value: &str) -> String {
         .replace("@here", "@ here")
         .replace("<@", "< @")
         .replace("<#", "< #")
+}
+
+/// The reveal DM to one participant (MSW-224). It names only the tracks that
+/// this person edited, with their titles. It says where the album is. It uses
+/// no other participant's name and no internal word of the domain model.
+fn reveal_dm_content(
+    event_name: &str,
+    reveal_channel_id: &str,
+    tracks: &[TrackCredits],
+    user_id: &str,
+) -> String {
+    const LIMIT: usize = 1_900;
+    let event_name = safe_reveal_text(event_name);
+    let footer =
+        format!("\n\nEvery track, every title, and all credits are in <#{reveal_channel_id}>.");
+    let mut content = format!("{event_name} is live — the reveal is here.");
+    let mut edited = tracks
+        .iter()
+        .filter(|track| {
+            track.entries.iter().any(|entry| {
+                entry.participant_id == user_id && entry.status == AssignmentStatus::Submitted
+            })
+        })
+        .map(|track| match &track.title {
+            Some(title) => format!(
+                "• **{}** ({}) — you edited this track.",
+                safe_reveal_text(title),
+                track.track_code
+            ),
+            None => format!("• Track {} — you edited this track.", track.track_code),
+        })
+        .collect::<Vec<_>>();
+    // Discord reads 2,000 characters. Keep the footer and drop the lines that
+    // do not fit, so the DM stays one message. The album has every title.
+    const NOTE: &str = "…the rest are in the reveal channel.";
+    let mut used = content.chars().count()
+        + "\n\nYou edited:\n".chars().count()
+        + footer.chars().count()
+        + NOTE.chars().count()
+        + 1;
+    let mut keep = edited.len();
+    for (index, line) in edited.iter().enumerate() {
+        if used + line.chars().count() + 1 > LIMIT {
+            keep = index;
+            break;
+        }
+        used += line.chars().count() + 1;
+    }
+    if keep < edited.len() {
+        edited.truncate(keep);
+        edited.push(NOTE.to_string());
+    }
+    if !edited.is_empty() {
+        content.push_str("\n\nYou edited:\n");
+        content.push_str(&edited.join("\n"));
+    }
+    content.push_str(&footer);
+    content
 }
 
 /// Build the host-only reveal package. The package contains names and comments.
@@ -7507,6 +7584,30 @@ fn is_safe_id(value: &str) -> bool {
 #[cfg(test)]
 mod reveal_tests {
     use super::*;
+
+    #[test]
+    fn a_reveal_dm_respects_the_discord_limit() {
+        let tracks = (0..20)
+            .map(|index| TrackCredits {
+                track_code: format!("SAAAA{index}"),
+                title: Some("T".repeat(80)),
+                seed_owner: "u1".to_string(),
+                seed_owner_name: "Seed".to_string(),
+                entries: vec![CreditEntry {
+                    round: index as u32,
+                    participant_id: "u2".to_string(),
+                    display_name: "Editor".to_string(),
+                    status: AssignmentStatus::Submitted,
+                    fill_in: false,
+                }],
+                comments: Vec::new(),
+            })
+            .collect::<Vec<_>>();
+        let content = reveal_dm_content("Reveal", "channel-1", &tracks, "u2");
+        assert!(content.chars().count() <= 1_900);
+        assert!(content.contains("the rest are in the reveal channel."));
+        assert!(content.contains("<#channel-1>"));
+    }
 
     #[test]
     fn reveal_messages_respect_the_discord_limit() {

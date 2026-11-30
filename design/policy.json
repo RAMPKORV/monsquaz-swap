@@ -12,6 +12,11 @@
         "[data-theme=\"dark\"]"
       ]
     },
+    "token-parity": {
+      "status": "locked",
+      "description": "Every theme declares the same custom-property names. A token that exists in one theme cannot be missing from the other theme. A name that intentionally exists in one theme needs a dated exemption with a reason in scripts/token-parity.mjs, and a stale exemption fails.",
+      "source": "scripts/token-parity.mjs"
+    },
     "important": {
       "status": "locked",
       "description": "Do not use !important for layout or color. Motion overrides for reduced motion and static capture may use it.",

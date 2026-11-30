@@ -53,9 +53,7 @@ async function createEventAtReview(
   fireEvent.change(screen.getByLabelText("Event name"), {
     target: { value: "Winter Swap" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  fireEvent.click(screen.getByRole("button", { name: "Use the defaults" }));
 }
 
 describe("Setup Review readiness", () => {
@@ -151,9 +149,7 @@ describe("Setup Review readiness", () => {
     fireEvent.change(screen.getByLabelText("Event name"), {
       target: { value: "Winter Swap" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Use the defaults" }));
 
     const list = readinessList();
     expect(

@@ -68,9 +68,7 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   // Create the event in the setup wizard.
   await page.getByRole("button", { name: "1 Setup", exact: true }).click();
   await page.locator("#event-name").fill("Browser Classic");
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Use the defaults" }).click();
   await page.getByRole("button", { name: "Create event" }).click();
   await expect(
     page.getByRole("heading", { name: "Browser Classic", exact: true }),

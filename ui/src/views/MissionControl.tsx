@@ -40,6 +40,7 @@ import {
 } from "./mission/phase";
 import { lengthSummary } from "./mission/length";
 import { messages } from "../i18n";
+import { lateSeedCard } from "./mission/lateSeeds";
 
 export function MissionControlView({
   data,
@@ -980,6 +981,7 @@ function SeedRoundCard({
     formatZonedField(event.seedDeadlineAt ?? defaultSeedDeadline(), zone),
   );
   const [busy, setBusy] = useState(false);
+  const lateSeedLine = lateSeedCard(lateSeeds.length);
   const [extending, setExtending] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const [error, setError] = useState<string | null>(() =>
@@ -1247,11 +1249,9 @@ function SeedRoundCard({
         </>
       ) : (
         <>
-          {lateSeeds.length > 0 ? (
+          {lateSeedLine ? (
             <p className="field-help field-help--danger" id="late-seed-help">
-              Accept or decline {lateSeeds.length} late{" "}
-              {lateSeeds.length === 1 ? "seed" : "seeds"} before you close Round
-              1.
+              {lateSeedLine}
             </p>
           ) : null}
           {extending ? (

@@ -1,4 +1,5 @@
-import { plural } from "./i18n";
+import { countOf } from "./i18n";
+import { botState, type BotState } from "./botState";
 import { localZone } from "./format";
 import { reportProblem } from "./report";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -761,7 +762,7 @@ export default function App() {
       if (decision.kind === "Outage" && decision.decisionId) {
         const moved = await extendAfterOutage(decision.decisionId);
         setToast(
-          `${moved} ${plural(moved, "deadline", "deadlines")} moved by the outage length. Each holder gets one message.`,
+          `${countOf(moved, "deadline")} moved by the outage length. Each holder gets one message.`,
         );
       } else if (decision.kind === "Expiry" && decision.decisionId) {
         await decideExpiry(decision.decisionId, action);
@@ -990,6 +991,14 @@ export default function App() {
       : mission?.event?.name ??
         (status === "loading" ? "Loading event…" : "No event yet");
 
+  // One bot state for the pill, the connection row, and the Backups card
+  // (MSW-207). Every surface renders this value.
+  const bot = botState({
+    configured: settings?.botConfigured ?? true,
+    bot: mission?.bot,
+    writer: botLock,
+  });
+
   const content: ReactNode =
     status === "loading" ? (
       view === "mission" ? (
@@ -1068,6 +1077,7 @@ export default function App() {
       <RevealView
         data={revealPackage}
         streamSafe={streamSafe}
+        pendingLateSeeds={mission?.lateSeeds.length ?? 0}
         onStreamSafeChange={setStreamSafe}
         onAction={(message) => {
           if (message === "Open event setup") {
@@ -1133,6 +1143,7 @@ export default function App() {
     ) : view === "settings" && settings ? (
       <SettingsView
         settings={settings}
+        bot={bot}
         dirty={dirty}
         onSettings={(next) => {
           setSettings(next);
@@ -1160,7 +1171,6 @@ export default function App() {
         }}
         onBotStopped={handleBotStopped}
         onBotLock={handleBotLock}
-        botOffReason={botOffReason}
         backupRefresh={backupRefresh}
       />
     ) : view === "audit" && audit ? (
@@ -1235,7 +1245,7 @@ export default function App() {
               mission={missionShown}
               status={status}
               timezone={settings?.timezone}
-              botConfigured={settings ? settings.botConfigured : true}
+              bot={bot}
               initiallyOpen={initialStatusMenuOpen}
               onOpenSettings={() => setView("settings")}
             />
@@ -1546,64 +1556,36 @@ function StatusMenu({
   mission,
   status,
   timezone,
-  botConfigured,
+  bot,
   initiallyOpen,
   onOpenSettings,
 }: {
   mission: MissionControl | null;
   status: LoadStatus;
   timezone?: string;
-  botConfigured: boolean;
+  bot: BotState;
   initiallyOpen: boolean;
   onOpenSettings: () => void;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   const ref = useRef<HTMLDivElement | null>(null);
   useDismiss(open, setOpen, ref);
-  const bot = mission?.bot;
   const event = mission?.event;
   const tone: StatusTone =
-    status === "error"
-      ? "danger"
-      : status === "loading"
-        ? "muted"
-        : bot?.lock
-          ? "warn"
-          : bot?.status === "Online" && botConfigured
-          ? "ok"
-          : bot?.status === "Offline"
-            ? "danger"
-            : bot?.status === "Connecting" || bot?.status === "Reconnecting"
-              ? "warn"
-              : "muted";
+    status === "error" ? "danger" : status === "loading" ? "muted" : bot.tone;
   const botText =
     status === "loading"
       ? "Checking"
       : status === "error"
         ? "Not started"
-        : !botConfigured
-          ? "No bot"
-          : bot?.lock === "foreign"
-            ? "Bot elsewhere"
-            : bot?.lock === "lost" || bot?.lock === "free"
-              ? "Bot stopped"
-              : bot?.lock === "unknown"
-                ? "Bot unknown"
-                : bot?.status === "Online"
-          ? "Bot ok"
-          : bot?.status === "Connecting"
-            ? "Bot connecting"
-            : bot?.status === "Reconnecting"
-              ? "Bot reconnecting"
-              : bot?.status === "Offline"
-                ? "Bot offline"
-                : "No bot";
+        : bot.pill;
 
   return (
     <div className="menu-anchor" ref={ref}>
       <button
         type="button"
         className={`status-chip status-chip--${tone}`}
+        data-bot-state={status === "ready" ? bot.kind : undefined}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls="status-popover"
@@ -1621,18 +1603,18 @@ function StatusMenu({
         >
           <div className="popover__head">
             <strong>Bot health</strong>
-            <StatusChip tone={tone}>{bot?.status ?? "Unknown"}</StatusChip>
+            <StatusChip tone={tone}>{bot.chip}</StatusChip>
           </div>
           <p className="popover__detail">
             {status === "error"
               ? "The app did not start. The bot state is unknown."
-              : bot?.detail ?? "Checking the bot."}
+              : bot.detail}
           </p>
           <dl className="popover__facts">
             <dt>Bot</dt>
-            <dd>{bot?.label ?? "Not configured"}</dd>
+            <dd>{mission?.bot?.label ?? "Not configured"}</dd>
             <dt>Last check-in</dt>
-            <dd>{bot?.lastSeen ?? "None yet"}</dd>
+            <dd>{mission?.bot?.lastSeen ?? "None yet"}</dd>
             {event ? (
               <>
                 <dt>Phase</dt>

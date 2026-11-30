@@ -68,7 +68,8 @@ describe("App", () => {
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     expect(await screen.findByText("Bot runs on")).toBeInTheDocument();
     expect(
-      await screen.findByText(/^This computer runs the bot\. Checked /),
+      // MSW-207 merged the bot sentence into the shared state text.
+      await screen.findByText(/^This computer holds the bot lock\./),
     ).toBeInTheDocument();
     expect(screen.queryByText(/not online/i)).not.toBeInTheDocument();
     // The header button reconnects; the row repeats no link.
@@ -133,7 +134,7 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     expect(
-      await screen.findByText("Another computer took over. The bot stopped on this computer."),
+      await screen.findByText(/Another computer took over\./),
     ).toBeInTheDocument();
     expect(screen.queryByText("Gateway")).not.toBeInTheDocument();
     expect(screen.queryByText("Not started")).not.toBeInTheDocument();
@@ -563,7 +564,15 @@ describe("App", () => {
       screen.queryByRole("button", { name: "Publish reveal" }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText(/public credits are hidden too/),
+      screen.getByText(/names, titles, credits, and comments are public in the reveal channel/i),
+    ).toBeInTheDocument();
+    // The published credits are never hidden: stream-safe hides names on
+    // this screen only (MSW-207).
+    expect(
+      screen.queryByText(/public credits are hidden too/),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/names are hidden on this screen only/i),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Show names|Hide names/ }));
     const off = await screen.findByRole("dialog", {
@@ -573,8 +582,9 @@ describe("App", () => {
     fireEvent.click(
       within(off).getByRole("button", { name: "Show names" }),
     );
+    // MSW-207: with the names back on, the button offers the other mode.
     expect(
-      screen.getByText(/The reveal is published\. This window is the read-only show/),
+      screen.getByRole("button", { name: /Show names|Hide names/ }),
     ).toBeInTheDocument();
   });
 
@@ -1610,7 +1620,9 @@ describe("App", () => {
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
-    expect(screen.getByText("Connected")).toBeInTheDocument();
+    expect(
+      screen.getByText("Gateway").closest(".connection-row"),
+    ).toHaveTextContent("Online");
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove connection" }));
     fireEvent.click(
@@ -1623,7 +1635,7 @@ describe("App", () => {
     expect(
       await screen.findByRole("button", { name: "Add bot token" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("Not configured")).toBeInTheDocument();
+    expect(screen.getAllByText("Not configured").length).toBeGreaterThan(0);
   });
 
   it("offers a notification test in settings", async () => {

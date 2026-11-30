@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { countOf } from "./i18n";
 import type {
   EventSummary,
   FillInCandidate,
@@ -92,8 +93,7 @@ function PersonStats({
 }) {
   return (
     <span className="eligible-person__stats">
-      Has edited {person.edits} {person.edits === 1 ? "track" : "tracks"} · claim
-      cap {person.cap}
+      Has edited {countOf(person.edits, "track")} · claim cap {person.cap}
     </span>
   );
 }
@@ -183,9 +183,7 @@ function IneligibleList({
   return (
     <details className="eligible-ineligible" open={open}>
       <summary>
-        <Icon name="chevron-down" size={16} />
-        {people.length} {people.length === 1 ? "person cannot" : "people cannot"}{" "}
-        take it now
+        {countOf(people.length, "person", "people")} cannot take it now
       </summary>
       <ul role="list">
         {people.map((person) => (

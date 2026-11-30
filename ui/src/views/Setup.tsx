@@ -1,3 +1,4 @@
+import { countOf } from "../i18n";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { EventDraft, SetupData } from "../types";
 import { Button, Field, PageHeader, Skeleton, StatusChip, Toggle } from "../components";
@@ -188,7 +189,7 @@ export function SetupView({
                 Claim reminder:{" "}
                 {draft.claimReminderHours === null
                   ? "none"
-                  : `${draft.claimReminderHours} hours after the offer`}
+                  : `${countOf(draft.claimReminderHours, "hour")} after the offer`}
                 . Release time: {draft.asyncReleaseTime}. Expiry:{" "}
                 {draft.expiryProtection === "host_review"
                   ? "host review"
@@ -654,7 +655,7 @@ function BasicsStep({
             label="Release time"
             htmlFor="async-release"
             helpId="async-release-help"
-            help={`The first daily wave starts at this time in ${zone}. The second wave follows two hours later. The release keeps this wall-clock time across a daylight-saving change.`}
+            help={`First wave ${draft.asyncReleaseTime} in ${zone}. The second wave starts two hours later. The release keeps this wall-clock time across a daylight-saving change.`}
           >
             <input
               id="async-release"

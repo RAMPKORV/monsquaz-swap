@@ -1,3 +1,4 @@
+import { countOf, plural } from "../i18n";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { PeopleData, PersonRow } from "../types";
@@ -238,7 +239,8 @@ export function PeopleView({
       </p>
       {gone > 0 ? (
         <p className="field-help">
-          {gone} {gone === 1 ? "person is" : "people are"} left or removed. They
+          {countOf(gone, "person", "people")} {plural(gone, "is", "are")} left or
+          removed. They
           stay in the table with no actions.
         </p>
       ) : null}

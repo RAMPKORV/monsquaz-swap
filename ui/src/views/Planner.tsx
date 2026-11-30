@@ -8,7 +8,7 @@ import type { FillInReview, PlanData, PlanEditCandidate } from "../types";
 import { Button, Dialog, EmptyState, PageHeader, Skeleton, StatusChip } from "../components";
 import { FillInLauncher, type FillInTarget } from "../FillInLauncher";
 import { Icon } from "../icons";
-import { plural } from "../i18n";
+import { countOf, plural } from "../i18n";
 
 
 export function PlannerView({
@@ -589,7 +589,7 @@ export function PlannerView({
                       aria-live="polite"
                     >
                       {!viewAsParticipant && selectedGroup
-                        ? `Highlighting Group ${selectedGroup} · ${selectedGroupCount} tracks. Other tracks stay visible.`
+                        ? `Highlighting Group ${selectedGroup} · ${countOf(selectedGroupCount, "track")}. Other tracks stay visible.`
                         : ""}
                     </span>
                   </div>
@@ -989,7 +989,8 @@ export function PlannerView({
                     <li key={group.name}>
                       <span className="group-list__name">Group {group.name}</span>
                       <span className="group-list__meta">
-                        {group.size} people, {group.tracks} tracks
+                        {countOf(group.size, "person", "people")},{" "}
+                        {countOf(group.tracks, "track")}
                       </span>
                       <span
                         className="group-list__people"

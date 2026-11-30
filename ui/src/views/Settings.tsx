@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { HostSettings, WriterStatus } from "../types";
+import type { BotState } from "../botState";
 import { Button, Field, PageHeader, Skeleton, StatusChip, Toggle } from "../components";
 import { Icon } from "../icons";
 import { BackupCard } from "./Backups";
@@ -22,6 +23,7 @@ const themes: Array<{
 
 export function SettingsView({
   settings,
+  bot,
   dirty,
   onSettings,
   onSave,
@@ -32,10 +34,10 @@ export function SettingsView({
   onRestored,
   onBotStopped,
   onBotLock,
-  botOffReason,
   backupRefresh,
 }: {
   settings: HostSettings;
+  bot: BotState;
   dirty: boolean;
   onSettings: (next: HostSettings) => void;
   onSave: () => void;
@@ -46,7 +48,6 @@ export function SettingsView({
   onRestored: () => void;
   onBotStopped: () => void;
   onBotLock: (writer: WriterStatus | "unknown") => void;
-  botOffReason: "foreign" | "lost" | "free" | "unknown" | null;
   backupRefresh: number;
 }) {
   const [backupDialogOpen, setBackupDialogOpen] = useState(false);
@@ -57,56 +58,8 @@ export function SettingsView({
     onSettings({ ...settings, [key]: value });
   }
 
-  // One place says how the bot is: the card chip. The Bot row explains it in
-  // plain words. The lock wins over the gateway: another computer may run it.
-  const lockState = settings.botConfigured ? botOffReason : null;
-  const connectionTone = !settings.botConfigured
-    ? ("warn" as const)
-    : lockState
-      ? ("warn" as const)
-      : settings.gateway?.state === "online"
-      ? ("ok" as const)
-      : settings.gateway?.state === "reconnecting" ||
-          settings.gateway?.state === "starting"
-        ? ("warn" as const)
-        : settings.gateway
-          ? ("danger" as const)
-          : ("muted" as const);
-  const connectionLabel = !settings.botConfigured
-    ? "Not configured"
-    : lockState === "foreign"
-      ? "Runs elsewhere"
-      : lockState === "lost" || lockState === "free"
-        ? "Stopped"
-        : lockState === "unknown"
-          ? "Unknown"
-          : settings.gateway?.state === "online"
-      ? "Connected"
-      : settings.gateway?.state === "starting"
-        ? "Connecting"
-        : settings.gateway?.state === "reconnecting"
-          ? "Reconnecting"
-          : settings.gateway
-            ? "Offline"
-            : "Stopped";
-  const botLine =
-    lockState === "foreign"
-      ? "Another computer runs the bot. This computer does not send messages."
-      : lockState === "lost"
-        ? "Another computer took over. The bot stopped on this computer."
-        : lockState === "free"
-          ? "No computer runs the bot. Choose Reconnect bot to start it."
-          : lockState === "unknown"
-            ? "The app could not check which computer runs the bot."
-            : !settings.gateway
-              ? "The bot is not running."
-              : settings.gateway.state === "online"
-                ? `Connected to Discord.${settings.gateway.attempt > 0 ? ` Connected after ${settings.gateway.attempt} ${settings.gateway.attempt === 1 ? "retry" : "retries"}.` : ""}`
-                : settings.gateway.state === "starting"
-                  ? "The bot is starting."
-                  : settings.gateway.state === "reconnecting"
-                    ? `Reconnecting, attempt ${settings.gateway.attempt}. Offers and replies wait until the bot is back.${settings.gateway.lastError ? ` ${settings.gateway.lastError}` : ""}`
-                    : settings.gateway.lastError ?? "The bot is not running.";
+  const connectionTone = bot.tone;
+  const connectionLabel = bot.chip;
 
   return (
     <div className="view">
@@ -187,7 +140,7 @@ export function SettingsView({
               </div>
             </div>
 
-            <div className="connection-row">
+            <div className="connection-row" data-bot-state={bot.kind}>
               <span className="connection-row__icon">
                 <Icon name="bot" size={24} />
               </span>
@@ -196,8 +149,9 @@ export function SettingsView({
               </span>
               <div className="connection-row__copy">
                 <span className="field-label">Bot</span>
-                <span className="field-help">{botLine}</span>
+                <span className="field-help">{bot.detail}</span>
               </div>
+              <StatusChip tone={bot.tone}>{bot.chip}</StatusChip>
             </div>
 
             <div className="bot-storage">
@@ -470,15 +424,13 @@ export function SettingsView({
           <BackupCard
             timezone={settings.timezone}
             tokenConfigured={settings.botConfigured}
+            bot={bot}
             onEnterToken={onConfigureBot}
             onRestored={onRestored}
             onBotStopped={onBotStopped}
             onBotLock={onBotLock}
             onDialogChange={setBackupDialogOpen}
             refreshToken={backupRefresh}
-            botOnline={
-              botOffReason === null && settings.gateway?.state === "online"
-            }
           />
         </div>
 

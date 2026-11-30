@@ -1,6 +1,7 @@
 // The host decision queue. Mission control shows the most urgent item as the
 // "Next call" and the rest as compact numbered rows.
 
+import { countOf } from "../../i18n";
 import type { Decision, LateSeed, MissionControl } from "../../types";
 
 export type QueueKind =
@@ -76,16 +77,12 @@ function fromDecision(decision: Decision, mode: "Classic" | "Async"): QueueItem 
   };
 }
 
-function plural(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
-}
-
 function lateSeedItem(seed: LateSeed): QueueItem {
   const { allowed, reason, lateJoinerQuota, trackMinEditors } = seed.feasibility;
   const decline = `Decline sends ${seed.displayName} a short note.`;
   const quotas =
     lateJoinerQuota !== null && trackMinEditors !== null
-      ? ` ${seed.displayName} gets ${plural(lateJoinerQuota, "claim")}. The track needs ${plural(trackMinEditors, "editor")} and goes first until it has them.`
+      ? ` ${seed.displayName} gets ${countOf(lateJoinerQuota, "claim")}. The track needs ${countOf(trackMinEditors, "editor")} and goes first until it has them.`
       : "";
   return {
     id: `late-seed-${seed.id}`,

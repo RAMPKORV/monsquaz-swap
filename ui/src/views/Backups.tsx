@@ -10,6 +10,7 @@ import type {
   WriterStatus,
 } from "../types";
 import { Button, Dialog, Field, Skeleton, StatusPill } from "../components";
+import type { BotState } from "../botState";
 import { Icon } from "../icons";
 import {
   backupNow,
@@ -28,6 +29,7 @@ import {
   takeOverWriter,
 } from "../data/client";
 import { formatInstant, formatStamp, nowSecs } from "../format";
+import { countOf, plural } from "../i18n";
 
 const kindLabel: Record<string, string> = {
   transition: "Before a stage change",
@@ -99,11 +101,11 @@ function eventsText(item: { events: { name: string; state: string }[] }) {
 }
 
 function backupCount(count: number): string {
-  return `${count} ${count === 1 ? "backup" : "backups"}`;
+  return countOf(count, "backup");
 }
 
 function eventCount(count: number): string {
-  return `${count} ${count === 1 ? "event" : "events"}`;
+  return countOf(count, "event");
 }
 
 /** Keep both ends of a long folder name on one line. */
@@ -201,6 +203,7 @@ export function BackupCard({
   onDialogChange,
   refreshToken = 0,
   botOnline = false,
+  bot,
 }: {
   timezone: string;
   tokenConfigured: boolean;
@@ -211,6 +214,8 @@ export function BackupCard({
   onDialogChange?: (open: boolean) => void;
   refreshToken?: number;
   botOnline?: boolean;
+  /** The one bot state that the shell, this card, and Settings share. */
+  bot?: BotState;
 }) {
   const [status, setStatusState] = useState<BackupStatus | null>(null);
   // Report the writer in the same step that stores the status, not in a later
@@ -472,6 +477,7 @@ export function BackupCard({
         : !writer
           ? ("warn" as const)
           : ("muted" as const);
+  const online = bot ? bot.kind === "online" : botOnline;
   const writerHelp = loading
     ? "The app checks which computer runs the bot."
     : !writer
@@ -480,10 +486,10 @@ export function BackupCard({
         ? `Another computer checked in at ${formatInstant(writer.heartbeatAt ?? 0, timezone)}. The bot stays off on this computer while the other computer checks in. If you stopped the other bot, wait 5 minutes, then choose Check again. Take over only if you cannot wait.`
         : writerState === "own"
           ? tokenConfigured
-            ? botOnline
-              ? `This computer runs the bot. Checked ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
-              : `This computer can run the bot, but it is not online. Choose Reconnect bot to start it. Checked ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
-            : "This computer can run the bot. Add the bot token to start the bot."
+            ? online
+              ? `This computer holds the bot lock. The bot is online. Checked at ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
+              : `This computer holds the bot lock. The bot is not online. Choose Reconnect bot to start it. Checked at ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
+            : "This computer holds the bot lock. Add the bot token to start the bot."
           : tokenConfigured
             ? `No computer runs the bot. Choose Reconnect bot to start it. Checked at ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
             : "No computer runs the bot. Add the bot token to start the bot.";
@@ -601,7 +607,7 @@ export function BackupCard({
         <RestoreCheckPanel
           check={status.restoreCheck}
           timezone={timezone}
-          botOnline={botOnline}
+          botOnline={online}
           busy={busy}
           onSendToOthers={() => setDialog("send-to-others")}
         />
@@ -623,7 +629,15 @@ export function BackupCard({
                         ? "The app does not write here while another computer runs the bot."
                         : "Keep this folder off this computer's disk and out of a cloud-synced folder."
                       : "Choose a folder on another disk or a USB drive, not a cloud-synced folder. Automatic backups are off until you choose a folder."}
-
+              {status?.folderName && !folderError && !(problem && !status) ? (
+                <>
+                  {" "}
+                  The app keeps the newest{" "}
+                  {countOf(status.keepTransition, "backup")} from stage changes
+                  and manual backups, and the newest{" "}
+                  {countOf(status.keepDaily, "daily backup")}.
+                </>
+              ) : null}
             </span>
           </div>
           <span className="channel-map__value channel-map__value--path">
@@ -640,7 +654,7 @@ export function BackupCard({
             )}
           </span>
         </div>
-        <div className="channel-map__row">
+        <div className="channel-map__row" data-bot-state={bot?.kind}>
           <div>
             <span className="field-label">Bot runs on</span>
             <span className="field-help">{writerHelp}</span>
@@ -951,7 +965,7 @@ const sendToOthersDone =
   "The bot sends again to every participant whose DMs it read.";
 
 function people(count: number): string {
-  return count === 1 ? "1 participant" : `${count} participants`;
+  return countOf(count, "participant");
 }
 
 /** Why the check stopped, and what the host does next. */
@@ -1035,7 +1049,7 @@ function RestoreCheckPanel({
         <p>
           The bot sends again to every participant whose DMs it read.{" "}
           {people(check.unreadParticipants)} still{" "}
-          {check.unreadParticipants === 1 ? "waits" : "wait"}: the bot sends
+          {plural(check.unreadParticipants, "waits", "wait")}: the bot sends
           them no offer, no file, and no DM until it can read their DMs. To
           stop the wait, remove the participant in People.
         </p>
@@ -1104,7 +1118,7 @@ function SendToOthersDialog({
     >
       <p>
         The bot sends again to every participant whose DMs it read.{" "}
-        {people(waiting)} still {waiting === 1 ? "waits" : "wait"}: the bot
+        {people(waiting)} still {plural(waiting, "waits", "wait")}: the bot
         sends them no offer, no file, and no DM until it can read their DMs, or
         until you remove them in People. The audit log records your choice.
       </p>
@@ -2054,7 +2068,9 @@ function RestoreWizard({
               </>
             ) : (
               "."
-            )}
+            )}{" "}
+            The check passed for the event data and{" "}
+            {countOf(preview.files, "file")}.
             {preview.appVersion !== APP_VERSION
               ? ` This backup was made by app version ${preview.appVersion}. The app is version ${APP_VERSION}.`
               : ""}
@@ -2078,7 +2094,7 @@ function RestoreWizard({
                   <p>
                     {stalenessText[preview.staleness]}
                     {preview.staleness === "older"
-                      ? ` The current event data has ${preview.newerEntries} newer audit ${preview.newerEntries === 1 ? "entry" : "entries"}.`
+                      ? ` The current event data has ${countOf(preview.newerEntries, "newer audit entry", "newer audit entries")}.`
                       : ""}
                   </p>
                 </div>
@@ -2171,9 +2187,7 @@ function RestoreWizard({
                   ? " A damaged backup is marked. Choose another backup."
                   : ""}
                 {dense
-                  ? ` ${complete.length} complete ${
-                      complete.length === 1 ? "backup" : "backups"
-                    } in this folder.${
+                  ? ` ${countOf(complete.length, "complete backup")} in this folder.${
                       incomplete > 0
                         ? ` The app does not list ${incomplete} ${
                             incomplete === 1

@@ -1665,9 +1665,9 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
         warnings.push(PlannerWarningDto {
             id: format!("group-fallback-{}", phase.index),
             severity: "warn".to_string(),
-            title: "The planner used the global pool in a phase".to_string(),
+            title: format!("Phase {} used the global pool", phase.index + 1),
             detail: format!(
-                "Phase {} could not fill inside its groups. It uses all tracks and preserves the seen ledger. Later phases try groups again.",
+                "Phase {} could not fill inside its groups, so it uses every track and keeps the seen ledger.",
                 phase.index + 1
             ),
         });

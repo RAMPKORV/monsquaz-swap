@@ -496,10 +496,10 @@ export function BackupCard({
             ? bot.kind === "online"
               ? `This computer runs the bot. Checked ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
               : `This computer can run the bot, but it is not online. Choose Reconnect bot to start it. Checked ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
-            : "This computer can run the bot. Add the bot token to start the bot."
+            : "This computer can run the bot. Add the bot key to start the bot."
           : tokenConfigured
             ? `No computer runs the bot. Choose Reconnect bot to start it. Checked at ${formatInstant(status?.checkedAt ?? 0, timezone)}.`
-            : "No computer runs the bot. Add the bot token to start the bot.";
+            : "No computer runs the bot. Add the bot key to start the bot.";
   const writeBlocked = foreign || Boolean(lostLockAt);
   // The Bot runs on row explains the lock; this note only says why the
   // buttons above are off.
@@ -571,7 +571,7 @@ export function BackupCard({
           <p className="card__subtitle">
             Each backup holds participant data, stored track files, and the
             audit log. The app backs up before the event moves to a new stage
-            and once a day while the app runs. Backups never hold the bot token.
+            and once a day while the app runs. Backups never hold the bot key.
           </p>
         </div>
         <StatusPill tone={statusTone}>{statusLabel}</StatusPill>
@@ -670,7 +670,7 @@ export function BackupCard({
                   this computer.{" "}
                   {foreign
                     ? "The other computer still checks in. If you stopped the other bot, wait 5 minutes, then choose Check again. Take over only if you cannot wait."
-                    : `Choose Check again to clear the takeover. Then ${tokenConfigured ? "Reconnect bot" : "add the bot token"} to start the bot, or Back up now.`}
+                    : `Choose Check again to clear the takeover. Then ${tokenConfigured ? "Reconnect bot" : "add the bot key"} to start the bot, or Back up now.`}
                 </span>
               </p>
             ) : null}
@@ -961,7 +961,7 @@ export function BackupCard({
             every event on this computer. If you stopped the other bot, wait 5
             minutes, then choose Check again. Take over only if you cannot
             wait. Then choose{" "}
-            {tokenConfigured ? "Reconnect bot" : "Add bot token"} to start the
+            {tokenConfigured ? "Reconnect bot" : "Add bot key"} to start the
             bot.
           </p>
         </TypedConfirm>
@@ -985,7 +985,7 @@ function restoreBlockText(check: RestoreCheck): string {
   const who = people(check.unreadParticipants);
   switch (check.blockedReason) {
     case "other_bot":
-      return "The bot that is connected now is not the bot that was connected when the backup was made, so it cannot read those DMs. Connect the same bot account as the backup. Backups never hold the bot token, so enter that account's token again.";
+      return "The bot that is connected now is not the bot that was connected when the backup was made, so it cannot read those DMs. Connect the same bot account as the backup. Backups never hold the bot key, so enter that account's key again.";
     case "offline":
       return "The bot could not reach Discord, so it could not read its DMs. Choose Reconnect bot, or send to the others.";
     case "no_access":
@@ -1066,7 +1066,7 @@ function RestoreCheckPanel({
     : "";
   const noToken =
     bot.kind === "restored-no-token" || bot.kind === "not-configured";
-  const reconnectLabel = noToken ? "Add bot token" : "Reconnect bot";
+  const reconnectLabel = noToken ? "Add bot key" : "Reconnect bot";
   if (check.state === "blocked") {
     return (
       <div id="restore-check">
@@ -1827,13 +1827,13 @@ function RestoreWizard({
         icon="bot"
         onClick={onEnterToken}
       >
-        {tokenConfigured ? "Reconnect bot" : "Add bot token"}
+        {tokenConfigured ? "Reconnect bot" : "Add bot key"}
       </Button>
     </>
   ) : restoreFailed ? (
     <>
       <Button variant="secondary" disabled={busy !== null} onClick={onEnterToken}>
-        {tokenConfigured ? "Reconnect bot" : "Add bot token"}
+        {tokenConfigured ? "Reconnect bot" : "Add bot key"}
       </Button>
       <Button variant="primary" disabled={busy !== null} onClick={backToChoice}>
         Choose another backup
@@ -2044,7 +2044,7 @@ function RestoreWizard({
           <p>
             {bot.detail}
             {tokenConfigured
-              ? " The bot token stays in the operating system keychain."
+              ? " The bot key stays in the operating system keychain."
               : ""}
           </p>
           {preview?.staleness !== "none" ? (

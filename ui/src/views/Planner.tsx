@@ -253,7 +253,7 @@ export function PlannerView({
       <div className="view">
         <PageHeader
           title="Queue"
-          description="Async events have one queue. People claim a track when they are ready."
+          description="This event uses the queue. People claim a track when they are ready."
         />
         <EmptyState
           icon="shuffle"

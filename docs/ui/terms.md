@@ -31,10 +31,13 @@ a domain word or a DTO value:
 - Bot state in the top-bar pill only. The round shows in Mission control.
 - Mode choice labels are "Rounds" and "Queue". `Classic` and `Async` stay the
   DTO values, and the mode name appears only when the consequence differs.
+  Event facts and phase lines use the same two labels.
 - The join step says "how many tracks you will edit (5–20)". "Claim cap" stays
   the host term for the limit; the participant reads the plain number.
-- Bot token window: the field label is "Bot key (a long password you copy)".
-  The rest of the app keeps "bot token".
+- The value the host pastes is a "bot key". Discord calls it a token, so one
+  help line says "Discord calls this a token." and the step quotes Discord's
+  own "Reset Token" button. No other interface copy uses "token" (the gate
+  rule is `token-word` in `scripts/copy-lint.mjs`).
 
 Only unambiguous synonyms are gated. Words whose meaning depends on the sentence
 (for example "wave" for the handoff cycle against "release" for the daily

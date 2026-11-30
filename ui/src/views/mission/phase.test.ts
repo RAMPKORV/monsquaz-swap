@@ -242,7 +242,7 @@ describe("async wave lines", () => {
       /^Nothing needs you\. Wave 2 releases /,
     );
     expect(missionPhaseLine(async, "Europe/Stockholm", overview)).toMatch(
-      /^Async queue · wave 2 · next release /,
+      /^Queue · wave 2 · next release /,
     );
   });
 });

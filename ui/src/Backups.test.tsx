@@ -616,7 +616,7 @@ describe("BackupCard", () => {
   });
 
   // scenario: A restore keeps the bot token
-  it("offers Add bot token when no token exists", async () => {
+  it("offers Add bot key when no token exists", async () => {
     renderCard({
       tokenConfigured: false,
       bot: botState({
@@ -632,16 +632,16 @@ describe("BackupCard", () => {
     fireEvent.change(input, { target: { value: "RESTORE" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
     expect(
-      await within(dialog).findByText(/This computer has no bot token/i),
+      await within(dialog).findByText(/This computer has no bot key/i),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByRole("button", { name: "Add bot token" }),
+      within(dialog).getByRole("button", { name: "Add bot key" }),
     ).toBeInTheDocument();
     expect(
       within(dialog).queryByText(/Take over are in the Bot runs on row/i),
     ).not.toBeInTheDocument();
     expect(
-      within(dialog).getByText(/Add the bot token to start it and check its messages/i),
+      within(dialog).getByText(/Add the bot key to start it and check its messages/i),
     ).toBeInTheDocument();
   });
 
@@ -1018,10 +1018,10 @@ describe("BackupCard", () => {
       }),
     });
     expect(
-      await screen.findByText(/Add the bot token to start it and check its messages/i),
+      await screen.findByText(/Add the bot key to start it and check its messages/i),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Add bot token" }),
+      screen.getByRole("button", { name: "Add bot key" }),
     ).toBeInTheDocument();
   });
 

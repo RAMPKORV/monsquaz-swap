@@ -134,7 +134,7 @@ export async function demoMissionControl(
     mission.bot = {
       status: "Not configured",
       label: "No bot connected",
-      detail: "Connect a bot token to send offers and collect files.",
+      detail: "Connect a bot key to send offers and collect files.",
       lastSeen: null,
     };
   }
@@ -153,7 +153,7 @@ export async function demoMissionControl(
       status: "Offline",
       label: mission.bot.label,
       detail:
-        "Discord rejected the bot token. Offers and receipts wait in the outbox.",
+        "Discord rejected the bot key. Offers and receipts wait in the outbox.",
       lastSeen: null,
     };
   }
@@ -251,7 +251,7 @@ export async function demoSettings(scenario: Scenario): Promise<HostSettings> {
       attempt: 3,
       lastError:
         scenario === "offline"
-          ? "Discord rejected the bot token"
+          ? "Discord rejected the bot key"
           : "Discord is not answering",
       connectedAt: null,
       handlerErrors: 0,

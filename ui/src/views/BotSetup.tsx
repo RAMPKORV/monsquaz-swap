@@ -89,7 +89,7 @@ export function BotSetupDialog({
           where: "token",
           code: "MSW-BOT-001",
           message:
-            "Discord rejected this token. Copy it again from the Bot tab in the Discord Developer Portal. Do not use the client secret.",
+            "Discord rejected this key. Copy it again from the Bot tab in the Discord Developer Portal. Do not use the client secret.",
           focusId: "bot-token",
         }
       : demoErrorKey === "test"
@@ -352,7 +352,7 @@ export function BotSetupDialog({
 
   const busyLabel =
     busy === "validate"
-      ? "Checking the bot token."
+      ? "Checking the bot key."
       : busy === "channels"
         ? "Loading the server channels."
         : busy === "save"
@@ -368,9 +368,9 @@ export function BotSetupDialog({
     : startBlocked
       ? lockHelp
       : !saved && token.trim().length === 0
-        ? "Validate the bot token to save the connection."
+        ? "Check the bot key to save the connection."
         : token.trim().length > 0 && preview === null
-          ? "Validate the token before you save."
+          ? "Check the key before you save."
           : !guildId
             ? "Choose a server that the bot can join."
             : !announcementId || !revealId
@@ -433,7 +433,7 @@ export function BotSetupDialog({
           ? { tone: "ok", text: `Bot joined ${next.name}.` }
           : {
               tone: "ok",
-              text: "Token accepted. Choose the server and the channels.",
+              text: "Key accepted. Choose the server and the channels.",
             },
     );
   }
@@ -511,7 +511,7 @@ export function BotSetupDialog({
           ? noChannelWarning(handleRefresh)
           : {
               tone: "ok",
-              text: "Token accepted. Choose the server and the channels.",
+              text: "Key accepted. Choose the server and the channels.",
             },
       );
     } catch (nextError) {
@@ -594,7 +594,7 @@ export function BotSetupDialog({
       setError({
         where: "token",
         code: "MSW-BOT-001",
-        message: "Paste the bot token to refresh the server list.",
+        message: "Paste the bot key to refresh the server list.",
       });
       return;
     }
@@ -922,8 +922,8 @@ export function BotSetupDialog({
                 <span>
                   <strong>Use this session only</strong>
                   <small>
-                    The token is stored only until you quit the app. The bot
-                    stops then. Add the token again after a restart.
+                    The key is stored only until you quit the app. The bot
+                    stops then. Add the key again after a restart.
                   </small>
                 </span>
               </label>
@@ -939,7 +939,7 @@ export function BotSetupDialog({
           label="Bot key (a long password you copy)"
           htmlFor="bot-token"
           helpId="bot-token-help"
-          help="Like a key to your group. Only you see it."
+          help="Discord calls this a token. Like a key to your group. Only you see it."
         >
           <div className="bot-token-row">
             <input
@@ -977,14 +977,14 @@ export function BotSetupDialog({
               onClick={handleValidate}
               disabled={!canValidate}
             >
-              {busy === "validate" ? "Checking…" : "Validate token"}
+              {busy === "validate" ? "Checking…" : "Check key"}
             </Button>
           </div>
         </Field>
       ) : null}
       {showTokenField ? (
         <p className="field-help" id="bot-token-share">
-          Never share this token with anyone.
+          Never share this key with anyone.
         </p>
       ) : null}
       {error?.where === "token" ? <ErrorNote error={error} /> : null}
@@ -1241,8 +1241,8 @@ export function BotSetupDialog({
           <span>
             <strong>Use this session only</strong>
             <small>
-              The token is stored only until you quit the app. The bot stops
-              then. Add the token again after a restart.
+              The key is stored only until you quit the app. The bot stops
+              then. Add the key again after a restart.
             </small>
           </span>
         </label>
@@ -1373,8 +1373,8 @@ export function BotSetupDialog({
             <span className="field-label">Remove this connection</span>
             <span className="field-help">
               {settings.tokenStorage === "session"
-                ? "Deletes the stored token for this session and the channel choices. "
-                : "Deletes the stored token and the channel choices. "}
+                ? "Deletes the stored key for this session and the channel choices. "
+                : "Deletes the stored key and the channel choices. "}
               The bot goes offline and stops sending messages until you connect
               it again. Discord messages stay on Discord.
             </span>
@@ -1425,7 +1425,7 @@ export function BotSetupDialog({
             connect it again.
           </p>
           <p className="field-help">
-            Discord messages stay on Discord. The stored token and the channel
+            Discord messages stay on Discord. The stored key and the channel
             choices are deleted from this computer.
           </p>
         </Dialog>
@@ -1544,7 +1544,7 @@ function describeError(error: unknown, where: Where): BotError {
       where: "token",
       code: "MSW-BOT-001",
       message:
-        "Discord rejected this token. Copy it again from the Bot tab in the Discord Developer Portal. Do not use the client secret.",
+        "Discord rejected this key. Copy it again from the Bot tab in the Discord Developer Portal. Do not use the client secret.",
     };
   }
   if (lower.includes("shares no guild") || lower.includes("no mutual")) {

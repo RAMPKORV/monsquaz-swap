@@ -720,7 +720,7 @@ export function PeopleView({
         >
           {data.event?.mode === "Async" ? (
             <p>
-              Async events send offers in waves, so an away range does not
+              This event sends offers in waves, so an away range does not
               change a plan. Use Pause to stop this person&apos;s offers until
               they are ready again.
             </p>

@@ -171,7 +171,7 @@ describe("BotSetupDialog channel mapping", () => {
     const dialog = open("Robin");
     expect(within(dialog).queryByLabelText("Bot key (a long password you copy)")).toBeNull();
     expect(
-      within(dialog).queryByText(/paste the bot token again/i),
+      within(dialog).queryByText(/paste the bot key again/i),
     ).toBeNull();
 
     fireEvent.click(
@@ -219,10 +219,10 @@ describe("BotSetupDialog channel mapping", () => {
     expect((guide as HTMLDetailsElement).open).toBe(true);
     expect(guide!.querySelectorAll("li")).toHaveLength(3);
     expect(
-      within(dialog).getByText("Like a key to your group. Only you see it."),
+      within(dialog).getByText("Discord calls this a token. Like a key to your group. Only you see it."),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText("Never share this token with anyone."),
+      within(dialog).getByText("Never share this key with anyone."),
     ).toBeInTheDocument();
   });
 
@@ -236,7 +236,7 @@ describe("BotSetupDialog channel mapping", () => {
       target: { value: NEW_TOKEN },
     });
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Validate token" }),
+      within(dialog).getByRole("button", { name: "Check key" }),
     );
     expect(
       await within(dialog).findByRole("combobox", { name: "Server" }),
@@ -294,7 +294,7 @@ async function openWaiting() {
   fireEvent.change(screen.getByLabelText("Bot key (a long password you copy)"), {
     target: { value: TOKEN },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
+  fireEvent.click(screen.getByRole("button", { name: "Check key" }));
   await screen.findByRole("heading", { name: "Waiting for the bot to join" });
   return { ...view, onClose, onSaved };
 }
@@ -403,8 +403,8 @@ describe("bot join detection", () => {
     fireEvent.change(screen.getByLabelText("Bot key (a long password you copy)"), {
       target: { value: TOKEN },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
-    await screen.findByText(/token accepted/i);
+    fireEvent.click(screen.getByRole("button", { name: "Check key" }));
+    await screen.findByText(/key accepted/i);
     fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
 
     const notice = (
@@ -438,7 +438,7 @@ describe("bot join detection", () => {
     fireEvent.change(screen.getByLabelText("Bot key (a long password you copy)"), {
       target: { value: TOKEN },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check key" }));
 
     const notice = (
       await screen.findByText(/no text channels/i)
@@ -481,7 +481,7 @@ describe("bot join detection", () => {
     fireEvent.change(screen.getByLabelText("Bot key (a long password you copy)"), {
       target: { value: TOKEN },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check key" }));
     await screen.findByRole("heading", { name: "Waiting for the bot to join" });
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
 

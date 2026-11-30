@@ -11,9 +11,9 @@ test("the host runs an async queue from intake to the reveal", async ({
 
   // Connect the bot.
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Add bot token" }).click();
+  await page.getByRole("button", { name: "Add bot key" }).click();
   await page.locator("#bot-token").fill(token);
-  await page.getByRole("button", { name: "Validate token" }).click();
+  await page.getByRole("button", { name: "Check key" }).click();
   await expect(page.getByText("Monsquaz Test Bot")).toBeVisible();
   await page
     .locator("#bot-guild")
@@ -64,7 +64,7 @@ test("the host runs an async queue from intake to the reveal", async ({
     .getByRole("button", { name: "Close and lock roster", exact: true })
     .click();
   await expect(page.locator(".toast")).toContainText("Seed intake closed");
-  await page.getByRole("button", { name: "Start async queue" }).click();
+  await page.getByRole("button", { name: "Start queue" }).click();
   await waitEvent(bridge, "Active");
   await expect(
     page.getByRole("heading", { name: "Queue", exact: true }),

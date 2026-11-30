@@ -217,9 +217,9 @@ describe("App", () => {
       {
         url: "?demo=1&bot=0&view=settings&dialog=restore&restore=done",
         kind: "restored-no-token",
-        pill: "No bot token",
-        chip: "No bot token",
-        detail: /The restore stopped the bot\. This computer has no bot token/i,
+        pill: "No bot key",
+        chip: "No bot key",
+        detail: /The restore stopped the bot\. This computer has no bot key/i,
         restoreCard: true,
       },
       {
@@ -227,7 +227,7 @@ describe("App", () => {
         kind: "offline",
         pill: "Bot offline",
         chip: "Offline",
-        detail: /Discord rejected the bot token/i,
+        detail: /Discord rejected the bot key/i,
         restoreCard: false,
       },
       {
@@ -281,6 +281,36 @@ describe("App", () => {
     expect(
       within(facts).queryByRole("button", { name: "App settings" }),
     ).not.toBeInTheDocument();
+  });
+
+  // MSW-238: the same two names on the setup card and in Event facts.
+  it("names a rounds event Mode Rounds", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const facts = screen.getByRole("complementary", { name: "Event facts" });
+    const mode = within(facts).getByText("Mode").closest("div")!;
+    expect(within(mode).getByText("Rounds")).toBeInTheDocument();
+    expect(facts.textContent).not.toMatch(/Classic|Async/);
+  });
+
+  it("names a queue event Mode Queue", async () => {
+    setUrl("?demo=1&state=async&view=mission");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Async Autumn Queue" });
+    const facts = screen.getByRole("complementary", { name: "Event facts" });
+    const mode = within(facts).getByText("Mode").closest("div")!;
+    expect(within(mode).getByText("Queue")).toBeInTheDocument();
+    expect(facts.textContent).not.toMatch(/Classic|Async/);
+  });
+
+  it("offers the two mode names on the setup card", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(screen.getByRole("radio", { name: /^Rounds/ })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /^Queue/ })).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /^Classic/ })).toBeNull();
+    expect(screen.queryByRole("radio", { name: /^Async/ })).toBeNull();
   });
 
   it("names the real swap cadence, never a literal K", async () => {
@@ -675,7 +705,7 @@ describe("App", () => {
     setUrl("?demo=1&state=offline&view=settings");
     render(<App />);
     expect(
-      await screen.findByText(/Discord rejected the bot token/i),
+      await screen.findByText(/Discord rejected the bot key/i),
     ).toBeInTheDocument();
     expect(screen.getAllByText("Offline").length).toBeGreaterThan(0);
   });
@@ -1943,7 +1973,7 @@ describe("App", () => {
     setUrl("?demo=1&view=settings&bot=0&dialog=restore&restore=done");
     render(<App />);
     expect(
-      await screen.findByText(/this computer has no bot token/i, {}, { timeout: 5000 }),
+      await screen.findByText(/this computer has no bot key/i, {}, { timeout: 5000 }),
     ).toBeInTheDocument();
   });
 
@@ -2096,9 +2126,9 @@ describe("App", () => {
           "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check key" }));
     expect(
-      await screen.findByText(/token accepted/i),
+      await screen.findByText(/key accepted/i),
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Server")).toBeInTheDocument();
     expect(screen.getByLabelText("Announcement channel")).toHaveValue(
@@ -2148,8 +2178,8 @@ describe("App", () => {
           "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
-    await screen.findByText(/token accepted/i);
+    fireEvent.click(screen.getByRole("button", { name: "Check key" }));
+    await screen.findByText(/key accepted/i);
     expect(screen.queryByText(/the reveal will post in/i)).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Reveal channel"), {
       target: { value: "1184276040001" },
@@ -2193,8 +2223,8 @@ describe("App", () => {
           "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
-    await screen.findByText(/token accepted/i);
+    fireEvent.click(screen.getByRole("button", { name: "Check key" }));
+    await screen.findByText(/key accepted/i);
     const host = within(dialog).getByLabelText("Host channel");
     // DEFAULT: empty means the announcement channel.
     expect(host).toHaveValue("");
@@ -2217,9 +2247,9 @@ describe("App", () => {
     fireEvent.change(screen.getByLabelText("Bot key (a long password you copy)"), {
       target: { value: "short" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check key" }));
     expect(
-      await screen.findByText(/discord rejected this token/i),
+      await screen.findByText(/discord rejected this key/i),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Save connection" }),
@@ -2241,8 +2271,8 @@ describe("App", () => {
           "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
-    await screen.findByText(/token accepted/i, {}, { timeout: 3_000 });
+    fireEvent.click(screen.getByRole("button", { name: "Check key" }));
+    await screen.findByText(/key accepted/i, {}, { timeout: 3_000 });
     expect(within(dialog).getByText("Monsquaz Bot")).toBeInTheDocument();
     expect(within(dialog).queryByText(/1184276038192/)).not.toBeInTheDocument();
     fireEvent.change(token, {
@@ -2273,8 +2303,8 @@ describe("App", () => {
           "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
-    await screen.findByText(/token accepted/i);
+    fireEvent.click(screen.getByRole("button", { name: "Check key" }));
+    await screen.findByText(/key accepted/i);
     fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
     expect(
       await screen.findByText(/connection saved\. send a test direct message/i),
@@ -2301,8 +2331,8 @@ describe("App", () => {
           "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
-    await screen.findByText(/token accepted/i);
+    fireEvent.click(screen.getByRole("button", { name: "Check key" }));
+    await screen.findByText(/key accepted/i);
     fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
     await screen.findByText(/connection saved\. send a test direct message/i);
     // D-077: the app knows the owner, so the host does not type an id.
@@ -2461,8 +2491,8 @@ describe("App", () => {
           "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
       },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
-    await screen.findByText(/token accepted/i);
+    fireEvent.click(screen.getByRole("button", { name: "Check key" }));
+    await screen.findByText(/key accepted/i);
     fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
     expect(
       await screen.findByText(/does not provide a keychain/i),
@@ -2500,7 +2530,7 @@ describe("App", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(
-      await screen.findByRole("button", { name: "Add bot token" }),
+      await screen.findByRole("button", { name: "Add bot key" }),
     ).toBeInTheDocument();
     expect(screen.getByText("Not configured")).toBeInTheDocument();
   });

@@ -266,7 +266,7 @@ export async function validateBotToken(token: string): Promise<BotPreview> {
       !/^[A-Za-z0-9._-]+$/.test(value)
     ) {
       throw new HostError(
-        "The token does not have the expected shape.",
+        "The key does not have the expected shape.",
         "MSW-BOT-001",
       );
     }

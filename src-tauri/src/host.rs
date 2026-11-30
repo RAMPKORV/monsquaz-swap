@@ -3915,9 +3915,9 @@ fn mission_control_with_health(
     } else if settings_json.mode == Mode::Async {
         Some(NextActionDto {
             eyebrow: "Next action".to_string(),
-            title: "Start the async queue".to_string(),
+            title: "Start the queue".to_string(),
             detail: "The roster is locked. Starting the queue freezes the claim and edit windows and opens the first release wave.".to_string(),
-            action_label: "Start async queue".to_string(),
+            action_label: "Start queue".to_string(),
             secondary_label: None,
             tone: "attention".to_string(),
         })
@@ -4158,11 +4158,10 @@ fn mission_control_with_health(
     let mut facts = vec![
         EventFactDto {
             label: "Mode".to_string(),
+            // The two names the host chose on the setup card (MSW-238).
             value: match settings_json.mode {
-                // The round count is unknown until the roster locks.
-                Mode::Classic if event_summary.total_rounds == 0 => "Classic".to_string(),
-                Mode::Classic => format!("Classic, {} rounds", event_summary.total_rounds),
-                Mode::Async => "Async queue".to_string(),
+                Mode::Classic => "Rounds".to_string(),
+                Mode::Async => "Queue".to_string(),
             },
         },
         EventFactDto {
@@ -4473,7 +4472,7 @@ fn bot_health(
         BotHealthDto {
             status: "Not configured".to_string(),
             label: "No bot connected".to_string(),
-            detail: "Connect a bot token to send offers and collect files.".to_string(),
+            detail: "Connect a bot key to send offers and collect files.".to_string(),
             last_seen: None,
         }
     } else if let Some(health) = gateway {

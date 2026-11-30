@@ -630,10 +630,10 @@ export default function App() {
       setToast("Review the decisions below. Nothing moves until you choose.");
       return;
     }
-    if (label === "Start async queue") {
+    if (label === "Start queue") {
       try {
         await startAsyncEvent();
-        setToast("The async queue is open. Dispatch the first wave when ready.");
+        setToast("The queue is open. Dispatch the first wave when ready.");
         reloadView();
       } catch (error) {
         showError(`Could not start the queue. ${errorDetail(error)}`);

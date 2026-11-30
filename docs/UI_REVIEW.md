@@ -146,6 +146,34 @@ Check:
 - touch targets;
 - localization-ready strings.
 
+### Wave 3b — AI-slop and template look (unslop-anything)
+
+Run the `unslop-anything` skill (installed at `~/.agents/skills/unslop-anything`)
+as an independent reviewer on the captured matrix. It answers one question the
+other waves do not ask: does this look like a generated app rather than this
+app?
+
+Check:
+
+- the detector: `npx unslop-anything detect --json ui/src`, every finding with
+  its rule id and line (purple gradients, nested cards, decorative status dots,
+  gradient text, glow shadows, emoji icons, unvirtualized lists, invented
+  stats, "Oops! Something went wrong", tracked-caps eyebrows, tinted icon
+  squares, `transition-all`, cards that grow on hover);
+- the screens: the tasteful default (white cards, thin gray borders, one blue
+  accent, a dot beside every label) is a finding when it makes two different
+  states look alike;
+- the review-derived complaints that a design pass can fix: a control that
+  moved or vanished, a popup in the way, a label that lies, text that ignores
+  the user's font size.
+
+A finding is a `must-fix` when it hides a state, lies about it, or blocks the
+task; otherwise `should-fix`. Keep a chart at `.unslop-anything/chart.md` for
+the choices that are deliberate brand, so a later treatment does not flatten
+them. The detector is wired into `scripts/check.sh` through
+`scripts/slop-check.sh` once the baseline is clean; until then it runs as a
+review step and the findings are recorded in `docs/ui/reviews/`.
+
 ### Wave 4 — Final polish (M8)
 
 Repeat the matrix after the full event loop exists. Check density at real data

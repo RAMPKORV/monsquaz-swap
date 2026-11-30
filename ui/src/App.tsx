@@ -117,6 +117,40 @@ const utilityItems: Array<{ view: ViewKey; label: string; icon: IconName }> = [
   { view: "settings", label: "Settings", icon: "settings" },
 ];
 
+/** A confirmation is readable five times over; longer would only linger. */
+const TOAST_DWELL_MS = 5000;
+
+export type ToastTone = "success" | "info" | "warning" | "error";
+
+/**
+ * Everything the host must act on stays until dismissed. A confirmation or a
+ * preview leaves on its own. The copy is host-written, so the prefix decides.
+ */
+export function toastTone(text: string): ToastTone {
+  if (
+    text.startsWith("Could not") ||
+    text.startsWith("Notifications are blocked")
+  ) {
+    return "error";
+  }
+  if (
+    text.startsWith("Reveal blocked") ||
+    text.startsWith("Resolve ") ||
+    text.startsWith("The bot asks ")
+  ) {
+    return "warning";
+  }
+  if (text.startsWith("Preview:")) {
+    return "info";
+  }
+  return "success";
+}
+
+function isTransientToast(text: string): boolean {
+  const tone = toastTone(text);
+  return tone === "success" || tone === "info";
+}
+
 export default function App() {
   const scenario = useMemo<Scenario>(() => initialScenario(), []);
   const demo = useMemo(() => isDemoMode(), []);
@@ -258,14 +292,14 @@ export default function App() {
     return value === "light" || value === "dark" ? value : "system";
   });
   const [systemTheme, setSystemTheme] = useState<Theme>("dark");
-  // The tone comes from the caller, not from the words: an error is an
-  // alert with the alert icon, anything else a polite status.
-  const [toast, setToastState] = useState<{ text: string; tone: "ok" | "error" } | null>(
+  const [toast, setToastState] = useState<{ text: string; id: number } | null>(
     null,
   );
-  const setToast = (text: string | null) =>
-    setToastState(text === null ? null : { text, tone: "ok" });
-  const showError = (text: string) => setToastState({ text, tone: "error" });
+  const [toastHovered, setToastHovered] = useState(false);
+  const [toastFocused, setToastFocused] = useState(false);
+  const toastId = useRef(0);
+  const toastDwellLeft = useRef(TOAST_DWELL_MS);
+  const toastTouched = useRef(false);
   const [botDialogOpen, setBotDialogOpen] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "bot",
   );
@@ -278,6 +312,56 @@ export default function App() {
       isDemoMode() &&
       new URLSearchParams(window.location.search).get("palette") === "1",
   );
+
+  function setToast(text: string | null) {
+    toastTouched.current = true;
+    setToastHovered(false);
+    setToastFocused(false);
+    setToastState(text === null ? null : { text, id: ++toastId.current });
+  }
+
+  // An error is an alert that stays until dismissed; the words carry the tone.
+  const showError = (text: string) => setToast(text);
+
+  // A screen change clears a stale confirmation. A toast that the same action
+  // just produced, such as a save that closes its dialog, stays.
+  useEffect(() => {
+    if (toastTouched.current) {
+      return;
+    }
+    setToastState((current) =>
+      current && isTransientToast(current.text) ? null : current,
+    );
+  }, [view, botDialogOpen, paletteOpen]);
+
+  useEffect(() => {
+    toastTouched.current = false;
+  });
+
+  // Each message gets the full dwell window. A pause keeps what is left, so
+  // leaving the toast does not restart it.
+  useEffect(() => {
+    toastDwellLeft.current = TOAST_DWELL_MS;
+  }, [toast?.id]);
+
+  const toastPaused = toastHovered || toastFocused;
+  useEffect(() => {
+    if (!toast || !isTransientToast(toast.text) || toastPaused) {
+      return;
+    }
+    const startedAt = Date.now();
+    const remaining = toastDwellLeft.current;
+    const timer = window.setTimeout(() => {
+      setToastState(null);
+    }, remaining);
+    return () => {
+      window.clearTimeout(timer);
+      toastDwellLeft.current = Math.max(
+        0,
+        remaining - (Date.now() - startedAt),
+      );
+    };
+  }, [toast, toastPaused]);
 
   const resolvedTheme: Theme =
     themeChoice === "system" ? systemTheme : themeChoice;
@@ -1300,24 +1384,6 @@ export default function App() {
       </div>
     );
 
-  const toastBody = toast ? (
-    <div className={`toast toast--${toast.tone}`}>
-      <Icon name={toast.tone === "error" ? "alert" : "check"} size={18} />
-      <span>{toast.text}</span>
-      <button
-        type="button"
-        className="toast__close"
-        aria-label="Dismiss message"
-        onClick={() => {
-          setToast(null);
-          focusMainHeading();
-        }}
-      >
-        <Icon name="x" size={16} />
-      </button>
-    </div>
-  ) : null;
-
   return (
     <>
       <a className="skip-link" href="#main">
@@ -1402,14 +1468,41 @@ export default function App() {
         onToggleTheme={toggleTheme}
       />
 
-      {/* Both live regions stay in the page, empty until a message comes, so
-          a screen reader announces the first message too. */}
-      <div role="status" aria-live="polite" className="toast-region">
-        {toast?.tone === "ok" ? toastBody : null}
-      </div>
-      <div role="alert" className="toast-region">
-        {toast?.tone === "error" ? toastBody : null}
-      </div>
+      {toast ? (
+        <div
+          className="toast"
+          role={
+            toast.text.startsWith("Could not") ||
+            toast.text.startsWith("Notifications are blocked")
+              ? "alert"
+              : "status"
+          }
+          onPointerEnter={() => setToastHovered(true)}
+          onPointerLeave={() => setToastHovered(false)}
+          onFocus={() => setToastFocused(true)}
+          onBlur={(event) => {
+            if (
+              !event.currentTarget.contains(event.relatedTarget as Node | null)
+            ) {
+              setToastFocused(false);
+            }
+          }}
+        >
+          <Icon name="check" size={18} />
+          <span>{toast.text}</span>
+          <button
+            type="button"
+            className="toast__close"
+            aria-label="Dismiss message"
+            onClick={() => {
+              setToast(null);
+              focusMainHeading();
+            }}
+          >
+            <Icon name="x" size={16} />
+          </button>
+        </div>
+      ) : null}
 
       {botDialogOpen && settings ? (
         <BotSetupDialog

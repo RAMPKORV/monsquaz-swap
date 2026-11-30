@@ -72,6 +72,10 @@ Rules for messages:
   paths, tokens, or raw Discord payloads.
 - **Accessibility:** WCAG AA contrast, keyboard navigation, focus rings, reduced
   motion, semantic headings, screen-reader labels, 200% zoom.
+- **Toasts:** A confirmation closes itself after five seconds. The timer stops
+  while the pointer is over the toast or focus is inside it. A warning or an
+  error stays until the host closes it. A view change or a dialog clears a
+  confirmation, not a warning or an error.
 - **Theme:** dark tracker-retro default, light peer theme; bundled fonts only.
 
 ### Simplification

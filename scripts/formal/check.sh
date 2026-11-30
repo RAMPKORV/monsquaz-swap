@@ -717,7 +717,7 @@ run_guidance_mutation "the extension DM does not say to send the file" "NoDeadEn
   'extended   |-> [task |-> "edit", actions |-> {"send_file"}' \
   'extended   |-> [task |-> "edit", actions |-> {}'
 run_guidance_mutation "the offer DM has no Claim or Skip button" "NoDeadEnd" \
-  'actions |-> {"claim", "skip", "leave"}' \
+  'actions |-> {"claim", "skip", "offer_help", "leave"}' \
   'actions |-> {"leave"}'
 run_guidance_mutation "the restore DM has no buttons" "NoDeadEnd" \
   'actions |-> {"restore_ok", "restore_no"}' \

@@ -85,7 +85,7 @@ impl PromptAction {
             Self::Extend {
                 assignment_id,
                 due_at,
-            } => crate::preferences::extend_buttons(event_id, assignment_id, *due_at),
+            } => crate::preferences::extend_ask_buttons(event_id, assignment_id, *due_at),
             Self::Title { track_code } => {
                 crate::preferences::title_buttons(event_id, std::slice::from_ref(track_code))
             }
@@ -182,11 +182,10 @@ pub async fn dispatch(
                 user_id,
                 event_id,
                 assignment_id,
-                track_code,
                 due_at,
                 ..
             } => {
-                let content = crate::delivery::offer_content(track_code, *due_at);
+                let content = crate::delivery::offer_content(*due_at);
                 discord
                     .send_dm(
                         &DiscordUserId::new(user_id.clone()),
@@ -313,6 +312,6 @@ mod tests {
             .iter()
             .map(|button| button.label.clone())
             .collect();
-        assert_eq!(labels, ["Claim", "Skip", "Leave event"]);
+        assert_eq!(labels, ["Claim", "Skip", "What happens?", "Leave event"]);
     }
 }

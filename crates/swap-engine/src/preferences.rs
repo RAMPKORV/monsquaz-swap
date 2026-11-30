@@ -402,6 +402,118 @@ pub fn parse_extend_token(token: &str) -> Option<(i64, &str, i64)> {
     Some((hours, assignment_id, due_at))
 }
 
+/// The Extend button on a reminder or a track card. It asks before it sends
+/// a request, so one tap cannot spend the turn's extension.
+pub fn extend_ask_buttons(event_id: &str, assignment_id: &str, due_at: i64) -> Vec<Button> {
+    button(
+        event_id,
+        Action::ExtendAsk,
+        Some(format!("{assignment_id}-{due_at}")),
+        "Extend",
+        ButtonStyle::Secondary,
+    )
+    .into_iter()
+    .collect()
+}
+
+/// The parts of an ask token: the turn and the deadline it was for.
+pub fn parse_extend_ask_token(token: &str) -> Option<(&str, i64)> {
+    let (assignment_id, due_at) = token.rsplit_once('-')?;
+    Some((assignment_id, due_at.parse().ok()?))
+}
+
+/// The persistent card of the turn that a person holds. It names the track by
+/// its title, not its code, and keeps every control in one place.
+pub fn track_card_buttons(
+    event_id: &str,
+    assignment_id: &str,
+    track_code: &str,
+    due_at: i64,
+    paused: bool,
+    can_extend: bool,
+) -> Vec<Button> {
+    let pause_label = if paused { "Resume" } else { "Pause" };
+    let pause_action = if paused {
+        Action::Resume
+    } else {
+        Action::Pause
+    };
+    [
+        can_extend
+            .then(|| {
+                button(
+                    event_id,
+                    Action::ExtendAsk,
+                    Some(format!("{assignment_id}-{due_at}")),
+                    "Extend",
+                    ButtonStyle::Primary,
+                )
+            })
+            .flatten(),
+        button(
+            event_id,
+            pause_action,
+            None,
+            pause_label,
+            ButtonStyle::Secondary,
+        ),
+        button(
+            event_id,
+            Action::Leave,
+            None,
+            "Leave",
+            ButtonStyle::Secondary,
+        ),
+        button(
+            event_id,
+            Action::Title,
+            Some(track_code.to_string()),
+            "Title",
+            ButtonStyle::Secondary,
+        ),
+        button(
+            event_id,
+            Action::StepIn,
+            None,
+            "Step in",
+            ButtonStyle::Secondary,
+        ),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+/// The card after the file is in. It keeps the title and the explanation.
+pub fn track_card_closed_buttons(event_id: &str, track_code: &str) -> Vec<Button> {
+    [
+        button(
+            event_id,
+            Action::Title,
+            Some(track_code.to_string()),
+            "Title",
+            ButtonStyle::Primary,
+        ),
+        button(
+            event_id,
+            Action::StepIn,
+            None,
+            "Step in",
+            ButtonStyle::Secondary,
+        ),
+        button(
+            event_id,
+            Action::Leave,
+            None,
+            "Leave",
+            ButtonStyle::Secondary,
+        ),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
 /// One "Name the track" button per waiting track.
 pub fn title_buttons(event_id: &str, track_codes: &[String]) -> Vec<Button> {
     track_codes

@@ -693,7 +693,7 @@ async fn an_offer_dm_and_a_track_file_carry_a_leave_button() {
         .into_iter()
         .find(|dm| {
             dm.user_id == DiscordUserId::new(holder.clone())
-                && dm.message.content.contains("is available")
+                && dm.message.content.contains("A track for you.")
         })
         .unwrap();
     let actions: Vec<Action> = offer
@@ -702,10 +702,18 @@ async fn an_offer_dm_and_a_track_file_carry_a_leave_button() {
         .iter()
         .map(|button| CustomId::parse(&button.custom_id).unwrap().action())
         .collect();
-    assert_eq!(actions, vec![Action::Claim, Action::Skip, Action::Leave]);
+    assert_eq!(
+        actions,
+        vec![
+            Action::Claim,
+            Action::Skip,
+            Action::OfferHelp,
+            Action::Leave
+        ]
+    );
     let claim_button = CustomId::parse(&offer.message.buttons[0].custom_id).unwrap();
     assert_eq!(claim_button.token(), Some(assignment_id.as_str()));
-    let leave = CustomId::parse(&offer.message.buttons[2].custom_id).unwrap();
+    let leave = CustomId::parse(&offer.message.buttons[3].custom_id).unwrap();
     assert_eq!(leave.event_id(), EVENT);
     let file = discord.sent_files().pop().unwrap();
     assert_eq!(

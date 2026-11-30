@@ -218,17 +218,74 @@ async fn help_and_step_in_use_participant_words() {
     command(&service, &user_id, SlashCommand::Help).await;
     let help = last_dm(&discord, &user_id);
     assert!(help.contains("Send the file here in this DM."), "{help}");
-    assert!(help.contains("/swap stepin"), "{help}");
-    // The /swap commands are guild commands, so the help says where they work.
-    assert!(help.contains("in the server"), "{help}");
-    assert!(!help.contains("Everything happens in this DM"), "{help}");
-    for removed in ["/swap submit", "/swap schedule", "/swap fillin"] {
-        assert!(!help.contains(removed), "{removed} in: {help}");
-    }
+    assert!(help.contains("its card stays in this chat"), "{help}");
+    assert!(
+        help.contains("Extend, Pause, Leave, Title, and Step in"),
+        "{help}"
+    );
+    assert!(!help.contains("/swap"), "{help}");
     command(&service, &user_id, SlashCommand::StepIn).await;
     let step_in = last_dm(&discord, &user_id);
     assert!(step_in.contains("step in"), "{step_in}");
     assert!(!step_in.to_lowercase().contains("fill-in"), "{step_in}");
+}
+
+#[tokio::test]
+async fn the_offer_explains_itself_in_a_private_answer() {
+    let fixture = started();
+    let (service, discord, _db, _directory) = service(fixture);
+    let user_id = user(0);
+    let before = discord.sent_dms().len();
+    let help = swap_discord::CustomId::new(EVENT, swap_discord::Action::OfferHelp, None).unwrap();
+    press(&service, &user_id, &help.to_string()).await;
+    let reply = last_reply(&discord);
+    assert_eq!(
+        reply.content,
+        "Claim it and the file arrives. Change it, send it back. Skip uses your turn: you never get this track again."
+    );
+    assert_eq!(discord.sent_dms().len(), before, "the answer stays private");
+}
+
+#[tokio::test]
+async fn a_claim_sends_a_track_card_with_every_control() {
+    let fixture = started();
+    let (user_id, assignment_id, _) = open(&fixture.db, 0)[0].clone();
+    let (service, discord, db, _directory) = service(fixture);
+    command(&service, &user_id, SlashCommand::Claim).await;
+    let card = dm_starting(&discord, &user_id, "Your track: untitled. Due <t:");
+    assert_eq!(
+        labels(&card.buttons),
+        ["Extend", "Pause", "Leave", "Title", "Step in"]
+    );
+    // Extend asks first, then sends the request the command sends.
+    let due_before = due_of(&db, &assignment_id);
+    let extend = button(&card.buttons, "Extend").custom_id.clone();
+    press(&service, &user_id, &extend).await;
+    let ask = last_reply(&discord);
+    assert_eq!(ask.content, "Ask the host for more time?");
+    assert_eq!(labels(&ask.buttons), ["Confirm", "Cancel"]);
+    let confirm = button(&ask.buttons, "Confirm").custom_id.clone();
+    press(&service, &user_id, &confirm).await;
+    assert_eq!(due_of(&db, &assignment_id), due_before + 6 * 3_600);
+    let extended = dm_starting(&discord, &user_id, "Your track: untitled. Due <t:");
+    assert!(
+        extended
+            .content
+            .contains(&format!("<t:{}:f>", due_before + 6 * 3_600)),
+        "{}",
+        extended.content
+    );
+    assert_eq!(
+        discord
+            .sent_dms()
+            .iter()
+            .filter(
+                |sent| sent.user_id.0 == user_id && sent.message.content.starts_with("Your track:")
+            )
+            .count(),
+        1,
+        "the card is edited in place"
+    );
 }
 
 // scenario: The previous submitter names the final track when the final holder does not
@@ -1470,7 +1527,7 @@ async fn an_old_extension_button_without_hours_shows_the_hour_buttons() {
 
 // scenario: The extension hours are buttons
 #[tokio::test]
-async fn a_reminder_carries_the_extension_buttons() {
+async fn a_reminder_carries_the_extend_button() {
     let fixture = started();
     let (user_id, assignment_id, _) = open(&fixture.db, 0)[0].clone();
     claim(
@@ -1499,7 +1556,32 @@ async fn a_reminder_carries_the_extension_buttons() {
         "{}",
         reminder.content
     );
-    let mut expected = HOURS.map(str::to_string).to_vec();
-    expected.push("Leave event".to_string());
-    assert_eq!(labels(&reminder.buttons), expected);
+    assert_eq!(labels(&reminder.buttons), ["Extend", "Leave event"]);
+}
+
+#[tokio::test]
+async fn the_reminder_extend_button_asks_then_requests_more_time() {
+    let (service, discord, db, _directory, user_id, assignment_id) = held_track().await;
+    let due = due_of(&db, &assignment_id);
+    let extend = swap_discord::CustomId::new(
+        EVENT,
+        swap_discord::Action::ExtendAsk,
+        Some(format!("{assignment_id}-{due}")),
+    )
+    .unwrap();
+    press(&service, &user_id, &extend.to_string()).await;
+    let ask = last_reply(&discord);
+    assert_eq!(ask.content, "Ask the host for more time?");
+    assert_eq!(labels(&ask.buttons), ["Confirm", "Cancel"]);
+    let confirm = button(&ask.buttons, "Confirm").custom_id.clone();
+    press(&service, &user_id, &confirm).await;
+    assert_eq!(due_of(&db, &assignment_id), due + 6 * 3_600);
+    // The host hears about the confirmed request.
+    let db = db.lock().unwrap();
+    assert!(
+        swap_db::AuditRepo::list_for_event(db.conn(), EVENT)
+            .unwrap()
+            .iter()
+            .any(|entry| entry.action == "Extension approved")
+    );
 }

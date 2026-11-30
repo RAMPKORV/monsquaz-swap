@@ -8,8 +8,10 @@ Read this file before you change a version, a tag, or the release workflow.
 - v1 ships **Windows x64 and Linux x64** only.
 - Windows artifact: NSIS installer. Linux artifacts: `.deb` and `.AppImage`.
 - macOS is deferred until Apple Developer signing and notarization are funded.
-- Windows builds are **unsigned** in v1. SmartScreen shows an unknown publisher.
+- Windows builds are **unsigned** in v1. SmartScreen shows "Unknown publisher".
   The release notes and README must say this.
+- WebView2 is preinstalled on current Windows 10 and Windows 11. The NSIS
+  installer does not bundle it.
 - v1 has **no auto-update**. Do not add updater keys or `latest.json`.
 - GitHub Releases is the only distribution channel.
 - A release starts from a tag on `main`. A release never starts from a branch.
@@ -102,6 +104,23 @@ The owner chose "never sign" for v1. If this changes, use SignPath Foundation
 build needs a two-pass flow: sign the app and sidecar, bundle, then sign the
 installer. Do not add signing secrets to pull request jobs.
 
+## Windows runtime and smoke
+
+Windows 10 and Windows 11 include the WebView2 Evergreen runtime. The NSIS
+installer does not bundle WebView2 and does not download it. The app does not
+start on a machine without WebView2. Record the runtime version in the release
+issue when a user reports a start failure.
+
+The Windows CI job runs `scripts/app-smoke.ps1`. The script starts
+`tauri-driver` with the msedgedriver that matches the installed WebView2
+version. It uses the same steps as the Linux smoke in `scripts/app-smoke.mjs`:
+first launch, every view, the sidebar while the page scrolls, the bot dialog,
+the setup gate on a clean profile, and a restart. The native file-dialog check
+is skipped on Windows because WebView2 has no window automation. The run prints
+`skipped: native dialog check (no window automation on Windows)` and asserts
+every other step. CI runs this smoke in the Tauri smoke job and in the release
+`windows-smoke` job, which `build-windows` needs.
+
 ## Updater
 
 The updater is off in v1. Do not set `createUpdaterArtifacts`, do not add
@@ -167,9 +186,14 @@ show what is lost. The reveal preview panel asks the host to install it.
   - [ ] A restart keeps the event and shows no error.
 - [ ] `scripts/app-smoke.sh` passes on Linux. It drives the built app with
       tauri-driver from empty data folders: the first launch, every view, the
-      bot dialog, a new event, the starter pack and backup folder pickers, and
-      a restart. CI runs it in the Tauri smoke job. The browser opening, the
-      reveal ZIP export, and Windows stay manual.
+      sidebar while the page scrolls, the bot dialog, the setup gate, the
+      native file dialogs, and a restart. CI runs it in the Tauri smoke job.
+- [ ] `scripts/app-smoke.ps1` passes on Windows in CI. It runs the same
+      `scripts/app-smoke.mjs` steps with the msedgedriver that matches the
+      installed WebView2. It asserts every step except the native file-dialog
+      check, which says that it is skipped. The CI artifact
+      `app-smoke-windows` keeps the screenshots. No manual Windows smoke is
+      needed after that, but keep the checks above for the installer.
 - [ ] `node --test scripts/tests/` passes; it includes the check that every
       native call in the UI has a Tauri capability.
 - [ ] The health check returns `ok`.

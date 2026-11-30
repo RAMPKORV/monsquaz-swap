@@ -137,9 +137,9 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   const fallbackOffer = await waitFallbackPost(
     bridge,
     "mira",
-    /^A track for you\. Due/,
+    /A track for you\. Due/,
   );
-  expect(fallbackOffer.content).toMatch(/^A track for you\. Due <t:\d+:f>\.$/);
+  expect(fallbackOffer.content).toMatch(/A track for you\. Due <t:\d+:f>\.$/);
   await blockDms(bridge, "mira", false);
 
   // Extend the open deadline through the dialog.

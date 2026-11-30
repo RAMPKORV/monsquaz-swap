@@ -1464,7 +1464,7 @@ describe("App", () => {
     expect(card.textContent).toContain("Run this in the server:");
     expect(card.textContent?.match(/\/swap join/g)).toHaveLength(1);
     expect(card.textContent).toMatch(
-      /The bot then asks in your DMs how many tracks you will edit/,
+      /The bot then sends your starter pack and says how many tracks you can edit/
     );
     expect(
       within(card).getByRole("button", { name: "Copy join instructions" }),

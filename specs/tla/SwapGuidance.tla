@@ -55,7 +55,7 @@ Catalog ==
       offer      |-> [task |-> "answer_offer", actions |-> {"claim", "skip", "offer_help", "leave"}, via |-> "Offer", src |-> "crates/swap-engine/src/delivery.rs", says |-> "A track for you."],
       pack       |-> [task |-> "seed", actions |-> {"send_file", "leave"}, via |-> "Pack", src |-> "crates/swap-engine/src/engine.rs", says |-> "Send that one file here"],
       track_file |-> [task |-> "edit", actions |-> {"send_file", "leave"}, via |-> "File", src |-> "crates/swap-engine/src/delivery.rs", says |-> "Your turn: edit the file and send it back here before"],
-      overdue    |-> [task |-> "edit", actions |-> {"send_file", "extend", "leave"}, via |-> "ActionPrompt", src |-> "crates/swap-engine/src/engine.rs", says |-> "Send your file here to finish, or press a time button for more time."],
+      overdue    |-> [task |-> "edit", actions |-> {"send_file", "extend", "leave"}, via |-> "ActionPrompt", src |-> "crates/swap-engine/src/engine.rs", says |-> "Send your file here to finish, or press Extend for more time."],
       extended   |-> [task |-> "edit", actions |-> {"send_file"}, via |-> "Dm", src |-> "crates/swap-engine/src/engine.rs", says |-> "Send the edited file here before then."],
       submitted  |-> [task |-> "none", actions |-> {}],
       skipped    |-> [task |-> "none", actions |-> {}],

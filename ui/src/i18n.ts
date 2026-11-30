@@ -21,11 +21,9 @@ export const messages = {
     retry:
       "If the bot does not answer within a minute, you can run /swap join again.",
     options:
-      "The bot then asks in your DMs how many tracks you will edit ({minimum}–20) and your timezone. Press a button to answer.",
-    strictOptions:
-      "The bot then asks in your DMs how many tracks you will edit ({minimum}–20) and your timezone. Press a button to answer.",
+      "The bot then sends your starter pack and says how many tracks you can edit. The join asks you for no number.",
     asyncOptions:
-      "The bot then asks in your DMs for your timezone. Press a button to answer. The host sets how many tracks you claim.",
+      "The bot then sends your starter pack. The host sets how many tracks you claim. Press Change timezone in /swap status for quiet hours.",
     seedLabel:
       "Make one track from the starter pack. Send it to the bot in a direct message before the seed deadline.",
     formats: "Allowed formats:",
@@ -113,15 +111,10 @@ export function joinInstructions(
 export function joinOptions(
   exampleTimezone: string,
   mode: "Classic" | "Async" = "Classic",
-  exchangeRounds = 0,
-  handoffPolicy: "Strict" | "Flexible" = "Strict",
+  _exchangeRounds = 0,
+  _handoffPolicy: "Strict" | "Flexible" = "Strict",
 ): string {
-  const minimum = Math.max(1, exchangeRounds);
   const options =
-    mode === "Async"
-      ? messages.join.asyncOptions
-      : handoffPolicy === "Strict" && exchangeRounds > 0
-        ? messages.join.strictOptions
-        : messages.join.options;
-  return format(options, { timezone: exampleTimezone, minimum });
+    mode === "Async" ? messages.join.asyncOptions : messages.join.options;
+  return format(options, { timezone: exampleTimezone });
 }

@@ -23,9 +23,6 @@ const OTHER: &str = "other";
 /// The token that shows the claim cap picker.
 const OPEN: &str = "open";
 
-/// The token that keeps the maximum claim cap.
-const KEEP: &str = "keep";
-
 /// Regions for the timezone step: token and label.
 const REGIONS: &[(&str, &str)] = &[
     ("eu", "Europe"),
@@ -162,23 +159,17 @@ fn button(
         })
 }
 
-/// The two choices on the join DM. "Keep maximum" is the primary action, so
-/// a person who taps nothing keeps the maximum.
-pub fn limit_buttons(event_id: &str, user_id: &str) -> Vec<Button> {
-    [
-        (KEEP, "Keep maximum", ButtonStyle::Primary),
-        (OPEN, "Set a lower limit", ButtonStyle::Secondary),
-    ]
+/// The one limit control on the join DM and in `/swap status`. It opens the
+/// picker; the join asks for no number (MSW-251).
+pub fn change_limit_button(event_id: &str, user_id: &str) -> Vec<Button> {
+    button(
+        event_id,
+        Action::Tracks,
+        Some(owned(user_id, OPEN)),
+        "Change limit",
+        ButtonStyle::Secondary,
+    )
     .into_iter()
-    .filter_map(|(token, label, style)| {
-        button(
-            event_id,
-            Action::Tracks,
-            Some(owned(user_id, token)),
-            label,
-            style,
-        )
-    })
     .collect()
 }
 
@@ -369,17 +360,11 @@ pub fn status_buttons(
     settings: &EventSettings,
 ) -> Vec<Button> {
     let open = matches!(state, EventState::Draft | EventState::Signup);
-    let tracks = (open && picks_tracks(settings))
-        .then(|| {
-            button(
-                event_id,
-                Action::Tracks,
-                Some(owned(user_id, OPEN)),
-                "Change limit",
-                ButtonStyle::Secondary,
-            )
-        })
-        .flatten();
+    let tracks = if open && picks_tracks(settings) {
+        change_limit_button(event_id, user_id)
+    } else {
+        Vec::new()
+    };
     tracks
         .into_iter()
         .chain(button(

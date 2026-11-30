@@ -292,11 +292,14 @@ async fn the_full_async_journey_reaches_a_reveal() {
         "participant copy defects:\n{}",
         defects.join("\n")
     );
-    // A participant DM uses no internal word of the domain model.
+    // A participant DM uses no internal word of the domain model, and its
+    // first line names the event.
     let internal: Vec<String> = people
         .iter()
         .flat_map(|user| app.sim.bot_messages_for(user))
-        .filter(|text| !swap_e2e::copy::participant_copy_defects(text).is_empty())
+        .filter(|text| {
+            !swap_e2e::copy::participant_dm_defects(text, "Async all the way").is_empty()
+        })
         .collect();
     assert!(
         internal.is_empty(),

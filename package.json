@@ -11,7 +11,9 @@
     "test": "pnpm --dir ui test",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build"
+    "tauri:build": "tauri build",
+    "lint:scss": "pnpm --dir ui lint:scss",
+    "test:scss": "node --test scripts/tests/scss-structure.test.mjs scripts/tests/scss-parity.test.mjs"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

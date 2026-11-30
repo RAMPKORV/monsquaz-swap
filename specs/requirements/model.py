@@ -2498,7 +2498,7 @@ def build_scenarios(world: World) -> list[Scenario]:
                 world.host_opened_round[1],
             ),
             rules=("R-CLASSIC-LENGTH", "R-ROUNDS-HOST-OPENED"),
-            pending=True,
+            pending=False,
         )
     )
     scenarios.append(

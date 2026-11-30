@@ -1710,7 +1710,7 @@ impl<'a> CaseRunner<'a> {
         let content = self.fake().is_some_and(|fake| {
             fake.channel_messages()
                 .into_iter()
-                .any(|message| message.message.content.contains("fill-in decision"))
+                .any(|message| message.message.content.contains("needs your decision"))
         });
         if !content {
             self.push(

@@ -35,12 +35,12 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
 
   // Connect the bot through the real setup dialog and the simulator.
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("button", { name: "Add bot token" }).click();
+  await page.getByRole("button", { name: "Add bot key" }).click();
   await expect(
     page.getByRole("heading", { name: "Connect the Discord bot" }),
   ).toBeVisible();
   await page.locator("#bot-token").fill(token);
-  await page.getByRole("button", { name: "Validate token" }).click();
+  await page.getByRole("button", { name: "Check key" }).click();
   await expect(page.getByText("Monsquaz Test Bot")).toBeVisible();
   await expect(page.locator("#bot-guild option")).toHaveCount(1);
   await expect(page.locator("#bot-guild option")).toContainText(
@@ -99,7 +99,7 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   });
 
   // Lock the roster.
-  await page.getByRole("button", { name: "Close seed round and lock roster", exact: true }).click();
+  await page.getByRole("button", { name: "Close joining", exact: true }).click();
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Close and lock roster", exact: true })
@@ -123,7 +123,7 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
     .getByRole("dialog")
     .getByRole("button", { name: "Lock schedule" })
     .click();
-  await page.getByRole("button", { name: "Mission control" }).click();
+  await page.getByRole("button", { name: /^Mission control/ }).click();
   await expect(
     page.getByRole("button", { name: "Open Round 2" }),
   ).toBeVisible();
@@ -202,7 +202,7 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   }
   await offer.click();
   await expect(
-    page.getByText("Fill-in assigned. The offer is queued."),
+    page.getByText("Someone will take the empty track. The offer is queued."),
   ).toBeVisible();
   await control(bridge, "claim", fillIn);
   await waitAssignment(bridge, fillIn, "Claimed");

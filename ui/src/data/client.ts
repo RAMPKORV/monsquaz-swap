@@ -270,7 +270,7 @@ export async function validateBotToken(token: string): Promise<BotPreview> {
       !/^[A-Za-z0-9._-]+$/.test(value)
     ) {
       throw new HostError(
-        "The token does not have the expected shape.",
+        "The key does not have the expected shape.",
         "MSW-BOT-001",
       );
     }
@@ -535,6 +535,18 @@ export async function setParticipantPaused(
     return demoPeople("default");
   }
   return invoke<PeopleData>("host_set_participant_paused", { userId, paused });
+}
+
+/** The host raises one claim cap after a strict plan is refused (MSW-237). */
+export async function setClaimCap(
+  userId: string,
+  claimCap: number,
+): Promise<PeopleData> {
+  if (isDemoMode()) {
+    await pause(220);
+    return demoPeople("default");
+  }
+  return invoke<PeopleData>("host_set_claim_cap", { userId, claimCap });
 }
 
 /** D-051: the host marks a participant as left. The UI confirms twice. */
@@ -921,7 +933,10 @@ export async function loadRevealPackage(
   if (isDemoMode()) {
     await pause(220);
     if (scenario !== "default" || !demoRevealState) {
-      demoRevealState = await demoRevealPackage(scenario);
+      // A published reveal stays published across a reload in the preview.
+      if (!demoRevealState?.published) {
+        demoRevealState = await demoRevealPackage(scenario);
+      }
     }
     if (
       new URLSearchParams(window.location.search).get("published") === "1" &&
@@ -933,7 +948,17 @@ export async function loadRevealPackage(
     if (!demoRevealState) {
       throw new Error("The demo reveal fixture is missing.");
     }
-    return structuredClone(demoRevealState);
+    const result = structuredClone(demoRevealState);
+    // A review state for the untitled warning: the engine fixture names every
+    // track, so blank the first four in the demo only.
+    if (
+      new URLSearchParams(window.location.search).get("titles") === "missing"
+    ) {
+      result.album = result.album.map((track, index) =>
+        index < 4 ? { ...track, title: null } : track,
+      );
+    }
+    return result;
   }
   return invoke<RevealPackage>("host_reveal_package");
 }
@@ -1080,6 +1105,7 @@ export async function loadFillInReview(
             reason: "the person has seen the track",
           },
         ],
+        passable: true,
       };
     }
     return {
@@ -1119,6 +1145,7 @@ export async function loadFillInReview(
           reason: "the person did not submit their own turn in this round",
         },
       ],
+      passable: true,
     };
   }
   return invoke<FillInReview>("host_fill_in_review", {
@@ -1195,16 +1222,12 @@ export async function revealEvent(): Promise<RevealData> {
   if (isDemoMode()) {
     await pause(420);
     if (new URLSearchParams(window.location.search).get("blocked") === "1") {
+      // The same package owns the round and the track. Never invent a turn
+      // that the album and the sidebar do not show.
+      const current = await demoRevealPackage("default");
       return {
         published: false,
-        blocked: [
-          {
-            message:
-              "Round 3, track S7F3A: no final file from Ana. Mark the turn missed, extend the deadline, or keep waiting.",
-            trackCode: "S7F3A",
-            roundNo: 3,
-          },
-        ],
+        blocked: current?.publishBlockers ?? [],
         tracks: [],
       };
     }

@@ -273,12 +273,12 @@
           }
         ],
         "id": "audit-27",
-        "reason": "The host dispatched an async release wave.",
+        "reason": "The bot dispatched an async release wave.",
         "subject": "Wave 2"
       },
       {
         "action": "Async wave dispatched",
-        "actor": "Bot",
+        "actor": "Host",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
         "changes": [],
@@ -1296,6 +1296,7 @@
           "newDeadline": "26 Nov, 03:00",
           "outageFrom": null,
           "outageTo": null,
+          "passOnly": false,
           "requestedHours": null,
           "roundNo": 2,
           "title": "Kwame did not claim track SV76T6",
@@ -1320,6 +1321,7 @@
           "newDeadline": "26 Nov, 03:00",
           "outageFrom": null,
           "outageTo": null,
+          "passOnly": false,
           "requestedHours": null,
           "roundNo": 2,
           "title": "Zeynep did not claim track SHCB7Z",
@@ -1344,6 +1346,7 @@
           "newDeadline": "26 Nov, 03:00",
           "outageFrom": null,
           "outageTo": null,
+          "passOnly": false,
           "requestedHours": null,
           "roundNo": 2,
           "title": "Sofía did not claim track SG9DBL",
@@ -1368,6 +1371,7 @@
           "newDeadline": "26 Nov, 03:00",
           "outageFrom": null,
           "outageTo": null,
+          "passOnly": false,
           "requestedHours": null,
           "roundNo": 2,
           "title": "Priya did not claim track S3HP9J",
@@ -1392,6 +1396,7 @@
           "newDeadline": "26 Nov, 03:00",
           "outageFrom": null,
           "outageTo": null,
+          "passOnly": false,
           "requestedHours": null,
           "roundNo": 2,
           "title": "Ilya did not claim track SUENNZ",
@@ -1416,6 +1421,7 @@
           "newDeadline": "26 Nov, 03:00",
           "outageFrom": null,
           "outageTo": null,
+          "passOnly": false,
           "requestedHours": null,
           "roundNo": 2,
           "title": "Aiko did not claim track SXPNS2",
@@ -1440,6 +1446,7 @@
           "newDeadline": "26 Nov, 03:00",
           "outageFrom": null,
           "outageTo": null,
+          "passOnly": false,
           "requestedHours": null,
           "roundNo": 2,
           "title": "Noor did not claim track SP6SB8",
@@ -1464,6 +1471,7 @@
           "newDeadline": "26 Nov, 03:00",
           "outageFrom": null,
           "outageTo": null,
+          "passOnly": false,
           "requestedHours": null,
           "roundNo": 2,
           "title": "Lena K did not claim track SA5BPJ",
@@ -1488,6 +1496,7 @@
           "newDeadline": "26 Nov, 03:00",
           "outageFrom": null,
           "outageTo": null,
+          "passOnly": false,
           "requestedHours": null,
           "roundNo": 2,
           "title": "Mateus did not claim track SUDJCA",
@@ -1512,6 +1521,7 @@
           "newDeadline": "26 Nov, 03:00",
           "outageFrom": null,
           "outageTo": null,
+          "passOnly": false,
           "requestedHours": null,
           "roundNo": 2,
           "title": "Jonas did not claim track SCZ7MH",
@@ -1552,7 +1562,7 @@
       "facts": [
         {
           "label": "Mode",
-          "value": "Async queue"
+          "value": "Queue"
         },
         {
           "label": "People",
@@ -1603,6 +1613,7 @@
         "title": "Send the next wave",
         "tone": "attention"
       },
+      "passedTurns": [],
       "rounds": [],
       "timeline": [
         {
@@ -2305,6 +2316,7 @@
       "firstRun": false,
       "locked": true,
       "lockedWhen": "after the roster lock",
+      "minExchangeRounds": 0,
       "notice": null,
       "warnings": []
     }

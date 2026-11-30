@@ -2,7 +2,7 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 370 scenarios. Mapped: 264. Pending: 106. Exempt: 0.
+Total: 370 scenarios. Mapped: 265. Pending: 105. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
@@ -17,7 +17,7 @@ Total: 370 scenarios. Mapped: 264. Pending: 106. Exempt: 0.
 | `host_ui.feature` | 21 | 21 | 0 | 0 |
 | `join_and_seed.feature` | 50 | 37 | 13 | 0 |
 | `ops.feature` | 74 | 65 | 9 | 0 |
-| `participation.feature` | 11 | 7 | 4 | 0 |
+| `participation.feature` | 11 | 8 | 3 | 0 |
 | `privacy.feature` | 8 | 2 | 6 | 0 |
 | `reveal.feature` | 20 | 9 | 11 | 0 |
 | `scheduling.feature` | 15 | 9 | 6 | 0 |
@@ -126,7 +126,6 @@ Total: 370 scenarios. Mapped: 264. Pending: 106. Exempt: 0.
 
 ### `participation.feature`
 
-- Strict participation requires a high enough claim cap (pending)
 - The host records an away range (pending)
 - Open schedule discloses the visible assignments (pending)
 - A claim cap below the plan is not silent (pending)

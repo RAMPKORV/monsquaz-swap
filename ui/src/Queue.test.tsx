@@ -263,3 +263,64 @@ describe("one card per turn", () => {
     expect(h.onAppointFillIn).toHaveBeenCalledWith(items[0]);
   });
 });
+
+describe("pass-only fill-in card", () => {
+  function mission(passedTurns: { round: number; trackCode: string }[] = []) {
+    return {
+      event: {
+        mode: "Classic",
+        phase: "exchange-round",
+        round: 2,
+        roundDeadlineAt: 0,
+      },
+      bot: { lock: null, status: "Online", detail: "" },
+      decisions: [],
+      lateSeeds: [],
+      rounds: [
+        {
+          round: 2,
+          kind: "exchange",
+          state: "current",
+          deadlineAt: 0,
+          cells: ["gap", "gap"],
+          trackCodes: ["T1", "T2"],
+        },
+      ],
+      passedTurns,
+    } as unknown as Parameters<typeof buildQueue>[0];
+  }
+
+  // TODO(scenario): No fill-in candidate exists, so the card offers the pass (proposal pending approval)
+  it("offers the pass instead of an appointment that cannot succeed", () => {
+    const h = handlers();
+    const decision = {
+      id: "host-a:fill_in:1",
+      kind: "Fill-in",
+      title: "Track T1 needs a fill-in",
+      detail: "",
+      due: "",
+      actionLabel: "Review",
+      trackCode: "T1",
+      roundNo: 2,
+      passOnly: true,
+    } as QueueItem["decision"];
+    const items = build(mission());
+    items[0] = { ...items[0]!, decision };
+    render(<Queue items={items} handlers={h} empty={null} />);
+    expect(
+      screen.queryByRole("button", { name: "Appoint a fill-in" }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pass the track unchanged" }),
+    );
+    expect(h.onPassFillIn).toHaveBeenCalledWith(items[0]);
+    expect(h.onAppointFillIn).not.toHaveBeenCalled();
+  });
+
+  // TODO(scenario): A passed turn leaves the queue (proposal pending approval)
+  it("hides the gap card after the host passes the turn unchanged", () => {
+    const items = build(mission([{ round: 2, trackCode: "T1" }]));
+    expect(items.filter((item) => item.trackCode === "T1")).toHaveLength(0);
+    expect(items.filter((item) => item.trackCode === "T2")).toHaveLength(1);
+  });
+});

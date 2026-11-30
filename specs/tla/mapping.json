@@ -55,12 +55,16 @@
     {
       "name": "SwapClaimFinish",
       "spec": "specs/tla/SwapClaimFinish.tla",
-      "configs": ["specs/tla/SwapClaimFinishPR.tla", "specs/tla/SwapClaimFinishPR.cfg", "specs/tla/SwapClaimFinishMutation.cfg"],
-      "actions": ["Offer", "Claim", "Expire", "SkipBefore", "Submit", "SkipAfter", "DeadlinePassed", "HostExtend", "HostResolve", "Reveal", "Tick"],
+      "configs": ["specs/tla/SwapClaimFinishPR.tla", "specs/tla/SwapClaimFinishPR.cfg", "specs/tla/SwapClaimFinishMutation.cfg", "specs/tla/SwapClaimFinishPassPR.tla", "specs/tla/SwapClaimFinishPassPR.cfg"],
+      "actions": ["Offer", "Claim", "Expire", "SkipBefore", "Submit", "SkipAfter", "DeadlinePassed", "HostExtend", "HostResolve", "PassUnchanged", "OpenRound", "Reveal", "Tick"],
       "covers": [
         {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["tick_deadlines", "tick_event", "EventTick::due", "decide_deadline", "open_round", "unresolved_turns", "reveal_with_channel"]
+          "functions": ["tick_deadlines", "tick_event", "EventTick::due", "decide_deadline", "open_round", "unresolved_turns", "host_passed_slots", "reveal_with_channel"]
+        },
+        {
+          "path": "crates/swap-engine/src/fill_in_chain.rs",
+          "functions": ["pass_fill_in_unchanged"]
         },
         {
           "path": "crates/swap-db/src/repos.rs",

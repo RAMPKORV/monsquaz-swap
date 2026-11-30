@@ -204,7 +204,7 @@ describe("join card phase", () => {
     const closed = event({ ...joining, seedDeadlineAt: now - 3 * 3600 });
     const none = joinCard({ ...closed, lateSeedCount: 0 });
     expect(none.note).not.toMatch(/late seed/i);
-    expect(none.note).toBe("Seed intake is closed. Nobody can join now.");
+    expect(none.note).toBe("Seed intake is closed. Close the round when you are ready.");
 
     const one = joinCard({ ...closed, lateSeedCount: 1 });
     expect(one.note).toBe(
@@ -242,7 +242,7 @@ describe("async wave lines", () => {
       /^Nothing needs you\. Wave 2 releases /,
     );
     expect(missionPhaseLine(async, "Europe/Stockholm", overview)).toMatch(
-      /^Async queue · wave 2 · next release /,
+      /^Queue · wave 2 · next release /,
     );
   });
 });
@@ -276,5 +276,59 @@ describe("gap line", () => {
         possiblePairs: 90,
       } as never),
     ).toBe("8 exposed · 2 offered of 90 possible.");
+  });
+});
+
+describe("late seed count after a decision", () => {
+  const now = 1_795_798_800;
+  beforeEach(() => setNow(now));
+  afterEach(() => setNow(null));
+
+  const closedJoin = event({
+    stage: "Join phase",
+    phase: "seed-round",
+    round: 1,
+    seedRoundOpen: true,
+    seeded: 6,
+    participants: 12,
+    seedDeadlineAt: now - 3 * 3600,
+  });
+
+  // TODO(scenario): The join card drops a late seed that the host decided (proposal pending approval)
+  it("does not claim a late seed waits when none is pending", () => {
+    const card = joinCard(event({ ...closedJoin, lateSeedCount: 0 }));
+    expect(card.note).toBe(
+      "Seed intake is closed. Close the round when you are ready.",
+    );
+    expect(card.headline).not.toContain("late seed");
+  });
+
+  it("names the one late seed with a singular verb", () => {
+    const card = joinCard(event({ ...closedJoin, lateSeedCount: 1 }));
+    expect(card.note).toBe(
+      "Seed intake is closed. 1 late seed waits for your decision.",
+    );
+  });
+
+  it("names two late seeds with a plural verb", () => {
+    const card = joinCard(event({ ...closedJoin, lateSeedCount: 2 }));
+    expect(card.note).toBe(
+      "Seed intake is closed. 2 late seeds wait for your decision.",
+    );
+  });
+
+  it("drops the late seed sentence from the phase line", () => {
+    expect(
+      missionPhaseLine(
+        event({ ...closedJoin, lateSeedCount: 0 }),
+        "Europe/Stockholm",
+      ),
+    ).toContain("close the round when you are ready");
+    expect(
+      missionPhaseLine(
+        event({ ...closedJoin, lateSeedCount: 1 }),
+        "Europe/Stockholm",
+      ),
+    ).toContain("1 late seed waits for the host");
   });
 });

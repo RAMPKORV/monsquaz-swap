@@ -36,6 +36,7 @@ export function PeopleView({
   data,
   onAction,
   onSetPaused,
+  onSetClaimCap,
   onLeaveChange,
   onCarryFillIn,
   onAddAvailability,
@@ -46,6 +47,8 @@ export function PeopleView({
   data: PeopleData;
   onAction: (label: string) => void;
   onSetPaused: (userId: string, paused: boolean) => void;
+  /** MSW-237: raise one claim cap after a strict plan is refused. */
+  onSetClaimCap?: (userId: string, claimCap: number) => Promise<void>;
   /** D-051: true marks the person as left; false asks them back. */
   onLeaveChange?: (userId: string, leave: boolean) => Promise<void> | void;
   /** MSW-219: carry a stranded track into the fill-in flow. */
@@ -113,6 +116,17 @@ export function PeopleView({
   );
   const [awayNote, setAwayNote] = useState("");
   const [awayError, setAwayError] = useState<string | null>(null);
+  const [claimFor, setClaimFor] = useState<PersonRow | null>(() =>
+    new URLSearchParams(window.location.search).get("dialog") === "claim"
+      ? (data.rows[0] ?? null)
+      : null,
+  );
+  const [claimValue, setClaimValue] = useState(() =>
+    new URLSearchParams(window.location.search).get("dialog") === "claim"
+      ? String(data.rows[0]?.maxHandoffs ?? "")
+      : "",
+  );
+  const [claimError, setClaimError] = useState<string | null>(null);
 
   useEffect(() => {
     setRows(data.rows);
@@ -174,6 +188,13 @@ export function PeopleView({
     setAwayStart(formatZonedField(nowSecs() + 86_400, timezone));
     setAwayEnd(formatZonedField(nowSecs() + 2 * 86_400, timezone));
     setAwayNote("");
+  }
+
+  function openClaim(row: PersonRow) {
+    setMenuFor(null);
+    setClaimFor(row);
+    setClaimValue(String(row.maxHandoffs));
+    setClaimError(null);
   }
 
   function togglePause(row: PersonRow) {
@@ -303,7 +324,7 @@ export function PeopleView({
         <p className="banner banner--warn">
           <Icon name="alert" size={16} />
           {riskRow?.displayName ?? "One participant"} did not get the join DM.
-          Review the fallback in settings.
+          Review the private thread setting.
           <button
             type="button"
             className="link-button"
@@ -546,6 +567,8 @@ export function PeopleView({
                         setMenuFor(menuFor === row.id ? null : row.id)
                       }
                       onAway={() => openAway(row)}
+                      onClaimCap={() => openClaim(row)}
+                      canSetClaimCap={Boolean(onSetClaimCap)}
                       onPause={() => togglePause(row)}
                       onLeave={() => setLeaveFor({ row, leave: true, step: 1 })}
                       onRestore={() => setLeaveFor({ row, leave: false, step: 1 })}
@@ -639,7 +662,7 @@ export function PeopleView({
                     <li>
                       {data.event?.mode === "Async"
                         ? `After: track ${leaveFor.row.holding.trackCode} goes back to the queue unchanged.`
-                        : `After: track ${leaveFor.row.holding.trackCode} has no holder in Round ${leaveFor.row.holding.roundNo}. You choose a fill-in.`}
+                        : `After: track ${leaveFor.row.holding.trackCode} has no holder in Round ${leaveFor.row.holding.roundNo}. You choose who takes the track.`}
                     </li>
                   </>
                 ) : (
@@ -676,7 +699,7 @@ export function PeopleView({
             <p>
               {leaveFor.leave
                 ? leaveFor.row.holding
-                  ? `Mark ${leaveFor.row.displayName} as left now? Track ${leaveFor.row.holding.trackCode} then has no holder in Round ${leaveFor.row.holding.roundNo}. The fill-in chooser opens for that track.`
+                  ? `Mark ${leaveFor.row.displayName} as left now? Track ${leaveFor.row.holding.trackCode} then has no holder in Round ${leaveFor.row.holding.roundNo}. The chooser opens for that track.`
                   : `Mark ${leaveFor.row.displayName} as left now? The audit log records this.`
                 : `Send the restore DM to ${leaveFor.row.displayName} now? The audit log records this.`}
             </p>
@@ -720,7 +743,7 @@ export function PeopleView({
         >
           {data.event?.mode === "Async" ? (
             <p>
-              Async events send offers in waves, so an away range does not
+              This event sends offers in waves, so an away range does not
               change a plan. Use Pause to stop this person&apos;s offers until
               they are ready again.
             </p>
@@ -732,7 +755,7 @@ export function PeopleView({
           ) : (
             <p>
               The planner skips this person in the rounds that overlap the away
-              dates. Each empty round needs a fill-in or a manual edit.
+              dates. Each empty round needs someone to take it, or a manual edit.
             </p>
           )}
           {awayFor.away.length > 0 ? (
@@ -800,6 +823,81 @@ export function PeopleView({
           </Field>
         </Dialog>
       ) : null}
+
+      {claimFor ? (
+        <Dialog
+          title={`Claim cap for ${claimFor.displayName}`}
+          onClose={() => setClaimFor(null)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setClaimFor(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                disabled={
+                  !Number.isInteger(Number(claimValue)) ||
+                  Number(claimValue) < 1 ||
+                  Number(claimValue) > 20
+                }
+                onClick={async () => {
+                  const count = Number(claimValue);
+                  if (!Number.isInteger(count) || count < 1 || count > 20) {
+                    return;
+                  }
+                  setClaimError(null);
+                  try {
+                    await onSetClaimCap?.(claimFor.id, count);
+                    setRows((current) =>
+                      current.map((person) =>
+                        person.id === claimFor.id
+                          ? { ...person, maxHandoffs: count }
+                          : person,
+                      ),
+                    );
+                    setClaimFor(null);
+                  } catch (error) {
+                    setClaimError(
+                      error instanceof Error
+                        ? error.message
+                        : "The claim cap was not changed.",
+                    );
+                  }
+                }}
+              >
+                Set claim cap
+              </Button>
+            </>
+          }
+        >
+          <p>
+            {claimFor.displayName} currently edits {claimFor.handoffsUsed} of{" "}
+            {claimFor.maxHandoffs} tracks. Full coverage needs every editing
+            round. A raise can make a strict plan possible.
+          </p>
+          <Field
+            label="Claim cap"
+            htmlFor="claim-cap"
+            helpId="claim-cap-help"
+            help="The number of tracks this person edits. Enter 1 to 20."
+          >
+            <input
+              id="claim-cap"
+              className="input"
+              type="number"
+              min={1}
+              max={20}
+              value={claimValue}
+              onChange={(event) => setClaimValue(event.target.value)}
+            />
+          </Field>
+          {claimError ? (
+            <p className="field-help field-help--danger" role="alert">
+              {claimError}
+            </p>
+          ) : null}
+        </Dialog>
+      ) : null}
     </div>
   );
 }
@@ -809,6 +907,8 @@ function RowActions({
   open,
   onToggle,
   onAway,
+  onClaimCap,
+  canSetClaimCap,
   onPause,
   onLeave,
   onRestore,
@@ -819,6 +919,8 @@ function RowActions({
   open: boolean;
   onToggle: () => void;
   onAway: () => void;
+  onClaimCap: () => void;
+  canSetClaimCap: boolean;
   onPause: () => void;
   onLeave: () => void;
   onRestore: () => void;
@@ -936,6 +1038,15 @@ function RowActions({
           ]
       : [
           { label: "Away dates (auto-resume)", icon: "calendar" as const, run: onAway },
+          ...(canSetClaimCap
+            ? [
+                {
+                  label: "Change claim cap…",
+                  icon: "settings" as const,
+                  run: onClaimCap,
+                },
+              ]
+            : []),
           {
             label: row.status === "Paused" ? "Resume offers" : "Pause offers",
             icon: row.status === "Paused" ? ("play" as const) : ("pause" as const),

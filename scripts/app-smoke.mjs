@@ -71,7 +71,9 @@ async function click(label) {
        return nodes.find((node) => {
          const names = [
            node.getAttribute("aria-label"),
-           node.querySelector(".nav-item__label")?.textContent,
+           // The nav keeps a wide and a short label; the wide one names it.
+           node.querySelector(".nav-item__label--wide")?.textContent ??
+             node.querySelector(".nav-item__label")?.textContent,
            node.textContent,
          ].map((name) => (name || "").trim());
          return node.offsetParent !== null && !node.disabled &&
@@ -267,7 +269,7 @@ async function main() {
 
   step = "connect the bot";
   await click("Settings");
-  await click("Add bot token");
+  await click("Add bot key");
   await until("the bot dialog", async () =>
     run(`const dialog = document.querySelector("[role=dialog]");
          return dialog && dialog.textContent.includes("Connect the Discord bot") &&

@@ -6,7 +6,7 @@
 
 import type { AsyncOverview, EventSummary } from "../../types";
 import { formatInstant, formatRelative, nowSecs } from "../../format";
-import { messages } from "../../i18n";
+import { countOf, messages } from "../../i18n";
 
 /** What the host uploads for the pack type (D-044). */
 export function packNoun(packType: EventSummary["packType"]): string {
@@ -74,15 +74,13 @@ export function joinCard(event: EventSummary): JoinCardCopy {
   }
   if (event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs()) {
     // The card names a late seed only when one waits (MSW-236).
-    const late =
-      event.lateSeedCount === 1
-        ? "1 late seed waits for your decision."
-        : `${event.lateSeedCount} late seeds wait for your decision.`;
     return card(
       "Joining is closed",
-      `Seed intake is closed. ${
-        event.lateSeedCount > 0 ? late : "Nobody can join now."
-      }`,
+      event.lateSeedCount > 0
+        ? `Seed intake is closed. ${countOf(event.lateSeedCount, "late seed")} ${
+            event.lateSeedCount === 1 ? "waits" : "wait"
+          } for your decision.`
+        : "Seed intake is closed. Close the round when you are ready.",
       null,
     );
   }
@@ -109,15 +107,6 @@ export function missionPhaseLine(
 ): string {
   const relative = (at: number) => formatRelative(at);
   const instant = (at: number) => formatInstant(at, timezone);
-  // A late seed is a fact, not a promise: say it only when one waits.
-  const lateWaiting = () =>
-    event.lateSeedCount > 0
-      ? ` · ${
-          event.lateSeedCount === 1
-            ? "1 late seed waits"
-            : `${event.lateSeedCount} late seeds wait`
-        } for the host`
-      : "";
   if (event.mode === "Async") {
     if (event.phase === "setup") {
       return event.packNeeded && !event.packId
@@ -126,13 +115,19 @@ export function missionPhaseLine(
     }
     if (event.phase === "seed-round" && event.seedDeadlineAt) {
       return event.seedDeadlineAt <= nowSecs()
-        ? `Async seed intake closed ${instant(event.seedDeadlineAt)}${lateWaiting()}`
+        ? `Async seed intake closed ${instant(event.seedDeadlineAt)}${
+            event.lateSeedCount > 0
+              ? ` · ${countOf(event.lateSeedCount, "late seed")} ${
+                  event.lateSeedCount === 1 ? "waits" : "wait"
+                } for the host`
+              : ""
+          }`
         : `Async seed intake closes ${instant(event.seedDeadlineAt)} (${relative(event.seedDeadlineAt)})`;
     }
     if (overview) {
-      return `Async queue · wave ${overview.nextWave} · next release ${instant(overview.nextReleaseAt)}`;
+      return `Queue · wave ${overview.nextWave} · next release ${instant(overview.nextReleaseAt)}`;
     }
-    return "Async queue";
+    return "Queue";
   }
   switch (event.phase) {
     case "setup":
@@ -144,7 +139,13 @@ export function missionPhaseLine(
         return "Seed round is open";
       }
       return event.seedDeadlineAt <= nowSecs()
-        ? `Seed deadline passed ${instant(event.seedDeadlineAt)} (${relative(event.seedDeadlineAt)})${lateWaiting()}`
+        ? `Seed deadline passed ${instant(event.seedDeadlineAt)} (${relative(event.seedDeadlineAt)}) · ${
+            event.lateSeedCount > 0
+              ? `${countOf(event.lateSeedCount, "late seed")} ${
+                  event.lateSeedCount === 1 ? "waits" : "wait"
+                } for the host`
+              : "close the round when you are ready"
+          }`
         : `Seed round closes ${instant(event.seedDeadlineAt)} (${relative(event.seedDeadlineAt)})`;
     case "seed-complete":
       return `${roundName(1)} complete · ${roundName(2)} is ready`;
@@ -184,25 +185,21 @@ export function quietLine(
         : "Choose the seed deadline, then open seed intake.";
     }
     if (event.phase === "seed-round" && event.seedDeadlineAt) {
-      return `Nothing needs you. Async seed intake closes ${instant(event.seedDeadlineAt)}.`;
+      return `Nothing needs you. Seed intake closes ${instant(event.seedDeadlineAt)}.`;
     }
     return overview
       ? `Nothing needs you. Wave ${overview.nextWave} releases ${instant(overview.nextReleaseAt)}.`
-      : "Nothing needs you. The async queue is open.";
+      : "Nothing needs you. The queue is open.";
   }
   switch (event.phase) {
     case "seed-round":
       return event.seedDeadlineAt
         ? event.seedDeadlineAt <= nowSecs()
-          ? `Nothing needs you. The seed deadline passed.${
-              event.lateSeedCount > 0
-                ? ` ${
-                    event.lateSeedCount === 1
-                      ? "1 late seed waits"
-                      : `${event.lateSeedCount} late seeds wait`
-                  } for you.`
-                : ""
-            }`
+          ? event.lateSeedCount > 0
+            ? `Nothing needs you. The seed deadline passed; ${countOf(event.lateSeedCount, "late seed")} ${
+                event.lateSeedCount === 1 ? "waits" : "wait"
+              } for you.`
+            : "Nothing needs you. The seed deadline passed; close the round when you are ready."
           : `Nothing needs you. The seed round closes ${instant(event.seedDeadlineAt)}.`
         : "Nothing needs you. The seed round is open.";
     case "exchange-round":

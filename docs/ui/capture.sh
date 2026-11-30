@@ -122,7 +122,7 @@ shot() {
   echo "wrote $OUT/$name.png"
 }
 
-shot mission-first-run-dark-1280 "view=mission&state=empty" 1280 800
+shot mission-first-run-dark-1280 "view=mission&state=empty&readiness=blocked" 1280 800
 shot mission-first-run-channels-dark-1280 "view=mission&state=empty&readiness=channels" 1280 800
 shot mission-first-run-channels-dark-640 "view=mission&state=empty&readiness=channels" 640 900
 shot mission-first-run-channels-light-1280 "view=mission&state=empty&readiness=channels" 1280 800
@@ -134,11 +134,11 @@ shot mission-long-dark-1280 "view=mission&state=long" 1280 800
 shot mission-bot-offline-dark-1280 "view=mission&state=offline" 1280 800
 shot mission-populated-light-1280 "view=mission&theme=light" 1280 800
 shot mission-populated-dark-1024 "view=mission" 1024 700
-shot mission-first-run-dark-1024 "view=mission&state=empty" 1024 700
-shot mission-first-run-light-1280 "view=mission&state=empty&theme=light" 1280 800
-shot mission-first-run-light-1024 "view=mission&state=empty&theme=light" 1024 700
-shot mission-first-run-dark-640 "view=mission&state=empty" 640 400
-shot mission-first-run-light-640 "view=mission&state=empty&theme=light" 640 400
+shot mission-first-run-dark-1024 "view=mission&state=empty&readiness=blocked" 1024 700
+shot mission-first-run-light-1280 "view=mission&state=empty&readiness=blocked&theme=light" 1280 800
+shot mission-first-run-light-1024 "view=mission&state=empty&readiness=blocked&theme=light" 1024 700
+shot mission-first-run-dark-640 "view=mission&state=empty&readiness=blocked" 640 400
+shot mission-first-run-light-640 "view=mission&state=empty&readiness=blocked&theme=light" 640 400
 shot mission-loading-dark-1024 "view=mission&state=loading" 1024 700
 shot mission-error-dark-1024 "view=mission&state=error" 1024 700
 shot mission-long-dark-1024 "view=mission&state=long" 1024 700
@@ -179,6 +179,9 @@ shot people-dense-dark-640 "view=people&state=dense" 640 1200
 pwshot people-menu-dark-1280 "view=people&menu=first" 1280 800
 pwshot people-menu-dark-1024 "view=people&menu=first" 1024 700
 pwshot people-menu-dark-640 "view=people&menu=first" 640 900
+shot people-claim-dark-1280 "view=people&dialog=claim" 1280 800
+shot people-claim-dark-1024 "view=people&dialog=claim" 1024 700
+shot people-claim-dark-640 "view=people&dialog=claim" 640 900
 pwshot people-menu-light-1280 "view=people&menu=first&theme=light" 1280 800
 pwshot people-menu-light-1024 "view=people&menu=first&theme=light" 1024 700
 pwshot people-menu-light-640 "view=people&menu=first&theme=light" 640 900
@@ -193,21 +196,26 @@ shot setup-unlocked-light-1024 "view=setup&state=seed-setup" 1024 700
 shot setup-unlocked-light-640 "view=setup&state=seed-setup" 640 900
 shot setup-refused-dark-1280 "view=setup&state=seed-setup&setupProblem=1" 1280 800
 shot setup-refused-dark-1024 "view=setup&state=seed-setup&setupProblem=1" 1024 700
-shot setup-refused-dark-640 "view=setup&state=seed-setup&setupProblem=1" 640 900
+shot setup-refused-dark-640 "view=setup&state=seed-setup&setupProblem=1" 640 1400
 shot setup-refused-light-1280 "view=setup&state=seed-setup&setupProblem=1" 1280 800
 shot setup-refused-light-1024 "view=setup&state=seed-setup&setupProblem=1" 1024 700
-shot setup-refused-light-640 "view=setup&state=seed-setup&setupProblem=1" 640 900
+shot setup-refused-light-640 "view=setup&state=seed-setup&setupProblem=1" 640 1400
 shot setup-revealed-dark-1280 "view=setup&state=published" 1280 800
+shot setup-review-light-1280 "view=setup&state=seed-setup&step=review" 1280 800
+shot setup-review-dark-640 "view=setup&state=seed-setup&step=review" 640 900
+shot mission-seed-past-dark-1280 "view=mission&state=seed-setup&seedPast=1" 1280 800
+shot mission-seed-past-light-1280 "view=mission&state=seed-setup&seedPast=1" 1280 800
+shot mission-seed-past-dark-640 "view=mission&state=seed-setup&seedPast=1" 640 900
 shot setup-async-basics-dark-640 "view=setup&state=seed-setup&mode=Async" 640 900
 shot plan-dense-dark-640 "view=plan&state=dense" 640 900
 shot plan-populated-dark-640 "view=plan" 640 900
 shot shell-command-palette-dark-1280 "view=mission&palette=1" 1280 800
-shot shell-command-palette-first-run-dark-1280 "view=mission&state=empty&palette=1" 1280 800
-shot shell-command-palette-first-run-dark-1024 "view=mission&state=empty&palette=1" 1024 700
-shot shell-command-palette-first-run-dark-640 "view=mission&state=empty&palette=1" 640 400
-shot shell-command-palette-first-run-light-1280 "view=mission&state=empty&palette=1&theme=light" 1280 800
-shot shell-command-palette-first-run-light-1024 "view=mission&state=empty&palette=1&theme=light" 1024 700
-shot shell-command-palette-first-run-light-640 "view=mission&state=empty&palette=1&theme=light" 640 400
+shot shell-command-palette-first-run-dark-1280 "view=mission&state=empty&readiness=blocked&palette=1" 1280 800
+shot shell-command-palette-first-run-dark-1024 "view=mission&state=empty&readiness=blocked&palette=1" 1024 700
+shot shell-command-palette-first-run-dark-640 "view=mission&state=empty&readiness=blocked&palette=1" 640 400
+shot shell-command-palette-first-run-light-1280 "view=mission&state=empty&readiness=blocked&palette=1&theme=light" 1280 800
+shot shell-command-palette-first-run-light-1024 "view=mission&state=empty&readiness=blocked&palette=1&theme=light" 1024 700
+shot shell-command-palette-first-run-light-640 "view=mission&state=empty&readiness=blocked&palette=1&theme=light" 640 400
 
 pwshot setup-bottom-dark-1280 "view=setup" 1280 800 bottom
 pwshot setup-bottom-dark-1024 "view=setup" 1024 700 bottom
@@ -374,6 +382,8 @@ shot plan-loading-dark-1280 "view=plan&state=loading" 1280 800
 shot plan-populated-dark-1280 "view=plan" 1280 800
 shot plan-error-dark-1280 "view=plan&state=error" 1280 800
 shot plan-infeasible-dark-1280 "view=plan&state=infeasible" 1280 800
+shot plan-infeasible-dark-1024 "view=plan&state=infeasible" 1024 700
+shot plan-infeasible-dark-640 "view=plan&state=infeasible" 640 900
 shot plan-flexible-dark-1280 "view=plan&state=flexible" 1280 800
 shot plan-flexible-dark-1024 "view=plan&state=flexible" 1024 700
 shot plan-long-dark-1280 "view=plan&state=long" 1280 800
@@ -679,6 +689,12 @@ shot reveal-stream-safe-dark-1024 "view=reveal" 1024 700
 shot reveal-populated-light-1024 "view=reveal&stream=0" 1024 700
 shot reveal-dense-dark-1280 "view=reveal&stream=0&state=dense" 1280 800
 shot reveal-dense-dark-1024 "view=reveal&stream=0&state=dense" 1024 700
+shot reveal-dense-light-1280 "view=reveal&stream=0&state=dense" 1280 800
+shot reveal-dense-light-1024 "view=reveal&stream=0&state=dense" 1024 700
+shot reveal-dense-dark-640 "view=reveal&stream=0&state=dense" 640 900
+shot reveal-dense-light-640 "view=reveal&stream=0&state=dense" 640 900
+shot reveal-dense-dark-zoom200 "view=reveal&stream=0&state=dense" 640 1600
+shot reveal-dense-light-zoom200 "view=reveal&stream=0&state=dense" 640 1600
 shot reveal-long-dark-1280 "view=reveal&stream=0&state=long" 1280 800
 shot reveal-long-dark-1024 "view=reveal&stream=0&state=long" 1024 700
 shot reveal-gap-dark-1280 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&section=lineage" 1280 800
@@ -699,6 +715,21 @@ shot reveal-publish-light-1280 "view=reveal&state=reveal-ready&stream=0&dialog=p
 shot reveal-redact-dark-1280 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" 1280 800
 shot reveal-redact-dark-1024 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" 1024 700
 shot reveal-blocked-dark-1280 "view=reveal&stream=0&dialog=publish&blocked=1" 1280 800
+shot reveal-blocked-light-1280 "view=reveal&stream=0&dialog=publish&blocked=1" 1280 800
+shot reveal-blocked-dark-1024 "view=reveal&stream=0&dialog=publish&blocked=1" 1024 700
+shot reveal-blocked-light-1024 "view=reveal&stream=0&dialog=publish&blocked=1" 1024 700
+shot reveal-blocked-dark-640 "view=reveal&stream=0&dialog=publish&blocked=1" 640 900
+shot reveal-blocked-light-640 "view=reveal&stream=0&dialog=publish&blocked=1" 640 900
+shot reveal-blocked-dark-zoom200 "view=reveal&stream=0&dialog=publish&blocked=1" 640 1600
+shot reveal-blocked-light-zoom200 "view=reveal&stream=0&dialog=publish&blocked=1" 640 1600
+shot reveal-untitled-dark-1280 "view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish" 1280 800
+shot reveal-untitled-light-1280 "view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish" 1280 800
+shot reveal-untitled-dark-1024 "view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish" 1024 700
+shot reveal-untitled-light-1024 "view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish" 1024 700
+shot reveal-untitled-dark-640 "view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish" 640 900
+shot reveal-untitled-light-640 "view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish" 640 900
+shot reveal-untitled-dark-zoom200 "view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish" 640 1600
+shot reveal-untitled-light-zoom200 "view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish" 640 1600
 shot reveal-published-dark-1280 "view=reveal&stream=0&published=1" 1280 800
 shot reveal-published-light-1280 "view=reveal&stream=0&published=1" 1280 800
 shot reveal-published-dark-1024 "view=reveal&stream=0&published=1" 1024 700
@@ -713,6 +744,7 @@ shot audit-error-dark-1280 "view=audit&state=error" 1280 800
 shot audit-long-dark-1280 "view=audit&state=long" 1280 800
 shot audit-dense-dark-1280 "view=audit&state=dense" 1280 800
 shot audit-populated-dark-1024 "view=audit" 1024 700
+shot audit-populated-dark-640 "view=audit" 640 900
 shot audit-populated-dark-zoom200 "view=audit" 640 1600
 
 assert_text() {
@@ -741,7 +773,7 @@ assert_text() {
 
 assert_text mission-expiry "view=mission&state=expiry" "Dismiss all"
 assert_text people-menu "view=people&menu=first" "Away dates (auto-resume)"
-assert_text plan-infeasible "view=plan&state=infeasible" "claim cap in Participants"
+assert_text plan-infeasible "view=plan&state=infeasible" "Participation to Cap-limited"
 assert_text reveal-redact "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" "Redact this comment?"
 assert_text setup-async-basics "view=setup&state=async" "Claim reminder"
 # MSW-233: the capture asserts the real label of every control that copy names.
@@ -759,7 +791,7 @@ assert_text settings-restore-busy "view=settings&dialog=restore&restore=busy" "A
 assert_text settings-restore-folder-error "view=settings&dialog=restore&restore=folder-error" ">Retry<"
 assert_text settings-bot-dialog-long "view=settings&dialog=bot&state=long" ">Remove connection<"
 assert_text settings-bot-dialog-long "view=settings&dialog=bot&state=long" "Remove this connection"
-assert_text settings-bot-token-replace "view=settings&dialog=bot&botReplace=1" "Enter the token for the bot account that was connected"
-assert_text settings-bot-token-replace "view=settings&dialog=bot&botReplace=1" "The app replaces the saved token."
-assert_text settings-restore-check-other-bot "view=settings&backup=restore-other-bot&scroll=backups" "Choose Paste a new token."
-assert_text settings-restore-check-other-bot "view=settings&backup=restore-other-bot&scroll=backups" ">Paste a new token<"
+assert_text settings-bot-token-replace "view=settings&dialog=bot&botReplace=1" "Enter the key for the bot account that was connected"
+assert_text settings-bot-token-replace "view=settings&dialog=bot&botReplace=1" "The app replaces the saved key."
+assert_text settings-restore-check-other-bot "view=settings&backup=restore-other-bot&scroll=backups" "Choose Paste a new key."
+assert_text settings-restore-check-other-bot "view=settings&backup=restore-other-bot&scroll=backups" ">Paste a new key<"

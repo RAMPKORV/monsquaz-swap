@@ -147,6 +147,9 @@ EXPIRED (not seen)       └──host revoke──► REVOKED / SUPERSEDED
   fill-in covers the turn. The DM says the track goes on to the next person
   (MSW-121). The engine still names the track state Pool; a rename of that
   state is an open question.
+- The host can pass a stranded or overdue track unchanged. The turn resolves
+  like a submission: a claimed pair is recorded as seen, the track keeps no
+  holder, and the next round can open when every turn is resolved (MSW-243).
 - Once a fill-in claims a slot, the original holder's turn is forfeited by
   default; the host can override with an audit entry.
 

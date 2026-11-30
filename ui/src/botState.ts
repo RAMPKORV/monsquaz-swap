@@ -48,17 +48,17 @@ export function botState({
       ? {
           kind: "restored-no-token",
           tone: "warn",
-          pill: "No bot token",
-          chip: "No bot token",
+          pill: "No bot key",
+          chip: "No bot key",
           detail:
-            "The restore stopped the bot. This computer has no bot token. Add the bot token to start it and check its messages.",
+            "The restore stopped the bot. This computer has no bot key. Add the bot key to start it and check its messages.",
         }
       : {
           kind: "not-configured",
           tone: "muted",
           pill: "No bot",
           chip: "Not configured",
-          detail: "Add the bot token to send offers and collect files.",
+          detail: "Add the bot key to send offers and collect files.",
         };
   }
   // The lock holder decides who runs the bot. A stale gateway inside this app

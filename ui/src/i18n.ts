@@ -16,21 +16,20 @@ export const messages = {
     commandLabel: "Run /swap join in the server.",
     /** On screen the code box shows the command, so the words do not repeat it. */
     commandLead: "Run this in the server:",
-    retryShort: "If the bot does not answer within a minute, you can run it again.",
+    retryShort: "Run it again if the bot does not answer within a minute.",
     command: "/swap join",
     retry:
       "If the bot does not answer within a minute, you can run /swap join again.",
     options:
-      "The bot then asks in your DMs for your claim cap ({minimum}–20), the number of tracks you will edit, and your timezone. Press a button to answer.",
+      "The bot then asks in your DMs how many tracks you will edit ({minimum}–20) and your timezone. Press a button to answer.",
     strictOptions:
-      "The bot then asks in your DMs for your claim cap ({minimum}–20), the number of tracks you will edit, and your timezone. Press a button to answer.",
+      "The bot then asks in your DMs how many tracks you will edit ({minimum}–20) and your timezone. Press a button to answer.",
     asyncOptions:
-      "The bot then asks in your DMs for your timezone. Press a button to answer. The host sets the number of tracks you claim.",
+      "The bot then asks in your DMs for your timezone. Press a button to answer. The host sets how many tracks you claim.",
     seedLabel:
-      "Make one track from the starter pack and send it to the bot in a direct message before the seed deadline.",
-    seedHelp: "A seed is a track you made.",
+      "Make one track from the starter pack. Send it to the bot in a direct message before the seed deadline.",
     formats: "Allowed formats:",
-    size: "Maximum size: {size} MiB.",
+    size: "Maximum size: {size} MB.",
     next: "The swap starts when the host closes joining. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
     asyncNext:
       "The swap starts when seed intake closes. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
@@ -103,7 +102,7 @@ export function joinInstructions(
       botOnline ? "" : ` ${messages.join.retry}`
     }`,
     `2. ${joinOptions(exampleTimezone, mode, exchangeRounds, handoffPolicy)}`,
-    `3. ${messages.join.seedLabel} ${messages.join.seedHelp}`,
+    `3. ${messages.join.seedLabel}`,
     `${messages.join.formats} ${formats.map((item) => `.${item}`).join(", ")}`,
     format(messages.join.size, { size: maxMib }),
     asyncMode ? messages.join.asyncNext : messages.join.next,

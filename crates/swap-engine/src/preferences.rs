@@ -586,6 +586,18 @@ fn member(
     Ok(participant)
 }
 
+/// Host sets a claim cap after the roster lock, when a strict plan is refused.
+/// The participant path stays closed after the signups close.
+pub fn set_claim_cap_by_host(
+    db: &Db,
+    event_id: &str,
+    user_id: &str,
+    count: u32,
+    now: i64,
+) -> Result<u32, EngineError> {
+    apply_claim_cap(db, event_id, user_id, count, now, "Host", true)
+}
+
 /// Set the claim cap. It is allowed only before the signups close. The
 /// same count again changes nothing.
 pub fn set_participant_tracks(
@@ -595,13 +607,31 @@ pub fn set_participant_tracks(
     count: u32,
     now: i64,
 ) -> Result<u32, EngineError> {
+    apply_claim_cap(db, event_id, user_id, count, now, "Participant", false)
+}
+
+fn apply_claim_cap(
+    db: &Db,
+    event_id: &str,
+    user_id: &str,
+    count: u32,
+    now: i64,
+    actor: &str,
+    by_host: bool,
+) -> Result<u32, EngineError> {
     let event = EventRepo::get(db.conn(), event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
-    if !matches!(event.state, EventState::Draft | EventState::Signup) {
+    let allowed = matches!(event.state, EventState::Draft | EventState::Signup)
+        || (by_host && event.state == EventState::ScheduleReview);
+    if !allowed {
         return Err(EngineError::WrongEventState {
             action: "claim cap",
             state: event.state,
-            expected: "draft or signup",
+            expected: if by_host {
+                "draft, signup, or schedule review"
+            } else {
+                "draft or signup"
+            },
         });
     }
     let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap_or_default();
@@ -616,7 +646,7 @@ pub fn set_participant_tracks(
             db.conn(),
             event_id,
             now,
-            "Participant",
+            actor,
             "Claim cap set",
             None,
             &serde_json::json!({

@@ -44,6 +44,40 @@ function renderView() {
 }
 
 describe("AuditLogView", () => {
+  it("disables Export CSV on a log with no event and says why", () => {
+    render(
+      <AuditLogView
+        entries={[]}
+        hasEvent={false}
+        timezone="Europe/Stockholm"
+        onExport={vi.fn()}
+        onNavigate={vi.fn()}
+      />,
+    );
+    const exportButton = screen.getByRole("button", { name: "Export CSV" });
+    expect(exportButton).toBeDisabled();
+    const reason = screen.getByText("There is no event yet. Nothing is recorded.");
+    expect(exportButton).toHaveAttribute("aria-describedby", reason.id);
+    expect(screen.queryByText(/Event timezone/i)).not.toBeInTheDocument();
+  });
+
+  it("disables Export CSV on an empty log for an event and says why", () => {
+    render(
+      <AuditLogView
+        entries={[]}
+        hasEvent
+        timezone="Europe/Stockholm"
+        onExport={vi.fn()}
+        onNavigate={vi.fn()}
+      />,
+    );
+    const exportButton = screen.getByRole("button", { name: "Export CSV" });
+    expect(exportButton).toBeDisabled();
+    expect(exportButton).toHaveAccessibleDescription(
+      "No entries are recorded yet.",
+    );
+  });
+
   it("shows the subject and the reason as text", () => {
     renderView();
     expect(screen.getByText("SP6SB8 · Hana (R3)")).toBeInTheDocument();
@@ -69,9 +103,7 @@ describe("AuditLogView", () => {
 
   it("opens a row with the full reason and the before and after values", () => {
     renderView();
-    fireEvent.click(
-      screen.getByRole("button", { name: /A-0042/ }),
-    );
+    fireEvent.click(screen.getByText("SP6SB8 · Hana (R3)"));
     const dialog = screen.getByRole("dialog", {
       name: "Deadline extended · A-0042",
     });
@@ -90,25 +122,39 @@ describe("AuditLogView", () => {
     expect(within(dialog).getByText("Extra hours")).toBeInTheDocument();
   });
 
-  it("opens a row with the mouse too", () => {
+  it("adds no per-row Open label", () => {
     renderView();
-    fireEvent.click(screen.getByText("SP6SB8 · Hana (R3)"));
+    // The row itself opens, so no cell or column repeats the verb.
     expect(
-      screen.getByRole("dialog", { name: "Deadline extended · A-0042" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("button", { name: /Open|Show entry/ }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("columnheader", { name: /Details|Open/ }),
+    ).toBeNull();
   });
 
   it("opens and closes with the keyboard and puts focus back", () => {
     renderView();
-    const open = screen.getByRole("button", { name: /A-0001/ });
-    open.focus();
-    expect(open).toHaveFocus();
-    fireEvent.click(open);
+    const row = screen.getByText("SP6SB8 · Hana (R3)").closest("tr")!;
+    expect(row).toHaveAttribute("tabindex", "0");
+    row.focus();
+    expect(row).toHaveFocus();
+    fireEvent.keyDown(row, { key: "Enter" });
     expect(
-      screen.getByRole("dialog", { name: "Event created · A-0001" }),
+      screen.getByRole("dialog", { name: "Deadline extended · A-0042" }),
     ).toBeInTheDocument();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(open).toHaveFocus();
+    expect(row).toHaveFocus();
+  });
+
+  it("opens a row with the space key too", () => {
+    renderView();
+    const row = screen.getByText("Night Shift Vol. 2").closest("tr")!;
+    row.focus();
+    fireEvent.keyDown(row, { key: " " });
+    expect(
+      screen.getByRole("dialog", { name: "Event created · A-0001" }),
+    ).toBeInTheDocument();
   });
 });

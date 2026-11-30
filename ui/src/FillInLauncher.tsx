@@ -183,6 +183,7 @@ function IneligibleList({
   return (
     <details className="eligible-ineligible" open={open}>
       <summary>
+        <Icon name="chevron-down" size={16} />
         {countOf(people.length, "person", "people")} cannot take it now
       </summary>
       <ul role="list">
@@ -566,11 +567,9 @@ export function FillInLauncher({
             !(candidate.tier === "extra_turn" && hasVolunteer),
         );
   const flowLabel =
-    flow === "host_appoints"
-      ? "You appoint one person. A decline or an expiry opens a host decision."
-      : flow === "auto_chain"
-        ? "The bot normally offers this track down the ranked list, one person at a time, for up to three offers."
-        : "The bot offers this track down your ordered list, one person at a time.";
+    flow === "auto_chain"
+      ? "The bot normally offers this track down the ranked list, one person at a time, for up to three offers."
+      : null;
 
   function move(index: number, change: -1 | 1) {
     const next = [...ordered];
@@ -613,6 +612,7 @@ export function FillInLauncher({
   }
 
   const empty = !loading && !loadError && candidates.length === 0;
+  const canPass = empty && (review?.passable ?? false);
   const dueValid =
     !customDue ||
     (Number.isFinite(zonedEpoch(dueInput, timezone)) &&
@@ -656,8 +656,9 @@ export function FillInLauncher({
         empty ? (
           <>
             <p className="dialog__footer-note">
-              Passing ends this round for the track. It goes on unchanged when
-              the next round opens. You cannot undo it.
+              {canPass
+                ? "Passing ends this round for the track. It goes on unchanged when the next round opens. You cannot undo it."
+                : "No action is available from this dialog. Close it and resolve the turn from the mission card."}
             </p>
             <Button
               id="fill-in-cancel"
@@ -667,14 +668,16 @@ export function FillInLauncher({
             >
               Cancel
             </Button>
-            <Button
-              id="fill-in-pass"
-              variant="danger"
-              onClick={() => setConfirmPass(true)}
-              disabled={busy}
-            >
-              Pass unchanged
-            </Button>
+            {canPass ? (
+              <Button
+                id="fill-in-pass"
+                variant="danger"
+                onClick={() => setConfirmPass(true)}
+                disabled={busy}
+              >
+                Pass unchanged
+              </Button>
+            ) : null}
           </>
         ) : (
           <>
@@ -704,7 +707,7 @@ export function FillInLauncher({
         )
       }
     >
-      <p className="dialog__copy">{flowLabel}</p>
+      {flowLabel ? <p className="dialog__copy">{flowLabel}</p> : null}
       <TargetSummary target={target} timezone={timezone} />
 
       {loading ? (

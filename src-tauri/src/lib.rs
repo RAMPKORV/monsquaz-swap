@@ -198,6 +198,7 @@ pub fn run() {
             host::host_add_availability,
             host::host_remove_availability,
             host::host_set_participant_paused,
+            host::host_set_claim_cap,
             host::host_mark_participant_left,
             host::host_restore_participant,
             host::host_plan,

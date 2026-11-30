@@ -27,7 +27,7 @@
           }
         ],
         "id": "audit-19",
-        "reason": "The host held the deadlines after an outage.",
+        "reason": "The bot held the deadlines after an outage.",
         "subject": "Outage"
       },
       {
@@ -77,7 +77,7 @@
           }
         ],
         "id": "audit-17",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "SXPNS2"
       },
       {
@@ -102,7 +102,7 @@
           }
         ],
         "id": "audit-16",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "SV76T6"
       },
       {
@@ -127,7 +127,7 @@
           }
         ],
         "id": "audit-15",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "SUDJCA"
       },
       {
@@ -152,7 +152,7 @@
           }
         ],
         "id": "audit-14",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "SP6SB8"
       },
       {
@@ -177,7 +177,7 @@
           }
         ],
         "id": "audit-13",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "SG9DBL"
       },
       {
@@ -202,7 +202,7 @@
           }
         ],
         "id": "audit-12",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "SCZ7MH"
       },
       {
@@ -227,7 +227,7 @@
           }
         ],
         "id": "audit-11",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "S3HP9J"
       },
       {
@@ -252,7 +252,7 @@
           }
         ],
         "id": "audit-10",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "S37GD2"
       },
       {
@@ -273,7 +273,7 @@
           }
         ],
         "id": "audit-9",
-        "reason": "The host approved the extension request.",
+        "reason": "The bot approved the extension request.",
         "subject": "SUENNZ · Priya (R3)"
       },
       {
@@ -647,6 +647,7 @@
           "newDeadline": "28 Nov, 02:00",
           "outageFrom": 1795795200,
           "outageTo": 1795806000,
+          "passOnly": false,
           "requestedHours": null,
           "roundNo": null,
           "title": "The bot was offline for 3 hours",
@@ -687,11 +688,11 @@
       "facts": [
         {
           "label": "Mode",
-          "value": "Classic, 12 rounds"
+          "value": "Rounds"
         },
         {
           "label": "People",
-          "value": "14 active, including 2 fill-ins"
+          "value": "14 active, including 2 without a seed"
         },
         {
           "label": "Tracks",
@@ -731,6 +732,7 @@
       },
       "lateSeeds": [],
       "nextAction": null,
+      "passedTurns": [],
       "rounds": [
         {
           "cells": [
@@ -3627,12 +3629,12 @@
       "eventState": "Active",
       "publishBlockers": [
         {
-          "message": "Round 3, Vector Rain (SP6SB8): no final file from Hana. Mark the turn missed, extend the deadline, or keep waiting.",
+          "message": "Round 3, Vector Rain (SP6SB8): no final file from Hana.",
           "roundNo": 3,
           "trackCode": "SP6SB8"
         },
         {
-          "message": "Round 3, track SUENNZ: no final file from Priya. Mark the turn missed, extend the deadline, or keep waiting.",
+          "message": "Round 3, track SUENNZ: no final file from Priya.",
           "roundNo": 3,
           "trackCode": "SUENNZ"
         },
@@ -3744,6 +3746,7 @@
       "firstRun": false,
       "locked": true,
       "lockedWhen": "after the roster lock",
+      "minExchangeRounds": 11,
       "notice": null,
       "warnings": []
     }

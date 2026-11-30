@@ -24,7 +24,7 @@
       },
       {
         "action": "Track comment added",
-        "actor": "Host",
+        "actor": "Zeynep",
         "at": "19 Dec, 18:00",
         "atSeconds": 1797699600,
         "changes": [],
@@ -355,7 +355,7 @@
           }
         ],
         "id": "audit-19",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "SZCHAD"
       },
       {
@@ -380,7 +380,7 @@
           }
         ],
         "id": "audit-18",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "SXPNS2"
       },
       {
@@ -405,7 +405,7 @@
           }
         ],
         "id": "audit-17",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "SV76T6"
       },
       {
@@ -430,7 +430,7 @@
           }
         ],
         "id": "audit-16",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "SUENNZ"
       },
       {
@@ -455,7 +455,7 @@
           }
         ],
         "id": "audit-15",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "SUDJCA"
       },
       {
@@ -480,7 +480,7 @@
           }
         ],
         "id": "audit-14",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "SP6SB8"
       },
       {
@@ -505,7 +505,7 @@
           }
         ],
         "id": "audit-13",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "SHCB7Z"
       },
       {
@@ -530,7 +530,7 @@
           }
         ],
         "id": "audit-12",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "SG9DBL"
       },
       {
@@ -555,7 +555,7 @@
           }
         ],
         "id": "audit-11",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "SCZ7MH"
       },
       {
@@ -580,7 +580,7 @@
           }
         ],
         "id": "audit-10",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "SA5BPJ"
       },
       {
@@ -605,7 +605,7 @@
           }
         ],
         "id": "audit-9",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "S3HP9J"
       },
       {
@@ -630,7 +630,7 @@
           }
         ],
         "id": "audit-8",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "S37GD2"
       },
       {
@@ -908,7 +908,7 @@
         },
         {
           "action": "Track comment added",
-          "actor": "Host",
+          "actor": "284019376583657203",
           "at": "19 Dec, 18:00",
           "id": "activity-30",
           "subject": "S37GD2"
@@ -990,11 +990,11 @@
       "facts": [
         {
           "label": "Mode",
-          "value": "Classic, 12 rounds"
+          "value": "Rounds"
         },
         {
           "label": "People",
-          "value": "14 active, including 2 fill-ins"
+          "value": "14 active, including 2 without a seed"
         },
         {
           "label": "Tracks",
@@ -1030,6 +1030,7 @@
       },
       "lateSeeds": [],
       "nextAction": null,
+      "passedTurns": [],
       "rounds": [
         {
           "cells": [
@@ -6117,6 +6118,7 @@
       "firstRun": false,
       "locked": true,
       "lockedWhen": "after the reveal",
+      "minExchangeRounds": 11,
       "notice": null,
       "warnings": []
     }

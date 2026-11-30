@@ -54,22 +54,38 @@ export function AuditLogView({
     });
   }, [action, ordered, query]);
 
+  const exportDisabled = entries.length === 0;
+  const exportReason = hasEvent
+    ? "No entries are recorded yet."
+    : "There is no event yet. Nothing is recorded.";
+
   return (
     <div className="view">
       <PageHeader
         title="Audit log"
-        description={`Host actions and transitions. Only you can see this log. The CSV export contains participant names and track codes. Event timezone: ${timezone}. Entries cannot be edited or deleted.`}
+        description={
+          hasEvent
+            ? `Host actions and transitions. Only you can see this log. The CSV export contains participant names and track codes. Event timezone: ${timezone}. Entries cannot be edited or deleted.`
+            : "The audit log starts when you create an event."
+        }
         actions={
           <Button
             variant="secondary"
             icon="download"
             onClick={onExport}
-            disabled={entries.length === 0}
+            disabled={exportDisabled}
+            describedBy={exportDisabled ? "audit-export-help" : undefined}
           >
             Export CSV
           </Button>
         }
       />
+
+      {exportDisabled ? (
+        <p className="field-help" id="audit-export-help">
+          {exportReason}
+        </p>
+      ) : null}
 
       {entries.length === 0 ? (
         hasEvent ? (
@@ -170,9 +186,6 @@ export function AuditLogView({
                     <th scope="col" className="col-code">
                       Code
                     </th>
-                    <th scope="col">
-                      <span className="visually-hidden">Details</span>
-                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -180,7 +193,14 @@ export function AuditLogView({
                     <tr
                       key={entry.id}
                       className="audit-row"
+                      tabIndex={0}
                       onClick={() => setOpenEntry(entry)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          setOpenEntry(entry);
+                        }
+                      }}
                     >
                       <td className="cell-time">
                         <span className="cell-label">Time</span>
@@ -231,18 +251,6 @@ export function AuditLogView({
                       <td className="col-code">
                         <span className="cell-label">Code</span>
                         <code className="mono-muted">{entry.code}</code>
-                      </td>
-                      <td className="cell-open">
-                        <Button
-                          variant="secondary"
-                          onClick={() => setOpenEntry(entry)}
-                        >
-                          Open
-                          <span className="visually-hidden">
-                            {" "}
-                            entry {entry.code}, {entry.action}
-                          </span>
-                        </Button>
                       </td>
                     </tr>
                   ))}
@@ -302,9 +310,18 @@ export function AuditLogView({
                   <tbody>
                     {openEntry.changes.map((change) => (
                       <tr key={change.label}>
-                        <td>{change.label}</td>
-                        <td>{change.before}</td>
-                        <td>{change.after}</td>
+                        <td>
+                          <span className="cell-label">Value</span>
+                          {change.label}
+                        </td>
+                        <td>
+                          <span className="cell-label">Before</span>
+                          {change.before}
+                        </td>
+                        <td>
+                          <span className="cell-label">After</span>
+                          {change.after}
+                        </td>
                       </tr>
                     ))}
                   </tbody>

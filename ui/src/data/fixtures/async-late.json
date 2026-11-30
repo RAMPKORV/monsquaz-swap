@@ -28,7 +28,7 @@
       },
       {
         "action": "Async wave dispatched",
-        "actor": "Bot",
+        "actor": "Host",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
         "changes": [],
@@ -704,7 +704,7 @@
         },
         {
           "action": "Async wave dispatched",
-          "actor": "worker",
+          "actor": "Host",
           "at": "24 Nov, 19:00",
           "id": "activity-26",
           "subject": "R00"
@@ -1057,7 +1057,7 @@
       "facts": [
         {
           "label": "Mode",
-          "value": "Async queue"
+          "value": "Queue"
         },
         {
           "label": "People",
@@ -1123,6 +1123,7 @@
         "title": "Send the next wave",
         "tone": "attention"
       },
+      "passedTurns": [],
       "rounds": [],
       "timeline": [
         {
@@ -1955,6 +1956,7 @@
       "firstRun": false,
       "locked": true,
       "lockedWhen": "after the roster lock",
+      "minExchangeRounds": 0,
       "notice": null,
       "warnings": []
     }

@@ -257,7 +257,7 @@
       "facts": [
         {
           "label": "Mode",
-          "value": "Classic, 12 rounds"
+          "value": "Rounds"
         },
         {
           "label": "People",
@@ -304,6 +304,7 @@
         "title": "Lock the roster",
         "tone": "attention"
       },
+      "passedTurns": [],
       "rounds": [
         {
           "cells": [
@@ -1534,6 +1535,7 @@
       "firstRun": false,
       "locked": false,
       "lockedWhen": null,
+      "minExchangeRounds": 0,
       "notice": null,
       "warnings": []
     }

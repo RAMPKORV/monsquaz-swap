@@ -142,7 +142,7 @@ describes.
 | Target | Model or tool | Issue | Status |
 |---|---|---|---|
 | Claim, offer, custody, expiry | `specs/tla/SwapClaim.tla` | — | implemented |
-| Extended deadline still finishes the event | `specs/tla/SwapClaimFinish.tla` | MSW-212, MSW-213 | implemented |
+| Extended deadline still finishes the event | `specs/tla/SwapClaimFinish.tla` | MSW-212, MSW-213, MSW-243 | implemented |
 | Fill-in chain and leave/restore | `specs/tla/SwapFillIn.tla` | MSW-131 | implemented |
 | Assignment lifecycle | `crates/swap-core/tests/assignment_machine.rs` | — | implemented |
 | Parser and custom-ID codec | `custom_id.rs` and `scrub.rs` property tests; Kani bounds; fuzz targets | MSW-135 | implemented |

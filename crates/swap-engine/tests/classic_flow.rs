@@ -3200,6 +3200,45 @@ fn locking_the_schedule_publishes_the_latest_commitment() {
     );
 }
 
+// scenario: Strict participation requires a high enough claim cap
+#[test]
+fn strict_participation_refuses_a_low_claim_cap_and_the_host_can_raise_it() {
+    let fixture = Fixture::new(5, 0);
+    let user_id = user(0);
+    // The participant sets a cap below the exchange count before the lock.
+    swap_engine::preferences::set_participant_tracks(&fixture.db, EVENT, &user_id, 3, T1).unwrap();
+    fixture.lock_roster_only();
+    // A participant cannot change the cap after the signups close.
+    assert!(
+        swap_engine::preferences::set_participant_tracks(&fixture.db, EVENT, &user_id, 4, T2)
+            .is_err()
+    );
+    let error = generate_schedule(&fixture.db, EVENT, T2).unwrap_err();
+    match error {
+        EngineError::InsufficientHandoffs {
+            participant,
+            allowed,
+            required,
+        } => {
+            assert_eq!(participant, "User 0");
+            assert_eq!(allowed, 3);
+            assert_eq!(required, 4);
+        }
+        other => panic!("expected a claim cap refusal, got {other:?}"),
+    }
+    // The host raises the cap during schedule review and the plan fits.
+    let cap = swap_engine::preferences::set_claim_cap_by_host(&fixture.db, EVENT, &user_id, 4, T2)
+        .unwrap();
+    assert_eq!(cap, 4);
+    assert!(generate_schedule(&fixture.db, EVENT, T3).is_ok());
+    let entries = AuditRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    let entry = entries
+        .iter()
+        .find(|entry| entry.action == "Claim cap set")
+        .unwrap();
+    assert_eq!(entry.actor, "Host");
+}
+
 // scenario: The first extension auto-approves up to 6 hours
 #[test]
 fn the_first_small_extension_is_automatic_and_the_third_is_refused() {
@@ -3267,6 +3306,27 @@ fn the_first_small_extension_is_automatic_and_the_third_is_refused() {
             .state,
         TrackState::InCustody
     );
+
+    // The log says who acted: the participant asked, the bot auto-approved,
+    // and the host approved the later request.
+    let entries = AuditRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    let requested = entries
+        .iter()
+        .find(|entry| entry.action == "Extension requested")
+        .unwrap();
+    assert_eq!(requested.actor, user_id);
+    let automatic = entries
+        .iter()
+        .find(|entry| entry.action == "Extension approved" && entry.at == T4 + 10)
+        .unwrap();
+    assert_eq!(automatic.actor, "worker");
+    assert!(automatic.detail_json.contains("The bot approved"));
+    let by_host = entries
+        .iter()
+        .find(|entry| entry.action == "Extension approved" && entry.at == T4 + 30)
+        .unwrap();
+    assert_eq!(by_host.actor, "Host");
+    assert!(by_host.detail_json.contains("The host approved"));
 }
 
 // scenario: Comments are published with attribution
@@ -3347,6 +3407,12 @@ fn the_reveal_package_carries_titles_comments_and_credits() {
         T6,
     )
     .unwrap();
+    let entries = AuditRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    let comment = entries
+        .iter()
+        .find(|entry| entry.action == "Track comment added")
+        .unwrap();
+    assert_eq!(comment.actor, user_id);
     let redacted = add_track_comment(
         &fixture.db,
         EVENT,
@@ -6478,4 +6544,89 @@ fn a_host_correction_after_an_on_time_submission_is_not_marked_late() {
         .unwrap();
     assert!(!assignment.late_by_host);
     assert_eq!(assignment.submitted_at, Some(T4 + 150), "the real time");
+}
+
+// TODO(scenario): The host extends a deadline that passed days ago (proposal pending approval)
+#[test]
+fn an_extension_after_a_long_silence_moves_the_round_deadline_from_now() {
+    use swap_engine::{decide_deadline, open_decisions};
+
+    let settings = EventSettings {
+        round_window_secs: 100,
+        final_round_window_secs: 100,
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(3, 0, settings);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open(0);
+    let (user_id, assignment_id, track_code) = offers[0].clone();
+    for (index, (other_user, other_id, _)) in offers[1..].iter().enumerate() {
+        claim(&fixture.db, &fixture.store, EVENT, other_id, other_user, T4).unwrap();
+        let bytes = seed_bytes(170 + index as u8);
+        submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &SubmitRequest {
+                event_id: EVENT,
+                user_id: other_user,
+                filename: "edit.it",
+                bytes: &bytes,
+            },
+            T4 + 1,
+        )
+        .unwrap();
+    }
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T4,
+    )
+    .unwrap();
+    let due = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    tick_deadlines(&fixture.db, due).unwrap();
+    assert_eq!(open_decisions(&fixture.db, EVENT).unwrap().len(), 1);
+
+    // The host comes back six days later. An extension must give six hours
+    // from now, not six hours after the old deadline.
+    let now = due + 6 * 86_400;
+    let extended = decide_deadline(
+        &fixture.db,
+        &assignment_id,
+        "extend",
+        6,
+        "Six hours from now.",
+        now,
+    )
+    .unwrap();
+    let new_due = extended.due_at.expect("the extension moves the deadline");
+    assert!(
+        new_due >= now + 6 * 3_600,
+        "the extension must start from now, got {new_due} at {now}"
+    );
+    assert_eq!(
+        AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+            .unwrap()
+            .unwrap()
+            .due_at,
+        Some(new_due)
+    );
+    let round = RoundRepo::get(fixture.db.conn(), EVENT, 2)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        round.deadline_at,
+        Some(new_due),
+        "the round deadline follows the extended turn"
+    );
+    assert!(open_decisions(&fixture.db, EVENT).unwrap().is_empty());
+    let _ = track_code;
 }

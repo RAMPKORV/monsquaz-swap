@@ -391,11 +391,11 @@
       "facts": [
         {
           "label": "Mode",
-          "value": "Classic, 12 rounds"
+          "value": "Rounds"
         },
         {
           "label": "People",
-          "value": "14 active, including 2 fill-ins"
+          "value": "14 active, including 2 without a seed"
         },
         {
           "label": "Tracks",
@@ -438,6 +438,7 @@
         "title": "Open round 4",
         "tone": "attention"
       },
+      "passedTurns": [],
       "rounds": [
         {
           "cells": [
@@ -3485,6 +3486,7 @@
       "firstRun": false,
       "locked": true,
       "lockedWhen": "after the roster lock",
+      "minExchangeRounds": 11,
       "notice": null,
       "warnings": []
     }

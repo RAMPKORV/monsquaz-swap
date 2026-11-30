@@ -72,6 +72,10 @@ Rules:
 - Strict participation requires every active claim cap to cover every
   exchange round. The join buttons start at the exchange rounds. Flexible participation gives each person the earliest rounds
   up to the cap and leaves coverage gaps. The host fills the gaps.
+- The host can raise one claim cap during schedule review, after the roster
+  lock and before the event starts. The raise writes one audit entry with the
+  host as the actor. The participant can change the cap only before the
+  signups close.
 - An away range removes the overlapping projected rounds. Strict participation
   refuses the plan and asks for flexible participation.
 - A plan with any empty cell cannot lock. The planner names the round and the

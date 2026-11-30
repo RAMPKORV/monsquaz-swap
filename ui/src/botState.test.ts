@@ -45,9 +45,9 @@ describe("botState", () => {
       gateway: gateway("online"),
     });
     expect(state.kind).toBe("restored-no-token");
-    expect(state.pill).toBe("No bot token");
-    expect(state.chip).toBe("No bot token");
-    expect(state.detail).toMatch(/no bot token/i);
+    expect(state.pill).toBe("No bot key");
+    expect(state.chip).toBe("No bot key");
+    expect(state.detail).toMatch(/no bot key/i);
   });
 
   it("says the bot is offline when the token is stored but the gateway is down", () => {
@@ -55,12 +55,12 @@ describe("botState", () => {
       configured: true,
       restored: false,
       writer: own,
-      gateway: gateway("failed", "Discord rejected the bot token"),
+      gateway: gateway("failed", "Discord rejected the bot key"),
     });
     expect(state.kind).toBe("offline");
     expect(state.pill).toBe("Bot offline");
     expect(state.chip).toBe("Offline");
-    expect(state.detail).toMatch(/Discord rejected the bot token/);
+    expect(state.detail).toMatch(/Discord rejected the bot key/);
     expect(state.detail).toMatch(/Reconnect bot/i);
   });
 

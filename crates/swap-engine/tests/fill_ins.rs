@@ -846,7 +846,7 @@ async fn a_fill_in_decision_alert_reaches_the_host() {
         discord
             .channel_messages()
             .iter()
-            .any(|message| message.message.content.contains("fill-in decision")),
+            .any(|message| message.message.content.contains("needs your decision")),
         "the host must see the fill-in decision"
     );
     let _ = outcome;
@@ -1889,4 +1889,156 @@ fn a_flexible_plan_must_not_open_an_empty_round_with_capacity_left() {
         matches!(error, EngineError::RoundOutOfRange { round: 1, .. }),
         "an empty round must need exhausted capacity: {error:?}"
     );
+}
+
+// TODO(scenario): A pass after a skip and a missed turn opens the next round (proposal pending approval)
+#[test]
+fn a_pass_after_a_skip_and_a_missed_turn_opens_the_next_round() {
+    let fixture = Fixture::started(6, EventSettings::default());
+    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
+    assert_eq!(round_zero.len(), 6);
+    let (skipped_user, skipped_id, skipped_track) = round_zero[0].clone();
+    let (missed_user, missed_id, missed_track) = round_zero[1].clone();
+    for (user_id, assignment_id, _) in &round_zero[2..] {
+        fixture.claim_and_submit(user_id, assignment_id, T4 + 1);
+    }
+    skip(&fixture.db, EVENT, &skipped_user, T4 + 2).unwrap();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &missed_id,
+        &missed_user,
+        T4 + 1,
+    )
+    .unwrap();
+    let due = AssignmentRepo::get(fixture.db.conn(), &missed_id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    tick_deadlines(&fixture.db, due + 1).unwrap();
+    swap_engine::decide_deadline(
+        &fixture.db,
+        &missed_id,
+        "missed",
+        0,
+        "No file after the deadline.",
+        due + 2,
+    )
+    .unwrap();
+    assert_eq!(
+        AssignmentRepo::get(fixture.db.conn(), &missed_id)
+            .unwrap()
+            .unwrap()
+            .status,
+        AssignmentStatus::SkippedAfterClaim
+    );
+    pass_fill_in_unchanged(&fixture.db, EVENT, &skipped_track, 2, due + 3).unwrap();
+    pass_fill_in_unchanged(&fixture.db, EVENT, &missed_track, 2, due + 4).unwrap();
+    assert!(
+        swap_engine::unresolved_turns(&fixture.db, EVENT, 0)
+            .unwrap()
+            .is_empty(),
+        "both tracks are resolved"
+    );
+    let opened = open_round(&fixture.db, EVENT, 1, due + 5);
+    assert!(opened.is_ok(), "the next round must open: {opened:?}");
+    let _ = skipped_id;
+}
+
+// TODO(scenario): The host passes a missed turn that has no fill-in candidate (proposal pending approval)
+#[test]
+fn the_host_can_pass_a_missed_turn_with_no_fill_in_candidate() {
+    let fixture = Fixture::started(6, EventSettings::default());
+    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
+    let (skipped_user, _skipped_id, skipped_track) = round_zero[0].clone();
+    let (missed_user, missed_id, missed_track) = round_zero[1].clone();
+    for (user_id, assignment_id, _) in &round_zero[2..] {
+        fixture.claim_and_submit(user_id, assignment_id, T4 + 1);
+    }
+    skip(&fixture.db, EVENT, &skipped_user, T4 + 2).unwrap();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &missed_id,
+        &missed_user,
+        T4 + 1,
+    )
+    .unwrap();
+    let due = AssignmentRepo::get(fixture.db.conn(), &missed_id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    tick_deadlines(&fixture.db, due + 1).unwrap();
+    assert_eq!(
+        AssignmentRepo::get(fixture.db.conn(), &missed_id)
+            .unwrap()
+            .unwrap()
+            .status,
+        AssignmentStatus::Overdue
+    );
+    assert!(
+        fill_in_candidates(&fixture.db, EVENT, &missed_track, 2, due + 2)
+            .unwrap()
+            .is_empty(),
+        "the strict plan leaves no fill-in candidate"
+    );
+
+    pass_fill_in_unchanged(&fixture.db, EVENT, &skipped_track, 2, due + 3).unwrap();
+    pass_fill_in_unchanged(&fixture.db, EVENT, &missed_track, 2, due + 4).unwrap();
+
+    assert_eq!(
+        AssignmentRepo::get(fixture.db.conn(), &missed_id)
+            .unwrap()
+            .unwrap()
+            .status,
+        AssignmentStatus::SkippedAfterClaim,
+        "the pass resolves the missed turn"
+    );
+    assert!(
+        HostDecisionRepo::list_open(fixture.db.conn(), EVENT)
+            .unwrap()
+            .is_empty(),
+        "the pass closes the overdue decision"
+    );
+    assert!(
+        swap_engine::unresolved_turns(&fixture.db, EVENT, 0)
+            .unwrap()
+            .is_empty()
+    );
+    open_round(&fixture.db, EVENT, 1, due + 5).expect("the next round opens");
+}
+
+// TODO(scenario): The fill-in review offers no pass when the turn cannot be passed (proposal pending approval)
+#[test]
+fn the_fill_in_review_says_when_the_track_can_be_passed() {
+    let fixture = Fixture::started(4, EventSettings::default());
+    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
+    let (holder, assignment_id, track) = round_zero[0].clone();
+    let review = fill_in_review(&fixture.db, EVENT, &track, 2, T4 + 1).unwrap();
+    assert!(!review.passable, "an offered turn has no pass to make");
+
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &holder,
+        T4 + 1,
+    )
+    .unwrap();
+    let review = fill_in_review(&fixture.db, EVENT, &track, 2, T4 + 2).unwrap();
+    assert!(!review.passable, "a live holder has no pass to make");
+
+    let due = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    tick_deadlines(&fixture.db, due + 1).unwrap();
+    let review = fill_in_review(&fixture.db, EVENT, &track, 2, due + 2).unwrap();
+    assert!(review.passable, "a missed deadline can be passed unchanged");
 }

@@ -1,11 +1,12 @@
 ----------------------- MODULE SwapClaimFinish ------------------------
-\* Finishability model for the classic claim and edit deadline (MSW-212).
+\* Finishability model for the classic claim and edit deadline (MSW-212, 243).
 \*
 \* It extends the claim model with the edit deadline, a host extension, and a
-\* host decision for a missed deadline. The property says that a claimed turn
-\* is always resolvable, including after the host extends a missed deadline.
-\* The mutation adds the defect: an extension suppresses the next decision,
-\* so the turn stays claimed and the event never reaches the reveal.
+\* host decision for a missed deadline. A stranded turn (a skip or an expired
+\* offer) waits until the host passes it unchanged. A pass resolves the turn
+\* like a submission, so the round opens and the reveal is reachable. The
+\* mutations add two defects: an extension suppresses the next decision, and a
+\* pass leaves the turn stranded.
 \*
 \* Out of scope: files, Discord, SQLite, the UI, re-offer settings. The model
 \* treats a missed edit deadline as a host decision. A submission after the
@@ -26,7 +27,9 @@ CONSTANTS
     \* @type: Int;
     EditWindow,
     \* @type: Int;
-    MaxTime
+    MaxTime,
+    \* @type: Int;
+    MaxRounds
 
 ASSUME Participants # {}
 ASSUME Tracks # {}
@@ -35,6 +38,7 @@ ASSUME Owner \in [Tracks -> Participants]
 ASSUME ClaimWindow \in Nat
 ASSUME EditWindow \in Nat
 ASSUME MaxTime \in Nat
+ASSUME MaxRounds \in Nat
 
 VARIABLES
     \* @type: Str -> (Str -> Str);
@@ -54,9 +58,11 @@ VARIABLES
     \* @type: Bool;
     revealed,
     \* @type: Int;
+    round,
+    \* @type: Int;
     now
 
-vars == <<phase, seen, holder, due, deadline, decisions, extended, revealed, now>>
+vars == <<phase, seen, holder, due, deadline, decisions, extended, revealed, round, now>>
 
 Init ==
     /\ phase = [t \in Tracks |-> [p \in Participants |-> "idle"]]
@@ -67,6 +73,7 @@ Init ==
     /\ decisions = {}
     /\ extended = {}
     /\ revealed = FALSE
+    /\ round = 0
     /\ now = 0
 
 Offer(t, p) ==
@@ -77,9 +84,10 @@ Offer(t, p) ==
     /\ \A other \in Tracks : phase[other][p] /= "offered"
     /\ \A other \in Tracks : holder[other] /= p
     /\ <<t, p>> \notin seen
+    /\ now + ClaimWindow <= MaxTime
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "offered"]]
     /\ due' = [due EXCEPT ![t] = [due[t] EXCEPT ![p] = now + ClaimWindow]]
-    /\ UNCHANGED <<seen, holder, deadline, decisions, extended, revealed, now>>
+    /\ UNCHANGED <<seen, holder, deadline, decisions, extended, revealed, round, now>>
 
 Claim(t, p) ==
     /\ phase[t][p] = "offered"
@@ -90,32 +98,33 @@ Claim(t, p) ==
     /\ seen' = seen \cup {<<t, p>>}
     /\ holder' = [holder EXCEPT ![t] = p]
     /\ deadline' = [deadline EXCEPT ![t] = [deadline[t] EXCEPT ![p] = now + EditWindow]]
-    /\ UNCHANGED <<due, decisions, extended, revealed, now>>
+    /\ UNCHANGED <<due, decisions, extended, revealed, round, now>>
 
 Expire(t, p) ==
     /\ phase[t][p] = "offered"
     /\ now >= due[t][p]
-    /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "idle"]]
-    /\ UNCHANGED <<seen, holder, due, deadline, decisions, extended, revealed, now>>
+    /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "stranded"]]
+    /\ UNCHANGED <<seen, holder, due, deadline, decisions, extended, revealed, round, now>>
 
 SkipBefore(t, p) ==
     /\ phase[t][p] = "offered"
-    /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "idle"]]
-    /\ UNCHANGED <<seen, holder, due, deadline, decisions, extended, revealed, now>>
+    /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "stranded"]]
+    /\ UNCHANGED <<seen, holder, due, deadline, decisions, extended, revealed, round, now>>
 
 Submit(t, p) ==
     /\ phase[t][p] = "claimed"
     /\ now <= deadline[t][p]
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
     /\ holder' = [holder EXCEPT ![t] = NoOne]
-    /\ UNCHANGED <<seen, due, deadline, decisions, extended, revealed, now>>
+    /\ UNCHANGED <<seen, due, deadline, decisions, extended, revealed, round, now>>
 
+\* A skip after the claim counts as seen and leaves the slot stranded.
 SkipAfter(t, p) ==
     /\ phase[t][p] = "claimed"
     /\ now <= deadline[t][p]
-    /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
+    /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "stranded"]]
     /\ holder' = [holder EXCEPT ![t] = NoOne]
-    /\ UNCHANGED <<seen, due, deadline, decisions, extended, revealed, now>>
+    /\ UNCHANGED <<seen, due, deadline, decisions, extended, revealed, round, now>>
 
 \* A passed edit deadline opens a host decision. It opens every time the
 \* deadline passes, including after an extension. A closed decision must
@@ -125,7 +134,7 @@ DeadlinePassed(t, p) ==
     /\ now >= deadline[t][p]
     /\ <<t, p>> \notin decisions
     /\ decisions' = decisions \cup {<<t, p>>}
-    /\ UNCHANGED <<phase, seen, holder, due, deadline, extended, revealed, now>>
+    /\ UNCHANGED <<phase, seen, holder, due, deadline, extended, revealed, round, now>>
 
 \* The host extends a missed deadline. The decision closes, the deadline
 \* moves, and the turn stays claimed. One extension per turn is enough to
@@ -137,7 +146,7 @@ HostExtend(t, p) ==
     /\ deadline' = [deadline EXCEPT ![t] = [deadline[t] EXCEPT ![p] = now + EditWindow]]
     /\ decisions' = decisions \ {<<t, p>>}
     /\ extended' = extended \cup {<<t, p>>}
-    /\ UNCHANGED <<phase, seen, holder, due, revealed, now>>
+    /\ UNCHANGED <<phase, seen, holder, due, revealed, round, now>>
 
 \* The host resolves the turn, by marking it missed or by passing the track.
 HostResolve(t, p) ==
@@ -145,7 +154,27 @@ HostResolve(t, p) ==
     /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
     /\ holder' = [holder EXCEPT ![t] = NoOne]
     /\ decisions' = decisions \ {<<t, p>>}
-    /\ UNCHANGED <<seen, due, deadline, extended, revealed, now>>
+    /\ UNCHANGED <<seen, due, deadline, extended, revealed, round, now>>
+
+\* The host passes a stranded track unchanged. The turn resolves exactly like
+\* a submission: it leaves the stranded set and keeps no holder (MSW-243).
+PassUnchanged(t, p) ==
+    /\ phase[t][p] = "stranded"
+    /\ holder[t] = NoOne
+    /\ phase' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]
+    /\ UNCHANGED <<seen, holder, due, deadline, decisions, extended, revealed, round, now>>
+
+\* The next round opens only when every turn is resolved: no holder, no
+\* offered turn, no open decision, and no stranded slot. A passed turn is a
+\* resolution, so it never blocks the round.
+OpenRound ==
+    /\ \A t \in Tracks : holder[t] = NoOne
+    /\ \A t \in Tracks, p \in Participants : phase[t][p] /= "offered"
+    /\ \A t \in Tracks, p \in Participants : phase[t][p] /= "stranded"
+    /\ decisions = {}
+    /\ round < MaxRounds
+    /\ round' = round + 1
+    /\ UNCHANGED <<phase, seen, holder, due, deadline, decisions, extended, revealed, now>>
 
 \* The reveal needs every planned turn claimed at least once, every turn
 \* settled, and no open decision.
@@ -154,14 +183,15 @@ Reveal ==
     /\ \A t \in Tracks : \E p \in Participants : <<t, p>> \in seen
     /\ \A t \in Tracks : holder[t] = NoOne
     /\ \A t \in Tracks, p \in Participants : phase[t][p] /= "offered"
+    /\ \A t \in Tracks, p \in Participants : phase[t][p] /= "stranded"
     /\ decisions = {}
     /\ revealed' = TRUE
-    /\ UNCHANGED <<phase, seen, holder, due, deadline, decisions, extended, now>>
+    /\ UNCHANGED <<phase, seen, holder, due, deadline, decisions, extended, round, now>>
 
 Tick ==
     /\ now < MaxTime
     /\ now' = now + 1
-    /\ UNCHANGED <<phase, seen, holder, due, deadline, decisions, extended, revealed>>
+    /\ UNCHANGED <<phase, seen, holder, due, deadline, decisions, extended, revealed, round>>
 
 Next ==
     \/ \E t \in Tracks, p \in Participants : Offer(t, p)
@@ -173,6 +203,8 @@ Next ==
     \/ \E t \in Tracks, p \in Participants : DeadlinePassed(t, p)
     \/ \E t \in Tracks, p \in Participants : HostExtend(t, p)
     \/ \E t \in Tracks, p \in Participants : HostResolve(t, p)
+    \/ \E t \in Tracks, p \in Participants : PassUnchanged(t, p)
+    \/ OpenRound
     \/ Reveal
     \/ Tick
 
@@ -183,10 +215,13 @@ Spec == Init /\ [][Next]_vars
     /\ WF_vars(Reveal)
     /\ \A t1 \in Tracks, p1 \in Participants : WF_vars(DeadlinePassed(t1, p1))
     /\ \A t2 \in Tracks, p2 \in Participants : WF_vars(HostExtend(t2, p2))
+    /\ \A t5 \in Tracks, p5 \in Participants : WF_vars(Expire(t5, p5))
     /\ \A t3 \in Tracks, p3 \in Participants : WF_vars(HostResolve(t3, p3))
+    /\ \A t4 \in Tracks, p4 \in Participants : WF_vars(PassUnchanged(t4, p4))
+    /\ WF_vars(OpenRound)
 
 TypeOK ==
-    /\ phase \in [Tracks -> [Participants -> {"idle", "offered", "claimed", "done"}]]
+    /\ phase \in [Tracks -> [Participants -> {"idle", "offered", "claimed", "done", "stranded"}]]
     /\ seen \subseteq Tracks \X Participants
     /\ holder \in [Tracks -> Participants \cup {NoOne}]
     /\ due \in [Tracks -> [Participants -> Nat]]
@@ -194,11 +229,12 @@ TypeOK ==
     /\ decisions \subseteq Tracks \X Participants
     /\ extended \subseteq Tracks \X Participants
     /\ revealed \in BOOLEAN
+    /\ round \in Nat
     /\ now \in Nat
 
 NoRepeat ==
     \A t \in Tracks, p \in Participants :
-        <<t, p>> \in seen => phase[t][p] \in {"claimed", "done"}
+        <<t, p>> \in seen => phase[t][p] \in {"claimed", "done", "stranded"}
 
 NoOwnTrack ==
     \A t \in Tracks : holder[t] /= NoOne => holder[t] /= Owner[t]
@@ -206,6 +242,7 @@ NoOwnTrack ==
 Settled ==
     /\ \A t \in Tracks : holder[t] = NoOne
     /\ \A t \in Tracks, p \in Participants : phase[t][p] /= "offered"
+    /\ \A t \in Tracks, p \in Participants : phase[t][p] /= "stranded"
     /\ decisions = {}
 
 \* From any reachable state, a claimed turn is resolved. The extension is
@@ -218,5 +255,15 @@ TurnSettles ==
 \* reveal.
 RevealReachable ==
     ((\A t \in Tracks : \E p \in Participants : <<t, p>> \in seen) /\ Settled) ~> revealed
+
+\* A skip or an expired offer leaves a stranded slot in the first round, and
+\* no turn is still open. The host passes the slot unchanged, the round opens,
+\* and the pass counts as the resolution it promises (MSW-243).
+PassOpensRound ==
+    ((round = 0)
+     /\ (\E t \in Tracks, p \in Participants : phase[t][p] = "stranded")
+     /\ (\A t \in Tracks : holder[t] = NoOne)
+     /\ (\A t \in Tracks, p \in Participants : phase[t][p] /= "offered")
+     /\ decisions = {}) ~> (round > 0)
 
 =============================================================================

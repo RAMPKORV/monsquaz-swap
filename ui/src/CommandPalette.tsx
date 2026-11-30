@@ -19,6 +19,7 @@ export function CommandPalette({
   onAction,
   onToggleTheme,
   mode,
+  botConfigured,
 }: {
   open: boolean;
   onClose: () => void;
@@ -26,6 +27,8 @@ export function CommandPalette({
   onAction: (label: string) => void;
   onToggleTheme: () => void;
   mode?: EventSummary["mode"];
+  /** Without a bot token, connecting is the action; the test comes after. */
+  botConfigured: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const paletteRef = useRef<HTMLDivElement | null>(null);
@@ -53,9 +56,11 @@ export function CommandPalette({
       { id: "settings", label: "Go to settings", hint: "Connection and storage", icon: "settings", aliases: ["notifications", "appearance", "theme", "retention"], run: () => onNavigate("settings") },
       { id: "backups", label: "Go to backups", hint: "Backup folder and restore", icon: "download", aliases: ["backup", "restore", "delete backups"], run: () => onAction("Open backups") },
       { id: "theme", label: "Toggle light and dark theme", hint: "Appearance", icon: "sun", run: onToggleTheme },
-      { id: "connection", label: "Test the bot connection", hint: "Host action", icon: "refresh", run: () => onAction("Test connection") },
+      botConfigured
+        ? { id: "connection", label: "Test the bot connection", hint: "Host action", icon: "refresh", run: () => onAction("Test connection") }
+        : { id: "connection", label: "Connect the bot", hint: "Connection", icon: "bot", run: () => onAction("Connect the bot") },
     ],
-    [onAction, onNavigate, onToggleTheme],
+    [botConfigured, onAction, onNavigate, onToggleTheme],
   );
 
   const filtered = useMemo(() => {

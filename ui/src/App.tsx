@@ -79,6 +79,7 @@ import {
   loadSetup,
   saveSettings,
   setParticipantPaused,
+  setClaimCap,
   addFileForParticipant,
   markParticipantLeft,
   restoreParticipant,
@@ -168,13 +169,8 @@ export default function App() {
   const [mission, setMission] = useState<MissionControl | null>(null);
   const [setup, setSetup] = useState<SetupData | null>(null);
   // A refusal or a failure from the last setup save (MSW-202). The demo
-  // preview opens this state with ?setupProblem.
-  const [setupProblem, setSetupProblem] = useState<string | null>(() =>
-    isDemoMode() &&
-    new URLSearchParams(window.location.search).has("setupProblem")
-      ? "The event already has 6 exchange rounds. The length cannot go below that."
-      : null,
-  );
+  // preview puts the rounds refusal on the field through the draft.
+  const [setupProblem, setSetupProblem] = useState<string | null>(null);
   const [people, setPeople] = useState<PeopleData | null>(null);
   const [plan, setPlan] = useState<PlanData | null>(null);
   const [revealPackage, setRevealPackage] = useState<RevealPackage | null>(null);
@@ -191,6 +187,14 @@ export default function App() {
       new URLSearchParams(window.location.search).get("stream") !== "0"
     );
   });
+  // A published reveal shows the published data (names) unless the host hid
+  // them for screen sharing. The preview stays hidden by default (MSW-243).
+  const streamSafeChosen = useRef(false);
+  useEffect(() => {
+    if (revealPackage?.published && !streamSafeChosen.current) {
+      setStreamSafe(false);
+    }
+  }, [revealPackage?.published]);
   const [settings, setSettings] = useState<HostSettings | null>(null);
   const [originalSettings, setOriginalSettings] =
     useState<HostSettings | null>(null);
@@ -315,7 +319,8 @@ export default function App() {
   const [toastFocused, setToastFocused] = useState(false);
   const toastId = useRef(0);
   const toastDwellLeft = useRef(TOAST_DWELL_MS);
-  const toastTouched = useRef(false);
+  // A demo notice is a deliberate starting state, not a stale confirmation.
+  const toastTouched = useRef(toast !== null);
   const [botDialogOpen, setBotDialogOpen] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "bot",
   );
@@ -613,6 +618,25 @@ export default function App() {
       return;
     }
     if (
+      label === "Open participation settings" ||
+      label === "Open claim cap settings"
+    ) {
+      const target =
+        label === "Open participation settings"
+          ? "handoff-policy"
+          : "async-claims";
+      setView("setup");
+      setToast(
+        label === "Open participation settings"
+          ? "Set Participation to Cap-limited."
+          : "Change the claim cap.",
+      );
+      window.requestAnimationFrame(() => {
+        document.getElementById(target)?.focus();
+      });
+      return;
+    }
+    if (
       label === "Connect the bot" ||
       label === "Map the reveal channel" ||
       label === "Choose the server and channels"
@@ -630,7 +654,7 @@ export default function App() {
       setView("plan");
       return;
     }
-    if (label === "Review participants") {
+    if (label === "Review participants" || label === "Open participants") {
       setView("people");
       return;
     }
@@ -650,10 +674,10 @@ export default function App() {
       setToast("Review the decisions below. Nothing moves until you choose.");
       return;
     }
-    if (label === "Start async queue") {
+    if (label === "Start queue") {
       try {
         await startAsyncEvent();
-        setToast("The async queue is open. Dispatch the first wave when ready.");
+        setToast("The queue is open. Dispatch the first wave when ready.");
         reloadView();
       } catch (error) {
         showError(`Could not start the queue. ${errorDetail(error)}`);
@@ -674,7 +698,7 @@ export default function App() {
       try {
         const result = await lockRoster();
         setToast(
-          `Roster locked. ${result.active} active, ${result.fillIns} fill-in.`,
+          `Roster locked. ${result.active} active, ${result.fillIns} without a seed.`,
         );
         reloadView();
       } catch (error) {
@@ -833,6 +857,27 @@ export default function App() {
     }
   }
 
+  async function handleSetClaimCap(userId: string, claimCap: number) {
+    if (demo) {
+      setToast(`Preview: the claim cap is now ${claimCap}. Generate the plan again.`);
+      return;
+    }
+    try {
+      await setClaimCap(userId, claimCap);
+      setToast(`Claim cap set to ${claimCap}. Generate the schedule again.`);
+      reloadView();
+    } catch (error) {
+      const detail =
+        typeof error === "string"
+          ? error
+          : error instanceof Error
+            ? error.message
+            : "The claim cap was not changed.";
+      showError(`Could not change the claim cap. ${detail}`);
+      throw error;
+    }
+  }
+
   async function handleLeaveChange(userId: string, leave: boolean) {
     if (demo) {
       setToast(
@@ -896,10 +941,10 @@ export default function App() {
   ) {
     try {
       await assignFillIn(trackCode, roundNo, participantId, dueAt);
-      setToast("Fill-in assigned. The offer is queued.");
+      setToast("Someone will take the empty track. The offer is queued.");
       reloadView();
     } catch (error) {
-      showError(`Could not assign the fill-in. ${errorDetail(error)}`);
+      showError(`Could not send the offer to take the track. ${errorDetail(error)}`);
       throw error;
     }
   }
@@ -924,16 +969,16 @@ export default function App() {
       const result = await startFillInList(trackCode, roundNo, participantIds);
       setToast(
         result.offeredTo
-          ? "Fill-in list saved. The bot offers the track in that order."
+          ? "List saved. The bot asks people in that order."
           : result.status === "exhausted"
             ? result.decisionOpened
-              ? "The fill-in list is exhausted. A host decision is open."
-              : "The fill-in list is exhausted. The track passes unchanged."
-            : "Fill-in list saved. The bot waits for quiet hours to end, then offers the track.",
+              ? "Nobody on the list can take it. A host decision is open."
+              : "Nobody on the list can take it. The track passes unchanged."
+            : "List saved. The bot waits for quiet hours to end, then offers the track.",
       );
       reloadView();
     } catch (error) {
-      showError(`Could not save the fill-in list. ${errorDetail(error)}`);
+      showError(`Could not save the list. ${errorDetail(error)}`);
       throw error;
     }
   }
@@ -1135,7 +1180,7 @@ export default function App() {
     try {
       const result = await lockRoster();
       setToast(
-        `${intake} closed. ${result.active} active, ${result.fillIns} fill-in.`,
+        `${intake} closed. ${result.active} active, ${result.fillIns} without a seed.`,
       );
       reloadView();
     } catch (error) {
@@ -1239,7 +1284,7 @@ export default function App() {
   const hasEvent = Boolean(mission?.event);
   const topbarTitle =
     status === "error"
-      ? "Couldn't start"
+      ? "Not loaded"
       : mission?.event?.name ??
         (status === "loading" ? "Loading event…" : "No event yet");
 
@@ -1261,10 +1306,20 @@ export default function App() {
         <AuditLogSkeleton />
       )
     ) : status === "error" ? (
-      // The view keeps its title, so the host knows where the error is.
+      // The view keeps its title, so the host knows where the error is. One
+      // sentence names the page that did not load.
       <div className="view">
-        <PageHeader title={viewTitles[view]} description="This page could not load." />
-        <ErrorState code={errorCode} detail={startDetail} onRetry={retry} headingLevel={2} />
+        <PageHeader
+          title={viewTitles[view]}
+          description="Nothing was changed."
+        />
+        <ErrorState
+          title={`${viewTitles[view]} could not load`}
+          code={errorCode}
+          detail={startDetail}
+          onRetry={retry}
+          headingLevel={2}
+        />
       </div>
     ) : view === "mission" && mission ? (
       <MissionControlView
@@ -1312,6 +1367,7 @@ export default function App() {
         data={people}
         onAction={notify}
         onSetPaused={handleSetPaused}
+        onSetClaimCap={handleSetClaimCap}
         onLeaveChange={handleLeaveChange}
         onCarryFillIn={(target) => {
           setCarriedFillIn(target);
@@ -1353,7 +1409,10 @@ export default function App() {
         data={revealPackage}
         streamSafe={streamSafe}
         audio={mission?.audio}
-        onStreamSafeChange={setStreamSafe}
+        onStreamSafeChange={(value) => {
+          streamSafeChosen.current = true;
+          setStreamSafe(value);
+        }}
         onAction={(message) => {
           if (message === "Open event setup") {
             void notify(message);
@@ -1392,6 +1451,10 @@ export default function App() {
           requestAnimationFrame(focusTurn);
         }}
         mode={mission?.event?.mode}
+        decisions={mission?.decisions}
+        onDecision={(decision, action) => {
+          void handleDecision(decision, action);
+        }}
         onSetTitle={async (trackCode, title) => {
           try {
             setRevealPackage(await setTrackTitle(trackCode, title));
@@ -1424,9 +1487,18 @@ export default function App() {
             if (!revealed.published) {
               return { published: false, blocked: revealed.blocked };
             }
+            // The screen reports the package's own publish state. Forcing
+            // `published` here once claimed a reveal that the package still
+            // showed as a preview (MSW-243).
             const packageData = await loadRevealPackage(scenario);
             if (packageData) {
-              setRevealPackage({ ...packageData, published: true });
+              setRevealPackage(packageData);
+            }
+            if (!packageData?.published) {
+              return {
+                published: false,
+                blocked: packageData?.publishBlockers ?? [],
+              };
             }
             setView("reveal");
             return { published: true, blocked: [] };
@@ -1485,7 +1557,16 @@ export default function App() {
       />
     ) : hasEvent ? (
       <div className="view">
-        <ErrorState code={errorCode} detail={startDetail} onRetry={retry} />
+        <PageHeader
+          title={viewTitles[view]}
+          description="Nothing was changed."
+        />
+        <ErrorState
+          title={`${viewTitles[view]} could not load`}
+          code={errorCode}
+          detail={startDetail}
+          onRetry={retry}
+        />
       </div>
     ) : (
       // With no event, a missing screen is an expected state, not a failure:
@@ -1635,6 +1716,7 @@ export default function App() {
         onAction={notify}
         onToggleTheme={toggleTheme}
         mode={mission?.event?.mode}
+        botConfigured={botSetUp}
       />
 
       {botDialogOpen && settings ? (
@@ -1701,7 +1783,12 @@ export function lifecycleState(
   mission: MissionControl | null,
   botConfigured = true,
 ): StepState[] {
-  const event = mission?.event;
+  // Before the mission loads, no step is known: a marker would point at the
+  // wrong step on every loading screen.
+  if (mission === null) {
+    return lifecycleItems.map(() => "next");
+  }
+  const event = mission.event;
   // Before the bot exists, connecting it is the next step, not Setup.
   if (!event && !botConfigured) {
     return lifecycleItems.map(() => "next");
@@ -1785,6 +1872,35 @@ function Sidebar({
 }) {
   const states = lifecycleState(mission, botConfigured);
   const phase = phaseLabel(mission);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [moreSteps, setMoreSteps] = useState(false);
+
+  // At 200% the event steps scroll sideways. Show a cue only while more
+  // steps wait to the right, so a clipped label is never the only hint.
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) {
+      return;
+    }
+    const update = () =>
+      setMoreSteps(
+        element.scrollWidth - element.clientWidth - element.scrollLeft > 2,
+      );
+    update();
+    element.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(update);
+    observer?.observe(element);
+    return () => {
+      element.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      observer?.disconnect();
+    };
+  }, [view, phase, mission]);
+
   const item = (target: ViewKey) => ({
     className: `nav-item${view === target ? " nav-item--active" : ""}`,
     "aria-current": view === target ? ("page" as const) : undefined,
@@ -1795,9 +1911,12 @@ function Sidebar({
     <aside className="sidebar">
       <div className="sidebar__top">
         <nav className="nav" aria-label="Main">
-          <button type="button" {...item("mission")}>
+          <button type="button" {...item("mission")} title="Mission control">
             <Icon name="compass" size={18} />
-            <span className="nav-item__label">Mission control</span>
+            <span className="nav-item__label">
+              <span className="nav-item__label--wide">Mission control</span>
+              <span className="nav-item__label--short">Mission</span>
+            </span>
             {phase ? (
               <span className="nav-item__detail" aria-hidden="true">
                 {phase}
@@ -1807,7 +1926,10 @@ function Sidebar({
         </nav>
       </div>
 
-      <div className="sidebar__scroll">
+      <div
+        className={`sidebar__scroll${moreSteps ? " sidebar__scroll--more" : ""}`}
+        ref={scrollRef}
+      >
         <nav className="nav" aria-labelledby="nav-event-label">
           <Eyebrow as="h2" className="nav__eyebrow" id="nav-event-label">
             Event
@@ -1818,6 +1940,8 @@ function Sidebar({
               entry.view === "plan" && mission?.event?.mode === "Async"
                 ? "Queue"
                 : entry.label;
+            // Narrow screens get a short label, never a clipped word.
+            const shortLabel = entry.view === "people" ? "People" : label;
             return (
               <button
                 key={entry.view}
@@ -1836,7 +1960,12 @@ function Sidebar({
                 <span className="nav-item__index" aria-hidden="true">
                   {entry.step}
                 </span>{" "}
-                <span className="nav-item__label">{label}</span>
+                <span className="nav-item__label">
+                  <span className="nav-item__label--wide">{label}</span>
+                  <span className="nav-item__label--short" aria-hidden="true">
+                    {shortLabel}
+                  </span>
+                </span>
                 {state !== "next" ? (
                   <span
                     className={`nav-item__marker nav-item__marker--${state}`}

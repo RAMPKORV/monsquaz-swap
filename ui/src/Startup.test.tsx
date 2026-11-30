@@ -112,7 +112,7 @@ describe("start-up", () => {
     expect(filledAlerts()).toHaveLength(0);
     expect(screen.getByText("Loading")).toBeInTheDocument();
     await advance(1000);
-    expect(filledAlerts()[0]).toHaveTextContent("Couldn't start");
+    expect(filledAlerts()[0]).toHaveTextContent("Mission control could not load");
   });
 
   // scenario: The app tells the host what to do when it cannot start
@@ -122,7 +122,7 @@ describe("start-up", () => {
     await advance(10000);
     await waitFor(() => expect(filledAlerts()).toHaveLength(1));
     const alert = filledAlerts()[0]!;
-    expect(alert).toHaveTextContent("Couldn't start");
+    expect(alert).toHaveTextContent("Mission control could not load");
     expect(alert).toHaveTextContent("restart the app");
     expect(alert).toHaveTextContent("MSW-UI-002");
     expect(alert).toHaveTextContent("public GitHub issue");
@@ -153,7 +153,7 @@ describe("start-up", () => {
     render(<App />);
     await advance(300);
     const alert = filledAlerts()[0]!;
-    expect(alert).toHaveTextContent("Couldn't start");
+    expect(alert).toHaveTextContent("Mission control could not load");
     expect(alert).toHaveTextContent(code);
     expect(alert).toHaveTextContent(step);
     expect(alert).toHaveTextContent("/home/ada/.local/share/org.monsquaz.swap");

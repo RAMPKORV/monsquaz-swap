@@ -211,22 +211,28 @@ export function buildQueue(mission: MissionControl, bot: BotState): QueueItem[] 
   }
   const current = mission.rounds.find((row) => row.state === "current");
   if (current && current.kind === "exchange") {
+    const passed = new Set(
+      (mission.passedTurns ?? []).map(
+        (turn) => `${turn.round}|${turn.trackCode}`,
+      ),
+    );
     current.cells.forEach((cell, index) => {
       const code = current.trackCodes[index];
       if (
         cell !== "gap" ||
         !code ||
-        decided.has(`${code}|${current.round}`)
+        decided.has(`${code}|${current.round}`) ||
+        passed.has(`${current.round}|${code}`)
       ) {
         return;
       }
       items.push({
         id: `fill-in-${code}-${current.round}`,
         kind: "Fill-in",
-        title: `Track ${code} needs a fill-in`,
+        title: `Track ${code} needs someone`,
         summary: `No one is editing ${code} in Round ${current.round}`,
         consequence:
-          "Appoint a fill-in to edit the track in this round. Without one, the track passes on unchanged when the round closes.",
+          "Ask someone to edit the track in this round. Without one, the track passes on unchanged when the round closes.",
         at: current.deadlineAt,
         trackCode: code,
         roundNo: current.round,
@@ -288,8 +294,14 @@ export type QueueHandlers = {
   /** MSW-201: pick a file and add it for the person on this card. */
   onAddFile?: (item: QueueItem) => Promise<void>;
   onOpenSettings: () => void;
-  /** On the join page the next step carries the page's one primary action. */
-  joinPrimary?: { label: string; icon: IconName; run: () => void } | null;
+  /** On the join page the next step owns the phase's one primary action. */
+  joinPrimary?: {
+    label: string;
+    icon: IconName;
+    run: () => void;
+    disabled?: boolean;
+    describedBy?: string;
+  } | null;
   onOpenPlanner: () => void;
   onReviewSeeds: () => void;
 };
@@ -508,6 +520,28 @@ function Actions({
         </ul>
       );
     case "Fill-in":
+      // No candidate means no appointment: the engine already knows there is
+      // nobody to offer, so the card names the only action that can succeed.
+      if (item.decision?.passOnly) {
+        return (
+          <ul className="queue__choices" role="list">
+            <li>
+              <Button
+                variant="secondary"
+                icon="check"
+                onClick={() => handlers.onPassFillIn(item)}
+              >
+                Pass the track unchanged
+              </Button>
+              <span className="field-help">
+                No person can take this track now. The track goes on unchanged
+                when the next round opens. You cannot undo it.
+              </span>
+            </li>
+            <CancelChoice onCancel={onCancel} />
+          </ul>
+        );
+      }
       return (
         <ul className="queue__choices" role="list">
           <li>
@@ -582,6 +616,8 @@ function Actions({
               variant="primary"
               icon={handlers.joinPrimary.icon}
               onClick={handlers.joinPrimary.run}
+              disabled={handlers.joinPrimary.disabled}
+              describedBy={handlers.joinPrimary.describedBy}
             >
               {handlers.joinPrimary.label}
             </Button>
@@ -787,11 +823,6 @@ export function Queue({
             <h3 id="queue-more-title">
               {expanded ? "Also waiting" : "Waiting for a call"}
             </h3>
-            {!expanded ? (
-              <p className="field-help">
-                No decision is open. Choose one to review it.
-              </p>
-            ) : null}
             {/* The batch action belongs to the list, not to the four
                 decision choices on the Next step card. */}
             {expanded?.kind === "Expiry" && expiries.length > 1 ? (

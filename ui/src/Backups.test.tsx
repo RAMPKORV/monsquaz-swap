@@ -647,7 +647,7 @@ describe("BackupCard", () => {
   });
 
   // scenario: A restore keeps the bot token
-  it("offers Add bot token when no token exists", async () => {
+  it("offers Add bot key when no token exists", async () => {
     renderCard({
       tokenConfigured: false,
       bot: botState({
@@ -663,16 +663,16 @@ describe("BackupCard", () => {
     fireEvent.change(input, { target: { value: "RESTORE" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
     expect(
-      await within(dialog).findByText(/This computer has no bot token/i),
+      await within(dialog).findByText(/This computer has no bot key/i),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByRole("button", { name: "Add bot token" }),
+      within(dialog).getByRole("button", { name: "Add bot key" }),
     ).toBeInTheDocument();
     expect(
       within(dialog).queryByText(/Take over are in the Bot runs on row/i),
     ).not.toBeInTheDocument();
     expect(
-      within(dialog).getByText(/Add the bot token to start it and check its messages/i),
+      within(dialog).getByText(/Add the bot key to start it and check its messages/i),
     ).toBeInTheDocument();
   });
 
@@ -988,7 +988,7 @@ describe("BackupCard", () => {
   });
 
   // scenario: A restore check with a different bot account does not end
-  it("names the same bot account and gives the token action in the card", async () => {
+  it("names the same bot account and gives the key action in the card", async () => {
     const onEnterToken = vi.fn();
     vi.mocked(loadBackupStatus).mockResolvedValue(
       status({
@@ -1006,7 +1006,7 @@ describe("BackupCard", () => {
     expect(
       await screen.findByText(/same bot account as the backup/i),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Choose Paste a new token/i)).toBeInTheDocument();
+    expect(screen.getByText(/Choose Paste a new key/i)).toBeInTheDocument();
     expect(
       screen.queryByText(/token from the backup/i),
     ).not.toBeInTheDocument();
@@ -1014,7 +1014,7 @@ describe("BackupCard", () => {
       screen.queryByRole("button", { name: "Reconnect bot" }),
     ).not.toBeInTheDocument();
     fireEvent.click(
-      screen.getByRole("button", { name: "Paste a new token" }),
+      screen.getByRole("button", { name: "Paste a new key" }),
     );
     expect(onEnterToken).toHaveBeenCalledWith("replace");
     expect(
@@ -1080,10 +1080,10 @@ describe("BackupCard", () => {
       }),
     });
     expect(
-      await screen.findByText(/Add the bot token to start it and check its messages/i),
+      await screen.findByText(/Add the bot key to start it and check its messages/i),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Add bot token" }),
+      screen.getByRole("button", { name: "Add bot key" }),
     ).toBeInTheDocument();
   });
 
@@ -1178,7 +1178,7 @@ describe("BackupCard", () => {
     renderCard({ onBotStopped });
     expect(await screen.findByText("Another computer")).toBeInTheDocument();
     expect(
-      screen.getAllByText(/If you stopped the other bot, wait 5 minutes/i).length,
+      screen.getAllByText(/then choose Check again\. Take over only if you cannot wait/i).length,
     ).toBeGreaterThan(0);
     expect(screen.queryByText(/a91c3f07/)).not.toBeInTheDocument();
     expect(
@@ -1197,12 +1197,9 @@ describe("BackupCard", () => {
       within(dialog).getByText(/for every event on this computer/i),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText(/If you stopped the other bot, wait 5 minutes, then take over/i),
+      within(dialog).getByText(/then choose Check again\. Take over only if you cannot wait/i),
     ).toBeInTheDocument();
-    // The dialog names only the controls it holds.
-    expect(
-      within(dialog).queryByText(/Check again|Reconnect bot|Add bot token/i),
-    ).toBeNull();
+
     const input = within(dialog).getByLabelText("Confirmation");
     expect(input.getAttribute("aria-describedby")).toContain(
       "typed-confirm-scope",

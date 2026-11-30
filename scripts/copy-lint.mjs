@@ -62,6 +62,43 @@ const patterns = [
   },
 ];
 
+// The interface says "bot key". Discord calls the value a token, and Discord's
+// own button is "Reset Token", so those two phrases may appear as written.
+// Everything else is host copy: a quoted string or a run of JSX text that
+// starts with a capital letter. Lower-case matches are class names, element
+// ids, and the engine's error substrings, not copy.
+const tokenAllowed = [
+  "Discord calls this a token.",
+  "Reset Token",
+];
+
+function tokenWord(text) {
+  let rest = text;
+  for (const phrase of tokenAllowed) {
+    rest = rest.split(phrase).join(" ");
+  }
+  return /\btokens?\b/i.test(rest);
+}
+
+/** The interface copy on one source line: quoted strings and JSX text. */
+function interfaceCopy(line) {
+  const found = [];
+  const quoted =
+    /"([^"\\]*(?:\\.[^"\\]*)*)"|'([^'\\]*(?:\\.[^'\\]*)*)'|`([^`\\]*(?:\\.[^`\\]*)*)`/g;
+  for (const match of line.matchAll(quoted)) {
+    // A template literal may hold code between its parts.
+    const text = (match[1] ?? match[2] ?? match[3] ?? "")
+      .replace(/\$\{[^}]*\}/g, " ")
+      .trim();
+    if (text) found.push(text);
+  }
+  const jsx = [...line.matchAll(/>([^<>]+)</g)]
+    .map((match) => match[1].trim())
+    .filter(Boolean);
+  found.push(...jsx);
+  return found.filter((text) => /[A-Z]/.test(text) && /\s/.test(text));
+}
+
 const hits = [];
 for (const file of files) {
   const relative = path.relative(root, file);
@@ -76,6 +113,11 @@ for (const file of files) {
     for (const { id, pattern, use } of patterns) {
       if (pattern.test(line)) {
         hits.push(`${relative}:${index + 1} ${id} — use ${use}`);
+      }
+    }
+    for (const copy of interfaceCopy(line)) {
+      if (tokenWord(copy)) {
+        hits.push(`${relative}:${index + 1} token-word — use "key" in "${copy}"`);
       }
     }
   });

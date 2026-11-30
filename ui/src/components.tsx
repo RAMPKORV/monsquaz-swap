@@ -275,7 +275,7 @@ export function NoEventState({ onOpenSetup }: { onOpenSetup: () => void }) {
 
 export function ErrorState({
   title = "Couldn't start",
-  detail = "The app could not load your event data. Your data is safe. Select Retry. If that does not help, restart the app. If it happens again, select Report the problem.",
+  detail = "Your data is safe. Select Retry. If that does not help, restart the app. If it happens again, select Report the problem.",
   code = "MSW-UI-001",
   onRetry,
   headingLevel = 1,

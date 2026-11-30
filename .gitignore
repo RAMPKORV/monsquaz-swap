@@ -80,3 +80,6 @@ src-tauri/binaries/
 states/
 specs/tla/states/
 specs/tla/*_TTrace_*
+
+# Local agent UI captures; never product evidence.
+.openchamber/

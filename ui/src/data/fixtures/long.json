@@ -69,7 +69,7 @@
           }
         ],
         "id": "audit-18",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "SXPNS2"
       },
       {
@@ -94,7 +94,7 @@
           }
         ],
         "id": "audit-17",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "SV76T6"
       },
       {
@@ -119,7 +119,7 @@
           }
         ],
         "id": "audit-16",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "SUDJCA"
       },
       {
@@ -144,7 +144,7 @@
           }
         ],
         "id": "audit-15",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "SP6SB8"
       },
       {
@@ -169,7 +169,7 @@
           }
         ],
         "id": "audit-14",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "SG9DBL"
       },
       {
@@ -194,7 +194,7 @@
           }
         ],
         "id": "audit-13",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "SCZ7MH"
       },
       {
@@ -219,7 +219,7 @@
           }
         ],
         "id": "audit-12",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "S3HP9J"
       },
       {
@@ -244,12 +244,12 @@
           }
         ],
         "id": "audit-11",
-        "reason": "The holder named the track.",
+        "reason": "The host named the track.",
         "subject": "S37GD2"
       },
       {
         "action": "Extension requested",
-        "actor": "Bot",
+        "actor": "Oluwaseun Adebayo-Lindqvist",
         "at": "27 Nov, 16:00",
         "atSeconds": 1795791600,
         "changes": [],
@@ -286,7 +286,7 @@
           }
         ],
         "id": "audit-9",
-        "reason": "The host approved the extension request.",
+        "reason": "The bot approved the extension request.",
         "subject": "SUENNZ · Oluwaseun Adebayo-Lindqvist (R3)"
       },
       {
@@ -660,6 +660,7 @@
           "newDeadline": "28 Nov, 06:00",
           "outageFrom": null,
           "outageTo": null,
+          "passOnly": false,
           "requestedHours": 6,
           "roundNo": 3,
           "title": "Oluwaseun Adebayo-Lindqvist asked for 6 more hours",
@@ -671,7 +672,7 @@
           "canReoffer": false,
           "deadline": "27 Nov, 18:00",
           "decisionId": "a288b5ad5bd248bb9:overdue:1795806000",
-          "detail": "The track stays with its holder until you choose. Mark missed: it moves on unchanged or to a fill-in.",
+          "detail": "The track stays with its holder until you choose. Mark missed: it moves on unchanged or to someone who will take it.",
           "due": "Awaiting host",
           "dueAt": 1795798800,
           "extensionsUsed": 0,
@@ -684,6 +685,7 @@
           "newDeadline": "28 Nov, 02:00",
           "outageFrom": null,
           "outageTo": null,
+          "passOnly": false,
           "requestedHours": null,
           "roundNo": 3,
           "title": "Jonas missed the deadline for track SP6SB8",
@@ -724,11 +726,11 @@
       "facts": [
         {
           "label": "Mode",
-          "value": "Classic, 12 rounds"
+          "value": "Rounds"
         },
         {
           "label": "People",
-          "value": "14 active, including 2 fill-ins"
+          "value": "14 active, including 2 without a seed"
         },
         {
           "label": "Tracks",
@@ -768,6 +770,7 @@
       },
       "lateSeeds": [],
       "nextAction": null,
+      "passedTurns": [],
       "rounds": [
         {
           "cells": [
@@ -3664,12 +3667,12 @@
       "eventState": "Active",
       "publishBlockers": [
         {
-          "message": "Round 3, Vector Rain (SP6SB8): no final file from Jonas. Mark the turn missed, extend the deadline, or keep waiting.",
+          "message": "Round 3, Vector Rain (SP6SB8): no final file from Jonas.",
           "roundNo": 3,
           "trackCode": "SP6SB8"
         },
         {
-          "message": "Round 3, track SUENNZ: no final file from Oluwaseun Adebayo-Lindqvist. Mark the turn missed, extend the deadline, or keep waiting.",
+          "message": "Round 3, track SUENNZ: no final file from Oluwaseun Adebayo-Lindqvist.",
           "roundNo": 3,
           "trackCode": "SUENNZ"
         },
@@ -3781,6 +3784,7 @@
       "firstRun": false,
       "locked": true,
       "lockedWhen": "after the roster lock",
+      "minExchangeRounds": 11,
       "notice": null,
       "warnings": []
     }

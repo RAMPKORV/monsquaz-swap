@@ -125,18 +125,18 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
   await note("settings-bottom");
   await page.evaluate(() => document.querySelector(".content")?.scrollTo(0, 0));
 
-  await page.getByRole("button", { name: "Add bot token" }).click();
+  await page.getByRole("button", { name: "Add bot key" }).click();
   await expect(
     page.getByRole("heading", { name: "Connect the Discord bot" }),
   ).toBeVisible();
   await note("bot-dialog-as-arrived");
 
-  // Open the only help the dialog offers: "How to create a bot token".
-  await page.getByText("How to create a bot token").click();
+  // Open the only help the dialog offers: "How to create a bot key".
+  await page.getByText("How to create a bot key").click();
   await note("bot-dialog-help-expanded");
 
   await page.locator("#bot-token").fill(token);
-  await page.getByRole("button", { name: "Validate token" }).click();
+  await page.getByRole("button", { name: "Check key" }).click();
   await expect(page.getByText("Monsquaz Test Bot")).toBeVisible();
   await note("token-validated");
 
@@ -236,7 +236,7 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
 
   // 5. Close the seed round, lock the roster, plan and lock the schedule.
   await page
-    .getByRole("button", { name: /^(Lock roster|Close seed (intake|round) and lock roster)$/ })
+    .getByRole("button", { name: /^(Close joining|Lock roster|Close seed (intake|round) and lock roster)$/ })
     .first()
     .click();
   await note("lock-roster-dialog");

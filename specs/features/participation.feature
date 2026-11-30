@@ -69,9 +69,10 @@ Feature: Participation, availability, and schedule visibility
     And the bot does not show the open offer
 
   Scenario: The status command offers to change the choices
-    Given a participant in a classic event that is open for signups
+    Given a participant in a flexible classic event that is open for signups
     When the participant uses the status command
-    Then the DM has a "Change tracks" button and a "Change timezone" button
+    Then the DM has a "Change limit" button and a "Change timezone" button
+    And the "Change limit" button opens the claim cap picker
 
   Scenario: The status command offers only the timezone after the signups close
     Given a participant in an event after the signups close
@@ -79,8 +80,28 @@ Feature: Participation, availability, and schedule visibility
     Then the DM has only the "Change timezone" button
     And an async event that fixes the claim cap shows only the "Change timezone" button
 
-  Scenario: An old Change tracks button does nothing after the signups close
-    Given a participant with a "Change tracks" button from before the signups closed
-    When the participant presses that button or a claim cap button after the signups close
+  Scenario: An old limit button does nothing after the signups close
+    Given a participant with a limit button from before the signups closed
+    When the participant presses that button after the signups close
     Then the app does not change the claim cap
-    And the bot tells the participant that the signups are closed
+    And the bot states that the signups are closed
+
+  Scenario: A claim sends the persistent track card
+    Given a participant with an open offer
+    When the participant claims the offer
+    Then the bot sends one track card
+    And the card carries Extend, Pause, Leave, Title, and Step in
+    And the card stays in the chat
+
+  Scenario: The second status command edits the first status message
+    Given a participant who used the status command
+    When the participant uses the status command again
+    Then the bot edits the first status message
+    And the bot does not send a second status message
+
+  Scenario: The pause confirmation states that an open offer survives
+    Given a participant with an open offer
+    When the participant pauses
+    Then the bot confirms the pause
+    And the confirmation states that the open offer is still theirs
+    And the confirmation names the claim time

@@ -59,6 +59,7 @@ async function createEventAtReview(
 }
 
 describe("Setup Review readiness", () => {
+  // scenario: The setup review blocks an event that the bot cannot announce
   it("blocks Create event when the bot is not connected", async () => {
     await createEventAtReview("blocked");
 
@@ -76,6 +77,7 @@ describe("Setup Review readiness", () => {
     );
     expect(create).not.toHaveAccessibleDescription(/pack/i);
   });
+  // scenario: The setup review blocks an event without a server and channels
 
   it("blocks Create event when the server or a channel is not chosen", async () => {
     await createEventAtReview("channels");
@@ -102,6 +104,7 @@ describe("Setup Review readiness", () => {
     expect(within(list).getByText(/The Night Shift/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create event" })).toBeEnabled();
   });
+  // scenario: The starter pack row is information, not a gate
 
   it("shows the starter pack upload that starts a round", async () => {
     setUrl("?demo=1&view=setup&step=review&state=seed-setup");
@@ -124,6 +127,7 @@ describe("Setup Review readiness", () => {
     expect(buttons.every((button) => !button.disabled)).toBe(true);
     expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
   });
+  // scenario: A new event adds the pack after it is created
 
   it("says seed intake for a queue event with no pack", async () => {
     setUrl("?demo=1&view=setup&step=review&state=seed-setup&mode=Async");
@@ -179,6 +183,7 @@ describe("Setup Review readiness", () => {
 });
 
 describe("First run readiness", () => {
+  // scenario: The first-run card follows the missing setup step
   it("gives the channel step its own action and does not offer Start setup", async () => {
     setUrl("?demo=1&state=empty&readiness=channels");
     render(<App />);

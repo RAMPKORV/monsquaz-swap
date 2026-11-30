@@ -54,3 +54,10 @@ Feature: Core scheduling invariants
       | gives a track a second active holder     |
       | gives a participant a second active track |
       | records the same seen pair twice         |
+
+  Scenario: A second add of the same file is refused
+    Given the host added a file for a participant
+    When the host adds the same file again
+    Then the app refuses the second add
+    And the app keeps the current version
+    And the app sends no second receipt to the participant

@@ -84,3 +84,133 @@ Feature: Files, packs, and metadata
     Then the app renders a short preview
     And the preview does not change the stored file
     And the preview is not sent to participants
+
+  Scenario: Audio tags are removed before delivery
+    Given a WAV, FLAC, or MP3 seed with artist and title tags
+    When the app prepares the file for delivery
+    Then the app removes every tag from the file
+    And the audio data in the delivered file is the same as in the original
+    And the app records the removed tag types for the host
+    And the app keeps the untouched original in the host vault
+
+  Scenario: An Ogg file is refused
+    Given an event that allows the .ogg extension
+    When a participant sends an Ogg file
+    Then the app rejects the file
+    And the bot tells the participant to send WAV, FLAC, or MP3
+    And the app does not store the file as a track version
+
+  Scenario: A zip seed or edit is refused
+    Given an event whose saved allowlist contains the .zip extension
+    When a participant sends a zip file as a seed or an edit
+    Then the app rejects the file
+    And the bot tells the participant to send the module file itself
+    And the app does not store the file as a track version
+
+  Scenario: An audio file with an unknown layout is refused
+    Given an audio seed with text between the audio frames
+    When the app prepares the file for delivery
+    Then the app rejects the file
+    And the app does not deliver the file
+
+  Scenario: The bot starts without the audio tool
+    Given a clean install with no openmpt123 next to the app or on PATH
+    When the host starts the bot
+    Then the bot connects to Discord
+    And the app delivers modules
+    And the app marks the A/B audio check as unverified
+    And the app states that the audio preview is off
+
+  Scenario: The bundled audio tool wins over PATH
+    Given the app ships openmpt123
+    And PATH has another openmpt123
+    When the app finds the audio tool
+    Then the app uses the bundled copy
+    And the app states that the copy is bundled
+
+  @pending
+  Scenario: The app names what is lost without the audio tool
+    Given no openmpt123 is available
+    When the host opens the preview
+    Then the app states that the preview needs the audio tool
+    And the app states that the A/B audio check is unverified
+
+  Scenario: A starter pack that is too large names its size and the limit
+    Given a draft event with a starter pack
+    When the host adds a pack that is too large for the file size limit
+    Then the app refuses the pack
+    And the app names the file size and the limit
+    And the app tells the host to choose a smaller file
+
+  Scenario: A starter pack of the wrong kind names the accepted kinds
+    Given a draft event with a starter pack
+    When the host adds a file that the pack type does not take
+    Then the app refuses the pack
+    And the app names the kinds that the pack type accepts
+
+  Scenario: A template pack zip needs one module
+    Given a draft event with a module template and samples pack
+    When the host adds a zip with no module
+    Then the app refuses the pack
+    And the app names the missing module and the module kinds
+
+  Scenario: A template pack zip holds one module format
+    Given a draft event with a module template and samples pack
+    When the host adds a zip with two module formats
+    Then the app refuses the pack
+    And the app names both module formats
+    And the app tells the host to keep one format
+
+  Scenario: The pack stays locked after the seed round opens
+    Given a draft event with a stored pack and an open seed round
+    When the host adds another pack
+    Then the app refuses the pack
+    And the app names the lock time
+    And the app states that the event keeps its pack
+
+  Scenario: A no-pack event refuses a pack
+    Given a draft event that takes no pack
+    When the host adds a pack
+    Then the app refuses the pack
+    And the app tells the host where to change the pack type
+
+  Scenario: An empty pack file is refused
+    Given a draft event with a starter pack
+    When the host adds an empty file
+    Then the app refuses the pack
+    And the app tells the host to choose a file with content
+
+  @pending
+  Scenario: An unreadable pack zip is refused
+    Given a draft event with a starter pack
+    When the host adds a zip that the app cannot open
+    Then the app refuses the pack
+    And the app tells the host to choose the file again
+
+  Scenario: The pack picker offers a zip and one module for a template pack
+    Given a draft event with a module template and samples pack
+    When the host opens the pack picker
+    Then the picker offers a zip and one module
+    And the picker offers no other kind
+
+  Scenario: The pack picker offers one zip for a samples-only pack
+    Given a draft event with a samples-only pack
+    When the host opens the pack picker
+    Then the picker offers a zip
+    And the picker offers no other kind
+
+  Scenario: The pack picker offers a module and an audio track for a reference pack
+    Given a draft event with a reference-track pack
+    When the host opens the pack picker
+    Then the picker offers one module and one audio track
+    And the picker offers no other kind
+
+  Scenario: The host adds a file for a participant
+    Given a participant holds a claimed track
+    And the participant cannot send the edited file through Discord
+    When the host chooses the participant's file
+    Then the app runs the same intake as a participant submission
+    And the app records the file as the submission of the participant
+    And the pair stays seen
+    And the app sends one short direct message to the participant
+    And the app writes one audit entry with the real time

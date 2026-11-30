@@ -753,6 +753,7 @@ mod tests {
             );
         }
     }
+    // scenario: An audio file with an unknown layout is refused
 
     #[test]
     fn an_mp3_with_text_between_frames_is_refused() {
@@ -773,6 +774,7 @@ mod tests {
         assert_eq!(scrubbed.bytes, original);
         assert!(scrubbed.removed.is_empty());
     }
+    // scenario: An Ogg file is refused
 
     #[test]
     fn ogg_is_refused() {

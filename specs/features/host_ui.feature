@@ -77,18 +77,20 @@ Feature: Host interface
     Then the bot status control shows the bot state
     And the bot status control does not show the round
 
-  Scenario: The join phase starts with the copy action
+  Scenario: The join phase closes joining from its primary action
     Given a join phase with open seed intake and missing seeds
     When the host opens mission control
-    Then Copy join instructions is the primary action
-    And the roster lock action is secondary
+    Then "Close joining" is the primary action
+    And "Copy join instructions" is a secondary action
+    And the app asks the host to confirm before it closes joining
 
   Scenario: The reveal opens stream-safe
     Given a reveal package that is not published
     When the host opens the reveal show
     Then stream-safe mode is on
     And the app hides participant names
-    And the app hides the host tools
+    And the app shows a role label in place of each name
+    And the app keeps the host tools
 
   Scenario: The demo fixtures come from the engine
     Given the fixed engine fixture seed and clock
@@ -163,3 +165,100 @@ Feature: Host interface
       | America/New_York | America/New_York |
       | Etc/UTC          | UTC              |
       | Not/A_Zone       | UTC              |
+
+  Scenario Outline: The host uses a participant menu with a mouse
+    Given a participant with the status <status>
+    When the host opens the participant menu with a mouse
+    And the host chooses <item>
+    Then the app runs <item> for the participant
+    And the app shows <result>
+    And the app closes the menu
+
+    Examples:
+      | status | item         | result                 |
+      | Ready  | Pause        | the pause message      |
+      | Paused | Resume       | the resume message     |
+      | Ready  | Away dates   | the away form          |
+      | Ready  | Mark as left | the leave confirmation |
+      | Left   | Restore      | the restore confirmation |
+
+  Scenario Outline: The host uses a participant menu from the keyboard
+    Given a participant with the status <status>
+    When the host opens the participant menu from the keyboard
+    And the host chooses <item>
+    Then the app runs <item> for the participant
+    And the app shows <result>
+    And the app closes the menu
+
+    Examples:
+      | status | item         | result                 |
+      | Ready  | Pause        | the pause message      |
+      | Paused | Resume       | the resume message     |
+      | Ready  | Away dates   | the away form          |
+      | Ready  | Mark as left | the leave confirmation |
+      | Left   | Restore      | the restore confirmation |
+
+  Scenario: The join card closes on the seed deadline
+    Given a seed round whose seed deadline passed
+    When the host opens mission control
+    Then the join card says that joining is closed
+
+  Scenario: The join card closes when every seed is in
+    Given a seed round where every expected seed arrived
+    When the host opens mission control
+    Then the join card says that every seed is in
+    And the join card asks the host to close the round
+
+  Scenario: A closed join card shows no join step
+    Given a closed seed round
+    When the host opens mission control
+    Then the join card shows the closed state
+    And the join card shows no join step
+    And the join card shows no join command
+
+  @pending
+  Scenario: The join card stops the retry advice while the bot is online
+    Given an open seed round
+    And an online gateway
+    When the host opens mission control
+    Then the join card shows the join command once
+    And the join card shows no run-it-again advice
+
+  @pending
+  Scenario: The join card keeps the retry advice while the bot is not online
+    Given an open seed round
+    And a gateway that reconnects
+    When the host opens mission control
+    Then the join card shows the run-it-again advice
+
+  Scenario: The join card names a late seed only when one waits
+    Given a closed seed round with one late seed
+    When the host opens mission control
+    Then the card shows that one late seed waits
+    And the page line shows that one late seed waits for the host
+
+  Scenario: The join card names no late seed when none waits
+    Given a closed seed round with no late seed
+    When the host opens mission control
+    Then the app shows no late seed text
+
+  Scenario: The irreversible late-seed choice is not the default
+    Given a late seed that waits for the host
+    When the host opens mission control
+    Then the Accept seed choice is the primary action
+    And the other choice is not the primary action
+    And each choice shows its consequence
+
+  @pending
+  Scenario: A rejected bot token asks for a new token
+    Given a saved bot connection
+    When Discord rejects the bot token
+    Then the app says that Discord rejected the token
+    And the app offers one action to paste a new token
+    And the app keeps the other settings
+
+  Scenario: The app shows one bot state on every surface
+    Given a bot that is reconnecting
+    When the host opens mission control, settings, and the restore card
+    Then each surface names the same bot state
+    And each surface names the same next step for the bot

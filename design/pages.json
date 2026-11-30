@@ -335,6 +335,14 @@
       "query": "demo=1&static=1&view=reveal&state=reveal-ready&dialog=publish&stream=0"
     },
     {
+      "id": "reveal-publish-untitled",
+      "query": "demo=1&static=1&view=reveal&state=reveal-ready&titles=missing&dialog=publish&stream=0"
+    },
+    {
+      "id": "mission-publish-untitled",
+      "query": "demo=1&static=1&view=mission&state=reveal-ready&titles=missing&dialog=reveal"
+    },
+    {
       "id": "reveal-blocked",
       "query": "demo=1&static=1&view=reveal&dialog=publish&blocked=1&stream=0"
     },

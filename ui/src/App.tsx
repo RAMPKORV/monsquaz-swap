@@ -319,7 +319,8 @@ export default function App() {
   const [toastFocused, setToastFocused] = useState(false);
   const toastId = useRef(0);
   const toastDwellLeft = useRef(TOAST_DWELL_MS);
-  const toastTouched = useRef(false);
+  // A demo notice is a deliberate starting state, not a stale confirmation.
+  const toastTouched = useRef(toast !== null);
   const [botDialogOpen, setBotDialogOpen] = useState(
     () => new URLSearchParams(window.location.search).get("dialog") === "bot",
   );

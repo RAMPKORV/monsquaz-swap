@@ -1913,15 +1913,27 @@ fn plan_data(db: &Db) -> Result<PlanDataDto, String> {
     let (groups, group_of) = planner_groups(&settings, &participants, &tracks);
     let mut warnings = planner_group_warnings(&settings, &participants, plan.rounds);
     let phases = planner_phases(&settings, &assignments, &tracks, &group_of, plan.rounds);
-    for phase in phases.iter().filter(|phase| phase.global_pool) {
+    let fallback: Vec<u32> = phases
+        .iter()
+        .filter(|phase| phase.global_pool)
+        .map(|phase| phase.index + 1)
+        .collect();
+    if let (Some(first), Some(last)) = (fallback.first(), fallback.last()) {
+        let label = if first == last {
+            format!("Phase {first}")
+        } else {
+            format!("Phases {first}–{last}")
+        };
+        let detail = if first == last {
+            "The plan could not fill this phase inside the seed groups. It uses tracks from every group. No person gets the same track twice.".to_string()
+        } else {
+            "The plan could not fill these phases inside the seed groups. It uses tracks from every group. No person gets the same track twice.".to_string()
+        };
         warnings.push(PlannerWarningDto {
-            id: format!("group-fallback-{}", phase.index),
+            id: "group-fallback".to_string(),
             severity: "warn".to_string(),
-            title: format!("Phase {} used the global pool", phase.index + 1),
-            detail: format!(
-                "Phase {} could not fill inside its groups, so it uses every track and keeps the seen ledger.",
-                phase.index + 1
-            ),
+            title: format!("{label} used tracks from every group"),
+            detail,
         });
     }
     let group_for = |owner_id: &str| {
@@ -2183,9 +2195,7 @@ fn planner_group_warnings(
                 id: "group-size-unequal".to_string(),
                 severity: "info".to_string(),
                 title: "Groups are unequal".to_string(),
-                detail: format!(
-                    "The groups have {smallest} and {largest} people. Rebalance them if the event allows it."
-                ),
+                detail: format!("The groups have {smallest} and {largest} people."),
             },
             swap_core::GroupWarning::Cadence { phases } => PlannerWarningDto {
                 id: "group-cadence".to_string(),
@@ -6563,7 +6573,7 @@ mod tests {
         assert!(
             plan.warnings
                 .iter()
-                .any(|warning| warning.id == "group-fallback-4" && warning.severity == "warn")
+                .any(|warning| warning.id == "group-fallback" && warning.severity == "warn")
         );
         // MSW-107: a generated group plan passes the independent plan check.
         assert!(plan.lock_check.is_none());

@@ -29,6 +29,18 @@ const entries: AuditEntry[] = [
     details: [],
     code: "A-0001",
   },
+  {
+    id: "audit-0",
+    at: "16 Nov, 18:00",
+    atSeconds: 1_794_844_800,
+    actor: "Host",
+    action: "Seed round closed",
+    subject: "R01",
+    reason: "The host closed joining.",
+    changes: [],
+    details: [],
+    code: "A-0000",
+  },
 ];
 
 function renderView() {
@@ -80,12 +92,19 @@ describe("AuditLogView", () => {
 
   it("shows the subject and the reason as text", () => {
     renderView();
-    expect(screen.getByText("SP6SB8 · Hana (R3)")).toBeInTheDocument();
+    expect(screen.getByText("SP6SB8 · Hana (Round 3)")).toBeInTheDocument();
     expect(
       screen.getByText(
         "The host gave Hana six more hours because the file was still rendering.",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("writes every round as prose and never as a code", () => {
+    renderView();
+    expect(screen.queryByText(/\(R\d+\)/)).toBeNull();
+    expect(screen.getByText("SP6SB8 · Hana (Round 3)")).toBeInTheDocument();
+    expect(screen.getByText("Round 1")).toBeInTheDocument();
   });
 
   it("keeps every value out of a tooltip", () => {
@@ -103,7 +122,7 @@ describe("AuditLogView", () => {
 
   it("opens a row with the full reason and the before and after values", () => {
     renderView();
-    fireEvent.click(screen.getByText("SP6SB8 · Hana (R3)"));
+    fireEvent.click(screen.getByText("SP6SB8 · Hana (Round 3)"));
     const dialog = screen.getByRole("dialog", {
       name: "Deadline extended · A-0042",
     });
@@ -135,7 +154,7 @@ describe("AuditLogView", () => {
 
   it("opens and closes with the keyboard and puts focus back", () => {
     renderView();
-    const row = screen.getByText("SP6SB8 · Hana (R3)").closest("tr")!;
+    const row = screen.getByText("SP6SB8 · Hana (Round 3)").closest("tr")!;
     expect(row).toHaveAttribute("tabindex", "0");
     row.focus();
     expect(row).toHaveFocus();

@@ -1,6 +1,6 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { HOST_COMMENT_AUTHOR } from "../types";
-import { nowSecs } from "../format";
+import { nowSecs, roundWords } from "../format";
 import { peopleCsv } from "../peopleStatus";
 import {
   isPermissionGranted,
@@ -441,8 +441,8 @@ export function exportAuditCsv(entries: AuditEntry[]): void {
       entry.at,
       entry.actor,
       entry.action,
-      entry.subject,
-      entry.reason,
+      roundWords(entry.subject),
+      roundWords(entry.reason),
       entry.code,
     ]
       .map((value) => `"${value.replace(/"/g, '""')}"`)

@@ -1940,8 +1940,6 @@ function Sidebar({
               entry.view === "plan" && mission?.event?.mode === "Async"
                 ? "Queue"
                 : entry.label;
-            // Narrow screens get a short label, never a clipped word.
-            const shortLabel = entry.view === "people" ? "People" : label;
             return (
               <button
                 key={entry.view}
@@ -1960,12 +1958,7 @@ function Sidebar({
                 <span className="nav-item__index" aria-hidden="true">
                   {entry.step}
                 </span>{" "}
-                <span className="nav-item__label">
-                  <span className="nav-item__label--wide">{label}</span>
-                  <span className="nav-item__label--short" aria-hidden="true">
-                    {shortLabel}
-                  </span>
-                </span>
+                <span className="nav-item__label">{label}</span>
                 {state !== "next" ? (
                   <span
                     className={`nav-item__marker nav-item__marker--${state}`}

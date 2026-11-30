@@ -6313,3 +6313,88 @@ fn a_host_correction_after_an_on_time_submission_is_not_marked_late() {
     assert!(!assignment.late_by_host);
     assert_eq!(assignment.submitted_at, Some(T4 + 150), "the real time");
 }
+
+// TODO(scenario): The host extends a deadline that passed days ago (proposal pending approval)
+#[test]
+fn an_extension_after_a_long_silence_moves_the_round_deadline_from_now() {
+    use swap_engine::{decide_deadline, open_decisions};
+
+    let settings = EventSettings {
+        round_window_secs: 100,
+        final_round_window_secs: 100,
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(3, 0, settings);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open(0);
+    let (user_id, assignment_id, track_code) = offers[0].clone();
+    for (index, (other_user, other_id, _)) in offers[1..].iter().enumerate() {
+        claim(&fixture.db, &fixture.store, EVENT, other_id, other_user, T4).unwrap();
+        let bytes = seed_bytes(170 + index as u8);
+        submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &SubmitRequest {
+                event_id: EVENT,
+                user_id: other_user,
+                filename: "edit.it",
+                bytes: &bytes,
+            },
+            T4 + 1,
+        )
+        .unwrap();
+    }
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T4,
+    )
+    .unwrap();
+    let due = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    tick_deadlines(&fixture.db, due).unwrap();
+    assert_eq!(open_decisions(&fixture.db, EVENT).unwrap().len(), 1);
+
+    // The host comes back six days later. An extension must give six hours
+    // from now, not six hours after the old deadline.
+    let now = due + 6 * 86_400;
+    let extended = decide_deadline(
+        &fixture.db,
+        &assignment_id,
+        "extend",
+        6,
+        "Six hours from now.",
+        now,
+    )
+    .unwrap();
+    let new_due = extended.due_at.expect("the extension moves the deadline");
+    assert!(
+        new_due >= now + 6 * 3_600,
+        "the extension must start from now, got {new_due} at {now}"
+    );
+    assert_eq!(
+        AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+            .unwrap()
+            .unwrap()
+            .due_at,
+        Some(new_due)
+    );
+    let round = RoundRepo::get(fixture.db.conn(), EVENT, 2)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        round.deadline_at,
+        Some(new_due),
+        "the round deadline follows the extended turn"
+    );
+    assert!(open_decisions(&fixture.db, EVENT).unwrap().is_empty());
+    let _ = track_code;
+}

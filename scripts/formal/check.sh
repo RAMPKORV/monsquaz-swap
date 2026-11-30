@@ -311,6 +311,19 @@ run_named_property_mutation "an extension suppresses the next decision" "TurnSet
     /\ <<t, p>> \notin decisions
     \* MUTATION HOOK: an extended turn gets no fresh decision.
     /\ <<t, p>> \notin extended'
+echo "TLA+ pass opens the round PR model"
+run_tlc specs/tla/SwapClaimFinishPassPR.cfg specs/tla/SwapClaimFinishPassPR.tla
+run_named_property_mutation "a pass leaves the turn stranded" "PassOpensRound" \
+  specs/tla/SwapClaimFinish.tla \
+  specs/tla/SwapClaimFinishPassPR.cfg \
+  specs/tla/SwapClaimFinishPassPR.tla \
+  '    /\ phase[t][p] = "stranded"
+    /\ holder[t] = NoOne
+    /\ phase'"'"' = [phase EXCEPT ![t] = [phase[t] EXCEPT ![p] = "done"]]' \
+  '    /\ phase[t][p] = "stranded"
+    /\ holder[t] = NoOne
+    \* MUTATION HOOK: the pass never resolves the stranded turn.
+    /\ phase'"'"' = phase'
 
 echo "TLA+ delivery PR model"
 run_tlc specs/tla/SwapDeliveryPR.cfg specs/tla/SwapDeliveryPR.tla

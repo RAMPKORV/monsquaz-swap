@@ -48,6 +48,7 @@ pwshot() {
   local width="$3"
   local height="$4"
   local scroll="${5:-}"
+  local actions="${6:-}"
   if [ -n "${ONLY:-}" ] && [[ "$name" != *"$ONLY"* ]]; then
     return
   fi
@@ -58,7 +59,7 @@ pwshot() {
   fi
   CHROMIUM_PATH="$(command -v "$CHROMIUM")" node ui/scripts/pw-shot.mjs \
     "http://localhost:$PORT/?demo=1&static=1&theme=$THEME&$query" \
-    "$width" "$height" "$OUT/$name.png" "$scroll"
+    "$width" "$height" "$OUT/$name.png" "$scroll" "$actions"
 }
 
 shot() {
@@ -228,6 +229,23 @@ pwshot setup-bottom-light-640 "view=setup&theme=light" 640 400 bottom
 pwshot setup-toast-dark-1280 "view=setup&notice=Settings%20saved." 1280 800
 pwshot setup-toast-dark-640 "view=setup&notice=Settings%20saved." 640 400
 shot setup-first-run-dark-1280 "view=setup&state=empty" 1280 800
+shot setup-new-light-1280 "view=setup&state=empty" 1280 800
+shot setup-new-dark-1024 "view=setup&state=empty" 1024 700
+shot setup-new-light-1024 "view=setup&state=empty" 1024 700
+shot setup-new-dark-640 "view=setup&state=empty" 640 400
+shot setup-new-light-640 "view=setup&state=empty" 640 400
+pwshot setup-new-preset-dark-1280 "view=setup&state=empty" 1280 800 "" '[["click","Small (4–6 people)"]]'
+pwshot setup-new-preset-light-1280 "view=setup&state=empty" 1280 800 "" '[["click","Medium (8–12 people)"]]'
+pwshot setup-new-preset-dark-1024 "view=setup&state=empty" 1024 700 "" '[["click","Large (16–24 people)"]]'
+pwshot setup-new-custom-dark-1280 "view=setup&state=empty" 1280 800 "" '[["click","Small (4–6 people)"],["text","Advanced"],["fill","Editing rounds","2"]]'
+pwshot setup-new-custom-light-1280 "view=setup&state=empty" 1280 800 "" '[["click","Small (4–6 people)"],["text","Advanced"],["fill","Editing rounds","2"]]'
+pwshot setup-new-advanced-dark-1280 "view=setup&state=empty" 1280 800 "" '[["text","Advanced"]]'
+pwshot setup-new-advanced-light-1280 "view=setup&state=empty" 1280 800 "" '[["text","Advanced"]]'
+pwshot setup-new-review-dark-1280 "view=setup&state=empty" 1280 800 "" '[["fill","Event name","Winter Swap"],["click","Use the defaults"]]'
+pwshot setup-new-review-light-1280 "view=setup&state=empty" 1280 800 "" '[["fill","Event name","Winter Swap"],["click","Use the defaults"]]'
+pwshot setup-new-review-dark-1024 "view=setup&state=empty" 1024 700 "" '[["fill","Event name","Winter Swap"],["click","Use the defaults"]]'
+pwshot setup-new-blocked-dark-1280 "view=setup&state=empty&setupProblem=1" 1280 800 "" '[["fill","Event name","Winter Swap"]]'
+pwshot setup-new-blocked-light-1280 "view=setup&state=empty&setupProblem=1" 1280 800 "" '[["fill","Event name","Winter Swap"]]'
 shot setup-loading-dark-1280 "view=setup&state=loading" 1280 800
 shot setup-populated-dark-1280 "view=setup" 1280 800
 shot setup-error-dark-1280 "view=setup&state=error" 1280 800

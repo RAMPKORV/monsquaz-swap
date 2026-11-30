@@ -97,6 +97,7 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
   // --- Create the async event -----------------------------------------
   await page.getByRole("button", { name: "1 Setup", exact: true }).click();
   await page.locator("#event-name").fill("Sunday Slow Swap");
+  await page.getByText("Advanced", { exact: true }).click();
   await page.getByRole("radio", { name: /Queue/ }).click();
   await shot(page, dir, 3, "setup-basics-async-mode");
   await page.locator("#async-settings").scrollIntoViewIfNeeded();
@@ -111,11 +112,8 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
   await shot(page, dir, 5, "setup-async-fields-filled");
   await read(page, "setup async fields filled");
 
-  await page.getByRole("button", { name: "Continue" }).click();
-  await shot(page, dir, 6, "setup-files");
-  await page.getByRole("button", { name: "Continue" }).click();
-  await shot(page, dir, 7, "setup-queue-step");
-  await page.getByRole("button", { name: "Continue" }).click();
+  await shot(page, dir, 6, "setup-advanced");
+  await page.getByRole("button", { name: "Use the defaults" }).click();
   await shot(page, dir, 8, "setup-review");
   await read(page, "setup review");
   await page.getByRole("button", { name: "Create event" }).click();

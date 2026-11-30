@@ -193,6 +193,32 @@
       "focus": true
     },
     {
+      "id": "setup-new",
+      "query": "demo=1&static=1&view=setup&state=empty",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "setup-new-light",
+      "query": "demo=1&static=1&view=setup&state=empty&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "setup-new-review",
+      "query": "demo=1&static=1&view=setup&state=empty&step=review",
+      "contrast": true
+    },
+    {
+      "id": "setup-new-review-light",
+      "query": "demo=1&static=1&view=setup&state=empty&step=review&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "setup-new-blocked",
+      "query": "demo=1&static=1&view=setup&state=empty&setupProblem=1",
+      "contrast": true
+    },
+    {
       "id": "setup-light",
       "query": "demo=1&static=1&view=setup&theme=light",
       "contrast": true

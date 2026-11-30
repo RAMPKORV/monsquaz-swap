@@ -48,10 +48,9 @@ test("a round with stranded tracks opens the next round and reveals", async ({
   // A short classic event: one seed round and two exchange rounds.
   await page.getByRole("button", { name: "1 Setup", exact: true }).click();
   await page.locator("#event-name").fill("Stranded Round");
+  await page.getByText("Advanced", { exact: true }).click();
   await page.locator("#rounds").fill("2");
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Use the defaults" }).click();
   await page.getByRole("button", { name: "Create event" }).click();
   await expect(
     page.getByRole("heading", { name: "Stranded Round", exact: true }),
@@ -67,10 +66,10 @@ test("a round with stranded tracks opens the next round and reveals", async ({
   await page.reload();
   // Every seed is in, so the next step locks the roster. The join phase owns
   // the close-and-lock dialog.
-  await page.getByRole("button", { name: "Lock roster", exact: true }).click();
+  await page.getByRole("button", { name: "Close joining", exact: true }).click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Close and lock roster", exact: true })
+    .getByRole("button", { name: "Close joining", exact: true })
     .click();
   await expect(page.locator(".toast")).toContainText("Seed round closed");
   await page.getByRole("button", { name: "Open schedule planner" }).click();
@@ -140,7 +139,7 @@ test("a round with stranded tracks opens the next round and reveals", async ({
   await page.getByRole("button", { name: "Reveal event" }).click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Reveal event" })
+    .getByRole("button", { name: "Publish reveal" })
     .click();
   await expect(page.getByRole("heading", { name: "Reveal show" })).toBeVisible();
   await page.screenshot({

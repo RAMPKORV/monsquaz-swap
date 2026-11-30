@@ -19,7 +19,10 @@ test("a copy or next-action change runs the guidance model", () => {
     "SwapGuidance",
     "SwapRestore",
   ]);
-  assert.deepEqual(touchedModels(mapping, ["ui/src/views/mission/phase.ts"]), ["SwapGuidance"]);
+  assert.deepEqual(touchedModels(mapping, ["ui/src/views/mission/phase.ts"]), [
+    "SwapClaimFinish",
+    "SwapGuidance",
+  ]);
 });
 
 test("a model or script change always runs", () => {

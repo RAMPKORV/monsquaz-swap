@@ -62,17 +62,17 @@ export function missionPhaseLine(
         ? `Seed deadline passed ${instant(event.seedDeadlineAt)} (${relative(event.seedDeadlineAt)}) · late seeds wait for the host`
         : `Seed round closes ${instant(event.seedDeadlineAt)} (${relative(event.seedDeadlineAt)})`;
     case "seed-complete":
-      return `${roundName(1)} complete · next ${roundName(2)}`;
+      return `${roundName(1)} complete · ${roundName(2)} is ready`;
     case "exchange-round":
       if (!event.roundDeadlineAt) {
         return `${roundName(event.round)} is open`;
       }
       return event.roundDeadlineAt <= nowSecs()
-        ? `${roundName(event.round)} deadline passed ${instant(event.roundDeadlineAt)} (${relative(event.roundDeadlineAt)}) · the round stays open`
+        ? `${roundName(event.round)} deadline passed ${instant(event.roundDeadlineAt)} (${relative(event.roundDeadlineAt)}) · ${closeControl(event)} closes it`
         : `${roundName(event.round)} closes ${instant(event.roundDeadlineAt)} (${relative(event.roundDeadlineAt)})`;
     case "between-rounds": {
       const next = event.nextRound ?? event.round + 1;
-      return `${roundName(event.round)} complete · next ${roundName(next)}`;
+      return `${roundName(event.round)} complete · ${roundName(next)} is ready`;
     }
     case "rounds-complete":
       return "All rounds complete · the reveal is ready";
@@ -81,6 +81,13 @@ export function missionPhaseLine(
     case "revealed":
       return "Reveal published";
   }
+}
+
+/** The one control that closes an open round: the next round, or the reveal. */
+export function closeControl(event: EventSummary): string {
+  return event.round < event.totalRounds
+    ? `Open ${roundName(event.round + 1)}`
+    : "Reveal event";
 }
 
 /** The calm line when the decision queue is empty. */
@@ -108,7 +115,7 @@ export function quietLine(
     case "exchange-round":
       return event.roundDeadlineAt
         ? event.roundDeadlineAt <= nowSecs()
-          ? `Nothing needs you. ${roundName(event.round)} deadline passed; close the round when the work is in.`
+          ? `Nothing needs you. ${closeControl(event)} when the work is in.`
           : `Nothing needs you. ${roundName(event.round)} closes ${instant(event.roundDeadlineAt)}.`
         : `Nothing needs you. ${roundName(event.round)} is open.`;
     case "between-rounds":
@@ -120,7 +127,7 @@ export function quietLine(
     case "revealed":
       return "Nothing needs you. The reveal is published.";
     case "seed-complete":
-      return `${roundName(1)} is complete. Take the next step to open ${roundName(2)}.`;
+      return `${roundName(1)} is complete. Open ${roundName(2)} when you are.`;
     case "setup":
       if (!event.packNeeded) {
         return "Choose the seed deadline, then open R01.";

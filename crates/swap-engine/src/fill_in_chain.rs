@@ -6,6 +6,7 @@
 //! ordered list that the host sets. Every step re-checks eligibility (D-050).
 //! A chain only offers a slot; it never opens or closes a round.
 
+use swap_core::AssignmentStatus;
 use swap_db::{
     AssignmentRecord, AssignmentRepo, AuditRepo, Connection, Db, EventRepo, FillInChainRecord,
     FillInChainRepo, HostDecisionRecord, HostDecisionRepo, ParticipantRepo,
@@ -62,6 +63,28 @@ pub(crate) fn on_slot_stranded(
     if let Some(mut chain) = FillInChainRepo::active_for_assignment(conn, &stranded.id)? {
         chain.current_assignment_id = None;
         advance(conn, &settings, &mut chain, now)?;
+        return Ok(());
+    }
+    // MSW-213: one fill-in per round and track. A slot that already has an
+    // active turn, a submission, or an active chain keeps it; marking an
+    // older turn missed never creates a second fill-in for the same cell.
+    if FillInChainRepo::active_for_slot(conn, event_id, &stranded.track_code, stranded.round)?
+        .is_some()
+        || AssignmentRepo::list_for_event(conn, event_id)?
+            .iter()
+            .any(|assignment| {
+                assignment.id != stranded.id
+                    && assignment.round == stranded.round
+                    && assignment.track_code == stranded.track_code
+                    && matches!(
+                        assignment.status,
+                        AssignmentStatus::Offered
+                            | AssignmentStatus::Claimed
+                            | AssignmentStatus::Overdue
+                            | AssignmentStatus::Submitted
+                    )
+            })
+    {
         return Ok(());
     }
     match settings.fill_in_flow {

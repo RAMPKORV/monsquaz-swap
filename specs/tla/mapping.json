@@ -53,6 +53,30 @@
       ]
     },
     {
+      "name": "SwapClaimFinish",
+      "spec": "specs/tla/SwapClaimFinish.tla",
+      "configs": ["specs/tla/SwapClaimFinishPR.tla", "specs/tla/SwapClaimFinishPR.cfg", "specs/tla/SwapClaimFinishMutation.cfg"],
+      "actions": ["Offer", "Claim", "Expire", "SkipBefore", "Submit", "SkipAfter", "DeadlinePassed", "HostExtend", "HostResolve", "Reveal", "Tick"],
+      "covers": [
+        {
+          "path": "crates/swap-engine/src/engine.rs",
+          "functions": ["tick_deadlines", "tick_event", "EventTick::due", "decide_deadline", "open_round", "unresolved_turns", "reveal_with_channel"]
+        },
+        {
+          "path": "crates/swap-db/src/repos.rs",
+          "functions": ["AssignmentRepo::revert_overdue", "DeadlineRepo::reset_reminders", "HostDecisionRepo::open_for_assignment"]
+        },
+        {
+          "path": "src-tauri/src/host.rs",
+          "functions": ["publish_blockers", "round_rows", "event_phase"]
+        },
+        {
+          "path": "ui/src/views/mission/phase.ts",
+          "functions": ["missionPhaseLine", "quietLine", "closeControl"]
+        }
+      ]
+    },
+    {
       "name": "SwapDelivery",
       "spec": "specs/tla/SwapDelivery.tla",
       "configs": ["specs/tla/SwapDeliveryPR.cfg", "specs/tla/SwapDeliveryNightly.cfg", "specs/tla/SwapDeliveryMutation.cfg", "specs/tla/SwapDeliveryInductive.tla"],

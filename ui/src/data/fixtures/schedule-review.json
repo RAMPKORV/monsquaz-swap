@@ -2662,7 +2662,11 @@
       "eventName": "Night Shift Vol. 2",
       "eventState": "ScheduleReview",
       "publishBlockers": [
-        "Rounds 2 to 12 have not opened yet."
+        {
+          "message": "Rounds 2 to 12 have not opened yet. Open Round 2 to continue.",
+          "roundNo": 2,
+          "trackCode": null
+        }
       ],
       "published": false
     },

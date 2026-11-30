@@ -17,7 +17,8 @@ use swap_db::{
 use swap_engine::{
     Effect, EngineError, EventSettings, JoinRequest, OpenRoundOutcome, PassthroughPreparer,
     RevealOutcome, SubmitRequest, claim, create_event_with_secret, expire_offer, generate_schedule,
-    join_with_seed, lock_roster, open_round, open_seed_round, reveal, skip, start_event, submit,
+    join_with_seed, lock_roster, open_round, open_seed_round, pass_fill_in_unchanged, reveal, skip,
+    start_event, submit, unresolved_turns,
 };
 use swap_files::BlobStore;
 use thiserror::Error;
@@ -374,6 +375,18 @@ fn run_inner(
                     || expire_offer(&db, EVENT_ID, assignment_id, now + CLAIM_WINDOW + 1),
                 )?;
             }
+        }
+
+        // MSW-213: an expired turn needs an explicit host pass before the
+        // round can close. The sim is the host here.
+        for turn in unresolved_turns(&db, EVENT_ID, round)? {
+            pass_fill_in_unchanged(
+                &db,
+                EVENT_ID,
+                &turn.track_code,
+                turn.round,
+                now + CLAIM_WINDOW + 2,
+            )?;
         }
 
         let active = AssignmentRepo::list_active(db.conn(), EVENT_ID)?;

@@ -165,8 +165,11 @@ describe("App", () => {
     setUrl("?demo=1&view=settings&dialog=restore&restore=done");
     render(<App />);
     const dialog = await screen.findByRole("dialog", { name: "Backup restored" });
+    expect(dialog).toHaveTextContent(
+      /If it does not start, Check again and Take over are on the Bot runs on row\./,
+    );
     expect(
-      within(dialog).getByText(/Check again and Take over are in the Bot runs on row of Settings › Backups and restore/),
+      within(dialog).getByRole("button", { name: "Check again" }),
     ).toBeInTheDocument();
     // The bot is off: one sentence in the dialog, not three.
     expect(within(dialog).getAllByText(/bot is off|stopped the bot/i)).toHaveLength(1);
@@ -2873,15 +2876,17 @@ describe("App", () => {
     expect(screen.queryByText(/The reveal is public\./)).toBeNull();
   });
 
-  it("takes the host from the publish dialog to the comments", async () => {
+  it("states the album without a comment demand in the publish dialog", async () => {
     setUrl("?demo=1&view=reveal&state=reveal-ready&stream=0&dialog=publish");
     render(<App />);
     const dialog = await screen.findByRole("dialog", { name: "Publish the reveal?" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Open comments" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await waitFor(() =>
-      expect(document.activeElement).toHaveAccessibleName("Comments and answers"),
-    );
+    expect(within(dialog).getByText(/The album has \d+ tracks?\./)).toBeInTheDocument();
+    expect(
+      within(dialog).queryByText(/Check every comment first/i),
+    ).toBeNull();
+    expect(
+      within(dialog).queryByRole("button", { name: "Open comments" }),
+    ).toBeNull();
   });
 
   it("does not open the publish dialog while publishing is blocked", async () => {

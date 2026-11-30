@@ -254,6 +254,7 @@ pub fn run() {
             backup_host::host_backup_set_retention,
             backup_host::host_backup_now,
             backup_host::host_backup_purge,
+            backup_host::host_backup_delete_incomplete,
             backup_host::host_backup_reveal_folder,
             backup_host::host_writer_takeover,
             backup_host::host_restore_send_to_others,

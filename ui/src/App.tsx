@@ -1541,6 +1541,7 @@ export default function App() {
         onBotStopped={handleBotStopped}
         onBotLock={handleBotLock}
         onOpenDecisions={() => setView("mission")}
+        onOpenPeople={() => setView("people")}
         backupRefresh={backupRefresh}
         mode={mission?.event?.mode}
       />

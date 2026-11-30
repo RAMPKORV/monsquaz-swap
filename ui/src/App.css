@@ -3611,12 +3611,24 @@ select.input {
   display: flex;
   flex: none;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: 8px;
   padding: 8px 16px;
   border-top: 1px solid var(--line);
   background: var(--surface-2);
   border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+}
+
+/* The footer buttons wrap as one group, so the primary never sits alone
+   under the secondaries (MSW-249). */
+.dialog__actions {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 /* The destructive action sits apart from the primary, at the start. */
@@ -5888,21 +5900,6 @@ select.input {
   gap: 8px;
 }
 
-.bot-lock__history {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin-top: 8px;
-  color: var(--warn);
-  font-size: var(--text-xs);
-  line-height: 1.45;
-}
-
-.bot-lock__history svg {
-  flex: none;
-  margin-top: 1px;
-}
-
 .bot-lock .link-button {
   margin-left: 0;
 }
@@ -5973,6 +5970,13 @@ select.input {
   border-top: 1px solid var(--line);
 }
 
+
+.backup-history__end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: flex-end;
+}
 
 .backup-history__time {
   color: var(--muted);

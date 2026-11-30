@@ -560,6 +560,8 @@ shot settings-restore-dense-dark-1280 "view=settings&dialog=restore&restore=dens
 shot settings-restore-dense-light-1280 "view=settings&dialog=restore&restore=dense&theme=light" 1280 800
 shot settings-restore-dense-dark-1024 "view=settings&dialog=restore&restore=dense" 1024 700
 shot settings-restore-dense-light-1024 "view=settings&dialog=restore&restore=dense&theme=light" 1024 700
+shot settings-restore-dense-dark-640 "view=settings&dialog=restore&restore=dense" 640 900
+shot settings-restore-dense-light-640 "view=settings&dialog=restore&restore=dense&theme=light" 640 900
 shot settings-restore-preview-dark-1280 "view=settings&dialog=restore&restore=preview" 1280 800
 shot settings-restore-preview-dark-zoom200 "view=settings&dialog=restore&restore=preview" 640 400
 shot settings-restore-preview-light-1280 "view=settings&dialog=restore&restore=preview&theme=light" 1280 800
@@ -712,6 +714,7 @@ shot reveal-comments-dark-1024 "view=reveal&stream=0&state=reveal-ready&track=S3
 shot reveal-publish-dark-1280 "view=reveal&state=reveal-ready&stream=0&dialog=publish" 1280 800
 shot reveal-publish-dark-1024 "view=reveal&state=reveal-ready&stream=0&dialog=publish" 1024 700
 shot reveal-publish-light-1280 "view=reveal&state=reveal-ready&stream=0&dialog=publish" 1280 800
+shot reveal-publish-light-1024 "view=reveal&state=reveal-ready&stream=0&dialog=publish" 1024 700
 shot reveal-redact-dark-1280 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" 1280 800
 shot reveal-redact-dark-1024 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" 1024 700
 shot reveal-blocked-dark-1280 "view=reveal&stream=0&dialog=publish&blocked=1" 1280 800
@@ -780,7 +783,7 @@ assert_text setup-async-basics "view=setup&state=async" "Claim reminder"
 assert_text settings-restore-list "view=settings&dialog=restore" ">Cancel<"
 assert_text settings-restore-list "view=settings&dialog=restore" ">Check backup<"
 assert_text settings-restore-preview "view=settings&dialog=restore&restore=preview" ">Back<"
-assert_text settings-restore-preview "view=settings&dialog=restore&restore=preview" "Check passed:"
+assert_text settings-restore-preview "view=settings&dialog=restore&restore=preview" "The check passed."
 assert_text settings-restore-preview-newer "view=settings&dialog=restore&restore=preview&appVersion=0.2.0" "This app cannot restore this backup."
 assert_text settings-restore-preview-newer "view=settings&dialog=restore&restore=preview&appVersion=0.2.0" "choose Check backup."
 assert_text settings-restore-preview-newer "view=settings&dialog=restore&restore=preview&appVersion=0.2.0" ">Back<"

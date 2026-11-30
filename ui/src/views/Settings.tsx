@@ -41,6 +41,7 @@ export function SettingsView({
   onBotStopped,
   onBotLock,
   onOpenDecisions,
+  onOpenPeople,
   backupRefresh,
   mode,
 }: {
@@ -58,6 +59,7 @@ export function SettingsView({
   onBotStopped: () => void;
   onBotLock: (writer: WriterStatus | "unknown") => void;
   onOpenDecisions: () => void;
+  onOpenPeople: () => void;
   backupRefresh: number;
   mode?: EventSummary["mode"];
 }) {
@@ -472,6 +474,7 @@ export function SettingsView({
             onBotStopped={onBotStopped}
             onBotLock={onBotLock}
             onOpenDecisions={onOpenDecisions}
+            onOpenPeople={onOpenPeople}
             onDialogChange={setBackupDialogOpen}
             refreshToken={backupRefresh}
           />

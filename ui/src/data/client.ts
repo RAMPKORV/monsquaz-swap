@@ -1496,8 +1496,19 @@ export async function backupNow(): Promise<BackupStatus> {
   return invoke<BackupStatus>("host_backup_now");
 }
 
-export async function purgeBackups(confirmation: string): Promise<BackupStatus> {
+export async function deleteIncompleteBackup(id: string): Promise<BackupStatus> {
   if (isDemoMode()) {
+    await pause(200);
+    const status = demoBackupStatus(demoBackupScenario());
+    return {
+      ...status,
+      backups: status.backups.filter((item) => item.id !== id),
+    };
+  }
+  return invoke<BackupStatus>("host_backup_delete_incomplete", { id });
+}
+
+export async function purgeBackups(confirmation: string): Promise<BackupStatus> {  if (isDemoMode()) {
     await pause(200);
     if (confirmation.trim() !== "DELETE") {
       throw new HostError(

@@ -139,7 +139,7 @@ test("a round with stranded tracks opens the next round and reveals", async ({
   await page.getByRole("button", { name: "Reveal event" }).click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Reveal event" })
+    .getByRole("button", { name: "Publish reveal" })
     .click();
   await expect(page.getByRole("heading", { name: "Reveal show" })).toBeVisible();
   await page.screenshot({

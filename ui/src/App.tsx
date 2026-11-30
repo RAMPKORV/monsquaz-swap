@@ -1433,6 +1433,39 @@ export default function App() {
       </div>
     );
 
+  const toastBody = toast ? (
+    <div
+      className={`toast toast--${toastTone(toast.text)}`}
+      onPointerEnter={() => setToastHovered(true)}
+      onPointerLeave={() => setToastHovered(false)}
+      onFocus={() => setToastFocused(true)}
+      onBlur={(event) => {
+        if (
+          !event.currentTarget.contains(event.relatedTarget as Node | null)
+        ) {
+          setToastFocused(false);
+        }
+      }}
+    >
+      <Icon
+        name={toastTone(toast.text) === "error" ? "alert" : "check"}
+        size={18}
+      />
+      <span>{toast.text}</span>
+      <button
+        type="button"
+        className="toast__close"
+        aria-label="Dismiss message"
+        onClick={() => {
+          setToast(null);
+          focusMainHeading();
+        }}
+      >
+        <Icon name="x" size={16} />
+      </button>
+    </div>
+  ) : null;
+
   return (
     <>
       <a className="skip-link" href="#main">

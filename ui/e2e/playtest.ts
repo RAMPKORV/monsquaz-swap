@@ -1,63 +1,113 @@
-/**
- * The playtest rig for the ugly paths.
- *
- * These helpers drive the bridge controls that the wave-1 run did not have.
- * Each path has one spec under `ui/e2e/playtests/`.
- *
- * Recipes
- * -------
- * Blocked DMs (private-thread fallback)
- *   1. `openHost`, `createClassicEvent`, `openSeedRound`, `seedPeople`.
- *   2. `blockDms(bridge, "mira")` before the roster locks.
- *   3. `lockRosterAndPlan`, `openFirstExchange`.
- *   4. `waitFallbackPost(bridge, "mira", /is available/)` reads what the bot
- *      posted in the private thread; `control(bridge, "claim", "mira")` then
- *      delivers the track file there too.
- *   5. The host reads the audit action `delivery.fallback`.
- *
- * Upload over the cap
- *   1. Reach an open exchange, `control(bridge, "claim", user)`.
- *   2. `uploadRefusedFile(bridge, user, "oversize")` sends 20 MiB + 1 byte.
- *      The event cap is 20 MiB, so the size check runs before the download.
- *   3. The participant reads "That file is larger than this event allows.
- *      Send a smaller file." and the assignment stays Claimed.
- *
- * Wrong content for the extension
- *   1. Same setup, then `uploadRefusedFile(bridge, user, "wrong_content")`.
- *   2. The participant reads "The file was rejected. Check the file and try
- *      again." and the assignment stays Claimed.
- *
- * Gateway offline and online
- *   1. Reach an open exchange, `setGateway(bridge, false)`. Every gateway
- *      socket closes and new connects are refused.
- *   2. The host status chip reads "Bot reconnecting"; the round stays open.
- *   3. `setGateway(bridge, true)` restarts the bot (the Reconnect bot action)
- *      and the chip reads "Bot ok".
- *
- * A second computer holds the writer lock
- *   1. `writerStatus` is `free`.
- *   2. `holdWriterLock(bridge)` claims the lock from `second-computer`, so
- *      `writerStatus` is `foreign` and names `second-c`.
- *   3. `takeOverWriter(bridge)` is the host takeover; the status is `own` and
- *      the audit log shows `Writer takeover`.
- *   Note: the Settings backup card cannot render in the bridge yet, so the
- *   takeover button is not reachable in the browser (MSW-197).
- *
- * Restore an older backup mid-event
- *   1. Reach a locked schedule, `createBackup(bridge)`.
- *   2. Open the exchange, move the clock, let a participant work.
- *   3. `restoreBackup(bridge, id)`; the host sees the earlier state again,
- *      "Open Round 2" returns, and the audit log shows `Backup restored`.
- *   4. `setGateway(bridge, true)` is the Reconnect bot step after a restore.
- */
+// Shared playtest harness: run a whole event against the real UI and the
+// Discord simulator, take a picture of every step, and read every message a
+// participant receives. Written for the UX playtest waves (2026-11-29).
+//
+// Build a spec on the `test` fixture in ./support.ts (bridge + page), then use
+// the helpers here. Screenshots land in
+//   target/playtests/<wave>/<persona>/NN-step.png
+// and the participant messages come back as plain strings, exactly as the
+// simulator would have delivered them.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import {
-  bridgeValue,
-  bridgeToken,
-  control,
-  waitAssignment,
-  type Bridge,
-} from "./support";
+import { bridgeToken, bridgeValue, type Bridge } from "./support";
+
+export const repoRoot = resolve(import.meta.dirname, "../..");
+
+/** The roster the simulator knows, with the ids it uses for each person. */
+export const PEOPLE = [
+  "mira",
+  "jonas",
+  "selma",
+  "theo",
+  "ines",
+  "ada",
+  "rune",
+] as const;
+
+export function shotsDir(wave: string, persona: string): string {
+  const dir = join(repoRoot, "target/playtests", wave, persona);
+  mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+/** Screenshot the whole page, numbered so the order survives. */
+export async function shot(
+  page: Page,
+  dir: string,
+  step: number,
+  name: string,
+): Promise<string> {
+  const file = join(
+    dir,
+    `${String(step).padStart(2, "0")}-${name.replace(/[^a-z0-9-]+/gi, "-").toLowerCase()}.png`,
+  );
+  await page.screenshot({ path: file, fullPage: true });
+  return file;
+}
+
+async function bridgeJson<T>(
+  bridge: Bridge,
+  path: string,
+  body?: unknown,
+): Promise<T> {
+  const response = await fetch(`${bridge.url}${path}`, {
+    method: body === undefined ? "GET" : "POST",
+    headers: body === undefined ? undefined : { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const payload = (await response.json()) as { value?: T; error?: string };
+  if (!response.ok || payload.error) {
+    throw new Error(`${path}: ${payload.error ?? response.statusText}`);
+  }
+  return payload.value as T;
+}
+
+/** Every message the bot has sent to one participant, oldest first. */
+export async function dms(bridge: Bridge, user: string): Promise<string[]> {
+  return bridgeJson<string[]>(
+    bridge,
+    `/api/control/messages?user=${encodeURIComponent(user)}`,
+  );
+}
+
+/** The event counts the host sees. */
+export async function state(
+  bridge: Bridge,
+): Promise<{ participants: number; tracks: number }> {
+  return bridgeJson<{ participants: number; tracks: number }>(
+    bridge,
+    "/api/control/state",
+  );
+}
+
+/** Act as a participant, as Discord would have delivered it. */
+export async function act(
+  bridge: Bridge,
+  user: string,
+  action: "join" | "seed" | "claim" | "submit" | "skip" | "pause" | "resume",
+): Promise<void> {
+  await bridgeJson(bridge, "/api/control/participant", { user, action });
+}
+
+/** Move the simulated clock forward, in minutes. */
+export async function advance(bridge: Bridge, minutes: number): Promise<void> {
+  await bridgeJson(bridge, "/api/control/clock", { seconds: minutes * 60 });
+}
+
+/** Write every participant's feed to one readable text file. */
+export async function transcript(
+  bridge: Bridge,
+  users: readonly string[],
+  file: string,
+): Promise<void> {
+  const blocks: string[] = [];
+  for (const user of users) {
+    const messages = await dms(bridge, user);
+    blocks.push(`# ${user}\n\n${messages.join("\n\n---\n\n")}\n`);
+  }
+  writeFileSync(file, blocks.join("\n\n===\n\n"), "utf8");
+}
 
 export { control, waitAssignment, waitEvent } from "./support";
 

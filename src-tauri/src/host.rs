@@ -687,6 +687,29 @@ struct PersonRowDto {
     late: bool,
     /// The track the person holds now, when one exists.
     holding: Option<HoldingDto>,
+    /// MSW-246: whether the host can nudge this person now, and why not.
+    nudge: NudgeDto,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NudgeDto {
+    allowed: bool,
+    reason: Option<String>,
+    /// The last nudge for this turn, in UTC seconds.
+    last_at: Option<i64>,
+}
+
+/// MSW-246: the re-check before the host adds a person mid-event.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddPersonCheckDto {
+    allowed: bool,
+    name: String,
+    /// The round the person starts in, as people see it: R2 is the first
+    /// editing round.
+    start_round: u32,
+    reason: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1757,6 +1780,8 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
         .map(|assignment| assignment.participant_id.as_str())
         .collect();
     let now = now_secs();
+    let nudges =
+        swap_engine::mid_event::nudge_states(db.conn(), &event.id, now).unwrap_or_default();
     let rows = participants
         .into_iter()
         .map(|participant| {
@@ -1812,6 +1837,18 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                 cooldown_until: expiry
                     .and_then(|state| state.cooldown_until)
                     .filter(|until| *until > now),
+                nudge: nudges
+                    .get(&participant.user_id)
+                    .map(|state| NudgeDto {
+                        allowed: state.allowed,
+                        reason: state.reason.map(str::to_string),
+                        last_at: state.last_at,
+                    })
+                    .unwrap_or(NudgeDto {
+                        allowed: false,
+                        reason: Some("The nudge state is not available.".to_string()),
+                        last_at: None,
+                    }),
             }
         })
         .collect();
@@ -1819,6 +1856,297 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
         event: Some(summary(db, &event)?),
         rows,
     })
+}
+
+/// MSW-246: one nudge for the turn the person holds now.
+#[tauri::command]
+pub async fn host_nudge_person(
+    app: AppHandle,
+    user_id: String,
+) -> Result<swap_engine::NudgeOutcome, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let outcome = swap_engine::nudge(&db, &event.id, &user_id, now_secs())
+            .map_err(|error| error.to_string())?;
+        #[cfg(feature = "live")]
+        app.state::<crate::live_runtime::LiveRuntime>().wake();
+        Ok(outcome)
+    })
+    .await
+}
+
+/// MSW-246: one action for every person who needs a nudge now.
+#[tauri::command]
+pub async fn host_nudge_needing(app: AppHandle) -> Result<usize, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let sent = swap_engine::nudge_needing(&db, &event.id, now_secs())
+            .map_err(|error| error.to_string())?;
+        #[cfg(feature = "live")]
+        app.state::<crate::live_runtime::LiveRuntime>().wake();
+        Ok(sent)
+    })
+    .await
+}
+
+/// MSW-246: check the plan before the host confirms a new person.
+#[tauri::command]
+pub async fn host_check_add_person(
+    app: AppHandle,
+    user_id: String,
+    display_name: String,
+) -> Result<AddPersonCheckDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let timezone = read_settings(&app)
+            .map(|settings| settings.timezone)
+            .unwrap_or_else(|_| "UTC".to_string());
+        add_person_check(&db, &user_id, &display_name, &timezone, now_secs())
+    })
+    .await
+}
+
+/// MSW-246: add a person for the rounds that have not opened yet.
+#[tauri::command]
+pub async fn host_add_person(
+    app: AppHandle,
+    user_id: String,
+    display_name: String,
+) -> Result<PeopleDataDto, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let timezone = read_settings(&app)
+            .map(|settings| settings.timezone)
+            .unwrap_or_else(|_| "UTC".to_string());
+        add_person(&db, &user_id, &display_name, &timezone, now_secs())?;
+        people_data(&db)
+    })
+    .await
+}
+
+/// The total rounds as people see them: R1 is the seed round.
+fn total_rounds(db: &Db, event: &EventRecord) -> Result<u32, String> {
+    let tracks =
+        TrackRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap_or_default();
+    let exchange = PlanRepo::latest(db.conn(), &event.id)
+        .map_err(|error| error.to_string())?
+        .map(|plan| plan.rounds)
+        .unwrap_or_else(|| live_exchange_rounds(tracks.len() as u32, settings.rounds));
+    Ok(exchange + 1)
+}
+
+/// The round that is open now, as people see it. 0 means no round has opened.
+fn shown_round(db: &Db, event: &EventRecord) -> Result<u32, String> {
+    let seed_round = RoundRepo::get(db.conn(), &event.id, 1).map_err(|error| error.to_string())?;
+    if seed_round.is_some_and(|round| round.status == RoundStatus::Open) {
+        return Ok(1);
+    }
+    let assignments =
+        AssignmentRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
+    let current_exchange = assignments
+        .iter()
+        .map(|assignment| assignment.round + 1)
+        .max()
+        .unwrap_or(0);
+    Ok(if current_exchange > 0 {
+        current_exchange + 1
+    } else {
+        0
+    })
+}
+
+fn add_person_check(
+    db: &Db,
+    user_id: &str,
+    display_name: &str,
+    timezone: &str,
+    now: i64,
+) -> Result<AddPersonCheckDto, String> {
+    let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+    let name = display_name.trim().to_string();
+    let refuse = |start_round: u32, reason: String| AddPersonCheckDto {
+        allowed: false,
+        name: name.clone(),
+        start_round,
+        reason: Some(reason),
+    };
+    if ParticipantRepo::get(db.conn(), &event.id, user_id)
+        .map_err(|error| error.to_string())?
+        .is_some()
+    {
+        return Ok(refuse(0, format!("{name} is already in this event.")));
+    }
+    let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap_or_default();
+    if settings.mode == Mode::Async {
+        return Ok(refuse(
+            0,
+            "Queue events add a person with a late seed. Ask the person to send one.".to_string(),
+        ));
+    }
+    match event.state {
+        EventState::Draft => {
+            return Ok(refuse(0, "Open the join phase first.".to_string()));
+        }
+        EventState::Signup => {
+            return Ok(refuse(
+                0,
+                "Joining is open. People join by sending a seed.".to_string(),
+            ));
+        }
+        EventState::Reveal | EventState::Archived => {
+            return Ok(refuse(
+                0,
+                "The event is revealed. The roster is final.".to_string(),
+            ));
+        }
+        EventState::ScheduleReview | EventState::Active | EventState::Paused => {}
+    }
+    let total = total_rounds(db, &event)?;
+    let current = shown_round(db, &event)?;
+    let start = if current == 0 { 2 } else { current + 1 };
+    if start > total {
+        return Ok(refuse(
+            0,
+            format!("No round is left. The event ends after Round {total}."),
+        ));
+    }
+    let strict = settings.handoff_policy.as_deref() == Some("Strict");
+    if strict {
+        return Ok(refuse(
+            start,
+            format!(
+                "A strict plan gives every person one track in every round. {name} has no track, so the plan cannot include {name}. Use flexible participation."
+            ),
+        ));
+    }
+    // Re-check the stored plan with the new person in the roster. The insert
+    // runs in a transaction that is dropped, so the check changes nothing.
+    let transaction = db
+        .conn()
+        .unchecked_transaction()
+        .map_err(|error| error.to_string())?;
+    ParticipantRepo::upsert(
+        &transaction,
+        &new_person(&event.id, user_id, &name, timezone, now),
+    )
+    .map_err(|error| error.to_string())?;
+    let blocked = swap_engine::plan_lock_check(db, &event.id).map_err(|error| error.to_string())?;
+    drop(transaction);
+    Ok(match blocked {
+        Some(block) => refuse(
+            start,
+            format!("The current plan cannot take {name}. {block}"),
+        ),
+        None => AddPersonCheckDto {
+            allowed: true,
+            name,
+            start_round: start,
+            reason: None,
+        },
+    })
+}
+
+fn new_person(
+    event_id: &str,
+    user_id: &str,
+    display_name: &str,
+    timezone: &str,
+    now: i64,
+) -> swap_db::ParticipantRecord {
+    swap_db::ParticipantRecord {
+        event_id: event_id.to_string(),
+        user_id: user_id.to_string(),
+        display_name: display_name.to_string(),
+        role: Role::Participant,
+        membership: Membership::Active,
+        readiness: swap_core::Readiness::Ready,
+        // The app never asks for a timezone that it cannot know. The host
+        // timezone applies until the person sets their own.
+        timezone: timezone.to_string(),
+        max_handoffs: 20,
+        created_at: now,
+        updated_at: now,
+    }
+}
+
+fn add_person(
+    db: &Db,
+    user_id: &str,
+    display_name: &str,
+    timezone: &str,
+    now: i64,
+) -> Result<(), String> {
+    let check = add_person_check(db, user_id, display_name, timezone, now)?;
+    if !check.allowed {
+        return Err(check
+            .reason
+            .unwrap_or_else(|| "The person cannot join now.".to_string()));
+    }
+    let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+    let transaction = db
+        .conn()
+        .unchecked_transaction()
+        .map_err(|error| error.to_string())?;
+    ParticipantRepo::upsert(
+        &transaction,
+        &new_person(&event.id, user_id, &check.name, timezone, now),
+    )
+    .map_err(|error| error.to_string())?;
+    // Check the plan again in the write transaction. The dialog check can be
+    // older than the plan version.
+    if let Some(block) =
+        swap_engine::plan_lock_check(db, &event.id).map_err(|error| error.to_string())?
+    {
+        return Err(format!("The current plan cannot take {}. {block}", check.name));
+    }
+    // A draft plan does not include the new person. Set it aside, with the
+    // same audit entry that a restore writes, so the host generates it again.
+    let voided = if event.state == EventState::ScheduleReview {
+        match PlanRepo::latest(&transaction, &event.id).map_err(|error| error.to_string())? {
+            Some(plan) => PlanRepo::void(&transaction, &event.id, plan.version, now)
+                .map_err(|error| error.to_string())?,
+            None => false,
+        }
+    } else {
+        false
+    };
+    AuditRepo::insert(
+        &transaction,
+        &event.id,
+        now,
+        "Host",
+        "Participant added",
+        Some(&check.name),
+        &serde_json::json!({
+            "userId": user_id,
+            "startRound": check.start_round,
+            "draftVoided": voided,
+            "reason": "The host added a person for the rounds that have not opened.",
+        })
+        .to_string(),
+    )
+    .map_err(|error| error.to_string())?;
+    if voided {
+        AuditRepo::insert(
+            &transaction,
+            &event.id,
+            now,
+            "Host",
+            "Draft schedule invalidated",
+            Some(&check.name),
+            &serde_json::json!({
+                "participantId": user_id,
+                "reason": "the host added a person to the roster",
+            })
+            .to_string(),
+        )
+        .map_err(|error| error.to_string())?;
+    }
+    transaction.commit().map_err(|error| error.to_string())?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -7555,5 +7883,142 @@ mod tests {
         );
         assert!(data.join("files").join(&kept[..2]).join(&kept).exists());
         assert!(data.join("previews").join(format!("{kept}.wav")).exists());
+    }
+
+    /// Three seeded people, a locked roster, a plan, and an open first round.
+    fn running_event(name: &str, policy: &str) -> (Db, PathBuf, String) {
+        let (db, directory) = test_db(name);
+        let created = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Mid-event".to_string(),
+                rounds: Some(2),
+                handoff_policy: policy.to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let event_id = created.id;
+        for (id, name) in [("u-ana", "Ana"), ("u-bo", "Bo"), ("u-cy", "Cy")] {
+            seed_person(&db, &event_id, id, name);
+        }
+        for (code, owner) in [("SAA", "u-ana"), ("SBB", "u-bo"), ("SCC", "u-cy")] {
+            seed_track(&db, &event_id, code, owner);
+        }
+        let now = now_secs();
+        lock_roster(&db, &event_id, now).unwrap();
+        generate_schedule(&db, &event_id, now + 1).unwrap();
+        (db, directory, event_id)
+    }
+
+    // TODO(scenario): map "A strict plan refuses a person without a track" after approval.
+    #[test]
+    fn a_strict_plan_refuses_a_new_person_with_the_reason() {
+        let (db, _directory, _event_id) = running_event("add-person-strict", "Strict");
+        let check = add_person_check(&db, "u-new", "Mira", "Europe/Stockholm", now_secs()).unwrap();
+        assert!(!check.allowed);
+        assert_eq!(check.start_round, 2);
+        let reason = check.reason.unwrap();
+        assert!(reason.contains("strict plan"), "{reason}");
+        assert!(reason.contains("Mira"), "{reason}");
+        // The refusal changes nothing.
+        assert!(add_person(&db, "u-new", "Mira", "Europe/Stockholm", now_secs()).is_err());
+        let event = current_event(&db).unwrap().unwrap();
+        assert!(
+            ParticipantRepo::get(db.conn(), &event.id, "u-new")
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    // TODO(scenario): map "A new person joins the next round and the draft is set aside" after approval.
+    #[test]
+    fn a_flexible_plan_accepts_a_new_person_from_the_next_round() {
+        let (db, _directory, _event_id) = running_event("add-person-flexible", "Flexible");
+        let check = add_person_check(&db, "u-new", "Mira", "Europe/Stockholm", now_secs()).unwrap();
+        assert!(check.allowed, "{:?}", check.reason);
+        assert_eq!(check.start_round, 2);
+        add_person(&db, "u-new", "Mira", "Europe/Stockholm", now_secs()).unwrap();
+        let event = current_event(&db).unwrap().unwrap();
+        let person = ParticipantRepo::get(db.conn(), &event.id, "u-new")
+            .unwrap()
+            .expect("the person is in the roster");
+        assert_eq!(person.role, Role::Participant);
+        assert_eq!(person.membership, Membership::Active);
+        // The draft plan does not include Mira, so it is set aside.
+        assert!(PlanRepo::latest(db.conn(), &event.id).unwrap().is_none());
+        let actions: Vec<String> = AuditRepo::list_for_event(db.conn(), &event.id)
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.action)
+            .collect();
+        assert!(actions.contains(&"Participant added".to_string()));
+        assert!(actions.contains(&"Draft schedule invalidated".to_string()));
+    }
+
+    // TODO(scenario): map "A nudge is one DM for one turn and the audit records it" after approval.
+    #[test]
+    fn a_nudge_is_recorded_and_rate_limited() {
+        let (db, _directory, event_id) = running_event("nudge", "Flexible");
+        let now = now_secs();
+        swap_engine::start_event(&db, &event_id, now).unwrap();
+        let opened = open_round(&db, &event_id, 0, now + 1).unwrap();
+        assert!(opened.offers > 0);
+        let assignment = AssignmentRepo::list_active(db.conn(), &event_id)
+            .unwrap()
+            .into_iter()
+            .next()
+            .unwrap();
+        // An offer is not a turn yet: the person must claim it first.
+        AssignmentRepo::update_status(
+            db.conn(),
+            &assignment.id,
+            AssignmentStatus::Claimed,
+            now + 1,
+        )
+        .unwrap();
+        let holder = ParticipantRepo::get(db.conn(), &event_id, &assignment.participant_id)
+            .unwrap()
+            .unwrap();
+        let before = people_data(&db).unwrap();
+        let row = before
+            .rows
+            .iter()
+            .find(|row| row.id == holder.user_id)
+            .unwrap();
+        assert!(row.nudge.allowed, "{:?}", row.nudge.reason);
+
+        let sent = swap_engine::nudge(&db, &event_id, &holder.user_id, now + 2).unwrap();
+        assert!(sent.sent);
+        let after = people_data(&db).unwrap();
+        let row = after
+            .rows
+            .iter()
+            .find(|row| row.id == holder.user_id)
+            .unwrap();
+        assert!(!row.nudge.allowed);
+        assert_eq!(
+            row.nudge.reason.as_deref(),
+            Some(swap_engine::mid_event::NUDGE_RECENT)
+        );
+        // A second press inside the window sends nothing.
+        let again = swap_engine::nudge(&db, &event_id, &holder.user_id, now + 3).unwrap();
+        assert!(!again.sent);
+        let pending = swap_db::DeliveryRepo::pending(db.conn(), 10).unwrap();
+        assert_eq!(
+            pending
+                .iter()
+                .filter(|row| {
+                    String::from_utf8_lossy(&row.payload).contains("A nudge for track")
+                })
+                .count(),
+            1
+        );
+        let audits: Vec<_> = AuditRepo::list_for_event(db.conn(), &event_id)
+            .unwrap()
+            .into_iter()
+            .filter(|entry| entry.action == "Nudge sent")
+            .collect();
+        assert_eq!(audits.len(), 1);
     }
 }

@@ -28,30 +28,66 @@ pub struct PlanBlock {
     pub reason: String,
     pub tracks: Vec<String>,
     pub eligible: Vec<String>,
+    /// The empty cells when the plan has gaps (MSW-217).
+    pub holes: Vec<PlanHole>,
+}
+
+/// One empty planned cell: a round and the track that has no holder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlanHole {
+    /// The round number as people see it (R2 is the first exchange round).
+    pub round_no: u32,
+    pub track_code: String,
 }
 
 impl std::fmt::Display for PlanBlock {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "R{:02} cannot be locked: {}.",
-            self.round_no, self.reason
-        )?;
-        if self.tracks.is_empty() {
-            write!(f, " Generate the schedule again.")
-        } else {
-            let people = if self.eligible.is_empty() {
-                "nobody".to_string()
-            } else {
-                self.eligible.join(", ")
-            };
+        if !self.holes.is_empty() && self.tracks.is_empty() {
             write!(
                 f,
-                " Tracks {} can go only to {people}. Use fewer rounds or change the roster, then generate the schedule again.",
-                self.tracks.join(", ")
+                "R{:02} cannot be locked: {}. {} {} empty. Fill the cells, or confirm that they stay empty.",
+                self.round_no,
+                self.reason,
+                cell_list(&self.holes),
+                if self.holes.len() == 1 { "is" } else { "are" }
             )
+        } else {
+            write!(
+                f,
+                "R{:02} cannot be locked: {}.",
+                self.round_no, self.reason
+            )?;
+            if self.tracks.is_empty() {
+                write!(f, " Generate the schedule again.")
+            } else {
+                let people = if self.eligible.is_empty() {
+                    "nobody".to_string()
+                } else {
+                    self.eligible.join(", ")
+                };
+                write!(
+                    f,
+                    " Tracks {} can go only to {people}. Use fewer rounds or change the roster, then generate the schedule again.",
+                    self.tracks.join(", ")
+                )
+            }
         }
     }
+}
+
+/// The first cells in a readable list. A long plan names six cells and counts
+/// the rest; the full list travels in `PlanBlock::holes`.
+fn cell_list(holes: &[PlanHole]) -> String {
+    let shown: Vec<String> = holes
+        .iter()
+        .take(6)
+        .map(|hole| format!("R{:02} {}", hole.round_no, hole.track_code))
+        .collect();
+    let mut list = shown.join(", ");
+    if holes.len() > shown.len() {
+        list.push_str(&format!(" and {} more", holes.len() - shown.len()));
+    }
+    list
 }
 
 /// The roster and plan that the lock check reads.
@@ -63,16 +99,25 @@ pub(crate) struct LockInput<'a> {
     pub names: &'a BTreeMap<String, String>,
     pub departed: &'a BTreeSet<String>,
     pub allow_gaps: bool,
+    /// The host confirmed that the empty cells stay empty (MSW-217).
+    pub accept_gaps: bool,
 }
 
 /// Check the plan with the independent checker. `Ok` also covers a plan that
 /// the checker cannot represent; `validate_plan_assignments` still runs.
 pub(crate) fn check_before_lock(lock: &LockInput<'_>) -> Result<(), PlanBlock> {
+    // MSW-217: an empty cell is never locked in silence. The host must confirm
+    // the empty cells with one explicit action.
+    let holes = if lock.accept_gaps {
+        Vec::new()
+    } else {
+        find_holes(lock)
+    };
     let Some((input, people, tracks)) = plan_input(lock) else {
-        return Ok(());
+        return refuse_holes(holes);
     };
     let reject = match check_plan(&input) {
-        Ok(()) => return Ok(()),
+        Ok(()) => return refuse_holes(holes),
         Err(reject) => reject,
     };
     let name = |index: u16| {
@@ -85,23 +130,80 @@ pub(crate) fn check_before_lock(lock: &LockInput<'_>) -> Result<(), PlanBlock> {
         reason: reason.to_string(),
         tracks: Vec::new(),
         eligible: Vec::new(),
+        holes: Vec::new(),
     };
     if matches!(
         reject,
         PlanReject::MissingParticipant { .. } | PlanReject::MissingTrack { .. }
-    ) && let Some(cert) = find_hall_certificate(&input, round)
-    {
-        block.reason = "no complete round exists".to_string();
-        block.tracks = cert.tracks[..cert.tracks_len]
-            .iter()
-            .map(|&track| tracks[track as usize].clone())
-            .collect();
-        block.eligible = cert.neighbors[..cert.neighbors_len]
-            .iter()
-            .map(|&person| name(person))
-            .collect();
+    ) {
+        if let Some(cert) = find_hall_certificate(&input, round) {
+            block.reason = "no complete round exists".to_string();
+            block.tracks = cert.tracks[..cert.tracks_len]
+                .iter()
+                .map(|&track| tracks[track as usize].clone())
+                .collect();
+            block.eligible = cert.neighbors[..cert.neighbors_len]
+                .iter()
+                .map(|&person| name(person))
+                .collect();
+        } else if !holes.is_empty() {
+            let first = holes[0].round_no;
+            block.round_no = first;
+            block.reason = hole_reason(holes.len());
+        }
     }
+    block.holes = holes;
     Err(block)
+}
+
+fn hole_reason(count: usize) -> String {
+    if count == 1 {
+        "1 cell is empty".to_string()
+    } else {
+        format!("{count} cells are empty")
+    }
+}
+
+fn refuse_holes(holes: Vec<PlanHole>) -> Result<(), PlanBlock> {
+    match holes.first() {
+        None => Ok(()),
+        Some(first) => {
+            let round_no = first.round_no;
+            let reason = hole_reason(holes.len());
+            Err(PlanBlock {
+                round_no,
+                reason,
+                tracks: Vec::new(),
+                eligible: Vec::new(),
+                holes,
+            })
+        }
+    }
+}
+
+/// Every planned cell without a holder, in round then track order. The set of
+/// tracks matches the independent checker: a track whose owner is still known.
+pub(crate) fn find_holes(lock: &LockInput<'_>) -> Vec<PlanHole> {
+    let known = |id: &String| lock.active.contains(id) || lock.departed.contains(id);
+    let mut holes = Vec::new();
+    for round in 0..lock.rounds {
+        for (track, owner) in lock.owners {
+            if !known(owner) {
+                continue;
+            }
+            let filled = lock
+                .assignments
+                .iter()
+                .any(|assignment| assignment.round == round && &assignment.track_code == track);
+            if !filled {
+                holes.push(PlanHole {
+                    round_no: round + 2,
+                    track_code: track.clone(),
+                });
+            }
+        }
+    }
+    holes
 }
 
 fn describe(reject: PlanReject) -> (usize, &'static str) {
@@ -180,7 +282,7 @@ fn plan_input(lock: &LockInput<'_>) -> Option<(PlanInput, Vec<String>, Vec<Strin
             }
         };
     }
-    if lock.allow_gaps || !lock.departed.is_empty() || free_track {
+    if lock.allow_gaps || lock.accept_gaps || !lock.departed.is_empty() || free_track {
         input.policy = Policy::Flexible;
     }
     for assignment in lock.assignments {
@@ -234,6 +336,7 @@ mod tests {
             names: &names,
             departed: &BTreeSet::new(),
             allow_gaps: false,
+            accept_gaps: false,
         })
     }
 
@@ -265,6 +368,45 @@ mod tests {
         let block = check(&plan, &OWNERS).unwrap_err();
         assert_eq!(block.round_no, 3);
         assert!(block.tracks.is_empty());
+    }
+
+    #[test]
+    fn a_missing_cell_is_named_before_the_independent_check() {
+        let plan = [
+            row(0, "SA", "b"),
+            row(0, "SB", "c"),
+            row(0, "SC", "a"),
+            row(1, "SA", "c"),
+            row(1, "SB", "a"),
+        ];
+        let block = check(&plan, &OWNERS).unwrap_err();
+        assert_eq!(block.round_no, 3);
+        assert_eq!(block.holes.len(), 1);
+        assert_eq!(block.holes[0].track_code, "SC");
+        assert!(block.to_string().contains("R03 SC"), "{block}");
+
+        let active: BTreeSet<String> = ["a", "b", "c"].iter().map(|id| id.to_string()).collect();
+        let owners: BTreeMap<String, String> = OWNERS
+            .iter()
+            .map(|(track, owner)| (track.to_string(), owner.to_string()))
+            .collect();
+        let names: BTreeMap<String, String> = [("a", "Ann"), ("b", "Bo"), ("c", "Cy")]
+            .iter()
+            .map(|(id, name)| (id.to_string(), name.to_string()))
+            .collect();
+        assert_eq!(
+            check_before_lock(&LockInput {
+                assignments: &plan,
+                rounds: 2,
+                active: &active,
+                owners: &owners,
+                names: &names,
+                departed: &BTreeSet::new(),
+                allow_gaps: true,
+                accept_gaps: true,
+            }),
+            Ok(())
+        );
     }
 
     #[test]

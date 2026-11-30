@@ -27,7 +27,7 @@ use swap_engine::{
     create_event_with_secret, dispatch_async_release, expire_offer, fill_in_candidates,
     generate_schedule, join_with_seed, leave_event, lock_roster, open_round, open_seed_round,
     request_restore, reveal_with_channel, set_track_title, skip, start_async_event, start_event,
-    submit, tick_deadlines, verify_commitment,
+    start_event_accepting_gaps, submit, tick_deadlines, verify_commitment,
 };
 use swap_files::BlobStore;
 use thiserror::Error;
@@ -859,7 +859,7 @@ impl<'a> CaseRunner<'a> {
             self.now += 2;
             {
                 let db = self.db();
-                self.step("start event", start_event(&db, &event_id, self.now))?;
+                self.step("start event", start_matrix_event(&db, &event_id, self.now))?;
             }
             self.now += 1;
         }
@@ -3280,6 +3280,21 @@ fn settings_for(shape: Shape, participants: usize) -> EventSettings {
         _ => {}
     }
     settings
+}
+
+/// Lock the schedule. A flexible shape can leave cells empty; the host confirms
+/// them with the explicit override (MSW-217), like the planner does.
+fn start_matrix_event(
+    db: &Db,
+    event_id: &str,
+    now: i64,
+) -> Result<swap_engine::StartOutcome, swap_engine::EngineError> {
+    match start_event(db, event_id, now) {
+        Err(swap_engine::EngineError::PlanBlocked(block)) if !block.holes.is_empty() => {
+            start_event_accepting_gaps(db, event_id, None, now)
+        }
+        other => other,
+    }
 }
 
 #[cfg(test)]

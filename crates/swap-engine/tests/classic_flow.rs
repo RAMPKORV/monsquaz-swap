@@ -17,7 +17,8 @@ use swap_engine::{
     plan_lock_check, redact_track_comment, reject_late_seed, reveal, reveal_package,
     reveal_with_channel, reveal_zip, set_participant_ready, set_track_title,
     set_track_title_for_user, set_track_title_for_user_on_track, signup, skip, start_async_event,
-    start_event, start_event_with_channel, submit, tick_deadlines, upload_pack, verify_commitment,
+    start_event, start_event_accepting_gaps, start_event_with_channel, submit, tick_deadlines,
+    upload_pack, verify_commitment,
 };
 use swap_files::{BlobStore, FileError, FileKind, PrepareError, sha256_hex};
 
@@ -4001,6 +4002,80 @@ fn flexible_participation_keeps_earliest_rounds_and_reports_gaps() {
         .map(|assignment| assignment.round)
         .collect();
     assert_eq!(rounds, vec![0, 1]);
+    // MSW-217: the lock refuses the empty cells. The host must confirm them.
+    let block = plan_lock_check(&fixture.db, EVENT)
+        .unwrap()
+        .expect("the empty cells block the lock");
+    assert_eq!(block.holes.len(), 2);
+    assert!(matches!(
+        start_event(&fixture.db, EVENT, T3),
+        Err(EngineError::PlanBlocked(_))
+    ));
+    start_event_accepting_gaps(&fixture.db, EVENT, None, T3).unwrap();
+    assert_eq!(
+        EventRepo::get(fixture.db.conn(), EVENT)
+            .unwrap()
+            .unwrap()
+            .state,
+        EventState::Active
+    );
+}
+
+/// MSW-217: a gap names the round and the track, and the default lock refuses
+/// it. The host can accept the empty cells with one explicit confirmation.
+#[test]
+fn a_gap_names_its_cells_and_the_host_can_accept_them() {
+    let settings = EventSettings {
+        rounds: Some(4),
+        handoff_policy: Some("Flexible".to_string()),
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(5, 0, settings);
+    let mut participant = ParticipantRepo::get(fixture.db.conn(), EVENT, &user(0))
+        .unwrap()
+        .unwrap();
+    participant.max_handoffs = 2;
+    ParticipantRepo::upsert(fixture.db.conn(), &participant).unwrap();
+    lock_roster(&fixture.db, EVENT, T1).unwrap();
+    generate_schedule(&fixture.db, EVENT, T2).unwrap();
+
+    let block = plan_lock_check(&fixture.db, EVENT)
+        .unwrap()
+        .expect("the two empty cells block the lock");
+    assert_eq!(block.round_no, 4);
+    assert_eq!(block.holes.len(), 2);
+    let rounds: Vec<u32> = block.holes.iter().map(|hole| hole.round_no).collect();
+    assert_eq!(rounds, vec![4, 5]);
+    let message = block.to_string();
+    assert!(message.contains("2 cells are empty"), "{message}");
+    assert!(message.contains("R04"), "{message}");
+    assert!(message.contains("R05"), "{message}");
+    assert!(
+        message.contains("confirm that they stay empty"),
+        "{message}"
+    );
+    assert_eq!(
+        EventRepo::get(fixture.db.conn(), EVENT)
+            .unwrap()
+            .unwrap()
+            .state,
+        EventState::ScheduleReview
+    );
+
+    start_event_accepting_gaps(&fixture.db, EVENT, None, T3).unwrap();
+    let entry = AuditRepo::list_for_event(fixture.db.conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .find(|entry| entry.action == "Event started")
+        .unwrap();
+    assert!(entry.detail_json.contains("acceptedHoles"), "{entry:?}");
+}
+
+#[test]
+fn a_complete_plan_locks_with_no_override() {
+    let fixture = Fixture::new(5, 0);
+    fixture.lock_and_schedule();
+    assert_eq!(plan_lock_check(&fixture.db, EVENT).unwrap(), None);
     start_event(&fixture.db, EVENT, T3).unwrap();
 }
 
@@ -5027,8 +5102,9 @@ fn the_plan_check_refuses_a_lock_with_an_incomplete_round() {
             assert_eq!(refused, block);
             let message = refused.to_string();
             assert!(message.starts_with("R03 cannot be locked"), "{message}");
+            assert!(message.contains("1 cell is empty"), "{message}");
             assert!(
-                message.contains("Generate the schedule again."),
+                message.contains("confirm that they stay empty"),
                 "{message}"
             );
         }

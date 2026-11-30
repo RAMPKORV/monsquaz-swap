@@ -132,7 +132,7 @@
         },
         {
           "path": "crates/swap-engine/src/plan_check.rs",
-          "functions": ["check_before_lock (Seal precondition, MSW-107)", "plan_input", "describe"]
+          "functions": ["check_before_lock (Seal precondition, MSW-107, MSW-217)", "plan_input", "describe", "find_holes (SealedPlanComplete, MSW-217)"]
         },
         {
           "path": "crates/swap-db/src/repos.rs",

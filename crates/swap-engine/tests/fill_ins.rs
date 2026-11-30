@@ -16,7 +16,8 @@ use swap_engine::{
     assign_fill_in, claim, create_event_with_secret, event_status, fill_in_available,
     fill_in_candidates, fill_in_review, generate_schedule, join_with_seed, leave_event,
     lock_roster, move_round_deadline, open_round, open_seed_round, pass_fill_in_unchanged,
-    set_track_title, skip, start_event, start_fill_in_list, submit, tick_deadlines,
+    set_track_title, skip, start_event, start_event_accepting_gaps, start_fill_in_list, submit,
+    tick_deadlines,
 };
 use swap_files::BlobStore;
 
@@ -48,7 +49,7 @@ impl Fixture {
         seed_event(&db, &store, seeded, &settings, cap);
         lock_roster(&db, EVENT, T1).unwrap();
         let plan = generate_schedule(&db, EVENT, T2).unwrap().assignments;
-        start_event(&db, EVENT, T3).unwrap();
+        start_event_accepting_gaps(&db, EVENT, None, T3).unwrap();
         Self {
             db,
             store,

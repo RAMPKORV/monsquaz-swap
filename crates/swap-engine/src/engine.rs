@@ -900,7 +900,8 @@ pub fn extend_seed_deadline(
         "Host",
         "Seed deadline moved",
         None,
-        &serde_json::json!({ "deadlineAt": deadline_at }).to_string(),
+        &serde_json::json!({ "oldDeadlineAt": round.deadline_at, "newDeadlineAt": deadline_at })
+            .to_string(),
     )?;
     commit(transaction)?;
     Ok(deadline_at)
@@ -967,7 +968,8 @@ pub fn reopen_seed_round(
         "Host",
         "Seed round reopened",
         None,
-        &serde_json::json!({ "deadlineAt": deadline_at }).to_string(),
+        &serde_json::json!({ "oldDeadlineAt": round.deadline_at, "newDeadlineAt": deadline_at })
+            .to_string(),
     )?;
     commit(transaction)?;
     Ok(())
@@ -2341,6 +2343,7 @@ fn infeasible_plan(
         names: &names,
         departed: &std::collections::BTreeSet::new(),
         allow_gaps: false,
+        accept_gaps: false,
     }) {
         Err(block) if !block.tracks.is_empty() => EngineError::PlanBlocked(block),
         _ => EngineError::Schedule(swap_core::ScheduleError::Infeasible { round }),
@@ -2807,6 +2810,7 @@ pub fn plan_lock_check(
             names: &names,
             departed: &departed,
             allow_gaps: settings.handoff_policy.as_deref() == Some("Flexible"),
+            accept_gaps: false,
         })
         .err(),
     )
@@ -2831,7 +2835,18 @@ pub(crate) fn seal_caption(recipe: &str, commitment: &str) -> String {
 }
 
 pub fn start_event(db: &Db, event_id: &str, now: i64) -> Result<StartOutcome, EngineError> {
-    start_event_with_channel(db, event_id, None, now)
+    start_event_inner(db, event_id, None, now, false)
+}
+
+/// Lock the schedule and start the event after the host confirmed that the
+/// empty cells stay empty (MSW-217). The audit entry names the empty cells.
+pub fn start_event_accepting_gaps(
+    db: &Db,
+    event_id: &str,
+    channel_id: Option<&str>,
+    now: i64,
+) -> Result<StartOutcome, EngineError> {
+    start_event_inner(db, event_id, channel_id, now, true)
 }
 
 /// Start the event and publish the plan commitment in the announcement
@@ -2841,6 +2856,16 @@ pub fn start_event_with_channel(
     event_id: &str,
     channel_id: Option<&str>,
     now: i64,
+) -> Result<StartOutcome, EngineError> {
+    start_event_inner(db, event_id, channel_id, now, false)
+}
+
+fn start_event_inner(
+    db: &Db,
+    event_id: &str,
+    channel_id: Option<&str>,
+    now: i64,
+    accept_gaps: bool,
 ) -> Result<StartOutcome, EngineError> {
     let event = load_event(db, event_id)?;
     require_state(
@@ -2871,7 +2896,8 @@ pub fn start_event_with_channel(
     let (active, owners, names, departed) = plan_roster(&transaction, event_id)?;
     let settings = parse_settings(&event)?;
     // MSW-107: the untrusted planner proposes; the independent checker decides.
-    crate::plan_check::check_before_lock(&crate::plan_check::LockInput {
+    // MSW-217: empty cells need an explicit host confirmation.
+    let lock_input = crate::plan_check::LockInput {
         assignments: &assignments,
         rounds: plan.rounds,
         active: &active,
@@ -2879,15 +2905,21 @@ pub fn start_event_with_channel(
         names: &names,
         departed: &departed,
         allow_gaps: settings.handoff_policy.as_deref() == Some("Flexible"),
-    })
-    .map_err(EngineError::PlanBlocked)?;
+        accept_gaps,
+    };
+    crate::plan_check::check_before_lock(&lock_input).map_err(EngineError::PlanBlocked)?;
+    let accepted_holes = if accept_gaps {
+        crate::plan_check::find_holes(&lock_input)
+    } else {
+        Vec::new()
+    };
     validate_plan_assignments(
         &assignments,
         plan.rounds,
         &active,
         &owners,
         &departed,
-        settings.handoff_policy.as_deref() == Some("Flexible"),
+        settings.handoff_policy.as_deref() == Some("Flexible") || accept_gaps,
     )?;
     verify_plan_commitment(&transaction, event_id, &plan, &assignments)?;
     let mut cursor = now;
@@ -2942,6 +2974,10 @@ pub fn start_event_with_channel(
         &serde_json::json!({
             "commitment": plan.commitment,
             "announced": effect.is_some(),
+            "acceptedHoles": accepted_holes
+                .iter()
+                .map(|hole| format!("R{:02} {}", hole.round_no, hole.track_code))
+                .collect::<Vec<_>>(),
         })
         .to_string(),
     )?;
@@ -5858,7 +5894,12 @@ pub fn decide_deadline(
                 "Host",
                 "Deadline extended",
                 None,
-                &serde_json::json!({ "hours": hours, "assignmentId": assignment_id }).to_string(),
+                &serde_json::json!({
+                    "hours": hours,
+                    "assignmentId": assignment_id,
+                    "changes": [{ "label": "Due date", "before": due_at, "after": new_due }],
+                })
+                .to_string(),
             )?;
             enqueue_effect(
                 &transaction,
@@ -5914,7 +5955,11 @@ pub fn decide_deadline(
                 "Host",
                 "Turn marked missed",
                 None,
-                &serde_json::json!({ "assignmentId": assignment_id }).to_string(),
+                &serde_json::json!({
+                    "assignmentId": assignment_id,
+                    "changes": [{ "label": "Turn status", "before": "Open", "after": "Missed" }],
+                })
+                .to_string(),
             )?;
             enqueue_effect(
                 &transaction,
@@ -6178,6 +6223,7 @@ pub fn decide_expiry(
                 &serde_json::json!({
                     "action": action,
                     "assignmentId": assignment_id,
+                    "changes": [{ "label": "Expiry decision", "before": "No decision", "after": action }],
                 })
                 .to_string(),
             )?;
@@ -6203,6 +6249,7 @@ pub fn decide_expiry(
         &serde_json::json!({
             "action": action,
             "assignmentId": assignment.id,
+            "changes": [{ "label": "Expiry decision", "before": "No decision", "after": action }],
         })
         .to_string(),
     )?;

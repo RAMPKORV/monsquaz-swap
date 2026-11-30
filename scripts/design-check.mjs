@@ -11,6 +11,9 @@
 //    hygiene, target size, and the status triple.
 // 6. A text-rhythm pass measures the gaps between labels, controls, and help
 //    at the contrast viewports. It first proves itself on two fixtures.
+// 7. A fixed-overlay pass scrolls each page to its end and checks that no
+//    fixed or sticky element covers a text node or control. It first proves
+//    itself on two fixtures.
 //
 // Locked findings fail. Advisory findings print but do not fail. Existing debt
 // lives in design/baseline.json, which must be updated with --update-baseline
@@ -20,12 +23,14 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { AxeBuilder } from "@axe-core/playwright";
 import {
+  collectOverlayPairsInPage,
   collectRhythmPairsInPage,
   compositeColor,
   contrastRatio,
   contrastWithOpacity,
   copyPatterns,
   dateFormatterViolations,
+  overlayVerdicts,
   pinkScopeViolations,
   relativeLuminance,
   rhythmVerdicts,
@@ -425,6 +430,41 @@ if (rhythmRule) {
         "text-rhythm",
         `self-test|${file}`,
         `text-rhythm self-test: ${file} must ${expect}, but it has ${failures.length} findings`,
+      );
+    }
+  }
+  await context.close();
+}
+
+// ---------------------------------------------------------- fixed overlay
+const overlayRule = policy.rules["fixed-overlay"];
+const overlayAllow = overlayRule?.allow ?? {};
+function emitOverlay(pageId, viewport, pairs) {
+  for (const hit of overlayVerdicts(pairs, overlayRule)) {
+    const pattern = `${hit.overlay.describe} :: ${hit.atom.describe}`;
+    if (pattern in overlayAllow) continue;
+    emit(
+      "fixed-overlay",
+      `${pageId}|${viewport}|${pattern}|${hit.atom.text}`,
+      `${pageId} ${viewport} ${hit.overlay.describe} (${hit.overlay.position}) covers ${hit.atom.control ? "the control" : "the text"} "${hit.atom.text}" in ${hit.atom.describe}`,
+    );
+  }
+}
+if (overlayRule) {
+  // Self-test: the covered fixture must fail and the clear one must pass.
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  for (const [expect, file] of Object.entries(overlayRule.fixtures)) {
+    await page.setContent(await read(file));
+    const hits = overlayVerdicts(
+      await page.evaluate(collectOverlayPairsInPage, overlayRule),
+      overlayRule,
+    );
+    if ((expect === "fail") !== hits.length > 0) {
+      emit(
+        "fixed-overlay",
+        `self-test|${file}`,
+        `fixed-overlay self-test: ${file} must ${expect}, but it has ${hits.length} findings`,
       );
     }
   }
@@ -888,6 +928,20 @@ async function auditPage(pageDef) {
               pageDef.id,
               `${viewport}: text rhythm`,
               () => page.evaluate(collectRhythmPairsInPage, rhythmRule),
+              stepTimeout,
+            ),
+          );
+        }
+        // A fixed or sticky overlay must not cover the content it scrolls
+        // over. The collector scrolls to the end and restores the position.
+        if (overlayRule) {
+          emitOverlay(
+            pageDef.id,
+            viewport,
+            await runStep(
+              pageDef.id,
+              `${viewport}: fixed overlay`,
+              () => page.evaluate(collectOverlayPairsInPage, overlayRule),
               stepTimeout,
             ),
           );

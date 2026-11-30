@@ -7,6 +7,7 @@ import {
   copyViolations,
   dateFormatterViolations,
   meetsTargetSize,
+  overlayVerdicts,
   pinkScopeViolations,
   shellViolations,
   rhythmVerdicts,
@@ -296,6 +297,52 @@ test("the shell rule passes when only the content scrolls", () => {
   );
 });
 
+
+// A fixed-overlay pair: one overlay box and one text or control box.
+const overlayRule = { minOverlapPx: 2 };
+const overlay = (rect) => ({ describe: "div.foot", position: "sticky", rect });
+const pageAt = (atoms, overlays, scrollportBottom = 360) => ({
+  overlays,
+  atoms,
+  scrollportBottom,
+});
+const atom = (rect, control = false, overlay = -1) => ({
+  describe: control ? "button.continue" : "p.help",
+  text: "Last help line.",
+  control,
+  overlay,
+  rects: [rect],
+});
+
+test("fixed-overlay flags an overlay that covers text at the scroll end", () => {
+  // The footer sits over the last help line and the Continue button.
+  const foot = overlay({ top: 300, bottom: 360, left: 0, right: 640 });
+  const hits = overlayVerdicts(
+    pageAt(
+      [
+        atom({ top: 348, bottom: 364, left: 16, right: 624 }),
+        atom({ top: 310, bottom: 350, left: 520, right: 624 }, true),
+      ],
+      [foot],
+    ),
+    overlayRule,
+  );
+  assert.equal(hits.length, 2);
+  assert.equal(hits[1].atom.control, true);
+});
+
+test("fixed-overlay passes a footer that reserves its height", () => {
+  const foot = overlay({ top: 300, bottom: 360, left: 0, right: 640 });
+  // The last help line ends above the footer's top edge.
+  assert.deepEqual(
+    overlayVerdicts(
+      pageAt([atom({ top: 280, bottom: 298, left: 16, right: 624 })], [foot]),
+      overlayRule,
+    ),
+    [],
+  );
+});
+
 test("the shell rule catches a sidebar that scrolls as a whole", () => {
   const rect = (left, top, right, bottom) => ({ left, top, right, bottom });
   const state = {
@@ -313,4 +360,46 @@ test("the shell rule catches a sidebar that scrolls as a whole", () => {
     pageScroll: 0,
   });
   assert.ok(problems.some((problem) => problem.includes("sidebar scrolled as a whole")));
+});
+
+test("fixed-overlay needs a real overlap, not a touching edge", () => {
+  const foot = overlay({ top: 300, bottom: 360, left: 0, right: 640 });
+  assert.deepEqual(
+    overlayVerdicts(
+      pageAt([atom({ top: 298, bottom: 300, left: 16, right: 624 })], [foot]),
+      overlayRule,
+    ),
+    [],
+  );
+  // Side by side: the boxes share no column.
+  assert.deepEqual(
+    overlayVerdicts(
+      pageAt([atom({ top: 320, bottom: 340, left: 700, right: 900 })], [foot]),
+      overlayRule,
+    ),
+    [],
+  );
+});
+
+test("fixed-overlay ignores a header that pins to the top edge", () => {
+  // A sticky table header covers a row at the end of the scroll, but the row
+  // scrolls into reach, so it is not a hit.
+  const header = { describe: "th", position: "sticky", rect: { top: 0, bottom: 40, left: 0, right: 640 } };
+  assert.deepEqual(
+    overlayVerdicts(pageAt([atom({ top: 10, bottom: 30, left: 16, right: 240 })], [header], 400), overlayRule),
+    [],
+  );
+});
+
+test("fixed-overlay still catches a toast over a footer's own button", () => {
+  // The Continue button lives in the footer overlay; a second overlay (the
+  // toast) covers it, so the pair is a hit.
+  const foot = overlay({ top: 300, bottom: 360, left: 0, right: 640 });
+  const toast = { describe: "div.toast", position: "fixed", rect: { top: 320, bottom: 356, left: 480, right: 720 } };
+  const hits = overlayVerdicts(
+    pageAt([atom({ top: 310, bottom: 350, left: 520, right: 624 }, true, 0)], [foot, toast]),
+    overlayRule,
+  );
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].overlay.describe, "div.toast");
 });

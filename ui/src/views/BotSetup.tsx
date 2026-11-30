@@ -41,6 +41,8 @@ type BotError = {
 type Notice = {
   tone: "ok" | "warn";
   text: string;
+  /** The control the notice names, kept in the notice's own container. */
+  action?: { label: string; run: () => void };
 };
 
 const PORTAL_URL = "https://discord.com/developers/applications";
@@ -351,7 +353,8 @@ export function BotSetupDialog({
         setHostId("");
         setNotice({
           tone: "warn",
-          text: "The bot is in no server yet. Select Open invite, add the bot, then select Refresh servers.",
+          text: "The bot is in no server yet. Add the bot to a server.",
+          action: { label: "Open invite", run: () => void handleInvite() },
         });
         return;
       }
@@ -466,7 +469,8 @@ export function BotSetupDialog({
         setHostId("");
         setNotice({
           tone: "warn",
-          text: "The bot is in no server yet. Select Open invite, add the bot, then select Refresh servers.",
+          text: "The bot is in no server yet. Add the bot to a server.",
+          action: { label: "Open invite", run: () => void handleInvite() },
         });
         return;
       }
@@ -513,8 +517,8 @@ export function BotSetupDialog({
         tone: "ok",
         text:
           nextSettings.tokenStorage === "session"
-            ? "Connection saved for this session only. The bot stops when you quit the app. Send a test direct message to finish."
-            : "Connection saved. Send a test direct message to finish.",
+            ? "Connection saved for this session only. The bot stops when you quit the app. The test message is the last step."
+            : "Connection saved. The test message is the last step.",
       });
       onSaved(nextSettings);
     } catch (nextError) {
@@ -1224,13 +1228,18 @@ export function BotSetupDialog({
       ) : null}
 
       {notice ? (
-        <p
+        <div
           className={`bot-notice bot-notice--${notice.tone}`}
           role="status"
         >
           <Icon name={notice.tone === "warn" ? "alert" : "check"} size={16} />
-          {notice.text}
-        </p>
+          <span>{notice.text}</span>
+          {notice.action ? (
+            <Button variant="secondary" onClick={notice.action.run}>
+              {notice.action.label}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
     </Dialog>
   );

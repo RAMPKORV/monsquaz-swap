@@ -673,6 +673,12 @@ export type RevealComment = {
   createdAt: number;
 };
 
+/**
+ * The host's own note. No participant has this id: Discord user ids are
+ * numeric. The engine and the UI both know the value.
+ */
+export const HOST_COMMENT_AUTHOR = "host";
+
 export type RevealVersion = {
   version: number;
   holderId: string;

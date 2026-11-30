@@ -33,6 +33,10 @@ use crate::settings::{
     SkipVisibility,
 };
 
+/// The author id for a note that belongs to the host. Discord user ids are
+/// numeric, so no participant can have this id.
+pub const HOST_COMMENT_AUTHOR: &str = "host";
+
 #[derive(Debug, Error)]
 pub enum EngineError {
     #[error(transparent)]
@@ -5238,6 +5242,9 @@ pub fn reveal_package(db: &Db, event_id: &str) -> Result<RevealPackage, EngineEr
     let titles = TrackTitleRepo::list_for_event(db.conn(), event_id)?;
     let comments = TrackCommentRepo::list_for_event(db.conn(), event_id)?;
     let name_of = |user_id: &str| {
+        if user_id == HOST_COMMENT_AUTHOR {
+            return "Host".to_string();
+        }
         participants
             .iter()
             .find(|participant| participant.user_id == user_id)
@@ -5689,16 +5696,21 @@ pub fn add_track_comment(
     open_event_in(&transaction, event_id, "comment")?;
     let track = TrackRepo::get(&transaction, event_id, track_code)?
         .ok_or_else(|| EngineError::TrackNotFound(track_code.to_string()))?;
-    ParticipantRepo::get(&transaction, event_id, participant_id)?
-        .ok_or_else(|| EngineError::ParticipantNotFound(participant_id.to_string()))?;
-    let contributed = track.owner_id == participant_id
-        || AssignmentRepo::list_for_event(&transaction, event_id)?
-            .iter()
-            .any(|assignment| {
-                assignment.track_code == track_code && assignment.participant_id == participant_id
-            });
-    if !contributed {
-        return Err(EngineError::NotTrackContributor);
+    // The host can add a note that belongs to the host. Any other author must
+    // be a participant who touched the track.
+    if participant_id != HOST_COMMENT_AUTHOR {
+        ParticipantRepo::get(&transaction, event_id, participant_id)?
+            .ok_or_else(|| EngineError::ParticipantNotFound(participant_id.to_string()))?;
+        let contributed = track.owner_id == participant_id
+            || AssignmentRepo::list_for_event(&transaction, event_id)?
+                .iter()
+                .any(|assignment| {
+                    assignment.track_code == track_code
+                        && assignment.participant_id == participant_id
+                });
+        if !contributed {
+            return Err(EngineError::NotTrackContributor);
+        }
     }
     let record = TrackCommentRecord {
         id: crate::ids::comment_id(event_id, track_code, participant_id, kind, body, now),

@@ -107,13 +107,6 @@ type LoadStatus = "loading" | "ready" | "error";
 /** Waits between start-up load attempts: about 7.5 seconds in total. */
 const START_RETRY_MS = [250, 500, 1000, 2000, 4000];
 
-// A success notice leaves on its own; an error stays until the host dismisses
-// it. A confirmation that stays on screen covers the next action.
-const TOAST_MS = 5000;
-
-const isErrorToast = (message: string) =>
-  message.startsWith("Could not") || message.startsWith("Notifications are blocked");
-
 const lifecycleItems: Array<{ view: ViewKey; label: string; step: number }> = [
   { view: "setup", label: "Setup", step: 1 },
   { view: "people", label: "Participants", step: 2 },
@@ -314,8 +307,14 @@ export default function App() {
     return value === "light" || value === "dark" ? value : "system";
   });
   const [systemTheme, setSystemTheme] = useState<Theme>("dark");
+  // The demo matrix captures the toast state; the app never reads this.
   const [toast, setToastState] = useState<{ text: string; id: number } | null>(
-    null,
+    () => {
+      const notice = isDemoMode()
+        ? new URLSearchParams(window.location.search).get("notice")
+        : null;
+      return notice ? { text: notice, id: 0 } : null;
+    },
   );
   const [toastHovered, setToastHovered] = useState(false);
   const [toastFocused, setToastFocused] = useState(false);
@@ -392,14 +391,6 @@ export default function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = resolvedTheme;
   }, [resolvedTheme]);
-
-  useEffect(() => {
-    if (!toast || isErrorToast(toast)) {
-      return;
-    }
-    const timer = window.setTimeout(() => setToast(null), TOAST_MS);
-    return () => window.clearTimeout(timer);
-  }, [toast]);
 
   useEffect(() => {
     window.sessionStorage.setItem(
@@ -1514,6 +1505,15 @@ export default function App() {
         <main id="main" className="content" tabIndex={-1}>
           {content}
         </main>
+        {/* Both live regions stay in the grid, empty until a message comes, so
+            a screen reader announces the first message too. The toast takes its
+            own row: it can never cover the page or a primary action. */}
+        <div role="status" aria-live="polite" className="toast-region">
+          {toast && toastTone(toast.text) !== "error" ? toastBody : null}
+        </div>
+        <div role="alert" className="toast-region">
+          {toast && toastTone(toast.text) === "error" ? toastBody : null}
+        </div>
       </div>
 
       <CommandPalette
@@ -1524,37 +1524,6 @@ export default function App() {
         onToggleTheme={toggleTheme}
         mode={mission?.event?.mode}
       />
-
-      {toast ? (
-        <div
-          className="toast"
-          role={isErrorToast(toast) ? "alert" : "status"}
-          onPointerEnter={() => setToastHovered(true)}
-          onPointerLeave={() => setToastHovered(false)}
-          onFocus={() => setToastFocused(true)}
-          onBlur={(event) => {
-            if (
-              !event.currentTarget.contains(event.relatedTarget as Node | null)
-            ) {
-              setToastFocused(false);
-            }
-          }}
-        >
-          <Icon name="check" size={18} />
-          <span>{toast.text}</span>
-          <button
-            type="button"
-            className="toast__close"
-            aria-label="Dismiss message"
-            onClick={() => {
-              setToast(null);
-              focusMainHeading();
-            }}
-          >
-            <Icon name="x" size={16} />
-          </button>
-        </div>
-      ) : null}
 
       {botDialogOpen && settings ? (
         <BotSetupDialog

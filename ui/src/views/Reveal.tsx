@@ -11,8 +11,10 @@ import {
 import { Icon } from "../icons";
 import { isDemoMode, previewUrl } from "../data/client";
 import { countOf } from "../i18n";
+import { HOST_COMMENT_AUTHOR } from "../types";
 import { lateSeedWait } from "./mission/lateSeeds";
 import type {
+  AudioStatus,
   EventSummary,
   PublishBlocker,
   RevealAlbumTrack,
@@ -56,6 +58,7 @@ export function RevealSkeleton() {
 export function RevealView({
   data,
   streamSafe,
+  audio,
   pendingLateSeeds = 0,
   onStreamSafeChange,
   onSetTitle,
@@ -69,6 +72,7 @@ export function RevealView({
 }: {
   data: RevealPackage;
   streamSafe: boolean;
+  audio?: AudioStatus;
   pendingLateSeeds?: number;
   onStreamSafeChange: (value: boolean) => void;
   onSetTitle: (trackCode: string, title: string) => Promise<void>;
@@ -157,7 +161,11 @@ export function RevealView({
       (left, right) => left.name.localeCompare(right.name),
     );
   }, [selected]);
-  const commentChoices = trackPeople.length > 0 ? trackPeople : people;
+  // The host is a separate choice, so a host note does not add a second
+  // "host" option to the list.
+  const commentChoices = (
+    trackPeople.length > 0 ? trackPeople : people
+  ).filter((person) => person.id !== HOST_COMMENT_AUTHOR);
   const previewOnly = !data.published;
   // A track without a title shows its code in the published reveal. The host
   // must see that before the publish, with the count and the place to fix it.
@@ -183,6 +191,9 @@ export function RevealView({
   const finalVersion = selected?.versions[selected.versions.length - 1];
 
   function roleFor(participantId: string, realName: string) {
+    if (participantId === HOST_COMMENT_AUTHOR) {
+      return "Host";
+    }
     if (!streamSafe) {
       return realName;
     }
@@ -332,8 +343,7 @@ export function RevealView({
             {data.published ? "Published" : "Not published"}
           </StatusChip>
           <span id="stream-safe-help" className="visually-hidden">
-            Hides participant names and the host editing tools for screen
-            sharing.
+            Hides participant names for screen sharing.
           </span>
           <Button
             variant="secondary"
@@ -543,6 +553,7 @@ export function RevealView({
                   <AudioPlayer
                     label={mode === "Async" ? "Seed" : "Seed (Round 1)"}
                     version={seedVersion}
+                    audio={audio}
                     name={roleFor(seedVersion.holderId, seedVersion.holderName)}
                   />
                 ) : null}
@@ -550,6 +561,7 @@ export function RevealView({
                   <AudioPlayer
                     label="Final"
                     version={finalVersion}
+                    audio={audio}
                     name={roleFor(finalVersion.holderId, finalVersion.holderName)}
                   />
                 ) : null}
@@ -674,11 +686,14 @@ export function RevealView({
                         </span>
                       </div>
                       <p>{comment.body}</p>
-                      {previewOnly && !streamSafe ? (
+                      {previewOnly ? (
                         <Button
                           variant="quiet"
                           icon="eye-off"
-                          ariaLabel={`Redact ${comment.authorName}'s comment`}
+                          ariaLabel={`Redact the comment by ${roleFor(
+                            comment.participantId,
+                            comment.authorName,
+                          )}`}
                           onClick={() => setRedactTarget(comment)}
                         >
                           Redact
@@ -690,7 +705,7 @@ export function RevealView({
               )}
             </section>
 
-            {previewOnly && !streamSafe ? (
+            {previewOnly ? (
               <section className="card" aria-labelledby="reveal-tools-title">
                 <div className="card__header">
                   <h2 id="reveal-tools-title">Host tools</h2>
@@ -750,9 +765,12 @@ export function RevealView({
                           <option value="" disabled>
                             Choose a person
                           </option>
+                          <option value={HOST_COMMENT_AUTHOR}>
+                            Host (you)
+                          </option>
                           {commentChoices.map((person) => (
                             <option key={person.id} value={person.id}>
-                              {person.name}
+                              {roleFor(person.id, person.name)}
                             </option>
                           ))}
                         </select>
@@ -830,8 +848,8 @@ export function RevealView({
         >
           <p>
             {data.published
-              ? "Participant names, titles, credits, and comments become visible to the stream. This is the published reveal."
-              : "Participant names and the host editing tools become visible. Show them only when the screen is not shared."}
+              ? "Participant names become visible to the stream. This is the published reveal."
+              : "Participant names become visible. Show them only when the screen is not shared."}
           </p>
         </Dialog>
       ) : null}
@@ -930,10 +948,12 @@ export function RevealView({
 function AudioPlayer({
   label,
   version,
+  audio,
   name,
 }: {
   label: string;
   version: RevealVersion;
+  audio?: AudioStatus;
   name: string;
 }) {
   const url = previewUrl(version.fileId);
@@ -947,7 +967,11 @@ function AudioPlayer({
           v{version.version} · {name}
         </span>
       </div>
-      {url ? (
+      {audio && !audio.available ? (
+        <p className="muted">
+          Install openmpt123 (or use the bundled copy) for preview.
+        </p>
+      ) : url ? (
         <>
           <audio
             controls

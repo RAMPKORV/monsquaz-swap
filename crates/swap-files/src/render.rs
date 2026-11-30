@@ -12,6 +12,7 @@ use std::time::Duration;
 use thiserror::Error;
 use wait_timeout::ChildExt;
 
+use crate::audio::audio_payload;
 use crate::policy::{FileKind, sha256_hex};
 use crate::scrub::{ScrubError, ScrubSummary, scrub_metadata};
 
@@ -54,6 +55,107 @@ impl Default for OpenMptRenderer {
     }
 }
 
+/// Where a renderer binary came from. The bundled copy wins over PATH, so an
+/// installed app uses the copy that the installer tested (D-091).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RendererOrigin {
+    Bundled,
+    Path,
+}
+
+impl RendererOrigin {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Bundled => "bundled",
+            Self::Path => "path",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocatedRenderer {
+    pub binary: PathBuf,
+    pub origin: RendererOrigin,
+}
+
+/// The sidecar file name, with the Windows extension on Windows.
+pub fn renderer_file_name() -> &'static str {
+    if cfg!(windows) {
+        "openmpt123.exe"
+    } else {
+        "openmpt123"
+    }
+}
+
+/// Pick the first usable renderer: a bundled directory first, then the PATH
+/// candidate. This is pure, so the discovery order is tested without a Tauri
+/// app or a real PATH (D-091).
+pub fn select_renderer(
+    directories: &[PathBuf],
+    on_path: Option<PathBuf>,
+    mut usable: impl FnMut(&Path) -> bool,
+) -> Option<LocatedRenderer> {
+    let name = renderer_file_name();
+    for directory in directories {
+        let candidate = directory.join(name);
+        if candidate.is_file() && usable(&candidate) {
+            return Some(LocatedRenderer {
+                binary: candidate,
+                origin: RendererOrigin::Bundled,
+            });
+        }
+    }
+    on_path
+        .filter(|candidate| usable(candidate))
+        .map(|binary| LocatedRenderer {
+            binary,
+            origin: RendererOrigin::Path,
+        })
+}
+
+/// Find an executable named `openmpt123` on PATH.
+pub fn executable_on_path() -> Option<PathBuf> {
+    let name = renderer_file_name();
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path)
+        .map(|directory| directory.join(name))
+        .find(|candidate| is_executable(candidate))
+}
+
+#[cfg(unix)]
+fn is_executable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt as _;
+    path.metadata()
+        .map(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
+        .unwrap_or(false)
+}
+
+#[cfg(not(unix))]
+fn is_executable(path: &Path) -> bool {
+    path.is_file()
+}
+
+/// The first line of `openmpt123 --version`, which names the shipped version.
+pub fn renderer_version(binary: &Path) -> Option<String> {
+    let output = Command::new(binary)
+        .arg("--version")
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let errors = String::from_utf8_lossy(&output.stderr);
+    let line = text
+        .lines()
+        .chain(errors.lines())
+        .map(str::trim)
+        .find(|line| !line.is_empty())?;
+    // "openmpt123 v0.8.9, libopenmpt ..." -> "openmpt123 v0.8.9".
+    Some(line.split(',').next().unwrap_or(line).trim().to_string())
+}
+
 impl OpenMptRenderer {
     pub fn new(binary: impl Into<PathBuf>) -> Self {
         Self {
@@ -63,31 +165,29 @@ impl OpenMptRenderer {
 
     /// Prefer the binary shipped next to the app, then the system PATH.
     pub fn discover() -> Result<Self, RenderError> {
-        if let Ok(executable) = std::env::current_exe()
-            && let Some(directory) = executable.parent()
-        {
-            let name = if cfg!(windows) {
-                "openmpt123.exe"
-            } else {
-                "openmpt123"
-            };
-            let candidate = directory.join(name);
-            if candidate.is_file() {
-                return Ok(Self::new(candidate));
-            }
-        }
-        let probe = Command::new("openmpt123")
+        let directories = std::env::current_exe()
+            .ok()
+            .and_then(|executable| executable.parent().map(Path::to_path_buf))
+            .into_iter()
+            .collect::<Vec<_>>();
+        let on_path = Command::new("openmpt123")
             .arg("--version")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .status();
-        if probe.map(|status| status.success()).unwrap_or(false) {
-            return Ok(Self::default());
-        }
-        Err(RenderError::Unavailable(
-            "openmpt123 was not found next to the app or on PATH".to_string(),
-        ))
+            .status()
+            .ok()
+            .filter(|status| status.success())
+            .map(|_| PathBuf::from("openmpt123"));
+        select_renderer(&directories, on_path, |path| {
+            renderer_version(path).is_some()
+        })
+        .map(|located| Self::new(located.binary))
+        .ok_or_else(|| {
+            RenderError::Unavailable(
+                "openmpt123 was not found next to the app or on PATH".to_string(),
+            )
+        })
     }
 
     pub fn binary(&self) -> &Path {
@@ -187,6 +287,32 @@ pub struct PreparedDelivery {
     pub audio_matches: bool,
 }
 
+/// Scrub a module and return the scrubbed bytes without an A/B audio check.
+/// The host records the result as unverified. Delivery still works when the
+/// renderer is missing (D-091).
+pub fn prepare_module_unverified(
+    original: &[u8],
+    kind: FileKind,
+) -> Result<PreparedDelivery, PrepareError> {
+    let scrubbed = scrub_metadata(original, kind)?;
+    if !scrubbed.summary.changed() {
+        return Ok(PreparedDelivery {
+            bytes: original.to_vec(),
+            sha256: sha256_hex(original),
+            original_sha256: sha256_hex(original),
+            summary: scrubbed.summary,
+            audio_matches: false,
+        });
+    }
+    Ok(PreparedDelivery {
+        sha256: sha256_hex(&scrubbed.bytes),
+        original_sha256: sha256_hex(original),
+        bytes: scrubbed.bytes,
+        summary: scrubbed.summary,
+        audio_matches: false,
+    })
+}
+
 /// Scrub a module, render both versions, and return the scrubbed bytes only
 /// when the audio data matches. The caller keeps the original bytes.
 pub fn prepare_module(
@@ -218,6 +344,28 @@ pub fn prepare_module(
         bytes: scrubbed.bytes,
         summary: scrubbed.summary,
         audio_matches: true,
+    })
+}
+
+/// Scrub a WAV, FLAC, or MP3 file and return the scrubbed bytes only when the
+/// audio payload is byte-identical. No renderer is needed: the scrub copies the
+/// payload, and this check proves it. Ogg is refused (MSW-182).
+pub fn prepare_audio(original: &[u8], kind: FileKind) -> Result<PreparedDelivery, PrepareError> {
+    let scrubbed = scrub_metadata(original, kind)?;
+    let mut audio_matches = audio_payload(original, kind)? == audio_payload(&scrubbed.bytes, kind)?;
+    if kind == FileKind::Wav {
+        // A second, independent RIFF walk.
+        audio_matches &= wav_audio_data(original).ok() == wav_audio_data(&scrubbed.bytes).ok();
+    }
+    if !audio_matches {
+        return Err(PrepareError::AudioChanged);
+    }
+    Ok(PreparedDelivery {
+        sha256: sha256_hex(&scrubbed.bytes),
+        original_sha256: sha256_hex(original),
+        bytes: scrubbed.bytes,
+        summary: scrubbed.summary,
+        audio_matches,
     })
 }
 
@@ -324,6 +472,81 @@ mod tests {
         wav.extend_from_slice(&(data.len() as u32).to_le_bytes());
         wav.extend_from_slice(data);
         wav
+    }
+
+    #[test]
+    fn a_bundled_renderer_wins_over_path() {
+        let directory = tempfile::tempdir().unwrap();
+        let bundled = directory.path().join(renderer_file_name());
+        fs::write(&bundled, b"binary").unwrap();
+        let path = PathBuf::from("/usr/bin/openmpt123");
+        let located =
+            select_renderer(&[directory.path().to_path_buf()], Some(path), |_| true).unwrap();
+        assert_eq!(located.origin, RendererOrigin::Bundled);
+        assert_eq!(located.binary, bundled);
+    }
+
+    #[test]
+    fn a_path_renderer_is_used_when_the_bundle_is_absent() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = PathBuf::from("/usr/bin/openmpt123");
+        let located = select_renderer(
+            &[directory.path().to_path_buf()],
+            Some(path.clone()),
+            |_| true,
+        )
+        .unwrap();
+        assert_eq!(located.origin, RendererOrigin::Path);
+        assert_eq!(located.binary, path);
+    }
+
+    #[test]
+    fn no_renderer_is_reported_as_absent() {
+        let directory = tempfile::tempdir().unwrap();
+        assert!(select_renderer(&[directory.path().to_path_buf()], None, |_| true).is_none());
+    }
+
+    #[test]
+    fn a_directory_named_like_the_sidecar_is_not_a_renderer() {
+        let directory = tempfile::tempdir().unwrap();
+        fs::create_dir(directory.path().join(renderer_file_name())).unwrap();
+        assert!(select_renderer(&[directory.path().to_path_buf()], None, |_| true).is_none());
+    }
+
+    #[test]
+    fn a_broken_bundled_copy_falls_back_to_path() {
+        let directory = tempfile::tempdir().unwrap();
+        let bundled = directory.path().join(renderer_file_name());
+        fs::write(&bundled, b"broken").unwrap();
+        let path = PathBuf::from("/usr/bin/openmpt123");
+        let located = select_renderer(
+            &[directory.path().to_path_buf()],
+            Some(path.clone()),
+            |candidate| candidate == path,
+        )
+        .unwrap();
+        assert_eq!(located.origin, RendererOrigin::Path);
+        assert_eq!(located.binary, path);
+    }
+
+    #[test]
+    fn a_module_is_scrubbed_without_a_renderer() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(b"Leaky preparation title");
+        bytes.resize(20, 0);
+        for index in 0..31 {
+            bytes.extend_from_slice(format!("Sample {index} secret").as_bytes());
+            bytes.resize(20 + (index + 1) * 30, 0);
+        }
+        bytes.extend_from_slice(&[1, 0]);
+        bytes.resize(20 + 31 * 30 + 2 + 128, 0);
+        bytes.extend_from_slice(b"M.K.");
+        bytes.resize(1084 + 1024, 0);
+        let prepared = prepare_module_unverified(&bytes, FileKind::Mod).unwrap();
+        assert!(!prepared.audio_matches);
+        assert!(prepared.summary.song_name);
+        assert_ne!(prepared.sha256, prepared.original_sha256);
+        assert!(prepared.bytes[..20].iter().all(|byte| *byte == 0));
     }
 
     #[test]

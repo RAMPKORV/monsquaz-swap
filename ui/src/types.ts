@@ -58,6 +58,15 @@ export type MissionControl = {
   lateSeeds: LateSeed[];
   asyncOverview: AsyncOverview | null;
   rounds: RoundRow[];
+  audio: AudioStatus;
+};
+
+/** Which openmpt123 the app uses, and what is lost when it is missing. */
+export type AudioStatus = {
+  available: boolean;
+  origin: "bundled" | "path" | "missing";
+  version: string;
+  detail: string;
 };
 
 /** One round as a pattern row. R1 is the seed round; R2..RN are exchanges. */
@@ -727,6 +736,12 @@ export type RevealComment = {
   body: string;
   createdAt: number;
 };
+
+/**
+ * The host's own note. No participant has this id: Discord user ids are
+ * numeric. The engine and the UI both know the value.
+ */
+export const HOST_COMMENT_AUTHOR = "host";
 
 export type RevealVersion = {
   version: number;

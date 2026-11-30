@@ -354,7 +354,17 @@ impl DiscordSim {
         }
     }
 
+    /// Refuse every gateway socket and close the open ones.
+    pub fn set_offline(&self, offline: bool) {
+        self.shared.set_offline(offline);
+    }
+
+    pub fn is_offline(&self) -> bool {
+        self.shared.is_offline()
+    }
+
     /// The private threads this participant can read, with the bot's posts.
+    /// The delivery worker adds the participant to the thread it created.
     pub fn fallback_threads_for(&self, user_id: &str) -> Vec<SimFallbackThread> {
         let state = self.shared.state();
         let mut threads: Vec<SimFallbackThread> = state

@@ -428,7 +428,7 @@
         "details": [
           {
             "label": "Allowed extensions",
-            "value": "it, xm, mod, s3m, mptm, zip"
+            "value": "it, xm, mod, s3m, mptm"
           },
           {
             "label": "Async late seeds",
@@ -594,6 +594,12 @@
         }
       ],
       "asyncOverview": null,
+      "audio": {
+        "available": true,
+        "detail": "Audio previews use the copy bundled with this app. openmpt123 v0.8.9",
+        "origin": "bundled",
+        "version": "openmpt123 v0.8.9"
+      },
       "bot": {
         "detail": "Connected to Discord. Offers and receipts can leave the outbox.",
         "label": "Monsquaz Bot",
@@ -658,6 +664,10 @@
           "value": "Europe/Stockholm"
         },
         {
+          "label": "Audio previews",
+          "value": "Bundled copy"
+        },
+        {
           "label": "Next round waits on",
           "value": "SCZ7MH (Remy, due 28 Nov, 13:00); SV76T6 (Ada, due 28 Nov, 13:00)"
         }
@@ -669,8 +679,7 @@
           "xm",
           "mod",
           "s3m",
-          "mptm",
-          "zip"
+          "mptm"
         ],
         "maxFileMib": 20
       },
@@ -3643,8 +3652,7 @@
           "xm",
           "mod",
           "s3m",
-          "mptm",
-          "zip"
+          "mptm"
         ],
         "asyncClaimsPerParticipant": null,
         "asyncExpectedSongs": null,

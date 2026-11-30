@@ -82,6 +82,8 @@ and a re-run of the gate.
     that the rule fires when the menu scrolls out.
 20. Text never paints over a control. A value track gives way, and the text
     wraps. See "Overlap" below.
+21. A fixed or sticky element must not cover the end of the scrolling content
+    (`fixed-overlay`, locked). See below.
 
 ## Text rhythm
 
@@ -147,6 +149,28 @@ space is the usual cause. The overlap rule catches the class, not one row.
   stops working fails the gate as `rule-self-test`.
 - The UI never prints a raw Discord id (D-077). Show the name, keep the id
   internal.
+
+## Fixed overlays
+
+A fixed or sticky element that floats over the page hides what scrolls under
+it. The gate (`fixed-overlay`) scrolls every page to its end at 1280x800,
+1024x700, and 640x400, then measures each fixed or sticky overlay against the
+text nodes and controls that belong to the scrolling content.
+
+- The overlay must not cover a text node or a control at the end of the
+  scroll. At that point the content cannot move up again, so the covered part
+  stays hidden.
+- An overlay that pins to the top, such as a table header, is not a hit: the
+  rows beneath it scroll into reach. A dialog, a backdrop, the command
+  palette, a row menu, and the skip link are not page overlays.
+- A sticky footer reserves its height: the scrolling view sets its bottom
+  padding to the footer height, so the last help line scrolls clear. A toast
+  takes its own layout row and never floats over the page.
+- The gate first renders `design/fixtures/fixed-overlay-covered.html` and
+  `fixed-overlay-clear.html`. The covered page must fail and the clear page
+  must pass, or the gate fails.
+- An exception is an `allow` entry under `fixed-overlay` with the pattern from
+  the finding and a reason.
 
 ## Identity
 

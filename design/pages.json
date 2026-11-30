@@ -144,6 +144,11 @@
       "contrast": true
     },
     {
+      "id": "setup-toast",
+      "query": "demo=1&static=1&view=setup&notice=Track%20title%20saved.",
+      "contrast": true
+    },
+    {
       "id": "setup-unlocked",
       "query": "demo=1&static=1&view=setup&state=seed-setup",
       "contrast": true,

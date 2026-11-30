@@ -160,7 +160,7 @@ mod tests {
         let first = mod_track("First", 0, 0);
         let second = mod_track("Second", 7, 0);
         let pack = pack_zip(&[("01-first.mod", &first), ("02-second.mod", &second)]);
-        let policy = FilePolicy::default();
+        let policy = FilePolicy::from_extensions(["zip"]);
         let validated = policy.validate("pack.zip", &pack).unwrap();
         assert_eq!(validated.kind, swap_files::FileKind::Zip);
     }

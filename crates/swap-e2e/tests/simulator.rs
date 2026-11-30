@@ -124,7 +124,7 @@ async fn a_participant_upload_arrives_as_a_dm_attachment() {
         panic!("expected a DM attachment, got {event:?}");
     };
     assert_eq!(attachment.filename, "mira-seed.mod");
-    assert_eq!(attachment.size, 0);
+    assert_eq!(attachment.size, module.len() as u64);
     assert_eq!(author_name.as_deref(), Some("mira"));
 
     let fetcher = HttpAttachmentFetcher::with_base(sim.cdn_base()).unwrap();

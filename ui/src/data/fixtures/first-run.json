@@ -8,6 +8,12 @@
     "mission": {
       "activity": [],
       "asyncOverview": null,
+      "audio": {
+        "available": true,
+        "detail": "Audio previews use the copy bundled with this app. openmpt123 v0.8.9",
+        "origin": "bundled",
+        "version": "openmpt123 v0.8.9"
+      },
       "bot": {
         "detail": "Connected to Discord. Offers and receipts can leave the outbox.",
         "label": "Monsquaz Bot",
@@ -29,9 +35,7 @@
           "669",
           "wav",
           "flac",
-          "mp3",
-          "ogg",
-          "zip"
+          "mp3"
         ],
         "maxFileMib": 20
       },
@@ -113,9 +117,7 @@
           "669",
           "wav",
           "flac",
-          "mp3",
-          "ogg",
-          "zip"
+          "mp3"
         ],
         "asyncClaimsPerParticipant": null,
         "asyncExpectedSongs": null,

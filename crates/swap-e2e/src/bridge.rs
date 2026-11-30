@@ -26,7 +26,7 @@ use swap_discord::{SetupDirectory, TwilightSetup, invite_url};
 use tower_http::services::{ServeDir, ServeFile};
 
 use crate::app::HeadlessApp;
-use crate::fixtures::{mod_track, pack_zip};
+use crate::fixtures::{invalid_module, mod_track, pack_zip};
 
 struct Bridge {
     app: HeadlessApp,
@@ -69,7 +69,10 @@ pub async fn run() -> Result<(), String> {
         bot_owner_id: "910000000000000001".to_string(),
         bot_owner_name: "Mira".to_string(),
     };
-    let host = E2eHost::new(app.workspace.root().to_path_buf(), defaults);
+    let mut host = E2eHost::new(app.workspace.root().to_path_buf(), defaults);
+    // The browser reads the bot state through host_bot_status. The bridge runs
+    // the gateway, so it reports the same health that Mission control sees.
+    host.set_gateway(app.gateway_health());
     let state = Arc::new(Bridge {
         app,
         host: Mutex::new(host),
@@ -81,13 +84,20 @@ pub async fn run() -> Result<(), String> {
         .route("/control/pack", post(control_pack))
         .route("/control/clock", post(control_clock))
         .route("/control/messages", get(control_messages))
-        .route("/control/dm", get(control_dm).post(control_dm_block))
-        .route("/control/fallback", get(control_fallback))
+        .route("/control/dm", get(control_dm_read).post(control_dm_block))
         .route("/control/scenario", post(control_scenario))
         .route("/control/interaction", post(control_interaction))
         .route("/control/assignment", get(control_assignment))
         .route("/control/state", get(control_state))
         .route("/control/ready", get(control_ready))
+        .route("/control/fallback", get(control_fallback))
+        .route("/control/upload", post(control_upload))
+        .route("/control/gateway", post(control_gateway))
+        .route(
+            "/control/writer",
+            get(control_writer_status).post(control_writer),
+        )
+        .route("/control/backup", post(control_backup))
         .with_state(state.clone());
     let router = Router::new().nest("/api", api).fallback_service(
         ServeDir::new(&ui_dir)
@@ -146,6 +156,7 @@ async fn invoke(State(bridge): State<Arc<Bridge>>, Json(request): Json<InvokeReq
             &db,
             host.settings(),
             bridge.app.gateway_health(),
+            host.audio(),
         ));
     }
     // The pill reads the same gateway as mission control (MSW-236). The host
@@ -265,6 +276,10 @@ fn reply(result: Result<Value, String>) -> Response {
         Ok(value) => (StatusCode::OK, Json(json!({ "value": value }))).into_response(),
         Err(error) => (StatusCode::BAD_REQUEST, Json(json!({ "error": error }))).into_response(),
     }
+}
+
+fn value_of<T: serde::Serialize>(result: Result<T, String>) -> Result<Value, String> {
+    result.and_then(|value| serde_json::to_value(value).map_err(|error| error.to_string()))
 }
 
 #[derive(Deserialize)]
@@ -387,7 +402,10 @@ struct UserQuery {
 
 /// One bot DM with its text and the component custom ids, for a playtest
 /// that reads the copy and presses what the bot showed.
-async fn control_dm(State(bridge): State<Arc<Bridge>>, Query(query): Query<UserQuery>) -> Response {
+async fn control_dm_read(
+    State(bridge): State<Arc<Bridge>>,
+    Query(query): Query<UserQuery>,
+) -> Response {
     let Some(user) = bridge.app.sim.participant(&query.user) else {
         return reply(Err("unknown participant".to_string()));
     };
@@ -676,4 +694,160 @@ async fn control_ready(State(bridge): State<Arc<Bridge>>) -> Response {
         "ok": true,
         "token": bridge.app.sim.token(),
     })))
+}
+
+#[derive(Deserialize)]
+struct UploadRequest {
+    user: String,
+    /// `oversize` or `wrong_content`.
+    kind: String,
+}
+
+/// Send a file that the event must refuse, so the refusal runs end to end.
+async fn control_upload(
+    State(bridge): State<Arc<Bridge>>,
+    Json(request): Json<UploadRequest>,
+) -> Response {
+    let Some(user) = bridge.app.sim.participant(&request.user) else {
+        return reply(Err(format!(
+            "the simulator has no participant {}",
+            request.user
+        )));
+    };
+    let (filename, bytes) = match request.kind.as_str() {
+        "oversize" => (
+            "too-large.mod".to_string(),
+            vec![0u8; swap_files::DEFAULT_MAX_SIZE as usize + 1],
+        ),
+        "wrong_content" => ("not-a-module.mod".to_string(), invalid_module()),
+        other => return reply(Err(format!("unknown upload kind: {other}"))),
+    };
+    match bridge.app.send_file(user, &filename, &bytes, "my edit") {
+        Ok(()) => {
+            let _ = bridge.app.drain().await;
+            reply(Ok(json!({ "ok": true, "bytes": bytes.len() })))
+        }
+        Err(error) => reply(Err(error)),
+    }
+}
+
+#[derive(Deserialize)]
+struct GatewayRequest {
+    online: bool,
+}
+
+/// Force the gateway offline, or let it connect again and restart the bot as
+/// Reconnect bot does.
+async fn control_gateway(
+    State(bridge): State<Arc<Bridge>>,
+    Json(request): Json<GatewayRequest>,
+) -> Response {
+    bridge.app.sim.set_offline(!request.online);
+    if request.online {
+        if let Err(error) = bridge.app.reconnect_gateway().await {
+            return reply(Err(error));
+        }
+        // The supervisor publishes "online" after the new socket is ready, so
+        // the caller's next reload must not read a stale "stopped".
+        for _ in 0..200 {
+            if bridge
+                .app
+                .gateway_health()
+                .is_some_and(|health| health.state.as_str() == "online")
+            {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    } else {
+        // The socket closes after the simulator refuses it; wait for the
+        // supervisor to leave "online" before the caller reloads.
+        for _ in 0..200 {
+            if bridge
+                .app
+                .gateway_health()
+                .is_none_or(|health| health.state.as_str() != "online")
+            {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    }
+    {
+        let mut host = bridge
+            .host
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        host.set_gateway(bridge.app.gateway_health());
+    }
+    reply(Ok(json!({
+        "online": !bridge.app.sim.is_offline(),
+        "health": bridge.app.gateway_health().map(|health| json!({
+            "state": health.state.as_str(),
+            "attempt": health.attempt,
+            "lastError": health.last_error,
+            "connectedAt": health.connected_at,
+            "lastEventAt": health.last_event_at,
+            "handlerErrors": health.handler_errors,
+        })),
+    })))
+}
+
+/// The single-writer state: the database copy, the backup folder copy, and the
+/// last Discord lease the app read.
+async fn control_writer_status(State(bridge): State<Arc<Bridge>>) -> Response {
+    reply(value_of(bridge.app.writer_status()))
+}
+
+#[derive(Deserialize)]
+struct WriterRequest {
+    /// `hold` makes a second computer the writer; `takeover` takes it back.
+    action: String,
+    #[serde(default)]
+    machine: Option<String>,
+}
+
+async fn control_writer(
+    State(bridge): State<Arc<Bridge>>,
+    Json(request): Json<WriterRequest>,
+) -> Response {
+    match request.action.as_str() {
+        "hold" => reply(value_of(bridge.app.hold_writer_lock(
+            request.machine.as_deref().unwrap_or("second-computer"),
+        ))),
+        "takeover" => reply(value_of(bridge.app.take_over_writer())),
+        other => reply(Err(format!("unknown writer action: {other}"))),
+    }
+}
+
+#[derive(Deserialize)]
+struct BackupRequest {
+    /// `create` writes a manual backup; `restore` applies one by id.
+    action: String,
+    #[serde(default)]
+    id: Option<String>,
+}
+
+async fn control_backup(
+    State(bridge): State<Arc<Bridge>>,
+    Json(request): Json<BackupRequest>,
+) -> Response {
+    match request.action.as_str() {
+        "create" => reply(bridge.app.backup().map(|id| json!({ "id": id }))),
+        "restore" => {
+            let Some(id) = request.id else {
+                return reply(Err("the backup id is missing".to_string()));
+            };
+            bridge.app.stop_gateway().await;
+            {
+                let mut host = bridge
+                    .host
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                host.set_gateway(bridge.app.gateway_health());
+            }
+            reply(bridge.app.restore(&id).await.map(|()| json!({ "id": id })))
+        }
+        other => reply(Err(format!("unknown backup action: {other}"))),
+    }
 }

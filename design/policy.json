@@ -196,6 +196,18 @@
       "status": "locked",
       "description": "No screen shows a literal {placeholder}. A template value was not filled."
     },
+    "fixed-overlay": {
+      "status": "locked",
+      "description": "A fixed or sticky element must not cover a text node or a control that scrolls under it. The gate scrolls every scroll container to its end at 1280, 1024, and 640, then measures, because a sticky footer must reserve its height in the content padding. A dialog, a backdrop, and the skip link are not page overlays. It first proves itself on design/fixtures/fixed-overlay-*.html: the covered page must fail and the clear page must pass.",
+      "scroller": ".content",
+      "minOverlapPx": 2,
+      "ignore": "[role=dialog], [role=alertdialog], .dialog-backdrop, .palette-backdrop, .row-menu__panel, .skip-link, [aria-hidden=\"true\"]",
+      "allow": {},
+      "fixtures": {
+        "fail": "design/fixtures/fixed-overlay-covered.html",
+        "pass": "design/fixtures/fixed-overlay-clear.html"
+      }
+    },
     "text-rhythm": {
       "status": "locked",
       "description": "Text and controls keep the spacing rhythm. A label, legend, heading, term, or summary starts a group. It sits at least groupMinPx below the group above (denseMinPx inside a dense list), or at least dividerSideMinPx from each side of a divider, and at least proximityRatio times farther from the group above than from its own help or control. Inside a group (label to control, control to help, heading to subtitle) adjacent boxes are at least pairMinPx apart; paragraph to paragraph is at least proseMinPx. The gate measures every page in design/pages.json at the contrast viewports and self-tests on design/fixtures/text-rhythm-*.html.",

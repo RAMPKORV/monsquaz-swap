@@ -108,6 +108,7 @@ pub struct SimAttachment {
     pub id: String,
     pub filename: String,
     pub content_type: Option<String>,
+    pub size: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -206,6 +207,10 @@ pub(crate) struct SimShared {
     pub base_url: String,
     pub state: RwLock<SimState>,
     pub events: broadcast::Sender<GatewayFrame>,
+    /// Closes every connected gateway socket. The portable "bot offline" switch.
+    pub kicks: broadcast::Sender<()>,
+    /// When true, the gateway refuses a new socket, as a Discord outage does.
+    pub offline: AtomicBool,
     pub sequence: AtomicU64,
     pub next_id: AtomicU64,
     pub epoch: AtomicI64,
@@ -218,6 +223,7 @@ pub(crate) struct SimShared {
 impl SimShared {
     pub fn new(config: SimConfig, base_url: String) -> Self {
         let (events, _) = broadcast::channel(256);
+        let (kicks, _) = broadcast::channel(16);
         let epoch = config.epoch;
         let epoch_ms = config.epoch.saturating_mul(1000) - DISCORD_EPOCH_MS;
         let first_id = (epoch_ms.max(1) as u64) << 22;
@@ -226,6 +232,8 @@ impl SimShared {
             config,
             base_url,
             events,
+            kicks,
+            offline: AtomicBool::new(false),
             sequence: AtomicU64::new(0),
             next_id: AtomicU64::new(first_id),
             epoch: AtomicI64::new(epoch),
@@ -297,5 +305,18 @@ impl SimShared {
     pub fn mark_commands_registered(&self) {
         self.commands_registered.store(true, Ordering::SeqCst);
         self.commands_notify.notify_waiters();
+    }
+
+    /// Stop and refuse every gateway socket. The next connect fails, as it does
+    /// during a Discord outage.
+    pub fn set_offline(&self, offline: bool) {
+        self.offline.store(offline, Ordering::SeqCst);
+        if offline {
+            let _ = self.kicks.send(());
+        }
+    }
+
+    pub fn is_offline(&self) -> bool {
+        self.offline.load(Ordering::SeqCst)
     }
 }

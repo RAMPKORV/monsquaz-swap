@@ -964,10 +964,8 @@ export function BackupCard({
             Stop the bot on the other computer first. Two bots for the same
             event send duplicate messages. The app records the takeover for
             every event on this computer. If you stopped the other bot, wait 5
-            minutes, then choose Check again. Take over only if you cannot
-            wait. Then choose{" "}
-            {tokenConfigured ? "Reconnect bot" : "Add bot token"} to start the
-            bot.
+            minutes, then take over. Take over only if you cannot wait. Start
+            the bot after this window closes.
           </p>
         </TypedConfirm>
       ) : null}

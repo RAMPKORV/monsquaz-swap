@@ -51,6 +51,7 @@ pub struct MissionControlDto {
     late_seeds: Vec<LateSeedDto>,
     async_overview: Option<AsyncOverviewDto>,
     rounds: Vec<RoundRowDto>,
+    audio: crate::audio::AudioStatusDto,
 }
 
 /// One round as a pattern row: one cell per track. R1 is the seed round.
@@ -3681,12 +3682,19 @@ pub async fn host_mission_control(
     // The lock row is part of the mission payload, so the shell pill is right
     // before the Backups card has ever mounted (MSW-207).
     let writer = crate::backup_host::writer_snapshot(&app, db.conn());
-    mission_control_with_health(&db, &settings, gateway, writer)
+    let audio = app.state::<crate::audio::AudioSupport>().status();
+    mission_control_with_health(&db, &settings, gateway, writer, audio)
 }
 
 #[cfg(test)]
 fn mission_control(db: &Db, settings: &SettingsDto) -> Result<MissionControlDto, String> {
-    mission_control_with_health(db, settings, None, None)
+    mission_control_with_health(
+        db,
+        settings,
+        None,
+        None,
+        crate::audio::AudioStatusDto::missing_for_test(),
+    )
 }
 
 fn mission_control_with_health(
@@ -3694,6 +3702,7 @@ fn mission_control_with_health(
     settings: &SettingsDto,
     gateway: Option<swap_discord::GatewayHealth>,
     writer: Option<crate::backup_host::WriterDto>,
+    audio: crate::audio::AudioStatusDto,
 ) -> Result<MissionControlDto, String> {
     let Some(event) = current_event(db)? else {
         return Ok(MissionControlDto {
@@ -3706,6 +3715,7 @@ fn mission_control_with_health(
             activity: Vec::new(),
             timeline: Vec::new(),
             facts: Vec::new(),
+            audio,
             join: JoinInfoDto {
                 formats: swap_files::DEFAULT_EXTENSIONS
                     .iter()
@@ -4244,6 +4254,14 @@ fn mission_control_with_health(
             label: "Timezone".to_string(),
             value: settings.timezone.clone(),
         },
+        EventFactDto {
+            label: "Audio previews".to_string(),
+            value: match audio.origin.as_str() {
+                "bundled" => "Bundled copy".to_string(),
+                "path" => "openmpt123 on PATH".to_string(),
+                _ => "Off: A/B check unverified".to_string(),
+            },
+        },
     ];
     // Every track the next round waits on, not only the fill-ins: each open
     // assignment with its holder, and late or its due time.
@@ -4390,6 +4408,7 @@ fn mission_control_with_health(
         late_seeds,
         async_overview,
         rounds,
+        audio,
     })
 }
 
@@ -6771,8 +6790,14 @@ mod tests {
         };
         let writer =
             crate::backup_host::writer_dto(swap_db::writer::WriterState::Foreign(lock), None);
-        let mission =
-            mission_control_with_health(&db, &SettingsDto::default(), None, Some(writer)).unwrap();
+        let mission = mission_control_with_health(
+            &db,
+            &SettingsDto::default(),
+            None,
+            Some(writer),
+            crate::audio::AudioStatusDto::missing_for_test(),
+        )
+        .unwrap();
         let json = serde_json::to_value(mission).unwrap();
         // The shell pill reads this before the Backups card has mounted.
         assert_eq!(json["writer"]["state"], "foreign");
@@ -6829,7 +6854,13 @@ mod tests {
         assert_eq!(summary.name, "Live Mission");
         assert_eq!(mission.timeline.len(), 5);
         assert_eq!(mission.timeline[0].state, "current");
-        assert_eq!(mission.facts.len(), 6);
+        assert_eq!(mission.facts.len(), 7);
+        assert!(
+            mission
+                .facts
+                .iter()
+                .any(|fact| fact.label == "Audio previews")
+        );
         assert_eq!(
             mission.next_action.as_ref().unwrap().action_label,
             "Set up Round 1"

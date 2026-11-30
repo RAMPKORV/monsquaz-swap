@@ -91,6 +91,12 @@ function mission(
     join: { formats: ["it"], maxFileMib: 20 },
     lateSeeds: [],
     asyncOverview: null,
+    audio: {
+      available: true,
+      origin: "bundled",
+      version: "openmpt123 0.8.9",
+      detail: "Bundled",
+    },
   };
 }
 

@@ -15,7 +15,7 @@ use tauri::http::{Request, Response, StatusCode, header};
 use tauri::{AppHandle, Manager, Runtime};
 
 use swap_db::{Db, FileRepo, MetaRepo};
-use swap_files::{BlobStore, OpenMptRenderer, render_preview};
+use swap_files::{BlobStore, render_preview};
 
 const PROTOCOL: &str = "swap-preview";
 const PREVIEW_SECONDS: u32 = 120;
@@ -266,8 +266,13 @@ fn preview_bytes<R: Runtime>(
     let bytes = store
         .read(&file.sha256)
         .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "file unavailable"))?;
-    let renderer = OpenMptRenderer::discover()
-        .map_err(|_| (StatusCode::SERVICE_UNAVAILABLE, "renderer unavailable"))?;
+    let renderer = app
+        .try_state::<crate::audio::AudioSupport>()
+        .and_then(|support| support.renderer())
+        .ok_or((
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Install openmpt123 (or use the bundled copy) for preview",
+        ))?;
     let wav = render_preview(&renderer, &bytes, &file.extension, PREVIEW_SECONDS)
         .map_err(|_| (StatusCode::UNPROCESSABLE_ENTITY, "render failed"))?;
     if let Some(parent) = cache.parent() {

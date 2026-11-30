@@ -36,7 +36,11 @@ Also capture:
 
 - the setup page with an event: unlocked, locked, and one refused field, in
   dark and light at 1280, 1024, and 640 px (MSW-202);
-
+- the setup wizard scrolled to the bottom at 1280, 1024, and 640, dark and
+  light, so the sticky action bar shows its reserved space;
+- a toast over a wizard with a sticky action bar, to show that it clears the
+  primary action;
+- the reveal presenter with names hidden, showing the host tools;
 - dark and light theme for every populated view;
 - 640 px wide states for mission, participants, setup, and the planner;
 - 200% zoom for the mission control, planner, participant table, and reveal,

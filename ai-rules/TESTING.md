@@ -171,8 +171,8 @@ A check is not covered until its known-bad input fails. Record the run time and
 the tool version in the pull request. Do not commit the bad input.
 
 Local runtimes on a 24-core Linux host with a warm build cache: Miri `--all`
-about 3 minutes 30 seconds (93 tests); Kani all six harnesses about 5 minutes;
-the six Kani mutations about 4 minutes 30 seconds; Loom under one second after
+about 3 minutes 30 seconds (93 tests); Kani all eight harnesses about 5 minutes;
+the eight Kani mutations about 4 minutes 30 seconds; Loom under one second after
 its first build; cargo-fuzz about 61 seconds per target. The first Miri build
 is much slower.
 

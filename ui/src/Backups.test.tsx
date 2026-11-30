@@ -1197,8 +1197,12 @@ describe("BackupCard", () => {
       within(dialog).getByText(/for every event on this computer/i),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText(/If you stopped the other bot, wait 5 minutes, then choose Check again/i),
+      within(dialog).getByText(/If you stopped the other bot, wait 5 minutes, then take over/i),
     ).toBeInTheDocument();
+    // The dialog names only the controls it holds.
+    expect(
+      within(dialog).queryByText(/Check again|Reconnect bot|Add bot token/i),
+    ).toBeNull();
     const input = within(dialog).getByLabelText("Confirmation");
     expect(input.getAttribute("aria-describedby")).toContain(
       "typed-confirm-scope",

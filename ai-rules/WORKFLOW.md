@@ -96,8 +96,8 @@ the PR:
    error stays until dismissed.
 9. A count or limit is described as "up to" when the final number is not
    known yet.
-10. After the change, run `scripts/app-smoke.sh` (automated version of 1, 2 and
-    7) and say whether it ran.
+10. After the change, run `scripts/app-smoke.sh` (automated version of 1, 2,
+    3, 5, 6, 7 and 8) and say whether it ran.
 
 A UI change that fails any line is not ready for the design waves. The waves
 check craft; this pass checks that the thing works at all.
@@ -113,9 +113,20 @@ git worktree prune
 
 A branch whose PR is merged is deleted; a branch left behind is a review
 burden and a source of stale screenshots. `scripts/worktree-clean.sh` lists
-worktrees whose branch has no open PR and whose tree is clean, and removes them
-with `--yes`. Never delete a worktree with uncommitted work; commit or record
-it first.
+every worktree outside the main checkout with its branch, its PR state, whether
+its content is in `origin/main`, and its dirty count. It removes a worktree
+only when its branch has no open or closed-unmerged PR, its content is already
+in `origin/main`, and the tree has no uncommitted tracked changes. The dry run
+is the default:
+
+```bash
+scripts/worktree-clean.sh          # list the worktrees and the planned action
+scripts/worktree-clean.sh --yes    # remove the safe ones, then prune
+```
+
+The cleaner never removes the main checkout, never deletes a branch on
+`origin`, and never deletes a branch that is not merged. Never delete a
+worktree with uncommitted work; commit or record it first.
 
 ## Requirement changes
 

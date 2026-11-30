@@ -187,6 +187,158 @@ export function contrastWithOpacity(
   return contrastRatio(renderedForeground, renderedBackground);
 }
 
+// ------------------------------------------------------------ fixed-overlay
+
+/**
+ * Collect fixed and sticky overlays and the text and controls that scroll
+ * beneath them. Runs in the browser through page.evaluate, so it must not use
+ * outer variables. Each scroll container moves to its end first, so the
+ * verdicts measure the furthest point a person can reach, then the position
+ * is restored. Returns plain records; overlayVerdicts() decides which pairs
+ * are hits.
+ */
+export function collectOverlayPairsInPage(rule) {
+  const scrollers = [...document.querySelectorAll(rule.scroller)];
+  const restored = scrollers.map((element) => element.scrollTop);
+  for (const element of scrollers) {
+    element.scrollTop = element.scrollHeight;
+  }
+  const describe = (element) =>
+    element.tagName.toLowerCase() +
+    [...element.classList]
+      .filter((name) => !/--/.test(name))
+      .slice(0, 2)
+      .map((name) => `.${name}`)
+      .join("");
+  const visible = (element) => {
+    if (element.closest(rule.ignore)) return false;
+    if (
+      element.checkVisibility &&
+      !element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+    ) {
+      return false;
+    }
+    const style = getComputedStyle(element);
+    return (
+      style.display !== "none" &&
+      style.visibility !== "hidden" &&
+      Number(style.opacity) !== 0
+    );
+  };
+  const inScroller = (element) => {
+    for (let node = element.parentElement; node; node = node.parentElement) {
+      if (scrollers.includes(node)) return true;
+    }
+    return false;
+  };
+  const rectOf = (box) => ({
+    top: box.top,
+    bottom: box.bottom,
+    left: box.left,
+    right: box.right,
+  });
+  const boxOf = (source) => rectOf(source.getBoundingClientRect());
+  const overlayElements = [];
+  const overlays = [];
+  for (const element of document.querySelectorAll("*")) {
+    const position = getComputedStyle(element).position;
+    if (position !== "fixed" && position !== "sticky") continue;
+    if (!visible(element)) continue;
+    const rect = boxOf(element);
+    if (rect.right - rect.left < 1 || rect.bottom - rect.top < 1) continue;
+    overlayElements.push(element);
+    overlays.push({ describe: describe(element), position, rect });
+  }
+  // The index of the overlay an atom belongs to, or -1. A footer's own
+  // buttons are not covered by the footer; another overlay over them is.
+  const overlayOf = (element) =>
+    overlayElements.findIndex((overlay) => overlay.contains(element));
+  const atoms = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (!parent || !node.textContent.trim()) continue;
+    if (parent.closest("script, style, noscript, option, textarea, .visually-hidden")) continue;
+    if (parent.closest("details:not([open])")) continue;
+    if (!inScroller(parent) || !visible(parent)) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const rects = [...range.getClientRects()]
+      .filter((box) => box.width > 1 && box.height > 1)
+      .map(rectOf);
+    if (rects.length > 0) {
+      atoms.push({
+        describe: describe(parent),
+        text: node.textContent.trim().slice(0, 40),
+        control: false,
+        overlay: overlayOf(parent),
+        rects,
+      });
+    }
+  }
+  const controls =
+    "button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=switch]";
+  for (const element of document.querySelectorAll(controls)) {
+    if (element.closest("details:not([open])")) continue;
+    if (!inScroller(element) || !visible(element)) continue;
+    const rect = boxOf(element);
+    if (rect.right - rect.left < 1 || rect.bottom - rect.top < 1) continue;
+    atoms.push({
+      describe: describe(element),
+      text: (element.textContent || element.getAttribute("aria-label") || "")
+        .trim()
+        .slice(0, 40),
+      control: true,
+      overlay: overlayOf(element),
+      rects: [rect],
+    });
+  }
+  for (let index = 0; index < scrollers.length; index += 1) {
+    scrollers[index].scrollTop = restored[index];
+  }
+  const scrollportBottom = scrollers.reduce(
+    (lowest, element) => Math.max(lowest, element.getBoundingClientRect().bottom),
+    0,
+  );
+  return { overlays, atoms, scrollportBottom };
+}
+
+/**
+ * The pairs where a bottom-anchored fixed or sticky overlay covers text or a
+ * control at the end of the scroll. At the end of the scroll the content
+ * cannot move up again, so a bottom bar hides it for good. A header that pins
+ * to the top edge is not a hit: the rows beneath it scroll into reach. A pair
+ * is a hit when both boxes overlap by more than minOverlapPx. Returns
+ * [{ overlay, atom }].
+ */
+export function overlayVerdicts(pairs, rule) {
+  const minimum = rule.minOverlapPx ?? 2;
+  const bottom = pairs.scrollportBottom;
+  const hits = [];
+  for (const [index, overlay] of pairs.overlays.entries()) {
+    // A top-anchored header or a popup away from the bottom can be scrolled
+    // clear, so it is not a hit.
+    const height = overlay.rect.bottom - overlay.rect.top;
+    if (bottom !== undefined && overlay.rect.bottom < bottom - height) continue;
+    for (const atom of pairs.atoms) {
+      if (atom.overlay === index) continue;
+      for (const rect of atom.rects) {
+        const width =
+          Math.min(overlay.rect.right, rect.right) -
+          Math.max(overlay.rect.left, rect.left);
+        const overlap =
+          Math.min(overlay.rect.bottom, rect.bottom) -
+          Math.max(overlay.rect.top, rect.top);
+        if (width > minimum && overlap > minimum) {
+          hits.push({ overlay, atom });
+          break;
+        }
+      }
+    }
+  }
+  return hits;
+}
+
 // ------------------------------------------------------------ unstyled-class
 
 /** Split a selector on top-level commas or combinators, outside parentheses. */

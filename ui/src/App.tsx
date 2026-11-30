@@ -302,8 +302,14 @@ export default function App() {
     return value === "light" || value === "dark" ? value : "system";
   });
   const [systemTheme, setSystemTheme] = useState<Theme>("dark");
+  // The demo matrix captures the toast state; the app never reads this.
   const [toast, setToastState] = useState<{ text: string; id: number } | null>(
-    null,
+    () => {
+      const notice = isDemoMode()
+        ? new URLSearchParams(window.location.search).get("notice")
+        : null;
+      return notice ? { text: notice, id: 0 } : null;
+    },
   );
   const [toastHovered, setToastHovered] = useState(false);
   const [toastFocused, setToastFocused] = useState(false);
@@ -1346,6 +1352,7 @@ export default function App() {
       <RevealView
         data={revealPackage}
         streamSafe={streamSafe}
+        audio={mission?.audio}
         onStreamSafeChange={setStreamSafe}
         onAction={(message) => {
           if (message === "Open event setup") {
@@ -1432,6 +1439,8 @@ export default function App() {
     ) : view === "settings" && settings ? (
       <SettingsView
         settings={settings}
+        bot={bot}
+        audio={mission?.audio}
         dirty={dirty}
         onSettings={(next) => {
           setSettings(next);
@@ -1460,7 +1469,6 @@ export default function App() {
         onBotStopped={handleBotStopped}
         onBotLock={handleBotLock}
         onOpenDecisions={() => setView("mission")}
-        bot={bot}
         backupRefresh={backupRefresh}
         mode={mission?.event?.mode}
       />
@@ -1490,6 +1498,39 @@ export default function App() {
         <NoEventState onOpenSetup={() => setView("setup")} />
       </div>
     );
+
+  const toastBody = toast ? (
+    <div
+      className={`toast toast--${toastTone(toast.text)}`}
+      onPointerEnter={() => setToastHovered(true)}
+      onPointerLeave={() => setToastHovered(false)}
+      onFocus={() => setToastFocused(true)}
+      onBlur={(event) => {
+        if (
+          !event.currentTarget.contains(event.relatedTarget as Node | null)
+        ) {
+          setToastFocused(false);
+        }
+      }}
+    >
+      <Icon
+        name={toastTone(toast.text) === "error" ? "alert" : "check"}
+        size={18}
+      />
+      <span>{toast.text}</span>
+      <button
+        type="button"
+        className="toast__close"
+        aria-label="Dismiss message"
+        onClick={() => {
+          setToast(null);
+          focusMainHeading();
+        }}
+      >
+        <Icon name="x" size={16} />
+      </button>
+    </div>
+  ) : null;
 
   return (
     <>
@@ -1565,6 +1606,26 @@ export default function App() {
         <main id="main" className="content" tabIndex={-1}>
           {content}
         </main>
+        {/* Both live regions stay in the grid, empty until a message comes, so
+            a screen reader announces the first message too. The toast takes its
+            own row: it can never cover the page or a primary action. */}
+        {/* An empty live region has no role: a permanent role="alert" would
+            answer every alert query in the app. */}
+        <div
+          role={
+            toast && toastTone(toast.text) !== "error" ? "status" : undefined
+          }
+          aria-live="polite"
+          className="toast-region"
+        >
+          {toast && toastTone(toast.text) !== "error" ? toastBody : null}
+        </div>
+        <div
+          role={toast && toastTone(toast.text) === "error" ? "alert" : undefined}
+          className="toast-region"
+        >
+          {toast && toastTone(toast.text) === "error" ? toastBody : null}
+        </div>
       </div>
 
       <CommandPalette
@@ -1575,42 +1636,6 @@ export default function App() {
         onToggleTheme={toggleTheme}
         mode={mission?.event?.mode}
       />
-
-      {toast ? (
-        <div
-          className="toast"
-          role={
-            toast.text.startsWith("Could not") ||
-            toast.text.startsWith("Notifications are blocked")
-              ? "alert"
-              : "status"
-          }
-          onPointerEnter={() => setToastHovered(true)}
-          onPointerLeave={() => setToastHovered(false)}
-          onFocus={() => setToastFocused(true)}
-          onBlur={(event) => {
-            if (
-              !event.currentTarget.contains(event.relatedTarget as Node | null)
-            ) {
-              setToastFocused(false);
-            }
-          }}
-        >
-          <Icon name="check" size={18} />
-          <span>{toast.text}</span>
-          <button
-            type="button"
-            className="toast__close"
-            aria-label="Dismiss message"
-            onClick={() => {
-              setToast(null);
-              focusMainHeading();
-            }}
-          >
-            <Icon name="x" size={16} />
-          </button>
-        </div>
-      ) : null}
 
       {botDialogOpen && settings ? (
         <BotSetupDialog

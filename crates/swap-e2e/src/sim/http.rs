@@ -906,6 +906,7 @@ fn store_message(
     let mut attachments = Vec::new();
     for (content_type, filename, bytes) in files {
         let attachment_id = shared.new_id();
+        let size = bytes.len() as u64;
         state
             .attachment_bytes
             .insert(attachment_id.clone(), Arc::new(bytes));
@@ -913,6 +914,7 @@ fn store_message(
             id: attachment_id,
             filename,
             content_type,
+            size,
         });
     }
     let message = SimMessage {

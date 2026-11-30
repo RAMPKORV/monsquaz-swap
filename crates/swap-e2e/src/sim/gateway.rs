@@ -10,7 +10,8 @@ use std::sync::atomic::Ordering;
 
 use axum::extract::State;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::response::Response;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 
@@ -21,6 +22,9 @@ pub(crate) async fn upgrade(
     ws: WebSocketUpgrade,
     State(shared): State<Arc<SimShared>>,
 ) -> Response {
+    if shared.is_offline() {
+        return (StatusCode::SERVICE_UNAVAILABLE, "the gateway is offline").into_response();
+    }
     ws.on_upgrade(move |socket| handle(socket, shared))
 }
 
@@ -31,8 +35,13 @@ async fn handle(socket: WebSocket, shared: Arc<SimShared>) {
         return;
     }
     let mut events = shared.events.subscribe();
+    let mut kicks = shared.kicks.subscribe();
     loop {
         tokio::select! {
+            _ = kicks.recv() => {
+                let _ = sender.send(Message::Close(None)).await;
+                break;
+            }
             incoming = receiver.next() => {
                 let Some(message) = incoming else {
                     break;
@@ -81,7 +90,13 @@ async fn handle(socket: WebSocket, shared: Arc<SimShared>) {
                             _ => {}
                         }
                     }
-                    Ok(Message::Close(_)) | Err(_) => break,
+                    Ok(Message::Close(frame)) => {
+                        // Answer the close handshake so the client's close()
+                        // does not wait for the socket to time out.
+                        let _ = sender.send(Message::Close(frame)).await;
+                        break;
+                    }
+                    Err(_) => break,
                     _ => {}
                 }
             }

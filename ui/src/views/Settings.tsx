@@ -1,5 +1,10 @@
 import { useState } from "react";
-import type { EventSummary, HostSettings, WriterStatus } from "../types";
+import type {
+  AudioStatus,
+  EventSummary,
+  HostSettings,
+  WriterStatus,
+} from "../types";
 import type { BotState } from "../botState";
 import { Button, Field, PageHeader, Skeleton, StatusChip, Toggle } from "../components";
 import { Icon } from "../icons";
@@ -24,6 +29,7 @@ const themes: Array<{
 export function SettingsView({
   settings,
   bot,
+  audio,
   dirty,
   onSettings,
   onSave,
@@ -40,6 +46,7 @@ export function SettingsView({
 }: {
   settings: HostSettings;
   bot: BotState;
+  audio?: AudioStatus;
   dirty: boolean;
   onSettings: (next: HostSettings) => void;
   onSave: () => void;
@@ -432,6 +439,38 @@ export function SettingsView({
               ))}
             </div>
           </section>
+
+          {audio ? (
+            <section className="card" aria-labelledby="audio-title">
+              <div className="card__header">
+                <div>
+                  <h2 id="audio-title">Audio previews</h2>
+                  <p className="card__subtitle">
+                    Preview and the A/B audio check use openmpt123.
+                  </p>
+                </div>
+                <StatusChip tone={audio.available ? "ok" : "warn"}>
+                  {audio.available
+                    ? audio.origin === "bundled"
+                      ? "Bundled"
+                      : "On this computer"
+                    : "Off"}
+                </StatusChip>
+              </div>
+              <p
+                className={audio.available ? "muted" : "save-state save-state--warn"}
+                role={audio.available ? undefined : "status"}
+              >
+                {audio.detail}
+              </p>
+              {!audio.available ? (
+                <p className="muted">
+                  Module delivery still works. The A/B audio check is recorded
+                  as unverified for each module.
+                </p>
+              ) : null}
+            </section>
+          ) : null}
 
           <BackupCard
             timezone={settings.timezone}

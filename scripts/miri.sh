@@ -8,7 +8,7 @@
 # Usage:
 #   scripts/miri.sh --core     domain, scheduler, ledger, reveal, async queue
 #   scripts/miri.sh --db       SQLite value codec (no SQLite FFI calls)
-#   scripts/miri.sh --parser   custom-ID codec, module scrub, intake policy
+#   scripts/miri.sh --parser   custom-ID codec, module and audio scrub, intake policy
 #   scripts/miri.sh --all      every mode
 #
 # Requirements: rustup with the pinned toolchain and the miri component.
@@ -66,6 +66,7 @@ parser() {
   run -p swap-discord --no-default-features --lib -- custom_id
   run -p swap-files --lib -- policy::tests
   run -p swap-files --lib -- scrub::tests
+  run -p swap-files --lib -- audio::tests
 }
 
 case "${1:---core}" in

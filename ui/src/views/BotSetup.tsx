@@ -615,7 +615,8 @@ export function BotSetupDialog({
         setHostId("");
         setNotice({
           tone: "warn",
-          text: "The bot is in no server yet. Select Open invite, add the bot, then select Refresh servers.",
+          text: "The bot is in no server yet. Add the bot to a server.",
+          action: { label: "Open invite", onClick: () => void handleInvite() },
         });
         return;
       }
@@ -662,8 +663,8 @@ export function BotSetupDialog({
         tone: "ok",
         text:
           nextSettings.tokenStorage === "session"
-            ? "Connection saved for this session only. The bot stops when you quit the app. Send a test direct message to finish."
-            : "Connection saved. Send a test direct message to finish.",
+            ? "Connection saved for this session only. The bot stops when you quit the app. The test message is the last step."
+            : "Connection saved. The test message is the last step.",
       });
       onSaved(nextSettings);
     } catch (nextError) {

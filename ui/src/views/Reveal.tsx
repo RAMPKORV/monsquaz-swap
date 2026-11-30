@@ -412,7 +412,10 @@ export function RevealView({
       ) : null}
 
       {!data.published && untitled.length > 0 ? (
-        <div className="warning warning--warn" id="untitled-tracks">
+        <div
+          className="warning warning--warn warning--stack"
+          id="untitled-tracks"
+        >
           <Icon name="alert" size={18} />
           <div>
             <strong>

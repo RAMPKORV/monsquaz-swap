@@ -6118,6 +6118,7 @@
       "firstRun": false,
       "locked": true,
       "lockedWhen": "after the reveal",
+      "minExchangeRounds": 11,
       "notice": null,
       "warnings": []
     }

@@ -6215,6 +6215,7 @@
       "firstRun": false,
       "locked": true,
       "lockedWhen": "after the roster lock",
+      "minExchangeRounds": 10,
       "notice": null,
       "warnings": []
     }

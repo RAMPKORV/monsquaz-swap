@@ -464,6 +464,8 @@ export type SetupData = {
   editable: string[];
   /** A note from the last save, such as a cleared plan (MSW-202). */
   notice: string | null;
+  /** The exchange rounds that a plan or an open round already needs. */
+  minExchangeRounds: number;
 };
 
 /** What the host has connected, for the setup readiness check. */

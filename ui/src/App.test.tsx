@@ -11,6 +11,7 @@ import App, { lifecycleState, mergeBotSettings, toastTone } from "./App";
 import type { HostSettings } from "./types";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { demoMissionControl, demoSetup } from "./data/demo";
+import { nowSecs, zonedEpoch } from "./format";
 import {
   loadRevealPackage,
   resetDemoPlan,
@@ -1282,6 +1283,36 @@ describe("App", () => {
     expect(field.getAttribute("aria-describedby")).toContain(error.id);
   });
 
+  it("shows a passed seed deadline as passed, with the one action that fixes it", async () => {
+    setUrl("?demo=1&state=seed-setup&view=mission&seedPast=1");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+
+    expect(screen.queryByLabelText("Seed deadline")).toBeNull();
+    expect(screen.getByText("Seed deadline passed")).toBeInTheDocument();
+    const choose = screen.getByRole("button", {
+      name: "Choose a new deadline",
+    });
+    fireEvent.click(choose);
+    const field = await screen.findByLabelText("Seed deadline");
+    expect(
+      zonedEpoch((field as HTMLInputElement).value, "Europe/Stockholm"),
+    ).toBeGreaterThan(nowSecs());
+    expect(
+      screen.getByRole("button", { name: "Open Round 1" }),
+    ).toBeInTheDocument();
+  });
+
+  it("never renders a default seed deadline in the past", async () => {
+    setUrl("?demo=1&state=seed-setup&view=mission");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const field = screen.getByLabelText("Seed deadline");
+    expect(
+      zonedEpoch((field as HTMLInputElement).value, "Europe/Stockholm"),
+    ).toBeGreaterThan(nowSecs());
+  });
+
   it("ties the claim reminder and round deadline errors to their fields", async () => {
     setUrl("?demo=1&view=setup&state=seed-setup&mode=Async");
     const { unmount } = render(<App />);
@@ -1605,6 +1636,36 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  it("offers Connect the bot before a bot exists and the test after", async () => {
+    setUrl("?demo=1&view=mission&state=empty&readiness=blocked&palette=1");
+    const { unmount } = render(<App />);
+    await screen.findByRole("heading", {
+      level: 1,
+      name: "Set up Monsquaz Swap",
+    });
+    const first = await screen.findByRole("dialog", { name: "Command palette" });
+    expect(
+      within(first).getByRole("option", { name: /connect the bot/i }),
+    ).toBeInTheDocument();
+    expect(
+      within(first).queryByRole("option", { name: /test the bot connection/i }),
+    ).toBeNull();
+    unmount();
+
+    setUrl("?demo=1&view=mission&palette=1");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
+    const second = await screen.findByRole("dialog", {
+      name: "Command palette",
+    });
+    expect(
+      within(second).queryByRole("option", { name: /connect the bot/i }),
+    ).toBeNull();
+    expect(
+      within(second).getByRole("option", { name: /test the bot connection/i }),
+    ).toBeInTheDocument();
+  });
+
   it("saves the current event and never creates a second one", async () => {
     setUrl("?demo=1&view=setup&state=seed-setup");
     render(<App />);
@@ -1703,16 +1764,26 @@ describe("App", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("shows the refusal from the engine and keeps the page", async () => {
+  it("ties a rounds refusal to the rounds field and holds Continue", async () => {
     setUrl("?demo=1&view=setup&state=seed-setup&setupProblem=1");
     render(<App />);
-    expect(
-      await screen.findByText(
-        "The event already has 6 exchange rounds. The length cannot go below that.",
-      ),
-    ).toBeInTheDocument();
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    const message =
+      "The event already has 6 exchange rounds. Keep at least 6, or change the rounds in the plan first.";
+    const field = screen.getByLabelText("Editing rounds");
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    const error = document.getElementById("rounds-error")!;
+    expect(error).toHaveTextContent(message);
+    expect(field.getAttribute("aria-describedby")).toContain("rounds-error");
+    const next = screen.getByRole("button", { name: "Continue" });
+    expect(next).toBeDisabled();
+    expect(next).toHaveAccessibleDescription(message);
     expect(screen.getByLabelText("Event name")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Continue" })).toBeInTheDocument();
+
+    // The offered fix works: keep at least 6.
+    fireEvent.change(field, { target: { value: "6" } });
+    expect(next).toBeEnabled();
+    expect(screen.queryByText(message, { exact: false })).not.toBeInTheDocument();
   });
 
   it("shows a revealed event without a save action", async () => {
@@ -1725,6 +1796,98 @@ describe("App", () => {
     expect(
       screen.queryByRole("button", { name: "Save changes" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("hides the empty change card after the reveal", async () => {
+    setUrl("?demo=1&view=setup&state=published");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(
+      screen.queryByRole("heading", { name: "What you can still change" }),
+    ).toBeNull();
+    expect(
+      screen.queryByText("The reveal is done, so the settings stay as they are."),
+    ).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "Locked settings" }),
+    ).toBeInTheDocument();
+  });
+
+  it("does not nest the readiness rows under Locked settings", async () => {
+    setUrl("?demo=1&view=setup");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    const locked = screen
+      .getByRole("heading", { name: "Locked settings" })
+      .closest("section")!;
+    expect(within(locked).queryByText("Readiness check")).toBeNull();
+    expect(screen.queryByRole("list", { name: "Readiness check" })).toBeNull();
+  });
+
+  it("reads quiet hours as hours of the day, not as a duration", async () => {
+    setUrl("?demo=1&view=setup");
+    const { unmount } = render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    for (const label of ["Quiet hours start", "Quiet hours end"]) {
+      const field = screen.getByLabelText(label);
+      expect(field.parentElement?.querySelector("span")).toBeNull();
+    }
+    unmount();
+
+    setUrl("?demo=1&view=setup&state=seed-setup");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    for (const label of ["Quiet hours start", "Quiet hours end"]) {
+      const field = screen.getByLabelText(label);
+      expect(field.parentElement?.querySelector("span")).toBeNull();
+    }
+  });
+
+  it("uses save words in edit mode and create words in create mode", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup&step=review");
+    const { unmount } = render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(
+      screen.getByText("Check the shape, then save your changes."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Check the shape, then create the event."),
+    ).toBeNull();
+    expect(screen.getByText("Check and save")).toBeInTheDocument();
+    expect(screen.queryByText("Check and create")).toBeNull();
+    unmount();
+
+    setUrl("?demo=1&view=setup&state=empty");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(screen.getByText("Check and create")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Event name"), {
+      target: { value: "Spring Swap" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(
+      screen.getByText("Check the shape, then create the event."),
+    ).toBeInTheDocument();
+  });
+
+  it("marks a setup step done by its state, not by its position", async () => {
+    setUrl("?demo=1&view=setup&state=empty");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    const stepButton = (label: string) =>
+      Array.from(
+        document.querySelectorAll<HTMLButtonElement>(".wizard-step"),
+      ).find((button) => button.textContent?.includes(label))!;
+    fireEvent.click(stepButton("Review"));
+    expect(stepButton("Basics")).toHaveAttribute("data-state", "next");
+    fireEvent.click(stepButton("Basics"));
+    fireEvent.change(screen.getByLabelText("Event name"), {
+      target: { value: "Spring Swap" },
+    });
+    fireEvent.click(stepButton("Review"));
+    expect(stepButton("Basics")).toHaveAttribute("data-state", "done");
   });
 
   it("creates the first event from an empty setup", async () => {

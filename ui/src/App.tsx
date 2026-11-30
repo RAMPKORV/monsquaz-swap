@@ -168,13 +168,8 @@ export default function App() {
   const [mission, setMission] = useState<MissionControl | null>(null);
   const [setup, setSetup] = useState<SetupData | null>(null);
   // A refusal or a failure from the last setup save (MSW-202). The demo
-  // preview opens this state with ?setupProblem.
-  const [setupProblem, setSetupProblem] = useState<string | null>(() =>
-    isDemoMode() &&
-    new URLSearchParams(window.location.search).has("setupProblem")
-      ? "The event already has 6 exchange rounds. The length cannot go below that."
-      : null,
-  );
+  // preview puts the rounds refusal on the field through the draft.
+  const [setupProblem, setSetupProblem] = useState<string | null>(null);
   const [people, setPeople] = useState<PeopleData | null>(null);
   const [plan, setPlan] = useState<PlanData | null>(null);
   const [revealPackage, setRevealPackage] = useState<RevealPackage | null>(null);
@@ -1655,6 +1650,7 @@ export default function App() {
         onAction={notify}
         onToggleTheme={toggleTheme}
         mode={mission?.event?.mode}
+        botConfigured={botSetUp}
       />
 
       {botDialogOpen && settings ? (

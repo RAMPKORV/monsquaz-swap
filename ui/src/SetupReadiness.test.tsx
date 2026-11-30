@@ -196,6 +196,88 @@ describe("First run readiness", () => {
   });
 });
 
+describe("First run order", () => {
+  function stepStates() {
+    return Array.from(document.querySelectorAll(".setup-steps li")).map(
+      (item) => item.getAttribute("data-state"),
+    );
+  }
+
+  function stepActions() {
+    return Array.from(document.querySelectorAll(".setup-steps li")).flatMap(
+      (item) =>
+        Array.from(item.querySelectorAll("button")).map(
+          (button) => button.textContent,
+        ),
+    );
+  }
+
+  it("makes the bot the only live step until it is connected", async () => {
+    setUrl("?demo=1&state=empty&readiness=blocked");
+    render(<App />);
+    await screen.findByRole("heading", {
+      level: 1,
+      name: "Set up Monsquaz Swap",
+    });
+
+    expect(stepStates()).toEqual(["current", "next", "next"]);
+    expect(stepActions()).toEqual([]);
+    const primary = screen.getByRole("button", { name: "Connect the bot" });
+    expect(primary).toBeInTheDocument();
+    // The note names the step after the primary action.
+    expect(
+      screen.getByText(/then choose the server and channels/i),
+    ).toBeInTheDocument();
+  });
+
+  it("agrees the next action is the channels when the bot is connected", async () => {
+    setUrl("?demo=1&state=empty&readiness=channels");
+    render(<App />);
+    await screen.findByRole("heading", {
+      level: 1,
+      name: "Set up Monsquaz Swap",
+    });
+
+    expect(stepStates()).toEqual(["done", "current", "next"]);
+    expect(stepActions()).toEqual([]);
+    expect(
+      screen.getByText(/then choose the event shape/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/then choose the server and channels/i),
+    ).not.toBeInTheDocument();
+  });
+
+  it("makes setup the live step only when the bot and channels are ready", async () => {
+    setUrl("?demo=1&state=empty&readiness=ready");
+    render(<App />);
+    await screen.findByRole("heading", {
+      level: 1,
+      name: "Set up Monsquaz Swap",
+    });
+
+    expect(stepStates()).toEqual(["done", "done", "current"]);
+    expect(stepActions()).toEqual([]);
+    expect(
+      screen.getByText(/choose the event name and shape/i),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps every step without a live action explained", async () => {
+    setUrl("?demo=1&state=empty&readiness=blocked");
+    render(<App />);
+    await screen.findByRole("heading", {
+      level: 1,
+      name: "Set up Monsquaz Swap",
+    });
+
+    for (const item of document.querySelectorAll(".setup-steps li")) {
+      expect(item.querySelector("button")).toBeNull();
+      expect(item.textContent?.trim().length ?? 0).toBeGreaterThan(0);
+    }
+  });
+});
+
 describe("Setup consistency", () => {
   it("shows the draft status as plain text, not a control", async () => {
     setUrl("?demo=1&view=setup&state=empty");
@@ -208,7 +290,7 @@ describe("Setup consistency", () => {
   });
 
   it("uses one numbering scale for the first-run steps", async () => {
-    setUrl("?demo=1&state=empty");
+    setUrl("?demo=1&state=empty&readiness=blocked");
     render(<App />);
     await screen.findByRole("heading", {
       level: 1,

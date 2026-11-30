@@ -9,7 +9,7 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, State};
 
-use swap_core::{AssignmentStatus, EventState, Membership, Role, RoundStatus};
+use swap_core::{AssignmentStatus, EventState, Membership, Role, RoundKind, RoundStatus};
 use swap_db::{
     AssignmentRepo, AuditRepo, AvailabilityRepo, Db, DeadlineRepo, EventRecord, EventRepo,
     ExpiryStateRepo, LateSeedRepo, MetaRepo, PackRepo, ParticipantRepo, PlanRepo, RestoreRepo,
@@ -636,6 +636,9 @@ pub struct SetupDataDto {
     editable: Vec<String>,
     /// A note from the last save, such as a cleared plan (MSW-202).
     notice: Option<String>,
+    /// The exchange rounds that a plan or an open round already needs. The
+    /// rounds field refuses a lower number before the save can.
+    min_exchange_rounds: u32,
 }
 
 #[derive(Debug, Serialize)]
@@ -1441,6 +1444,7 @@ fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, String> {
             locked_when: None,
             editable: editable_keys(SettingsLock::Open),
             notice: None,
+            min_exchange_rounds: 0,
         });
     };
     let settings: EventSettings = serde_json::from_str::<EventSettings>(&event.settings_json)
@@ -1456,7 +1460,23 @@ fn setup_data(db: &Db, host_timezone: &str) -> Result<SetupDataDto, String> {
         locked_when: lock.when().map(str::to_string),
         editable: editable_keys(lock),
         notice: None,
+        min_exchange_rounds: min_exchange_rounds(db, &event)?,
     })
+}
+
+/// The exchange rounds that the engine will not drop: the latest plan's
+/// rounds, or the rounds that already opened, whichever is larger.
+fn min_exchange_rounds(db: &Db, event: &EventRecord) -> Result<u32, String> {
+    let planned = PlanRepo::latest(db.conn(), &event.id)
+        .map_err(|error| error.to_string())?
+        .map(|plan| plan.rounds)
+        .unwrap_or(0);
+    let opened = RoundRepo::list_for_event(db.conn(), &event.id)
+        .map_err(|error| error.to_string())?
+        .iter()
+        .filter(|round| round.kind == RoundKind::Exchange && round.status != RoundStatus::Planned)
+        .count() as u32;
+    Ok(planned.max(opened))
 }
 
 fn editable_keys(lock: SettingsLock) -> Vec<String> {
@@ -5933,6 +5953,76 @@ mod tests {
             ..default_draft()
         };
         assert!(create_host_event(&db, bad).is_err());
+    }
+
+    #[test]
+    fn the_setup_reports_the_exchange_rounds_that_cannot_be_dropped() {
+        let (db, _directory) = test_db("setup-min-rounds");
+        create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Rounds Floor".to_string(),
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            setup_data(&db, "Europe/Stockholm")
+                .unwrap()
+                .min_exchange_rounds,
+            0
+        );
+
+        let event = current_event(&db).unwrap().unwrap();
+        PlanRepo::insert(
+            db.conn(),
+            &swap_db::PlanRecord {
+                event_id: event.id.clone(),
+                version: 1,
+                seed: 7,
+                rounds: 1,
+                settings_json: "{}".to_string(),
+                commitment: "commit-1".to_string(),
+                committed_at: 100,
+                reason: None,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            setup_data(&db, "Europe/Stockholm")
+                .unwrap()
+                .min_exchange_rounds,
+            1
+        );
+
+        // Two rounds already opened: the plan may say 1, the floor is 2.
+        for (round_no, status, closed_at) in [
+            (2, RoundStatus::Open, None),
+            (3, RoundStatus::Closed, Some(150)),
+        ] {
+            RoundRepo::insert(
+                db.conn(),
+                &swap_db::EventRoundRecord {
+                    event_id: event.id.clone(),
+                    round_no,
+                    kind: RoundKind::Exchange,
+                    status,
+                    opened_at: Some(100),
+                    closed_at,
+                    deadline_at: Some(200),
+                    original_deadline_at: Some(200),
+                    final_round: false,
+                    deadline_moves: 0,
+                },
+            )
+            .unwrap();
+        }
+        assert_eq!(
+            setup_data(&db, "Europe/Stockholm")
+                .unwrap()
+                .min_exchange_rounds,
+            2
+        );
     }
 
     #[test]

@@ -25,6 +25,7 @@ import { HandoverSheetDialog } from "../HandoverSheet";
 import { Icon } from "../icons";
 import {
   formatInstant,
+  formatStamp,
   formatWeekdayDay,
   nowSecs,
   formatZonedField,
@@ -921,11 +922,37 @@ function FirstRun({
   channelsReady: boolean;
   onAction: (label: string) => void;
 }) {
-  const nextAction = !botConfigured
-    ? "Connect the bot"
-    : !channelsReady
-      ? "Choose the server and channels"
-      : "Start setup";
+  // One live step at a time. The primary action, the note under it, and the
+  // step's own control always name the same next move.
+  const current = !botConfigured ? 0 : !channelsReady ? 1 : 2;
+  const nextAction =
+    current === 0
+      ? "Connect the bot"
+      : current === 1
+        ? "Choose the server and channels"
+        : "Start setup";
+  const note =
+    current === 0
+      ? "Then choose the server and channels."
+      : current === 1
+        ? "Then choose the event shape."
+        : "Choose the event name and shape next. Nothing is sent until you start the event.";
+  const items = [
+    {
+      title: botConfigured ? "Bot connected" : "Connect the bot",
+      copy: botConfigured
+        ? "The bot token is in secure system storage."
+        : "Add your own Discord bot token. It stays in secure system storage.",
+    },
+    {
+      title: "Choose the server and channels",
+      copy: "Pick the server, the announcement channel, and the reveal channel. Invite the bot with the shown permissions.",
+    },
+    {
+      title: "Set up the event",
+      copy: "Choose the name, the event shape, and the pack. Then people join by sending one track.",
+    },
+  ];
   return (
     <div className="view">
       <PageHeader
@@ -934,46 +961,32 @@ function FirstRun({
       />
       <div className="first-run">
         <ol className="setup-steps">
-          <li>
-            <span className="setup-steps__index">1</span>
-            <div>
-              <h2>{botConfigured ? "Bot connected" : "Connect the bot"}</h2>
-              <p>
-                {botConfigured
-                  ? "The bot token is in secure system storage. Map the server and channels next."
-                  : "Add your own Discord bot token. It stays in secure system storage."}
-              </p>
-            </div>
-          </li>
-          <li>
-            <span className="setup-steps__index">2</span>
-            <div>
-              <h2>Choose the server and channels</h2>
-              <p>
-                Pick the server, the announcement channel, and the reveal
-                channel. Invite the bot with the shown permissions.
-              </p>
-              {!channelsReady ? (
-                <button
-                  type="button"
-                  className="link-button"
-                  onClick={() => onAction("Choose the server and channels")}
-                >
-                  Choose the server and channels
-                </button>
-              ) : null}
-            </div>
-          </li>
-          <li>
-            <span className="setup-steps__index">3</span>
-            <div>
-              <h2>Collect seeds</h2>
-              <p>
-                People join by sending one track. Someone who joins without a
-                track can still edit other tracks.
-              </p>
-            </div>
-          </li>
+          {items.map((item, index) => {
+            const state =
+              index === current
+                ? "current"
+                : index < current
+                  ? "done"
+                  : "next";
+            return (
+              <li key={item.title} data-state={state}>
+                <span className="setup-steps__index">
+                  {state === "done" ? <Icon name="check" size={14} /> : index + 1}
+                </span>
+                <div>
+                  <h2>{item.title}</h2>
+                  <p>{item.copy}</p>
+                  <span className="visually-hidden">
+                    {state === "done"
+                      ? "Done. "
+                      : state === "current"
+                        ? "This step is next. "
+                        : "Not yet. "}
+                  </span>
+                </div>
+              </li>
+            );
+          })}
         </ol>
         <div className="first-run__action">
           <Button
@@ -983,9 +996,7 @@ function FirstRun({
           >
             {nextAction}
           </Button>
-          {botConfigured ? (
-            <p>Choose the event shape next. Nothing is sent until you start the event.</p>
-          ) : null}
+          <p>{note}</p>
         </div>
       </div>
     </div>
@@ -1086,9 +1097,14 @@ function SeedRoundCard({
   onExtendSeedDeadline: (deadlineAt: number) => Promise<void>;
 }) {
   const [pack, setPack] = useState<PackInfo | null>(null);
-  const [deadline, setDeadline] = useState(() =>
-    formatZonedField(event.seedDeadlineAt ?? defaultSeedDeadline(), zone),
+  // `null` means the field shows the default, which is computed at render and
+  // can never be in the past.
+  const [deadline, setDeadline] = useState<string | null>(() =>
+    event.seedDeadlineAt !== null
+      ? formatZonedField(event.seedDeadlineAt, zone)
+      : null,
   );
+  const [replacingDeadline, setReplacingDeadline] = useState(false);
   const [busy, setBusy] = useState(false);
   const [extending, setExtending] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
@@ -1105,7 +1121,9 @@ function SeedRoundCard({
   const [deadlineError, setDeadlineError] = useState<string | null>(null);
   // The field says it is invalid only after the host changes it.
   const [deadlineTouched, setDeadlineTouched] = useState(false);
-  const seedDeadlineAt = zonedEpoch(deadline, zone);
+  const effectiveDeadline =
+    deadline ?? formatZonedField(nextSeedDeadline(), zone);
+  const seedDeadlineAt = zonedEpoch(effectiveDeadline, zone);
   const seedDeadlineValid =
     Number.isFinite(seedDeadlineAt) &&
     seedDeadlineAt > nowSecs() + 60 &&
@@ -1115,12 +1133,24 @@ function SeedRoundCard({
     (deadlineTouched && !seedDeadlineValid
       ? "Choose a seed deadline from now up to one year ahead."
       : null);
+  // A stored deadline that already passed is not a live choice: it is history.
+  // One action replaces it with a future default.
+  const storedDeadlinePassed =
+    event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs();
+  const showDeadlineField =
+    event.seedRoundOpen || !storedDeadlinePassed || replacingDeadline;
 
   useEffect(() => {
     if (extending) {
       document.getElementById("seed-deadline-move")?.focus();
     }
   }, [extending]);
+
+  useEffect(() => {
+    if (replacingDeadline) {
+      document.getElementById("seed-deadline")?.focus();
+    }
+  }, [replacingDeadline]);
 
   // The next step asks; the card owns the file picker and the close dialog.
   useEffect(() => {
@@ -1170,7 +1200,7 @@ function SeedRoundCard({
   }
 
   async function openRound() {
-    const deadlineAt = zonedEpoch(deadline, zone);
+    const deadlineAt = zonedEpoch(effectiveDeadline, zone);
     if (!seedDeadlineValid) {
       setDeadlineError(
         "Choose a future seed deadline within the next year.",
@@ -1199,7 +1229,7 @@ function SeedRoundCard({
   }
 
   async function extend() {
-    const deadlineAt = zonedEpoch(deadline, zone);
+    const deadlineAt = zonedEpoch(effectiveDeadline, zone);
     if (!Number.isFinite(deadlineAt)) {
       setDeadlineError("Choose a date and a time for the seed deadline.");
       return;
@@ -1324,54 +1354,80 @@ function SeedRoundCard({
             </div>
           ) : null}
 
-          <div className="seed-round-row seed-round-row--field">
-            <Field
-              label="Seed deadline"
-              htmlFor="seed-deadline"
-              helpId="seed-deadline-help"
-              help="The default is 7 days after you open Round 1. A late seed does not count until you accept it."
-            >
-              <ZonedDateTimeInput
-                id="seed-deadline"
-                zone={zone}
-                describedBy={
-                  shownDeadlineError
-                    ? "seed-deadline-help seed-deadline-error"
-                    : "seed-deadline-help"
-                }
-                invalid={Boolean(shownDeadlineError)}
-                value={deadline}
-                onChange={(value) => {
-                  setDeadlineTouched(true);
-                  setDeadline(value);
+          {showDeadlineField ? (
+            <>
+              <div className="seed-round-row seed-round-row--field">
+                <Field
+                  label="Seed deadline"
+                  htmlFor="seed-deadline"
+                  helpId="seed-deadline-help"
+                  help="The default is one week ahead. A late seed does not count until you accept it."
+                >
+                  <ZonedDateTimeInput
+                    id="seed-deadline"
+                    zone={zone}
+                    describedBy={
+                      shownDeadlineError
+                        ? "seed-deadline-help seed-deadline-error"
+                        : "seed-deadline-help"
+                    }
+                    invalid={Boolean(shownDeadlineError)}
+                    value={effectiveDeadline}
+                    onChange={(value) => {
+                      setDeadlineTouched(true);
+                      setDeadline(value);
+                    }}
+                  />
+                </Field>
+                <Button
+                  id="open-seed-round"
+                  variant={ready ? "primary" : "secondary"}
+                  icon="play"
+                  onClick={openRound}
+                  disabled={busy || !ready || !seedDeadlineValid}
+                  describedBy={openBlocker ? "open-seed-blocker" : undefined}
+                >
+                  {asyncMode ? "Open seed intake" : "Open Round 1"}
+                </Button>
+              </div>
+              {openBlocker ? (
+                <p className="field-help" id="open-seed-blocker">
+                  {openBlocker}
+                </p>
+              ) : null}
+              {shownDeadlineError ? (
+                <p
+                  className="field-help field-help--danger"
+                  id="seed-deadline-error"
+                  role="alert"
+                >
+                  {shownDeadlineError}
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <div className="seed-round-row seed-round-row--field">
+              <div>
+                <strong>Seed deadline passed</strong>
+                <p className="field-help">
+                  {formatStamp(event.seedDeadlineAt!, zone)}. Late seeds wait
+                  for your review.
+                </p>
+              </div>
+              <Button
+                variant={ready ? "primary" : "secondary"}
+                icon="calendar"
+                onClick={() => {
+                  setDeadline(null);
+                  setDeadlineTouched(false);
+                  setDeadlineError(null);
+                  setReplacingDeadline(true);
                 }}
-              />
-            </Field>
-            <Button
-              id="open-seed-round"
-              variant={ready ? "primary" : "secondary"}
-              icon="play"
-              onClick={openRound}
-              disabled={busy || !ready || !seedDeadlineValid}
-              describedBy={openBlocker ? "open-seed-blocker" : undefined}
-            >
-              {asyncMode ? "Open seed intake" : "Open Round 1"}
-            </Button>
-          </div>
-          {openBlocker ? (
-            <p className="field-help" id="open-seed-blocker">
-              {openBlocker}
-            </p>
-          ) : null}
-          {shownDeadlineError ? (
-            <p
-              className="field-help field-help--danger"
-              id="seed-deadline-error"
-              role="alert"
-            >
-              {shownDeadlineError}
-            </p>
-          ) : null}
+              >
+                Choose a new deadline
+              </Button>
+            </div>
+          )}
         </>
       ) : (
         <>
@@ -1394,7 +1450,7 @@ function SeedRoundCard({
                   id="seed-deadline-move"
                   zone={zone}
                   describedBy="seed-deadline-move-help"
-                  value={deadline}
+                  value={effectiveDeadline}
                   onChange={setDeadline}
                 />
               </Field>
@@ -1515,6 +1571,7 @@ function SeedRoundCard({
   );
 }
 
-function defaultSeedDeadline() {
+/** The default deadline: one week ahead, so it is never in the past. */
+function nextSeedDeadline() {
   return Math.floor(nowSecs()) + 7 * 24 * 60 * 60;
 }

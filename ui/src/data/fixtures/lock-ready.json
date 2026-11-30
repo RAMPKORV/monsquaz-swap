@@ -85,6 +85,8 @@
           "id": "missing-seeds",
           "kind": "Seeds",
           "newDeadline": null,
+          "outageFrom": null,
+          "outageTo": null,
           "requestedHours": null,
           "roundNo": null,
           "title": "2 people still need a seed",

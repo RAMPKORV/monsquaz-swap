@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { gapLine, missionPhaseLine, quietLine } from "./phase";
+import { gapLine, joinCard, missionPhaseLine, quietLine } from "./phase";
 import { setNow } from "../../format";
 import type { EventSummary } from "../../types";
 
@@ -90,6 +90,74 @@ describe("quiet line", () => {
     expect(quietLine(event({}), "Europe/Stockholm")).toBe(
       "Nothing needs you. Open Round 4 when the work is in.",
     );
+  });
+});
+
+describe("join card phase", () => {
+  const now = 1_795_798_800;
+  beforeEach(() => setNow(now));
+  afterEach(() => setNow(null));
+
+  /** A phrase that sells a join the event no longer offers. */
+  const sellsJoin = (text: string) =>
+    /Joining is open|Make one track|before the seed deadline|Copy join instructions/.test(
+      text,
+    );
+
+  const joining = event({
+    stage: "Join phase",
+    phase: "seed-round",
+    round: 1,
+    seedRoundOpen: true,
+    seeded: 6,
+    participants: 12,
+    seedDeadlineAt: now + 3 * 86_400,
+  });
+
+  it("offers the seed step and the copy action while a person can join", () => {
+    const card = joinCard(joining);
+    expect(card.open).toBe(true);
+    expect(card.meta).toBe("Joining is open");
+    expect(card.open).toBe(true);
+    expect(card.seedStep).toContain("Make one track from the starter pack");
+    expect(card.note).toBeNull();
+  });
+
+  // Every closed state, with the phrase each one must never show.
+  const closed: Array<[string, Partial<EventSummary>, string]> = [
+    [
+      "the seed deadline passed",
+      { seedDeadlineAt: now - 3 * 3600 },
+      "Seed intake is closed",
+    ],
+    [
+      "every expected seed is in",
+      { seeded: 12 },
+      "Every expected seed is in",
+    ],
+    ["the roster is locked", { phase: "seed-complete", seedRoundOpen: false }, "roster is locked"],
+    ["the seed round has not opened", { phase: "setup", seedRoundOpen: false }, "not opened"],
+    [
+      "async intake closed",
+      { mode: "Async", seedDeadlineAt: now - 3 * 3600 },
+      "Seed intake is closed",
+    ],
+  ];
+
+  it.each(closed)("closes the join card when %s", (_name, overrides, note) => {
+    const card = joinCard(event({ ...joining, ...overrides }));
+    expect(card.open).toBe(false);
+    expect(card.open).toBe(false);
+    expect(card.seedStep).toBeNull();
+    expect(card.headline).toContain(note);
+    const shown = [card.meta, card.note ?? "", card.headline].join(" ");
+    expect(sellsJoin(shown)).toBe(false);
+  });
+
+  it("keeps an async join open while intake runs", () => {
+    const card = joinCard(event({ ...joining, mode: "Async" }));
+    expect(card.open).toBe(true);
+    expect(card.open).toBe(true);
   });
 });
 

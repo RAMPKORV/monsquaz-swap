@@ -18,6 +18,10 @@ export function JoinInstructions({
   primary = false,
   copyRequest = 0,
   hideCopy = false,
+  meta,
+  detail = messages.join.detail,
+  seedStep = messages.join.seedLabel,
+  note = null,
 }: {
   formats: string[];
   maxMib: number;
@@ -36,6 +40,14 @@ export function JoinInstructions({
   copyRequest?: number;
   /** Hide the card's own copy button while the next step carries it. */
   hideCopy?: boolean;
+  /** The state word the event gives the card: open, closed, or every seed in. */
+  meta?: string;
+  /** The line under the title. */
+  detail?: string;
+  /** Step 3, or null when seed intake has closed. */
+  seedStep?: string | null;
+  /** The line that replaces step 3 when intake has closed. */
+  note?: string | null;
 }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
   const timer = useRef<number | null>(null);
@@ -55,11 +67,13 @@ export function JoinInstructions({
     .filter(Boolean)
     .join("\n\n");
   const Heading = headingLevel === 3 ? "h3" : "h2";
-  const meta = preview
-    ? messages.join.preview
-    : closed
-      ? messages.join.closed
-      : messages.join.open;
+  const state =
+    meta ??
+    (preview
+      ? messages.join.preview
+      : closed
+        ? messages.join.closed
+        : messages.join.open);
 
   useEffect(() => {
     return () => {
@@ -102,9 +116,9 @@ export function JoinInstructions({
     <section className="card join-card" aria-labelledby="join-title">
       <div className="card__header">
         <Heading id="join-title">{messages.join.title}</Heading>
-        <span className="card__meta">{meta}</span>
+        <span className="card__meta">{state}</span>
       </div>
-      <p>{messages.join.detail}</p>
+      <p>{detail}</p>
       {showOpenBanner ? (
         <div className="banner banner--warn" role="status">
           This event uses an open schedule. Everyone can see who edits which
@@ -112,7 +126,9 @@ export function JoinInstructions({
           until the reveal.
         </div>
       ) : null}
-      {preview ? (
+      {note ? (
+        <p className="field-help">{note}</p>
+      ) : preview ? (
         <p className="field-help">{messages.join.previewHelp}</p>
       ) : closed ? (
         <p className="field-help">{messages.join.closed}</p>
@@ -127,11 +143,13 @@ export function JoinInstructions({
         <li>
           <p>{joinOptions(zone, mode, exchangeRounds, handoffPolicy)}</p>
         </li>
-        <li>
-          <p>
-            {messages.join.seedLabel} {messages.join.seedHelp}
-          </p>
-        </li>
+        {seedStep ? (
+          <li>
+            <p>
+              {seedStep} {messages.join.seedHelp}
+            </p>
+          </li>
+        ) : null}
       </ol>
       <div className="join-formats">
         <span>{messages.join.formats}</span>

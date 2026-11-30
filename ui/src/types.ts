@@ -24,6 +24,11 @@ export type Scenario =
   | "join-phase"
   | "join-late"
   | "join-open"
+  | "join-empty"
+  | "join-seeded"
+  | "join-closed"
+  | "join-offline"
+  | "fill-in-assigned"
   | "seed-setup"
   | "infeasible"
   | "flexible"
@@ -237,6 +242,9 @@ export type Decision = {
   holderId?: string | null;
   /** The holder's expiry strikes. */
   holderStrikes?: number;
+  /** The outage window of a welcome-back card (D-054). */
+  outageFrom?: number | null;
+  outageTo?: number | null;
 };
 
 export type ActivityEntry = {

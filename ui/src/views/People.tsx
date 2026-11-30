@@ -21,6 +21,7 @@ import {
   zonedEpoch,
 } from "../format";
 import { messages } from "../i18n";
+import { joinCard } from "./mission/phase";
 
 export function PeopleView({
   data,
@@ -330,7 +331,9 @@ export function PeopleView({
           }
           detail={
             rows.length === 0
-              ? "Joining is open. Share the join instructions. A person without a seed becomes a fill-in when the roster locks."
+              ? data.event && joinCard(data.event).open
+                ? "Joining is open. Share the join instructions. A person without a seed becomes a fill-in when the roster locks."
+                : "Join intake is closed. Open mission control to decide a late seed."
               : "Clear the search or choose another role or status."
           }
           action={

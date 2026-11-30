@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { Decision, MissionControl, RoundRow } from "../../types";
-import { Queue, buildQueue, type QueueHandlers } from "./Queue";
+import { Queue, buildQueue, rejoinLine, type QueueHandlers } from "./Queue";
 
 function decision(overrides: Partial<Decision>): Decision {
   return {
@@ -109,9 +109,15 @@ describe("buildQueue", () => {
     };
     const queue = buildQueue(asyncMission);
     expect(queue.map((item) => item.kind)).toEqual(["Late seed", "Late seed"]);
-    expect(queue[0].consequence).toContain("Accept adds track SLATE and Lou to the queue.");
+    expect(queue[0].consequence).toContain("Accept adds track SLATE and Lou to the event.");
     expect(queue[0].consequence).toContain("Lou gets 2 claims");
     expect(queue[0].consequence).toContain("needs 1 editor");
+    // Both outcomes name the track and what the person is told.
+    expect(queue[0].summary).toBe("Track SLATE waits for your review");
+    expect(queue[0].consequence).toContain(
+      "Decline tells Lou the host could not add the seed; Lou can still get a track to edit later.",
+    );
+    expect(queue[1].consequence).toContain("Track SFULL stays out of the event");
     const refused = buildQueue({
       ...asyncMission,
       lateSeeds: asyncMission.lateSeeds.slice(1),
@@ -192,5 +198,52 @@ describe("buildQueue", () => {
       screen.getByRole("button", { name: "Extend by the outage length" }),
     );
     expect(onDecision).toHaveBeenCalledWith(queue[0], "extend");
+  });
+
+  it("names who must join again and offers the message beside Extend", () => {
+    const from = 1_795_797_000;
+    const to = 1_795_807_800;
+    const queue = buildQueue(
+      mission([
+        decision({
+          id: "outage",
+          kind: "Outage",
+          decisionId: "evt:outage:1",
+          title: "The bot was offline for 3 hours",
+          detail:
+            "1 deadline passed while the bot was offline: track SP6SB8. It is on hold, so nothing expired. Extend 3 hours gives the time back, and the bot tells each holder the new deadline.",
+          actionLabel: "Extend 3 hours",
+          outageFrom: from,
+          outageTo: to,
+        }),
+      ]),
+    );
+    const outage = queue[0];
+    expect(outage.consequence).toContain(
+      "the bot tells each holder the new deadline",
+    );
+    expect(rejoinLine(from, to, "Europe/Stockholm")).toBe(
+      "Everyone who ran /swap join between Fri 27 Nov · 17:30 and Fri 27 Nov · 20:30, and got no answer, must run it again.",
+    );
+    const onDecision = vi.fn();
+    const onSendRejoinNote = vi.fn();
+    const handlers = { onDecision, onSendRejoinNote } as unknown as QueueHandlers;
+    render(
+      createElement(Queue, {
+        items: queue,
+        handlers,
+        empty: null,
+        timezone: "Europe/Stockholm",
+      }),
+    );
+    expect(
+      screen.getByText(
+        /Everyone who ran \/swap join between Fri 27 Nov · 17:30 and Fri 27 Nov · 20:30, and got no answer, must run it again\./,
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Send them the message" }));
+    expect(onSendRejoinNote).toHaveBeenCalledWith(outage);
+    fireEvent.click(screen.getByRole("button", { name: "Extend 3 hours" }));
+    expect(onDecision).toHaveBeenCalledWith(outage, "extend");
   });
 });

@@ -138,6 +138,11 @@ export function initialScenario(): Scenario {
     "join-phase",
     "join-late",
     "join-open",
+    "join-empty",
+    "join-seeded",
+    "join-closed",
+    "join-offline",
+    "fill-in-assigned",
     "seed-setup",
     "infeasible",
     "flexible",
@@ -796,6 +801,15 @@ export async function extendAfterOutage(decisionId: string): Promise<number> {
     return 0;
   }
   return invoke<number>("host_extend_after_outage", { decisionId });
+}
+
+/** Post the re-join note after an outage (D-054). */
+export async function sendOutageNote(decisionId: string): Promise<boolean> {
+  if (isDemoMode()) {
+    await pause(300);
+    return true;
+  }
+  return invoke<boolean>("host_send_outage_note", { decisionId });
 }
 
 /** Decide one expired offer (MSW-084, MSW-085). */

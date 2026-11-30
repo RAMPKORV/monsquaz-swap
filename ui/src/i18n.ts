@@ -40,6 +40,7 @@ export const messages = {
     copyFallback: "Select this text and copy it:",
     closed:
       "The roster is locked. These are the instructions this event used.",
+    closedDetail: "These are the instructions people used to join.",
     open: "Joining is open",
     preview: "Draft preview",
     previewHelp:

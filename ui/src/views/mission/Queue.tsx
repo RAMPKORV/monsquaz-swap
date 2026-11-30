@@ -32,6 +32,9 @@ export type QueueItem = {
   lateSeedId?: string;
   /** False when the host review refuses the late seed. */
   lateSeedAllowed?: boolean;
+  /** The outage window of a welcome-back card (D-054). */
+  outageFrom?: number | null;
+  outageTo?: number | null;
 };
 
 const priority: Record<QueueKind, number> = {
@@ -73,6 +76,8 @@ function fromDecision(decision: Decision, mode: "Classic" | "Async"): QueueItem 
     decision,
     trackCode: decision.trackCode,
     roundNo: decision.roundNo,
+    outageFrom: decision.outageFrom ?? null,
+    outageTo: decision.outageTo ?? null,
   };
 }
 
@@ -82,10 +87,12 @@ function plural(count: number, noun: string): string {
 
 function lateSeedItem(seed: LateSeed): QueueItem {
   const { allowed, reason, lateJoinerQuota, trackMinEditors } = seed.feasibility;
-  const decline = `Decline sends ${seed.displayName} a short note.`;
+  const name = seed.displayName;
+  // Both outcomes name the track and what the person is told.
+  const decline = `Decline tells ${name} the host could not add the seed; ${name} can still get a track to edit later.`;
   const quotas =
     lateJoinerQuota !== null && trackMinEditors !== null
-      ? ` ${seed.displayName} gets ${plural(lateJoinerQuota, "claim")}. The track needs ${plural(trackMinEditors, "editor")} and goes first until it has them.`
+      ? ` ${name} gets ${plural(lateJoinerQuota, "claim")}. The track needs ${plural(trackMinEditors, "editor")} and goes first until it has them.`
       : "";
   return {
     id: `late-seed-${seed.id}`,
@@ -93,13 +100,28 @@ function lateSeedItem(seed: LateSeed): QueueItem {
     title: `${seed.displayName} sent a late seed`,
     summary: `Track ${seed.trackCode} waits for your review`,
     consequence: allowed
-      ? `Accept adds track ${seed.trackCode} and ${seed.displayName} to the queue.${quotas} ${decline}`
-      : `${reason ?? "This seed cannot join."} You cannot accept this seed. ${decline}`,
+      ? `Accept adds track ${seed.trackCode} and ${name} to the event.${quotas} ${decline}`
+      : `${reason ?? "This seed cannot join."} Track ${seed.trackCode} stays out of the event. ${decline}`,
     at: seed.createdAt,
     trackCode: seed.trackCode,
     lateSeedId: seed.id,
     lateSeedAllowed: allowed,
   };
+}
+
+/** Who must run /swap join again after an outage: the people it never answered. */
+export function rejoinLine(
+  from: number,
+  to: number,
+  timezone?: string,
+): string {
+  return `Everyone who ran /swap join between ${formatInstant(
+    from,
+    timezone,
+  )} and ${formatInstant(
+    to,
+    timezone,
+  )}, and got no answer, must run it again.`;
 }
 
 /** Build the queue, most urgent first. */
@@ -171,10 +193,10 @@ export function buildQueue(mission: MissionControl): QueueItem[] {
       }
       continue;
     }
+    const item = lateSeedItem(seed);
     items.push({
-      ...lateSeedItem(seed),
-      consequence:
-        "Accept it to add the track to the event, or decline it. You can close the seed round after you decide.",
+      ...item,
+      consequence: `${item.consequence} You can close the seed round after you decide.`,
     });
   }
   const current = mission.rounds.find((row) => row.state === "current");
@@ -251,6 +273,8 @@ export type QueueHandlers = {
   /** Pass the track unchanged, which resolves the turn. */
   onPassFillIn: (item: QueueItem) => void;
   onLateSeed: (item: QueueItem, accept: boolean) => void;
+  /** The bot posts the re-join note in the announcement channel. */
+  onSendRejoinNote?: (item: QueueItem) => void;
   onOpenSettings: () => void;
   /** On the join page the next step carries the page's one primary action. */
   joinPrimary?: { label: string; icon: IconName; run: () => void } | null;
@@ -317,15 +341,26 @@ function Actions({
     }
     case "Outage":
       return (
-        <Button
-          variant={main}
-          icon="clock"
-          onClick={() => handlers.onDecision(item, "extend")}
-        >
-          {item.decision?.actionLabel.startsWith("Extend ")
-            ? item.decision.actionLabel
-            : "Extend by the outage length"}
-        </Button>
+        <>
+          <Button
+            variant={main}
+            icon="clock"
+            onClick={() => handlers.onDecision(item, "extend")}
+          >
+            {item.decision?.actionLabel.startsWith("Extend ")
+              ? item.decision.actionLabel
+              : "Extend by the outage length"}
+          </Button>
+          {item.outageFrom != null && item.outageTo != null ? (
+            <Button
+              variant="secondary"
+              icon="mail"
+              onClick={() => handlers.onSendRejoinNote?.(item)}
+            >
+              Send them the message
+            </Button>
+          ) : null}
+        </>
       );
     case "Expiry": {
       // Four equal choices, each with what it does (owner decision: no
@@ -581,7 +616,14 @@ export function Queue({
           <h2 className="queue__title" id="next-call-title" tabIndex={-1}>
             {expanded.title}
           </h2>
-          <p className="queue__consequence">{expanded.consequence}</p>
+          <p className="queue__consequence">
+            {expanded.consequence}
+            {expanded.kind === "Outage" &&
+            expanded.outageFrom != null &&
+            expanded.outageTo != null ? (
+              <> {rejoinLine(expanded.outageFrom, expanded.outageTo, timezone)}</>
+            ) : null}
+          </p>
         </div>
         <div className="queue__actions">
           <Actions item={expanded} handlers={handlers} primary={primary} timezone={timezone} />

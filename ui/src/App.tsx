@@ -44,6 +44,7 @@ import {
   decideDeadline,
   decideExpiry,
   extendAfterOutage,
+  sendOutageNote,
   decideExtension,
   decideLateSeed,
   dispatchAsyncWave,
@@ -810,6 +811,26 @@ export default function App() {
     }
   }
 
+  async function handleSendOutageNote(decision: Decision) {
+    if (demo) {
+      setToast("Preview: the bot would post the re-join note now.");
+      return;
+    }
+    if (!decision.decisionId) {
+      return;
+    }
+    try {
+      const queued = await sendOutageNote(decision.decisionId);
+      setToast(
+        queued
+          ? "The bot posts the note in the announcement channel. People who ran /swap join during the outage run it again."
+          : "Map the announcement channel in Settings first.",
+      );
+    } catch (error) {
+      showError(`Could not send the note. ${errorDetail(error)}`);
+    }
+  }
+
   async function handleStartEvent() {
     if (demo) {
       setToast("Preview: the schedule is locked and the event starts.");
@@ -1020,6 +1041,11 @@ export default function App() {
         botConfigured={settings ? settings.botConfigured : true}
         onAction={notify}
         onDecision={handleDecision}
+        onSendRejoinNote={(item) => {
+          if (item.decision) {
+            void handleSendOutageNote(item.decision);
+          }
+        }}
         onNavigate={(next) => setView(next)}
         onUploadPack={handleUploadPack}
         onOpenSeedRound={handleOpenSeedRound}

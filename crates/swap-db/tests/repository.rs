@@ -407,6 +407,8 @@ fn files_round_trip() {
         scrub_summary_json: "{\"song_name\":true}".to_string(),
         created_at: 1_000,
         source: "participant".to_string(),
+        basis_version: None,
+        extra_material: false,
     };
     FileRepo::insert(db.conn(), &file).unwrap();
     let files = FileRepo::list_for_track(db.conn(), "evt-1", "T01").unwrap();

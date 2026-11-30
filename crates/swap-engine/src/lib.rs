@@ -10,6 +10,7 @@ mod copy;
 pub mod delivery;
 pub mod effects;
 pub mod engine;
+pub mod exports;
 pub mod fill_in;
 pub mod fill_in_chain;
 pub mod handover;
@@ -59,6 +60,11 @@ pub use engine::{
     start_event_accepting_gaps, start_event_with_channel, submit, submit_attachment,
     submit_for_participant, tick_deadlines, titles_waiting, unresolved_turns, upload_pack,
     verify_commitment,
+};
+pub use exports::{
+    ExportError, KeepsakeBatch, KeepsakeFolder, Runbook, RunbookDeadline, RunbookRecovery,
+    RunbookSetting, RunbookStep, ZipEntry, keepsakes, runbook, runbook_html, runbook_markdown,
+    runbook_zip, zip_bytes,
 };
 pub use fill_in::{
     FillInCandidate, FillInIneligible, FillInOutcome, FillInReview, FillInTier, WaitingFillIn,

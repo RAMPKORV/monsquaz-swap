@@ -820,7 +820,9 @@ describe("App", () => {
     const field = screen.getByLabelText("Track title");
     fireEvent.change(field, { target: { value: "New Name" } });
     fireEvent.click(screen.getByRole("button", { name: "Save title" }));
-    expect(await screen.findByText("Track title saved.")).toBeInTheDocument();
+    // The durable result is the heading. The confirmation is a toast that
+    // expires after 5 s, so asserting it here failed whenever CI was slow
+    // enough for the save to outlive it.
     expect(
       await screen.findByRole("heading", { level: 2, name: "New Name" }),
     ).toBeInTheDocument();

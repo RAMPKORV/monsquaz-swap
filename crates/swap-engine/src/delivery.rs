@@ -125,6 +125,20 @@ pub enum PendingDelivery {
         event_id: String,
         content: String,
     },
+    /// The persistent track card (MSW-235). The first send goes through the
+    /// outbox, so a crash cannot lose it. Later changes edit the message that
+    /// the worker records under [`track_card_meta_key`].
+    TrackCard {
+        user_id: String,
+        event_id: String,
+        content: String,
+        buttons: Vec<Button>,
+    },
+}
+
+/// The Meta key that holds the message id of one person's track card.
+pub(crate) fn track_card_meta_key(event_id: &str, user_id: &str) -> String {
+    format!("participant.card.{event_id}.{user_id}")
 }
 
 /// The text of the restore DM. It names no other participant.
@@ -247,6 +261,7 @@ impl PendingDelivery {
             | Self::ClaimReminder { user_id, .. }
             | Self::Restore { user_id, .. }
             | Self::RevealDm { user_id, .. }
+            | Self::TrackCard { user_id, .. }
             | Self::Left { user_id, .. } => Some(user_id),
             Self::Channel { .. } | Self::ChannelFile { .. } | Self::HostAlert { .. } => None,
         }
@@ -266,6 +281,7 @@ impl PendingDelivery {
             Self::ClaimReminder { .. } => "claim_reminder",
             Self::ChannelFile { .. } => "channel_file",
             Self::RevealDm { .. } => "reveal_dm",
+            Self::TrackCard { .. } => "track_card",
         }
     }
 
@@ -327,6 +343,11 @@ impl PendingDelivery {
             Self::RevealDm {
                 user_id, event_id, ..
             } => format!("reveal_dm:{event_id}:{user_id}"),
+            // One durable first card per person and event. A later card edits
+            // the message id in Meta, not a new row.
+            Self::TrackCard {
+                user_id, event_id, ..
+            } => format!("track_card:{event_id}:{user_id}"),
         }
     }
 
@@ -662,6 +683,11 @@ impl DeliveryWorker {
                 content,
                 buttons: stored,
                 ..
+            }
+            | PendingDelivery::TrackCard {
+                content,
+                buttons: stored,
+                ..
             } => {
                 buttons = stored.clone();
                 content.clone()
@@ -685,7 +711,7 @@ impl DeliveryWorker {
                 return Ok(false);
             }
         };
-        discord
+        let message = discord
             .send_channel_message(
                 &thread,
                 OutboundMessage {
@@ -696,6 +722,18 @@ impl DeliveryWorker {
                 },
             )
             .await?;
+        if let PendingDelivery::TrackCard {
+            user_id, event_id, ..
+        } = delivery
+        {
+            let db = db_guard(self);
+            MetaRepo::set(
+                db.conn(),
+                &track_card_meta_key(event_id, user_id),
+                &message.0,
+            )
+            .map_err(|error| DiscordError::Other(error.to_string()))?;
+        }
         Ok(true)
     }
 
@@ -799,6 +837,22 @@ impl DeliveryWorker {
                             "host_alert.skipped",
                             None,
                             "{\"reason\":\"no host alert channel\"}",
+                        )?;
+                    }
+                    // Record the card's message id before the row is marked
+                    // sent. A crash between the two retries the row, and a
+                    // later refresh edits the recorded message.
+                    if let (
+                        PendingDelivery::TrackCard {
+                            user_id, event_id, ..
+                        },
+                        Some(message_id),
+                    ) = (&delivery, &message_id)
+                    {
+                        MetaRepo::set(
+                            db.conn(),
+                            &track_card_meta_key(event_id, user_id),
+                            &message_id.0,
                         )?;
                     }
                     if let Some(user_id) = user_of(&delivery)
@@ -1224,6 +1278,12 @@ async fn deliver(
             user_id,
             content,
             buttons,
+        }
+        | PendingDelivery::TrackCard {
+            user_id,
+            content,
+            buttons,
+            ..
         } => discord
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
@@ -1325,6 +1385,7 @@ fn user_of(delivery: &PendingDelivery) -> Option<&str> {
         | PendingDelivery::ClaimReminder { user_id, .. }
         | PendingDelivery::Restore { user_id, .. }
         | PendingDelivery::RevealDm { user_id, .. }
+        | PendingDelivery::TrackCard { user_id, .. }
         | PendingDelivery::Left { user_id, .. } => Some(user_id),
         PendingDelivery::Channel { .. }
         | PendingDelivery::ChannelFile { .. }

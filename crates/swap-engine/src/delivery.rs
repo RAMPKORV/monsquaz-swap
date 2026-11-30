@@ -302,7 +302,10 @@ impl PendingDelivery {
             | Self::ButtonDm {
                 user_id, content, ..
             } => {
-                format!("dm:{user_id}:{now}:{}", sha256_hex(content.as_bytes()))
+                // MSW-253: the clock is not part of the key. A reconnect, a
+                // retry, or a restore replays the same receipt, and the person
+                // must get it once. The recipient and the text identify it.
+                format!("dm:{user_id}:{}", sha256_hex(content.as_bytes()))
             }
             Self::Offer {
                 event_id,
@@ -1710,6 +1713,43 @@ mod tests {
     }
 
     #[test]
+    fn the_same_message_to_the_same_person_is_one_outbox_row() {
+        // MSW-253: a reconnect or a retry replays the same receipt. The outbox
+        // key drops the clock, so the person gets one DM, not two.
+        let db = database();
+        for now in [10, 40] {
+            enqueue(
+                &db,
+                &PendingDelivery::Dm {
+                    user_id: "u1".to_string(),
+                    content: "Seed received for track S7F3A.".to_string(),
+                },
+                now,
+            );
+        }
+        let rows = DeliveryRepo::pending(db.conn(), 10).unwrap();
+        assert_eq!(rows.len(), 1, "one row for one message");
+        // A different person, or different text, is still a new row.
+        enqueue(
+            &db,
+            &PendingDelivery::Dm {
+                user_id: "u2".to_string(),
+                content: "Seed received for track S7F3A.".to_string(),
+            },
+            50,
+        );
+        enqueue(
+            &db,
+            &PendingDelivery::Dm {
+                user_id: "u1".to_string(),
+                content: "Got your edit of track S7F3A.".to_string(),
+            },
+            60,
+        );
+        assert_eq!(DeliveryRepo::pending(db.conn(), 10).unwrap().len(), 3);
+    }
+
+    #[test]
     fn the_offer_is_one_line_with_no_code_and_no_rule() {
         let text = offer_content(1_764_412_800);
         assert_eq!(text, "A track for you. Due <t:1764412800:f>.");
@@ -1817,12 +1857,14 @@ mod tests {
         assert_eq!(discord.sent_dms().len(), 1);
         assert_eq!(DeliveryRepo::count_pending(db.conn()).unwrap(), 0);
 
+        // A retry or a reconnect replays the same message. The person gets it
+        // once, however much later the replay arrives (MSW-253).
         enqueue(&db, &delivery, 30);
         let report = dispatch_pending(&db, &store, &discord, 40, 10)
             .await
             .unwrap();
-        assert_eq!(report.sent, 1);
-        assert_eq!(discord.sent_dms().len(), 2);
+        assert_eq!(report.sent, 0);
+        assert_eq!(discord.sent_dms().len(), 1);
     }
 
     #[tokio::test]

@@ -4126,15 +4126,10 @@ pub fn open_round(
     }
     // MSW-213: a round closes only when every turn in it is resolved. The
     // next round is the one control that closes this one, so it refuses while
-    // a turn still has no submission, skip resolution, or host pass.
-    for previous in 0..round {
-        if let Some(turn) = unresolved_turns(db, event_id, previous)?.first() {
-            return Err(EngineError::TurnUnresolved {
-                round: turn.round,
-                track: turn.track_code.clone(),
-            });
-        }
-    }
+    // a turn still has a submission to make or a person to appoint. A turn
+    // that no person can take is stranded, and opening passes it unchanged
+    // (MSW-253): the host never meets an irreversible confirm as the only
+    // way forward.
     let settings = parse_settings(&event)?;
     let planned = PlanRepo::list_assignments(db.conn(), event_id, plan.version)?;
     let for_round: Vec<&PlanAssignmentRecord> = planned
@@ -4215,6 +4210,9 @@ pub fn open_round(
         if seed_round.status != RoundStatus::Closed {
             return Err(EngineError::SeedRoundNotOpen);
         }
+    }
+    for previous in 0..round {
+        pass_stranded_round(&transaction, event_id, previous, &settings, now)?;
     }
     RoundRepo::close_open_rounds(&transaction, event_id, now)?;
     crate::fill_in_chain::on_round_open(&transaction, event_id, now)?;
@@ -5322,15 +5320,13 @@ pub fn reveal_with_channel(
         });
     }
     // MSW-213: the reveal names the exact turn that still needs a resolution
-    // instead of a generic "resolve it in mission control".
+    // instead of a generic "resolve it in mission control". A turn that no
+    // person can take is stranded, and the reveal passes it unchanged
+    // (MSW-253).
+    let settings = parse_settings(&current)?;
     if let Some(plan) = PlanRepo::latest(&transaction, event_id)? {
         for round in 0..plan.rounds {
-            if let Some(turn) = unresolved_turns_conn(&transaction, event_id, round)?.first() {
-                return Err(EngineError::TurnUnresolved {
-                    round: turn.round,
-                    track: turn.track_code.clone(),
-                });
-            }
+            pass_stranded_round(&transaction, event_id, round, &settings, now)?;
         }
     }
     let pending = LateSeedRepo::list_pending(&transaction, event_id)?.len();
@@ -7620,6 +7616,37 @@ pub(crate) fn unresolved_turns_conn(
         }
     }
     Ok(unresolved)
+}
+
+/// Pass each unresolved turn in one round that no person can take, and refuse
+/// the first turn that still has a candidate. The next round and the reveal
+/// call it inside their transaction, so a stranded track stays empty without
+/// a separate host confirmation (MSW-253).
+pub(crate) fn pass_stranded_round(
+    conn: &Connection,
+    event_id: &str,
+    round_index: u32,
+    settings: &EventSettings,
+    now: i64,
+) -> Result<(), EngineError> {
+    for turn in unresolved_turns_conn(conn, event_id, round_index)? {
+        if crate::fill_in::no_fill_in_candidates(
+            conn,
+            event_id,
+            &turn.track_code,
+            round_index,
+            settings,
+            now,
+        )? {
+            crate::fill_in_chain::pass_in(conn, event_id, &turn.track_code, turn.round, now)?;
+        } else {
+            return Err(EngineError::TurnUnresolved {
+                round: turn.round,
+                track: turn.track_code,
+            });
+        }
+    }
+    Ok(())
 }
 
 /// The slots that the host explicitly passed unchanged, keyed by domain round

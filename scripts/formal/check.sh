@@ -744,7 +744,7 @@ run_inbound_property_mutation "a reconnect skips the backfill" "NoLostMessage" \
 
 echo "TLA+ guidance PR model"
 run_tlc specs/tla/SwapGuidancePR.cfg specs/tla/SwapGuidance.tla
-for witness in NeverOverdue NeverInvited NeverFillDecision NeverRevealTask NeverRefusal NeverRevealed; do
+for witness in NeverOverdue NeverInvited NeverFillDecision NeverRevealTask NeverRefusal NeverRevealed NeverStrandedOpen; do
   run_guidance_witness "$witness"
 done
 run_guidance_mutation "state leaves the domain" "TypeOK" \
@@ -776,11 +776,14 @@ run_guidance_mutation "mission control hides the reveal step" "HostTaskAnnounced
   'reveal     |-> [task |-> "reveal", actions |-> {"reveal"}' \
   'reveal     |-> [task |-> "none", actions |-> {"reveal"}'
 run_guidance_mutation "the open-round line says nothing needs the host" "HostTaskAnnounced" \
-  'open_round |-> [task |-> "open_round", actions |-> {"open_round"}, src |-> "ui/src/views/mission/phase.ts", says |-> "is ready. Open it when you are."]' \
-  'open_round |-> [task |-> "none", actions |-> {"open_round"}, src |-> "ui/src/views/mission/phase.ts", says |-> "Nothing needs you. R03 is ready when you are."]'
+  'open_round |-> [task |-> "open_round", actions |-> {"open_round", "pass"}, src |-> "ui/src/views/mission/phase.ts", says |-> "is ready. Open it when you are."]' \
+  'open_round |-> [task |-> "none", actions |-> {"open_round", "pass"}, src |-> "ui/src/views/mission/phase.ts", says |-> "Nothing needs you. R03 is ready when you are."]'
 run_guidance_mutation "the fill-in card has no Pass action" "HostNoDeadEnd" \
   'fill    |-> {"assign_fill", "pass"}' \
   'fill    |-> {"assign_fill"}'
+run_guidance_mutation "the open-round card offers only the pass" "HostNoDeadEnd" \
+  'open_round |-> [task |-> "open_round", actions |-> {"open_round", "pass"}' \
+  'open_round |-> [task |-> "open_round", actions |-> {"pass"}'
 run_guidance_mutation "the reveal card skips the channel step" "HostNoDeadEnd" \
   'reveal_map |-> [task |-> "reveal", actions |-> {"map_channel"}' \
   'reveal_map |-> [task |-> "reveal", actions |-> {"reveal"}'

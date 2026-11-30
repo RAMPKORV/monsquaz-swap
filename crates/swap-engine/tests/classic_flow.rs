@@ -4126,11 +4126,14 @@ fn a_round_with_an_expired_turn_does_not_close_until_the_host_passes_it() {
     use swap_engine::{pass_fill_in_unchanged, tick_deadlines};
 
     let settings = EventSettings {
+        rounds: Some(2),
         round_window_secs: 100,
         final_round_window_secs: 100,
         ..EventSettings::default()
     };
-    let fixture = Fixture::with_settings(3, 0, settings);
+    // Four people and two rounds leave one person free for a fill-in on the
+    // expired track, so this turn has a candidate.
+    let fixture = Fixture::with_settings(4, 0, settings);
     fixture.lock_and_schedule();
     fixture.start();
     let offers = fixture.open(0);
@@ -4198,6 +4201,71 @@ fn a_round_with_an_expired_turn_does_not_close_until_the_host_passes_it() {
     );
     assert!(open_round(&fixture.db, EVENT, 1, due + 3).is_ok());
     let _ = expired_user;
+}
+
+#[test]
+fn a_round_with_only_stranded_turns_opens_and_passes_them() {
+    let settings = EventSettings {
+        round_window_secs: 100,
+        final_round_window_secs: 100,
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(3, 0, settings);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open(0);
+    // Nobody claims, so no offer has an owner and no person finished a turn.
+    // No person can take an empty track: every turn is stranded.
+    let deadline = offers
+        .iter()
+        .map(|(_, assignment_id, _)| {
+            AssignmentRepo::get(fixture.db.conn(), assignment_id)
+                .unwrap()
+                .unwrap()
+                .claim_deadline_at
+                .unwrap_or(T4)
+        })
+        .max()
+        .unwrap();
+    tick_deadlines(&fixture.db, deadline).unwrap();
+    assert_eq!(
+        swap_engine::unresolved_turns(&fixture.db, EVENT, 0)
+            .unwrap()
+            .len(),
+        3
+    );
+    for (_, assignment_id, _) in &offers {
+        let assignment = AssignmentRepo::get(fixture.db.conn(), assignment_id)
+            .unwrap()
+            .unwrap();
+        assert!(
+            swap_engine::fill_in_candidates(
+                &fixture.db,
+                EVENT,
+                &assignment.track_code,
+                2,
+                deadline
+            )
+            .unwrap()
+            .is_empty(),
+            "no person can take a stranded track"
+        );
+    }
+
+    // The next round is one host action. It passes each stranded track
+    // unchanged and opens, so the host never meets a dead end (MSW-253).
+    assert!(open_round(&fixture.db, EVENT, 1, deadline + 1).is_ok());
+    assert!(
+        swap_engine::unresolved_turns(&fixture.db, EVENT, 0)
+            .unwrap()
+            .is_empty()
+    );
+    let passes = AuditRepo::list_for_event(fixture.db.conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .filter(|entry| entry.action == "Fill-in passed unchanged")
+        .count();
+    assert_eq!(passes, 3, "one audit row per passed track");
 }
 
 #[test]

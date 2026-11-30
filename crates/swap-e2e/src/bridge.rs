@@ -147,6 +147,23 @@ async fn invoke(State(bridge): State<Arc<Bridge>>, Json(request): Json<InvokeReq
             bridge.app.gateway_health(),
         ));
     }
+    // The pill reads the same gateway as mission control (MSW-236). The host
+    // command has no gateway field, so the bridge reports it here.
+    if request.command == "host_bot_status" {
+        let status = host.dispatch(&db, &request.command, &request.args);
+        return reply(status.map(|mut status| {
+            if let Some(health) = bridge.app.gateway_health() {
+                status["gateway"] = json!({
+                    "state": health.state.as_str(),
+                    "attempt": health.attempt,
+                    "lastError": health.last_error,
+                    "connectedAt": health.connected_at,
+                    "handlerErrors": health.handler_errors,
+                });
+            }
+            status
+        }));
+    }
     reply(host.dispatch(&db, &request.command, &request.args))
 }
 

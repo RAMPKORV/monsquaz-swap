@@ -57,6 +57,22 @@ test("the join, pack, and reminder copy a phone participant reads", async ({
     await participant(bridge, "join", user);
     await participant(bridge, "seed", user);
   }
+  // The intake worker stores the seed files. Wait until the roster is whole,
+  // or the roster lock sees a partial roster and plans too few rounds.
+  await waitFor(
+    "the seeded roster",
+    async () => {
+      const counts = (await bridgeValue(bridge, "/api/control/state")) as {
+        participants: number;
+        tracks: number;
+      };
+      return counts.participants === PEOPLE.length &&
+        counts.tracks === PEOPLE.length
+        ? `${counts.participants}/${counts.tracks}`
+        : undefined;
+    },
+    120_000,
+  );
   const joinDm = await waitFor("the join DM", async () =>
     (await dms(bridge, "mira")).find((text) => text.includes("You're in.")),
   );

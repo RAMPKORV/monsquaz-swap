@@ -97,7 +97,7 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
   // --- Create the async event -----------------------------------------
   await page.getByRole("button", { name: "1 Setup", exact: true }).click();
   await page.locator("#event-name").fill("Sunday Slow Swap");
-  await page.getByRole("radio", { name: /Async/ }).click();
+  await page.getByRole("radio", { name: /Queue/ }).click();
   await shot(page, dir, 3, "setup-basics-async-mode");
   await page.locator("#async-settings").scrollIntoViewIfNeeded();
   await shot(page, dir, 4, "setup-async-fields-defaults");
@@ -143,7 +143,7 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
   await read(page, "seed intake with four seeds");
 
   await page
-    .getByRole("button", { name: /^(Lock roster|Close seed (intake|round) and lock roster)$/ })
+    .getByRole("button", { name: /^(Close joining|Lock roster|Close seed (intake|round) and lock roster)$/ })
     .first()
     .click();
   await shot(page, dir, 12, "lock-roster-dialog");
@@ -153,7 +153,7 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
     .click();
   await expect(page.locator(".toast")).toContainText(/Seed (round|intake) closed\./);
   await shot(page, dir, 13, "roster-locked");
-  await page.getByRole("button", { name: "Start async queue" }).click();
+  await page.getByRole("button", { name: "Start queue" }).click();
   await waitEvent(bridge, "Active");
   await page.reload();
   await expect(page.getByRole("heading", { name: "Queue" })).toBeVisible();

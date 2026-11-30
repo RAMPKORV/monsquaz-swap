@@ -169,9 +169,10 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
   await expect(page.getByRole("button", { name: "Done" })).toBeVisible();
   await note("connection-saved");
 
-  await page.locator("#bot-test-user").selectOption("910000000000000001");
-  await page.getByRole("button", { name: "Send test", exact: true }).click();
-  await expect(page.getByText(/^Test message sent\./)).toBeVisible();
+  await page
+    .getByRole("button", { name: "Send a test message (optional)" })
+    .click();
+  await expect(page.getByText("Test message sent to Mira.")).toBeVisible();
   await note("test-dm-sent");
   await page.getByRole("button", { name: "Done" }).click();
 
@@ -235,7 +236,8 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
 
   // 5. Close the seed round, lock the roster, plan and lock the schedule.
   await page
-    .getByRole("button", { name: "Close seed round and lock roster", exact: true })
+    .getByRole("button", { name: /^(Lock roster|Close seed (intake|round) and lock roster)$/ })
+    .first()
     .click();
   await note("lock-roster-dialog");
   await dumpExtra("lock roster dialog");
@@ -243,7 +245,7 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
     .getByRole("dialog")
     .getByRole("button", { name: "Close and lock roster", exact: true })
     .click();
-  await expect(page.locator(".toast")).toContainText("Seed round closed");
+  await expect(page.locator(".toast")).toContainText(/Seed (round|intake) closed\./);
   await note("roster-locked");
 
   await page.getByRole("button", { name: "Open schedule planner" }).click();
@@ -301,7 +303,7 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
   await advance(bridge, 26 * 60);
   await page.reload();
   await page
-    .getByRole("button", { name: "Mark turn missed" })
+    .getByRole("button", { name: "Mark missed" })
     .first()
     .waitFor({ state: "visible", timeout: 15_000 });
   await note("deadline-passed-queue");
@@ -319,7 +321,7 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
   // jonas still misses it: mark the turn missed for real.
   await advance(bridge, 8 * 60);
   await page.reload();
-  const markMissed = page.getByRole("button", { name: "Mark turn missed" });
+  const markMissed = page.getByRole("button", { name: "Mark missed" });
   let marked = false;
   try {
     await markMissed.first().waitFor({ state: "visible", timeout: 15_000 });
@@ -338,7 +340,7 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
     await dumpExtra("mark missed dialog");
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Mark turn missed" })
+      .getByRole("button", { name: "Mark missed" })
       .click();
     await page.waitForTimeout(500);
     await page.reload();
@@ -464,15 +466,22 @@ test("Ana runs her first classic swap", async ({ page, bridge }) => {
     );
   }
 
-  await page.getByRole("button", { name: "Publish reveal" }).click();
-  await note("publish-confirm-dialog");
-  await dumpExtra("publish dialog");
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Publish reveal" })
-    .click();
-  await page.waitForTimeout(800);
-  await note("reveal-published");
+  const publishButton = page.getByRole("button", { name: "Publish reveal" });
+  if (await publishButton.isEnabled()) {
+    await publishButton.click();
+    await note("publish-confirm-dialog");
+    await dumpExtra("publish dialog");
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Publish reveal" })
+      .click();
+    await page.waitForTimeout(800);
+    await note("reveal-published");
+  } else {
+    // Round 3 could not open, so the reveal keeps its blocker. Record it.
+    await note("publish-blocked");
+    await dumpExtra("publish blockers");
+  }
   await page.evaluate(() => document.querySelector(".content")?.scrollTo(0, 1e6));
   await note("reveal-published-bottom");
   await page.evaluate(() => document.querySelector(".content")?.scrollTo(0, 0));

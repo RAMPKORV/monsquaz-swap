@@ -10,7 +10,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { bridgeToken, bridgeValue, type Bridge } from "./support";
+import { bridgeToken, bridgeValue, control, type Bridge } from "./support";
 
 export const repoRoot = resolve(import.meta.dirname, "../..");
 
@@ -176,7 +176,8 @@ export async function seedPeople(
 export async function lockRosterAndPlan(page: Page): Promise<void> {
   await page.reload();
   await page
-    .getByRole("button", { name: "Close seed round and lock roster", exact: true })
+    .getByRole("button", { name: /^(Lock roster|Close seed (intake|round) and lock roster)$/ })
+    .first()
     .click();
   await page
     .getByRole("dialog")

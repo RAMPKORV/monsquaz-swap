@@ -32,7 +32,9 @@ test("a blocked DM falls back to a private thread the host can see", async ({
   await openFirstExchange(page);
 
   const offer = await waitFallbackPost(bridge, "mira", /is available/);
-  expect(offer.content).toMatch(/^Track [A-Z0-9]+ is available\. Claim before/);
+  expect(offer.content).toMatch(
+    /^Track [A-Z0-9]+ is available\. If you claim it, the file comes to you\./,
+  );
 
   // The offer is still claimable from the thread.
   await control(bridge, "claim", "mira");

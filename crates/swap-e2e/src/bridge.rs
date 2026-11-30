@@ -69,7 +69,10 @@ pub async fn run() -> Result<(), String> {
         bot_owner_id: "910000000000000001".to_string(),
         bot_owner_name: "Mira".to_string(),
     };
-    let host = E2eHost::new(app.workspace.root().to_path_buf(), defaults);
+    let mut host = E2eHost::new(app.workspace.root().to_path_buf(), defaults);
+    // The browser reads the bot state through host_bot_status. The bridge runs
+    // the gateway, so it reports the same health that Mission control sees.
+    host.set_gateway(app.gateway_health());
     let state = Arc::new(Bridge {
         app,
         host: Mutex::new(host),
@@ -383,7 +386,10 @@ struct UserQuery {
 
 /// One bot DM with its text and the component custom ids, for a playtest
 /// that reads the copy and presses what the bot showed.
-async fn control_dm_read(State(bridge): State<Arc<Bridge>>, Query(query): Query<UserQuery>) -> Response {
+async fn control_dm_read(
+    State(bridge): State<Arc<Bridge>>,
+    Query(query): Query<UserQuery>,
+) -> Response {
     let Some(user) = bridge.app.sim.participant(&query.user) else {
         return reply(Err("unknown participant".to_string()));
     };
@@ -713,10 +719,42 @@ async fn control_gateway(
     Json(request): Json<GatewayRequest>,
 ) -> Response {
     bridge.app.sim.set_offline(!request.online);
-    if request.online
-        && let Err(error) = bridge.app.reconnect_gateway().await
+    if request.online {
+        if let Err(error) = bridge.app.reconnect_gateway().await {
+            return reply(Err(error));
+        }
+        // The supervisor publishes "online" after the new socket is ready, so
+        // the caller's next reload must not read a stale "stopped".
+        for _ in 0..200 {
+            if bridge
+                .app
+                .gateway_health()
+                .is_some_and(|health| health.state.as_str() == "online")
+            {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    } else {
+        // The socket closes after the simulator refuses it; wait for the
+        // supervisor to leave "online" before the caller reloads.
+        for _ in 0..200 {
+            if bridge
+                .app
+                .gateway_health()
+                .is_none_or(|health| health.state.as_str() != "online")
+            {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    }
     {
-        return reply(Err(error));
+        let mut host = bridge
+            .host
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        host.set_gateway(bridge.app.gateway_health());
     }
     reply(Ok(json!({
         "online": !bridge.app.sim.is_offline(),
@@ -777,6 +815,13 @@ async fn control_backup(
                 return reply(Err("the backup id is missing".to_string()));
             };
             bridge.app.stop_gateway().await;
+            {
+                let mut host = bridge
+                    .host
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                host.set_gateway(bridge.app.gateway_health());
+            }
             reply(bridge.app.restore(&id).await.map(|()| json!({ "id": id })))
         }
         other => reply(Err(format!("unknown backup action: {other}"))),

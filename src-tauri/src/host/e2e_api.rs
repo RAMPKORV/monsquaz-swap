@@ -182,6 +182,13 @@ impl E2eHost {
                 "configured": self.settings.bot_configured,
                 "tokenStorage": self.settings.token_storage,
                 "keychainError": false,
+                "gateway": self.gateway.as_ref().map(|gateway| json!({
+                    "state": gateway.state.as_str(),
+                    "attempt": gateway.attempt,
+                    "lastError": gateway.last_error,
+                    "connectedAt": gateway.connected_at,
+                    "handlerErrors": gateway.handler_errors,
+                })),
             })),
             "host_bot_save" => {
                 let input = args

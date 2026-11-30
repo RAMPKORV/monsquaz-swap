@@ -23,7 +23,11 @@ test("the host takes the bot offline and online during a round", async ({
   await seedPeople(bridge, HOST_PEOPLE);
   await lockRosterAndPlan(page);
   await openFirstExchange(page);
-  await expect(page.getByRole("button", { name: /Bot ok/ })).toBeVisible();
+  await setGateway(bridge, true);
+  await page.reload();
+  await expect(page.getByRole("button", { name: /Bot ok/ })).toBeVisible({
+    timeout: 30_000,
+  });
 
   await setGateway(bridge, false);
   await page.reload();

@@ -195,7 +195,7 @@ jobs:
           C:\msys64\usr\bin\pacman.exe -S --noconfirm --needed `
             mingw-w64-x86_64-toolchain autoconf automake libtool pkgconf
       - name: Cache the openmpt123 build
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: target/openmpt-sidecar/cache
           key: openmpt-sidecar-sources-0.8.9-1.2.2
@@ -289,7 +289,7 @@ jobs:
           ref: ${{ needs.prepare.outputs.tag }}
           persist-credentials: false
       - name: Cache the openmpt123 build
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: target/openmpt-sidecar/cache
           key: openmpt-sidecar-sources-0.8.9-1.2.2
@@ -381,7 +381,7 @@ jobs:
           set -euo pipefail
           OPENMPT_VERSION="$(sed -n 's/^OPENMPT_VERSION="\(.*\)"/\1/p' scripts/openmpt-sidecar.sh)"
           test -n "$OPENMPT_VERSION"
-          gh release view "$TAG" --json body -q .body > notes.md
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json body -q .body > notes.md
           {
             echo
             echo "## Bundled audio tool"

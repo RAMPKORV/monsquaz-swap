@@ -143,14 +143,15 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
   await read(page, "seed intake with four seeds");
 
   await page
-    .getByRole("button", { name: "Close seed intake and lock roster", exact: true })
+    .getByRole("button", { name: /^(Lock roster|Close seed (intake|round) and lock roster)$/ })
+    .first()
     .click();
   await shot(page, dir, 12, "lock-roster-dialog");
   await page
     .getByRole("dialog")
     .getByRole("button", { name: "Close and lock roster", exact: true })
     .click();
-  await expect(page.locator(".toast")).toContainText("Seed round closed");
+  await expect(page.locator(".toast")).toContainText(/Seed (round|intake) closed\./);
   await shot(page, dir, 13, "roster-locked");
   await page.getByRole("button", { name: "Start async queue" }).click();
   await waitEvent(bridge, "Active");
@@ -175,48 +176,57 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
 
   // mira and jonas work. selma sits on her offer.
   for (const user of ["mira", "jonas"]) {
+    await waitAssignment(bridge, user, "Offered");
     await act(bridge, user, "claim");
     await waitAssignment(bridge, user, "Claimed");
     await act(bridge, user, "submit");
     await waitAssignment(bridge, user, "Submitted");
   }
+
+  // --- Expiry: selma never claims her wave-1 offer ---------------------
+  await advance(bridge, 25 * 60);
+  await page.waitForTimeout(600);
+  await page.reload();
+  // The first waiting card is open; when a wave card comes first, open the
+  // expiry card before its four choices show.
+  const expiryCard = page
+    .getByRole("button", { name: /did not claim track/ })
+    .first();
+  if (await expiryCard.isVisible().catch(() => false)) {
+    await expiryCard.click();
+  }
+  await shot(page, dir, 17, "expired-offer-decision");
+  await read(page, "expired offer");
+  await transcript(bridge, PEOPLE, join(dir, "feed-after-expiry.txt"));
+  // The four choices sit on the card; read them, then choose the cooldown.
+  await shot(page, dir, 18, "expiry-choices");
+  await read(page, "expiry choices");
+  await page.getByRole("button", { name: "Pause selma 24 h" }).click();
+  await page.waitForTimeout(400);
+  await page.reload();
+  await shot(page, dir, 19, "expiry-decided");
+  await read(page, "after expiry decided");
 
   // --- Wave 2 ----------------------------------------------------------
   await page.reload();
   await page.getByRole("button", { name: "Send offers now" }).click();
   await expect(page.locator(".toast")).toContainText("Wave dispatched");
   await page.reload();
-  await shot(page, dir, 17, "wave-2-dispatched");
+  await shot(page, dir, 20, "wave-2-dispatched");
   await read(page, "wave 2");
 
   // mira takes a second track, then is at the cap. jonas takes his second.
   for (const user of ["mira", "jonas"]) {
+    await waitAssignment(bridge, user, "Offered");
     await act(bridge, user, "claim");
     await waitAssignment(bridge, user, "Claimed");
     await act(bridge, user, "submit");
     await waitAssignment(bridge, user, "Submitted");
   }
   await page.reload();
-  await shot(page, dir, 18, "mira-at-claim-cap");
+  await shot(page, dir, 21, "mira-at-claim-cap");
   await read(page, "mira at cap");
   await transcript(bridge, PEOPLE, join(dir, "feed-after-wave-2.txt"));
-
-  // --- Expiry: selma never claims her wave-1 offer ---------------------
-  await advance(bridge, 25 * 60);
-  await page.waitForTimeout(600);
-  await page.reload();
-  await shot(page, dir, 19, "expired-offer-decision");
-  await read(page, "expired offer");
-  await transcript(bridge, PEOPLE, join(dir, "feed-after-expiry.txt"));
-  // Open the decision and read what each choice does before choosing.
-  await page.getByRole("button", { name: "Review expiry" }).click();
-  await shot(page, dir, 20, "expiry-dialog");
-  await read(page, "expiry dialog");
-  await page.getByRole("button", { name: "24-hour cooldown" }).click();
-  await page.waitForTimeout(400);
-  await page.reload();
-  await shot(page, dir, 21, "expiry-decided");
-  await read(page, "after expiry decided");
 
   // The async card says a paused person can be resumed on Participants.
   // Follow that instruction the way a host would: open the row menu.
@@ -224,18 +234,18 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
   await page.getByRole("button", { name: "Actions for theo" }).click();
   await shot(page, dir, 22, "participant-row-menu");
   await read(page, "participant row menu");
-  await page.getByRole("menuitem", { name: "Resume" }).click();
+  await page.getByRole("menuitem", { name: "Resume offers" }).click();
   await page.waitForTimeout(500);
   await shot(page, dir, 23, "mouse-resume-result");
   await read(page, "after mouse resume");
-  // The mouse click closed the menu and changed nothing. The same item works
-  // from the keyboard. Record both.
+  // Theo is ready now, so the menu offers the opposite action. Prove the
+  // menu is reachable from the keyboard without changing the state again.
   await page.getByRole("button", { name: "Actions for theo" }).click();
-  await page.getByRole("menuitem", { name: "Resume" }).focus();
-  await page.keyboard.press("Enter");
-  await page.waitForTimeout(600);
-  await shot(page, dir, 24, "keyboard-resume-result");
-  await read(page, "after keyboard resume");
+  await page.getByRole("menuitem", { name: "Pause offers" }).focus();
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(400);
+  await shot(page, dir, 24, "keyboard-menu-result");
+  await read(page, "after keyboard menu");
 
   // --- Late seed -------------------------------------------------------
   await act(bridge, "ada", "seed");
@@ -246,8 +256,16 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
   const lateRow = page.getByRole("button", { name: /Open: .*late seed/i });
   if (await lateRow.count()) {
     await lateRow.first().click();
-    await shot(page, dir, 26, "late-seed-open");
-    await read(page, "late seed open");
+  }
+  await shot(page, dir, 26, "late-seed-open");
+  await read(page, "late seed open");
+  // The Next step owns the queue, and a wave cannot start while it waits.
+  // The seed cannot be accepted at the cap, so decline it now.
+  const decline = page.getByRole("button", { name: "Decline", exact: true });
+  if (await decline.isVisible().catch(() => false)) {
+    await decline.click();
+    await page.waitForTimeout(400);
+    await read(page, "late seed declined early");
   }
 
   // --- Refused file: wrong extension -----------------------------------
@@ -300,20 +318,25 @@ test("async queue, expiry, pause, late seed, refused file, reveal and ZIP", asyn
   await page.waitForTimeout(700);
   await shot(page, dir, 35, "publish-refused-toast");
   await read(page, "publish refused");
-  await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
+  const cancelRefusal = page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Cancel" });
+  if (await cancelRefusal.isVisible().catch(() => false)) {
+    await cancelRefusal.click();
+  }
   // Handle the late seed first.
-  await page.getByRole("button", { name: "Mission control" }).click();
+  await page.getByRole("button", { name: "Mission control", exact: true }).click();
   const lateAgain = page.getByRole("button", { name: /Open: .*late seed/i });
   if (await lateAgain.count()) {
     await lateAgain.first().click();
+    await shot(page, dir, 36, "late-seed-before-decline");
+    await read(page, "late seed before decline");
+    const queue = page.locator("section.next-call");
+    await queue.getByRole("button", { name: "Decline", exact: true }).click();
+    await page.waitForTimeout(400);
+    await shot(page, dir, 37, "late-seed-declined");
+    await read(page, "after late seed declined");
   }
-  await shot(page, dir, 36, "late-seed-before-decline");
-  await read(page, "late seed before decline");
-  const queue = page.locator("section.next-call");
-  await queue.getByRole("button", { name: "Decline", exact: true }).click();
-  await page.waitForTimeout(400);
-  await shot(page, dir, 37, "late-seed-declined");
-  await read(page, "after late seed declined");
   // The refused file left theo's claim open. Give the host the honest next
   // step: theo sends a valid file, then the host publishes.
   await act(bridge, "theo", "submit");

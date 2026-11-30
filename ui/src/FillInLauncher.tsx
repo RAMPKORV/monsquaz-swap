@@ -417,6 +417,8 @@ export function TimeChoice({
   value,
   minSeconds,
   maxSeconds,
+  defaultHelp,
+  customError,
   onCustomChange,
   onValueChange,
 }: {
@@ -426,14 +428,19 @@ export function TimeChoice({
   value: string;
   minSeconds: number;
   maxSeconds: number;
+  /** What the prefilled time is, in the event's own terms. */
+  defaultHelp: string;
+  /** The refusal for a custom time. */
+  customError: string;
   onCustomChange: (next: boolean) => void;
   onValueChange: (next: string) => void;
 }) {
+  const customEpoch = zonedEpoch(value, timezone);
   const valid =
     !custom ||
-    (Number.isFinite(zonedEpoch(value, timezone)) &&
-      zonedEpoch(value, timezone) > minSeconds &&
-      zonedEpoch(value, timezone) <= maxSeconds);
+    (Number.isFinite(customEpoch) &&
+      customEpoch > minSeconds &&
+      customEpoch <= maxSeconds);
   return (
     <fieldset className="time-choice">
       <legend className="field-label">Due time</legend>
@@ -446,9 +453,7 @@ export function TimeChoice({
         />
         <span>
           <strong>{formatInstant(defaultDueAt, timezone)}</strong>
-          <span className="field-help">
-            Round deadline or edit window, whichever is later.
-          </span>
+          <span className="field-help">{defaultHelp}</span>
         </span>
       </label>
       <label className="time-choice__option">
@@ -460,9 +465,7 @@ export function TimeChoice({
         />
         <span>
           <strong>Custom time</strong>
-          <span className="field-help">
-            The event timezone. This replaces the edit window for this offer.
-          </span>
+          <span className="field-help">Sets the due time for this offer.</span>
         </span>
       </label>
       {custom ? (
@@ -478,7 +481,7 @@ export function TimeChoice({
       ) : null}
       {!valid ? (
         <p className="field-help field-help--danger" id="custom-due-error" role="alert">
-          Choose a future due time within 30 days.
+          {customError}
         </p>
       ) : null}
     </fieldset>
@@ -599,7 +602,11 @@ export function FillInLauncher({
       } else if (offerCandidate) {
         const dueAt = customDue ? zonedEpoch(dueInput, timezone) : undefined;
         if (customDue && !dueValid) {
-          throw new Error("Choose a future due time within 30 days.");
+          throw new Error(
+            target.deadlineAt && target.deadlineAt > nowSecs()
+              ? "Choose a due time after the round deadline."
+              : "Choose a future due time within 30 days.",
+          );
         }
         await onOffer(offerCandidate.participantId, dueAt);
       }
@@ -616,7 +623,7 @@ export function FillInLauncher({
   const dueValid =
     !customDue ||
     (Number.isFinite(zonedEpoch(dueInput, timezone)) &&
-      zonedEpoch(dueInput, timezone) > nowSecs() &&
+      zonedEpoch(dueInput, timezone) > Math.max(nowSecs(), target.deadlineAt ?? 0) &&
       zonedEpoch(dueInput, timezone) <= nowSecs() + 30 * 86_400);
   const primaryLabel =
     flow === "host_list"
@@ -867,7 +874,7 @@ export function FillInLauncher({
           {flow === "host_list" ? (
             <p className="field-help">
               Each offer waits up to {claimWindowHours} hours for a claim. A
-              claim starts a {editWindowHours}-hour edit window.
+              claim sets the due time {editWindowHours} hours later.
             </p>
           ) : (
             <TimeChoice
@@ -875,8 +882,18 @@ export function FillInLauncher({
               timezone={timezone}
               custom={customDue}
               value={dueInput}
-              minSeconds={nowSecs()}
+              minSeconds={Math.max(nowSecs(), target.deadlineAt ?? 0)}
               maxSeconds={nowSecs() + 30 * 86_400}
+              defaultHelp={
+                target.deadlineAt
+                  ? `The round deadline, or ${editWindowHours} hours from now if that is later.`
+                  : `${editWindowHours} hours from now. The round has no deadline yet.`
+              }
+              customError={
+                target.deadlineAt && target.deadlineAt > nowSecs()
+                  ? "Choose a due time after the round deadline."
+                  : "Choose a future due time within 30 days."
+              }
               onCustomChange={setCustomDue}
               onValueChange={setDueInput}
             />

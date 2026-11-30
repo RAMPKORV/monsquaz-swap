@@ -447,6 +447,8 @@ pub struct RevealPackage {
     pub event_state: EventState,
     pub published: bool,
     pub album: Vec<RevealTrack>,
+    /// The exact channel messages that the reveal sends, in order.
+    pub posts: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -5596,11 +5598,30 @@ pub fn reveal_package(db: &Db, event_id: &str) -> Result<RevealPackage, EngineEr
             album.push(track);
         }
     }
+    // The host reads the exact channel posts before the publish. Build them
+    // from the same album so the preview cannot drift from the reveal.
+    let credits: Vec<TrackCredits> = album
+        .iter()
+        .map(|track| TrackCredits {
+            track_code: track.track_code.clone(),
+            title: track.title.clone(),
+            seed_owner: track.seed_owner_id.clone(),
+            seed_owner_name: track.seed_owner_name.clone(),
+            entries: track.credits.clone(),
+            comments: track.comments.clone(),
+        })
+        .collect();
+    let posts = reveal_messages(
+        &event.name,
+        &credits,
+        parse_settings(&event)?.skip_visibility,
+    );
     Ok(RevealPackage {
         event_name: event.name,
         event_state: event.state,
         published: matches!(event.state, EventState::Reveal | EventState::Archived),
         album,
+        posts,
     })
 }
 

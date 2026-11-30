@@ -726,7 +726,7 @@ function Row({
 }
 
 /**
- * The expiries that Close all can close: a person with two or more strikes,
+ * The expiries that Dismiss all can close: a person with two or more strikes,
  * or with more than one expiry in the batch, stays a single row for the host
  * to decide.
  */
@@ -771,7 +771,11 @@ export function Queue({
       : closedId === first.id
         ? null
         : first;
-  const expiries = batchDismissable(items);
+  const expiries = batchDismissable(items).filter(
+    // The next-step card has its own Dismiss. The batch closes the rows that
+    // the list shows, so its count always matches those rows.
+    (item) => item !== expanded,
+  );
   const rest = items.filter((item) => item !== expanded);
   const turn = (item: QueueItem) =>
     item.trackCode && item.roundNo != null
@@ -847,13 +851,13 @@ export function Queue({
                   className="link-button"
                   aria-describedby="dismiss-all-help"
                   onClick={() => {
-                    // One Close per expired offer, so the audit has each one.
+                    // One Dismiss per expired offer, so the audit has each one.
                     for (const expiry of expiries) {
                       handlers.onDecision(expiry, "ignore");
                     }
                   }}
                 >
-                  Close all {expiries.length} expired offers
+                  Dismiss all {expiries.length} expired offers
                 </button>
                 <span className="field-help" id="dismiss-all-help">
                   Close these alerts. The tracks stay in the queue. Each

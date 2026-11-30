@@ -54,6 +54,7 @@ export function JoinInstructions({
 }) {
   const showSteps = printSteps && open;
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const [showPreview, setShowPreview] = useState(false);
   const timer = useRef<number | null>(null);
   const exampleOverride = new URLSearchParams(window.location.search).get(
     "joinTimezone",
@@ -199,6 +200,15 @@ export function JoinInstructions({
               : ""}
         </span>
       </div>
+      {hideCopy || !open ? null : (
+        <details
+          className="join-preview"
+          onToggle={(event) => setShowPreview(event.currentTarget.open)}
+        >
+          <summary>Preview the message</summary>
+          {showPreview ? <pre tabIndex={0}>{text}</pre> : null}
+        </details>
+      )}
       {status === "failed" ? (
         <div className="join-fallback">
           <p>{messages.join.copyFallback}</p>

@@ -286,6 +286,8 @@ pub struct RevealPackageDto {
     /// accept the reveal: no open assignment and every planned round opened.
     publish_blockers: Vec<PublishBlockerDto>,
     album: Vec<RevealShowTrackDto>,
+    /// The exact channel messages that the reveal sends, in order.
+    posts: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -2744,17 +2746,17 @@ fn pack_upload_error(error: EngineError, event: &EventRecord) -> String {
             "{CODE_PACK_UNREADABLE}: The zip cannot be opened, so choose the file again or make a new zip."
         ),
         EngineError::PackLocked { locked_at } => format!(
-            "{CODE_PACK_LOCKED}: The pack locked on {} when Round 1 opened, and this event keeps it, so use a new event to change it.",
+            "{CODE_PACK_LOCKED}: The {label} locked on {} when Round 1 opened, and this event keeps it, so use a new event to change it.",
             format_local_time(
                 locked_at,
                 settings.host_timezone.as_deref().unwrap_or("UTC")
             )
         ),
         EngineError::PackSeedRoundOpen => format!(
-            "{CODE_PACK_SEED_OPEN}: The seed round has already opened, and the pack cannot change after it, so use a new event to change it."
+            "{CODE_PACK_SEED_OPEN}: The seed round has already opened, and the {label} cannot change after it, so use a new event to change it."
         ),
         EngineError::PackNotUsed => format!(
-            "{CODE_PACK_UNUSED}: This event takes no pack, so set the pack type in Event setup before the seed round opens."
+            "{CODE_PACK_UNUSED}: This event takes no starter pack, so set the starter pack type in Event setup before the seed round opens."
         ),
         other => other.to_string(),
     }
@@ -3331,6 +3333,7 @@ fn reveal_package_dto(secret: &[u8; 32], db: &Db) -> Result<RevealPackageDto, St
             published: false,
             publish_blockers: Vec::new(),
             album: Vec::new(),
+            posts: Vec::new(),
         });
     };
     let package = reveal_package(db, &event.id).map_err(|error| error.to_string())?;
@@ -3416,6 +3419,7 @@ fn reveal_package_dto(secret: &[u8; 32], db: &Db) -> Result<RevealPackageDto, St
                 },
             })
             .collect(),
+        posts: package.posts,
     })
 }
 
@@ -5714,8 +5718,11 @@ mod tests {
         let (_, _, event) = pack_event("pack-unused", "None", true);
         let text = pack_upload_error(EngineError::PackNotUsed, &event);
         assert!(text.starts_with(CODE_PACK_UNUSED), "{text}");
-        assert!(text.contains("takes no pack"), "{text}");
-        assert!(text.contains("set the pack type in Event setup"), "{text}");
+        assert!(text.contains("takes no starter pack"), "{text}");
+        assert!(
+            text.contains("set the starter pack type in Event setup"),
+            "{text}"
+        );
     }
 
     #[test]

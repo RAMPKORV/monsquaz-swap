@@ -3480,6 +3480,13 @@ fn the_reveal_package_carries_titles_comments_and_credits() {
     assert_eq!(track.comments[1].body, "Thank you for a generous night.");
     assert_eq!(track.comments[1].participant_id, "host");
     assert_eq!(track.comments[1].author_name, "Host");
+    // The host previews the exact channel post before the publish.
+    assert_eq!(package.posts.len(), 1);
+    let post = &package.posts[0];
+    assert!(post.starts_with(&format!("{} — reveal", package.event_name)));
+    assert!(post.contains("**Midnight Draft**"));
+    assert!(post.contains("A great bassline."));
+    assert!(post.contains("Host: Thank you for a generous night."));
     assert!(track.versions.iter().any(|version| {
         version.version == 2
             && version.final_version

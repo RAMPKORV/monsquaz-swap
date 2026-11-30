@@ -452,8 +452,12 @@ export function exportAuditCsv(entries: AuditEntry[]): void {
 }
 
 /** The roster snapshot uses the status that the view shows (MSW-220). */
-export function exportPeopleCsv(rows: PersonRow[], timezone?: string): void {
-  downloadCsv("monsquaz-participants.csv", peopleCsv(rows, timezone));
+export function exportPeopleCsv(
+  rows: PersonRow[],
+  timezone?: string,
+  capLimit = 20,
+): void {
+  downloadCsv("monsquaz-participants.csv", peopleCsv(rows, timezone, capLimit));
 }
 
 export async function loadSetup(scenario: Scenario): Promise<SetupData> {

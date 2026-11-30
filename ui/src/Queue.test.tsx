@@ -106,7 +106,7 @@ describe("queue rows", () => {
 
 describe("expiry next step", () => {
   // scenario: The host decides an expired offer on the Next step card
-  it("shows four equal choices with consequences and no dialog", () => {
+  it("shows four equal choices with consequences and one close action", () => {
     const h = handlers();
     render(<Queue items={[expiry("1", "Kwame", 1)]} handlers={h} empty={null} />);
     const card = screen.getByRole("region", { name: "Kwame did not claim track T1" });
@@ -120,9 +120,11 @@ describe("expiry next step", () => {
       expect(within(card).getByText(consequence)).toBeInTheDocument();
     }
     expect(card.querySelector(".button--primary")).toBeNull();
-    // One close action: no separate Cancel and no second defer word.
+    // One close action: Close already closes the card. No second Cancel.
     expect(within(card).queryByRole("button", { name: "Cancel" })).toBeNull();
-    expect(within(card).queryByRole("button", { name: "Dismiss" })).toBeNull();
+    expect(
+      within(card).queryByText("Close this card. The decision stays in the queue."),
+    ).toBeNull();
     fireEvent.click(within(card).getByRole("button", { name: "Close" }));
     expect(h.onDecision).toHaveBeenCalledTimes(1);
     expect(h.onDecision).toHaveBeenCalledWith(
@@ -138,19 +140,20 @@ describe("expiry next step", () => {
       <Queue items={[expiry("1", "Kwame", 1, false)]} handlers={handlers()} empty={null} />,
     );
     expect(screen.queryByRole("button", { name: "Offer again" })).toBeNull();
-    // Three choices: no separate close word.
+    // Three choices, and Close is the one close action.
     expect(screen.getAllByRole("button")).toHaveLength(3);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   // scenario: The host dismisses all expired offers at once
-  it("dismisses each expired offer once and says what stays", () => {
+  it("dismisses the listed expired offers once and says what stays", () => {
     const h = handlers();
     const items = [expiry("1", "Kwame", 1), expiry("2", "Noor", 1), expiry("3", "Aiko", 0)];
     render(<Queue items={items} handlers={h} empty={null} />);
     // The batch action sits in the list header, not among the four choices.
     const list = screen.getByRole("region", { name: "Also waiting" });
-    const all = within(list).getByRole("button", { name: "Close all 3 expired offers" });
+    // Kwame is on the next-step card. Two waiting rows close, so the count is 2.
+    const all = within(list).getByRole("button", { name: "Dismiss all 2 expired offers" });
     expect(all).toHaveClass("link-button");
     expect(
       document.getElementById(all.getAttribute("aria-describedby") ?? ""),
@@ -158,13 +161,33 @@ describe("expiry next step", () => {
       "Close these alerts. The tracks stay in the queue. Each expired offer still counts for that person.",
     );
     const card = screen.getByRole("region", { name: "Kwame did not claim track T1" });
-    // Four choices, and no fifth close word.
+    // Four choices, no separate Cancel.
     expect(within(card).getAllByRole("button")).toHaveLength(4);
     fireEvent.click(all);
-    expect(h.onDecision).toHaveBeenCalledTimes(3);
-    for (const item of items) {
+    expect(h.onDecision).toHaveBeenCalledTimes(2);
+    for (const item of items.slice(1)) {
       expect(h.onDecision).toHaveBeenCalledWith(item, "ignore");
     }
+    expect(h.onDecision).not.toHaveBeenCalledWith(items[0], "ignore");
+  });
+
+  // TODO(scenario): map "The dismiss count matches the rows it closes" after approval.
+  it("counts only the waiting rows that the batch will close", () => {
+    const items = [
+      expiry("1", "Kwame", 1),
+      expiry("2", "Noor", 2),
+      expiry("3", "Aiko", 1),
+      expiry("4", "Lena", 0),
+      expiry("5", "Ivo", 1),
+    ];
+    render(<Queue items={items} handlers={handlers()} empty={null} />);
+    const list = screen.getByRole("region", { name: "Also waiting" });
+    // Noor is a repeat offender and stays. Four rows wait, three can close.
+    const all = within(list).getByRole("button", { name: "Dismiss all 3 expired offers" });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(4);
+    expect(all).toBeInTheDocument();
+    expect(within(list).getByText("Noor did not claim track T2")).toBeInTheDocument();
   });
 
   // scenario: Dismiss all leaves out a repeat offender
@@ -187,7 +210,7 @@ describe("expiry next step", () => {
         empty={null}
       />,
     );
-    expect(screen.queryByRole("button", { name: /^Close all/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Dismiss all/ })).toBeNull();
   });
 });
 

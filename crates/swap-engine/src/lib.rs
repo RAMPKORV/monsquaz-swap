@@ -45,11 +45,8 @@ pub use engine::{
     HOST_COMMENT_AUTHOR, JoinOutcome, JoinRequest, LateSeedFeasibility, LockOutcome,
     OpenRoundOutcome, OutageReport, ParticipantCell, ParticipantScheduleView, ParticipantTurn,
     PlanEditCandidate, RevealComment, RevealOutcome, RevealPackage, RevealStats, RevealTrack,
-<<<<<<< HEAD
-    RevealVersion, RevealVersionRole, RoundHole, ScheduleOutcome, SeedOpenOutcome, SkipOutcome,
-=======
-    RevealVersion, RevealVersionRole, RewindOutcome, ScheduleOutcome, SeedOpenOutcome, SkipOutcome,
->>>>>>> origin/feat/rewind-lineage
+    RevealVersion, RevealVersionRole, RewindOutcome, RoundHole, ScheduleOutcome, SeedOpenOutcome,
+    SkipOutcome,
     StartOutcome, SubmissionSource, SubmitOutcome, SubmitRequest, TrackCredits, UnresolvedTurn,
     VerifyOutcome, accept_late_seed, add_availability, add_track_comment, async_coverage,
     async_release_wall_times, claim, create_event, create_event_in, create_event_with_secret,
@@ -60,11 +57,8 @@ pub use engine::{
     open_seed_round, outage_held_tracks, participant_schedule, pending_late_seeds,
     plan_edit_candidates, record_online, recover_outage, redact_track_comment, reject_late_seed,
     rejoin_note, remove_availability, reopen_seed_round, repair_group_schedule, request_extension,
-<<<<<<< HEAD
-    reveal, reveal_package, reveal_with_channel, reveal_zip, round_holes, send_outage_note,
-=======
-    reveal, reveal_package, reveal_with_channel, reveal_zip, rewind_track, send_outage_note,
->>>>>>> origin/feat/rewind-lineage
+    reveal, reveal_package, reveal_with_channel, reveal_zip, rewind_track, round_holes,
+    send_outage_note,
     set_participant_ready, set_track_title, set_track_title_for_user,
     set_track_title_for_user_on_track, signup, skip, start_async_event, start_event,
     start_event_accepting_gaps, start_event_with_channel, submit, submit_attachment,

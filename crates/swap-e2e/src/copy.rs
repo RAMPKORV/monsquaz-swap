@@ -105,9 +105,18 @@ const INTERNAL_WORDS: &[&str] = &[
 /// [`copy_defects`] and no internal word.
 pub fn participant_copy_defects(text: &str) -> Vec<&'static str> {
     let mut defects = copy_defects(text);
-    // The offer copy names the invariant in the owner's words: "counts as
-    // seen". That one phrase is allowed; the word stays internal elsewhere.
+    // The offer used to name the invariant in the owner's words: "counts as
+    // seen". An old queued message may still say it; the word stays internal
+    // everywhere else.
     let plain = strip_timestamps(text).replace("counts as seen", "counts as used");
+    if plain.contains("/swap ") {
+        defects.push("a slash command");
+    }
+    // The reveal DM deliberately names each track and its code. Every other
+    // participant DM names a track by its title, or by "track" and the code.
+    if !is_reveal_dm(text) && has_bare_track_code(&plain) {
+        defects.push("a bare track code");
+    }
     let internal = plain
         .split(|c: char| !c.is_ascii_alphanumeric())
         // A track code is upper case letters and digits, such as `CAPS7`.
@@ -126,6 +135,48 @@ pub fn participant_copy_defects(text: &str) -> Vec<&'static str> {
         defects.push("an internal word");
     }
     defects
+}
+
+/// The reveal DM starts with this sentence. It names titles and track codes,
+/// so the code check allows it (D-045: the reveal publishes them).
+fn is_reveal_dm(text: &str) -> bool {
+    text.contains("the reveal is here.")
+}
+
+/// True when a track code stands alone. A code after "track" or "round" is
+/// context for a reader; a bare code is syntax to memorise.
+fn has_bare_track_code(text: &str) -> bool {
+    let tokens: Vec<&str> = text
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|token| !token.is_empty())
+        .collect();
+    tokens.iter().enumerate().any(|(index, token)| {
+        if !looks_like_track_code(token) {
+            return false;
+        }
+        !matches!(
+            index
+                .checked_sub(1)
+                .and_then(|previous| tokens.get(previous))
+                .map(|previous| previous.to_ascii_lowercase())
+                .as_deref(),
+            Some("track" | "round" | "code")
+        )
+    })
+}
+
+/// A code is 5 or 6 upper-case characters and digits. The app makes codes
+/// that start with `S`; a legacy or test code carries a digit.
+fn looks_like_track_code(token: &str) -> bool {
+    let upper = token
+        .chars()
+        .all(|character| character.is_ascii_uppercase() || character.is_ascii_digit());
+    if !upper || !(5..=6).contains(&token.len()) {
+        return false;
+    }
+    (token.len() == 6 && token.starts_with('S'))
+        || (token.chars().any(|c| c.is_ascii_digit())
+            && token.chars().any(|c| c.is_ascii_uppercase()))
 }
 
 /// A channel, user, or role mention carries a long numeric id. It is not a
@@ -201,6 +252,32 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn a_slash_command_fails_participant_copy() {
+        assert_eq!(
+            participant_copy_defects("Run /swap status in the server."),
+            vec!["a slash command"]
+        );
+    }
+
+    #[test]
+    fn a_bare_track_code_fails_and_a_named_track_passes() {
+        assert_eq!(
+            participant_copy_defects("Due at S7F3A. Send it."),
+            vec!["a bare track code"]
+        );
+        assert!(
+            participant_copy_defects("You skipped track S7F3A. Someone else gets it.").is_empty()
+        );
+        // The reveal DM names titles and codes on purpose.
+        assert!(
+            participant_copy_defects(
+                "Test Swap is live — the reveal is here.\n\n• **Midnight Draft** (S7F3A) — you edited this track."
+            )
+            .is_empty()
+        );
     }
 
     #[test]

@@ -101,7 +101,7 @@ async fn the_full_async_journey_reaches_a_reveal() {
     app.dispatch_async_release(&event)
         .expect("the release must dispatch");
     for user in people {
-        app.wait_for_dm(user, "is available", timeout())
+        app.wait_for_dm(user, "A track for you.", timeout())
             .await
             .expect("the offer DM must arrive");
     }
@@ -139,7 +139,7 @@ async fn the_full_async_journey_reaches_a_reveal() {
     app.dispatch_async_release(&event)
         .expect("the second day must dispatch");
     for user in people {
-        app.wait_for_dm(user, "is available", timeout())
+        app.wait_for_dm(user, "A track for you.", timeout())
             .await
             .expect("the second offer DM must arrive");
     }
@@ -206,7 +206,7 @@ async fn the_full_async_journey_reaches_a_reveal() {
     app.advance(day());
     // The periodic worker and this host call can both dispatch the wave. If the
     // worker wins, the host call returns 0 even though jonas already has an
-    // offer and the "is available" DM is on its way. Wait for the offer row,
+    // offer and the "A track for you." DM is on its way. Wait for the offer row,
     // not the host-call count. Advance one hour per retry, for up to three
     // attempts, in case the cooldown boundary is still ahead.
     let mut offered = false;
@@ -240,7 +240,7 @@ async fn the_full_async_journey_reaches_a_reveal() {
          cooldown_until={cooldown:?}, now={}",
         app.now()
     );
-    if let Err(error) = app.wait_for_dm(jonas, "is available", timeout()).await {
+    if let Err(error) = app.wait_for_dm(jonas, "A track for you.", timeout()).await {
         panic!(
             "the resumed offer DM did not arrive: {error}; readiness={readiness:?}, \
              cooldown_until={cooldown:?}, now={}",

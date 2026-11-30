@@ -6032,6 +6032,19 @@ pub fn request_extension(
             None,
             &serde_json::json!({ "hours": hours, "assignmentId": assignment.id }).to_string(),
         )?;
+        // The host hears about every confirmed request, also when the first
+        // extension is approved without a decision card.
+        enqueue_effect(
+            &transaction,
+            event_id,
+            &Effect::HostAlert {
+                key: format!("extension-approved:{}:{now}", assignment.id),
+                content: format!(
+                    "A participant took {hours} more hours for a track. The new deadline is <t:{new_due}:f>."
+                ),
+            },
+            now,
+        )?;
         if notify {
             enqueue_effect(
                 &transaction,
@@ -6532,7 +6545,7 @@ pub fn decide_expiry(
                 &assignment.event_id,
                 &Effect::Dm {
                     user_id: assignment.participant_id.clone(),
-                    content: "The host paused your offers. Use /swap resume when you are ready."
+                    content: "The host paused your offers. Ask the host to resume you when you are ready."
                         .to_string(),
                 },
                 now,
@@ -6783,7 +6796,7 @@ pub(crate) fn apply_expiry_policy(
             event_id,
             &Effect::Dm {
                 user_id: assignment.participant_id.clone(),
-                content: "A second offer expired. The queue paused your offers until you use /swap resume or the host resumes you.".to_string(),
+                content: "A second offer expired. The queue paused your offers until the host resumes you.".to_string(),
             },
             now,
         )?;

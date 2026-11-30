@@ -882,7 +882,7 @@ fn the_parser_reads_every_caption_the_app_has_sent() {
     for text in leaves {
         assert!(left_evidence(text), "{text}");
     }
-    let offer = swap_engine::delivery::offer_content("S7F3A", T0);
+    let offer = swap_engine::delivery::offer_content(T0);
     assert_eq!(evidence(&offer), None, "an offer alone is not seen");
     assert_eq!(evidence("Track . Your turn"), None);
     assert_eq!(evidence("Hello"), None);

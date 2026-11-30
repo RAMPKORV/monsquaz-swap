@@ -694,6 +694,11 @@ async fn the_host_adds_a_file_for_a_participant_after_the_deadline() {
         app.wait_for_participant(&event, user, timeout())
             .await
             .expect("the participant must exist");
+        // The participant row exists before the seed lands. The roster lock
+        // needs every seed, so wait for the receipt.
+        app.wait_for_dm(user, "Seed received", timeout())
+            .await
+            .expect("the seed must land");
     }
     app.lock_roster(&event).expect("the roster must lock");
     app.generate_schedule(&event)

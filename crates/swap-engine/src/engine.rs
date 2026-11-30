@@ -817,26 +817,54 @@ pub(crate) fn event_pack(
     Ok(PackRepo::get_for_event(conn, event_id)?)
 }
 
-/// The caption of the pack DM. A reference track asks for its style, not its
-/// audio. The seed deadline is only a future action while it is in the future.
+/// The file formats that a seed may use, as one phrase: `.it`, `.it or .xm`,
+/// or `.it, .xm, or .mod`.
+fn format_list(extensions: &[String]) -> String {
+    match extensions {
+        [] => "a tracker module".to_string(),
+        [only] => format!(".{only}"),
+        [first, second] => format!(".{first} or .{second}"),
+        rest => {
+            let (last, earlier) = rest.split_last().expect("the list has a last item");
+            let earlier = earlier
+                .iter()
+                .map(|extension| format!(".{extension}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("{earlier}, or .{last}")
+        }
+    }
+}
+
+/// The caption of the pack DM. A first-timer reads the job in order: open the
+/// zip, make a track, export it in one named format, send that file. A
+/// reference track asks for its style, not its audio. The seed deadline is
+/// only a future action while it is in the future.
 pub(crate) fn pack_caption(
     pack_type: PackType,
     filename: &str,
     deadline_at: i64,
     now: i64,
+    extensions: &[String],
 ) -> String {
+    let formats = format_list(extensions);
     let send = if deadline_at > now {
-        format!("Send your seed before <t:{deadline_at}:f>.")
+        format!("Send that one file here before <t:{deadline_at}:f>.")
     } else {
-        "The seed deadline has passed. Send your seed here; the host reviews late seeds."
+        "Send that one file here. The seed deadline has passed. The host reviews late seeds."
             .to_string()
     };
-    if pack_type == PackType::ReferenceTrack {
-        format!(
-            "Reference track {filename}. Make your seed in its style. Do not use its audio. {send}"
-        )
-    } else {
-        format!("Starter pack {filename}. {send}")
+    match pack_type {
+        PackType::ReferenceTrack => format!(
+            "Reference track {filename}. Make one track in its style and export it as {formats}. Do not use its audio. {send}"
+        ),
+        PackType::SamplesOnly => format!(
+            "Starter pack {filename}.\n1. Open the zip and add the samples to a new track in your tracker.\n2. Export that track as {formats}.\n3. {send}"
+        ),
+        PackType::None => send,
+        PackType::TemplateSamples => format!(
+            "Starter pack {filename}.\n1. Open the zip and load the template in your tracker.\n2. Make one track and export it as {formats}.\n3. {send}"
+        ),
     }
 }
 
@@ -914,7 +942,13 @@ pub fn open_seed_round(
                     user_id: participant.user_id.clone(),
                     filename: pack.filename.clone(),
                     sha256: pack.sha256.clone(),
-                    caption: pack_caption(settings.pack_type(), &pack.filename, deadline_at, now),
+                    caption: pack_caption(
+                        settings.pack_type(),
+                        &pack.filename,
+                        deadline_at,
+                        now,
+                        &settings.normalized_extensions(),
+                    ),
                 },
                 now,
             )?;
@@ -5349,8 +5383,9 @@ fn safe_reveal_text(value: &str) -> String {
 }
 
 /// The reveal DM to one participant (MSW-224). It names only the tracks that
-/// this person edited, with their titles. It says where the album is. It uses
-/// no other participant's name and no internal word of the domain model.
+/// this person edited, with their titles and the seed owner, which the reveal
+/// publishes at the same moment. An untitled track keeps its code. It says
+/// where the album is and uses no internal word of the domain model.
 fn reveal_dm_content(
     event_name: &str,
     reveal_channel_id: &str,
@@ -5359,8 +5394,14 @@ fn reveal_dm_content(
 ) -> String {
     const LIMIT: usize = 1_900;
     let event_name = safe_reveal_text(event_name);
-    let footer =
-        format!("\n\nEvery track, every title, and all credits are in <#{reveal_channel_id}>.");
+    // The footer must not promise every title when a track has none.
+    let footer = if tracks.iter().all(|track| track.title.is_some()) {
+        format!("\n\nEvery track, every title, and all credits are in <#{reveal_channel_id}>.")
+    } else {
+        format!(
+            "\n\nEvery track and all credits are in <#{reveal_channel_id}>. A track without a title keeps its code."
+        )
+    };
     let mut content = format!("{event_name} is live — the reveal is here.");
     let mut edited = tracks
         .iter()
@@ -5369,13 +5410,12 @@ fn reveal_dm_content(
                 entry.participant_id == user_id && entry.status == AssignmentStatus::Submitted
             })
         })
-        .map(|track| match &track.title {
-            Some(title) => format!(
-                "• **{}** ({}) — you edited this track.",
-                safe_reveal_text(title),
-                track.track_code
-            ),
-            None => format!("• Track {} — you edited this track.", track.track_code),
+        .map(|track| {
+            let owner = safe_reveal_text(&track.seed_owner_name);
+            match &track.title {
+                Some(title) => format!("• **{}** — started by {owner}.", safe_reveal_text(title)),
+                None => format!("• Track {} — started by {owner}.", track.track_code),
+            }
         })
         .collect::<Vec<_>>();
     // Discord reads 2,000 characters. Keep the footer and drop the lines that
@@ -8048,6 +8088,57 @@ mod reveal_tests {
     use super::*;
 
     #[test]
+    fn a_reveal_dm_names_the_titles_and_the_seed_owner() {
+        let track = TrackCredits {
+            track_code: "S7F3A".to_string(),
+            title: Some("Midnight Draft".to_string()),
+            seed_owner: "u1".to_string(),
+            seed_owner_name: "Seed".to_string(),
+            entries: vec![CreditEntry {
+                round: 0,
+                participant_id: "u2".to_string(),
+                display_name: "Editor".to_string(),
+                status: AssignmentStatus::Submitted,
+                fill_in: false,
+            }],
+            comments: Vec::new(),
+        };
+        let content = reveal_dm_content("Reveal", "channel-1", std::slice::from_ref(&track), "u2");
+        assert!(content.contains("**Midnight Draft**"), "{content}");
+        assert!(content.contains("started by Seed"), "{content}");
+        assert!(!content.contains("you edited this track"), "{content}");
+        assert!(
+            content.contains("Every track, every title, and all credits are in <#channel-1>."),
+            "{content}"
+        );
+    }
+
+    #[test]
+    fn an_untitled_reveal_dm_promises_no_title_and_keeps_the_code() {
+        let track = TrackCredits {
+            track_code: "S7F3A".to_string(),
+            title: None,
+            seed_owner: "u1".to_string(),
+            seed_owner_name: "Seed".to_string(),
+            entries: vec![CreditEntry {
+                round: 0,
+                participant_id: "u2".to_string(),
+                display_name: "Editor".to_string(),
+                status: AssignmentStatus::Submitted,
+                fill_in: false,
+            }],
+            comments: Vec::new(),
+        };
+        let content = reveal_dm_content("Reveal", "channel-1", &[track], "u2");
+        assert!(content.contains("Track S7F3A"), "{content}");
+        assert!(!content.contains("every title"), "{content}");
+        assert!(
+            content.contains("Every track and all credits are in <#channel-1>."),
+            "{content}"
+        );
+    }
+
+    #[test]
     fn a_reveal_dm_respects_the_discord_limit() {
         let tracks = (0..20)
             .map(|index| TrackCredits {
@@ -8409,6 +8500,95 @@ mod random_tests {
                 .unwrap()
                 .is_empty(),
             "the failed chain leaves no row"
+        );
+    }
+}
+
+#[cfg(test)]
+mod pack_caption_tests {
+    use super::{PackType, pack_caption};
+
+    fn extensions(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| (*value).to_string()).collect()
+    }
+
+    #[test]
+    fn a_starter_pack_tells_a_first_timer_the_three_steps() {
+        let text = pack_caption(
+            PackType::TemplateSamples,
+            "pack.zip",
+            1_764_412_800,
+            1_764_400_000,
+            &extensions(&["it"]),
+        );
+        assert!(text.starts_with("Starter pack pack.zip."), "{text}");
+        assert!(
+            text.contains("1. Open the zip and load the template in your tracker."),
+            "{text}"
+        );
+        assert!(
+            text.contains("2. Make one track and export it as .it."),
+            "{text}"
+        );
+        assert!(
+            text.contains("3. Send that one file here before <t:1764412800:f>."),
+            "{text}"
+        );
+        assert_eq!(text.matches("<t:").count(), 1, "{text}");
+    }
+
+    #[test]
+    fn a_samples_pack_names_the_export_format_it_accepts() {
+        let text = pack_caption(
+            PackType::SamplesOnly,
+            "pack.zip",
+            1_764_412_800,
+            1_764_400_000,
+            &extensions(&["it", "xm"]),
+        );
+        assert!(
+            text.contains("1. Open the zip and add the samples to a new track in your tracker."),
+            "{text}"
+        );
+        assert!(
+            text.contains("2. Export that track as .it or .xm."),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_reference_pack_names_the_format_and_forbids_its_audio() {
+        let text = pack_caption(
+            PackType::ReferenceTrack,
+            "reference.mp3",
+            1_764_412_800,
+            1_764_400_000,
+            &extensions(&["it"]),
+        );
+        assert!(
+            text.contains("Make one track in its style and export it as .it."),
+            "{text}"
+        );
+        assert!(text.contains("Do not use its audio."), "{text}");
+        assert!(
+            text.ends_with("Send that one file here before <t:1764412800:f>."),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn a_passed_seed_deadline_keeps_the_steps_and_names_the_host() {
+        let text = pack_caption(
+            PackType::TemplateSamples,
+            "pack.zip",
+            1_000,
+            2_000,
+            &extensions(&["it"]),
+        );
+        assert!(!text.contains("<t:"), "{text}");
+        assert!(
+            text.contains("3. Send that one file here. The seed deadline has passed. The host reviews late seeds."),
+            "{text}"
         );
     }
 }

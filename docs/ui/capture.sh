@@ -676,6 +676,9 @@ shot reveal-error-dark-1280 "view=reveal&state=error" 1280 800
 shot reveal-credits-dark-1280 "view=reveal&stream=0&section=credits" 1280 800
 shot reveal-credits-light-1280 "view=reveal&stream=0&section=credits" 1280 800
 shot reveal-credits-dark-1024 "view=reveal&stream=0&section=credits" 1024 700
+shot reveal-untitled-dark-1280 "view=reveal&stream=0&state=untitled" 1280 800
+shot reveal-untitled-light-1280 "view=reveal&stream=0&state=untitled" 1280 800
+shot reveal-untitled-dark-1024 "view=reveal&stream=0&state=untitled" 1024 700
 shot reveal-comments-dark-1280 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&section=comments" 1280 800
 shot reveal-comments-dark-1024 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&section=comments" 1024 700
 shot reveal-publish-dark-1280 "view=reveal&state=reveal-ready&stream=0&dialog=publish" 1280 800

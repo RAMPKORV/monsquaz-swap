@@ -123,41 +123,43 @@ test("join, limit, offer, skip, extension and status use native components", asy
   );
   record("join", join.content);
   expect(join.content).toContain("one tracker module (up to 20 MiB)");
-  expect(join.content).toContain("You will edit up to 20 tracks; want fewer?");
+  expect(join.content).toContain("You will edit 3 tracks.");
   expect(join.buttons.map((candidate) => candidate.label)).toEqual([
     "Keep maximum",
     "Set a lower limit",
   ]);
 
-  // The lower limit is a string select for a wide range, with Other.
+  // The lower limit offers only caps that fill the schedule. A strict
+  // 3-round event needs 3 tracks from everyone, so 3 is the only offer.
   await click(bridge, "mira", "Set a lower limit", (dm) =>
     dm.content.startsWith("You're in."),
   );
   const picker = await waitFor("the claim cap picker", async () =>
     (await dms(bridge, "mira")).find(
-      (dm) => dm.selects.length > 0 && dm.content.includes("How many tracks"),
+      (dm) => dm.content.includes("How many tracks") && dm.buttons.length > 0,
     ),
   );
   record("claim cap picker", picker.content);
-  // A strict 3-round event: the smallest claim cap is 3.
-  expect(picker.selects[0].options.map((option) => option.label)).toEqual(
-    Array.from({ length: 18 }, (_, index) => String(3 + index)),
-  );
+  expect(picker.selects).toHaveLength(0);
   expect(picker.buttons.map((candidate) => candidate.label)).toEqual([
+    "3",
     "Other number…",
   ]);
   await interaction(bridge, {
-    kind: "select",
+    kind: "button",
     user: "mira",
-    custom_id: picker.selects[0].customId,
-    values: ["6"],
+    custom_id: button(picker, "3")!.customId,
   });
   const saved = await waitFor("the claim cap confirmation", async () =>
     (await dms(bridge, "mira")).find((dm) =>
-      dm.content.includes("You will edit at most 6 tracks."),
+      dm.content.includes("You will edit at most 3 tracks."),
     ),
   );
   record("claim cap saved", saved.content);
+  // The picker is its own message; the join message keeps the record.
+  await waitFor("the join DM after the cap", async () =>
+    (await dms(bridge, "mira")).find((dm) => dm.content.startsWith("You're in.")),
+  );
 
   // Before the signups close, status offers both changes.
   await command(bridge, "mira", "status");

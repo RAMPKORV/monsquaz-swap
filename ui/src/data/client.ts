@@ -161,6 +161,7 @@ export function initialScenario(): Scenario {
     "quiet",
     "published",
     "leave",
+    "untitled",
   ];
   return allowed.includes(value as Scenario) ? (value as Scenario) : "default";
 }

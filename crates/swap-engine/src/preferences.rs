@@ -131,6 +131,15 @@ pub fn minimum_tracks(settings: &EventSettings) -> u32 {
     }
 }
 
+/// The largest claim cap that the plan can use. A person cannot edit more
+/// tracks than the event has rounds.
+pub fn maximum_tracks(settings: &EventSettings) -> u32 {
+    settings
+        .rounds
+        .map(|rounds| rounds.clamp(1, MAX_TRACKS))
+        .unwrap_or(MAX_TRACKS)
+}
+
 /// True when the participant picks a claim cap. In async mode the host
 /// sets it.
 pub fn picks_tracks(settings: &EventSettings) -> bool {
@@ -261,13 +270,24 @@ pub fn limit_modal(custom_id: &str, minimum: u32, maximum: u32) -> ModalRequest 
 
 /// The one validation path for the claim cap: buttons, the select, and the
 /// modal all call it. The answer is the count to store, or the copy to show.
+/// A number below the minimum breaks full coverage, so the refusal names the
+/// minimum and the reason.
 pub fn parse_limit(raw: &str, minimum: u32, maximum: u32) -> Result<u32, String> {
     let maximum = maximum.clamp(minimum, MAX_TRACKS);
     let count = raw
         .trim()
         .parse::<u32>()
         .map_err(|_| format!("Pick a whole number from {minimum} to {maximum}."))?;
-    if !(minimum..=maximum).contains(&count) {
+    if count < minimum {
+        return Err(if minimum > 1 {
+            format!(
+                "This event needs {minimum} rounds from everyone; the lowest limit is {minimum}."
+            )
+        } else {
+            format!("Pick a whole number from {minimum} to {maximum}.")
+        });
+    }
+    if count > maximum {
         return Err(format!("Pick a whole number from {minimum} to {maximum}."));
     }
     Ok(count)

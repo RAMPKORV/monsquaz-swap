@@ -783,7 +783,7 @@ describe("App", () => {
     await screen.findByRole("button", { name: "Export ZIP" });
     fireEvent.click(screen.getByRole("button", { name: "Export ZIP" }));
     const toast = await screen.findByText(
-      "Reveal ZIP saved as monsquaz-reveal.zip.",
+      "Reveal ZIP saved as monsquaz-reveal.zip in Downloads.",
     );
     expect(toast).not.toHaveTextContent("/home/host");
   });

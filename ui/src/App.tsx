@@ -757,6 +757,12 @@ export default function App() {
     return path.split(/[\\/]/).pop() || path;
   }
 
+  /** The last folder name, so a toast can name the place without a path. */
+  function folderName(path: string) {
+    const parts = path.split(/[\\/]/).filter(Boolean);
+    return parts.length > 1 ? parts[parts.length - 2]! : "";
+  }
+
   /** Focus a heading after a screen change has rendered it. */
   function focusWhenReady(selector: string, tries = 30) {
     requestAnimationFrame(() => {
@@ -1139,7 +1145,12 @@ export default function App() {
       const saved = await exportRevealZip(path);
       // MSW-254: the host chose the folder, so the name is the news. A raw
       // absolute path is implementation detail and unreadable in a toast.
-      setToast(`Reveal ZIP saved as ${fileName(saved)}.`);
+      const folder = folderName(saved);
+      setToast(
+        folder
+          ? `Reveal ZIP saved as ${fileName(saved)} in ${folder}.`
+          : `Reveal ZIP saved as ${fileName(saved)}.`,
+      );
     } catch (error) {
       showError(`Could not export the reveal. ${errorDetail(error)}`);
     }

@@ -145,6 +145,7 @@ async fn invoke(State(bridge): State<Arc<Bridge>>, Json(request): Json<InvokeReq
             &db,
             host.settings(),
             bridge.app.gateway_health(),
+            host.audio(),
         ));
     }
     reply(host.dispatch(&db, &request.command, &request.args))

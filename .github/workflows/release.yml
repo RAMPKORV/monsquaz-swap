@@ -189,6 +189,21 @@ jobs:
         with:
           ref: ${{ needs.prepare.outputs.tag }}
           persist-credentials: false
+      - name: Install the MSYS2 static build tools
+        shell: powershell
+        run: |
+          C:\msys64\usr\bin\pacman.exe -S --noconfirm --needed `
+            mingw-w64-x86_64-toolchain autoconf automake libtool pkgconf
+      - name: Cache the openmpt123 build
+        uses: actions/cache@v4
+        with:
+          path: target/openmpt-sidecar/cache
+          key: openmpt-sidecar-sources-0.8.9-1.2.2
+      - name: Build the openmpt123 sidecar
+        shell: bash
+        run: |
+          MSYSTEM=MINGW64 /c/msys64/usr/bin/bash.exe -lc \
+            "cd '$(cygpath -u "$GITHUB_WORKSPACE")' && ./scripts/openmpt-sidecar.sh --target x86_64-pc-windows-msvc"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
@@ -219,6 +234,17 @@ jobs:
           retryAttempts: 3
           tauriScript: pnpm tauri
           args: --bundles nsis
+      - name: Verify the sidecar is inside the bundle
+        shell: powershell
+        run: |
+          if (-not (Test-Path 'src-tauri/binaries/openmpt123-x86_64-pc-windows-msvc.exe')) {
+            throw 'the openmpt123 sidecar was not built'
+          }
+          if (-not (Test-Path 'target/release/openmpt123.exe')) {
+            throw 'the openmpt123 sidecar is not next to the app binary'
+          }
+          (Get-Item 'target/release/openmpt123.exe').VersionInfo.FileVersion
+          & 'target/release/openmpt123.exe' --version
       - name: Attest installer
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
@@ -254,11 +280,21 @@ jobs:
             libgtk-3-dev \
             patchelf \
             libfuse2 \
-            xdg-utils
+            xdg-utils \
+            autoconf \
+            automake \
+            libtool
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.prepare.outputs.tag }}
           persist-credentials: false
+      - name: Cache the openmpt123 build
+        uses: actions/cache@v4
+        with:
+          path: target/openmpt-sidecar/cache
+          key: openmpt-sidecar-sources-0.8.9-1.2.2
+      - name: Build the openmpt123 sidecar
+        run: scripts/openmpt-sidecar.sh --target x86_64-unknown-linux-gnu
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
@@ -289,6 +325,16 @@ jobs:
           retryAttempts: 3
           tauriScript: pnpm tauri
           args: --bundles deb,appimage
+      - name: Verify the sidecar is inside the bundle
+        run: |
+          set -euo pipefail
+          test -x target/release/openmpt123
+          target/release/openmpt123 --version | head -1
+          dpkg -c target/release/bundle/deb/*.deb | grep -E 'usr/bin/openmpt123$'
+          mkdir -p target/sidecar-check
+          cd target/sidecar-check
+          ../release/bundle/appimage/*.AppImage --appimage-extract >/dev/null
+          test -x squashfs-root/usr/bin/openmpt123
       - name: Attest installers
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
@@ -327,6 +373,24 @@ jobs:
         run: |
           cp LICENSE dist/
           if [ -f THIRD_PARTY_LICENSES.md ]; then cp THIRD_PARTY_LICENSES.md dist/; fi
+      - name: Record the bundled audio tool in the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          set -euo pipefail
+          OPENMPT_VERSION="$(sed -n 's/^OPENMPT_VERSION="\(.*\)"/\1/p' scripts/openmpt-sidecar.sh)"
+          test -n "$OPENMPT_VERSION"
+          gh release view "$TAG" --json body -q .body > notes.md
+          {
+            echo
+            echo "## Bundled audio tool"
+            echo
+            echo "This release ships a static openmpt123 $OPENMPT_VERSION inside the installer."
+            echo "Audio preview and the A/B audio check use this copy before PATH (D-091)."
+            echo "Source: https://lib.openmpt.org/files/libopenmpt/src/libopenmpt-$OPENMPT_VERSION+release.autotools.tar.gz"
+          } >> notes.md
+          gh release edit "$TAG" --notes-file notes.md
       - name: Upload metadata
         env:
           GH_TOKEN: ${{ github.token }}

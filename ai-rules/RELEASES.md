@@ -123,10 +123,31 @@ signature. It proves update payload integrity, not publisher identity.
 
 ## Sidecar
 
-`openmpt123` is not bundled in v0.1. The preview issue adds it with
-`bundle.externalBin` and a per-platform static build. When that lands, the
-release workflow must build the sidecar for each target before `tauri build`.
-Tauri appends the target triple to the file name.
+The installer ships a static `openmpt123` as a Tauri sidecar (D-091). Tauri
+bundles the file from `bundle.externalBin` in `src-tauri/tauri.conf.json`.
+The app uses this copy before PATH, so a clean install can preview modules and
+run the A/B audio check.
+
+`scripts/openmpt-sidecar.sh` builds the sidecar. It downloads the pinned
+libopenmpt and libsndfile source tarballs, checks their SHA-256, builds both
+statically, and writes `src-tauri/binaries/openmpt123-<target-triple>`. The
+release workflow runs it for each target before `tauri build`, caches
+`target/openmpt-sidecar`, and verifies that the binary is inside the installer.
+The release notes record the openmpt123 version.
+
+Change the pinned version in that script only. Then run the script once, run
+`scripts/ui-fixtures.sh` (the review fixtures show the bundled version), and
+commit both. On Linux the build needs `build-essential autoconf automake
+libtool pkg-config`. On Windows the job uses the MSYS2 MINGW64 toolchain
+(`mingw-w64-x86_64-toolchain`, `autoconf`, `automake`, `libtool`, `pkgconf`).
+
+The binary is not committed. `src-tauri/binaries/` is ignored. A developer who
+runs `pnpm tauri build` must run the script first; `pnpm tauri dev` and
+`--no-bundle` builds use the copy next to the app or PATH.
+
+If `openmpt123` is absent anyway, the bot still starts. Module delivery works,
+the A/B audio check is recorded as unverified, and Settings and mission control
+show what is lost. The reveal preview panel asks the host to install it.
 
 ## Required checks before publish
 

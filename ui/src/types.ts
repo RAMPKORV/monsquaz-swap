@@ -55,6 +55,15 @@ export type MissionControl = {
   lateSeeds: LateSeed[];
   asyncOverview: AsyncOverview | null;
   rounds: RoundRow[];
+  audio: AudioStatus;
+};
+
+/** Which openmpt123 the app uses, and what is lost when it is missing. */
+export type AudioStatus = {
+  available: boolean;
+  origin: "bundled" | "path" | "missing";
+  version: string;
+  detail: string;
 };
 
 /** One round as a pattern row. R1 is the seed round; R2..RN are exchanges. */

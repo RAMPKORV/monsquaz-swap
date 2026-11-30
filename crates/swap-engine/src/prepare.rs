@@ -48,7 +48,7 @@ impl DeliveryPreparer for PassthroughPreparer {
 
 #[derive(Debug, Clone)]
 pub struct OpenMptPreparer {
-    renderer: OpenMptRenderer,
+    renderer: Option<OpenMptRenderer>,
 }
 
 impl Default for OpenMptPreparer {
@@ -59,11 +59,24 @@ impl Default for OpenMptPreparer {
 
 impl OpenMptPreparer {
     pub fn new(renderer: OpenMptRenderer) -> Self {
-        Self { renderer }
+        Self {
+            renderer: Some(renderer),
+        }
+    }
+
+    /// Scrub modules without the A/B audio check. The bot still starts and
+    /// delivers; the host sees that audio is unverified (D-091).
+    pub fn unverified() -> Self {
+        Self { renderer: None }
     }
 
     pub fn discover() -> Result<Self, PrepareError> {
         Ok(Self::new(OpenMptRenderer::discover()?))
+    }
+
+    /// True when the A/B audio comparison can run.
+    pub fn is_verified(&self) -> bool {
+        self.renderer.is_some()
     }
 }
 
@@ -74,38 +87,49 @@ impl DeliveryPreparer for OpenMptPreparer {
         kind: FileKind,
         extension: &str,
     ) -> Result<PreparedBytes, PrepareError> {
-        let (prepared, summary) = match kind {
+        let prepared = match kind {
             // Audio tags hold author and title text (MSW-182). Ogg is refused.
             FileKind::Wav | FileKind::Flac | FileKind::Mp3 | FileKind::Ogg => {
-                let prepared = prepare_audio(bytes, kind)?;
-                let summary = serde_json::json!({ "removed": prepared.summary.removed });
-                (prepared, summary)
+                prepare_audio(bytes, kind)?
             }
             // A zip hides names and unscrubbed modules; it is only for the
             // starter pack, never a seed or an edit (MSW-182).
             _ if !kind.is_module() => return Err(ScrubError::Unsupported(kind).into()),
-            _ => {
-                let prepared = prepare_module(&self.renderer, bytes, kind, extension, AB_SECONDS)?;
-                let summary = serde_json::json!({
-                    "song_name": prepared.summary.song_name,
-                    "tracker_name": prepared.summary.tracker_name,
-                    "message_bytes": prepared.summary.message_bytes,
-                    "instrument_names": prepared.summary.instrument_names,
-                    "sample_names": prepared.summary.sample_names,
-                    "file_names": prepared.summary.file_names,
-                });
-                (prepared, summary)
-            }
+            _ => match &self.renderer {
+                Some(renderer) => prepare_module(renderer, bytes, kind, extension, AB_SECONDS)?,
+                None => swap_files::prepare_module_unverified(bytes, kind)?,
+            },
         };
-        let summary = summary.to_string();
+        let audio_checked = matches!(
+            kind,
+            FileKind::Wav | FileKind::Flac | FileKind::Mp3
+        ) && prepared.audio_matches;
+        let scrub_summary_json = if matches!(kind, FileKind::Wav | FileKind::Flac | FileKind::Mp3) {
+            serde_json::json!({ "removed": prepared.summary.removed }).to_string()
+        } else {
+            scrub_summary_json(&prepared.summary, audio_checked)
+        };
         Ok(PreparedBytes {
             delivery: prepared.bytes,
             original_sha256: prepared.original_sha256,
             delivery_sha256: prepared.sha256,
             audio_verified: prepared.audio_matches,
-            scrub_summary_json: summary,
+            scrub_summary_json,
         })
     }
+}
+
+fn scrub_summary_json(summary: &swap_files::ScrubSummary, audio_checked: bool) -> String {
+    serde_json::json!({
+        "song_name": summary.song_name,
+        "tracker_name": summary.tracker_name,
+        "message_bytes": summary.message_bytes,
+        "instrument_names": summary.instrument_names,
+        "sample_names": summary.sample_names,
+        "file_names": summary.file_names,
+        "audio_checked": audio_checked,
+    })
+    .to_string()
 }
 
 #[cfg(test)]
@@ -186,6 +210,33 @@ mod tests {
             error,
             PrepareError::Scrub(swap_files::ScrubError::Unsupported(FileKind::Zip))
         ));
+    }
+
+    #[test]
+    fn a_module_is_scrubbed_without_a_renderer() {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(b"Leaky preparation title");
+        bytes.resize(20, 0);
+        for index in 0..31 {
+            bytes.extend_from_slice(format!("Sample {index} secret").as_bytes());
+            bytes.resize(20 + (index + 1) * 30, 0);
+        }
+        bytes.extend_from_slice(&[1, 0]);
+        bytes.resize(20 + 31 * 30 + 2 + 128, 0);
+        bytes.extend_from_slice(b"M.K.");
+        bytes.resize(1084 + 1024, 0);
+        let preparer = OpenMptPreparer::unverified();
+        assert!(!preparer.is_verified());
+        let prepared = preparer.prepare(&bytes, FileKind::Mod, "mod").unwrap();
+        assert!(!prepared.audio_verified);
+        assert_ne!(prepared.original_sha256, prepared.delivery_sha256);
+        assert!(prepared.scrub_summary_json.contains("\"song_name\":true"));
+        assert!(
+            prepared
+                .scrub_summary_json
+                .contains("\"audio_checked\":false")
+        );
+        assert!(prepared.delivery[..20].iter().all(|byte| *byte == 0));
     }
 
     // scenario: Metadata is scrubbed and checked

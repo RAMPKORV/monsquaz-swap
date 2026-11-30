@@ -1,3 +1,4 @@
+pub mod audio;
 mod backup_host;
 // The setup service starts this host after it reads the keychain token.
 #[cfg(feature = "live")]
@@ -145,6 +146,7 @@ pub fn run() {
     let builder = builder.manage(live_runtime::LiveRuntime::new());
     let app = builder
         .setup(|app| {
+            app.manage(audio::AudioSupport::resolve(app.handle()));
             setup_host::normalize_stale_session(app.handle());
             if let Err(error) = host::setup_tray(app) {
                 eprintln!("tray unavailable: {error}");

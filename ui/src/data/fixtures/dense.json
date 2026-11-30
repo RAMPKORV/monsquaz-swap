@@ -435,6 +435,12 @@
         }
       ],
       "asyncOverview": null,
+      "audio": {
+        "available": true,
+        "detail": "Audio previews use the copy bundled with this app. openmpt123 v0.8.9",
+        "origin": "bundled",
+        "version": "openmpt123 v0.8.9"
+      },
       "bot": {
         "detail": "Connected to Discord. Offers and receipts can leave the outbox.",
         "label": "Monsquaz Bot",
@@ -501,6 +507,10 @@
         {
           "label": "Next round waits on",
           "value": "S37GD2 (Lena K, due 4 Dec, 19:00); SA5BPJ (Zeynep, due 4 Dec, 19:00); SBXSS7 (Ilya, due 4 Dec, 19:00); SCZ7MH (Elif, due 4 Dec, 19:00); SG9DBL (Chiara, due 4 Dec, 19:00); SP6SB8 (Dmitri, due 4 Dec, 19:00); SUENNZ (Farah, due 4 Dec, 19:00); SUS8PW (Gustav, due 4 Dec, 19:00); SZCHAD (Sofía, due 4 Dec, 19:00); SZLTRR (Hana, due 4 Dec, 19:00)"
+        },
+        {
+          "label": "Audio previews",
+          "value": "Bundled copy"
         }
       ],
       "firstRun": false,

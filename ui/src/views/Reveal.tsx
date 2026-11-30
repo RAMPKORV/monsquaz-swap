@@ -13,6 +13,7 @@ import { isDemoMode, previewUrl } from "../data/client";
 import { plural } from "../i18n";
 import { HOST_COMMENT_AUTHOR } from "../types";
 import type {
+  AudioStatus,
   EventSummary,
   PublishBlocker,
   RevealAlbumTrack,
@@ -56,6 +57,7 @@ export function RevealSkeleton() {
 export function RevealView({
   data,
   streamSafe,
+  audio,
   onStreamSafeChange,
   onSetTitle,
   onAddComment,
@@ -68,6 +70,7 @@ export function RevealView({
 }: {
   data: RevealPackage;
   streamSafe: boolean;
+  audio?: AudioStatus;
   onStreamSafeChange: (value: boolean) => void;
   onSetTitle: (trackCode: string, title: string) => Promise<void>;
   onAddComment: (
@@ -515,6 +518,7 @@ export function RevealView({
                   <AudioPlayer
                     label={mode === "Async" ? "Seed" : "Seed (Round 1)"}
                     version={seedVersion}
+                    audio={audio}
                     name={roleFor(seedVersion.holderId, seedVersion.holderName)}
                   />
                 ) : null}
@@ -522,6 +526,7 @@ export function RevealView({
                   <AudioPlayer
                     label="Final"
                     version={finalVersion}
+                    audio={audio}
                     name={roleFor(finalVersion.holderId, finalVersion.holderName)}
                   />
                 ) : null}
@@ -906,10 +911,12 @@ export function RevealView({
 function AudioPlayer({
   label,
   version,
+  audio,
   name,
 }: {
   label: string;
   version: RevealVersion;
+  audio?: AudioStatus;
   name: string;
 }) {
   const url = previewUrl(version.fileId);
@@ -923,7 +930,11 @@ function AudioPlayer({
           v{version.version} · {name}
         </span>
       </div>
-      {url ? (
+      {audio && !audio.available ? (
+        <p className="muted">
+          Install openmpt123 (or use the bundled copy) for preview.
+        </p>
+      ) : url ? (
         <>
           <audio
             controls

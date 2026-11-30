@@ -1286,6 +1286,7 @@ export default function App() {
       <RevealView
         data={revealPackage}
         streamSafe={streamSafe}
+        audio={mission?.audio}
         onStreamSafeChange={setStreamSafe}
         onAction={(message) => {
           if (message === "Open event setup") {
@@ -1372,6 +1373,8 @@ export default function App() {
     ) : view === "settings" && settings ? (
       <SettingsView
         settings={settings}
+        bot={bot}
+        audio={mission?.audio}
         dirty={dirty}
         onSettings={(next) => {
           setSettings(next);
@@ -1400,7 +1403,6 @@ export default function App() {
         onBotStopped={handleBotStopped}
         onBotLock={handleBotLock}
         onOpenDecisions={() => setView("mission")}
-        bot={bot}
         backupRefresh={backupRefresh}
         mode={mission?.event?.mode}
       />

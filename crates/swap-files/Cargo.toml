@@ -9,7 +9,7 @@ description = "File policy, hashing, and content store for Monsquaz Swap"
 
 [dependencies]
 hex = "0.4"
-sha2 = "0.10"
+sha2 = "0.11"
 thiserror = "2"
 tempfile = "3"
 wait-timeout = "0.2"

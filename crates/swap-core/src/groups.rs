@@ -521,6 +521,7 @@ mod tests {
         assert!(!warnings.contains(&GroupWarning::Large { size: 12 }));
     }
 
+    // scenario: Exhausted swap warns when it cannot fire
     #[test]
     fn the_exhausted_policy_warns_only_when_it_cannot_fire() {
         assert!(
@@ -529,10 +530,42 @@ mod tests {
                 rounds: 8
             })
         );
+        // The planner suggests a K-round swap. K is the default cadence for the
+        // event, which keeps the phase count inside the 3 to 5 target.
+        let cadence = default_cadence(8);
+        assert_eq!(cadence, 2);
+        assert!((MIN_PHASES..=MAX_PHASES).contains(&phase_count(8, cadence)));
         assert!(
             !group_warnings(&[8], 8, "Exhausted")
                 .contains(&GroupWarning::Exhausted { size: 8, rounds: 8 })
         );
+    }
+
+    // scenario: Unequal groups get a warning
+    #[test]
+    fn unequal_groups_warn_and_suggest_a_rebalance() {
+        let warnings = group_warnings(&[12, 5], 8, "K rounds");
+        assert!(warnings.contains(&GroupWarning::Unequal {
+            smallest: 5,
+            largest: 12
+        }));
+        // The rebalance is the balanced split of the same roster.
+        assert_eq!(group_sizes(17, 2, 0), vec![9, 8]);
+        // The warning does not block the plan. The host can keep the
+        // override, and the schedule still protects both hard invariants.
+        let (people, tracks) = roster(17);
+        let schedule = group_schedule(
+            &people,
+            &tracks,
+            &[12, 5],
+            2,
+            1,
+            7,
+            GroupRotation::TrackPools,
+        )
+        .unwrap();
+        assert_eq!(schedule.group_sizes, vec![12, 5]);
+        assert_rotation_valid(&schedule, &people, &tracks);
     }
 
     fn roster(count: usize) -> (Vec<ParticipantId>, Vec<TrackSpec>) {
@@ -1038,6 +1071,7 @@ mod tests {
         }
     }
 
+    // scenario: An infeasible phase falls back to the global pool
     #[test]
     fn unequal_groups_use_the_global_pool_for_track_pools() {
         let (people, tracks) = roster(9);
@@ -1051,8 +1085,14 @@ mod tests {
             GroupRotation::TrackPools,
         )
         .unwrap();
+        assert_eq!(schedule.phases.len(), 3);
         assert!(!schedule.phases[0].global_pool);
-        assert!(schedule.phases.iter().any(|phase| phase.global_pool));
+        // A group that cannot fill one phase uses the global pool for that
+        // phase. The phase flag is the host warning.
+        assert!(schedule.phases[1].global_pool);
+        // Groups return in the next phase.
+        assert!(!schedule.phases[2].global_pool);
+        // The seen ledger is preserved across the fallback.
         assert_rotation_valid(&schedule, &people, &tracks);
     }
 

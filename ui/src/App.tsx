@@ -12,6 +12,7 @@ import {
   BrandMark,
   PageHeader,
   Eyebrow,
+  NoEventState,
   StatusChip,
   statusIcon,
   type StatusTone,
@@ -1005,6 +1006,7 @@ export default function App() {
         : mission?.event
           ? "Event"
           : null;
+  const hasEvent = Boolean(mission?.event);
   const topbarTitle =
     status === "error"
       ? "Couldn't start"
@@ -1220,9 +1222,19 @@ export default function App() {
         }}
         onNavigate={() => setView(mission?.event ? "mission" : "setup")}
       />
-    ) : (
+    ) : hasEvent ? (
       <div className="view">
         <ErrorState code={errorCode} detail={startDetail} onRetry={retry} />
+      </div>
+    ) : (
+      // With no event, a missing screen is an expected state, not a failure:
+      // show the first-run guidance instead of the error state.
+      <div className="view">
+        <PageHeader
+          title={viewTitles[view]}
+          description="This page opens after you create an event."
+        />
+        <NoEventState onOpenSetup={() => setView("setup")} />
       </div>
     );
 

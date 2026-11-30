@@ -5,6 +5,7 @@ import {
   Button,
   Dialog,
   EmptyState,
+  NoEventState,
   Field,
   ZonedDateTimeInput,
   PageHeader,
@@ -189,16 +190,7 @@ export function PeopleView({
           title="Participants"
           description="Each participant owns one anonymous track. Fill-ins join without a personal track."
         />
-        <EmptyState
-          icon="users"
-          title="No event yet"
-          detail="Create an event first. People then join by sending one seed track to the bot."
-          action={
-            <Button variant="primary" onClick={() => onAction("Open event setup")}>
-              Open event setup
-            </Button>
-          }
-        />
+        <NoEventState onOpenSetup={() => onAction("Open event setup")} />
       </div>
     );
   }

@@ -47,6 +47,12 @@ Additional states:
   planner. `people-populated-dark-zoom200` — 640 px wide, equivalent to 200%
   zoom.
 - `shell-command-palette-dark-1280` — the command palette with its focus ring.
+- `mission-first-run-light-1024`, `mission-first-run-light-1280`,
+  `mission-first-run-dark-640`, and `mission-first-run-light-640` — the
+  first-run sidebar at the other widths and in light theme.
+- `shell-command-palette-first-run-{dark,light}-{1280,1024,640}` — the command
+  palette on a fresh install, with the sidebar behind it, at every enforced
+  width and in both themes.
 - `mission-populated-light-1024` — light theme at the minimum window width.
 - `mission-populated-dark-zoom200` — 640×400 CSS pixels, equivalent to 200%
   zoom at 1280×800.

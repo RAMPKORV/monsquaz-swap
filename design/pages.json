@@ -23,6 +23,28 @@
       "focus": true
     },
     {
+      "id": "mission-first-run",
+      "query": "demo=1&static=1&view=mission&state=empty",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "mission-first-run-light",
+      "query": "demo=1&static=1&view=mission&state=empty&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "shell-command-palette-first-run",
+      "query": "demo=1&static=1&view=mission&state=empty&palette=1",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "shell-command-palette-first-run-light",
+      "query": "demo=1&static=1&view=mission&state=empty&palette=1&theme=light",
+      "contrast": true
+    },
+    {
       "id": "mission-dense",
       "query": "demo=1&static=1&view=mission&state=dense"
     },
@@ -118,6 +140,21 @@
       "focus": true
     },
     {
+      "id": "people-first-run",
+      "query": "demo=1&static=1&view=people&state=empty",
+      "contrast": true
+    },
+    {
+      "id": "people-first-run-light",
+      "query": "demo=1&static=1&view=people&state=empty&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "plan-first-run",
+      "query": "demo=1&static=1&view=plan&state=empty",
+      "contrast": true
+    },
+    {
       "id": "plan-dense",
       "query": "demo=1&static=1&view=plan&state=dense",
       "contrast": true,
@@ -161,6 +198,11 @@
       "query": "demo=1&static=1&view=reveal&stream=0",
       "contrast": true,
       "focus": true
+    },
+    {
+      "id": "reveal-first-run",
+      "query": "demo=1&static=1&view=reveal&state=empty",
+      "contrast": true
     },
     {
       "id": "reveal-dense",

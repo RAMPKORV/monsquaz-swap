@@ -34,6 +34,13 @@ function setUrl(search: string) {
   window.history.pushState({}, "", `/${search}`);
 }
 
+/** An expected state is never an error: no code, no retry, no report link. */
+function expectNoErrorState() {
+  expect(screen.queryByText("Couldn't start")).not.toBeInTheDocument();
+  expect(screen.queryByText("MSW-UI-001")).not.toBeInTheDocument();
+  expect(document.querySelector(".state-panel--error")).toBeNull();
+}
+
 beforeEach(() => {
   window.sessionStorage.clear();
   resetDemoReveal();
@@ -1026,6 +1033,98 @@ describe("App", () => {
     expect(
       await screen.findByRole("heading", { name: "Connect the Discord bot" }),
     ).toBeInTheDocument();
+  });
+
+  it("never shows an error for an event screen without an event", async () => {
+    setUrl("?demo=1&view=mission&state=empty");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Set up Monsquaz Swap" });
+    const steps = [
+      { label: "2 Participants", heading: "Participants" },
+      { label: "3 Schedule", heading: "Schedule planner" },
+      { label: "4 Reveal", heading: "Reveal show" },
+      { label: "1 Setup", heading: "Event setup" },
+    ];
+    for (const step of steps) {
+      fireEvent.click(screen.getByRole("button", { name: step.label }));
+      expect(
+        await screen.findByRole("heading", { level: 1, name: step.heading }),
+      ).toBeInTheDocument();
+      expectNoErrorState();
+      if (step.heading === "Event setup") {
+        // Setup is the create path: the first-run wizard is on screen.
+        expect(await screen.findByLabelText("Event name")).toBeInTheDocument();
+        continue;
+      }
+      expect(
+        screen.getByText("Create an event first. This screen opens after you create one."),
+      ).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "Open event setup" }));
+      expect(
+        await screen.findByRole("heading", { level: 1, name: "Event setup" }),
+      ).toBeInTheDocument();
+    }
+  });
+
+  it("never shows an error from a palette destination without an event", async () => {
+    setUrl("?demo=1&view=mission&state=empty");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Set up Monsquaz Swap" });
+    const targets = [
+      { command: "Go to mission control", heading: "Set up Monsquaz Swap" },
+      { command: "Go to event setup", heading: "Event setup" },
+      { command: "Go to participants", heading: "Participants" },
+      { command: "Go to schedule planner", heading: "Schedule planner" },
+      { command: "Go to reveal show", heading: "Reveal show" },
+      { command: "Go to audit log", heading: "Audit log" },
+      { command: "Go to settings", heading: "Settings" },
+    ];
+    for (const target of targets) {
+      fireEvent.click(screen.getByRole("button", { name: /Jump to/ }));
+      const command = await screen.findByRole("option", {
+        name: new RegExp(target.command),
+      });
+      fireEvent.click(command);
+      expect(
+        await screen.findByRole("heading", { level: 1, name: target.heading }),
+      ).toBeInTheDocument();
+      expectNoErrorState();
+      const eventScreen = ["Participants", "Schedule planner", "Reveal show", "Audit log"];
+      if (eventScreen.includes(target.heading)) {
+        fireEvent.click(screen.getByRole("button", { name: "Open event setup" }));
+        expect(
+          await screen.findByRole("heading", { level: 1, name: "Event setup" }),
+        ).toBeInTheDocument();
+      }
+    }
+  });
+
+  it("keeps every event step working with an event in each phase", async () => {
+    const phases = [
+      "seed-setup",
+      "join-phase",
+      "not-started",
+      "default",
+      "reveal-ready",
+      "published",
+    ];
+    for (const phase of phases) {
+      setUrl(`?demo=1&view=mission&state=${phase}`);
+      const { unmount } = render(<App />);
+      await screen.findByRole("heading", { level: 1 });
+      for (const [label, heading] of [
+        ["2 Participants", "Participants"],
+        ["3 Schedule", "Schedule planner"],
+        ["4 Reveal", "Reveal show"],
+      ]) {
+        fireEvent.click(screen.getByRole("button", { name: label }));
+        expect(
+          await screen.findByRole("heading", { level: 1, name: heading }),
+        ).toBeInTheDocument();
+        expectNoErrorState();
+      }
+      unmount();
+    }
   });
 
   // scenario: The host sees why Continue is not available without an event name

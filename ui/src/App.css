@@ -5812,7 +5812,27 @@ select.input {
   }
 
   .first-run {
-    padding: 12px;
+    padding: 8px;
+    gap: 8px;
+  }
+
+  /* Keep the first-run action above the fold at 640×400. The live step keeps
+     its copy; the other steps keep their titles, and the note under the
+     action names the next one. */
+  .setup-steps li:not([data-state="current"]) p {
+    display: none;
+  }
+
+  .setup-steps {
+    gap: 4px;
+  }
+
+  .view:has(.first-run) .page-header {
+    padding-bottom: 8px;
+  }
+
+  .first-run__action {
+    padding-top: 8px;
   }
 
   .toast {

@@ -282,7 +282,9 @@ pub enum EngineError {
         label: &'static str,
         when: &'static str,
     },
-    #[error("The event already has {planned} exchange rounds. The length cannot go below that.")]
+    #[error(
+        "The event already has {planned} editing rounds. A shorter length would drop a planned round."
+    )]
     RoundsBelowPlan { planned: u32 },
     #[error("The mode cannot change because seeds exist.")]
     ModeHasSeeds,

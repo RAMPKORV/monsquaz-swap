@@ -223,8 +223,8 @@ pwshot setup-bottom-dark-640 "view=setup" 640 400 bottom
 pwshot setup-bottom-light-1280 "view=setup&theme=light" 1280 800 bottom
 pwshot setup-bottom-light-1024 "view=setup&theme=light" 1024 700 bottom
 pwshot setup-bottom-light-640 "view=setup&theme=light" 640 400 bottom
-pwshot setup-toast-dark-1280 "view=setup&notice=Track%20title%20saved." 1280 800
-pwshot setup-toast-dark-640 "view=setup&notice=Track%20title%20saved." 640 400
+pwshot setup-toast-dark-1280 "view=setup&notice=Settings%20saved." 1280 800
+pwshot setup-toast-dark-640 "view=setup&notice=Settings%20saved." 640 400
 shot setup-first-run-dark-1280 "view=setup&state=empty" 1280 800
 shot setup-loading-dark-1280 "view=setup&state=loading" 1280 800
 shot setup-populated-dark-1280 "view=setup" 1280 800

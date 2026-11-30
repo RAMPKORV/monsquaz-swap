@@ -4386,7 +4386,7 @@ fn mission_control_with_health(
         facts.insert(
             3,
             EventFactDto {
-                label: "Expected songs".to_string(),
+                label: "Expected tracks".to_string(),
                 value: settings_json
                     .async_expected_songs
                     .map(|songs| songs.to_string())

@@ -17,6 +17,19 @@ try {
   await page.goto(url, { waitUntil: "networkidle" });
   await page.evaluate(() => document.fonts.ready);
   if (scroll === "bottom") {
+    // The demo data can land after networkidle. Scroll only when the main
+    // region is taller than its viewport, or the scroll lands at 0 and the
+    // shot is a duplicate of the top.
+    await page
+      .waitForFunction(
+        () => {
+          const content = document.querySelector(".content");
+          return !!content && content.scrollHeight > content.clientHeight + 8;
+        },
+        undefined,
+        { timeout: 15000 },
+      )
+      .catch(() => {});
     await page.evaluate(() => {
       const content = document.querySelector(".content");
       if (content) content.scrollTop = content.scrollHeight;

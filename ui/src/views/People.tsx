@@ -1,6 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { PeopleData, PersonRow } from "../types";
+import type {
+  AddPersonCheck,
+  MemberOption,
+  NudgeResult,
+  PeopleData,
+  PersonRow,
+} from "../types";
 import {
   Button,
   Dialog,
@@ -27,7 +33,7 @@ import {
   shownStatus,
   statusCounts,
 } from "../peopleStatus";
-import { exportPeopleCsv } from "../data/client";
+import { exportPeopleCsv, loadBotMembers } from "../data/client";
 import { pickFile } from "../pick";
 import { messages } from "../i18n";
 import { joinCard } from "./mission/phase";
@@ -59,6 +65,10 @@ export function PeopleView({
   onAddAvailability,
   onRemoveAvailability,
   onAddFile,
+  onNudge,
+  onNudgeNeeding,
+  onCheckAddPerson,
+  onAddPerson,
   timezone,
 }: {
   data: PeopleData;
@@ -85,6 +95,14 @@ export function PeopleView({
   onRemoveAvailability: (id: string) => void;
   /** MSW-201: add a file for a person who cannot send it. */
   onAddFile?: (participantId: string, path: string) => Promise<void>;
+  /** MSW-246: one nudge for the turn a person holds now. */
+  onNudge?: (userId: string) => Promise<NudgeResult>;
+  /** MSW-246: one action for every person who needs a nudge now. */
+  onNudgeNeeding?: () => Promise<number>;
+  /** MSW-246: the plan re-check before the host adds a person. */
+  onCheckAddPerson?: (userId: string, name: string) => Promise<AddPersonCheck>;
+  /** MSW-246: add a person for the rounds that have not opened. */
+  onAddPerson?: (userId: string, name: string) => Promise<void>;
   timezone?: string;
 }) {
   const [rows, setRows] = useState<PersonRow[]>(data.rows);
@@ -146,6 +164,178 @@ export function PeopleView({
   );
   const [claimError, setClaimError] = useState<string | null>(null);
   const capLimit = claimCapLimit(data.event);
+
+  // MSW-246: a shared screen shows "a track", never the code.
+  const [hideCodes, setHideCodes] = useState(
+    () => new URLSearchParams(window.location.search).get("hideCodes") === "1",
+  );
+  const [addOpen, setAddOpen] = useState(
+    () => new URLSearchParams(window.location.search).get("dialog") === "add-person",
+  );
+  const [members, setMembers] = useState<MemberOption[] | null>(null);
+  const [membersError, setMembersError] = useState<string | null>(null);
+  const [memberId, setMemberId] = useState(
+    () => new URLSearchParams(window.location.search).get("person") ?? "",
+  );
+  const [addCheck, setAddCheck] = useState<AddPersonCheck | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+
+  const nudgeCount = rows.filter((row) => row.nudge.allowed).length;
+  const addRefusal = addPersonRefusal(data.event);
+  const roster = useMemo(() => new Set(rows.map((row) => row.id)), [rows]);
+  const pickable = useMemo(
+    () => (members ?? []).filter((member) => !roster.has(member.id)),
+    [members, roster],
+  );
+  const picked = members?.find((member) => member.id === memberId) ?? null;
+  const confirmRefusal = adding
+    ? "The person is being added."
+    : checking
+      ? "The plan is being checked."
+      : !picked
+        ? "Choose a person first."
+        : addCheck && !addCheck.allowed
+          ? addCheck.reason
+          : !addCheck
+            ? "The plan check has not finished."
+            : null;
+
+  async function loadMembers() {
+    setMembersError(null);
+    try {
+      setMembers(await loadBotMembers());
+    } catch (error) {
+      setMembers([]);
+      setMembersError(
+        typeof error === "string"
+          ? error
+          : error instanceof Error
+            ? error.message
+            : "The server members were not read. Try again.",
+      );
+    }
+  }
+
+  async function runAddCheck(id: string, name: string) {
+    if (!onCheckAddPerson) {
+      return;
+    }
+    setChecking(true);
+    setAddError(null);
+    try {
+      setAddCheck(await onCheckAddPerson(id, name));
+    } catch (error) {
+      setAddCheck(null);
+      setAddError(
+        typeof error === "string"
+          ? error
+          : error instanceof Error
+            ? error.message
+            : "The plan check did not finish. Try again.",
+      );
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  // Open the member list once for the dialog. A URL person preselects the
+  // review state, so the design gate can capture the check.
+  useEffect(() => {
+    if (!addOpen || members !== null || !onCheckAddPerson) {
+      return;
+    }
+    void loadMembers();
+  }, [addOpen, members, onCheckAddPerson]);
+
+  useEffect(() => {
+    if (!addOpen || !memberId || addCheck || checking || members === null) {
+      return;
+    }
+    const member = members.find((entry) => entry.id === memberId);
+    if (member) {
+      void runAddCheck(member.id, member.name);
+    }
+  }, [addOpen, addCheck, checking, memberId, members]);
+
+  // MSW-246: one nudge, then the row says when the next one is allowed.
+  async function nudgeOne(row: PersonRow) {
+    if (!onNudge || !row.nudge.allowed) {
+      return;
+    }
+    setFileError(null);
+    try {
+      const result = await onNudge(row.id);
+      if (result.sent) {
+        setRows((current) =>
+          current.map((person) =>
+            person.id === row.id
+              ? {
+                  ...person,
+                  nudge: {
+                    allowed: false,
+                    reason: "You nudged this turn recently. One nudge for each turn.",
+                    lastAt: result.lastAt,
+                  },
+                }
+              : person,
+          ),
+        );
+      } else {
+        setFileError({
+          id: row.id,
+          text: result.reason ?? "The nudge was not sent.",
+        });
+      }
+    } catch (error) {
+      setFileError({
+        id: row.id,
+        text:
+          typeof error === "string"
+            ? error
+            : error instanceof Error
+              ? error.message
+              : "The nudge was not sent.",
+      });
+    }
+  }
+
+  async function nudgeAll() {
+    if (!onNudgeNeeding || nudgeCount === 0) {
+      return;
+    }
+    try {
+      const sent = await onNudgeNeeding();
+      if (sent > 0) {
+        setRows((current) =>
+          current.map((person) =>
+            person.nudge.allowed
+              ? {
+                  ...person,
+                  nudge: {
+                    allowed: false,
+                    reason:
+                      "You nudged this turn recently. One nudge for each turn.",
+                    lastAt: nowSecs(),
+                  },
+                }
+              : person,
+          ),
+        );
+      }
+    } catch (error) {
+      setFileError({
+        id: "all",
+        text:
+          typeof error === "string"
+            ? error
+            : error instanceof Error
+              ? error.message
+              : "The nudges were not sent.",
+      });
+    }
+  }
 
   useEffect(() => {
     setRows(data.rows);
@@ -290,16 +480,72 @@ export function PeopleView({
             : messages.privacy
         }
         actions={
-          <Button
-            variant="secondary"
-            icon="download"
-            onClick={() => exportPeopleCsv(rows, timezone, capLimit)}
-            disabled={rows.length === 0}
-          >
-            Export CSV
-          </Button>
+          <>
+            <Button
+              variant="secondary"
+              icon="plus"
+              onClick={() => setAddOpen(true)}
+              disabled={addRefusal !== null}
+              describedBy={addRefusal ? "add-person-refusal" : undefined}
+            >
+              Add a person
+            </Button>
+            <Button
+              variant="secondary"
+              icon="mail"
+              onClick={() => void nudgeAll()}
+              disabled={nudgeCount === 0}
+              describedBy={nudgeCount === 0 ? "nudge-all-refusal" : undefined}
+            >
+              {nudgeCount === 0
+                ? "Nudge people"
+                : `Nudge ${nudgeCount} ${nudgeCount === 1 ? "person" : "people"}`}
+            </Button>
+            <Button
+              variant="secondary"
+              icon="download"
+              onClick={() => exportPeopleCsv(rows, timezone, capLimit)}
+              disabled={rows.length === 0}
+            >
+              Export CSV
+            </Button>
+          </>
         }
       />
+
+      {addRefusal ? (
+        <p className="field-help" id="add-person-refusal">
+          {addRefusal}
+        </p>
+      ) : null}
+      {nudgeCount === 0 ? (
+        <p className="field-help" id="nudge-all-refusal">
+          Everyone who holds a turn is done, or was nudged in the last 6 hours.
+        </p>
+      ) : null}
+      {fileError?.id === "all" ? (
+        <p className="field-help field-help--danger" role="alert">
+          {fileError.text}
+        </p>
+      ) : null}
+      <p className="field-help">
+        Holding shows the track,{" "}
+        {data.event?.mode === "Async" ? "the wave" : "the round"}, and the due
+        time.{" "}
+        <button
+          type="button"
+          className="link-button"
+          aria-pressed={hideCodes}
+          onClick={() => setHideCodes((value) => !value)}
+        >
+          {hideCodes ? "Show codes" : "Hide codes"}
+        </button>
+      </p>
+      {hideCodes ? (
+        <p className="field-help" role="status">
+          Track codes are hidden for screen sharing. The table says “a track”.
+        </p>
+      ) : null}
 
       {data.event.openSchedule ? (
         <div className="banner banner--warn" role="status">
@@ -479,6 +725,7 @@ export function PeopleView({
               <tr>
                 <th scope="col">Person</th>
                 <th scope="col">Status</th>
+                <th scope="col">Holding</th>
                 <th scope="col">Seed track</th>
                 <th scope="col" className="col-timezone">
                   Timezone
@@ -564,6 +811,54 @@ export function PeopleView({
                           : ""}
                       </small>
                     ) : null}
+                  </td>
+                  <td>
+                    <span className="cell-label">Holding</span>
+                    {row.holding ? (
+                      <div>
+                        <span>
+                          {hideCodes ? (
+                            <span className="muted">a track</span>
+                          ) : (
+                            <code className="track-code">
+                              {row.holding.trackCode}
+                            </code>
+                          )}{" "}
+                          ·{" "}
+                          {data.event?.mode === "Async"
+                            ? `Wave ${Math.max(1, row.holding.roundNo - 1)}`
+                            : `Round ${row.holding.roundNo}`}
+                        </span>
+                        <div className="field-help">
+                          {row.holding.dueAt
+                            ? `Due ${formatInstant(row.holding.dueAt, timezone)}`
+                            : "No due time"}
+                        </div>
+                        <Button
+                          variant="quiet"
+                          icon="mail"
+                          onClick={() => void nudgeOne(row)}
+                          disabled={!row.nudge.allowed}
+                          describedBy={
+                            row.nudge.allowed
+                              ? undefined
+                              : `nudge-reason-${row.id}`
+                          }
+                        >
+                          Nudge
+                        </Button>
+                        {!row.nudge.allowed ? (
+                          <div
+                            className="field-help"
+                            id={`nudge-reason-${row.id}`}
+                          >
+                            {row.nudge.reason}
+                          </div>
+                        ) : null}
+                      </div>
+                    ) : (
+                      <span className="muted">No turn now</span>
+                    )}
                   </td>
                   <td>
                     <span className="cell-label">Seed track</span>
@@ -926,8 +1221,168 @@ export function PeopleView({
           ) : null}
         </Dialog>
       ) : null}
+
+      {addOpen ? (
+        <Dialog
+          title="Add a person"
+          onClose={() => setAddOpen(false)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setAddOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  if (!picked || !addCheck?.allowed || !onAddPerson) {
+                    return;
+                  }
+                  setAdding(true);
+                  setAddError(null);
+                  onAddPerson(picked.id, picked.name)
+                    .then(() => setAddOpen(false))
+                    .catch((error: unknown) => {
+                      setAddError(
+                        error instanceof Error
+                          ? error.message
+                          : "The person was not added. Try again.",
+                      );
+                    })
+                    .finally(() => setAdding(false));
+                }}
+                disabled={confirmRefusal !== null}
+                describedBy={
+                  confirmRefusal === null
+                    ? undefined
+                    : addCheck && !addCheck.allowed
+                      ? "add-person-check-reason"
+                      : "add-person-confirm-help"
+                }
+              >
+                {picked ? `Add ${picked.name}` : "Add person"}
+              </Button>
+            </>
+          }
+        >
+          <p>
+            The person joins for the rounds that have not opened. The app
+            checks the plan before it adds anyone.
+          </p>
+          {membersError ? (
+            <p className="field-help field-help--danger" role="alert">
+              {membersError}{" "}
+              <Button variant="quiet" onClick={() => void loadMembers()}>
+                Try again
+              </Button>
+            </p>
+          ) : null}
+          <Field
+            label="Person"
+            htmlFor="add-person"
+            helpId="add-person-help"
+            help={
+              members === null
+                ? "Reading the server members…"
+                : pickable.length === 0
+                  ? "Everyone in the server is already in this event."
+                  : "Choose a name. You never type an ID."
+            }
+          >
+            <select
+              id="add-person"
+              className="input"
+              value={memberId}
+              disabled={members === null || pickable.length === 0}
+              onChange={(event) => {
+                const id = event.target.value;
+                setMemberId(id);
+                setAddCheck(null);
+                setAddError(null);
+                const member = members?.find((entry) => entry.id === id);
+                if (member) {
+                  void runAddCheck(member.id, member.name);
+                }
+              }}
+            >
+              <option value="">Choose a person</option>
+              {pickable.map((member) => (
+                <option key={member.id} value={member.id}>
+                  {member.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          {checking ? (
+            <p className="field-help" role="status">
+              Checking the plan…
+            </p>
+          ) : null}
+          {addCheck ? (
+            <ul className="dialog-list">
+              <li>
+                <strong>
+                  {addCheck.name} starts at Round {addCheck.startRound}.
+                </strong>
+              </li>
+              <li>
+                {addCheck.name} has seen no tracks. Every track in the plan is
+                new to {addCheck.name}.
+              </li>
+              <li>History is unchanged. Past credits keep their names.</li>
+              {data.event?.stage === "Schedule review" ? (
+                <li>
+                  The draft schedule is set aside. Generate it again before the
+                  event starts.
+                </li>
+              ) : null}
+            </ul>
+          ) : null}
+          {addCheck && !addCheck.allowed ? (
+            <p
+              className="dialog__warning"
+              id="add-person-check-reason"
+              role="alert"
+            >
+              {addCheck.reason}
+            </p>
+          ) : null}
+          {confirmRefusal !== null && addCheck?.allowed ? (
+            <p className="field-help" id="add-person-confirm-help">
+              {confirmRefusal}
+            </p>
+          ) : null}
+          {addError ? (
+            <p className="field-help field-help--danger" role="alert">
+              {addError}
+            </p>
+          ) : null}
+        </Dialog>
+      ) : null}
     </div>
   );
+}
+
+/** Why the host cannot add a person in this phase. The button says it too. */
+export function addPersonRefusal(event: PeopleData["event"]): string | null {
+  if (!event) {
+    return "There is no event yet.";
+  }
+  if (event.mode === "Async") {
+    return "Queue events add a person with a late seed. Ask the person to send one.";
+  }
+  if (event.stage === "Setup") {
+    return "Open the join phase first.";
+  }
+  if (event.stage === "Join phase") {
+    return "Joining is open. People join by sending a seed.";
+  }
+  if (event.stage === "Reveal") {
+    return "The event is revealed. The roster is final.";
+  }
+  if (event.round > 0 && event.round >= event.totalRounds) {
+    return `No round is left. The event ends after Round ${event.totalRounds}.`;
+  }
+  return null;
 }
 
 function RowActions({

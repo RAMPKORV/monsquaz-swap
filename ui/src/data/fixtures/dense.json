@@ -1158,6 +1158,11 @@
           "joinedAt": 1794859200,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "The file is already in."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SCZ7MH",
@@ -1176,6 +1181,11 @@
           "joinedAt": 1794866400,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "The file is already in."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SXPNS2",
@@ -1194,6 +1204,11 @@
           "joinedAt": 1794873600,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "The file is already in."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "S3HP9J",
@@ -1218,6 +1233,11 @@
           "joinedAt": 1794880800,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": true,
+            "lastAt": null,
+            "reason": null
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SUDJCA",
@@ -1236,6 +1256,11 @@
           "joinedAt": 1794888000,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "The file is already in."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SP6SB8",
@@ -1260,6 +1285,11 @@
           "joinedAt": 1794895200,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": true,
+            "lastAt": null,
+            "reason": null
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SV76T6",
@@ -1284,6 +1314,11 @@
           "joinedAt": 1794902400,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "They have not claimed the offer yet."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SA5BPJ",
@@ -1302,6 +1337,11 @@
           "joinedAt": 1794909600,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "The file is already in."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SG9DBL",
@@ -1320,6 +1360,11 @@
           "joinedAt": 1794916800,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "The file is already in."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SHCB7Z",
@@ -1344,6 +1389,11 @@
           "joinedAt": 1794924000,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": true,
+            "lastAt": null,
+            "reason": null
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SUENNZ",
@@ -1362,6 +1412,11 @@
           "joinedAt": 1794931200,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "The file is already in."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "S37GD2",
@@ -1386,6 +1441,11 @@
           "joinedAt": 1794938400,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "They have not claimed the offer yet."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SZCHAD",
@@ -1404,6 +1464,11 @@
           "joinedAt": 1794945600,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "The file is already in."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "S98FMF",
@@ -1422,6 +1487,11 @@
           "joinedAt": 1794952800,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "The file is already in."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SBXSS7",
@@ -1440,6 +1510,11 @@
           "joinedAt": 1794960000,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "The file is already in."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SEQENQ",
@@ -1464,6 +1539,11 @@
           "joinedAt": 1794967200,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "They have not claimed the offer yet."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SCRMCZ",
@@ -1488,6 +1568,11 @@
           "joinedAt": 1794974400,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": true,
+            "lastAt": null,
+            "reason": null
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SUS8PW",
@@ -1512,6 +1597,11 @@
           "joinedAt": 1794981600,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": true,
+            "lastAt": null,
+            "reason": null
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SKZX55",
@@ -1536,6 +1626,11 @@
           "joinedAt": 1794988800,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "They have not claimed the offer yet."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SZLTRR",
@@ -1560,6 +1655,11 @@
           "joinedAt": 1794996000,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": true,
+            "lastAt": null,
+            "reason": null
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SEGV99",
@@ -1578,6 +1678,11 @@
           "joinedAt": 1795111200,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "No turn is due now."
+          },
           "restorePending": false,
           "role": "Fill-in",
           "seedTrack": null,
@@ -1596,6 +1701,11 @@
           "joinedAt": 1795111800,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "No turn is due now."
+          },
           "restorePending": false,
           "role": "Fill-in",
           "seedTrack": null,
@@ -1614,6 +1724,11 @@
           "joinedAt": 1795112400,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "No turn is due now."
+          },
           "restorePending": false,
           "role": "Fill-in",
           "seedTrack": null,
@@ -1632,6 +1747,11 @@
           "joinedAt": 1795113000,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "No turn is due now."
+          },
           "restorePending": false,
           "role": "Fill-in",
           "seedTrack": null,
@@ -1650,6 +1770,11 @@
           "joinedAt": 1795113600,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "No turn is due now."
+          },
           "restorePending": false,
           "role": "Fill-in",
           "seedTrack": null,
@@ -1668,6 +1793,11 @@
           "joinedAt": 1795114200,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "No turn is due now."
+          },
           "restorePending": false,
           "role": "Fill-in",
           "seedTrack": null,

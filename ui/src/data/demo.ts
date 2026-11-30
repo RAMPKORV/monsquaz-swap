@@ -7,6 +7,7 @@
 // overlays that the engine cannot produce, such as gateway trouble.
 
 import type {
+  AddPersonCheck,
   AuditEntry,
   BackupStatus,
   EventDraft,
@@ -19,6 +20,7 @@ import type {
   HandoverSheet,
   HostSettings,
   MissionControl,
+  NudgeResult,
   PeopleData,
   PlanData,
   RevealPackage,
@@ -342,6 +344,7 @@ export async function demoPeople(scenario: Scenario): Promise<PeopleData> {
           dueAt: fixture.now - 3_600,
           lateAddedByHost: false,
         },
+        nudge: { allowed: true, reason: null, lastAt: null },
       };
     }
   }
@@ -350,6 +353,21 @@ export async function demoPeople(scenario: Scenario): Promise<PeopleData> {
     if (people.rows[0]) {
       people.rows[0] = { ...people.rows[0], holding: null, late: false };
     }
+  }
+  if (new URLSearchParams(window.location.search).get("nudged") === "1") {
+    // Review-only state for MSW-246: every open turn was nudged just now.
+    people.rows = people.rows.map((row) =>
+      row.nudge?.allowed
+        ? {
+            ...row,
+            nudge: {
+              allowed: false,
+              reason: "You nudged this turn recently. One nudge for each turn.",
+              lastAt: fixture.now - 600,
+            },
+          }
+        : row,
+    );
   }
   if (scenario === "expiry") {
     // Review-only state. The engine fixture is not run through expiry yet.
@@ -372,6 +390,87 @@ export async function demoPeople(scenario: Scenario): Promise<PeopleData> {
       };
     }
   }
+  return people;
+}
+
+/** MSW-246: preview one nudge. The row keeps the result for the session. */
+export async function demoNudge(userId: string): Promise<NudgeResult> {
+  const scenario = (new URLSearchParams(window.location.search).get("state") ??
+    "default") as Scenario;
+  const people = await demoPeople(scenario);
+  const row = people.rows.find((person) => person.id === userId);
+  if (!row?.nudge?.allowed) {
+    return {
+      sent: false,
+      reason: row?.nudge?.reason ?? "No turn is due now.",
+      lastAt: row?.nudge?.lastAt ?? null,
+    };
+  }
+  return { sent: true, reason: null, lastAt: nowSecs() };
+}
+
+/** MSW-246: the count on the bulk nudge button. */
+export async function demoNudgeNeeding(): Promise<number> {
+  const scenario = (new URLSearchParams(window.location.search).get("state") ??
+    "default") as Scenario;
+  const people = await demoPeople(scenario);
+  return people.rows.filter((row) => row.nudge?.allowed).length;
+}
+
+/** MSW-246: the plan re-check for the add-person dialog. */
+export async function demoCheckAddPerson(
+  _userId: string,
+  displayName: string,
+): Promise<AddPersonCheck> {
+  const scenario = (new URLSearchParams(window.location.search).get("state") ??
+    "default") as Scenario;
+  const people = await demoPeople(scenario);
+  const event = people.event;
+  const start =
+    event && (event.stage === "Active" || event.stage === "Paused")
+      ? Math.max(2, (event.round ?? 0) + 1)
+      : 2;
+  const override = new URLSearchParams(window.location.search).get("addPerson");
+  if (override === "ok") {
+    return { allowed: true, name: displayName, startRound: start, reason: null };
+  }
+  if (override === "refused" || event?.handoffPolicy === "Strict") {
+    return {
+      allowed: false,
+      name: displayName,
+      startRound: start,
+      reason: `A strict plan gives every person one track in every round. ${displayName} has no track, so the plan cannot include ${displayName}. Use flexible participation.`,
+    };
+  }
+  return { allowed: true, name: displayName, startRound: start, reason: null };
+}
+
+/** MSW-246: the new person joins the roster for the rounds ahead. */
+export async function demoAddPerson(
+  userId: string,
+  displayName: string,
+): Promise<PeopleData> {
+  const scenario = (new URLSearchParams(window.location.search).get("state") ??
+    "default") as Scenario;
+  const people = await demoPeople(scenario);
+  people.rows.push({
+    id: userId,
+    displayName,
+    role: "Participant",
+    status: "Ready",
+    seedTrack: null,
+    timezone: "Europe/Stockholm",
+    maxHandoffs: 20,
+    handoffsUsed: 0,
+    joinedAt: nowSecs(),
+    deliveryRisk: false,
+    away: [],
+    expiryStrikes: 0,
+    cooldownUntil: null,
+    late: false,
+    holding: null,
+    nudge: { allowed: false, reason: "No turn is due now.", lastAt: null },
+  });
   return people;
 }
 

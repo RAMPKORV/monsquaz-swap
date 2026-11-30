@@ -21,8 +21,10 @@ import {
 import { Icon, type IconName } from "./icons";
 import { CommandPalette } from "./CommandPalette";
 import type {
+  AddPersonCheck,
   AuditEntry,
   EventDraft,
+  NudgeResult,
   HostSettings,
   MissionControl,
   PeopleData,
@@ -74,6 +76,10 @@ import {
   loadMissionControl,
   loadPeople,
   loadPlan,
+  nudgePerson,
+  nudgeNeeding,
+  checkAddPerson,
+  addPerson,
   loadRevealPackage,
   loadSettings,
   loadSetup,
@@ -853,6 +859,56 @@ export default function App() {
     }
   }
 
+  // MSW-246: one nudge for one turn. The person row keeps the result.
+  async function handleNudge(userId: string): Promise<NudgeResult> {
+    try {
+      const result = await nudgePerson(userId);
+      setToast(
+        result.sent
+          ? "One nudge sent. It says what is due, when, and the one file to send."
+          : (result.reason ?? "The nudge was not sent."),
+      );
+      return result;
+    } catch (error) {
+      showError(`Could not send the nudge. ${errorDetail(error)}`);
+      throw error;
+    }
+  }
+
+  // MSW-246: one action for the people who actually need a nudge.
+  async function handleNudgeNeeding(): Promise<number> {
+    try {
+      const sent = await nudgeNeeding();
+      setToast(
+        sent === 0
+          ? "No one needs a nudge now."
+          : `${sent} ${sent === 1 ? "nudge" : "nudges"} sent.`,
+      );
+      return sent;
+    } catch (error) {
+      showError(`Could not send the nudges. ${errorDetail(error)}`);
+      throw error;
+    }
+  }
+
+  async function handleCheckAddPerson(
+    userId: string,
+    name: string,
+  ): Promise<AddPersonCheck> {
+    return checkAddPerson(userId, name);
+  }
+
+  async function handleAddPerson(userId: string, name: string) {
+    try {
+      await addPerson(userId, name);
+      setToast(`${name} is in the roster for the rounds ahead.`);
+      reloadView();
+    } catch (error) {
+      showError(`Could not add ${name}. ${errorDetail(error)}`);
+      throw error;
+    }
+  }
+
   async function handleSetPaused(userId: string, paused: boolean) {
     if (demo) {
       setToast(
@@ -1469,6 +1525,10 @@ export default function App() {
         onAddAvailability={handleAddAvailability}
         onRemoveAvailability={handleRemoveAvailability}
         onAddFile={handleAddFile}
+        onNudge={handleNudge}
+        onNudgeNeeding={handleNudgeNeeding}
+        onCheckAddPerson={handleCheckAddPerson}
+        onAddPerson={handleAddPerson}
         timezone={settings?.timezone}
       />
     ) : view === "plan" && plan ? (

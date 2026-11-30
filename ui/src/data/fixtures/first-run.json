@@ -29,9 +29,7 @@
           "669",
           "wav",
           "flac",
-          "mp3",
-          "ogg",
-          "zip"
+          "mp3"
         ],
         "maxFileMib": 20
       },
@@ -112,9 +110,7 @@
           "669",
           "wav",
           "flac",
-          "mp3",
-          "ogg",
-          "zip"
+          "mp3"
         ],
         "asyncClaimsPerParticipant": null,
         "asyncExpectedSongs": null,

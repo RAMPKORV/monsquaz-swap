@@ -8,7 +8,7 @@ use thiserror::Error;
 pub const DEFAULT_MAX_SIZE: u64 = 20 * 1024 * 1024;
 
 pub const DEFAULT_EXTENSIONS: &[&str] = &[
-    "it", "mptm", "xm", "mod", "s3m", "mtm", "669", "wav", "flac", "mp3", "ogg", "zip",
+    "it", "mptm", "xm", "mod", "s3m", "mtm", "669", "wav", "flac", "mp3",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -356,6 +356,16 @@ mod tests {
     }
 
     #[test]
+    fn the_defaults_do_not_allow_ogg_or_zip() {
+        let policy = FilePolicy::default();
+        assert!(!policy.is_extension_allowed("ogg"));
+        assert!(!policy.is_extension_allowed("zip"));
+        for extension in ["wav", "flac", "mp3"] {
+            assert!(policy.is_extension_allowed(extension), "{extension}");
+        }
+    }
+
+    #[test]
     fn rejects_an_empty_file() {
         assert_eq!(
             FilePolicy::default().validate("song.it", &[]),
@@ -430,7 +440,9 @@ mod tests {
     #[test]
     fn accepts_a_safe_zip() {
         let bytes = zip_bytes(&[("song.it", &it_bytes())]);
-        let validated = FilePolicy::default().validate("pack.zip", &bytes).unwrap();
+        let validated = FilePolicy::from_extensions(["zip"])
+            .validate("pack.zip", &bytes)
+            .unwrap();
         assert_eq!(validated.kind, FileKind::Zip);
     }
 
@@ -438,7 +450,7 @@ mod tests {
     fn rejects_a_malformed_zip() {
         let bytes = b"PK\x03\x04not really a zip".to_vec();
         assert!(matches!(
-            FilePolicy::default().validate("pack.zip", &bytes),
+            FilePolicy::from_extensions(["zip"]).validate("pack.zip", &bytes),
             Err(FileError::UnsafeArchive(_))
         ));
     }
@@ -453,7 +465,7 @@ mod tests {
             .collect();
         let bytes = zip_bytes(&entries);
         assert!(matches!(
-            FilePolicy::default().validate("pack.zip", &bytes),
+            FilePolicy::from_extensions(["zip"]).validate("pack.zip", &bytes),
             Err(FileError::UnsafeArchive(message)) if message == "too many entries"
         ));
     }
@@ -462,7 +474,7 @@ mod tests {
     fn rejects_a_zip_with_a_traversal_entry() {
         let bytes = zip_bytes(&[("../evil.it", &it_bytes())]);
         assert!(matches!(
-            FilePolicy::default().validate("pack.zip", &bytes),
+            FilePolicy::from_extensions(["zip"]).validate("pack.zip", &bytes),
             Err(FileError::UnsafeArchive(message)) if message.contains("escapes")
         ));
     }

@@ -290,6 +290,166 @@ fn a_prepared_seed_keeps_the_original_and_delivers_the_scrub() {
     );
 }
 
+fn tagged_audio_seed(extension: &str) -> Vec<u8> {
+    let secret = b"Secret Artist Secret Title";
+    match extension {
+        "wav" => {
+            let mut fmt = vec![1, 0, 1, 0];
+            fmt.extend_from_slice(&8_000u32.to_le_bytes());
+            fmt.extend_from_slice(&8_000u32.to_le_bytes());
+            fmt.extend_from_slice(&[1, 0, 8, 0]);
+            let mut info = b"INFOIART".to_vec();
+            info.extend_from_slice(&(secret.len() as u32).to_le_bytes());
+            info.extend_from_slice(secret);
+            let mut body = b"WAVE".to_vec();
+            for (id, chunk) in [(b"fmt ", fmt), (b"LIST", info), (b"data", vec![0x80; 64])] {
+                body.extend_from_slice(id);
+                body.extend_from_slice(&(chunk.len() as u32).to_le_bytes());
+                body.extend_from_slice(&chunk);
+            }
+            let mut bytes = b"RIFF".to_vec();
+            bytes.extend_from_slice(&(body.len() as u32).to_le_bytes());
+            bytes.extend_from_slice(&body);
+            bytes
+        }
+        "flac" => {
+            let mut bytes = b"fLaC\x00\x00\x00\x22".to_vec();
+            bytes.extend_from_slice(&[7; 34]);
+            bytes.extend_from_slice(&[0x84, 0, 0, secret.len() as u8]);
+            bytes.extend_from_slice(secret);
+            bytes.extend_from_slice(&[0xFF, 0xF8, 0x69, 0x08]);
+            bytes.extend_from_slice(&[3; 200]);
+            bytes
+        }
+        _ => {
+            let mut bytes = b"ID3\x03\x00\x00\x00\x00\x00".to_vec();
+            bytes.push(secret.len() as u8);
+            bytes.extend_from_slice(secret);
+            for _ in 0..3 {
+                bytes.extend_from_slice(&[0xFF, 0xFB, 0x90, 0x64]);
+                bytes.extend_from_slice(&[5; 413]);
+            }
+            let mut id3v1 = b"TAG".to_vec();
+            id3v1.extend_from_slice(secret);
+            id3v1.resize(128, 0);
+            bytes.extend_from_slice(&id3v1);
+            bytes
+        }
+    }
+}
+
+// scenario: The outbound file name hides the lineage
+#[test]
+fn a_delivered_audio_seed_has_no_tags_and_an_opaque_name() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = BlobStore::new(directory.path().join("blobs"));
+    let db = Db::open_in_memory().unwrap();
+    open_test_event(&db, &store, EventSettings::default());
+    let preparer = swap_engine::OpenMptPreparer::default();
+    let extensions = ["wav", "flac", "mp3"];
+    for (index, extension) in extensions.iter().enumerate() {
+        let user_id = user(index);
+        let bytes = tagged_audio_seed(extension);
+        let filename = format!("Secret Artist - Secret Title.{extension}");
+        join_with_seed(
+            &db,
+            &store,
+            &preparer,
+            &JoinRequest {
+                event_id: EVENT,
+                user_id: &user_id,
+                display_name: &format!("User {index}"),
+                timezone: "Europe/Stockholm",
+                max_handoffs: 20,
+                filename: &filename,
+                bytes: &bytes,
+            },
+            T0,
+        )
+        .unwrap();
+    }
+    lock_roster(&db, EVENT, T1).unwrap();
+    generate_schedule(&db, EVENT, T2).unwrap();
+    start_event(&db, EVENT, T3).unwrap();
+    let round = open_round(&db, EVENT, 0, T4).unwrap();
+    let mut delivered = 0;
+    for (user_id, assignment_id, track_code) in offers(&round.effects) {
+        let claimed = claim(&db, &store, EVENT, &assignment_id, &user_id, T5).unwrap();
+        for effect in &claimed.effects {
+            let Effect::TrackFile {
+                filename,
+                bytes,
+                caption,
+                ..
+            } = effect
+            else {
+                continue;
+            };
+            let (stem, extension) = filename.split_once('.').unwrap();
+            assert_eq!(stem, track_code);
+            assert!(extensions.contains(&extension), "{filename}");
+            for text in [&bytes[..], filename.as_bytes(), caption.as_bytes()] {
+                for secret in [&b"Secret Artist"[..], b"Secret Title"] {
+                    assert!(
+                        !text.windows(secret.len()).any(|window| window == secret),
+                        "{filename} leaks {}",
+                        String::from_utf8_lossy(secret)
+                    );
+                }
+            }
+            delivered += 1;
+        }
+    }
+    assert_eq!(delivered, 3);
+}
+
+#[test]
+fn a_zip_seed_is_refused_even_when_an_old_event_allows_zip() {
+    let mut settings = EventSettings::default();
+    settings.allowed_extensions.push("zip".to_string());
+    let fixture = Fixture::with_settings(1, 0, settings);
+    let user_id = user(1);
+    let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    writer
+        .start_file("Secret Artist.it", zip::write::SimpleFileOptions::default())
+        .unwrap();
+    std::io::Write::write_all(&mut writer, &seed_bytes(3)).unwrap();
+    let bytes = writer.finish().unwrap().into_inner();
+    let error = join_with_seed(
+        &fixture.db,
+        &fixture.store,
+        &swap_engine::OpenMptPreparer::default(),
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: &user_id,
+            display_name: "User 1",
+            timezone: "Europe/Stockholm",
+            max_handoffs: 20,
+            filename: "seed.zip",
+            bytes: &bytes,
+        },
+        T0,
+    )
+    .unwrap_err();
+    assert!(matches!(
+        error,
+        EngineError::Prepare(PrepareError::Scrub(swap_files::ScrubError::Unsupported(
+            FileKind::Zip
+        )))
+    ));
+    assert!(
+        ParticipantRepo::get(fixture.db.conn(), EVENT, &user_id)
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        TrackRepo::list_for_event(fixture.db.conn(), EVENT)
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
 #[test]
 fn a_failed_preparation_does_not_store_a_seed() {
     let fixture = Fixture::new(1, 0);

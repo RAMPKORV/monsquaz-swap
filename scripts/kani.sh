@@ -53,6 +53,8 @@ harnesses:
   swap-files    detect_kind_is_total_for_a_short_prefix
   swap-files    the_size_arithmetic_is_exact
   swap-files    zero_clears_only_an_in_bounds_range
+  swap-files    an_mpeg_frame_always_moves_the_walk_forward
+  swap-files    a_syncsafe_size_is_total_and_bounded
   swap-discord  a_safe_segment_is_total_and_sound
 EOF
   exit 0
@@ -68,6 +70,10 @@ case "${1:-}" in
     run -p swap-files --harness detect_kind_is_total_for_a_short_prefix
     run -p swap-files --harness the_size_arithmetic_is_exact
     run -p swap-files --harness zero_clears_only_an_in_bounds_range
+    # Audio tag scrub (MSW-182): the MPEG frame walk always moves forward and
+    # an ID3v2 syncsafe size is bounded.
+    run -p swap-files --harness an_mpeg_frame_always_moves_the_walk_forward
+    run -p swap-files --harness a_syncsafe_size_is_total_and_bounded
     # Scheduler arithmetic: no participant disappears and the cadence stays in
     # the event.
     run -p swap-core --harness group_sizes_cover_the_roster

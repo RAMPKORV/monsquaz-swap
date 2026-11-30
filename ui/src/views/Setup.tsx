@@ -25,7 +25,7 @@ const intros = [
   "Check the shape, then create the event.",
 ];
 
-const extensions = ["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "wav", "flac", "mp3", "ogg", "zip"];
+const extensions = ["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "wav", "flac", "mp3", "zip"];
 
 const NAME_FAILURE = "Add an event name to continue.";
 const RELEASE_FAILURE = "Use a 24-hour time, for example 18:00.";

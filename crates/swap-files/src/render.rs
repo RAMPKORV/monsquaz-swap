@@ -12,6 +12,7 @@ use std::time::Duration;
 use thiserror::Error;
 use wait_timeout::ChildExt;
 
+use crate::audio::audio_payload;
 use crate::policy::{FileKind, sha256_hex};
 use crate::scrub::{ScrubError, ScrubSummary, scrub_metadata};
 
@@ -218,6 +219,28 @@ pub fn prepare_module(
         bytes: scrubbed.bytes,
         summary: scrubbed.summary,
         audio_matches: true,
+    })
+}
+
+/// Scrub a WAV, FLAC, or MP3 file and return the scrubbed bytes only when the
+/// audio payload is byte-identical. No renderer is needed: the scrub copies the
+/// payload, and this check proves it. Ogg is refused (MSW-182).
+pub fn prepare_audio(original: &[u8], kind: FileKind) -> Result<PreparedDelivery, PrepareError> {
+    let scrubbed = scrub_metadata(original, kind)?;
+    let mut audio_matches = audio_payload(original, kind)? == audio_payload(&scrubbed.bytes, kind)?;
+    if kind == FileKind::Wav {
+        // A second, independent RIFF walk.
+        audio_matches &= wav_audio_data(original).ok() == wav_audio_data(&scrubbed.bytes).ok();
+    }
+    if !audio_matches {
+        return Err(PrepareError::AudioChanged);
+    }
+    Ok(PreparedDelivery {
+        sha256: sha256_hex(&scrubbed.bytes),
+        original_sha256: sha256_hex(original),
+        bytes: scrubbed.bytes,
+        summary: scrubbed.summary,
+        audio_matches,
     })
 }
 

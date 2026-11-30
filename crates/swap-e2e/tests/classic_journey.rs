@@ -685,6 +685,12 @@ async fn the_host_adds_a_file_for_a_participant_after_the_deadline() {
         app.join(user).expect("the join must send");
         app.send_file(user, "seed.mod", &mod_track(title, 0, 0), "my seed")
             .expect("the seed must send");
+        // The participant row exists before the seed is ingested. Wait for the
+        // app's own receipt so the roster lock sees a ready participant and a
+        // track (MSW-233 timing race).
+        app.wait_for_dm(user, "Seed received", timeout())
+            .await
+            .expect("the seed receipt must arrive before the roster locks");
         app.wait_for_participant(&event, user, timeout())
             .await
             .expect("the participant must exist");

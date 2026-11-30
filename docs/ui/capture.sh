@@ -378,8 +378,8 @@ shot people-populated-dark-zoom200 "view=people" 640 1600
 shot people-holding-dark-1280 "view=people&turn=holding" 1280 800
 shot people-nudge-dark-1280 "view=people&turn=holding&nudged=1" 1280 800
 shot people-hide-codes-dark-1280 "view=people&turn=holding&hideCodes=1" 1280 800
-shot people-add-person-dark-1280 "view=people&state=flexible&dialog=add-person&person=1184276030002" 1280 800
-shot people-add-person-refused-dark-1280 "view=people&dialog=add-person&person=1184276030002" 1280 800
+shot people-add-person-dark-1280 "view=people&dialog=add-person&person=1184276030002" 1280 800
+shot people-add-person-refused-dark-1280 "view=people&state=not-started&dialog=add-person&person=1184276030002" 1280 800
 shot people-expiry-dark-1280 "view=people&state=expiry" 1280 800
 shot people-expiry-dark-1024 "view=people&state=expiry" 1024 700
 shot people-expiry-light-1280 "view=people&state=expiry&theme=light" 1280 800

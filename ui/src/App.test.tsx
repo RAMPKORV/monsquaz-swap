@@ -458,10 +458,12 @@ describe("App", () => {
 
   // TODO(scenario): map "The add dialog refuses a person who breaks the plan" after approval.
   it("refuses an infeasible add with the reason", async () => {
-    setUrl("?demo=1&view=people&dialog=add-person&person=1184276030002");
+    setUrl(
+      "?demo=1&view=people&state=not-started&dialog=add-person&person=1184276030002",
+    );
     render(<App />);
     const dialog = await screen.findByRole("dialog", { name: "Add a person" });
-    await within(dialog).findByText("Mira starts at Round 4.");
+    await within(dialog).findByText("Mira starts at Round 2.");
     expect(dialog).toHaveTextContent(
       "Mira has seen no tracks. Every track in the plan is new to Mira.",
     );
@@ -478,6 +480,20 @@ describe("App", () => {
     expect(dialog).toHaveTextContent(
       "A strict plan gives every person one track in every round.",
     );
+  });
+
+  // TODO(scenario): map "An active event adds a fill-in for the next round" after approval.
+  it("adds a fill-in during an active event", async () => {
+    setUrl("?demo=1&view=people&dialog=add-person&person=1184276030002");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", { name: "Add a person" });
+    await within(dialog).findByText("Mira starts at Round 4.");
+    expect(dialog).toHaveTextContent(
+      "Mira takes fill-in turns, because the plan is set.",
+    );
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add Mira" }));
+    await screen.findByText("Mira is in the roster for the rounds ahead.");
   });
 
   // TODO(scenario): map "A new person joins the rounds that have not opened" after approval.

@@ -535,6 +535,8 @@ export type AddPersonCheck = {
   name: string;
   /** The round the person starts in, as people see it. */
   startRound: number;
+  /** True when the person takes fill-in turns because the plan is set. */
+  fillIn: boolean;
   reason: string | null;
 };
 

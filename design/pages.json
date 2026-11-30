@@ -142,13 +142,13 @@
     },
     {
       "id": "people-add-person",
-      "query": "demo=1&static=1&view=people&state=flexible&dialog=add-person&person=1184276030002",
+      "query": "demo=1&static=1&view=people&dialog=add-person&person=1184276030002",
       "contrast": true,
       "focus": true
     },
     {
       "id": "people-add-person-refused",
-      "query": "demo=1&static=1&view=people&dialog=add-person&person=1184276030002",
+      "query": "demo=1&static=1&view=people&state=not-started&dialog=add-person&person=1184276030002",
       "contrast": true
     },
     {

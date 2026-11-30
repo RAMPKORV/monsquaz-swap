@@ -430,19 +430,33 @@ export async function demoCheckAddPerson(
     event && (event.stage === "Active" || event.stage === "Paused")
       ? Math.max(2, (event.round ?? 0) + 1)
       : 2;
+  const fillIn = event?.stage !== "Schedule review";
   const override = new URLSearchParams(window.location.search).get("addPerson");
   if (override === "ok") {
-    return { allowed: true, name: displayName, startRound: start, reason: null };
+    return {
+      allowed: true,
+      name: displayName,
+      startRound: start,
+      fillIn,
+      reason: null,
+    };
   }
-  if (override === "refused" || event?.handoffPolicy === "Strict") {
+  if (override === "refused" || (!fillIn && event?.handoffPolicy === "Strict")) {
     return {
       allowed: false,
       name: displayName,
       startRound: start,
+      fillIn,
       reason: `A strict plan gives every person one track in every round. ${displayName} has no track, so the plan cannot include ${displayName}. Use flexible participation.`,
     };
   }
-  return { allowed: true, name: displayName, startRound: start, reason: null };
+  return {
+    allowed: true,
+    name: displayName,
+    startRound: start,
+    fillIn,
+    reason: null,
+  };
 }
 
 /** MSW-246: the new person joins the roster for the rounds ahead. */
@@ -453,10 +467,11 @@ export async function demoAddPerson(
   const scenario = (new URLSearchParams(window.location.search).get("state") ??
     "default") as Scenario;
   const people = await demoPeople(scenario);
+  const fillIn = people.event?.stage !== "Schedule review";
   people.rows.push({
     id: userId,
     displayName,
-    role: "Participant",
+    role: fillIn ? "Fill-in" : "Participant",
     status: "Ready",
     seedTrack: null,
     timezone: "Europe/Stockholm",

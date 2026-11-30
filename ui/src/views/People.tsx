@@ -1325,11 +1325,14 @@ export function PeopleView({
                 </strong>
               </li>
               <li>
-                {addCheck.name} has seen no tracks. Every track in the plan is
-                new to {addCheck.name}.
+                {addCheck.fillIn
+                  ? `${addCheck.name} takes fill-in turns, because the plan is set.`
+                  : `${addCheck.name} has seen no tracks. Every track in the plan is new to ${addCheck.name}.`}
               </li>
               <li>History is unchanged. Past credits keep their names.</li>
-              {data.event?.stage === "Schedule review" ? (
+              {addCheck.allowed &&
+              data.event?.stage === "Schedule review" &&
+              !addCheck.fillIn ? (
                 <li>
                   The draft schedule is set aside. Generate it again before the
                   event starts.

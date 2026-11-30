@@ -719,9 +719,19 @@ pub(crate) fn event_pack(
 }
 
 /// The caption of the pack DM. A reference track asks for its style, not its
-/// audio.
-pub(crate) fn pack_caption(pack_type: PackType, filename: &str, deadline_at: i64) -> String {
-    let send = format!("Send your seed before <t:{deadline_at}:f> (<t:{deadline_at}:R>).");
+/// audio. The seed deadline is only a future action while it is in the future.
+pub(crate) fn pack_caption(
+    pack_type: PackType,
+    filename: &str,
+    deadline_at: i64,
+    now: i64,
+) -> String {
+    let send = if deadline_at > now {
+        format!("Send your seed before <t:{deadline_at}:f>.")
+    } else {
+        "The seed deadline has passed. Send your seed here; the host reviews late seeds."
+            .to_string()
+    };
     if pack_type == PackType::ReferenceTrack {
         format!(
             "Reference track {filename}. Make your seed in its style. Do not use its audio. {send}"
@@ -805,7 +815,7 @@ pub fn open_seed_round(
                     user_id: participant.user_id.clone(),
                     filename: pack.filename.clone(),
                     sha256: pack.sha256.clone(),
-                    caption: pack_caption(settings.pack_type(), &pack.filename, deadline_at),
+                    caption: pack_caption(settings.pack_type(), &pack.filename, deadline_at, now),
                 },
                 now,
             )?;
@@ -860,7 +870,7 @@ pub fn open_seed_round(
         effects.push(Effect::Channel {
             channel_id: channel_id.to_string(),
             content: format!(
-                "{opening} {instruction} before <t:{deadline_at}:f> (<t:{deadline_at}:R>).{audio_line}{pack_line}"
+                "{opening} {instruction} before <t:{deadline_at}:f>.{audio_line}{pack_line}"
             ),
         });
         for effect in &effects {
@@ -4194,7 +4204,7 @@ pub fn move_round_deadline(
         effects.push(Effect::Dm {
             user_id: assignment.participant_id.clone(),
             content: format!(
-                "The host moved the deadline for Round {round_no} to <t:{new_deadline}:f>. Your track {} is now due <t:{due_at}:f> (<t:{due_at}:R>).",
+                "The host moved the deadline for Round {round_no}. Your track {} is now due <t:{due_at}:f>. Send the file here before then.",
                 assignment.track_code
             ),
         });
@@ -4417,9 +4427,10 @@ fn submit_inner(
         },
         now,
     );
+    let late = assignment.due_at.is_some_and(|due_at| sent_at > due_at);
     let receipt = Effect::Dm {
         user_id: request.user_id.to_string(),
-        content: crate::delivery::receipt_content(&assignment.track_code, assignment.due_at),
+        content: crate::delivery::receipt_content(&assignment.track_code, assignment.due_at, late),
     };
     let transaction = begin(db)?;
     let current = EventRepo::get(&transaction, request.event_id)?
@@ -4575,9 +4586,28 @@ pub fn skip(db: &Db, event_id: &str, user_id: &str, now: i64) -> Result<SkipOutc
         return Err(EngineError::WrongAssignmentState(assignment.status));
     }
 
+    let settings = parse_settings(&event)?;
+    let next_offer = match ParticipantRepo::get(db.conn(), event_id, user_id)? {
+        Some(participant) if participant.membership == Membership::Active => {
+            match settings
+                .async_claims_per_participant
+                .filter(|_| settings.mode == Mode::Async)
+            {
+                Some(cap) => {
+                    let claims = SeenRepo::list_for_event(db.conn(), event_id)?
+                        .iter()
+                        .filter(|pair| pair.participant_id == user_id)
+                        .count();
+                    claims < cap as usize
+                }
+                None => true,
+            }
+        }
+        _ => false,
+    };
     let receipt = Effect::Dm {
         user_id: user_id.to_string(),
-        content: crate::delivery::skip_receipt(&assignment.track_code),
+        content: crate::delivery::skip_receipt(&assignment.track_code, next_offer),
     };
     let transaction = begin(db)?;
     open_event_in(&transaction, event_id, "skip")?;
@@ -4841,6 +4871,16 @@ pub fn reveal_with_channel(
         })
         .unwrap_or_default();
     let next = current.state.transition_to(EventState::Reveal)?;
+    for decision in HostDecisionRepo::list_open(&transaction, event_id)? {
+        // The reveal ends every phase: a card from an older round is stale.
+        HostDecisionRepo::close(
+            &transaction,
+            &decision.id,
+            "addressed",
+            now,
+            "the event revealed",
+        )?;
+    }
     EventRepo::set_state(&transaction, event_id, next, now)?;
     AuditRepo::insert(
         &transaction,
@@ -5530,7 +5570,7 @@ pub fn request_extension(
             event_id,
             &Effect::Dm {
                 user_id: user_id.to_string(),
-                content: crate::copy::no_more_extensions(&assignment.track_code, due_at),
+                content: crate::copy::no_more_extensions(&assignment.track_code, due_at, now),
             },
             now,
         )?;
@@ -5585,7 +5625,7 @@ pub fn request_extension(
             &Effect::Dm {
                 user_id: user_id.to_string(),
                 content: format!(
-                    "You have {hours} more hours for track {}. New deadline: <t:{new_due}:f> (<t:{new_due}:R>). Send the edited file here before then.",
+                    "You have {hours} more hours for track {}. New deadline: <t:{new_due}:f>. Send the edited file here before then.",
                     assignment.track_code
                 ),
             },
@@ -5713,7 +5753,7 @@ pub fn decide_extension(
                 &decision.event_id,
                 &Effect::Dm {
                     user_id: assignment.participant_id.clone(),
-                    content: crate::copy::no_more_extensions(&assignment.track_code, due_at),
+                    content: crate::copy::no_more_extensions(&assignment.track_code, due_at, now),
                 },
                 now,
             )?;
@@ -5751,7 +5791,7 @@ pub fn decide_extension(
             &Effect::Dm {
                 user_id: assignment.participant_id.clone(),
                 content: format!(
-                    "The host approved your extension for track {}. New deadline: <t:{new_due}:f> (<t:{new_due}:R>).",
+                    "The host approved your extension for track {}. New deadline: <t:{new_due}:f>. Send the file here before then.",
                     assignment.track_code
                 ),
             },
@@ -5779,9 +5819,12 @@ pub fn decide_extension(
         &decision.event_id,
         &Effect::Dm {
             user_id: assignment.participant_id.clone(),
-            content: format!(
-                "The host said no to more time. Your deadline stays <t:{due_at}:f> (<t:{due_at}:R>)."
-            ),
+            content: if due_at > now {
+                format!("The host said no to more time. Your deadline stays <t:{due_at}:f>.")
+            } else {
+                "The host said no to more time. The edit deadline has passed. Send your file here now."
+                    .to_string()
+            },
         },
         now,
     )?;
@@ -5866,7 +5909,7 @@ pub fn decide_deadline(
                 &Effect::Dm {
                     user_id: assignment.participant_id.clone(),
                     content: format!(
-                        "The host gave you {hours} more hours for track {}. New deadline: <t:{new_due}:f> (<t:{new_due}:R>). Send the edited file here before then.",
+                        "The host gave you {hours} more hours for track {}. New deadline: <t:{new_due}:f>. Send the edited file here before then.",
                         assignment.track_code
                     ),
                 },
@@ -6570,13 +6613,13 @@ pub fn extend_after_outage(db: &Db, decision_id: &str, now: i64) -> Result<usize
             })
             .max(new_claim);
             let line = format!(
-                "Your offer for track {code} is still open until <t:{new_claim}:f> (<t:{new_claim}:R>)."
+                "Your offer for track {code} is still open. Claim before <t:{new_claim}:f>."
             );
             (new_due, new_claim, line)
         } else {
             let new_due = due_at + shift;
             let line = format!(
-                "Your edit deadline for track {code} moved to <t:{new_due}:f> (<t:{new_due}:R>)."
+                "Your edit deadline for track {code} moved to <t:{new_due}:f>. Send the file here before then."
             );
             (
                 new_due,
@@ -6777,7 +6820,6 @@ impl EventTick<'_> {
             && claim_deadline_at - self.now <= reminder_secs
             && AssignmentRepo::mark_claim_reminder(self.conn, &assignment.id, self.now)?
         {
-            let remaining = claim_deadline_at - self.now;
             enqueue_effect(
                 self.conn,
                 self.event_id,
@@ -6786,11 +6828,8 @@ impl EventTick<'_> {
                     event_id: self.event_id.to_string(),
                     assignment_id: assignment.id.clone(),
                     content: format!(
-                        "Track {} is still unclaimed. The claim window ends in {} at <t:{}:f> (<t:{}:R>).",
-                        assignment.track_code,
-                        human_duration(remaining),
-                        claim_deadline_at,
-                        claim_deadline_at
+                        "Track {} is still unclaimed. Press Claim to take it, or Skip to pass it on. The claim window ends at <t:{}:f>.",
+                        assignment.track_code, claim_deadline_at
                     ),
                 },
                 self.now,
@@ -6874,7 +6913,7 @@ impl EventTick<'_> {
                         user_id: assignment.participant_id.clone(),
                         event_id: self.event_id.to_string(),
                         content: format!(
-                            "The edit deadline for track {} has passed. You can still send your file here, or ask for more time.",
+                            "The edit deadline for track {} has passed. Send your file here to finish, or press a time button for more time.",
                             assignment.track_code
                         ),
                         action: Some(PromptAction::Extend {
@@ -6915,12 +6954,10 @@ impl EventTick<'_> {
                 pending.push((step, column));
             }
         }
-        let highest = pending.last().map(|(step, _)| *step);
-        let mut marked = false;
-        for (_, column) in &pending {
-            marked |= DeadlineRepo::mark_reminder(self.conn, &assignment.id, column)?;
-        }
-        if marked && let Some(step) = highest {
+        for (step, column) in &pending {
+            if !DeadlineRepo::mark_reminder(self.conn, &assignment.id, column)? {
+                continue;
+            }
             enqueue_effect(
                 self.conn,
                 self.event_id,
@@ -6928,7 +6965,7 @@ impl EventTick<'_> {
                     user_id: assignment.participant_id.clone(),
                     event_id: self.event_id.to_string(),
                     content: format!(
-                        "Track {}: {step}% of your time is gone. Due <t:{due_at}:R>.",
+                        "Track {}: {step}% of your time is gone. Send your file here before <t:{due_at}:f>.",
                         assignment.track_code
                     ),
                     action: Some(PromptAction::Extend {

@@ -13,8 +13,8 @@ use tokio::sync::{Notify, mpsc, watch};
 use async_trait::async_trait;
 use swap_core::RoundStatus;
 use swap_db::{
-    AssignmentRepo, AuditRepo, Db, DmCursorRepo, EventRepo, MetaRepo, ProcessedAttachmentRepo,
-    RoundRepo,
+    AssignmentRepo, AuditRepo, Db, DeliveryRepo, DmCursorRepo, EventRepo, MetaRepo,
+    ProcessedAttachmentRepo, RoundRepo,
 };
 use swap_discord::{
     Action, AttachmentFetcher, Button, ButtonStyle, CustomId, DiscordChannelId, DiscordError,
@@ -669,10 +669,20 @@ impl InboundService {
         .await
         .map_err(|error| error.to_string())?;
         match outcome {
-            Ok(outcome) => {
-                if !outcome.replaced && !outcome.held {
-                    self.enqueue_pack_after_join(&event.id, user_id, now)?;
-                }
+            Ok(_) => {
+                // The seed is in. A queued pack ask would now look like a
+                // failure, so cancel it: nothing may ask for this seed again.
+                let db = self.lock();
+                DeliveryRepo::cancel_pending_of_kind(
+                    db.conn(),
+                    &event.id,
+                    user_id,
+                    "pack",
+                    now,
+                    "the seed arrived",
+                )
+                .map_err(|error| error.to_string())?;
+                drop(db);
                 self.mark_processed(user_id, message_id, &attachment.id)?;
                 self.update_cursor(user_id, channel_id, message_id)?;
                 Ok(())
@@ -725,16 +735,17 @@ impl InboundService {
     /// Send the starter pack to a participant who joins while Round 1 is open.
     ///
     /// The pack is enqueued in the durable outbox. A failed DM stays in the
-    /// outbox for the worker and the private-thread fallback.
+    /// outbox for the worker and the private-thread fallback. Returns true
+    /// when a pack owns the seed ask in the join DM.
     fn enqueue_pack_after_join(
         &self,
         event_id: &str,
         user_id: &str,
         now: i64,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         let db = self.lock();
         let Some(pack) = event_pack(db.conn(), event_id).map_err(|error| error.to_string())? else {
-            return Ok(());
+            return Ok(false);
         };
         let pack_type = EventRepo::get(db.conn(), event_id)
             .map_err(|error| error.to_string())?
@@ -744,22 +755,22 @@ impl InboundService {
         let Some(round) =
             RoundRepo::get(db.conn(), event_id, 1).map_err(|error| error.to_string())?
         else {
-            return Ok(());
+            return Ok(false);
         };
         if round.status != RoundStatus::Open {
-            return Ok(());
+            return Ok(false);
         }
         let deadline = round.deadline_at.unwrap_or(now);
         let delivery = PendingDelivery::Pack {
             user_id: user_id.to_string(),
             filename: pack.filename.clone(),
             sha256: pack.sha256.clone(),
-            caption: pack_caption(pack_type, &pack.filename, deadline),
+            caption: pack_caption(pack_type, &pack.filename, deadline, now),
         };
         enqueue_pending(db.conn(), event_id, &delivery, now).map_err(|error| error.to_string())?;
         drop(db);
         self.wake.notify_one();
-        Ok(())
+        Ok(true)
     }
 
     async fn handle_attachment(
@@ -1163,6 +1174,9 @@ impl InboundService {
             .collect::<Vec<_>>()
             .join(", ");
         let max_mib = settings.max_file_bytes / (1024 * 1024);
+        // The pack DM owns the seed ask, so the join DM must not repeat it.
+        // This keeps the pack and its ask ahead of any seed receipt.
+        let pack_ask = self.enqueue_pack_after_join(&event.id, user_id, self.now())?;
         let (step, buttons) = if picks_tracks(&settings) {
             (
                 "Pick how many tracks you will edit.",
@@ -1174,9 +1188,15 @@ impl InboundService {
                 region_buttons(&event.id, user_id),
             )
         };
-        let content = format!(
-            "You're in. Now send your seed here: one track you made ({formats}, up to {max_mib} MiB). The swap starts when signups close.\n\n{step}"
-        );
+        let content = if pack_ask {
+            format!(
+                "You're in. Your starter pack arrives in this chat. The swap starts when signups close.\n\n{step}"
+            )
+        } else {
+            format!(
+                "You're in. Now send your seed here: one track you made ({formats}, up to {max_mib} MiB). The swap starts when signups close.\n\n{step}"
+            )
+        };
         if let Ok(message_id) = self
             .discord
             .send_dm(
@@ -2556,7 +2576,7 @@ fn submit_message(error: &EngineError) -> String {
         }
         EngineError::OfferExpired => "The offer expired. Wait for the next offer.".to_string(),
         EngineError::DeadlinePassed => {
-            "You sent this file after the edit deadline. The file was not stored. Ask the host for more time."
+            "The edit deadline passed before you sent this file. The file was not stored. Ask the host for more time."
                 .to_string()
         }
         EngineError::WrongAssignmentState(_) => {
@@ -2582,7 +2602,7 @@ fn status_text(view: &crate::ParticipantScheduleView) -> String {
             swap_core::AssignmentStatus::Submitted => "done".to_string(),
             swap_core::AssignmentStatus::Claimed | swap_core::AssignmentStatus::Overdue => {
                 match turn.due_at {
-                    Some(due) => format!("working, due <t:{due}:f> (<t:{due}:R>)"),
+                    Some(due) => format!("working, due <t:{due}:f>"),
                     None => "working".to_string(),
                 }
             }

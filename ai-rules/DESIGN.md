@@ -84,6 +84,10 @@ and a re-run of the gate.
     wraps. See "Overlap" below.
 21. A fixed or sticky element must not cover the end of the scrolling content
     (`fixed-overlay`, locked). See below.
+22. Every theme declares the same custom-property names (`token-parity`,
+    locked). A name that intentionally exists in one theme needs a dated
+    exemption with a reason in `scripts/token-parity.mjs`. A stale exemption
+    fails.
 
 ## Text rhythm
 

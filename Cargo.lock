@@ -3114,12 +3114,12 @@ dependencies = [
  "async-trait",
  "chrono",
  "chrono-tz",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "iana-time-zone",
  "keyring",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "swap-core",
  "swap-db",
  "swap-discord",
@@ -4322,7 +4322,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tower",
- "tower-http",
+ "tower-http 0.6.11",
  "tower-service",
  "url",
  "wasm-bindgen",
@@ -4356,7 +4356,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tower",
- "tower-http",
+ "tower-http 0.6.11",
  "tower-service",
  "url",
  "wasm-bindgen",
@@ -5200,7 +5200,7 @@ dependencies = [
  "proptest-state-machine",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "thiserror 2.0.21",
 ]
 
@@ -5208,13 +5208,13 @@ dependencies = [
 name = "swap-db"
 version = "0.2.0"
 dependencies = [
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "hex",
  "proptest",
  "rusqlite",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "swap-core",
  "tempfile",
  "thiserror 2.0.21",
@@ -5243,7 +5243,7 @@ name = "swap-e2e"
 version = "0.2.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "futures-util",
  "monsquaz-swap",
@@ -5256,7 +5256,7 @@ dependencies = [
  "swap-files",
  "tempfile",
  "tokio",
- "tower-http",
+ "tower-http 0.7.1",
  "twilight-model",
  "zip",
 ]
@@ -5269,12 +5269,12 @@ dependencies = [
  "bincode",
  "chrono",
  "chrono-tz",
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "loom",
  "rusqlite",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "swap-core",
  "swap-db",
  "swap-discord",
@@ -5292,7 +5292,7 @@ version = "0.2.0"
 dependencies = [
  "hex",
  "proptest",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "tempfile",
  "thiserror 2.0.21",
  "wait-timeout",
@@ -5307,11 +5307,11 @@ version = "0.2.0"
 name = "swap-privacy"
 version = "0.2.0"
 dependencies = [
- "getrandom 0.3.4",
+ "getrandom 0.4.3",
  "hex",
  "serde",
  "serde_json",
- "sha2 0.10.9",
+ "sha2 0.11.1",
  "swap-core",
  "swap-db",
  "swap-engine",
@@ -6190,6 +6190,24 @@ checksum = "4cfcf7e2740e6fc6d4d688b4ef00650406bb94adf4731e43c096c3a19fe40840"
 dependencies = [
  "bitflags 2.13.2",
  "bytes",
+ "futures-util",
+ "http",
+ "http-body",
+ "pin-project-lite",
+ "tower",
+ "tower-layer",
+ "tower-service",
+ "url",
+]
+
+[[package]]
+name = "tower-http"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "08a05a66a4fdd61cbbe0a1d755ffe0ca6aba159dd4820936a0ff8a8278245b9c"
+dependencies = [
+ "bitflags 2.13.2",
+ "bytes",
  "futures-core",
  "futures-util",
  "http",
@@ -6203,10 +6221,8 @@ dependencies = [
  "pin-project-lite",
  "tokio",
  "tokio-util",
- "tower",
  "tower-layer",
  "tower-service",
- "url",
 ]
 
 [[package]]

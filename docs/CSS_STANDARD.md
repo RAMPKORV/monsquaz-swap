@@ -456,3 +456,31 @@ Both must pass before a stylesheet change is done.
 - [ ] The change uses no `!important`.
 - [ ] The design gate and Stylelint pass.
 - [ ] The split did not change a screenshot.
+
+## Split evidence (MSW-144)
+
+Date 2026-11-30. Base `11f61dfc` on `origin/main`, branch `feat/scss-split`.
+
+| Check | Command | Result |
+|---|---|---|
+| Asset manifest | `git ls-files ui/src` | 53 partials, entry `App.scss` (60 lines, `@use` only), largest `views/_reveal.scss` (290 lines), `App.css` gone |
+| CSS parity | `pnpm test:scss` | pass: `App.scss` and the base `App.css` compile to the same 84,932 normalized characters |
+| Layout | `scripts/design-check.sh` | pass: 143 pages, 0 locked findings, contrast 15,024/15,024 text nodes |
+| Pixel diff | `scripts/pixel-diff.sh origin/main HEAD` | 604 of 610 screenshots identical; see the flake note |
+| Stylelint | `pnpm lint:scss` | 170 baselined, 0 new, 5 advisory, 0 stale |
+
+The split introduced no Stylelint finding. Its only fix was the `@use`
+spelling: Sass resolves `base/fonts` to `base/_fonts.scss`, and the standard
+config rejects a leading underscore in the request.
+
+The pixel diff is not deterministic for two animated states on a loaded
+machine. Run 1 reported 11 changed screenshots, run 2 reported 6, and
+`scripts/pixel-diff.sh origin/main origin/main` reported 9. The screens are
+`shell-command-palette-first-run-*` (the blinking text caret in the search
+field), `settings-restore-busy-*` (the spinner inside a portal dialog, which
+`.app--static` does not reach), and one 0.0078-pixel difference in
+`plan-infeasible-dark-1024`. Two captures of the same commit differ by the
+same pixel counts. No changed screen is caused by the split: the emitted CSS
+is identical. A deterministic static capture for the text caret and portal
+animations needs its own change; until then, read a non-zero pixel diff
+against these screen families.

@@ -6,7 +6,7 @@
 // a reordered media query fails the comparison.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -66,6 +66,10 @@ function firstDifference(expected, actual) {
 }
 
 test("the split emits the same CSS as the stylesheet it replaces", async (t) => {
+  if (!existsSync(path.join(root, "ui/node_modules/sass-embedded/package.json"))) {
+    t.skip("ui dependencies are not installed");
+    return;
+  }
   const base = process.env.SCSS_PARITY_BASE ?? "main";
   const css = baseCss(base);
   if (css === null) {
@@ -73,7 +77,9 @@ test("the split emits the same CSS as the stylesheet it replaces", async (t) => 
     return;
   }
 
-  const dir = mkdtempSync(path.join(root, "target/scss-parity-"));
+  const target = path.join(root, "target");
+  mkdirSync(target, { recursive: true });
+  const dir = mkdtempSync(path.join(target, "scss-parity-"));
   const baseFile = path.join(dir, "base.css");
   writeFileSync(baseFile, css);
 

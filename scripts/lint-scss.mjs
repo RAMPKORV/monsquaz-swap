@@ -16,7 +16,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const ui = path.join(root, "ui");
 const baselineFile = path.join(ui, "stylelint-baseline.json");
-const key = (warning) => `${warning.file}|${warning.rule}|${warning.text}`;
+const SEP = "\u0000";
+const key = (warning) => [warning.file, warning.rule, warning.text].join(SEP);
 
 async function stylelint() {
   const require = createRequire(path.join(ui, "package.json"));
@@ -59,7 +60,7 @@ if (process.argv.includes("--update")) {
   const entries = [...counts]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([id, count]) => {
-      const [file, rule, text] = id.split("|");
+      const [file, rule, text] = id.split(SEP);
       return { file, rule, text, count };
     });
   const baseline = {
@@ -77,7 +78,7 @@ if (process.argv.includes("--update")) {
 const baseline = JSON.parse(readFileSync(baselineFile, "utf8"));
 const allowed = new Map();
 for (const entry of baseline.entries) {
-  allowed.set(`${entry.file}|${entry.rule}|${entry.text}`, entry.count);
+  allowed.set([entry.file, entry.rule, entry.text].join(SEP), entry.count);
 }
 
 const fresh = [];
@@ -102,7 +103,7 @@ for (const warning of fresh) {
   console.log(`new ${warning.file}:${warning.line} ${warning.rule} ${warning.text}`);
 }
 for (const [id, left] of stale) {
-  console.log(`stale (x${left}) ${id.split("|").slice(0, 2).join(" ")}`);
+  console.log(`stale (x${left}) ${id.split(SEP).slice(0, 2).join(" ")}`);
 }
 
 console.log(

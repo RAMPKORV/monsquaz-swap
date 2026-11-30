@@ -29,7 +29,7 @@ and a re-run of the gate.
 | `design/pages.json` | Page matrix, enforced viewports, and which pages get contrast and focus checks. |
 | `design/baseline.json` | Reviewed existing debt. The gate fails on new or worse findings. |
 | `design/refract.lock.json` | Pinned Refract commit. Refract is pre-release. |
-| `ui/src/App.css` `:root` and `[data-theme="light"]` | Design tokens. Raw colors are allowed only here. |
+| `ui/src/styles/_tokens.scss` `:root` and `[data-theme="light"]` | Design tokens. Raw colors are allowed only here. |
 
 ## Principles
 
@@ -101,8 +101,8 @@ in `design/pages.json` at 1280x800 and 1024x700.
 | Body to action row, field to field in a form grid | `--space-4` | 16 |
 
 - One rule makes every label + control + help stack: the "vertical stack 4"
-  list in `App.css`. Add a new stack class there. Do not give a stack its own
-  `gap` or margins.
+  list in `ui/src/shell/_sidebar.scss`. Add a new stack class there. Do not
+  give a stack its own `gap` or margins.
 - One rule makes the card body: `.card > * + *`. Do not add `margin-top` to a
   card child. A child that needs 16 px is an action row in the same rule.
 - A short window may tighten the frame. It must not tighten a group gap below

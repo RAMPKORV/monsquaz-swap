@@ -535,6 +535,20 @@ impl DiscordPort for HttpDiscordPort {
         Ok(())
     }
 
+    async fn pin_channel_message(
+        &self,
+        channel_id: &DiscordChannelId,
+        message_id: &MessageId,
+    ) -> Result<(), DiscordError> {
+        let channel = parse_id::<ChannelMarker>(&channel_id.0)?;
+        let message_id = parse_id::<MessageMarker>(&message_id.0)?;
+        self.http
+            .create_pin(channel, message_id)
+            .await
+            .map_err(map_http_error)?;
+        Ok(())
+    }
+
     async fn reply_ephemeral(
         &self,
         interaction: &InteractionRef,
@@ -800,6 +814,7 @@ fn map_api_error(error: &ApiError) -> DiscordError {
 fn map_api_code(code: u64) -> DiscordError {
     match code {
         10013 => DiscordError::UnknownUser,
+        10008 => DiscordError::UnknownMessage,
         50007 => DiscordError::DmClosed,
         50001 | 50002 | 50013 => DiscordError::MissingAccess,
         code => DiscordError::Other(format!("Discord API error {code}")),
@@ -919,6 +934,7 @@ mod tests {
     #[test]
     fn discord_error_codes_are_classified() {
         assert_eq!(map_api_code(10013), DiscordError::UnknownUser);
+        assert_eq!(map_api_code(10008), DiscordError::UnknownMessage);
         assert_eq!(map_api_code(50007), DiscordError::DmClosed);
         assert_eq!(map_api_code(50001), DiscordError::MissingAccess);
         assert_eq!(map_api_code(50002), DiscordError::MissingAccess);

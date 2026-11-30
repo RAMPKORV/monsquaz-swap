@@ -39,5 +39,6 @@ INSTANCE SwapFillIn WITH
     Tier1 <- Tier1,
     HostList <- HostList,
     InitialSeen <- InitialSeen,
-    InitialFinished <- InitialFinished
+    InitialFinished <- InitialFinished,
+    Unavailable <- {}
 =============================================================================

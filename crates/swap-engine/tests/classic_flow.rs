@@ -4,7 +4,7 @@ use swap_core::{
 use swap_db::{
     AssignmentRepo, AuditRepo, Db, DeadlineRepo, DeliveryRepo, DmCursorRepo, EventRepo,
     ExpiryStateRepo, FileRepo, HostDecisionRepo, MetaRepo, PackRecord, PackRepo, ParticipantRepo,
-    PlanRepo, PrivacyRepo, RoundRepo, SeenRepo, TrackRepo,
+    PlanRepo, PrivacyRepo, RoundRepo, SeedRefusalRepo, SeenRepo, TrackRepo,
 };
 use swap_engine::{
     DeliveryPreparer, Effect, EngineError, EventSettings, JoinRequest, LeaveActor, Mode,
@@ -235,7 +235,7 @@ impl DeliveryPreparer for RejectingPreparer {
     }
 }
 
-// scenario: Metadata is scrubbed and checked
+// scenario: Audio tags are removed before delivery
 #[test]
 fn a_prepared_seed_keeps_the_original_and_delivers_the_scrub() {
     let directory = tempfile::tempdir().unwrap();
@@ -402,6 +402,7 @@ fn a_delivered_audio_seed_has_no_tags_and_an_opaque_name() {
     }
     assert_eq!(delivered, 3);
 }
+// scenario: A zip seed or edit is refused
 
 #[test]
 fn a_zip_seed_is_refused_even_when_an_old_event_allows_zip() {
@@ -488,7 +489,6 @@ fn a_failed_preparation_does_not_store_a_seed() {
     );
 }
 
-// scenario: The reveal is refused while work is pending
 #[tokio::test]
 async fn the_classic_loop_reaches_a_reveal() {
     let fixture = Fixture::new(4, 0);
@@ -647,6 +647,9 @@ async fn the_classic_loop_reaches_a_reveal() {
             && !message.message.content.to_lowercase().contains("sha")
     }));
 }
+// scenario: Each participant gets the reveal and their own credits in a DM
+// scenario: A second publish sends no second reveal DM
+// scenario: A person who left gets no reveal DM
 
 // The reveal reaches every remaining participant in one DM. It names the
 // tracks they edited with their titles and where the album is. A person who
@@ -1833,6 +1836,98 @@ async fn a_signup_seed_attachment_creates_a_seeded_participant() {
     );
 }
 
+// MSW-200 / MSW-258: the person gets the reason and the change, the host gets
+// one card per refusal, and an accepted seed clears it.
+#[tokio::test]
+async fn a_refused_seed_names_the_reason_and_alerts_the_host_once() {
+    use std::sync::{Arc, Mutex};
+
+    use swap_discord::{
+        DiscordChannelId, DiscordUserId, DmAttachment, FakeAttachmentFetcher, InboundEvent,
+        MessageId,
+    };
+    use swap_engine::{FixedClock, InboundService};
+
+    let fixture = Fixture::new(0, 0);
+    let discord = Arc::new(swap_discord::FakeDiscord::new());
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    let big = "https://cdn.discordapp.com/attachments/1/2/R15.it";
+    let good = "https://cdn.discordapp.com/attachments/1/3/seed.it";
+    fetcher.add(good, &seed_bytes(9));
+    let db = Arc::new(Mutex::new(fixture.db));
+    let service = InboundService::new(
+        db.clone(),
+        fixture.store.clone(),
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        fetcher,
+        Arc::new(FixedClock(T5)),
+    );
+    let refused = |message: &str, attachment: &str| InboundEvent::DmAttachment {
+        user_id: DiscordUserId::new("user-dana"),
+        channel_id: DiscordChannelId::new("dm-1"),
+        message_id: MessageId::new(message),
+        author_name: Some("Dana".to_string()),
+        attachment: DmAttachment {
+            id: attachment.to_string(),
+            filename: "R15.it".to_string(),
+            size: 25 * 1024 * 1024,
+            url: big.to_string(),
+        },
+    };
+    service.process(refused("m-1", "a-big")).await.unwrap();
+    // A retry of the same bad file is new to the person, one card to the host.
+    service.process(refused("m-2", "a-big-2")).await.unwrap();
+
+    let sent: Vec<String> = discord
+        .sent_dms()
+        .iter()
+        .map(|dm| dm.message.content.clone())
+        .collect();
+    assert!(
+        sent.iter().any(|text| text
+            .contains("That file is 25 MB. This event takes up to 20 MB. Send a smaller file.")),
+        "{sent:?}"
+    );
+    {
+        let db = db.lock().unwrap();
+        let open = SeedRefusalRepo::list_open(db.conn(), EVENT).unwrap();
+        assert_eq!(open.len(), 1, "one card per participant, track, and reason");
+        assert_eq!(open[0].user_id, "user-dana");
+        assert_eq!(open[0].track_code, "");
+        assert_eq!(open[0].display_name, "Dana");
+        let refused_entries = AuditRepo::list_for_event(db.conn(), EVENT)
+            .unwrap()
+            .into_iter()
+            .filter(|entry| entry.action == "Seed refused")
+            .count();
+        assert_eq!(refused_entries, 1, "the audit keeps one entry per refusal");
+    }
+
+    service
+        .process(InboundEvent::DmAttachment {
+            user_id: DiscordUserId::new("user-dana"),
+            channel_id: DiscordChannelId::new("dm-1"),
+            message_id: MessageId::new("m-3"),
+            author_name: Some("Dana".to_string()),
+            attachment: DmAttachment {
+                id: "a-good".to_string(),
+                filename: "seed.it".to_string(),
+                size: seed_bytes(9).len() as u64,
+                url: good.to_string(),
+            },
+        })
+        .await
+        .unwrap();
+    let db = db.lock().unwrap();
+    assert!(
+        SeedRefusalRepo::list_open(db.conn(), EVENT)
+            .unwrap()
+            .is_empty(),
+        "an accepted seed clears the refusal alert"
+    );
+}
+
 #[tokio::test]
 async fn a_seed_cancels_the_queued_seed_ask() {
     use std::sync::{Arc, Mutex};
@@ -2344,6 +2439,9 @@ async fn the_deadline_tick_is_idempotent_and_marks_overdue_without_moving_the_tr
             .eq(&0)
     );
 }
+// scenario: A progress reminder names the action
+// scenario: A clock jump delivers each missed reminder once
+// scenario: Reminders follow the percentage ladder
 
 // scenario: Reminders follow the percentage ladder
 #[tokio::test]
@@ -4021,17 +4119,21 @@ fn a_deadline_that_passes_after_an_extension_opens_a_fresh_decision() {
     assert!(open_decisions(&fixture.db, EVENT).unwrap().is_empty());
     assert!(open_round(&fixture.db, EVENT, 1, new_due + 3).is_ok());
 }
+// scenario: A round with an unresolved turn does not close
 
 #[test]
 fn a_round_with_an_expired_turn_does_not_close_until_the_host_passes_it() {
     use swap_engine::{pass_fill_in_unchanged, tick_deadlines};
 
     let settings = EventSettings {
+        rounds: Some(2),
         round_window_secs: 100,
         final_round_window_secs: 100,
         ..EventSettings::default()
     };
-    let fixture = Fixture::with_settings(3, 0, settings);
+    // Four people and two rounds leave one person free for a fill-in on the
+    // expired track, so this turn has a candidate.
+    let fixture = Fixture::with_settings(4, 0, settings);
     fixture.lock_and_schedule();
     fixture.start();
     let offers = fixture.open(0);
@@ -4099,6 +4201,71 @@ fn a_round_with_an_expired_turn_does_not_close_until_the_host_passes_it() {
     );
     assert!(open_round(&fixture.db, EVENT, 1, due + 3).is_ok());
     let _ = expired_user;
+}
+
+#[test]
+fn a_round_with_only_stranded_turns_opens_and_passes_them() {
+    let settings = EventSettings {
+        round_window_secs: 100,
+        final_round_window_secs: 100,
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(3, 0, settings);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open(0);
+    // Nobody claims, so no offer has an owner and no person finished a turn.
+    // No person can take an empty track: every turn is stranded.
+    let deadline = offers
+        .iter()
+        .map(|(_, assignment_id, _)| {
+            AssignmentRepo::get(fixture.db.conn(), assignment_id)
+                .unwrap()
+                .unwrap()
+                .claim_deadline_at
+                .unwrap_or(T4)
+        })
+        .max()
+        .unwrap();
+    tick_deadlines(&fixture.db, deadline).unwrap();
+    assert_eq!(
+        swap_engine::unresolved_turns(&fixture.db, EVENT, 0)
+            .unwrap()
+            .len(),
+        3
+    );
+    for (_, assignment_id, _) in &offers {
+        let assignment = AssignmentRepo::get(fixture.db.conn(), assignment_id)
+            .unwrap()
+            .unwrap();
+        assert!(
+            swap_engine::fill_in_candidates(
+                &fixture.db,
+                EVENT,
+                &assignment.track_code,
+                2,
+                deadline
+            )
+            .unwrap()
+            .is_empty(),
+            "no person can take a stranded track"
+        );
+    }
+
+    // The next round is one host action. It passes each stranded track
+    // unchanged and opens, so the host never meets a dead end (MSW-253).
+    assert!(open_round(&fixture.db, EVENT, 1, deadline + 1).is_ok());
+    assert!(
+        swap_engine::unresolved_turns(&fixture.db, EVENT, 0)
+            .unwrap()
+            .is_empty()
+    );
+    let passes = AuditRepo::list_for_event(fixture.db.conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .filter(|entry| entry.action == "Fill-in passed unchanged")
+        .count();
+    assert_eq!(passes, 3, "one audit row per passed track");
 }
 
 #[test]
@@ -4596,8 +4763,9 @@ fn seed_post(effects: &[Effect]) -> String {
         })
         .expect("the seed round posts instructions")
 }
-
 // scenario: A no-pack event opens without a pack
+
+// scenario: A no-pack event refuses a pack
 #[test]
 fn a_no_pack_event_opens_without_a_pack_and_refuses_one() {
     let directory = tempfile::tempdir().unwrap();
@@ -5021,6 +5189,7 @@ fn flexible_participation_keeps_earliest_rounds_and_reports_gaps() {
         EventState::Active
     );
 }
+// scenario: The host confirms the empty cells before the lock
 
 /// MSW-217: a gap names the round and the track, and the default lock refuses
 /// it. The host can accept the empty cells with one explicit confirmation.
@@ -5685,6 +5854,7 @@ fn a_fill_in_covers_a_stranded_track_and_keeps_the_invariants() {
         Err(EngineError::FillInNotEligible(_))
     ));
 }
+// scenario: The reveal ZIP names the file and says where it saved it
 
 #[test]
 fn the_reveal_zip_carries_the_tracks_and_credits() {
@@ -6588,6 +6758,7 @@ fn the_host_cannot_add_a_file_without_an_active_turn() {
     .unwrap_err();
     assert!(matches!(refused, EngineError::NoActiveAssignment));
 }
+// scenario: A second add of the same file is refused
 
 // Proposed scenario (MSW-201, not mapped until the Gherkin is approved):
 // A second add of the same file is refused
@@ -6638,6 +6809,7 @@ fn a_duplicate_host_add_is_refused() {
         "That file is already the current version."
     );
 }
+// scenario: The host adds a file for a participant
 
 // Proposed scenario (MSW-201, not mapped until the Gherkin is approved):
 // A host add goes through the same intake as a participant upload

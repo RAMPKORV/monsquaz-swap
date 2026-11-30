@@ -753,6 +753,7 @@ describe("BackupCard", () => {
     );
     expect(within(dialog).queryByRole("alert")).not.toBeInTheDocument();
   });
+  // scenario: A failed restore offers its fix
 
   it("keeps the restore dialog open after a failed restore and gives the fix its action", async () => {
     vi.mocked(previewRestore).mockResolvedValue(preview);
@@ -842,6 +843,7 @@ describe("BackupCard", () => {
       within(dialog).getByRole("button", { name: "Open recovery folder" }),
     ).toBeInTheDocument();
   });
+  // scenario: The restore wizard refuses a backup from a newer app
 
   it("blocks a backup made by a newer app version and offers no restore", async () => {
     vi.mocked(previewRestore).mockResolvedValue({
@@ -1083,6 +1085,7 @@ describe("BackupCard", () => {
       within(dialog).getByText(/If the bot has not read a person's DMs yet/),
     ).toBeInTheDocument();
   });
+  // scenario: The restore check waits for the bot token after a restore
 
   it("waits for the token, not for a silent bot, when a restore has no token", async () => {
     vi.mocked(loadBackupStatus).mockResolvedValue(

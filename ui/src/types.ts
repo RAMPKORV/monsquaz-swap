@@ -41,6 +41,7 @@ export type Scenario =
   | "published"
   | "leave"
   | "stranded"
+  | "stranded-round"
   | "untitled";
 
 export type MissionControl = {
@@ -60,7 +61,20 @@ export type MissionControl = {
   rounds: RoundRow[];
   /** Slots the host passed unchanged; their gap cards stay hidden (MSW-243). */
   passedTurns?: { round: number; trackCode: string }[];
+  /**
+   * The current round's turns with no resolution yet (MSW-253). The queue asks
+   * only for these; skipped and passed turns never come back as cards.
+   */
+  unresolved?: UnresolvedTurn[];
   audio: AudioStatus;
+};
+
+/** One turn in the open round that still needs a resolution. */
+export type UnresolvedTurn = {
+  trackCode: string;
+  roundNo: number;
+  /** No person can take the track, so the pass is the only resolution. */
+  passOnly: boolean;
 };
 
 /** Which openmpt123 the app uses, and what is lost when it is missing. */

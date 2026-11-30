@@ -227,6 +227,8 @@ pub fn run() {
             host::host_export_reveal_zip,
             host::host_handover_sheet,
             host::host_export_handover,
+            host::host_export_runbook,
+            host::host_export_keepsakes,
             host::host_fill_in_review,
             host::host_assign_fill_in,
             host::host_pass_fill_in,

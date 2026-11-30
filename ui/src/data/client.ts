@@ -162,6 +162,7 @@ export function initialScenario(): Scenario {
     "infeasible",
     "flexible",
     "stranded",
+    "stranded-round",
     "async",
     "async-invalid",
     "async-late",

@@ -515,7 +515,7 @@ async fn a_turn_in_a_round_after_the_backup_is_seen_and_needs_a_decision() {
     )));
 }
 
-// scenario: A restore of an event before the reveal runs the restore check
+// scenario: A restore of an event before the roster lock runs the restore check
 #[tokio::test]
 async fn a_backup_from_before_the_roster_lock_still_gets_the_check() {
     let drill = Drill::new();
@@ -557,7 +557,7 @@ async fn a_backup_from_before_the_roster_lock_still_gets_the_check() {
     }
 }
 
-// scenario: A restore of an event before the reveal runs the restore check
+// scenario: A restore of an event before the roster lock runs the restore check
 #[tokio::test]
 async fn a_check_that_finds_nothing_ends_and_the_bot_does_not_wait() {
     let drill = Drill::new();

@@ -3,7 +3,6 @@ Feature: Security boundaries
   The bot token is a secret.
   A submitted file is untrusted.
 
-  @pending
   Scenario: The token never reaches the UI or a log
     Given a configured bot token
     When the app runs a normal event
@@ -24,7 +23,6 @@ Feature: Security boundaries
     Then the app refuses to store plaintext without consent
     And the app offers a re-entry option or an explicit less-secure fallback
 
-  @pending
   Scenario: File bytes never cross the IPC boundary
     Given a stored file
     When the UI requests a preview or a file action
@@ -47,7 +45,6 @@ Feature: Security boundaries
     And the app does not distribute the file
     And the host sees the quarantine reason
 
-  @pending
   Scenario: An archive bomb is refused
     Given an archive with an unsafe expansion ratio or depth
     When a participant submits the archive

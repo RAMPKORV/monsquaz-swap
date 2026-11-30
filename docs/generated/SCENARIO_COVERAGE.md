@@ -2,26 +2,28 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 370 scenarios. Mapped: 275. Pending: 95. Exempt: 0.
+Total: 480 scenarios. Mapped: 372. Pending: 108. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
 | `anonymity.feature` | 15 | 6 | 9 | 0 |
-| `async_queue.feature` | 44 | 37 | 7 | 0 |
-| `core_invariants.feature` (cucumber) | 6 | 6 | 0 | 0 |
-| `deadlines_and_extensions.feature` | 25 | 18 | 7 | 0 |
-| `delivery.feature` | 17 | 10 | 7 | 0 |
-| `files.feature` | 10 | 1 | 9 | 0 |
-| `fill_ins.feature` | 29 | 28 | 1 | 0 |
+| `async_queue.feature` | 47 | 39 | 8 | 0 |
+| `core_invariants.feature` (cucumber) | 7 | 7 | 0 | 0 |
+| `deadlines_and_extensions.feature` | 35 | 27 | 8 | 0 |
+| `delivery.feature` | 21 | 12 | 9 | 0 |
+| `files.feature` | 29 | 21 | 8 | 0 |
+| `fill_ins.feature` | 32 | 30 | 2 | 0 |
 | `groups.feature` | 15 | 11 | 4 | 0 |
-| `host_ui.feature` | 21 | 21 | 0 | 0 |
-| `join_and_seed.feature` | 50 | 39 | 11 | 0 |
-| `ops.feature` | 74 | 65 | 9 | 0 |
-| `participation.feature` | 11 | 8 | 3 | 0 |
-| `privacy.feature` | 8 | 2 | 6 | 0 |
-| `reveal.feature` | 20 | 9 | 11 | 0 |
-| `scheduling.feature` | 15 | 11 | 4 | 0 |
-| `security.feature` | 10 | 3 | 7 | 0 |
+| `handover.feature` | 5 | 3 | 2 | 0 |
+| `host_ui.feature` | 33 | 30 | 3 | 0 |
+| `join_and_seed.feature` | 63 | 48 | 15 | 0 |
+| `ops.feature` | 95 | 84 | 11 | 0 |
+| `participation.feature` | 14 | 11 | 3 | 0 |
+| `privacy.feature` | 8 | 3 | 5 | 0 |
+| `reveal.feature` | 27 | 15 | 12 | 0 |
+| `scheduling.feature` | 23 | 18 | 5 | 0 |
+| `security.feature` | 10 | 6 | 4 | 0 |
+| `ux_guidance.feature` | 1 | 1 | 0 | 0 |
 
 ## Unmapped scenarios
 
@@ -46,6 +48,7 @@ Total: 370 scenarios. Mapped: 275. Pending: 95. Exempt: 0.
 - A large async event uses a capped length (pending)
 - An async claimed deadline miss counts as seen (pending)
 - The host deadline prompt does not auto-advance (pending)
+- The event facts name both wave times (pending)
 
 ### `deadlines_and_extensions.feature`
 
@@ -56,6 +59,7 @@ Total: 370 scenarios. Mapped: 275. Pending: 95. Exempt: 0.
 - A classic claimed deadline miss counts as seen (pending)
 - The deadline decision card offers clear actions (pending)
 - The extension decision card offers clear actions (pending)
+- The host extends a deadline that passed days ago (pending)
 
 ### `delivery.feature`
 
@@ -66,6 +70,8 @@ Total: 370 scenarios. Mapped: 275. Pending: 95. Exempt: 0.
 - A file above the cap uses the fallback (pending)
 - A receipt names the next action (pending)
 - The host opens the next round (pending)
+- A blocked reveal DM uses a private thread (pending)
+- A repeated receipt is one message (pending)
 
 ### `files.feature`
 
@@ -74,14 +80,14 @@ Total: 370 scenarios. Mapped: 275. Pending: 95. Exempt: 0.
 - The pack check reports an unknown sample (pending)
 - Added instruments and altered pack samples are allowed (pending)
 - An oversized file uses the fallback (pending)
-- A corrupt file is rejected (pending)
 - The bot downloads an external link (pending)
-- A stored file has a stable identity (pending)
-- The host previews a module (pending)
+- The app names what is lost without the audio tool (pending)
+- An unreadable pack zip is refused (pending)
 
 ### `fill_ins.feature`
 
 - A fill-in wins over a late original holder (pending)
+- The empty fill-in review does not pass on Enter (pending)
 
 ### `groups.feature`
 
@@ -89,6 +95,17 @@ Total: 370 scenarios. Mapped: 275. Pending: 95. Exempt: 0.
 - Hidden group membership (pending)
 - The host sees the fun score (pending)
 - The participant does not see the fun score (pending)
+
+### `handover.feature`
+
+- The host saves the sheet during the event (pending)
+- A gap and a fill-in are explicit rows (pending)
+
+### `host_ui.feature`
+
+- The join card stops the retry advice while the bot is online (pending)
+- The join card keeps the retry advice while the bot is not online (pending)
+- A rejected bot token asks for a new token (pending)
 
 ### `join_and_seed.feature`
 
@@ -103,14 +120,20 @@ Total: 370 scenarios. Mapped: 275. Pending: 95. Exempt: 0.
 - A rejoin with replan needs the event option (pending)
 - A paused or cooling-down participant does not count for the late track (pending)
 - The starter pack is required with a review (pending)
+- A seed above the limit is refused (pending)
+- A seed of the wrong kind gets one sentence (pending)
+- A join with a pack asks for the seed in the pack message (pending)
+- A seed cancels the queued pack message (pending)
 
 ### `ops.feature`
 
 - The host completes the setup wizard (pending)
+- The app names a pasted client secret (pending)
 - Closing the window keeps the bot online (pending)
 - A second instance is refused (pending)
 - The host restarts during an active event (pending)
 - A failed command does not change state (pending)
+- An audit entry without a reason shows no Reason label (pending)
 - The audit log records an override (pending)
 - A bot outage is visible (pending)
 - The host runs a dry run (pending)
@@ -125,7 +148,6 @@ Total: 370 scenarios. Mapped: 275. Pending: 95. Exempt: 0.
 ### `privacy.feature`
 
 - Joining records consent (pending)
-- Telemetry is off by default (pending)
 - Diagnostics are redacted (pending)
 - Backups expire (pending)
 - The album license is stated (pending)
@@ -140,10 +162,11 @@ Total: 370 scenarios. Mapped: 275. Pending: 95. Exempt: 0.
 - The presenter shows the lineage and the audio (pending)
 - The presenter uses opaque audio URLs (pending)
 - The host records a comment before the reveal (pending)
-- Stream-safe mode hides the mapping in the presenter (pending)
 - The app exports the album package (pending)
 - A large export uses the host choice (pending)
 - The schedule is disclosed at the reveal (pending)
+- A stream-safe reveal names untitled tracks after Show names (pending)
+- The reveal reports the package publish state (pending)
 
 ### `scheduling.feature`
 
@@ -151,13 +174,11 @@ Total: 370 scenarios. Mapped: 275. Pending: 95. Exempt: 0.
 - An infeasible schedule is refused (pending)
 - A replan creates a new commitment (pending)
 - A replan has no cap (pending)
+- Setup saves the current event (pending)
 
 ### `security.feature`
 
-- The token never reaches the UI or a log (pending)
-- File bytes never cross the IPC boundary (pending)
 - An executable is blocked (pending)
-- An archive bomb is refused (pending)
 - A parser crash does not crash the app (pending)
 - The bot uses no privileged intents or self-bot (pending)
 - A co-host mapping view is audited (pending)

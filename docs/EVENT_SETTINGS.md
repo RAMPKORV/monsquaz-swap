@@ -174,6 +174,7 @@ Rules:
 | Track title visibility | Hidden | Hidden until reveal; visible | Yes |
 | Group membership | Hidden | Hidden; visible to members; full | Yes |
 | Public progress | Status + countdown | Status + countdown; exact counts; coarse buckets; nothing | No |
+| Status post | On | On; off. One message in the announcement channel, edited in place. It shows the phase, the counts, and the next deadline. It never names a person, a track, or a title. Needs Manage Messages to pin | No |
 | Exact counts after deadline | Allowed | Allowed, suppressed | No |
 | Participant progress | Personal season view | Personal season; current offer only; global dashboard | No |
 | Skip visibility at reveal | Anonymous aggregate | Host-only; anonymous aggregate; public named | Yes |
@@ -187,6 +188,8 @@ Rules:
   They do not see owners or titles.
 - Public progress must not allow a participant to identify who is late. Use
   status and countdown before the deadline.
+- The status post shows only aggregate facts. It edits one message in the
+  announcement channel and coalesces edits to respect the Discord rate limit.
 - The host can see the mapping. The rules must say this.
 - The app does not enforce a minimum participant count and does not show a
   small-event anonymity warning. The rules state the limits; the host decides.

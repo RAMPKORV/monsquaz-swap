@@ -222,6 +222,7 @@ async fn an_on_time_file_processed_after_the_deadline_is_accepted() {
     assert_eq!(versions(&db, &track_code), 2);
     assert_eq!(open_decisions(&db, "overdue"), 0);
 }
+// scenario: A late accepted file gets a final receipt
 
 // scenario: A late file with no host decision is refused one time
 #[tokio::test]

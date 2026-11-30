@@ -176,6 +176,10 @@
             "value": "anonymous_aggregate"
           },
           {
+            "label": "Status post",
+            "value": "Yes"
+          },
+          {
             "label": "Swap cadence",
             "value": "K rounds"
           }
@@ -497,6 +501,7 @@
           "state": "next"
         }
       ],
+      "unresolved": [],
       "writer": null
     },
     "people": {
@@ -1109,6 +1114,7 @@
         "roundWindowHours": 48,
         "rounds": null,
         "scheduleVisibility": "Hidden",
+        "statusPost": true,
         "swapCadence": "K rounds"
       },
       "editable": [
@@ -1138,7 +1144,8 @@
         "quiet_hours",
         "fill_in_window",
         "fill_in_claim_window",
-        "fill_in_flow"
+        "fill_in_flow",
+        "status_post"
       ],
       "event": {
         "exchangeCap": null,

@@ -149,6 +149,7 @@ mod tests {
             Err(SetupError::InvalidShape)
         );
     }
+    // scenario: The invite uses the application id and the needed permissions
 
     #[test]
     fn the_invite_url_has_the_required_scopes() {

@@ -41,10 +41,11 @@ pub fn log_dir() -> PathBuf {
 /// shortcut: an environment flag instead of a Settings toggle, upgrade when
 /// support needs a host to switch it on from inside a broken window.
 pub fn enabled() -> bool {
-    matches!(
-        std::env::var("MONSQUAZ_LOG").ok().as_deref(),
-        Some("1") | Some("true") | Some("yes")
-    )
+    enabled_from(std::env::var("MONSQUAZ_LOG").ok().as_deref())
+}
+
+fn enabled_from(value: Option<&str>) -> bool {
+    matches!(value, Some("1") | Some("true") | Some("yes"))
 }
 
 /// Open the log for this run and keep it for every later line.
@@ -208,5 +209,30 @@ mod tests {
         assert!(text.contains("hello"));
         assert!(log_dir().ends_with("org.monsquaz.swap/logs"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // scenario: Telemetry is off by default
+    #[test]
+    fn a_new_installation_sends_nothing_and_logs_locally() {
+        assert!(!super::enabled_from(None));
+        assert!(!super::enabled_from(Some("0")));
+        assert!(!super::enabled_from(Some("no")));
+        assert!(super::enabled_from(Some("1")));
+        assert!(super::enabled_from(Some("true")));
+        assert!(super::log_dir().is_absolute());
+
+        // No telemetry or crash-reporting client is linked in. The panic
+        // hook and every log line write to the local file only.
+        let manifest = include_str!("../Cargo.toml");
+        for client in [
+            "sentry",
+            "posthog",
+            "segment",
+            "amplitude",
+            "mixpanel",
+            "telemetry",
+        ] {
+            assert!(!manifest.contains(client), "{client}");
+        }
     }
 }

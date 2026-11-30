@@ -119,6 +119,7 @@ describe("AuditLogView", () => {
     );
     expect(container.querySelector("[title]")).toBeNull();
   });
+  // scenario: An audit row opens with the full reason and the change
 
   it("opens a row with the full reason and the before and after values", () => {
     renderView();

@@ -259,6 +259,7 @@ mod tests {
             ],
         }
     }
+    // scenario: The sheet uses the same columns in two locales
 
     #[test]
     fn the_csv_has_the_exact_header_and_no_locale_surprise() {
@@ -272,6 +273,7 @@ mod tests {
         assert!(csv.contains("\"Icy, road\""));
         assert!(csv.contains(",yes,"));
     }
+    // scenario: The printable page has no script
 
     #[test]
     fn the_printable_page_has_no_script_and_repeats_the_header() {

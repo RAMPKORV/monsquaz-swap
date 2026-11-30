@@ -989,6 +989,7 @@ mod tests {
     fn settings() -> SettingsDto {
         SettingsDto::default()
     }
+    // scenario: The app checks a pasted token without a button
 
     #[tokio::test]
     async fn validation_returns_the_identity_and_invite_url() {
@@ -1254,6 +1255,48 @@ mod tests {
         );
         clear_bot_fields(&mut settings);
         assert!(settings.host_channel_id.is_empty() && settings.host_channel_name.is_empty());
+    }
+
+    // scenario: The token never reaches the UI or a log
+    #[tokio::test]
+    async fn the_token_never_reaches_a_dto_a_log_or_a_stored_file() {
+        let token = token();
+        let directory = FakeDirectory::valid();
+        let keychain = MemoryStore::default();
+        let session = MemoryStore::default();
+        let mut settings = settings();
+
+        save_setup(&directory, &keychain, &session, &mut settings, &input())
+            .await
+            .unwrap();
+        assert_eq!(keychain.token().as_deref(), Some(token.as_str()));
+
+        // The DTOs the UI receives.
+        let settings_json = serde_json::to_string(&settings).unwrap();
+        assert!(!settings_json.contains(&token), "{settings_json}");
+        let preview_json =
+            serde_json::to_string(&preview(&directory, &token).await.unwrap()).unwrap();
+        assert!(!preview_json.contains(&token), "{preview_json}");
+
+        // A default log line.
+        let line = crate::logging::redact(&format!("gateway connect with {token} failed"));
+        assert!(!line.contains(&token), "{line}");
+
+        // The stored files the app keeps on disk.
+        let data = tempfile::tempdir().unwrap();
+        let settings_path = data.path().join("host-settings.json");
+        std::fs::write(&settings_path, &settings_json).unwrap();
+        drop(swap_db::Db::open(data.path().join("monsquaz.db")).unwrap());
+        for artifact in [settings_path, data.path().join("monsquaz.db")] {
+            let bytes = std::fs::read(&artifact).unwrap();
+            assert!(
+                !bytes
+                    .windows(token.len())
+                    .any(|window| window == token.as_bytes()),
+                "the token is in {}",
+                artifact.display()
+            );
+        }
     }
 
     // MSW-226: a stored token serves the channel change.

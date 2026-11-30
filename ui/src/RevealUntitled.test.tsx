@@ -55,6 +55,7 @@ function renderReveal(data: RevealPackage) {
 }
 
 describe("the reveal warns about untitled tracks", () => {
+  // scenario: The publish dialog names each untitled track
   it("names the count and the fix path before the publish", () => {
     renderReveal(
       packageWith([track("S7F3A", "Midnight Draft"), track("S4K2M", null)]),

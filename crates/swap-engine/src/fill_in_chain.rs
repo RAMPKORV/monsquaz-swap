@@ -518,23 +518,38 @@ pub fn pass_fill_in_unchanged(
         return Err(EngineError::RoundNotOpen { round: round_no });
     }
     let transaction = begin(db)?;
-    open_round_deadline(&transaction, event_id, round_no)?;
+    pass_in(&transaction, event_id, track_code, round_no, now)?;
+    commit(transaction)?;
+    Ok(())
+}
+
+/// The same pass on an open transaction. The next round and the reveal use it
+/// to pass a stranded turn that no person can take, so the host never meets a
+/// dead end (MSW-253). The caller keeps the transaction.
+pub(crate) fn pass_in(
+    conn: &Connection,
+    event_id: &str,
+    track_code: &str,
+    round_no: u32,
+    now: i64,
+) -> Result<(), EngineError> {
+    open_round_deadline(conn, event_id, round_no)?;
     let index = round_no - 2;
-    if !passable(&transaction, event_id, track_code, index)? {
+    if !passable(conn, event_id, track_code, index)? {
         return Err(EngineError::FillInNotEligible(
             "the turn has no pass to make".to_string(),
         ));
     }
-    resolve_overdue_holder(&transaction, event_id, track_code, index, now)?;
+    resolve_overdue_holder(conn, event_id, track_code, index, now)?;
     if let Some(mut chain) =
-        FillInChainRepo::active_for_slot(&transaction, event_id, track_code, round_no - 2)?
+        FillInChainRepo::active_for_slot(conn, event_id, track_code, round_no - 2)?
     {
         chain.status = "cancelled".to_string();
         chain.updated_at = now;
-        FillInChainRepo::save(&transaction, &chain)?;
+        FillInChainRepo::save(conn, &chain)?;
     }
     close_decisions(
-        &transaction,
+        conn,
         event_id,
         Some(track_code),
         Some(round_no),
@@ -542,7 +557,7 @@ pub fn pass_fill_in_unchanged(
         now,
     )?;
     AuditRepo::insert(
-        &transaction,
+        conn,
         event_id,
         now,
         "Host",
@@ -550,7 +565,6 @@ pub fn pass_fill_in_unchanged(
         Some(track_code),
         &serde_json::json!({ "round": round_no }).to_string(),
     )?;
-    commit(transaction)?;
     Ok(())
 }
 

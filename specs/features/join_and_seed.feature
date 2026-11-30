@@ -36,31 +36,73 @@ Feature: Joining and seeding
   @pending
   Scenario: Signup collects scheduling inputs
     Given a guild member who joins
-    Then the app records optional away dates
-    And the app records notification preferences
+    Then the app records the display name of the member
+    And the app records the timezone of the member
+    And the app records the claim cap of the member
 
-  Scenario: The join DM asks for the claim cap and the timezone with buttons
-    Given a classic event that is open for signups
+  Scenario: The join DM states the maximum and offers a lower limit
+    Given a strict classic event with 4 editing rounds that is open for signups
     When a guild member uses the join command
-    Then the bot sends a DM with one button for each claim cap from the minimum to 20
-    And the current claim cap is the primary button
-    When the member presses the same claim cap two times
-    Then the app records the claim cap one time
-    And the bot shows one button for each region and a Skip button
+    Then the bot sends a DM that says the member edits 4 tracks
+    And the DM has a "Keep maximum" button and a "Set a lower limit" button
+    And the "Keep maximum" button is the primary button
+    And the DM has no claim cap number button
+
+  Scenario: A member who presses nothing keeps the maximum
+    Given a member who reads the join DM of a flexible event
+    When the member presses no button
+    Then the app records the maximum as the claim cap of the member
+    And the app records no change in the audit log
+
+  Scenario: The lower limit picker lists every cap up to the maximum
+    Given a flexible classic event with 8 editing rounds
+    And a member who sees the join DM
+    When the member presses "Set a lower limit"
+    Then the bot lets the member pick each cap from 1 to 8
+    And the picker names the smallest and the largest cap
+    And the picker has an "Other number…" option
+
+  Scenario: A picker choice sets the claim cap one time
+    Given a member who sees the claim cap picker
+    When the member picks the cap 3
+    Then the app records the cap 3 one time
+    And the bot says that the member edits at most 3 tracks
+
+  Scenario: The other number form sets the claim cap one time
+    Given a member who sees the claim cap picker
+    When the member presses "Other number…"
+    Then the bot opens one form with one number field
+    When the member sends the number 5
+    Then the app records the cap 5 one time
+    And the bot says that the member edits at most 5 tracks
+
+  Scenario: The claim cap form refuses a number above the maximum
+    Given a flexible classic event with 8 editing rounds
+    When a member sends the number 12 in the claim cap form
+    Then the app does not change the claim cap
+    And the bot names the maximum of 8
+
+  Scenario: The claim cap form refuses text
+    Given a member who sends a word in the claim cap form
+    Then the app does not change the claim cap
+    And the bot asks for a whole number in the allowed range
+
+  Scenario: The member keeps the timezone with Skip
+    Given a member who sees the region buttons from the status message
+    When the member presses Skip
+    Then the app keeps the current timezone for the member
+    And the bot names that timezone
 
   Scenario: The member picks a timezone by region and zone
-    Given a member who sees the region buttons
-    When the member presses Skip
-    Then the app keeps the host timezone for the member
-    And the bot names that timezone
+    Given a member who sees the region buttons from the status message
     When the member presses a region and then a zone
     Then the app records the timezone
 
   Scenario: An async join skips the claim cap step
     Given an async event that is open for signups
     When a guild member uses the join command
-    Then the bot sends a DM with the region buttons and a Skip button
-    And the DM has no claim cap button
+    Then the app records the host claim cap for the member
+    And the DM says that the host sets how many tracks the member edits
 
   @pending
   Scenario: The host opens Round 1 with the pack
@@ -368,3 +410,52 @@ Feature: Joining and seeding
     When two guild members sign up and Discord sends no name
     Then the app stores the names "Unnamed participant 1" and "Unnamed participant 2"
     And the app does not use a Discord ID as a name
+
+  Scenario: The join bounds follow the editing rounds
+    Given a flexible classic event with 12 editing rounds
+    When a guild member uses the join command
+    Then the bot says that the member edits up to 12 tracks
+    And the bot says that the lowest claim cap is 1
+    When the member presses "Set a lower limit"
+    Then the picker lists each cap from 1 to 12
+
+  @pending
+  Scenario: A seed above the limit is refused
+    Given a swap that accepts 8 MiB
+    When a member sends a seed of 9 MiB
+    Then the app refuses the seed
+    And the bot states that the seed is larger than the event allows
+    And the bot tells the member to send a smaller file
+    And the app does not store the seed
+
+  @pending
+  Scenario: A seed of the wrong kind gets one sentence
+    Given an event whose allowlist names module and audio files
+    When a member sends an executable file as a seed
+    Then the app refuses the seed
+    And the bot states that the seed file is not allowed
+    And the bot tells the member to check the format and the size
+    And the app does not store the seed
+
+  @pending
+  Scenario: A join with a pack asks for the seed in the pack message
+    Given a seed round that is open with a required starter pack
+    When a person joins with the join command
+    Then the bot sends the pack message
+    And the pack message asks for the seed
+    And the join message states that the pack asks for the seed
+    And the pack message comes before the seed receipt
+
+  @pending
+  Scenario: A seed cancels the queued pack message
+    Given a person who joined during the seed round with a pack
+    And the pack message is still in the outbox
+    When the person sends a seed
+    Then the bot cancels the pack message
+    And the bot sends the seed receipt
+    And the bot does not ask for that seed again
+
+  Scenario: A reconnect does not send the starter pack twice
+    Given a person who received the starter pack
+    When the bot reconnects
+    Then the bot sends no second starter pack

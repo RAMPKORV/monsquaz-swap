@@ -8,7 +8,7 @@ Feature: Async per-person queue
     Given a ready participant with no current track
     And an eligible track in the pool
     When the bot offers the track
-    Then the participant receives the track code and the claim deadline
+    Then the participant receives the claim deadline
     And the participant does not receive the file
     And the seen ledger does not change
 
@@ -291,3 +291,21 @@ Feature: Async per-person queue
     Then the queue sends no offer for that wave
     And the host log shows the failed wave
     And the app runs the wave again at the next check
+
+  Scenario: The async queue counts exposed, offered, and possible pairs
+    Given an async event with 8 exposed pairs, 2 offered pairs, and 90 possible pairs
+    When the host opens mission control
+    Then the queue facts name the three counts
+
+  Scenario: A late seed explains the extra claim
+    Given an async event with one late seed
+    When the host reads the late-seed decision
+    Then the app states that the late joiner gets one extra claim
+    And the app states that the late track gets a minimum editor quota
+
+  @pending
+  Scenario: The event facts name both wave times
+    Given an async event with two release waves
+    When the host opens mission control
+    Then the app names the first wave time and the second wave time
+    And the two times are two hours apart

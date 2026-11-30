@@ -10,9 +10,71 @@ Feature: Host operations and recovery
     Then the app validates the bot token
     And the app shows the bot identity
     And the host invites the bot to the server
-    And the host maps the channels and roles
+    And the host maps the announcement channel and the reveal channel
     And the bot sends a test direct message to the bot owner
     And the app creates a sample event
+
+  Scenario: The app checks a pasted token without a button
+    Given the setup dialog without a bot connection
+    When the host pastes a bot token
+    Then the app checks the token
+    And the app shows the bot identity
+
+  @pending
+  Scenario: The app names a pasted client secret
+    Given the setup dialog without a bot connection
+    When the host pastes the client secret of the application
+    Then the app shows that Discord rejected the key
+    And the app tells the host to copy the key from the Bot tab
+
+  Scenario: The invite uses the application id and the needed permissions
+    Given a valid bot token
+    When the app makes the invite link
+    Then the invite names the application id of the bot
+    And the invite asks for the bot scope and the command scope
+    And the invite asks for the permissions to post, attach files, and use private threads
+
+  Scenario: The app finds the server after the invite
+    Given a valid bot token and a bot in no server
+    When the host adds the bot to one server
+    Then the app finds the server without a refresh action
+    And the app selects that server
+
+  Scenario: The host changes the server and channels with the stored token
+    Given a saved bot connection
+    When the host chooses "Change server or channels"
+    Then the app loads the servers with the stored token
+    And the app does not ask for the bot token
+    When the host selects the server, an announcement channel, and a reveal channel
+    And the host saves the connection
+    Then the app keeps the stored token
+    And the app stores the new channel ids
+
+  Scenario: The member picker needs the server members intent
+    Given a saved bot connection
+    And the server members intent is off
+    When the host opens the test message step
+    Then the app sends the test to the bot owner
+    And the app shows no member picker
+    And the app links to the Bot page to turn on the intent
+
+  Scenario: No bot token is stored on this computer
+    Given a new installation
+    When the host opens "Connect the Discord bot"
+    Then the app says that no bot token is stored on this computer
+    And the app shows the bot token field
+
+  Scenario: The host replaces the stored bot token
+    Given a saved bot connection
+    When the host pastes a new bot token
+    And the host saves the connection
+    Then the app replaces the stored token in the operating system keychain
+
+  Scenario: A failed channel request does not ask for the stored token
+    Given a saved bot connection
+    When a channel request fails
+    Then the app reports what happened and what to do
+    And the app does not ask the host for the bot token
 
   Scenario: The bot token is never shown again
     Given a saved bot token
@@ -63,7 +125,7 @@ Feature: Host operations and recovery
   Scenario: The help text names only the current commands
     When the participant uses the help command
     Then the help text tells the participant to send the file in the DM
-    And the help text names the stepin command
+    And the help text names no command
 
   @pending
   Scenario: Closing the window keeps the bot online
@@ -119,6 +181,20 @@ Feature: Host operations and recovery
     When the host opens the audit log
     Then the app shows the reason
     And the CSV export contains the reason
+
+  Scenario: An audit row opens with the full reason and the change
+    Given an audit row for a deadline move
+    When the host opens the row
+    Then the app shows the full reason as text
+    And the app shows each changed value before and after
+    And the app shows the actor, the subject, and the time
+
+  @pending
+  Scenario: An audit entry without a reason shows no Reason label
+    Given an audit entry without a reason
+    When the host reads the audit log
+    Then the entry shows no Reason label
+    And the entry still shows its action and its time
   Scenario: The app makes a backup before an event state transition
     Given a backup folder that the host chose
     And an event in the signup state
@@ -221,7 +297,8 @@ Feature: Host operations and recovery
     Given event data with audit entries after the backup time
     When the host chooses the backup
     Then the app warns that the backup is older than the event data
-    And the app says that the bot finds each track that it sent after the backup before it sends again
+    And the app states that the restore removes the claims and the submissions after the backup
+    And the app states that the bot reads its own DMs and finds each track that it sent after the backup
 
   # D-090: a restore during an event must not give a participant a track
   # again. The bot reads its own DMs and fallback threads first.
@@ -263,8 +340,10 @@ Feature: Host operations and recovery
   Scenario: A restore check with a different bot account does not end
     Given a backup that belongs to another bot account
     When the restore check runs
-    Then the restore check does not end
-    And the app tells the host to use the bot token from the backup
+    Then the restore stays blocked
+    And the card names the account mismatch
+    And the card states that a backup never holds the bot token
+    And the card offers "Paste a new key" beside "Reconnect bot"
 
   Scenario: A restore check finds a claim in a fallback thread
     Given a participant with closed DMs who claims a track after the backup
@@ -326,7 +405,7 @@ Feature: Host operations and recovery
     When the restore check reads the message
     Then the app finds the track code or the leave
 
-  Scenario: A restore of an event before the reveal runs the restore check
+  Scenario: A restore of an event before the roster lock runs the restore check
     Given a backup from before the roster lock
     And the bot sends offers and track files after the backup
     When the host restores the backup
@@ -334,6 +413,26 @@ Feature: Host operations and recovery
     And the app marks each track that the bot sent after a claim as seen
     And no participant gets a track again
     And the bot does not wait when the DMs show nothing after the backup
+
+  Scenario: The restore check waits for the bot token after a restore
+    Given a completed restore
+    And no bot token in the operating system keychain
+    When the bot would send
+    Then the bot sends nothing
+    And the app offers one action to add the bot token
+
+  Scenario: The restore wizard refuses a backup from a newer app
+    Given a backup record from a newer app version
+    When the host chooses the backup
+    Then the app refuses the restore
+    And the app tells the host to update the app
+    And the app does not change the event data
+
+  Scenario: A failed restore offers its fix
+    Given a restore that stops before it installs the backup
+    When the restore check ends
+    Then the app does not change the event data
+    And the app names the cause and offers its action
 
   Scenario: The host must type a confirmation to restore
     Given a checked backup
@@ -529,3 +628,53 @@ Feature: Host operations and recovery
     When the host closes the app and opens it again
     Then the app shows the event
     And the app does not show an error
+
+  Scenario: The setup review blocks an event that the bot cannot announce
+    Given a bot that is not configured
+    When the host opens the setup review
+    Then the readiness check shows the bot as not connected
+    And the app shows a link to connect the bot
+    And Create event is not available
+    And the app says to connect the bot before the event
+
+  Scenario: The setup review blocks an event without a server and channels
+    Given a configured bot
+    And no server, announcement channel, or reveal channel
+    When the host opens the setup review
+    Then the readiness check shows the server and channels as not chosen
+    And the app shows a link to choose the server and channels
+    And Create event is not available
+    And the app says to choose the server and both channels first
+
+  Scenario: The first-run card follows the missing setup step
+    Given a configured bot
+    And no mapped server or channels
+    When the host opens the first run
+    Then the channel step shows an action
+    And the primary action is "Choose the server and channels"
+    And "Start setup" is not shown
+
+  Scenario: The starter pack row is information, not a gate
+    Given a setup with a starter pack type that needs a file
+    When the host opens the setup review
+    Then the readiness check shows the pack as a note
+    And Create event is available
+    And the reason for the primary action does not name the pack
+
+  Scenario: A new event adds the pack after it is created
+    Given a new event with a starter pack type that needs a file
+    When the host opens the setup review
+    Then the readiness check says that the pack arrives after the event exists
+    And Create event is available
+
+  Scenario: A new install shows the first-run guidance
+    Given a new installation with no event
+    When the host opens the app
+    Then the app shows the three setup steps
+    And the app shows one primary action for the next step
+
+  Scenario: An event screen in a new install shows the create path
+    Given a new installation with no event
+    When the host opens an event screen
+    Then the screen shows the path to create an event
+    And the screen shows no error

@@ -29,7 +29,38 @@ export function packMake(packType: EventSummary["packType"]): string {
 
 /** The round in prose. The round grid alone uses the short R01 code. */
 export function roundName(round: number): string {
-  return `Round ${round}`;
+  return `Round ${Math.max(1, round)}`;
+}
+
+/**
+ * The exchange rounds after the seed round. The range is empty when the plan
+ * has no exchange round, so "Rounds 2 to 1" can never render (MSW-253).
+ */
+export function exchangeRangeLine(totalRounds: number): string {
+  if (totalRounds <= 0) {
+    return "The later rounds are exchanges.";
+  }
+  const exchanges = totalRounds - 1;
+  if (exchanges === 0) {
+    return "There are no exchange rounds.";
+  }
+  if (exchanges === 1) {
+    return "Round 2 is an exchange.";
+  }
+  return `Rounds 2 to ${totalRounds} are exchanges.`;
+}
+
+/** The tracks that will stay empty when the host opens the next step. */
+export function emptyTracksLine(tracks: string[]): string | null {
+  if (tracks.length === 0) {
+    return null;
+  }
+  const named = tracks.map((code) => `Track ${code}`);
+  const list =
+    named.length === 1
+      ? named[0]
+      : `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}`;
+  return `${list} will stay empty.`;
 }
 
 /** What the join card may offer, derived from the event state (never a literal). */
@@ -166,7 +197,7 @@ export function missionPhaseLine(
         ? `${roundName(event.round)} deadline passed ${instant(event.roundDeadlineAt)} (${relative(event.roundDeadlineAt)})`
         : `${roundName(event.round)} closes ${instant(event.roundDeadlineAt)} (${relative(event.roundDeadlineAt)})`;
     case "between-rounds": {
-      const next = event.nextRound ?? event.round + 1;
+      const next = event.nextRound ?? Math.max(1, event.round) + 1;
       return `${roundName(event.round)} complete · ${roundName(next)} is ready`;
     }
     case "rounds-complete":
@@ -216,7 +247,7 @@ export function quietLine(
           : `Nothing needs you. ${roundName(event.round)} closes ${instant(event.roundDeadlineAt)}.`
         : `Nothing needs you. ${roundName(event.round)} is open.`;
     case "between-rounds":
-      return `${roundName(event.nextRound ?? event.round + 1)} is ready. Open it when you are.`;
+      return `${roundName(event.nextRound ?? Math.max(1, event.round) + 1)} is ready. Open it when you are.`;
     case "rounds-complete":
       return "Every round is complete. Reveal the event when you are.";
     case "paused":

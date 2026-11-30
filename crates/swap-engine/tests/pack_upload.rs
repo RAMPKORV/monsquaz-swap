@@ -51,6 +51,7 @@ fn zip_of(files: &[&str]) -> Vec<u8> {
     }
     cursor.into_inner()
 }
+// scenario: A starter pack that is too large names its size and the limit
 
 #[test]
 fn a_pack_that_is_too_large_reports_the_size_and_the_limit() {
@@ -69,6 +70,7 @@ fn a_pack_that_is_too_large_reports_the_size_and_the_limit() {
         "{error}"
     );
 }
+// scenario: A starter pack of the wrong kind names the accepted kinds
 
 #[test]
 fn a_pack_that_the_pack_type_does_not_take_is_refused() {
@@ -90,6 +92,7 @@ fn a_pack_that_the_pack_type_does_not_take_is_refused() {
         Err(EngineError::PackTypeRejected { extension }) if extension == "zip"
     ));
 }
+// scenario: A template pack zip needs one module
 
 #[test]
 fn a_template_zip_without_a_module_is_refused() {
@@ -100,6 +103,7 @@ fn a_template_zip_without_a_module_is_refused() {
         Err(EngineError::PackNoModule)
     ));
 }
+// scenario: A template pack zip holds one module format
 
 #[test]
 fn a_template_zip_with_two_module_formats_is_refused() {
@@ -129,6 +133,7 @@ fn a_locked_pack_is_refused_with_the_lock_time() {
         Err(EngineError::PackLocked { locked_at: at }) if at == locked_at
     ));
 }
+// scenario: The pack stays locked after the seed round opens
 
 #[test]
 fn a_pack_upload_after_the_seed_round_opens_is_refused() {
@@ -139,6 +144,7 @@ fn a_pack_upload_after_the_seed_round_opens_is_refused() {
         Err(EngineError::PackSeedRoundOpen)
     ));
 }
+// scenario: An empty pack file is refused
 
 #[test]
 fn an_empty_pack_file_is_refused() {

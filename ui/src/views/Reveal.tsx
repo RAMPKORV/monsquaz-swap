@@ -412,12 +412,9 @@ export function RevealView({
       ) : null}
 
       {!data.published && untitled.length > 0 ? (
-        <div
-          className="warning warning--warn warning--stack"
-          id="untitled-tracks"
-        >
+        <div className="warning warning--warn" id="untitled-tracks">
           <Icon name="alert" size={18} />
-          <div>
+          <div className="untitled-warning">
             <strong>
               {countOf(untitled.length, "track")}{" "}
               {untitled.length === 1 ? "has" : "have"} no title.

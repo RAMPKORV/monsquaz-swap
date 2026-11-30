@@ -10,9 +10,28 @@
         "actor": "Host",
         "at": "2 Dec, 19:00",
         "atSeconds": 1796234400,
+        "changes": [],
         "code": "A-0011",
+        "details": [
+          {
+            "label": "Deadline",
+            "value": "4 Dec, 19:00"
+          },
+          {
+            "label": "Final",
+            "value": "No"
+          },
+          {
+            "label": "Offers",
+            "value": "20"
+          },
+          {
+            "label": "Round",
+            "value": "6"
+          }
+        ],
         "id": "audit-11",
-        "reason": "",
+        "reason": "The host opened the round.",
         "subject": "R6"
       },
       {
@@ -20,9 +39,28 @@
         "actor": "Host",
         "at": "30 Nov, 19:00",
         "atSeconds": 1796061600,
+        "changes": [],
         "code": "A-0010",
+        "details": [
+          {
+            "label": "Deadline",
+            "value": "2 Dec, 19:00"
+          },
+          {
+            "label": "Final",
+            "value": "No"
+          },
+          {
+            "label": "Offers",
+            "value": "20"
+          },
+          {
+            "label": "Round",
+            "value": "5"
+          }
+        ],
         "id": "audit-10",
-        "reason": "",
+        "reason": "The host opened the round.",
         "subject": "R5"
       },
       {
@@ -30,9 +68,28 @@
         "actor": "Host",
         "at": "28 Nov, 19:00",
         "atSeconds": 1795888800,
+        "changes": [],
         "code": "A-0009",
+        "details": [
+          {
+            "label": "Deadline",
+            "value": "30 Nov, 19:00"
+          },
+          {
+            "label": "Final",
+            "value": "No"
+          },
+          {
+            "label": "Offers",
+            "value": "20"
+          },
+          {
+            "label": "Round",
+            "value": "4"
+          }
+        ],
         "id": "audit-9",
-        "reason": "",
+        "reason": "The host opened the round.",
         "subject": "R4"
       },
       {
@@ -40,9 +97,28 @@
         "actor": "Host",
         "at": "26 Nov, 19:00",
         "atSeconds": 1795716000,
+        "changes": [],
         "code": "A-0008",
+        "details": [
+          {
+            "label": "Deadline",
+            "value": "28 Nov, 19:00"
+          },
+          {
+            "label": "Final",
+            "value": "No"
+          },
+          {
+            "label": "Offers",
+            "value": "20"
+          },
+          {
+            "label": "Round",
+            "value": "3"
+          }
+        ],
         "id": "audit-8",
-        "reason": "",
+        "reason": "The host opened the round.",
         "subject": "R3"
       },
       {
@@ -50,9 +126,28 @@
         "actor": "Host",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
+        "changes": [],
         "code": "A-0007",
+        "details": [
+          {
+            "label": "Deadline",
+            "value": "26 Nov, 19:00"
+          },
+          {
+            "label": "Final",
+            "value": "No"
+          },
+          {
+            "label": "Offers",
+            "value": "20"
+          },
+          {
+            "label": "Round",
+            "value": "2"
+          }
+        ],
         "id": "audit-7",
-        "reason": "",
+        "reason": "The host opened the round.",
         "subject": "R2"
       },
       {
@@ -60,9 +155,16 @@
         "actor": "Host",
         "at": "23 Nov, 20:00",
         "atSeconds": 1795460400,
+        "changes": [],
         "code": "A-0006",
+        "details": [
+          {
+            "label": "Posted in the channel",
+            "value": "Yes"
+          }
+        ],
         "id": "audit-6",
-        "reason": "",
+        "reason": "The host locked the schedule and started the event.",
         "subject": "Plan v1"
       },
       {
@@ -70,9 +172,16 @@
         "actor": "Host",
         "at": "23 Nov, 19:10",
         "atSeconds": 1795457400,
+        "changes": [],
         "code": "A-0005",
+        "details": [
+          {
+            "label": "Rounds",
+            "value": "10"
+          }
+        ],
         "id": "audit-5",
-        "reason": "",
+        "reason": "The planner generated a draft schedule.",
         "subject": "Plan v1"
       },
       {
@@ -80,29 +189,70 @@
         "actor": "Host",
         "at": "23 Nov, 19:00",
         "atSeconds": 1795456800,
+        "changes": [],
         "code": "A-0004",
+        "details": [
+          {
+            "label": "Active",
+            "value": "20"
+          },
+          {
+            "label": "Fill Ins",
+            "value": "6"
+          }
+        ],
         "id": "audit-4",
-        "reason": "",
-        "subject": ""
+        "reason": "The host closed the seed round and locked the roster.",
+        "subject": "Seed round"
       },
       {
         "action": "Seed round opened",
         "actor": "Host",
         "at": "16 Nov, 20:01",
         "atSeconds": 1794855660,
+        "changes": [],
         "code": "A-0003",
+        "details": [
+          {
+            "label": "Deadline",
+            "value": "23 Nov, 19:00"
+          },
+          {
+            "label": "Pack Id",
+            "value": "p2ca5cdf90a43e080"
+          },
+          {
+            "label": "Round",
+            "value": "1"
+          }
+        ],
         "id": "audit-3",
-        "reason": "",
-        "subject": ""
+        "reason": "The host opened the seed round.",
+        "subject": "R01"
       },
       {
         "action": "Pack uploaded",
         "actor": "Host",
         "at": "16 Nov, 20:00",
         "atSeconds": 1794855600,
+        "changes": [],
         "code": "A-0002",
+        "details": [
+          {
+            "label": "File",
+            "value": "night-shift-pack.zip"
+          },
+          {
+            "label": "File hash",
+            "value": "2ca5cdf90a43e0801e9dbc2c69110fdc1a6838abae776986b9b7e327fc122048"
+          },
+          {
+            "label": "File size",
+            "value": "45"
+          }
+        ],
         "id": "audit-2",
-        "reason": "",
+        "reason": "The host uploaded the starter pack.",
         "subject": "Starter pack"
       },
       {
@@ -110,9 +260,132 @@
         "actor": "Host",
         "at": "16 Nov, 19:00",
         "atSeconds": 1794852000,
+        "changes": [],
         "code": "A-0001",
+        "details": [
+          {
+            "label": "Allowed extensions",
+            "value": "it, xm, mod, s3m, mptm, zip"
+          },
+          {
+            "label": "Async late seeds",
+            "value": "No"
+          },
+          {
+            "label": "Async release time",
+            "value": "18:00"
+          },
+          {
+            "label": "Async wave offset secs",
+            "value": "7200"
+          },
+          {
+            "label": "Claim window secs",
+            "value": "86400"
+          },
+          {
+            "label": "Expiry protection",
+            "value": "strike_cooldown"
+          },
+          {
+            "label": "Fill in claim window secs",
+            "value": "21600"
+          },
+          {
+            "label": "Fill in flow",
+            "value": "host_appoints"
+          },
+          {
+            "label": "Fill in window secs",
+            "value": "86400"
+          },
+          {
+            "label": "Final round window secs",
+            "value": "172800"
+          },
+          {
+            "label": "Group count",
+            "value": "3"
+          },
+          {
+            "label": "Group mode",
+            "value": "Manual"
+          },
+          {
+            "label": "Group size",
+            "value": "7"
+          },
+          {
+            "label": "Handoff policy",
+            "value": "Strict"
+          },
+          {
+            "label": "Host timezone",
+            "value": "Europe/Stockholm"
+          },
+          {
+            "label": "Max file bytes",
+            "value": "20971520"
+          },
+          {
+            "label": "Mode",
+            "value": "classic"
+          },
+          {
+            "label": "Pack required",
+            "value": "Yes"
+          },
+          {
+            "label": "Pack type",
+            "value": "Module template + samples"
+          },
+          {
+            "label": "Quiet hours end",
+            "value": "8"
+          },
+          {
+            "label": "Quiet hours start",
+            "value": "22"
+          },
+          {
+            "label": "Reoffer after expiry",
+            "value": "never"
+          },
+          {
+            "label": "Rotation",
+            "value": "Participants"
+          },
+          {
+            "label": "Round window secs",
+            "value": "172800"
+          },
+          {
+            "label": "Rounds",
+            "value": "10"
+          },
+          {
+            "label": "Schedule visibility",
+            "value": "Hidden"
+          },
+          {
+            "label": "Seed min",
+            "value": "2"
+          },
+          {
+            "label": "Seed window secs",
+            "value": "604800"
+          },
+          {
+            "label": "Skip visibility",
+            "value": "anonymous_aggregate"
+          },
+          {
+            "label": "Swap cadence",
+            "value": "K rounds"
+          }
+        ],
         "id": "audit-1",
-        "reason": "",
+        "reason": "The host created the event.",
         "subject": "Winter Tracker Marathon"
       }
     ],

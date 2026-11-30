@@ -407,7 +407,7 @@ export function RevealView({
           <div>
             <strong>
               {blockedTurns > 0
-                ? `${countOf(blockedTurns, "turn")} still ${
+                ? `${countOf(blockedTurns, "track")} still ${
                     blockedTurns === 1 ? "needs" : "need"
                   } a decision.`
                 : mode === "Async"
@@ -415,11 +415,11 @@ export function RevealView({
                   : "You can publish when every round is done."}
             </strong>
             <p className="reveal-gate__note">
-              Publish stays off until each turn is resolved. The turns are
+              Publish stays off until each track is resolved. The tracks are
               listed after the album.
             </p>
             <Button variant="secondary" onClick={reviewBlockers}>
-              Review the turns
+              Review the tracks
             </Button>
           </div>
         </div>
@@ -976,6 +976,23 @@ export function RevealView({
             The bot publishes every title, name, credit, and comment in the
             reveal channel. This ends anonymity and cannot be undone.
           </p>
+          {(data.posts?.length ?? 0) > 0 ? (
+            <div className="reveal-publish__post">
+              <h3>What the bot posts</h3>
+              {streamSafe ? (
+                <p className="dialog__meta">
+                  The post names every track, seed owner, and editor. Choose
+                  Show names to read it.
+                </p>
+              ) : (
+                data.posts!.map((post, index) => (
+                  <pre key={index} tabIndex={0}>
+                    {post}
+                  </pre>
+                ))
+              )}
+            </div>
+          ) : null}
           {untitledTracks.length > 0 ? (
             <div className="reveal-publish__untitled">
               <p>

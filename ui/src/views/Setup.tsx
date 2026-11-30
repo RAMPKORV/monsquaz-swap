@@ -14,7 +14,11 @@ import { JoinInstructions } from "./JoinInstructions";
 function stepEntries(editing: boolean) {
   return [
     { id: "basics", label: "Basics", detail: "Name, mode, windows" },
-    { id: "files", label: "Pack and files", detail: "Allowlist and review" },
+    {
+      id: "files",
+      label: "Starter pack and files",
+      detail: "Allowlist and review",
+    },
     { id: "groups", label: "Groups", detail: "Rotation and cadence" },
     {
       id: "review",
@@ -27,7 +31,7 @@ function stepEntries(editing: boolean) {
 function stepIntro(index: number, editing: boolean): string {
   return [
     "Set the name, mode, and deadline windows.",
-    "Choose what people can submit and how the pack is reviewed.",
+    "Choose what people can submit and how the starter pack is reviewed.",
     "Decide how people rotate for a large classic event.",
     editing
       ? "Check the shape, then save your changes."
@@ -75,7 +79,7 @@ function roundsBelowPlan(draft: EventDraft, minimum: number): boolean {
 /** The refusal in one sentence: the field and the button repeat it. */
 function roundsFailure(draft: EventDraft, minimum: number): string | null {
   return roundsBelowPlan(draft, minimum)
-    ? `The event already has ${minimum} exchange rounds. The length cannot go below that.`
+    ? `The event already has ${minimum} editing rounds. The length cannot go below that.`
     : null;
 }
 
@@ -221,7 +225,7 @@ export function SetupView({
     data.event && data.event.tracks > 1 ? data.event.tracks - 1 : null;
   // A refused round length belongs at its field, where the fix is.
   const roundsProblem =
-    problem && /exchange rounds/i.test(problem) ? problem : null;
+    problem && /(exchange|editing) rounds/i.test(problem) ? problem : null;
   const pageProblem =
     problem && !(roundsProblem && step === 0 && !locked) ? problem : null;
   const editable = new Set(data.editable);
@@ -342,13 +346,11 @@ export function SetupView({
                     aria-current={index === step ? "step" : undefined}
                     onClick={() => setStep(index)}
                   >
-                    <span className="wizard-step__number">
-                      {state === "done" ? (
+                    {state === "done" ? (
+                      <span className="wizard-step__mark" aria-hidden="true">
                         <Icon name="check" size={14} />
-                      ) : (
-                        index + 1
-                      )}
-                    </span>
+                      </span>
+                    ) : null}
                     <span>
                       {state === "done" ? (
                         <span className="visually-hidden">Completed </span>
@@ -1295,7 +1297,7 @@ function FilesStep({
         </Field>
         {draft.packType !== "None" ? (
           <div className="field">
-            <span className="field-label">Pack review</span>
+            <span className="field-label">Starter pack review</span>
             <Toggle
               checked={draft.packRequired}
               onChange={(next) => update("packRequired", next)}
@@ -1865,7 +1867,7 @@ function ReviewStep({
           }
         />
       </ReviewSection>
-      <ReviewSection title="Pack and files" step={1} onEdit={onEdit}>
+      <ReviewSection title="Starter pack and files" step={1} onEdit={onEdit}>
         <ReviewRow label="Starter pack type" value={draft.packType} />
         <ReviewRow
           label="Allowed file types"

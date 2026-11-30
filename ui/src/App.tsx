@@ -608,8 +608,8 @@ export default function App() {
       heading?.scrollIntoView({ block: "start" });
       setToast(
         label === "Set up seed intake"
-          ? "Choose the pack and the seed deadline, then open seed intake."
-          : "Choose the pack and the seed deadline, then open Round 1.",
+          ? "Choose the starter pack and the seed deadline, then open seed intake."
+          : "Choose the starter pack and the seed deadline, then open Round 1.",
       );
       return;
     }
@@ -1167,7 +1167,7 @@ export default function App() {
       setToast(
         mission?.event?.packNeeded === false
           ? "Round 1 is open."
-          : "Round 1 is open. The pack is queued for delivery.",
+          : "Round 1 is open. The starter pack is queued for delivery.",
       );
       reloadView();
     } catch (error) {

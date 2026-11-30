@@ -132,7 +132,12 @@ export function MissionControlView({
     query.get("dialog") === "reveal",
   );
   const [confirmLock, setConfirmLock] = useState(query.get("dialog") === "lock");
-  const [confirmMiss, setConfirmMiss] = useState<QueueItem | null>(null);
+  const [confirmMiss, setConfirmMiss] = useState<QueueItem | null>(() =>
+    // The design matrix opens the confirmation at 1280 with one query.
+    query.get("dialog") === "missed"
+      ? (buildQueue(data, bot).find((item) => item.kind === "Deadline") ?? null)
+      : null,
+  );
   const [moveDeadline, setMoveDeadline] = useState<string | null>(null);
   const [fillInTarget, setFillInTarget] = useState<FillInTarget | null>(() => {
     if (carriedFillIn) {
@@ -146,13 +151,14 @@ export function MissionControlView({
       return null;
     }
     const event = data.event;
+    const roundNo = item.roundNo ?? 2;
     return {
       trackCode: item.trackCode,
-      roundNo: item.roundNo ?? 2,
+      roundNo,
       holderName: item.decision?.holderName ?? null,
       holderState: item.decision?.holderState ?? null,
       deadlineAt:
-        event && event.round === item.roundNo
+        event && event.round === roundNo
           ? (event.roundDeadlineAt ?? null)
           : null,
     };
@@ -821,7 +827,8 @@ function AsyncCard({
         <div>
           <h2 id="async-overview-title">Queue</h2>
           <p className="card__subtitle">
-            One global queue. Claiming is on demand. No fixed groups.
+            One global queue. Claims are on demand. A wave is one batch of
+            offers the bot sends.
           </p>
         </div>
         <StatusChip tone="info">Claim-first</StatusChip>
@@ -942,7 +949,7 @@ function FirstRun({
     },
     {
       title: "Set up the event",
-      copy: "Choose the name, the event shape, and the pack. Then people join by sending one track.",
+      copy: "Choose the name, the event shape, and the starter pack. Then people join by sending one track.",
     },
   ];
   return (
@@ -1276,8 +1283,8 @@ function SeedRoundCard({
               ? `Each participant makes one track${make}. When intake closes, the roster locks and the queue opens.`
               : `Each seeded participant makes one track${make}. Round 1 is the seed round and counts in the event length. ${
                   event.totalRounds
-                    ? `Rounds 2 to ${event.totalRounds} are exchanges.`
-                    : "The later rounds are exchanges."
+                    ? `Rounds 2 to ${event.totalRounds} are editing rounds.`
+                    : "The later rounds are editing rounds."
                 } A person without a seed becomes a fill-in when the roster locks.`}
           </p>
         </div>
@@ -1310,7 +1317,7 @@ function SeedRoundCard({
                     : event.packType === "Samples only"
                       ? "Samples only. Participants use their own module."
                       : "Samples and an empty module."}{" "}
-                  The pack type is set in setup.
+                  The starter pack type is set in setup.
                 </p>
                 {/* The same chip list as the join card's formats. */}
                 <div className="join-formats">
@@ -1518,7 +1525,7 @@ function SeedRoundCard({
               </dd>
             </div>
             <div>
-              <dt>Pack</dt>
+              <dt>Starter pack</dt>
               <dd>
                 {event.packType === "None"
                   ? "No starter pack"

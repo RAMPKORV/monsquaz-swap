@@ -75,6 +75,11 @@
       "query": "demo=1&static=1&view=mission&dialog=decision"
     },
     {
+      "id": "mission-missed",
+      "query": "demo=1&static=1&view=mission&dialog=missed",
+      "contrast": true
+    },
+    {
       "id": "mission-fill-in",
       "query": "demo=1&static=1&view=mission&dialog=fillin",
       "contrast": true
@@ -333,6 +338,11 @@
     {
       "id": "reveal-publish",
       "query": "demo=1&static=1&view=reveal&state=reveal-ready&dialog=publish&stream=0"
+    },
+    {
+      "id": "reveal-publish-safe",
+      "query": "demo=1&static=1&view=reveal&state=reveal-ready&dialog=publish",
+      "contrast": true
     },
     {
       "id": "reveal-blocked",

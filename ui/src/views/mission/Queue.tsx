@@ -484,7 +484,6 @@ function Actions({
               <span className="field-help">{consequence}</span>
             </li>
           ))}
-          <CancelChoice onCancel={onCancel} />
         </ul>
       );
     }
@@ -756,7 +755,11 @@ export function Queue({
       : closedId === first.id
         ? null
         : first;
-  const expiries = batchDismissable(items);
+  const expiries = batchDismissable(items).filter(
+    // The next-step card has its own Dismiss. The batch closes the rows that
+    // the list shows, so its count always matches those rows.
+    (item) => item !== expanded,
+  );
   const rest = items.filter((item) => item !== expanded);
   const turn = (item: QueueItem) =>
     item.trackCode && item.roundNo != null

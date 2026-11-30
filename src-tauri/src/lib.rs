@@ -2,6 +2,7 @@ mod backup_host;
 // The setup service starts this host after it reads the keychain token.
 #[cfg(feature = "live")]
 mod gateway_host;
+mod handover_export;
 mod host;
 #[cfg(feature = "live")]
 mod live_runtime;
@@ -217,6 +218,8 @@ pub fn run() {
             host::host_reveal,
             host::host_reveal_package,
             host::host_export_reveal_zip,
+            host::host_handover_sheet,
+            host::host_export_handover,
             host::host_fill_in_review,
             host::host_assign_fill_in,
             host::host_pass_fill_in,

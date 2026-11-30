@@ -63,6 +63,8 @@ import {
   openRound,
   revealEvent,
   exportRevealZip,
+  exportHandover,
+  loadHandover,
   repairGroups,
   startAsyncEvent,
   startEvent,
@@ -1020,6 +1022,33 @@ export default function App() {
     }
   }
 
+  async function handleLoadHandover() {
+    return loadHandover();
+  }
+
+  async function handleExportHandover(format: "csv" | "html") {
+    const path = await saveDialog({
+      defaultPath:
+        format === "csv"
+          ? "monsquaz-handover.csv"
+          : "monsquaz-handover.html",
+      filters:
+        format === "csv"
+          ? [{ name: "CSV", extensions: ["csv"] }]
+          : [{ name: "Printable page", extensions: ["html"] }],
+    });
+    if (!path) {
+      return false;
+    }
+    await exportHandover(path, format);
+    setToast(
+      format === "csv"
+        ? "Handover CSV saved."
+        : "Printable handover page saved.",
+    );
+    return true;
+  }
+
   async function handleExportReveal() {
     try {
       const path = await saveDialog({
@@ -1247,6 +1276,8 @@ export default function App() {
         onStartFillInList={handleStartFillInList}
         carriedFillIn={carriedFillIn}
         onCarryTaken={() => setCarriedFillIn(null)}
+        onLoadHandover={handleLoadHandover}
+        onExportHandover={handleExportHandover}
       />
     ) : view === "setup" && setup ? (
       <SetupView
@@ -1288,6 +1319,8 @@ export default function App() {
         onRepairGroups={handleRepairGroups}
         onStartEvent={handleStartEvent}
         onRedactionChange={setRedactionPreview}
+        onLoadHandover={handleLoadHandover}
+        onExportHandover={handleExportHandover}
         release={
           mission?.asyncOverview
             ? {

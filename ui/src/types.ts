@@ -632,6 +632,39 @@ export type PlanData = {
   lockCheck: PlanLockCheck | null;
 };
 
+export type HandoverHeader = {
+  eventName: string;
+  mode: "Classic" | "Async";
+  commitment: string;
+  scheduleVersion: number;
+  exportedAt: number;
+  rounds: number;
+  tracks: number;
+  plannedCells: number;
+  gaps: number;
+  fillIns: number;
+  rows: number;
+};
+
+export type HandoverRow = {
+  /** The round as people see it. R1 is the seed round. */
+  round: number;
+  trackCode: string;
+  title: string | null;
+  holder: string | null;
+  plannedHolder: string | null;
+  status: "planned" | "offered" | "claimed" | "submitted" | "skipped" | "gap";
+  fillIn: boolean;
+  deadlineAt: number | null;
+  fileSha256: string | null;
+  versionCount: number;
+};
+
+export type HandoverSheet = {
+  header: HandoverHeader;
+  rows: HandoverRow[];
+};
+
 export type PlanHole = {
   /** The round number as people see it; R2 is the first exchange round. */
   round: number;

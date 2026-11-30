@@ -23,6 +23,7 @@ import type {
   EventSummary,
   FillInReview,
   GuildOption,
+  HandoverSheet,
   HostProblem,
   HostSettings,
   LateSeed,
@@ -53,6 +54,7 @@ import {
   demoChannels,
   demoMembers,
   demoGuilds,
+  demoHandover,
   demoMissionControl,
   demoPeople,
   demoPlan,
@@ -581,6 +583,25 @@ let demoPlanState: PlanData | null = null;
 
 export function resetDemoPlan(): void {
   demoPlanState = null;
+}
+
+export async function loadHandover(): Promise<HandoverSheet> {
+  if (isDemoMode()) {
+    return demoHandover(initialScenario());
+  }
+  return invoke<HandoverSheet>("host_handover_sheet");
+}
+
+/** Write the sheet through the path that the save dialog returned. */
+export async function exportHandover(
+  path: string,
+  format: "csv" | "html",
+): Promise<void> {
+  if (isDemoMode()) {
+    await pause(200);
+    return;
+  }
+  await invoke<void>("host_export_handover", { path, format });
 }
 
 export async function loadPlan(scenario: Scenario): Promise<PlanData> {

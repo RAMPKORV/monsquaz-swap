@@ -81,7 +81,8 @@ pub async fn run() -> Result<(), String> {
         .route("/control/pack", post(control_pack))
         .route("/control/clock", post(control_clock))
         .route("/control/messages", get(control_messages))
-        .route("/control/dm", get(control_dm))
+        .route("/control/dm", get(control_dm).post(control_dm_block))
+        .route("/control/fallback", get(control_fallback))
         .route("/control/scenario", post(control_scenario))
         .route("/control/interaction", post(control_interaction))
         .route("/control/assignment", get(control_assignment))
@@ -442,6 +443,44 @@ async fn control_dm(State(bridge): State<Arc<Bridge>>, Query(query): Query<UserQ
         })
         .collect();
     reply(Ok(Value::Array(messages)))
+}
+
+#[derive(Deserialize)]
+struct DmBlockRequest {
+    user: String,
+    #[serde(default = "default_blocked")]
+    blocked: bool,
+}
+
+fn default_blocked() -> bool {
+    true
+}
+
+/// Block or allow the bot's direct messages to one participant. The blocked
+/// DM answers 50007, so the delivery worker uses the private-thread fallback.
+async fn control_dm_block(
+    State(bridge): State<Arc<Bridge>>,
+    Json(request): Json<DmBlockRequest>,
+) -> Response {
+    let Some(user) = bridge.app.sim.participant(&request.user) else {
+        return reply(Err(format!(
+            "the simulator has no participant {}",
+            request.user
+        )));
+    };
+    bridge.app.sim.block_dm(user, request.blocked);
+    reply(Ok(json!({ "user": user, "blocked": request.blocked })))
+}
+
+/// The private threads that a participant can read, with the bot's posts.
+async fn control_fallback(
+    State(bridge): State<Arc<Bridge>>,
+    Query(query): Query<UserQuery>,
+) -> Response {
+    let Some(user) = bridge.app.sim.participant(&query.user) else {
+        return reply(Err("unknown participant".to_string()));
+    };
+    reply(Ok(json!(bridge.app.sim.fallback_threads_for(user))))
 }
 
 #[derive(Deserialize)]

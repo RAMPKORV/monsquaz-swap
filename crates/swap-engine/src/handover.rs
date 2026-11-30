@@ -1,0 +1,636 @@
+//! The handover sheet: one row for every cell of the schedule.
+//!
+//! A host can save the sheet at any time. Before the event starts the rows
+//! show the planned cells. During the event they show the person who holds
+//! each cell now. A plan gap and a fill-in turn each have their own row, so
+//! the sheet matches what happened after an offline rebuild.
+
+use std::collections::{BTreeMap, HashMap};
+
+use serde::Serialize;
+use swap_core::{AssignmentStatus, Role};
+use swap_db::{
+    AssignmentRecord, AssignmentRepo, Db, FileRecord, FileRepo, ParticipantRepo,
+    PlanAssignmentRecord, PlanRepo, RoundRepo, TrackRepo, TrackTitleRepo,
+};
+
+use crate::engine::{EngineError, load_event, parse_settings};
+use crate::settings::Mode;
+
+/// The event facts at the top of the sheet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HandoverHeader {
+    pub event_name: String,
+    pub mode: String,
+    /// The schedule commitment, or an empty string before a plan exists.
+    pub commitment: String,
+    /// The plan version, or 0 before a plan exists.
+    pub schedule_version: u32,
+    /// The export time in UTC seconds.
+    pub exported_at: i64,
+    /// All rounds: the seed round plus the exchange rounds.
+    pub rounds: u32,
+    pub tracks: usize,
+    /// The planned exchange cells (rounds times tracks, less the gaps).
+    pub planned_cells: usize,
+    /// The empty planned cells that the matrix calls gaps.
+    pub gaps: usize,
+    /// The rows that show a fill-in turn.
+    pub fill_ins: usize,
+    pub rows: usize,
+}
+
+/// One readable line of the sheet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HandoverRow {
+    /// The round as people see it. R1 is the seed round.
+    pub round: u32,
+    pub track_code: String,
+    /// The title, when the host has set one.
+    pub title: Option<String>,
+    /// The person who holds the cell now, or the planned person before the
+    /// round opens. Empty for a gap.
+    pub holder: Option<String>,
+    /// The planned person, when the plan has a cell.
+    pub planned_holder: Option<String>,
+    /// planned, offered, claimed, submitted, skipped, or gap.
+    pub status: String,
+    /// True when the holder is a fill-in, or is not the planned person.
+    pub fill_in: bool,
+    /// The deadline in UTC seconds. The turn time wins over the round time.
+    pub deadline_at: Option<i64>,
+    /// The SHA-256 of the delivered file for this cell, when one exists.
+    pub file_sha256: Option<String>,
+    /// The file version at this cell. The seed file is version 1.
+    pub version_count: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HandoverSheet {
+    pub header: HandoverHeader,
+    pub rows: Vec<HandoverRow>,
+}
+
+/// Read every cell for one event. This is the single read behind both
+/// exports. It writes nothing.
+pub fn handover_sheet(db: &Db, event_id: &str, now: i64) -> Result<HandoverSheet, EngineError> {
+    let event = load_event(db, event_id)?;
+    let settings = parse_settings(&event)?;
+    let tracks = TrackRepo::list_for_event(db.conn(), event_id)?;
+    let participants = ParticipantRepo::list_for_event(db.conn(), event_id)?;
+    let plan = PlanRepo::latest(db.conn(), event_id)?;
+    let planned = match &plan {
+        Some(plan) => PlanRepo::list_assignments(db.conn(), event_id, plan.version)?,
+        None => Vec::new(),
+    };
+    let assignments = AssignmentRepo::list_for_event(db.conn(), event_id)?;
+    let titles: HashMap<String, String> = TrackTitleRepo::list_for_event(db.conn(), event_id)?
+        .into_iter()
+        .map(|title| (title.track_code, title.title))
+        .filter(|(_, title)| !title.trim().is_empty())
+        .collect();
+    let rounds = RoundRepo::list_for_event(db.conn(), event_id)?;
+    let round_deadline = |round_no: u32| {
+        rounds
+            .iter()
+            .find(|round| round.round_no == round_no)
+            .and_then(|round| round.deadline_at)
+    };
+    let name_for = |user_id: &str| {
+        participants
+            .iter()
+            .find(|participant| participant.user_id == user_id)
+            .map(|participant| participant.display_name.clone())
+            .unwrap_or_else(|| user_id.to_string())
+    };
+    let is_fill_in = |user_id: &str| {
+        participants
+            .iter()
+            .find(|participant| participant.user_id == user_id)
+            .is_some_and(|participant| participant.role == Role::FillIn)
+    };
+    let mut files: HashMap<String, Vec<FileRecord>> = HashMap::new();
+    for track in &tracks {
+        files.insert(
+            track.code.clone(),
+            FileRepo::list_for_track(db.conn(), event_id, &track.code)?,
+        );
+    }
+    let file_for = |track: &str, holder: &str| -> Option<&FileRecord> {
+        files.get(track).and_then(|versions| {
+            versions
+                .iter()
+                .filter(|file| file.holder_id == holder)
+                .max_by_key(|file| file.created_at)
+        })
+    };
+
+    let mut rows = Vec::new();
+
+    // R1: the seed round. One row for each seeded track.
+    for track in &tracks {
+        let owner = name_for(&track.owner_id);
+        let file = file_for(&track.code, &track.owner_id);
+        rows.push(HandoverRow {
+            round: 1,
+            track_code: track.code.clone(),
+            title: titles.get(&track.code).cloned(),
+            holder: Some(owner.clone()),
+            planned_holder: Some(owner),
+            status: if file.is_some() {
+                "submitted".to_string()
+            } else {
+                "planned".to_string()
+            },
+            fill_in: false,
+            deadline_at: round_deadline(1),
+            file_sha256: file.map(|file| file.sha256.clone()),
+            version_count: file.map(|file| file.version).unwrap_or(0),
+        });
+    }
+
+    let track_codes: Vec<&str> = tracks.iter().map(|track| track.code.as_str()).collect();
+    match &plan {
+        Some(plan) => {
+            let cells: BTreeMap<(u32, &str), &PlanAssignmentRecord> = planned
+                .iter()
+                .map(|cell| ((cell.round, cell.track_code.as_str()), cell))
+                .collect();
+            for round in 0..plan.rounds {
+                let round_no = round + 2;
+                for track_code in &track_codes {
+                    let planned_cell = cells.get(&(round, *track_code));
+                    let actual = latest_assignment(&assignments, round, track_code);
+                    let row = match (planned_cell, actual) {
+                        (Some(cell), Some(assignment)) => holder_row(
+                            round_no,
+                            track_code,
+                            &titles,
+                            &name_for(&assignment.participant_id),
+                            Some(&name_for(&cell.participant_id)),
+                            assignment.status,
+                            assignment.participant_id != cell.participant_id
+                                || is_fill_in(&assignment.participant_id),
+                            assignment.due_at.or(round_deadline(round_no)),
+                            file_for(track_code, &assignment.participant_id),
+                        ),
+                        (Some(cell), None) => {
+                            let planned_name = name_for(&cell.participant_id);
+                            if round_opened(&assignments, round) {
+                                // The plan cell became a gap before the round
+                                // opened, because the person left.
+                                gap_row(round_no, track_code, &titles, round_deadline(round_no))
+                            } else {
+                                HandoverRow {
+                                    round: round_no,
+                                    track_code: track_code.to_string(),
+                                    title: titles.get(*track_code).cloned(),
+                                    holder: Some(planned_name.clone()),
+                                    planned_holder: Some(planned_name),
+                                    status: "planned".to_string(),
+                                    fill_in: false,
+                                    deadline_at: round_deadline(round_no),
+                                    file_sha256: None,
+                                    version_count: 0,
+                                }
+                            }
+                        }
+                        (None, Some(assignment)) => holder_row(
+                            round_no,
+                            track_code,
+                            &titles,
+                            &name_for(&assignment.participant_id),
+                            None,
+                            assignment.status,
+                            true,
+                            assignment.due_at.or(round_deadline(round_no)),
+                            file_for(track_code, &assignment.participant_id),
+                        ),
+                        (None, None) => {
+                            gap_row(round_no, track_code, &titles, round_deadline(round_no))
+                        }
+                    };
+                    rows.push(row);
+                }
+            }
+        }
+        None => {
+            // Async events have no plan. Each offer is a row, in wave order.
+            let mut live: Vec<&AssignmentRecord> = assignments.iter().collect();
+            live.sort_by(|left, right| {
+                (left.round, left.track_code.as_str(), left.created_at).cmp(&(
+                    right.round,
+                    right.track_code.as_str(),
+                    right.created_at,
+                ))
+            });
+            for assignment in live {
+                rows.push(holder_row(
+                    assignment.round + 2,
+                    &assignment.track_code,
+                    &titles,
+                    &name_for(&assignment.participant_id),
+                    None,
+                    assignment.status,
+                    is_fill_in(&assignment.participant_id),
+                    assignment.due_at.or(round_deadline(assignment.round + 2)),
+                    file_for(&assignment.track_code, &assignment.participant_id),
+                ));
+            }
+        }
+    }
+
+    let planned_cells = planned.len();
+    let gaps = match &plan {
+        Some(plan) => (plan.rounds as usize * tracks.len()).saturating_sub(planned_cells),
+        None => 0,
+    };
+    let fill_ins = rows.iter().filter(|row| row.fill_in).count();
+    let total_rounds = match &plan {
+        Some(plan) => plan.rounds + 1,
+        None => assignments
+            .iter()
+            .map(|assignment| assignment.round + 2)
+            .max()
+            .unwrap_or(1),
+    };
+    let header = HandoverHeader {
+        event_name: event.name.clone(),
+        mode: match settings.mode {
+            Mode::Classic => "Classic".to_string(),
+            Mode::Async => "Async".to_string(),
+        },
+        commitment: plan
+            .as_ref()
+            .map(|plan| plan.commitment.clone())
+            .unwrap_or_default(),
+        schedule_version: plan.as_ref().map(|plan| plan.version).unwrap_or(0),
+        exported_at: now,
+        rounds: total_rounds,
+        tracks: tracks.len(),
+        planned_cells,
+        gaps,
+        fill_ins,
+        rows: rows.len(),
+    };
+    Ok(HandoverSheet { header, rows })
+}
+
+fn latest_assignment<'a>(
+    assignments: &'a [AssignmentRecord],
+    round: u32,
+    track_code: &str,
+) -> Option<&'a AssignmentRecord> {
+    assignments
+        .iter()
+        .filter(|assignment| assignment.round == round && assignment.track_code == track_code)
+        .max_by_key(|assignment| (assignment.offered_at, assignment.created_at))
+}
+
+/// A round has started once the engine has an assignment in it. A future
+/// round has no row yet.
+fn round_opened(assignments: &[AssignmentRecord], round: u32) -> bool {
+    assignments
+        .iter()
+        .any(|assignment| assignment.round == round)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn holder_row(
+    round: u32,
+    track_code: &str,
+    titles: &HashMap<String, String>,
+    holder: &str,
+    planned_holder: Option<&str>,
+    status: AssignmentStatus,
+    fill_in: bool,
+    deadline_at: Option<i64>,
+    file: Option<&FileRecord>,
+) -> HandoverRow {
+    HandoverRow {
+        round,
+        track_code: track_code.to_string(),
+        title: titles.get(track_code).cloned(),
+        holder: Some(holder.to_string()),
+        planned_holder: planned_holder.map(str::to_string),
+        status: status_label(status).to_string(),
+        fill_in,
+        deadline_at,
+        file_sha256: file.map(|file| file.sha256.clone()),
+        version_count: file.map(|file| file.version).unwrap_or(0),
+    }
+}
+
+fn gap_row(
+    round: u32,
+    track_code: &str,
+    titles: &HashMap<String, String>,
+    round_deadline: Option<i64>,
+) -> HandoverRow {
+    HandoverRow {
+        round,
+        track_code: track_code.to_string(),
+        title: titles.get(track_code).cloned(),
+        holder: None,
+        planned_holder: None,
+        status: "gap".to_string(),
+        fill_in: false,
+        deadline_at: round_deadline,
+        file_sha256: None,
+        version_count: 0,
+    }
+}
+
+/// The six statuses that the sheet promises. A late turn is still claimed,
+/// and an expired offer is the same dead end as a skip.
+fn status_label(status: AssignmentStatus) -> &'static str {
+    match status {
+        AssignmentStatus::Offered => "offered",
+        AssignmentStatus::Claimed | AssignmentStatus::Overdue => "claimed",
+        AssignmentStatus::Submitted => "submitted",
+        AssignmentStatus::SkippedBeforeClaim
+        | AssignmentStatus::SkippedAfterClaim
+        | AssignmentStatus::Expired
+        | AssignmentStatus::Revoked
+        | AssignmentStatus::Superseded => "skipped",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::{
+        JoinRequest, SubmitRequest, claim, create_event_with_secret, generate_schedule,
+        join_with_seed, lock_roster, open_round, open_seed_round, start_event, submit,
+    };
+    use crate::prepare::PassthroughPreparer;
+    use crate::settings::EventSettings;
+    use swap_db::ParticipantRepo;
+    use swap_files::BlobStore;
+
+    fn seed(db: &Db, store: &BlobStore, index: u8, now: i64) {
+        let user = format!("user-{index}");
+        let mut bytes = b"IMPM".to_vec();
+        bytes.push(index);
+        bytes.resize(64, index);
+        join_with_seed(
+            db,
+            store,
+            &PassthroughPreparer,
+            &JoinRequest {
+                event_id: "evt-1",
+                user_id: &user,
+                display_name: &format!("Person {index}"),
+                timezone: "Europe/Stockholm",
+                max_handoffs: 5,
+                filename: "seed.it",
+                bytes: &bytes,
+            },
+            now,
+        )
+        .unwrap();
+    }
+
+    /// Five seeds and a committed two-round plan with no round open.
+    fn scheduled_event(db: &Db, store: &BlobStore) {
+        let settings = EventSettings {
+            pack_required: Some(false),
+            rounds: Some(2),
+            ..EventSettings::default()
+        };
+        create_event_with_secret(
+            db,
+            "evt-1",
+            "Handover Swap",
+            42,
+            &settings,
+            Some("0000000000000000000000000000002a"),
+            1_000,
+        )
+        .unwrap();
+        open_seed_round(db, "evt-1", 2_000, None, 1_000).unwrap();
+        for index in 1..=5 {
+            seed(db, store, index, 1_100);
+        }
+        lock_roster(db, "evt-1", 1_500).unwrap();
+        generate_schedule(db, "evt-1", 1_600).unwrap();
+    }
+
+    #[test]
+    fn the_sheet_has_every_planned_cell_and_totals_match_the_matrix() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(directory.path().join("files"));
+        let db = Db::open_in_memory().unwrap();
+        scheduled_event(&db, &store);
+
+        let plan = PlanRepo::latest(db.conn(), "evt-1").unwrap().unwrap();
+        let planned = PlanRepo::list_assignments(db.conn(), "evt-1", plan.version).unwrap();
+        let tracks = TrackRepo::list_for_event(db.conn(), "evt-1").unwrap();
+        let sheet = handover_sheet(&db, "evt-1", 9_000).unwrap();
+
+        assert_eq!(sheet.header.schedule_version, plan.version);
+        assert_eq!(sheet.header.commitment, plan.commitment);
+        assert_eq!(sheet.header.planned_cells, planned.len());
+        assert_eq!(
+            sheet.header.gaps,
+            plan.rounds as usize * tracks.len() - planned.len()
+        );
+        assert_eq!(sheet.header.tracks, tracks.len());
+        assert_eq!(sheet.header.rounds, plan.rounds + 1);
+        assert_eq!(sheet.header.rows, tracks.len() * (plan.rounds as usize + 1));
+
+        // Every planned cell is in the sheet, one row per round and track.
+        for cell in &planned {
+            let row = sheet
+                .rows
+                .iter()
+                .find(|row| row.round == cell.round + 2 && row.track_code == cell.track_code)
+                .expect("the planned cell has a row");
+            assert_eq!(row.status, "planned");
+            assert!(!row.fill_in);
+            assert!(row.planned_holder.is_some());
+        }
+        // The seed round rows carry the seed file.
+        assert_eq!(
+            sheet
+                .rows
+                .iter()
+                .filter(|row| row.round == 1 && row.status == "submitted")
+                .count(),
+            tracks.len()
+        );
+    }
+
+    #[test]
+    fn the_sheet_reports_the_actual_holder_and_the_delivered_hash() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(directory.path().join("files"));
+        let db = Db::open_in_memory().unwrap();
+        scheduled_event(&db, &store);
+        start_event(&db, "evt-1", 1_700).unwrap();
+        open_round(&db, "evt-1", 0, 2_000).unwrap();
+        let active = AssignmentRepo::list_active(db.conn(), "evt-1").unwrap();
+        let target = active.first().unwrap().clone();
+        claim(
+            &db,
+            &store,
+            "evt-1",
+            &target.id,
+            &target.participant_id,
+            2_100,
+        )
+        .unwrap();
+        let mut bytes = b"IMPM".to_vec();
+        bytes.resize(128, 7);
+        let submitted = submit(
+            &db,
+            &store,
+            &PassthroughPreparer,
+            &SubmitRequest {
+                event_id: "evt-1",
+                user_id: &target.participant_id,
+                filename: "edit.it",
+                bytes: &bytes,
+            },
+            2_200,
+        )
+        .unwrap();
+
+        let sheet = handover_sheet(&db, "evt-1", 9_000).unwrap();
+        let row = sheet
+            .rows
+            .iter()
+            .find(|row| row.round == 2 && row.track_code == target.track_code)
+            .expect("the submitted cell has a row");
+        let participant = ParticipantRepo::get(db.conn(), "evt-1", &target.participant_id)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            row.holder.as_deref(),
+            Some(participant.display_name.as_str())
+        );
+        assert_eq!(row.status, "submitted");
+        assert_eq!(row.file_sha256.as_deref(), Some(submitted.sha256.as_str()));
+        assert_eq!(row.version_count, submitted.version);
+        assert!(!row.fill_in);
+    }
+
+    #[test]
+    fn a_gap_and_a_fill_in_are_explicit_rows() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(directory.path().join("files"));
+        let db = Db::open_in_memory().unwrap();
+        scheduled_event(&db, &store);
+        let plan = PlanRepo::latest(db.conn(), "evt-1").unwrap().unwrap();
+        let planned = PlanRepo::list_assignments(db.conn(), "evt-1", plan.version).unwrap();
+        let first = planned.iter().find(|cell| cell.round == 0).unwrap().clone();
+        let second = planned
+            .iter()
+            .find(|cell| cell.round == 0 && cell.track_code != first.track_code)
+            .unwrap()
+            .clone();
+        // The first cell is gone: a gap. The second gets another person.
+        for cell in [&first, &second] {
+            db.conn()
+                .execute(
+                    "DELETE FROM plan_assignments
+                     WHERE event_id = ?1 AND plan_version = ?2 AND round = ?3 AND track_code = ?4",
+                    rusqlite::params![
+                        &cell.event_id,
+                        cell.plan_version as i64,
+                        cell.round as i64,
+                        &cell.track_code
+                    ],
+                )
+                .unwrap();
+        }
+        let fill_in = ParticipantRepo::list_for_event(db.conn(), "evt-1")
+            .unwrap()
+            .into_iter()
+            .find(|participant| participant.user_id != second.participant_id)
+            .unwrap();
+        AssignmentRepo::insert(
+            db.conn(),
+            &AssignmentRecord {
+                id: "fill-in-cell".to_string(),
+                event_id: "evt-1".to_string(),
+                track_code: second.track_code.clone(),
+                participant_id: fill_in.user_id.clone(),
+                round: 0,
+                status: AssignmentStatus::Submitted,
+                offered_at: 2_000,
+                claimed_at: Some(2_050),
+                due_at: Some(2_500),
+                submitted_at: Some(2_100),
+                created_at: 2_000,
+                updated_at: 2_100,
+                extension_secs: 0,
+                claim_deadline_at: Some(2_100),
+                late_by_host: false,
+            },
+        )
+        .unwrap();
+
+        let sheet = handover_sheet(&db, "evt-1", 9_000).unwrap();
+        let gap = sheet
+            .rows
+            .iter()
+            .find(|row| row.round == 2 && row.track_code == first.track_code)
+            .unwrap();
+        assert_eq!(gap.status, "gap");
+        assert!(gap.holder.is_none());
+        assert!(gap.planned_holder.is_none());
+        assert!(gap.file_sha256.is_none());
+
+        let filled = sheet
+            .rows
+            .iter()
+            .find(|row| row.round == 2 && row.track_code == second.track_code)
+            .unwrap();
+        assert_eq!(filled.status, "submitted");
+        assert!(filled.fill_in);
+        assert_eq!(
+            filled.holder.as_deref(),
+            Some(fill_in.display_name.as_str())
+        );
+        assert_eq!(sheet.header.fill_ins, 1);
+    }
+
+    #[test]
+    fn the_sheet_before_a_plan_has_the_seed_rows() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(directory.path().join("files"));
+        let db = Db::open_in_memory().unwrap();
+        let settings = EventSettings {
+            pack_required: Some(false),
+            ..EventSettings::default()
+        };
+        create_event_with_secret(
+            &db,
+            "evt-1",
+            "Early Swap",
+            42,
+            &settings,
+            Some("0000000000000000000000000000002a"),
+            1_000,
+        )
+        .unwrap();
+        open_seed_round(&db, "evt-1", 2_000, None, 1_000).unwrap();
+        seed(&db, &store, 1, 1_100);
+        seed(&db, &store, 2, 1_100);
+        let sheet = handover_sheet(&db, "evt-1", 9_000).unwrap();
+        assert_eq!(sheet.header.schedule_version, 0);
+        assert_eq!(sheet.header.rounds, 1);
+        assert_eq!(sheet.header.rows, 2);
+        assert!(sheet.rows.iter().all(|row| row.round == 1));
+        assert!(
+            sheet
+                .rows
+                .iter()
+                .all(|row| row.status == "submitted" && row.version_count == 1)
+        );
+    }
+}

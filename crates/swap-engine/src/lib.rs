@@ -12,6 +12,7 @@ pub mod effects;
 pub mod engine;
 pub mod fill_in;
 pub mod fill_in_chain;
+pub mod handover;
 pub mod ids;
 pub mod inbound;
 pub mod leave;
@@ -65,6 +66,7 @@ pub use fill_in::{
 pub use fill_in_chain::{
     AUTO_CHAIN_OFFERS, FillInListOutcome, pass_fill_in_unchanged, start_fill_in_list,
 };
+pub use handover::{HandoverHeader, HandoverRow, HandoverSheet, handover_sheet};
 pub use ids::{
     CommitmentInputs, RandomError, assignment_id, plan_commitment, plan_commitment_v2, track_code,
 };

@@ -15,6 +15,8 @@ import type {
   MemberOption,
   FillInCandidate,
   GuildOption,
+  HandoverRow,
+  HandoverSheet,
   HostSettings,
   MissionControl,
   PeopleData,
@@ -355,6 +357,75 @@ export async function demoPeople(scenario: Scenario): Promise<PeopleData> {
     }
   }
   return people;
+}
+
+/** The demo sheet mirrors the plan matrix and the seed owners. */
+export async function demoHandover(scenario: Scenario): Promise<HandoverSheet> {
+  const fixture = await loadFixture(scenario);
+  const plan = fixture.views.plan;
+  const event = plan.event;
+  const hash = "9f2c4e7a1b3d5f608192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8";
+  const rows: HandoverRow[] = plan.seedOwners.map((owner) => ({
+    round: 1,
+    trackCode: owner.trackCode,
+    title: null,
+    holder: owner.ownerName,
+    plannedHolder: owner.ownerName,
+    status: "submitted",
+    fillIn: false,
+    deadlineAt: event?.seedDeadlineAt ?? null,
+    fileSha256: hash,
+    versionCount: 1,
+  }));
+  for (const track of plan.matrix) {
+    for (const cell of track.cells) {
+      const state = cell.assignmentState;
+      const status: HandoverRow["status"] =
+        state === "submitted"
+          ? "submitted"
+          : state === "claimed" || state === "overdue"
+            ? "claimed"
+            : state === "offered"
+              ? "offered"
+              : state?.startsWith("skipped") || state === "offer expired"
+                ? "skipped"
+                : cell.participantName
+                  ? "planned"
+                  : "gap";
+      rows.push({
+        round: cell.round + 2,
+        trackCode: cell.trackCode,
+        title: null,
+        holder: status === "gap" ? null : cell.participantName,
+        plannedHolder: cell.participantName || null,
+        status,
+        fillIn: false,
+        deadlineAt: event?.roundDeadlineAt ?? null,
+        fileSha256: status === "submitted" ? hash : null,
+        versionCount: status === "submitted" ? 2 : 0,
+      });
+    }
+  }
+  return {
+    header: {
+      eventName: event?.name ?? "Demo swap",
+      mode: event?.mode ?? "Classic",
+      commitment: plan.commitment,
+      scheduleVersion: plan.version,
+      exportedAt: fixture.now,
+      rounds: plan.totalRounds,
+      tracks: plan.tracks,
+      plannedCells: plan.matrix.reduce(
+        (sum, track) =>
+          sum + track.cells.filter((cell) => cell.participantName).length,
+        0,
+      ),
+      gaps: plan.gaps,
+      fillIns: rows.filter((row) => row.fillIn).length,
+      rows: rows.length,
+    },
+    rows,
+  };
 }
 
 export async function demoPlan(scenario: Scenario): Promise<PlanData> {

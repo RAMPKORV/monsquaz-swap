@@ -4,7 +4,13 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import type { FillInReview, PlanData, PlanEditCandidate } from "../types";
+import type {
+  FillInReview,
+  HandoverSheet,
+  PlanData,
+  PlanEditCandidate,
+} from "../types";
+import { HandoverSheetDialog } from "../HandoverSheet";
 import { Button, Dialog, EmptyState, NoEventState, PageHeader, Skeleton, StatusChip } from "../components";
 import { FillInLauncher, type FillInTarget } from "../FillInLauncher";
 import { Icon } from "../icons";
@@ -27,6 +33,8 @@ export function PlannerView({
   onStartEvent,
   onRedactionChange,
   release,
+  onLoadHandover,
+  onExportHandover,
 }: {
   data: PlanData;
   timezone?: string;
@@ -62,7 +70,14 @@ export function PlannerView({
   onStartEvent: (acceptEmptyCells?: boolean) => void;
   onRedactionChange: (active: boolean) => void;
   release?: { wave: number; at: number } | null;
+  onLoadHandover: () => Promise<HandoverSheet>;
+  onExportHandover: (format: "csv" | "html") => Promise<boolean>;
 }) {
+  const [handoverOpen, setHandoverOpen] = useState(
+    () =>
+      new URLSearchParams(window.location.search).get("dialog") ===
+      "handover",
+  );
   const [viewAsParticipant, setViewAsParticipant] = useState(
     () => new URLSearchParams(window.location.search).get("participant") === "1",
   );
@@ -423,6 +438,13 @@ export function PlannerView({
                 {chipLabel}
               </StatusChip>
             )}
+            <Button
+              variant="secondary"
+              icon="download"
+              onClick={() => setHandoverOpen(true)}
+            >
+              Handover sheet
+            </Button>
             <Button
               variant="secondary"
               icon={viewAsParticipant ? "eye-off" : "users"}
@@ -1427,6 +1449,12 @@ export function PlannerView({
           }}
         />
       ) : null}
+      <HandoverSheetDialog
+        open={handoverOpen}
+        onClose={() => setHandoverOpen(false)}
+        onLoad={onLoadHandover}
+        onExport={onExportHandover}
+      />
     </div>
   );
 }

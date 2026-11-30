@@ -405,6 +405,19 @@ mod tests {
         );
     }
 
+    // scenario: A corrupt file is rejected
+    #[test]
+    fn a_truncated_it_file_is_refused_with_a_clear_reason() {
+        let mut bytes = vec![0u8; 0x40];
+        bytes[..4].copy_from_slice(b"IMPM");
+        let error = scrub_metadata(&bytes, FileKind::It).unwrap_err();
+        assert_eq!(error, ScrubError::Malformed);
+        assert_eq!(
+            error.to_string(),
+            "the file header is truncated or malformed"
+        );
+    }
+
     #[test]
     fn an_it_header_with_no_text_is_unchanged() {
         let bytes = vec![0u8; 0xC0];

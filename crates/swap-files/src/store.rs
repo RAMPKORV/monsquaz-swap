@@ -117,6 +117,33 @@ mod tests {
         );
     }
 
+    // scenario: A stored file has a stable identity
+    #[test]
+    fn a_stored_file_has_a_stable_content_identity() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = BlobStore::new(dir.path().join("files"));
+        let mut bytes = vec![0u8; 256];
+        bytes[..4].copy_from_slice(b"IMPM");
+
+        let first = crate::policy::FilePolicy::default()
+            .validate("song.it", &bytes)
+            .unwrap();
+        let blob = store.store(&bytes).unwrap();
+
+        assert_eq!(blob.sha256, first.sha256);
+        assert_eq!(blob.size, first.size);
+        assert_eq!(first.extension, "it");
+        assert!(std::path::Path::new(&blob.relative_path).is_relative());
+        assert!(!blob.relative_path.contains("song.it"));
+
+        // The same bytes under another name keep the same identity.
+        let renamed = crate::policy::FilePolicy::default()
+            .validate("renamed.it", &bytes)
+            .unwrap();
+        assert_eq!(renamed.sha256, blob.sha256);
+        assert_eq!(store.store(&bytes).unwrap(), blob);
+    }
+
     #[test]
     fn a_traversal_hash_is_refused() {
         let dir = tempfile::tempdir().unwrap();

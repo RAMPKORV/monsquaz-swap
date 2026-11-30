@@ -5555,6 +5555,61 @@ select.input {
   margin-top: var(--space-3);
 }
 
+/* The waiting check shows motion, not a percentage: Discord does not say how
+   many messages remain. The bar rests in view when motion is frozen. */
+.restore-check {
+  align-items: flex-start;
+}
+
+.restore-check__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.restore-check__title {
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 650;
+}
+
+.restore-check__progress {
+  position: relative;
+  overflow: hidden;
+  width: min(100%, 320px);
+  height: 6px;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.restore-check__bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 38%;
+  border-radius: inherit;
+  background: var(--warn);
+  animation: restore-check-sweep 1.6s ease-in-out infinite;
+}
+
+@keyframes restore-check-sweep {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(180%);
+  }
+}
+
+.restore-check__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: var(--space-2);
+}
+
 .dialog__body--scroll-cue {
   padding-bottom: 48px;
   scroll-padding-bottom: 48px;

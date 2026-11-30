@@ -1,4 +1,5 @@
 import { plural } from "./i18n";
+import { botState, type BotState } from "./botState";
 import { localZone } from "./format";
 import { reportProblem } from "./report";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -192,6 +193,18 @@ export default function App() {
         ? { ...mission, bot: { ...mission.bot, lock: botOffReason } }
         : mission,
     [mission, botOffReason],
+  );
+  // One bot state for the pill, the Settings chip and bot row, and the
+  // Backups card (MSW-207, MSW-228). Every surface renders this value.
+  const bot = useMemo(
+    () =>
+      botState({
+        configured: settings?.botConfigured ?? true,
+        restored: botStopped,
+        writer: botLock,
+        gateway: settings?.gateway,
+      }),
+    [settings?.botConfigured, settings?.gateway, botLock, botStopped],
   );
   function handleBotStopped() {
     setBotStopped(true);
@@ -1220,7 +1233,8 @@ export default function App() {
         }}
         onBotStopped={handleBotStopped}
         onBotLock={handleBotLock}
-        botOffReason={botOffReason}
+        onOpenDecisions={() => setView("mission")}
+        bot={bot}
         backupRefresh={backupRefresh}
         mode={mission?.event?.mode}
       />
@@ -1296,7 +1310,7 @@ export default function App() {
               mission={missionShown}
               status={status}
               timezone={settings?.timezone}
-              botConfigured={settings ? settings.botConfigured : true}
+              bot={bot}
               initiallyOpen={initialStatusMenuOpen}
               onOpenSettings={() => setView("settings")}
             />
@@ -1612,64 +1626,41 @@ function StatusMenu({
   mission,
   status,
   timezone,
-  botConfigured,
+  bot,
   initiallyOpen,
   onOpenSettings,
 }: {
   mission: MissionControl | null;
   status: LoadStatus;
   timezone?: string;
-  botConfigured: boolean;
+  bot: BotState;
   initiallyOpen: boolean;
   onOpenSettings: () => void;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   const ref = useRef<HTMLDivElement | null>(null);
   useDismiss(open, setOpen, ref);
-  const bot = mission?.bot;
+  const health = mission?.bot;
   const event = mission?.event;
   const tone: StatusTone =
     status === "error"
       ? "danger"
       : status === "loading"
         ? "muted"
-        : bot?.lock
-          ? "warn"
-          : bot?.status === "Online" && botConfigured
-          ? "ok"
-          : bot?.status === "Offline"
-            ? "danger"
-            : bot?.status === "Connecting" || bot?.status === "Reconnecting"
-              ? "warn"
-              : "muted";
+        : bot.tone;
   const botText =
     status === "loading"
       ? "Checking"
       : status === "error"
         ? "Not started"
-        : !botConfigured
-          ? "No bot"
-          : bot?.lock === "foreign"
-            ? "Bot elsewhere"
-            : bot?.lock === "lost" || bot?.lock === "free"
-              ? "Bot stopped"
-              : bot?.lock === "unknown"
-                ? "Bot unknown"
-                : bot?.status === "Online"
-          ? "Bot ok"
-          : bot?.status === "Connecting"
-            ? "Bot connecting"
-            : bot?.status === "Reconnecting"
-              ? "Bot reconnecting"
-              : bot?.status === "Offline"
-                ? "Bot offline"
-                : "No bot";
+        : bot.pill;
 
   return (
     <div className="menu-anchor" ref={ref}>
       <button
         type="button"
         className={`status-chip status-chip--${tone}`}
+        data-bot-state={status === "ready" ? bot.kind : undefined}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-controls="status-popover"
@@ -1687,18 +1678,18 @@ function StatusMenu({
         >
           <div className="popover__head">
             <strong>Bot health</strong>
-            <StatusChip tone={tone}>{bot?.status ?? "Unknown"}</StatusChip>
+            <StatusChip tone={tone}>{bot.chip}</StatusChip>
           </div>
           <p className="popover__detail">
             {status === "error"
               ? "The app did not start. The bot state is unknown."
-              : bot?.detail ?? "Checking the bot."}
+              : bot.detail}
           </p>
           <dl className="popover__facts">
             <dt>Bot</dt>
-            <dd>{bot?.label ?? "Not configured"}</dd>
+            <dd>{health?.label ?? "Not configured"}</dd>
             <dt>Last check-in</dt>
-            <dd>{bot?.lastSeen ?? "None yet"}</dd>
+            <dd>{health?.lastSeen ?? "None yet"}</dd>
             {event ? (
               <>
                 <dt>Phase</dt>

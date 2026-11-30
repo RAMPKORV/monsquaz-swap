@@ -1167,7 +1167,7 @@ export async function revealEvent(): Promise<RevealData> {
         blocked: [
           {
             message:
-              "Round 3, track S7F3A: no final file from Ana. Mark the turn missed, extend the deadline, or keep waiting.",
+              "Round 3, track S7F3A: no final file from Ana.",
             trackCode: "S7F3A",
             roundNo: 3,
           },

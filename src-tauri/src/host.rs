@@ -2591,7 +2591,7 @@ pub(crate) const CODE_SEED_CLOSE: &str = "MSW-SEED-002";
 pub(crate) const CODE_SEED_EXTEND: &str = "MSW-SEED-003";
 
 fn pack_mib(bytes: u64) -> String {
-    format!("{:.1} MiB", bytes as f64 / (1024.0 * 1024.0))
+    format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
 }
 
 /// What each pack type accepts, for the sentence that names it.
@@ -3104,13 +3104,9 @@ fn blocker_message(
         None => format!("track {track_code}"),
     };
     if expired {
-        format!(
-            "{cycle}, {subject}: the offer expired. Appoint a fill-in or pass the track unchanged."
-        )
+        format!("{cycle}, {subject}: the offer expired.")
     } else {
-        format!(
-            "{cycle}, {subject}: no final file from {name}. Mark the turn missed, extend the deadline, or keep waiting."
-        )
+        format!("{cycle}, {subject}: no final file from {name}.")
     }
 }
 
@@ -3889,7 +3885,7 @@ fn mission_control_with_health(
                     .to_string()
             } else {
                 format!(
-                    "{} seeds are in and {} people still need a seed. Locking closes seed intake; those people become fill-ins.",
+                    "{} seeds are in and {} people still need a seed. Locking closes seed intake; those people can then take an empty track.",
                     event_summary.tracks, missing
                 )
             },
@@ -3953,7 +3949,7 @@ fn mission_control_with_health(
                 "{} people still need a seed",
                 missing_seeds
             ),
-            detail: "A person without a seed becomes a fill-in when the roster locks. You can wait or invite another seed.".to_string(),
+            detail: "A person without a seed can take an empty track after the roster locks. You can wait or invite another seed.".to_string(),
             due: "Before roster lock".to_string(),
             action_label: "Review".to_string(),
             assignment_id: None,
@@ -4034,7 +4030,7 @@ fn mission_control_with_health(
                         .collect();
                 (
                     "Fill-in",
-                    format!("Track {track_code} needs a fill-in"),
+                    format!("Track {track_code} needs someone to take it"),
                     if next.is_empty() {
                         if settings_json.mode == Mode::Async {
                             "No person can take the track now. If you send the next wave, the track passes unchanged.".to_string()
@@ -4098,7 +4094,7 @@ fn mission_control_with_health(
                     if settings_json.mode == Mode::Async {
                         "The track stays with its holder until you choose. Mark missed: it goes back to the queue."
                     } else {
-                        "The track stays with its holder until you choose. Mark missed: it moves on unchanged or to a fill-in."
+                        "The track stays with its holder until you choose. Mark missed: it moves on unchanged or to someone who will take it."
                     }
                     .to_string(),
                 )
@@ -4173,7 +4169,7 @@ fn mission_control_with_health(
             label: "People".to_string(),
             value: if roster_locked && event_summary.fill_ins > 0 {
                 format!(
-                    "{} active, including {} fill-ins",
+                    "{} active, including {} without a seed",
                     event_summary.participants, event_summary.fill_ins
                 )
             } else if roster_locked {
@@ -5198,7 +5194,7 @@ mod tests {
     }
 
     #[test]
-    fn a_reveal_blocker_names_the_exact_turn_and_the_control_that_resolves_it() {
+    fn a_reveal_blocker_is_one_line_with_the_exact_turn() {
         assert_eq!(
             blocker_message(
                 &Mode::Classic,
@@ -5208,15 +5204,15 @@ mod tests {
                 "Ana",
                 false
             ),
-            "Round 12, Midnight Draft (SUENNZ): no final file from Ana. Mark the turn missed, extend the deadline, or keep waiting."
+            "Round 12, Midnight Draft (SUENNZ): no final file from Ana."
         );
         assert_eq!(
             blocker_message(&Mode::Classic, 2, "SUENNZ", None, "Ana", true),
-            "Round 2, track SUENNZ: the offer expired. Appoint a fill-in or pass the track unchanged."
+            "Round 2, track SUENNZ: the offer expired."
         );
         assert_eq!(
             blocker_message(&Mode::Async, 2, "SUENNZ", None, "Ana", true),
-            "Wave 1, track SUENNZ: the offer expired. Appoint a fill-in or pass the track unchanged."
+            "Wave 1, track SUENNZ: the offer expired."
         );
         assert_eq!(unopened_label(4, 12), "Rounds 4 to 12 have not opened yet.");
         assert_eq!(unopened_label(12, 12), "Round 12 has not opened yet.");
@@ -5481,7 +5477,7 @@ mod tests {
         );
         assert!(text.starts_with(CODE_PACK_TOO_LARGE), "{text}");
         assert!(
-            text.contains("The file is 24.0 MiB and the limit is 20.0 MiB"),
+            text.contains("The file is 24.0 MB and the limit is 20.0 MB"),
             "{text}"
         );
         assert!(text.contains("choose a smaller one"), "{text}");
@@ -5714,7 +5710,8 @@ mod tests {
             "{}",
             turn.message
         );
-        assert!(turn.message.contains("pass the track unchanged"));
+        // One line per blocker: the fix is the queue action, not a sentence.
+        assert!(turn.message.ends_with("the offer expired."));
 
         // The host expires each offer and passes each track. Every turn is
         // resolved, so the round closes; the reveal names none of them.

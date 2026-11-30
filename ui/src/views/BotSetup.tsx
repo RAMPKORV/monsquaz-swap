@@ -873,10 +873,10 @@ export function BotSetupDialog({
         tabIndex={-1}
       >
         {saved
-          ? "The bot token stays on this computer. You do not need to paste it again."
+          ? "The bot key stays on this computer. You do not need to paste it again."
           : token.trim().length === 0
-            ? "No bot token is stored on this computer. Paste the bot token to connect Discord."
-            : "Create a bot in the Discord Developer Portal, then paste its token here."}
+            ? "No bot key is stored on this computer. Paste the bot key to connect Discord."
+            : "Create a bot in the Discord Developer Portal, then paste its key here."}
       </p>
       <p className="visually-hidden" role="status">
         {busyLabel}
@@ -893,13 +893,12 @@ export function BotSetupDialog({
         <Button variant="quiet" icon="arrow-right" onClick={handlePortal}>
           Open the Discord Developer Portal
         </Button>
-        <details className="bot-guide">
-          <summary>How to create a bot token</summary>
+        <details className="bot-guide" open>
+          <summary>How to create a bot key</summary>
           <ol>
+            <li>Open the Discord Developer Portal.</li>
             <li>Select New Application and give it a name.</li>
-            <li>Open the Bot tab.</li>
-            <li>Select Reset Token, then Copy.</li>
-            <li>Paste the token here. Do not use the client secret.</li>
+            <li>Open the Bot tab, select Reset Token, then Copy. Paste the key here.</li>
           </ol>
         </details>
       </div>
@@ -937,10 +936,10 @@ export function BotSetupDialog({
 
       {showTokenField ? (
         <Field
-          label="Bot token"
+          label="Bot key (a long password you copy)"
           htmlFor="bot-token"
           helpId="bot-token-help"
-          help="The token stays on this computer. The app never shows it again after you save it."
+          help="Like a key to your group. Only you see it."
         >
           <div className="bot-token-row">
             <input
@@ -948,13 +947,13 @@ export function BotSetupDialog({
               className="input"
               type="password"
               value={token}
-              placeholder="Paste the bot token"
+              placeholder="Paste the bot key"
               autoComplete="off"
               spellCheck={false}
               aria-describedby={
                 error?.where === "token"
-                  ? "bot-token-help bot-error-token"
-                  : "bot-token-help"
+                  ? "bot-token-help bot-token-share bot-error-token"
+                  : "bot-token-help bot-token-share"
               }
               aria-invalid={error?.where === "token" || undefined}
               onChange={(event) => {
@@ -982,6 +981,11 @@ export function BotSetupDialog({
             </Button>
           </div>
         </Field>
+      ) : null}
+      {showTokenField ? (
+        <p className="field-help" id="bot-token-share">
+          Never share this token with anyone.
+        </p>
       ) : null}
       {error?.where === "token" ? <ErrorNote error={error} /> : null}
 
@@ -1216,7 +1220,7 @@ export function BotSetupDialog({
               }}
               disabled={busy !== null}
             >
-              Paste a new token
+              Paste a new key
             </Button>
           </div>
         </div>
@@ -1335,9 +1339,8 @@ export function BotSetupDialog({
               {membersIntent ? null : (
                 <>
                   <p className="field-help" id="bot-intent-help">
-                    To send the test to someone else, open the Bot page. Turn on
-                    Server Members Intent and select Save Changes. Then select
-                    Check the Bot page again.
+                    To send the test to someone else, turn on Server Members
+                    Intent on the Bot page and save.
                   </p>
                   <div className="bot-links">
                     <Button
@@ -1528,7 +1531,7 @@ function describeError(error: unknown, where: Where): BotError {
       where: "token",
       code: "MSW-BOT-011",
       message:
-        "No bot token is stored on this computer. Paste the bot token to connect Discord.",
+        "No bot key is stored on this computer. Paste the bot key to connect Discord.",
     };
   }
   if (

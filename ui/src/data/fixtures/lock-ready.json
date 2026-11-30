@@ -223,7 +223,7 @@
           "canReoffer": false,
           "deadline": null,
           "decisionId": null,
-          "detail": "A person without a seed becomes a fill-in when the roster locks. You can wait or invite another seed.",
+          "detail": "A person without a seed can take an empty track after the roster locks. You can wait or invite another seed.",
           "due": "Before roster lock",
           "dueAt": null,
           "extensionsUsed": null,
@@ -314,7 +314,7 @@
       "lateSeeds": [],
       "nextAction": {
         "actionLabel": "Lock roster",
-        "detail": "12 seeds are in and 2 people still need a seed. Locking closes seed intake; those people become fill-ins.",
+        "detail": "12 seeds are in and 2 people still need a seed. Locking closes seed intake; those people can then take an empty track.",
         "eyebrow": "Next action",
         "secondaryLabel": null,
         "title": "Lock the roster",

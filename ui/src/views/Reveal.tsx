@@ -102,7 +102,7 @@ export function RevealView({
       return [
         {
           message:
-            "Round 12, Midnight Draft (SUENNZ): no final file from Ana. Mark the turn missed, extend the deadline, or keep waiting.",
+            "Round 12, Midnight Draft (SUENNZ): no final file from Ana.",
           trackCode: "SUENNZ",
           roundNo: 12,
         },

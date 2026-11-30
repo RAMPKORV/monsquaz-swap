@@ -641,7 +641,7 @@ function BasicsStep({
             >
               <Icon name={mode === "Classic" ? "shuffle" : "calendar"} size={20} />
               <span>
-                <strong>{mode}</strong>
+                <strong>{mode === "Classic" ? "Rounds" : "Queue"}</strong>
                 <small>
                   {mode === "Classic"
                     ? "Rounds, groups, and one track per person each round."
@@ -1238,7 +1238,7 @@ function FilesStep({
           <Icon name="shield" size={18} />
           Metadata scrub and A/B render
         </span>
-        <span className="card__meta">20 MiB cap</span>
+        <span className="card__meta">20 MB cap</span>
       </div>
     </div>
   );

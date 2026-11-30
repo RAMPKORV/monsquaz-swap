@@ -893,7 +893,7 @@ export function PlannerView({
                                   <span className="visually-hidden">
                                     {" "}
                                     (stranded ·{" "}
-                                    {cell.assignmentState ?? "needs a fill-in"})
+                                    {cell.assignmentState ?? "needs someone"})
                                   </span>
                                 </button>
                               ) : canEdit ? (

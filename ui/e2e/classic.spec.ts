@@ -182,7 +182,7 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   }
   await offer.click();
   await expect(
-    page.getByText("Fill-in assigned. The offer is queued."),
+    page.getByText("Someone will take the empty track. The offer is queued."),
   ).toBeVisible();
   await control(bridge, "claim", fillIn);
   await waitAssignment(bridge, fillIn, "Claimed");

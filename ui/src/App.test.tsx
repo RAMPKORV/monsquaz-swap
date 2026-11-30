@@ -400,7 +400,7 @@ describe("App", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "After: track SUENNZ has no holder in Round 3. You choose a fill-in.",
+        "After: track SUENNZ has no holder in Round 3. You choose who takes the track.",
       ),
     ).toBeInTheDocument();
     // The row and the dialog name the same number.
@@ -410,7 +410,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mark as left" }));
     expect(
       screen.getByText(
-        "Mark Priya as left now? Track SUENNZ then has no holder in Round 3. The fill-in chooser opens for that track.",
+        "Mark Priya as left now? Track SUENNZ then has no holder in Round 3. The chooser opens for that track.",
       ),
     ).toBeInTheDocument();
     fireEvent.click(
@@ -980,7 +980,7 @@ describe("App", () => {
       expect.stringContaining(".mptm"),
     );
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
-      expect.stringContaining("20 MiB"),
+      expect.stringContaining("20 MB"),
     );
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
       expect.stringContaining("3. Make one track from the starter pack"),
@@ -1198,7 +1198,7 @@ describe("App", () => {
     expect(card.textContent).toContain("Run this in the server:");
     expect(card.textContent?.match(/\/swap join/g)).toHaveLength(1);
     expect(card.textContent).toMatch(
-      /The bot then asks in your DMs for your claim cap/,
+      /The bot then asks in your DMs how many tracks you will edit/,
     );
     expect(card.querySelector(".join-steps strong")).toBeNull();
   });
@@ -1721,7 +1721,7 @@ describe("App", () => {
     setUrl("?demo=1&view=setup&state=seed-setup");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
-    fireEvent.click(screen.getByRole("radio", { name: /Async/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Queue/ }));
     expect(screen.getByLabelText("Expiry protection")).toHaveValue(
       "strike_cooldown",
     );
@@ -1745,7 +1745,7 @@ describe("App", () => {
     setUrl("?demo=1&view=setup&state=seed-setup");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
-    fireEvent.click(screen.getByRole("radio", { name: /Async/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Queue/ }));
     fireEvent.change(screen.getByLabelText("Claim window"), {
       target: { value: "6" },
     });
@@ -1771,7 +1771,7 @@ describe("App", () => {
     setUrl("?demo=1&view=setup&state=seed-setup");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
-    fireEvent.click(screen.getByRole("radio", { name: /Async/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Queue/ }));
     fireEvent.change(screen.getByLabelText("Claim window"), {
       target: { value: "6" },
     });
@@ -1779,7 +1779,7 @@ describe("App", () => {
       target: { value: "6" },
     });
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("radio", { name: /Classic/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /Rounds/ }));
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
@@ -1907,7 +1907,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left…" }));
     expect(
       screen.getByText(
-        "After: track SUENNZ has no holder in Round 3. You choose a fill-in.",
+        "After: track SUENNZ has no holder in Round 3. You choose who takes the track.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/back to the queue/i)).toBeNull();
@@ -2080,7 +2080,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
-    fireEvent.click(screen.getByRole("button", { name: "Paste a new token" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new key" }));
     expect(
       screen.getByRole("dialog", { name: "Connect the Discord bot" }),
     ).toBeInTheDocument();
@@ -2088,7 +2088,7 @@ describe("App", () => {
       screen.queryByRole("button", { name: "Save connection" }),
     ).not.toBeInTheDocument();
 
-    const token = screen.getByLabelText("Bot token");
+    const token = screen.getByLabelText("Bot key (a long password you copy)");
     expect(token).toHaveAttribute("type", "password");
     fireEvent.change(token, {
       target: {
@@ -2141,8 +2141,8 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
-    fireEvent.click(screen.getByRole("button", { name: "Paste a new token" }));
-    fireEvent.change(screen.getByLabelText("Bot token"), {
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new key" }));
+    fireEvent.change(screen.getByLabelText("Bot key (a long password you copy)"), {
       target: {
         value:
           "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
@@ -2185,9 +2185,9 @@ describe("App", () => {
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     expect(screen.getAllByText("Host channel").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
-    fireEvent.click(screen.getByRole("button", { name: "Paste a new token" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new key" }));
     const dialog = screen.getByRole("dialog", { name: "Connect the Discord bot" });
-    fireEvent.change(screen.getByLabelText("Bot token"), {
+    fireEvent.change(screen.getByLabelText("Bot key (a long password you copy)"), {
       target: {
         value:
           "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
@@ -2213,8 +2213,8 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
-    fireEvent.click(screen.getByRole("button", { name: "Paste a new token" }));
-    fireEvent.change(screen.getByLabelText("Bot token"), {
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new key" }));
+    fireEvent.change(screen.getByLabelText("Bot key (a long password you copy)"), {
       target: { value: "short" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
@@ -2232,9 +2232,9 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
-    fireEvent.click(screen.getByRole("button", { name: "Paste a new token" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new key" }));
     const dialog = screen.getByRole("dialog", { name: "Connect the Discord bot" });
-    const token = screen.getByLabelText("Bot token");
+    const token = screen.getByLabelText("Bot key (a long password you copy)");
     fireEvent.change(token, {
       target: {
         value:
@@ -2265,8 +2265,8 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
-    fireEvent.click(screen.getByRole("button", { name: "Paste a new token" }));
-    const token = screen.getByLabelText("Bot token");
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new key" }));
+    const token = screen.getByLabelText("Bot key (a long password you copy)");
     fireEvent.change(token, {
       target: {
         value:
@@ -2280,7 +2280,7 @@ describe("App", () => {
       await screen.findByText(/connection saved\. send a test direct message/i),
     ).toBeInTheDocument();
     // The token stays in the keychain, so the form closes the paste field.
-    expect(screen.queryByLabelText("Bot token")).toBeNull();
+    expect(screen.queryByLabelText("Bot key (a long password you copy)")).toBeNull();
     expect(
       screen.queryByDisplayValue(
         "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
@@ -2294,8 +2294,8 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
-    fireEvent.click(screen.getByRole("button", { name: "Paste a new token" }));
-    fireEvent.change(screen.getByLabelText("Bot token"), {
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new key" }));
+    fireEvent.change(screen.getByLabelText("Bot key (a long password you copy)"), {
       target: {
         value:
           "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
@@ -2454,8 +2454,8 @@ describe("App", () => {
     expect(
       await screen.findByRole("dialog", { name: "Connect the Discord bot" }),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Paste a new token" }));
-    fireEvent.change(screen.getByLabelText("Bot token"), {
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new key" }));
+    fireEvent.change(screen.getByLabelText("Bot key (a long password you copy)"), {
       target: {
         value:
           "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
@@ -2778,7 +2778,7 @@ describe("classic seed round", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Upload the starter pack…" }));
     expect(
-      await screen.findByText("demo-pack.zip · 11.8 MiB"),
+      await screen.findByText("demo-pack.zip · 11.8 MB"),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Open Round 1" }));
     expect(
@@ -2882,7 +2882,7 @@ describe("async queue", () => {
     setUrl("?demo=1&state=async&view=mission");
     render(<App />);
     expect(
-      await screen.findByRole("heading", { name: "Async queue" }),
+      await screen.findByRole("heading", { name: "Queue" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/8 of 40/)).toBeInTheDocument();
     // Exposed, offered, and waiting come from one coverage count and add up.
@@ -2949,7 +2949,7 @@ describe("async queue", () => {
       await within(dialog).findByRole("button", { name: "Offer to Tove" }),
     );
     expect(
-      await screen.findByText("Fill-in assigned. The offer is queued."),
+      await screen.findByText("Someone will take the empty track. The offer is queued."),
     ).toBeInTheDocument();
     await waitFor(() =>
       expect(

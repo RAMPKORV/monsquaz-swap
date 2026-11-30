@@ -169,7 +169,7 @@ describe("BotSetupDialog channel mapping", () => {
   // MSW-226: a stored token serves the channel change.
   it("changes the channels with the stored token and no token field", async () => {
     const dialog = open("Robin");
-    expect(within(dialog).queryByLabelText("Bot token")).toBeNull();
+    expect(within(dialog).queryByLabelText("Bot key (a long password you copy)")).toBeNull();
     expect(
       within(dialog).queryByText(/paste the bot token again/i),
     ).toBeNull();
@@ -201,10 +201,10 @@ describe("BotSetupDialog channel mapping", () => {
     const dialog = open("", noToken());
     expect(
       within(dialog).getByText(
-        "No bot token is stored on this computer. Paste the bot token to connect Discord.",
+        "No bot key is stored on this computer. Paste the bot key to connect Discord.",
       ),
     ).toBeInTheDocument();
-    expect(within(dialog).getByLabelText("Bot token")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Bot key (a long password you copy)")).toBeInTheDocument();
     expect(
       within(dialog).queryByRole("button", {
         name: "Change server or channels",
@@ -212,13 +212,27 @@ describe("BotSetupDialog channel mapping", () => {
     ).toBeNull();
   });
 
+  it("opens the bot key help on the paste path", () => {
+    const dialog = open("", noToken());
+    const guide = within(dialog).getByText("How to create a bot key").closest("details");
+    expect(guide).not.toBeNull();
+    expect((guide as HTMLDetailsElement).open).toBe(true);
+    expect(guide!.querySelectorAll("li")).toHaveLength(3);
+    expect(
+      within(dialog).getByText("Like a key to your group. Only you see it."),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Never share this token with anyone."),
+    ).toBeInTheDocument();
+  });
+
   // MSW-226: the secondary action replaces the token.
   it("replaces the stored token from the secondary action", async () => {
     const dialog = open("Robin");
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Paste a new token" }),
+      within(dialog).getByRole("button", { name: "Paste a new key" }),
     );
-    fireEvent.change(within(dialog).getByLabelText("Bot token"), {
+    fireEvent.change(within(dialog).getByLabelText("Bot key (a long password you copy)"), {
       target: { value: NEW_TOKEN },
     });
     fireEvent.click(
@@ -248,8 +262,8 @@ describe("BotSetupDialog channel mapping", () => {
         "Discord did not answer. Check the internet connection and try again.",
       ),
     ).toBeInTheDocument();
-    expect(within(dialog).queryByLabelText("Bot token")).toBeNull();
-    expect(within(dialog).queryByText(/paste the bot token/i)).toBeNull();
+    expect(within(dialog).queryByLabelText("Bot key (a long password you copy)")).toBeNull();
+    expect(within(dialog).queryByText(/paste the bot key/i)).toBeNull();
   });
 });
 
@@ -277,7 +291,7 @@ async function openWaiting() {
       onSaved={onSaved}
     />,
   );
-  fireEvent.change(screen.getByLabelText("Bot token"), {
+  fireEvent.change(screen.getByLabelText("Bot key (a long password you copy)"), {
     target: { value: TOKEN },
   });
   fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
@@ -386,7 +400,7 @@ describe("bot join detection", () => {
         onSaved={vi.fn()}
       />,
     );
-    fireEvent.change(screen.getByLabelText("Bot token"), {
+    fireEvent.change(screen.getByLabelText("Bot key (a long password you copy)"), {
       target: { value: TOKEN },
     });
     fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
@@ -421,7 +435,7 @@ describe("bot join detection", () => {
         onSaved={vi.fn()}
       />,
     );
-    fireEvent.change(screen.getByLabelText("Bot token"), {
+    fireEvent.change(screen.getByLabelText("Bot key (a long password you copy)"), {
       target: { value: TOKEN },
     });
     fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
@@ -463,8 +477,8 @@ describe("bot join detection", () => {
     }
 
     render(<Harness />);
-    fireEvent.click(screen.getByRole("button", { name: "Paste a new token" }));
-    fireEvent.change(screen.getByLabelText("Bot token"), {
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new key" }));
+    fireEvent.change(screen.getByLabelText("Bot key (a long password you copy)"), {
       target: { value: TOKEN },
     });
     fireEvent.click(screen.getByRole("button", { name: "Validate token" }));

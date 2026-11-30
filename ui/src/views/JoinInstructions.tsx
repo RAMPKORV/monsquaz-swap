@@ -161,9 +161,7 @@ export function JoinInstructions({
           </li>
           {seedStep ? (
             <li>
-              <p>
-                {seedStep} {messages.join.seedHelp}
-              </p>
+              <p>{seedStep}</p>
             </li>
           ) : null}
         </ol>

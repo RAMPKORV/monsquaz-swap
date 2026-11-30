@@ -466,7 +466,7 @@ export function MissionControlView({
             never gets this track again;{" "}
             {event.mode === "Async"
               ? "it goes back to the queue."
-              : "it moves on unchanged or to a fill-in."}{" "}
+              : "it moves on unchanged or to someone who will take it."}{" "}
             This cannot be undone.
           </p>
         </Dialog>
@@ -800,7 +800,7 @@ function AsyncCard({
     <section className="card" aria-labelledby="async-overview-title">
       <div className="card__header">
         <div>
-          <h2 id="async-overview-title">Async queue</h2>
+          <h2 id="async-overview-title">Queue</h2>
           <p className="card__subtitle">
             One global queue. Claiming is on demand. No fixed groups.
           </p>
@@ -1071,7 +1071,7 @@ function SeedRoundCard({
       ? {
           code: "MSW-PACK-001",
           message:
-            "The file is 24.0 MiB and the limit is 20.0 MiB, so choose a smaller one.",
+            "The file is 24.0 MB and the limit is 20.0 MB, so choose a smaller one.",
           detail: null,
         }
       : null,
@@ -1277,7 +1277,7 @@ function SeedRoundCard({
                 </div>
                 <p className="card__meta">
                   {pack
-                    ? `${pack.filename} · ${(pack.size / (1024 * 1024)).toFixed(1)} MiB`
+                    ? `${pack.filename} · ${(pack.size / (1024 * 1024)).toFixed(1)} MB`
                     : event.packId
                       ? `The ${noun} is uploaded`
                       : `No ${noun} uploaded yet`}

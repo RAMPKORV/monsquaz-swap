@@ -654,7 +654,7 @@ export default function App() {
       try {
         const result = await lockRoster();
         setToast(
-          `Roster locked. ${result.active} active, ${result.fillIns} fill-in.`,
+          `Roster locked. ${result.active} active, ${result.fillIns} without a seed.`,
         );
         reloadView();
       } catch (error) {
@@ -876,10 +876,10 @@ export default function App() {
   ) {
     try {
       await assignFillIn(trackCode, roundNo, participantId, dueAt);
-      setToast("Fill-in assigned. The offer is queued.");
+      setToast("Someone will take the empty track. The offer is queued.");
       reloadView();
     } catch (error) {
-      showError(`Could not assign the fill-in. ${errorDetail(error)}`);
+      showError(`Could not send the offer to take the track. ${errorDetail(error)}`);
       throw error;
     }
   }
@@ -904,16 +904,16 @@ export default function App() {
       const result = await startFillInList(trackCode, roundNo, participantIds);
       setToast(
         result.offeredTo
-          ? "Fill-in list saved. The bot offers the track in that order."
+          ? "List saved. The bot asks people in that order."
           : result.status === "exhausted"
             ? result.decisionOpened
-              ? "The fill-in list is exhausted. A host decision is open."
-              : "The fill-in list is exhausted. The track passes unchanged."
-            : "Fill-in list saved. The bot waits for quiet hours to end, then offers the track.",
+              ? "Nobody on the list can take it. A host decision is open."
+              : "Nobody on the list can take it. The track passes unchanged."
+            : "List saved. The bot waits for quiet hours to end, then offers the track.",
       );
       reloadView();
     } catch (error) {
-      showError(`Could not save the fill-in list. ${errorDetail(error)}`);
+      showError(`Could not save the list. ${errorDetail(error)}`);
       throw error;
     }
   }
@@ -1088,7 +1088,7 @@ export default function App() {
     try {
       const result = await lockRoster();
       setToast(
-        `${intake} closed. ${result.active} active, ${result.fillIns} fill-in.`,
+        `${intake} closed. ${result.active} active, ${result.fillIns} without a seed.`,
       );
       reloadView();
     } catch (error) {

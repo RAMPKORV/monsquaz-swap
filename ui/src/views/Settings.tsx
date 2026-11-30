@@ -194,8 +194,8 @@ export function SettingsView({
               <Toggle
                 checked={settings.dmFallback}
                 onChange={(next) => update("dmFallback", next)}
-                label="Private-thread fallback"
-                description="If a direct message fails, the bot opens a private thread with the participant and writes an audit entry. You and server moderators can open the thread. The bot never sends a track through a public channel."
+                label="Private thread if a direct message fails"
+                description="The bot opens a private thread that you and moderators can read; it never posts a track in a public channel."
               />
             </div>
           </section>

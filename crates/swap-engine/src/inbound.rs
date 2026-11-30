@@ -1183,8 +1183,8 @@ impl InboundService {
         // D-087: name the one format; otherwise a person does not need the
         // whole list to act. A refusal still names the expected format.
         let seed = match settings.normalized_extensions().as_slice() {
-            [only] => format!("one track you made (.{only}, up to {max_mib} MiB)"),
-            _ => format!("one tracker module (up to {max_mib} MiB)"),
+            [only] => format!("one track you made (.{only}, up to {max_mib} MB)"),
+            _ => format!("one tracker module (up to {max_mib} MB)"),
         };
         // The pack DM owns the seed ask, so the join DM must not repeat it.
         // This keeps the pack and its ask ahead of any seed receipt.
@@ -2582,7 +2582,7 @@ impl InboundService {
 
 /// The one host alert after an outage (D-054).
 /// The upload limit for the join copy. The interaction payload names the
-/// reader's limit; the event setting is the ceiling. Never a hardcoded 20 MiB.
+/// reader's limit; the event setting is the ceiling. Never a hardcoded 20 MB.
 fn upload_limit_mib(payload: Option<u64>, settings: &EventSettings) -> u64 {
     let bytes = payload
         .map(|limit| limit.min(settings.max_file_bytes))

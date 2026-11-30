@@ -122,7 +122,7 @@ test("join, limit, offer, skip, extension and status use native components", asy
     ),
   );
   record("join", join.content);
-  expect(join.content).toContain("one tracker module (up to 20 MiB)");
+  expect(join.content).toContain("one tracker module (up to 20 MB)");
   expect(join.content).toContain("You will edit up to 20 tracks; want fewer?");
   expect(join.buttons.map((candidate) => candidate.label)).toEqual([
     "Keep maximum",

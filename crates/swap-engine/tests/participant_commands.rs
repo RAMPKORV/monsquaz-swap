@@ -730,7 +730,7 @@ async fn join_offers_two_choices_and_keeps_maximum_by_default() {
             .contains("You will edit up to 20 tracks; want fewer?")
     );
     assert!(
-        join.content.contains("one tracker module (up to 20 MiB)"),
+        join.content.contains("one tracker module (up to 20 MB)"),
         "{}",
         join.content
     );
@@ -773,7 +773,7 @@ async fn the_join_names_the_payload_upload_limit() {
         .await
         .unwrap();
     let join = last_dm_message(&discord, user_id);
-    assert!(join.content.contains("up to 10 MiB"), "{}", join.content);
+    assert!(join.content.contains("up to 10 MB"), "{}", join.content);
 }
 
 #[tokio::test]
@@ -1336,7 +1336,7 @@ async fn a_single_seed_format_is_named_in_the_join() {
     let join = last_dm_message(&discord, "user-09");
     assert!(
         join.content
-            .contains("one track you made (.it, up to 20 MiB)"),
+            .contains("one track you made (.it, up to 20 MB)"),
         "{}",
         join.content
     );

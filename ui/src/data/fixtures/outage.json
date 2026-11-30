@@ -685,7 +685,7 @@
         },
         {
           "label": "People",
-          "value": "14 active, including 2 fill-ins"
+          "value": "14 active, including 2 without a seed"
         },
         {
           "label": "Tracks",
@@ -3618,12 +3618,12 @@
       "eventState": "Active",
       "publishBlockers": [
         {
-          "message": "Round 3, Vector Rain (SP6SB8): no final file from Hana. Mark the turn missed, extend the deadline, or keep waiting.",
+          "message": "Round 3, Vector Rain (SP6SB8): no final file from Hana.",
           "roundNo": 3,
           "trackCode": "SP6SB8"
         },
         {
-          "message": "Round 3, track SUENNZ: no final file from Priya. Mark the turn missed, extend the deadline, or keep waiting.",
+          "message": "Round 3, track SUENNZ: no final file from Priya.",
           "roundNo": 3,
           "trackCode": "SUENNZ"
         },

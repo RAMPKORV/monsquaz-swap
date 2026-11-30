@@ -1911,11 +1911,18 @@ function Sidebar({
     <aside className="sidebar">
       <div className="sidebar__top">
         <nav className="nav" aria-label="Main">
-          <button type="button" {...item("mission")} title="Mission control">
+          <button
+            type="button"
+            {...item("mission")}
+            aria-label="Mission control"
+            title="Mission control"
+          >
             <Icon name="compass" size={18} />
             <span className="nav-item__label">
               <span className="nav-item__label--wide">Mission control</span>
-              <span className="nav-item__label--short">Mission</span>
+              <span className="nav-item__label--short" aria-hidden="true">
+                Mission
+              </span>
             </span>
             {phase ? (
               <span className="nav-item__detail" aria-hidden="true">

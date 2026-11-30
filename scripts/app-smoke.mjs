@@ -267,7 +267,7 @@ async function main() {
 
   step = "connect the bot";
   await click("Settings");
-  await click("Add bot token");
+  await click("Add bot key");
   await until("the bot dialog", async () =>
     run(`const dialog = document.querySelector("[role=dialog]");
          return dialog && dialog.textContent.includes("Connect the Discord bot") &&

@@ -1,0 +1,106 @@
+@media (max-width: 1180px) {
+  .mission-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .planner-aside {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bot-storage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .channel-map__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .channel-map__value {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .settings-grid > .card:first-child,
+  .settings-grid > .card:last-child {
+    grid-column: auto;
+  }
+
+  .table-card--bounded {
+    max-height: max(240px, calc(100vh - 380px));
+  }
+
+  .people-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* The person's zone and join date stay visible. The zone wraps; a long
+     IANA name never pushes the menu off the row (MSW-220). */
+  .people-table th,
+  .people-table td {
+    padding-right: var(--space-2);
+    padding-left: var(--space-2);
+  }
+
+  .people-table .col-timezone {
+    width: 140px;
+    overflow-wrap: break-word;
+  }
+
+  .people-table .col-joined {
+    white-space: nowrap;
+  }
+
+  .person-meta {
+    display: block;
+  }
+
+  .people-summary .fact:nth-child(odd) {
+    border-left: 0;
+  }
+
+  .people-summary .fact:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+
+  .plan-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .plan-summary .summary-fact {
+    padding: 8px 8px;
+  }
+
+  .plan-summary--participant {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .plan-summary--participant .summary-fact {
+    border-top: 0;
+  }
+
+  .plan-summary--participant .summary-fact:nth-child(odd) {
+    border-left: 1px solid var(--line);
+  }
+
+  .plan-summary--participant .summary-fact:first-child {
+    border-left: 0;
+  }
+
+  .plan-summary .summary-fact:nth-child(odd) {
+    border-left: 0;
+  }
+
+  .plan-summary .summary-fact:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+
+  .wizard-steps {
+    overflow-x: auto;
+  }
+}
+

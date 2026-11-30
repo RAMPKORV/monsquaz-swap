@@ -1,0 +1,205 @@
+@media (forced-colors: active) {
+  .eligible-person--selected {
+    border: 2px solid Highlight;
+    background: Canvas;
+  }
+
+  .eligible-person__selected-mark {
+    forced-color-adjust: none;
+    color: Highlight;
+  }
+}
+
+.eligible-person__name {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.eligible-person__tier,
+.eligible-person__stats,
+.eligible-person__reason {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+.eligible-person__stats {
+  white-space: nowrap;
+}
+
+.eligible-person__reason {
+  grid-column: 1 / -1;
+  color: var(--warn);
+}
+
+.eligible-person--row {
+  cursor: default;
+}
+
+.eligible-person--row:hover {
+  background: var(--surface);
+}
+
+.eligible-person--row > .button {
+  justify-self: end;
+}
+
+.input-with-icon {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.input-with-icon svg {
+  position: absolute;
+  left: 8px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.input-with-icon .input {
+  padding-left: 32px;
+}
+
+.fill-in-override,
+.eligible-ineligible {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-3);
+}
+
+/* One disclosure look: a chevron that turns, no native marker. */
+.fill-in-override summary,
+.eligible-ineligible summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  list-style: none;
+}
+
+.fill-in-override summary::-webkit-details-marker,
+.eligible-ineligible summary::-webkit-details-marker {
+  display: none;
+}
+
+.fill-in-override[open] > summary svg,
+.eligible-ineligible[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+.fill-in-override[open] summary,
+.eligible-ineligible[open] summary {
+  margin-bottom: 8px;
+}
+
+.eligible-ineligible ul {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.eligible-ineligible li {
+  display: grid;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.ordered-picker {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: none;
+}
+
+.ordered-picker li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.chain-preview ol {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chain-preview li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.chain-preview__rank {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.chain-preview h3 {
+  margin: 0 0 4px;
+  font-size: var(--text-sm);
+}
+
+.time-choice {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.time-choice__option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.time-choice__option:has(input:checked) {
+  border-color: var(--action);
+  background: color-mix(in srgb, var(--action) 7%, var(--surface));
+}
+
+.time-choice__option input {
+  margin-top: 4px;
+  accent-color: var(--action);
+}
+
+.time-choice__option .field-help {
+  display: block;
+  margin: 4px 0 0;
+}
+

@@ -1,0 +1,84 @@
+.matrix-gap--action:hover {
+  border-style: solid;
+  background: var(--warn-soft);
+}
+
+.person-cell .person-away {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.role {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.privacy-line--warn {
+  padding: 8px 12px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft, transparent);
+  color: var(--warn);
+}
+
+
+
+
+@media (min-width: 900px) {
+  .review-grid--three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .review-grid--three > div:nth-child(2n) {
+    border-left: 0;
+  }
+
+  .review-grid--three > div:nth-child(n + 2) {
+    border-left: 1px solid var(--line);
+  }
+
+  .review-grid--three > div:nth-child(-n + 3) {
+    border-top: 0;
+  }
+}
+
+@media (max-height: 760px) {
+  .view {
+    gap: 8px;
+  }
+
+  .wizard-step {
+    padding: 8px 8px;
+  }
+
+  .wizard-card {
+    padding-top: 12px;
+  }
+
+  /* Short windows tighten the frame, never the label rhythm: a group gap
+     stays 12 px (text-rhythm). */
+  .wizard-grid {
+    gap: 12px;
+    margin-top: 12px;
+  }
+
+  .form-grid {
+    gap: 12px 16px;
+  }
+
+  .wizard-actions {
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+}
+
+/* ------------------------------------------------------ mission queue */
+

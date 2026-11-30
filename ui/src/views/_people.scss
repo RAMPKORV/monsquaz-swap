@@ -1,0 +1,126 @@
+.lock-holes {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.people-summary,
+.plan-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.fact,
+.summary-fact {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+}
+
+.fact:first-child,
+.summary-fact:first-child {
+  border-left: 0;
+}
+
+.fact--warn svg {
+  color: var(--danger);
+}
+
+.fact span,
+.warnings,
+.skeleton-table {
+  display: flex;
+  flex-direction: column;
+}
+
+.fact strong,
+.summary-fact__value {
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.fact small,
+.summary-fact__label {
+  color: var(--faint);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.summary-fact {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.summary-fact--highlight .summary-fact__value {
+  color: var(--text);
+}
+
+.person-cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.person-name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.risk-mark {
+  display: inline-flex;
+  color: var(--danger);
+}
+
+.person-meta {
+  display: none;
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
+.people-table .col-tracks {
+  width: 88px;
+  text-align: right;
+}
+
+.people-table .col-action {
+  width: 104px;
+  text-align: right;
+}
+
+.people-table td:last-child {
+  text-align: right;
+}
+
+.person-cell > span:last-child,
+.wizard-step span:last-child {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0;
+}
+
+.role--seed {
+  color: var(--ok);
+}
+
+.role--fill {
+  color: var(--info);
+}
+
+.plan-summary {
+  overflow: hidden;
+}
+

@@ -23,11 +23,15 @@ const color = (hex) => ({
 });
 
 // The real tokens, so a fixture cannot drift away from the stylesheet.
+// The split keeps one token source: ui/src/styles/_tokens.scss.
 const tokens = (() => {
-  const css = readFileSync(new URL("../ui/src/App.css", import.meta.url), "utf8");
+  const css = readFileSync(
+    new URL("../ui/src/styles/_tokens.scss", import.meta.url),
+    "utf8",
+  );
   const read = (pattern) => {
     const block = css.match(new RegExp(`(?:${pattern})\\s*\\{([^}]*)\\}`));
-    assert.ok(block, `App.css has no ${pattern} block`);
+    assert.ok(block, `_tokens.scss has no ${pattern} block`);
     return Object.fromEntries(
       [...block[1].matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)].map(
         ([, name, value]) => [name, value.trim()],

@@ -1,0 +1,34 @@
+@media (max-width: 720px) {
+  .seed-round-row {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .queue-row {
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+  }
+
+  .queue-row__kind,
+  .queue-row__time {
+    display: none;
+  }
+
+  .queue-row__summary {
+    white-space: normal;
+  }
+
+  .rounds__list {
+    grid-template-columns: 72px minmax(0, 1fr);
+    column-gap: 8px;
+  }
+
+  .round-row {
+    row-gap: 4px;
+  }
+
+  .round-row__counts {
+    grid-column: 2;
+    text-align: left;
+  }
+}
+

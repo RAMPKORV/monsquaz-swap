@@ -131,9 +131,13 @@ test("a stylesheet with one theme block fails once", () => {
 });
 
 test("the real stylesheet passes with its exemptions", () => {
-  const css = readFileSync(new URL("../../ui/src/App.css", import.meta.url), "utf8");
+  // The split keeps one token source: ui/src/styles/_tokens.scss.
+  const css = readFileSync(
+    new URL("../../ui/src/styles/_tokens.scss", import.meta.url),
+    "utf8",
+  );
   const findings = tokenParityFindings(
-    themeTokenDeclarations(css, "ui/src/App.css"),
+    themeTokenDeclarations(css, "ui/src/styles/_tokens.scss"),
     tokenParityExemptions,
     "2026-11-30",
   );

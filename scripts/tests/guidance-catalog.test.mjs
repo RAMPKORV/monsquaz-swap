@@ -36,11 +36,19 @@ export function parseBlock(text, block) {
   return entries;
 }
 
-const BUTTON_ACTIONS = new Set(["claim", "skip", "leave", "extend", "restore_ok", "restore_no"]);
+const BUTTON_ACTIONS = new Set([
+  "claim",
+  "skip",
+  "offer_help",
+  "leave",
+  "extend",
+  "restore_ok",
+  "restore_no",
+]);
 const BUTTON_HELPERS = {
-  "offer_buttons(": ["claim", "skip", "leave"],
-  // prompt_buttons carries the PromptAction buttons (Extend on the deadline
-  // prompt: 1, 6, and 12 more hours) and Leave.
+  "offer_buttons(": ["claim", "skip", "offer_help", "leave"],
+  // prompt_buttons carries the PromptAction buttons (Extend, which asks first)
+  // and Leave.
   "prompt_buttons(": ["extend", "leave"],
   "restore_buttons(": ["restore_ok", "restore_no"],
   "leave_button(": ["leave"],
@@ -116,6 +124,11 @@ test("the drift check fails on a changed button or text", () => {
     delivery.slice(0, start) +
     delivery.slice(start).replace(/(PendingDelivery::Restore \{[\s\S]*?)restore_buttons\(/, "$1leave_button(");
   assert.notDeepEqual(deliverButtons(broken, "Restore"), deliverButtons(delivery, "Restore"));
-  assert.deepEqual(deliverButtons(delivery, "Offer"), ["claim", "leave", "skip"]);
+  assert.deepEqual(deliverButtons(delivery, "Offer"), [
+    "claim",
+    "leave",
+    "offer_help",
+    "skip",
+  ]);
   assert.deepEqual(deliverButtons(delivery, "Dm"), []);
 });

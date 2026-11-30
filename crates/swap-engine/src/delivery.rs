@@ -440,15 +440,14 @@ pub(crate) fn leave_button(event_id: &str) -> Vec<Button> {
         .unwrap_or_default()
 }
 
-/// The offer DM. It states the commitment, what editing means, and that only
-/// the holder can see the track. The Skip cost sits in the same copy as the
-/// buttons, so the person knows it before the tap. It has one imperative and
-/// one deadline.
-pub fn offer_content(track_code: &str, due_at: i64) -> String {
-    format!(
-        "Track {track_code} is available. If you claim it, the file comes to you. You must change the file and send it back here. No other participant can see this track. Claim before <t:{due_at}:f>.\nSkip removes this track from your turn and counts as seen: you never get it again."
-    )
+/// The offer DM: one decision and one deadline. The track code and the cost
+/// of Skip stay behind the "What happens?" button, which answers in private.
+pub fn offer_content(due_at: i64) -> String {
+    format!("A track for you. Due <t:{due_at}:f>.")
 }
+
+/// The private answer to the offer's "What happens?" button.
+pub const OFFER_EXPLANATION: &str = "Claim it and the file arrives. Change it, send it back. Skip uses your turn: you never get this track again.";
 
 /// The caption of the track file after a claim. Restore recovery reads it
 /// back as a claim (D-090), so keep the start `Track <code>. Your turn`.
@@ -510,10 +509,13 @@ pub(crate) fn offer_buttons(event_id: &str, assignment_id: &str) -> Vec<Button> 
     // answers "That offer ended" instead of burning a newer track.
     let skip = CustomId::new(event_id, Action::Skip, Some(assignment_id.to_string()))
         .or_else(|_| CustomId::new(event_id, Action::Skip, None));
+    // The explanation is a private answer, not a paragraph in the offer.
+    let help = CustomId::new(event_id, Action::OfferHelp, None);
     let mut buttons = Vec::new();
     for (custom_id, label, style) in [
         (claim, "Claim", ButtonStyle::Primary),
         (skip, "Skip", ButtonStyle::Secondary),
+        (help, "What happens?", ButtonStyle::Secondary),
     ] {
         if let Ok(custom_id) = custom_id {
             buttons.push(Button {
@@ -616,12 +618,11 @@ impl DeliveryWorker {
             PendingDelivery::Offer {
                 event_id,
                 assignment_id,
-                track_code,
                 due_at,
                 ..
             } => {
                 buttons = offer_buttons(event_id, assignment_id);
-                offer_content(track_code, *due_at)
+                offer_content(*due_at)
             }
             PendingDelivery::File {
                 filename,
@@ -1071,11 +1072,10 @@ async fn deliver(
         PendingDelivery::Offer {
             user_id,
             assignment_id,
-            track_code,
             due_at,
             ..
         } => {
-            let content = offer_content(track_code, *due_at);
+            let content = offer_content(*due_at);
             discord
                 .send_dm(
                     &DiscordUserId::new(user_id.clone()),
@@ -1408,13 +1408,29 @@ mod tests {
     }
 
     #[test]
-    fn the_offer_states_the_commitment_privacy_and_one_deadline() {
-        let text = offer_content("S7F3A", 1_764_412_800);
-        assert!(text.contains("If you claim it, the file comes to you."));
-        assert!(text.contains("You must change the file and send it back here."));
-        assert!(text.contains("No other participant can see this track."));
+    fn the_offer_is_one_line_with_no_code_and_no_rule() {
+        let text = offer_content(1_764_412_800);
+        assert_eq!(text, "A track for you. Due <t:1764412800:f>.");
+        assert_eq!(text.lines().count(), 1, "{text}");
+        assert!(!text.contains("S7F3A"), "{text}");
+        assert!(!text.contains("track S7F3A"), "{text}");
+        assert!(!text.to_lowercase().contains("seen"), "{text}");
         assert_eq!(text.matches("<t:").count(), 1, "{text}");
-        assert!(text.contains("Claim before <t:1764412800:f>."), "{text}");
+    }
+
+    #[test]
+    fn the_offer_has_one_decision_and_a_private_explanation() {
+        let buttons = offer_buttons("evt-1", "a0123456789abcdef");
+        let labels: Vec<&str> = buttons.iter().map(|button| button.label.as_str()).collect();
+        assert_eq!(labels, ["Claim", "Skip", "What happens?", "Leave event"]);
+        let help = buttons
+            .iter()
+            .find(|button| button.label == "What happens?")
+            .unwrap();
+        assert!(
+            help.custom_id
+                .contains(&Action::OfferHelp.as_str().to_string())
+        );
     }
 
     #[test]

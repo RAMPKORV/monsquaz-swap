@@ -68,7 +68,7 @@ async function waitFor<T>(
 }
 
 function offer(dms: Dm[]): Dm | undefined {
-  return [...dms].reverse().find((dm) => dm.content.includes("is available."));
+  return [...dms].reverse().find((dm) => dm.content.startsWith("A track for you."));
 }
 
 function button(message: Dm, label: string): Button | undefined {
@@ -181,12 +181,13 @@ test("join, limit, offer, skip, extension and status use native components", asy
     offer(await dms(bridge, "mira")),
   );
   record("offer", firstOffer.content);
-  expect(firstOffer.content).toContain(
-    "Skip removes this track from your turn and counts as seen: you never get it again.",
-  );
+  // One line, one decision: no code and no rule in the offer.
+  expect(firstOffer.content).toMatch(/^A track for you\. Due <t:\d+:f>\.$/);
+  expect(firstOffer.content.toLowerCase()).not.toContain("seen");
   expect(firstOffer.buttons.map((candidate) => candidate.label)).toEqual([
     "Claim",
     "Skip",
+    "What happens?",
     "Leave event",
   ]);
 
@@ -209,6 +210,20 @@ test("join, limit, offer, skip, extension and status use native components", asy
       dm.content.startsWith("Track ") && dm.content.includes("Your turn"),
     ),
   );
+  const trackCard = await waitFor("jonas's track card", async () =>
+    (await dms(bridge, "jonas")).find((dm) =>
+      dm.content.startsWith("Your track:"),
+    ),
+  );
+  record("track card", trackCard.content);
+  expect(trackCard.content).toMatch(/^Your track: .+\. Due <t:\d+:f>$/);
+  expect(trackCard.buttons.map((candidate) => candidate.label)).toEqual([
+    "Extend",
+    "Pause",
+    "Leave",
+    "Title",
+    "Step in",
+  ]);
   const before = (await dms(bridge, "jonas")).length;
   await bridgeValue(bridge, "/api/control/clock", {
     method: "POST",
@@ -217,17 +232,27 @@ test("join, limit, offer, skip, extension and status use native components", asy
   });
   const reminder = await waitFor("the progress reminder", async () =>
     (await dms(bridge, "jonas")).find(
-      (dm) => dm.content.includes("of your time is gone") && button(dm, "1 more hour"),
+      (dm) => dm.content.includes("of your time is gone") && button(dm, "Extend"),
     ),
   );
   record("extension reminder", reminder.content);
-  expect(reminder.buttons.map((candidate) => candidate.label)).toContain(
-    "6 more hours",
+  // Recovery sits on the message that creates the pressure.
+  expect(reminder.buttons.map((candidate) => candidate.label)).toEqual([
+    "Extend",
+    "Leave event",
+  ]);
+
+  // The command still works for people who use it.
+  await command(bridge, "jonas", "extend");
+  const hours = await waitFor("the extension hour buttons", async () =>
+    [...(await dms(bridge, "jonas"))].reverse().find((dm) =>
+      button(dm, "1 more hour"),
+    ),
   );
   await interaction(bridge, {
     kind: "button",
     user: "jonas",
-    custom_id: button(reminder, "1 more hour")!.customId,
+    custom_id: button(hours, "1 more hour")!.customId,
   });
   const extended = await waitFor("the edited reminder", async () =>
     (await dms(bridge, "jonas")).find((dm) =>
@@ -236,13 +261,21 @@ test("join, limit, offer, skip, extension and status use native components", asy
   );
   record("extension confirmation", extended.content);
   const after = (await dms(bridge, "jonas")).length;
-  expect(after).toBeLessThanOrEqual(before + 2); // the reminder was added once
-  // The reminder message was edited in place, not replaced by a new one.
+  expect(after).toBeLessThanOrEqual(before + 2); // the hours prompt was added once
+  // The hour prompt was edited in place, not replaced by a new one.
   expect(
     (await dms(bridge, "jonas")).filter((dm) =>
-      dm.content.includes("of your time is gone"),
+      dm.content.includes("Pick how much more time"),
     ),
   ).toHaveLength(0);
+  // The persistent card shows the new deadline and is still one message.
+  const updatedCard = await waitFor("the updated track card", async () =>
+    (await dms(bridge, "jonas")).find(
+      (dm) => dm.content.startsWith("Your track:") && dm.content !== trackCard.content,
+    ),
+  );
+  expect(updatedCard.content).toMatch(/^Your track: .+\. Due <t:\d+:f>$/);
+  record("track card after extension", updatedCard.content);
 
   // The second status command edits the first status message.
   await command(bridge, "mira", "status");

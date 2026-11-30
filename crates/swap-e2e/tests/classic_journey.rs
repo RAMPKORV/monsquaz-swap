@@ -407,7 +407,7 @@ async fn a_restore_in_the_middle_of_an_event_gives_no_track_twice() {
     app.open_round(&event, 0)
         .expect("the first exchange must open");
     for user in &people {
-        app.wait_for_dm(user, "is available", timeout())
+        app.wait_for_dm(user, "A track for you.", timeout())
             .await
             .expect("the offer must arrive");
     }
@@ -696,7 +696,7 @@ async fn the_host_adds_a_file_for_a_participant_after_the_deadline() {
     app.start_event(&event).expect("the event must start");
     app.open_round(&event, 0)
         .expect("the first exchange must open");
-    app.wait_for_dm(mira, "is available", timeout())
+    app.wait_for_dm(mira, "A track for you.", timeout())
         .await
         .expect("the offer must arrive");
 

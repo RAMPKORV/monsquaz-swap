@@ -19,8 +19,8 @@ pub use pack::{
     module_profile, pack_baseline,
 };
 pub use policy::{
-    DEFAULT_EXTENSIONS, DEFAULT_MAX_SIZE, FileError, FileKind, FilePolicy, ValidatedFile,
-    sha256_hex,
+    DEFAULT_EXTENSIONS, DEFAULT_MAX_SIZE, FileError, FileKind, FilePolicy, MODULE_EXTENSIONS,
+    ValidatedFile, sha256_hex,
 };
 pub use render::{
     AbResult, LocatedRenderer, ModuleRenderer, OpenMptRenderer, PREVIEW_SECONDS, PrepareError,

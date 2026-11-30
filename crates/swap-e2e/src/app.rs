@@ -365,6 +365,31 @@ impl HeadlessApp {
             .map(|_| ())
     }
 
+    /// MSW-201: the host adds a file for a participant who cannot send it.
+    pub fn host_add_file(
+        &self,
+        event_id: &str,
+        participant_id: &str,
+        filename: &str,
+        bytes: &[u8],
+    ) -> Result<swap_engine::SubmitOutcome, String> {
+        let store = swap_files::BlobStore::new(self.workspace.files());
+        let preparer = OpenMptPreparer::discover().map_err(|error| error.to_string())?;
+        swap_engine::submit_for_participant(
+            &self.db(),
+            &store,
+            &preparer,
+            &swap_engine::SubmitRequest {
+                event_id,
+                user_id: participant_id,
+                filename,
+                bytes,
+            },
+            self.now(),
+        )
+        .map_err(|error| error.to_string())
+    }
+
     pub fn send_file(
         &self,
         user_id: &str,

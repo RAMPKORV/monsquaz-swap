@@ -45,6 +45,7 @@ import {
 } from "./mission/phase";
 import { lengthSummary } from "./mission/length";
 import { messages } from "../i18n";
+import { pickFile } from "../pick";
 
 export function MissionControlView({
   data,
@@ -54,6 +55,7 @@ export function MissionControlView({
   onAction,
   onDecision,
   onSendRejoinNote,
+  onAddFile,
   onNavigate,
   onUploadPack,
   onOpenSeedRound,
@@ -75,6 +77,8 @@ export function MissionControlView({
   onAction: (label: string) => void;
   onDecision: (decision: Decision, action: string) => void;
   onSendRejoinNote: (item: QueueItem) => void;
+  /** MSW-201: add a file for the person on a missed card. */
+  onAddFile?: (participantId: string, path: string) => Promise<void>;
   onNavigate: (view: "audit" | "settings" | "setup") => void;
   onUploadPack: (path: string) => Promise<PackInfo>;
   onOpenSeedRound: (deadlineAt: number, channelId: string | null) => Promise<void>;
@@ -226,6 +230,18 @@ export function MissionControlView({
       }
     },
     onSendRejoinNote,
+    onAddFile: async (item) => {
+      // The person is known; the host picks only the file.
+      const participantId = item.decision?.holderId;
+      if (!participantId) {
+        throw new Error("This card has no person to add a file for.");
+      }
+      const path = await pickFile();
+      if (!path) {
+        return;
+      }
+      await onAddFile?.(participantId, path);
+    },
     onOpenSettings: () => onNavigate("settings"),
     joinPrimary,
     onOpenPlanner: () => onAction("Open schedule planner"),

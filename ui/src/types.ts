@@ -484,7 +484,28 @@ export type PersonRow = {
   /** The person holds a track past its deadline. */
   late?: boolean;
   /** The track the person holds now, when one exists. */
-  holding?: { trackCode: string; roundNo: number } | null;
+  holding?: {
+    trackCode: string;
+    roundNo: number;
+    /** The assignment state in plain words. */
+    state: string;
+    dueAt: number | null;
+    /** The host added the current version after the deadline. */
+    lateAddedByHost: boolean;
+  } | null;
+};
+
+/** The assignment state after the host adds a file for a person. */
+export type ParticipantTurn = {
+  participantId: string;
+  displayName: string;
+  trackCode: string;
+  round: number;
+  state: string;
+  dueAt: number | null;
+  submittedAt: number | null;
+  version: number;
+  lateAddedByHost: boolean;
 };
 
 export type AwayRange = {

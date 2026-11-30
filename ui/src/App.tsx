@@ -77,6 +77,7 @@ import {
   loadSetup,
   saveSettings,
   setParticipantPaused,
+  addFileForParticipant,
   markParticipantLeft,
   restoreParticipant,
   setTrackTitle,
@@ -770,6 +771,31 @@ export default function App() {
     setToast("Schedule saved as a new version.");
   }
 
+  // MSW-201: the host picks the file; the engine runs the same intake and
+  // records the turn, the DM, and the audit entry.
+  async function handleAddFile(participantId: string, path: string) {
+    try {
+      const turn = await addFileForParticipant(
+        mission?.event?.id ?? "",
+        participantId,
+        path,
+      );
+      setToast(
+        turn.lateAddedByHost
+          ? `File added for ${turn.displayName}. The turn was late.`
+          : `File added for ${turn.displayName}.`,
+      );
+      reloadView();
+    } catch (error) {
+      // The reason stays next to the control the host used.
+      throw typeof error === "string"
+        ? error
+        : error instanceof Error
+          ? error.message
+          : "The file was not added. Choose it again.";
+    }
+  }
+
   async function handleSetPaused(userId: string, paused: boolean) {
     if (demo) {
       setToast(
@@ -1214,6 +1240,7 @@ export default function App() {
             void handleSendOutageNote(item.decision);
           }
         }}
+        onAddFile={handleAddFile}
         onNavigate={(next) => setView(next)}
         onUploadPack={handleUploadPack}
         onOpenSeedRound={handleOpenSeedRound}
@@ -1250,6 +1277,7 @@ export default function App() {
         }}
         onAddAvailability={handleAddAvailability}
         onRemoveAvailability={handleRemoveAvailability}
+        onAddFile={handleAddFile}
         timezone={settings?.timezone}
       />
     ) : view === "plan" && plan ? (

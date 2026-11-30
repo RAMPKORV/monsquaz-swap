@@ -226,6 +226,7 @@ named command. IDs are stable.
 | REQ-FILES-006 | must | Corrupt files SHALL be rejected with a clear reason and resubmission allowed; the app SHALL never crash on a bad file. | `files.feature` |
 | REQ-FILES-007 | must | Module metadata SHALL be scrubbed where safe and A/B-render validated; untouched originals SHALL remain in a host-only vault. | `files.feature` |
 | REQ-FILES-008 | should | A short module preview SHALL be available in the app; album audio rendering is deferred. | UI test |
+| REQ-FILES-009 | must | The host SHALL be able to add a file for a participant who cannot send it (D-060). The file SHALL use the same intake as a participant upload. The turn SHALL count as submitted at the real time. A file after the deadline SHALL mark the turn late and added by host, keep the original deadline, and close the overdue decision. The participant SHALL get one short DM and the app SHALL write one audit entry with the real time. | `files.feature` |
 
 ### Anonymity
 

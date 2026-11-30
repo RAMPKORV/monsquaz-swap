@@ -212,6 +212,7 @@ pub fn run() {
             host::host_decide_late_seed,
             host::host_move_round_deadline,
             host::host_verify_commitment,
+            host::host_submit_for_participant,
             host::host_open_round,
             host::host_reveal,
             host::host_reveal_package,

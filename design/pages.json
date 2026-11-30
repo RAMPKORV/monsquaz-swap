@@ -73,6 +73,11 @@
       "contrast": true
     },
     {
+      "id": "mission-add-file-card",
+      "query": "demo=1&static=1&view=mission&addFile=card",
+      "contrast": true
+    },
+    {
       "id": "mission-outage",
       "query": "demo=1&static=1&view=mission&state=outage",
       "contrast": true
@@ -80,6 +85,16 @@
     {
       "id": "people-menu",
       "query": "demo=1&static=1&view=people&menu=first",
+      "contrast": true
+    },
+    {
+      "id": "people-add-file",
+      "query": "demo=1&static=1&view=people&menu=first&turn=holding",
+      "contrast": true
+    },
+    {
+      "id": "people-add-file-none",
+      "query": "demo=1&static=1&view=people&menu=first&turn=none",
       "contrast": true
     },
     {

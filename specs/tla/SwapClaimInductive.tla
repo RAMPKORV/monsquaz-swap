@@ -26,7 +26,7 @@ ConstInit ==
 \* Shape constraint. In IndInit, Apalache uses it to generate an arbitrary
 \* start state.
 IndTypeOK ==
-    /\ phase \in [Tracks -> [Participants -> {"idle", "offered", "claimed", "done"}]]
+    /\ phase \in [Tracks -> [Participants -> {"idle", "offered", "claimed", "overdue", "done"}]]
     /\ seen \in SUBSET (Tracks \X Participants)
     /\ banned \in SUBSET (Tracks \X Participants)
     /\ holder \in [Tracks -> Participants \cup {NoOne}]
@@ -34,6 +34,7 @@ IndTypeOK ==
     /\ \A t \in Tracks : DOMAIN due[t] = Participants
     /\ \A t \in Tracks, p \in Participants : due[t][p] >= 0
     /\ now \in Nat
+    /\ late \in SUBSET (Tracks \X Participants)
 
 \* No strengthening lemma is needed: the TLC invariant set is inductive on
 \* its own. A lemma that the holder and the claimed phase agree is true but
@@ -47,6 +48,9 @@ IndInv ==
     /\ AtMostOneOfferPerTrack
     /\ AtMostOneOfferPerPerson
     /\ AtMostOneActivePerPerson
+    /\ ActiveWasSeen
+    /\ HolderHasTurn
+    /\ LateWasDone
 
 \* Every state that satisfies IndInv. Gen gives an arbitrary function for
 \* `due`; Apalache cannot expand a nested function set with an infinite

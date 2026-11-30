@@ -4959,6 +4959,24 @@ select.input {
   background: var(--surface-2);
 }
 
+.row-menu__panel button:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.row-menu__hint {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.row-error {
+  display: block;
+  margin-top: 6px;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
 .handoff-count {
   color: var(--text);
   font-variant-numeric: tabular-nums;

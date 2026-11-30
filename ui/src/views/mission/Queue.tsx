@@ -280,6 +280,8 @@ export type QueueHandlers = {
   onLateSeed: (item: QueueItem, accept: boolean) => void;
   /** The bot posts the re-join note in the announcement channel. */
   onSendRejoinNote?: (item: QueueItem) => void;
+  /** MSW-201: pick a file and add it for the person on this card. */
+  onAddFile?: (item: QueueItem) => Promise<void>;
   onOpenSettings: () => void;
   /** On the join page the next step carries the page's one primary action. */
   joinPrimary?: { label: string; icon: IconName; run: () => void } | null;
@@ -338,6 +340,7 @@ function Actions({
   onCancel: () => void;
 }) {
   const main = primary ? "primary" : "secondary";
+  const [fileError, setFileError] = useState<string | null>(null);
   switch (item.kind) {
     case "Deadline": {
       const limit = (item.decision?.extensionsUsed ?? 0) >= 2;
@@ -364,6 +367,39 @@ function Actions({
             <span className="field-help">
               {name} never gets this track again. It moves on without them.
             </span>
+          </li>
+          <li>
+            <Button
+              variant="secondary"
+              icon="file"
+              disabled={!item.decision?.holderId}
+              onClick={() => {
+                setFileError(null);
+                void handlers
+                  .onAddFile?.(item)
+                  .catch((error: unknown) =>
+                    setFileError(
+                      typeof error === "string"
+                        ? error
+                        : error instanceof Error
+                          ? error.message
+                          : "The file was not added. Choose it again.",
+                    ),
+                  );
+              }}
+            >
+              Add their file…
+            </Button>
+            <span className="field-help">
+              {item.decision?.holderId
+                ? "Add the file they sent you. It counts as their turn."
+                : "This card has no person to add a file for."}
+            </span>
+            {fileError ? (
+              <small className="row-error" role="alert">
+                {fileError}
+              </small>
+            ) : null}
           </li>
           <li>
             <Button

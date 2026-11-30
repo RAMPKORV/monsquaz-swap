@@ -53,15 +53,15 @@ test("the host runs an async queue from intake to the reveal", async ({
     page.getByRole("heading", { name: "Browser Async", exact: true }),
   ).toBeVisible();
 
-  // Lock the roster and start the queue.
-  // The Next step carries the lock action; it opens the seed card's dialog.
+  // Close joining and start the queue.
+  // The Next step carries the close action; it opens the seed card's dialog.
   await page
-    .getByRole("region", { name: "Lock the roster" })
-    .getByRole("button", { name: "Lock roster", exact: true })
+    .getByRole("region", { name: "Close joining" })
+    .getByRole("button", { name: "Close joining", exact: true })
     .click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Close and lock roster", exact: true })
+    .getByRole("button", { name: "Close joining", exact: true })
     .click();
   await expect(page.locator(".toast")).toContainText("Seed intake closed");
   await page.getByRole("button", { name: "Start queue" }).click();

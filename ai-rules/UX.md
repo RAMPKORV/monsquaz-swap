@@ -29,8 +29,8 @@ what to do, when, and what is private. Clarity wins over cleverness.
 
 **Reminder:**
 > 6h left on `S7F3A`. [Still working] [Need +6h] [Skip]
-> Quiet hours respected. You get a nudge at 50%, 80%, and 95% of the time,
-> and one at the deadline.
+> Quiet hours respected. You get one nudge after the quiet hours, at the latest
+> step, and one at the deadline.
 
 **Deadline passed:**
 > The deadline passed on `S7F3A`. The host has been notified.

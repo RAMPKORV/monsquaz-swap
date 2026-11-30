@@ -102,7 +102,7 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   await page.getByRole("button", { name: "Close joining", exact: true }).click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Close and lock roster", exact: true })
+    .getByRole("button", { name: "Close joining", exact: true })
     .click();
   await expect(page.locator(".toast")).toContainText("Seed round closed");
 
@@ -137,9 +137,9 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   const fallbackOffer = await waitFallbackPost(
     bridge,
     "mira",
-    /^A track for you\. Due/,
+    /A track for you\. Due/,
   );
-  expect(fallbackOffer.content).toMatch(/^A track for you\. Due <t:\d+:f>\.$/);
+  expect(fallbackOffer.content).toMatch(/A track for you\. Due <t:\d+:f>\.$/);
   await blockDms(bridge, "mira", false);
 
   // Extend the open deadline through the dialog.
@@ -268,12 +268,13 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
     }
   }
 
-  // Reveal, then export the ZIP.
+  // Reveal, then export the ZIP. The mission route uses the same publish
+  // dialog and the same confirm as the Reveal tab (MSW-254).
   await page.reload();
   await page.getByRole("button", { name: "Reveal event" }).click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Reveal event" })
+    .getByRole("button", { name: "Publish reveal" })
     .click();
   await expect(page.getByRole("heading", { name: "Reveal show" })).toBeVisible();
   await expect(page.getByText(/Browser Classic/).first()).toBeVisible();

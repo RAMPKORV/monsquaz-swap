@@ -3135,28 +3135,16 @@
       "version": 1,
       "warnings": [
         {
-          "detail": "The groups have 5 and 7 people. Rebalance them if the event allows it.",
+          "detail": "The groups have 5 and 7 people.",
           "id": "group-size-unequal",
           "severity": "info",
           "title": "Groups are unequal"
         },
         {
-          "detail": "Phase 2 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
-          "id": "group-fallback-1",
+          "detail": "The plan could not fill these phases inside the seed groups. It uses tracks from every group. No person gets the same track twice.",
+          "id": "group-fallback",
           "severity": "warn",
-          "title": "Phase 2 used the global pool"
-        },
-        {
-          "detail": "Phase 3 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
-          "id": "group-fallback-2",
-          "severity": "warn",
-          "title": "Phase 3 used the global pool"
-        },
-        {
-          "detail": "Phase 4 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
-          "id": "group-fallback-3",
-          "severity": "warn",
-          "title": "Phase 4 used the global pool"
+          "title": "Phases 2–4 used tracks from every group"
         }
       ]
     },
@@ -6018,6 +6006,9 @@
       ],
       "eventName": "Night Shift Vol. 2",
       "eventState": "Reveal",
+      "posts": [
+        "Night Shift Vol. 2 — reveal\n**Ninth Order** (SUENNZ)\nStarted by Zeynep · edited by Noor, Priya, Tomáš, Lena K, Hana, Aiko, Jonas, Mateus, Sofía, Ilya, Kwame\n**Sawtooth Sunrise** (SV76T6)\nStarted by Sofía · edited by Priya, Zeynep, Noor, Kwame, Tomáš, Mateus, Hana, Ilya, Aiko, Lena K, Jonas\n**Chip Lullaby** (SUDJCA)\nStarted by Lena K · edited by Hana, Jonas, Ilya, Mateus, Tomáš, Priya, Noor, Kwame, Zeynep, Aiko · 1 skipped turn\n**Pattern Zero** (SZCHAD)\nStarted by Hana · edited by Kwame, Ilya, Jonas, Priya, Zeynep, Sofía, Noor, Aiko, Mateus, Tomáš, Lena K\n**Midnight Draft** (S37GD2)\nStarted by Tomáš · edited by Zeynep, Noor, Sofía, Ilya, Aiko, Kwame, Mateus, Priya, Lena K, Jonas, Hana\n  Zeynep: The bassline answer in the second half is the best thing I heard all week.\n**Paper Lanterns** (SA5BPJ)\nStarted by Ilya · edited by Mateus, Aiko, Lena K, Noor, Jonas, Hana, Sofía, Kwame, Zeynep, Priya, Tomáš\n**Vector Rain** (SP6SB8)\nStarted by Kwame · edited by Jonas, Hana, Mateus, Aiko, Lena K, Noor, Zeynep, Tomáš, Ilya, Sofía, Priya\n**Low Tide Loader** (SCZ7MH)\nStarted by Noor · edited by Sofía, Tomáš, Priya, Zeynep, Mateus, Lena K, Kwame, Jonas, Hana, Aiko, Ilya\n**Static Bloom** (SG9DBL)\nStarted by Priya · edited by Tomáš, Sofía, Zeynep, Hana, Noor, Ilya, Aiko, Lena K, Jonas, Kwame, Mateus\n**Tracker Ghosts** (SXPNS2)\nStarted by Mateus · edited by Aiko, Lena K, Kwame, Sofía, Ilya, Jonas, Tomáš, Hana, Priya, Noor, Zeynep\n**Neon Orchard** (SHCB7Z)\nStarted by Jonas · edited by Mateus, Aiko, Tomáš, Kwame, Priya, Lena K, Zeynep, Noor, Hana, Sofía · 1 skipped turn\n**Glass Elevator** (S3HP9J)\nStarted by Aiko · edited by Lena K, Kwame, Hana, Jonas, Priya, Zeynep, Ilya, Sofía, Tomáš, Mateus, Noor"
+      ],
       "publishBlockers": [],
       "published": true
     },

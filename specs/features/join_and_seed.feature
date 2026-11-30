@@ -129,7 +129,6 @@ Feature: Joining and seeding
     And Round 1 stays open
     And the host can invite another seed or cancel the event
 
-  @pending
   Scenario: A late seed waits for host approval
     Given an event whose seed deadline has passed
     And Round 1 is still open
@@ -138,7 +137,6 @@ Feature: Joining and seeding
     And the bot tells the member that the host must approve it
     And the host can accept or reject the seed before the host closes Round 1
 
-  @pending
   Scenario: A second seed replaces the first before the deadline
     Given a seeded participant
     And an open Round 1 before the seed deadline

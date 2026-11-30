@@ -8,6 +8,7 @@ One term per concept. The copy gate fails on a banned synonym in host copy.
 | Two tracks that edit each other | Pair | pairing |
 | A fill-in offer of any flow | an offer | chain or list offer |
 | Tracks one person worked on (People column) | Tracks | Handoffs |
+| The planned number of seeded tracks (async setup) | Expected tracks | Expected songs |
 | Which computer runs the bot (Settings row) | Bot runs on | bot lock |
 | Read where the bot runs again | Check again | Check bot lock |
 | The phase where people join and seed | Join | signup phase |
@@ -32,8 +33,9 @@ a domain word or a DTO value:
 - Mode choice labels are "Rounds" and "Queue". `Classic` and `Async` stay the
   DTO values, and the mode name appears only when the consequence differs.
   Event facts and phase lines use the same two labels.
-- The join step says "how many tracks you will edit (5–20)". "Claim cap" stays
-  the host term for the limit; the participant reads the plain number.
+- The join step names the most tracks the person can edit and offers one
+  Change limit button; it asks for no number (MSW-251). "Claim cap" stays the
+  host term for the limit; the participant reads the plain number.
 - The value the host pastes is a "bot key". Discord calls it a token, so one
   help line says "Discord calls this a token." and the step quotes Discord's
   own "Reset Token" button. No other interface copy uses "token" (the gate

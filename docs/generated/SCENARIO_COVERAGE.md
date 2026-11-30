@@ -2,26 +2,26 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 480 scenarios. Mapped: 356. Pending: 124. Exempt: 0.
+Total: 480 scenarios. Mapped: 365. Pending: 115. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
 | `anonymity.feature` | 15 | 6 | 9 | 0 |
 | `async_queue.feature` | 47 | 39 | 8 | 0 |
 | `core_invariants.feature` (cucumber) | 7 | 7 | 0 | 0 |
-| `deadlines_and_extensions.feature` | 35 | 25 | 10 | 0 |
+| `deadlines_and_extensions.feature` | 35 | 27 | 8 | 0 |
 | `delivery.feature` | 21 | 12 | 9 | 0 |
 | `files.feature` | 29 | 18 | 11 | 0 |
 | `fill_ins.feature` | 32 | 30 | 2 | 0 |
-| `groups.feature` | 15 | 8 | 7 | 0 |
+| `groups.feature` | 15 | 11 | 4 | 0 |
 | `handover.feature` | 5 | 3 | 2 | 0 |
 | `host_ui.feature` | 33 | 30 | 3 | 0 |
-| `join_and_seed.feature` | 63 | 46 | 17 | 0 |
+| `join_and_seed.feature` | 63 | 48 | 15 | 0 |
 | `ops.feature` | 95 | 84 | 11 | 0 |
 | `participation.feature` | 14 | 11 | 3 | 0 |
 | `privacy.feature` | 8 | 2 | 6 | 0 |
 | `reveal.feature` | 27 | 15 | 12 | 0 |
-| `scheduling.feature` | 23 | 16 | 7 | 0 |
+| `scheduling.feature` | 23 | 18 | 5 | 0 |
 | `security.feature` | 10 | 3 | 7 | 0 |
 | `ux_guidance.feature` | 1 | 1 | 0 | 0 |
 
@@ -52,8 +52,6 @@ Total: 480 scenarios. Mapped: 356. Pending: 124. Exempt: 0.
 
 ### `deadlines_and_extensions.feature`
 
-- One classic round has one shared deadline (pending)
-- The host opens at most one round at a time (pending)
 - The host moves a whole round deadline (pending)
 - A moved deadline does not reopen submitted work (pending)
 - A second extension needs the host (pending)
@@ -97,9 +95,6 @@ Total: 480 scenarios. Mapped: 356. Pending: 124. Exempt: 0.
 ### `groups.feature`
 
 - The planner suggests groups (pending)
-- Exhausted swap warns when it cannot fire (pending)
-- An infeasible phase falls back to the global pool (pending)
-- Unequal groups get a warning (pending)
 - Hidden group membership (pending)
 - The host sees the fun score (pending)
 - The participant does not see the fun score (pending)
@@ -124,8 +119,6 @@ Total: 480 scenarios. Mapped: 356. Pending: 124. Exempt: 0.
 - Signup collects scheduling inputs (pending)
 - The host opens Round 1 with the pack (pending)
 - The host locks the roster (pending)
-- A late seed waits for host approval (pending)
-- A second seed replaces the first before the deadline (pending)
 - A participant replaces a seed after the deadline (pending)
 - A rejoin with replan needs the event option (pending)
 - A paused or cooling-down participant does not count for the late track (pending)
@@ -181,10 +174,8 @@ Total: 480 scenarios. Mapped: 356. Pending: 124. Exempt: 0.
 
 ### `scheduling.feature`
 
-- A default classic event runs N total rounds (pending)
 - The planner warns about overcrowding (pending)
 - An infeasible schedule is refused (pending)
-- The plan check explains a round that cannot be complete (pending)
 - A replan creates a new commitment (pending)
 - A replan has no cap (pending)
 - Setup saves the current event (pending)

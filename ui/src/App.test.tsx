@@ -165,8 +165,11 @@ describe("App", () => {
     setUrl("?demo=1&view=settings&dialog=restore&restore=done");
     render(<App />);
     const dialog = await screen.findByRole("dialog", { name: "Backup restored" });
+    expect(dialog).toHaveTextContent(
+      /If it does not start, Check again and Take over are on the Bot runs on row\./,
+    );
     expect(
-      within(dialog).getByText(/Check again and Take over are in the Bot runs on row of Settings › Backups and restore/),
+      within(dialog).getByRole("button", { name: "Check again" }),
     ).toBeInTheDocument();
     // The bot is off: one sentence in the dialog, not three.
     expect(within(dialog).getAllByText(/bot is off|stopped the bot/i)).toHaveLength(1);
@@ -198,7 +201,7 @@ describe("App", () => {
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     expect(
       await screen.findByText(
-        /Another computer took over the bot\. The bot stopped on this computer\. Choose Check again\./,
+        /Another computer took over the bot\. The bot stopped on this computer\./,
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText("Gateway")).not.toBeInTheDocument();
@@ -213,7 +216,7 @@ describe("App", () => {
         kind: "restored",
         pill: "Bot stopped",
         chip: "Stopped",
-        detail: /The restore stopped the bot\. Choose Reconnect bot/i,
+        detail: /The restore stopped the bot\. Start it again/i,
         restoreCard: true,
       },
       {
@@ -226,9 +229,9 @@ describe("App", () => {
       },
       {
         url: "?demo=1&state=offline&view=settings",
-        kind: "offline",
-        pill: "Bot offline",
-        chip: "Offline",
+        kind: "rejected-key",
+        pill: "Bot key rejected",
+        chip: "Key rejected",
         detail: /Discord rejected the bot key/i,
         restoreCard: false,
       },
@@ -315,6 +318,30 @@ describe("App", () => {
     expect(screen.queryByRole("radio", { name: /^Async/ })).toBeNull();
   });
 
+  it("keeps the rounds name in the help, the review, and the locked row", async () => {
+    setUrl("?demo=1&view=setup&state=seed-setup");
+    const { unmount } = render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    expect(document.body.textContent).not.toMatch(/Classic events/);
+    for (let index = 0; index < 3; index += 1) {
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    }
+    const reviewMode = screen.getByText("Event mode").closest("div")!;
+    expect(within(reviewMode).getByText("Rounds")).toBeInTheDocument();
+    expect(within(reviewMode).queryByText("Classic")).toBeNull();
+    unmount();
+
+    setUrl("?demo=1&view=setup");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+    const locked = screen
+      .getByRole("heading", { name: "Locked settings" })
+      .closest("section")!;
+    const lockedMode = within(locked).getByText("Event mode").closest("div")!;
+    expect(within(lockedMode).getByText("Rounds")).toBeInTheDocument();
+    expect(within(lockedMode).queryByText("Classic")).toBeNull();
+  });
+
   it("names the real swap cadence, never a literal K", async () => {
     setUrl("?demo=1&view=setup&state=seed-setup&step=2");
     render(<App />);
@@ -347,15 +374,15 @@ describe("App", () => {
     // One Edit per section, and the file types are listed, not counted.
     expect(screen.getAllByRole("button", { name: /^Edit / })).toHaveLength(3);
     expect(screen.getByText(/^\.it, /)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Edit Pack and files" }));
-    expect(await screen.findByRole("heading", { level: 2, name: /Pack and files/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Edit Starter pack and files" }));
+    expect(await screen.findByRole("heading", { level: 2, name: /Starter pack and files/ })).toBeInTheDocument();
   });
 
   it("shows the status that matters and the claim cap column", async () => {
     setUrl("?demo=1&view=people");
     const { unmount } = render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Participants" });
-    expect(screen.getByRole("columnheader", { name: "Tracks of claim cap" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Tracks / claim cap" })).toBeInTheDocument();
     // The cell reads "2 of 20", not "2 / 20".
     expect(screen.getAllByText(/^\d+ of \d+$/).length).toBeGreaterThan(0);
     // The menu says what each action does to offers.
@@ -369,11 +396,45 @@ describe("App", () => {
     // Priya holds a track on time: Editing, not a plain Ready.
     const priya = screen.getByRole("row", { name: /Priya/ });
     expect(within(priya).getByText("Editing")).toBeInTheDocument();
+    // The claim cap is derived: 11 editing rounds, not the setup maximum 20.
+    expect(within(priya).getByText("2 of 11")).toBeInTheDocument();
+    // One legend explains the chips and the active total.
+    const legend = screen.getByLabelText("Status legend");
+    expect(legend).toHaveTextContent("Ready: no track held now.");
+    expect(legend).toHaveTextContent("Editing: a track is due now.");
+    expect(legend).toHaveTextContent("Late: a track is past its due time.");
+    expect(legend).toHaveTextContent(
+      "Active: everyone who has not left or been removed.",
+    );
     unmount();
     setUrl("?demo=1&view=people&state=expiry");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Participants" });
     expect(screen.getAllByText("Offer expired").length).toBeGreaterThan(0);
+  });
+
+  it("keeps the full claim cap for a queue event", async () => {
+    setUrl("?demo=1&view=people&state=async");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    // A queue event has no per-round limit, so the stored cap stays.
+    const noor = screen.getByRole("row", { name: /Noor/ });
+    expect(within(noor).getByText("1 of 20")).toBeInTheDocument();
+  });
+
+  // TODO(scenario): map "The claim cap dialog shows the derived cap" after approval.
+  it("offers no claim cap above the editing rounds", async () => {
+    setUrl("?demo=1&view=people");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Priya" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Change claim cap…" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Claim cap for Priya",
+    });
+    expect(dialog).toHaveTextContent("Priya currently edits 2 of 11 tracks.");
+    expect(within(dialog).getByLabelText("Claim cap")).toHaveAttribute("max", "11");
+    expect(dialog).toHaveTextContent("Enter 1 to 11.");
   });
 
   it("counts and filters the status the roster shows", async () => {
@@ -437,7 +498,7 @@ describe("App", () => {
     ).toBeInTheDocument();
     // The row and the dialog name the same number.
     expect(
-      screen.getByText("Tracks / claim cap: 2 / 20."),
+      screen.getByText("Tracks / claim cap: 2 / 11."),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Mark as left" }));
     expect(
@@ -468,7 +529,7 @@ describe("App", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      screen.getByText("Tracks / claim cap: 2 / 20."),
+      screen.getByText("Tracks / claim cap: 2 / 11."),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Mark as left" }));
     expect(
@@ -533,7 +594,7 @@ describe("App", () => {
     expect(
       screen.queryByRole("columnheader", { name: "Role" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "Tracks of claim cap" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Tracks / claim cap" })).toBeInTheDocument();
     expect(screen.queryByText("All ready")).not.toBeInTheDocument();
     const totals = screen.getByLabelText("Participant totals");
     // Late and Editing are not Ready. The total never counts them as ready.
@@ -541,6 +602,8 @@ describe("App", () => {
     expect(totals.textContent).toMatch(/11 ready/);
     expect(totals.textContent).toMatch(/1 late/);
     expect(totals.textContent).toMatch(/2 editing/);
+    // Fill-ins are a role inside the active count; they are never added twice.
+    expect(totals.textContent).toMatch(/2 fill-ins, counted in the statuses above/);
     expect(
       screen.getAllByText("Fill-in", { selector: ".person-name .role--fill" })
         .length,
@@ -647,7 +710,7 @@ describe("App", () => {
     expect(within(dialog).queryByText("Default")).not.toBeInTheDocument();
     expect(
       within(dialog).getByText(
-        "Round deadline or edit window, whichever is later.",
+        /The round deadline, or \d+ hours from now if that is later\./,
       ),
     ).toBeInTheDocument();
   });
@@ -682,26 +745,112 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     fireEvent.click(
-      screen.getByRole("button", { name: "Close joining" }),
+      screen.getAllByRole("button", { name: "Close joining" })[0]!,
     );
     const dialog = await screen.findByRole("dialog", { name: "Close joining?" });
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Close and lock roster" }),
+      within(dialog).getByRole("button", { name: "Close joining" }),
     );
     expect(await screen.findByText(/Seed round closed\./i)).toBeInTheDocument();
   });
 
   // scenario: Mission control leads to the reveal after the last round
-  it("reveals the event from mission control", async () => {
+  it("reveals the event from mission control through the publish dialog", async () => {
     setUrl("?demo=1&state=reveal-ready");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     fireEvent.click(screen.getByRole("button", { name: "Reveal event" }));
+    // MSW-254: the mission route shows the same dialog and the same check as
+    // the Reveal tab, not a shorter promise.
     const dialog = await screen.findByRole("dialog", {
-      name: "Reveal the event?",
+      name: "Publish the reveal?",
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Reveal event" }));
-    expect(await screen.findByText(/Reveal recorded/i)).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(
+      "The bot publishes every title, name, credit, and comment in the reveal channel. This ends anonymity and cannot be undone.",
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Publish reveal" }),
+    );
+    expect(
+      await screen.findByText("Reveal published to the reveal channel."),
+    ).toBeInTheDocument();
+  });
+
+  // MSW-254: the mission route runs the same pending-turn check.
+  it("gives the mission reveal the same pending-turn check", async () => {
+    setUrl("?demo=1&state=default&dialog=reveal");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Publish the reveal?",
+    });
+    expect(
+      within(dialog).getByText(/turns? still needs? a decision/i),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Publish reveal" }),
+    ).toBeDisabled();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Review the turns" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(
+      await screen.findByRole("heading", { name: "Turns to resolve" }),
+    ).toBeInTheDocument();
+  });
+
+  it("gives the mission reveal the same untitled warning and inline naming", async () => {
+    setUrl("?demo=1&state=reveal-ready&titles=missing&dialog=reveal");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Publish the reveal?",
+    });
+    expect(within(dialog).getByText(/4 tracks have no title/i)).toBeInTheDocument();
+    // MSW-254: the fix lives in this dialog. It never asks for Show names.
+    expect(dialog).not.toHaveTextContent(/Show names/i);
+    fireEvent.click(
+      within(dialog).getAllByRole("button", { name: "Name this track" })[0]!,
+    );
+    const field = within(dialog).getByLabelText("Title for track 1");
+    expect(field).toHaveFocus();
+    fireEvent.change(field, { target: { value: "Low Tide" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save title" }));
+    await waitFor(() =>
+      expect(within(dialog).getByText(/3 tracks have no title/i)).toBeInTheDocument(),
+    );
+    // The host keeps the same dialog and can name the next track.
+    expect(
+      within(dialog).getAllByRole("button", { name: "Name this track" }),
+    ).toHaveLength(3);
+  });
+
+  it("shows the same turn list when the mission publish is refused", async () => {
+    setUrl("?demo=1&state=reveal-ready&blocked=1&dialog=reveal");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Publish the reveal?",
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Publish reveal" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(
+      await screen.findByRole("heading", { name: "Turns to resolve" }),
+    ).toBeInTheDocument();
+  });
+
+  it("names the reveal ZIP instead of a raw path", async () => {
+    const dialog = await import("@tauri-apps/plugin-dialog");
+    vi.mocked(dialog.save).mockResolvedValueOnce(
+      "/home/host/Downloads/monsquaz-reveal.zip",
+    );
+    setUrl("?demo=1&view=reveal&stream=0&state=reveal-ready");
+    render(<App />);
+    await screen.findByRole("button", { name: "Export ZIP" });
+    fireEvent.click(screen.getByRole("button", { name: "Export ZIP" }));
+    const toast = await screen.findByText(
+      "Reveal ZIP saved as monsquaz-reveal.zip in Downloads.",
+    );
+    expect(toast).not.toHaveTextContent("/home/host");
   });
 
   it("shows the gateway failure in settings", async () => {
@@ -710,7 +859,7 @@ describe("App", () => {
     expect(
       await screen.findByText(/Discord rejected the bot key/i),
     ).toBeInTheDocument();
-    expect(screen.getAllByText("Offline").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Key rejected").length).toBeGreaterThan(0);
   });
 
   it("reviews an extension decision", async () => {
@@ -740,6 +889,10 @@ describe("App", () => {
     });
     expect(document.activeElement).toHaveTextContent("Keep waiting");
     expect(confirm).not.toHaveTextContent(/pair|seen/i);
+    // The confirmation names the person and the irreversible consequence.
+    expect(confirm).toHaveTextContent(
+      "Hana never gets this track again; it moves on unchanged or to someone who will take it. This cannot be undone.",
+    );
     fireEvent.click(
       within(confirm).getByRole("button", { name: "Keep waiting" }),
     );
@@ -753,6 +906,17 @@ describe("App", () => {
     expect(
       await screen.findByText(/host action “missed”/i),
     ).toBeInTheDocument();
+  });
+
+  it("opens the missed confirmation in the design state", async () => {
+    setUrl("?demo=1&dialog=missed");
+    render(<App />);
+    const confirm = await screen.findByRole("dialog", {
+      name: "Mark the turn missed?",
+    });
+    expect(confirm).toHaveTextContent("Hana never gets this track again");
+    expect(confirm).toHaveTextContent("This cannot be undone.");
+    expect(document.activeElement).toHaveTextContent("Keep waiting");
   });
 
   // scenario: The reveal opens stream-safe
@@ -830,6 +994,21 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  it("clears the saved-title toast when the host opens setup", async () => {
+    setUrl("?demo=1&view=reveal&stream=0");
+    render(<App />);
+    await screen.findByRole("button", { name: /Show names|Hide names/ });
+    fireEvent.change(screen.getByLabelText("Track title"), {
+      target: { value: "New Name" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save title" }));
+    expect(await screen.findByText("Track title saved.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "1 Setup" }));
+    await waitFor(() =>
+      expect(screen.queryByText("Track title saved.")).toBeNull(),
+    );
+  });
+
   it("redacts a comment before the reveal", async () => {
     setUrl("?demo=1&state=reveal-ready&view=reveal&stream=0");
     render(<App />);
@@ -853,13 +1032,17 @@ describe("App", () => {
   });
 
   it("publishes the reveal from the presenter", async () => {
-    setUrl("?demo=1&state=reveal-ready&view=reveal");
+    setUrl("?demo=1&state=reveal-ready&view=reveal&stream=0");
     render(<App />);
     await screen.findByRole("button", { name: /Show names|Hide names/ });
     fireEvent.click(screen.getByRole("button", { name: "Publish reveal" }));
     const dialog = await screen.findByRole("dialog", {
       name: "Publish the reveal?",
     });
+    // The host reads the channel post before the irreversible click.
+    expect(dialog).toHaveTextContent("What the bot posts");
+    expect(dialog).toHaveTextContent("Ninth Order");
+    expect(dialog).toHaveTextContent("Started by Zeynep");
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Publish reveal" }),
     );
@@ -889,6 +1072,20 @@ describe("App", () => {
     expect(
       screen.getByText(/The reveal is published\. Names, titles, credits, and comments are public/),
     ).toBeInTheDocument();
+  });
+
+  it("keeps the reveal post masked in stream-safe mode", async () => {
+    setUrl("?demo=1&state=reveal-ready&view=reveal&dialog=publish");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Publish the reveal?",
+    });
+    expect(dialog).toHaveTextContent("What the bot posts");
+    expect(dialog).toHaveTextContent(
+      "It stays hidden while names are hidden.",
+    );
+    expect(dialog).not.toHaveTextContent("Zeynep");
+    expect(dialog).not.toHaveTextContent("Ninth Order");
   });
 
   it("gives every reveal blocker its own fix action", async () => {
@@ -1048,12 +1245,78 @@ describe("App", () => {
         /No person in this round can take this track/,
       ),
     ).toBeInTheDocument();
+    const replace = await within(dialog).findByRole("button", {
+      name: "Replace draft",
+    });
+    // The only action that can work is primary, not the Save that must fail.
+    expect(replace).toHaveClass("button--primary");
+    const save = within(dialog).getByRole("button", { name: "Save change" });
+    expect(save).toBeDisabled();
+    expect(save).toHaveClass("button--secondary");
     expect(
-      await within(dialog).findByRole("button", { name: "Replace draft" }),
+      within(dialog).getByText(
+        /Close this dialog to keep the current holder/,
+      ),
     ).toBeInTheDocument();
+  });
+
+  it("puts the locked plan warnings above the matrix in plain words", async () => {
+    setUrl("?demo=1&view=plan");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
+    const warnings = screen.getByRole("heading", {
+      name: "Planner warnings",
+    });
+    const matrix = screen.getByRole("heading", { name: "Assignment matrix" });
     expect(
-      within(dialog).getByRole("button", { name: "Save change" }),
-    ).toBeDisabled();
+      warnings.compareDocumentPosition(matrix) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // The header carries the count next to Locked.
+    expect(screen.getByText("2 warnings")).toBeInTheDocument();
+    expect(screen.queryByText(/seen ledger/)).toBeNull();
+    expect(screen.queryByText(/global pool/)).toBeNull();
+    expect(
+      screen.getByText("Phases 2–4 used tracks from every group"),
+    ).toBeInTheDocument();
+  });
+
+  it("states that R01 shows the seeder and defines the cell marks", async () => {
+    setUrl("?demo=1&view=plan");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
+    const legend = screen.getByRole("list", { name: "Matrix marks" });
+    expect(legend).toHaveTextContent("R01 shows who seeded the track");
+    expect(legend).not.toHaveTextContent(/Each cell shows who edits/);
+    expect(legend).toHaveTextContent("Gap means that no person holds");
+    expect(legend).toHaveTextContent(/shuffle mark/);
+    // The R01 cell really is the seeder, as the legend says.
+    const seeded = screen.getAllByTitle(/^Seeded by /)[0];
+    const owner = seeded?.getAttribute("title")?.replace("Seeded by ", "");
+    expect(owner).toBeTruthy();
+    expect(seeded).toHaveTextContent(owner?.split(" ")[0] ?? "");
+  });
+
+  it("writes graph headings as prose and keeps R01 as a grid code", async () => {
+    setUrl("?demo=1&view=plan");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
+    expect(
+      screen.getByRole("heading", { name: "Round 2 graph" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("R02 graph")).toBeNull();
+  });
+
+  it("uses one label for the participants step at every width", async () => {
+    setUrl("?demo=1&view=people");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    expect(
+      screen.queryByText("People", { selector: ".nav-item__label--short" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "2 Participants" }),
+    ).toBeInTheDocument();
   });
 
   // scenario: The join phase closes joining from its primary action
@@ -1078,6 +1341,17 @@ describe("App", () => {
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
       expect.stringContaining("3. Make one track from the starter pack"),
     );
+    // A disclosure shows the exact text behind the copy action.
+    const preview = screen.getByText("Preview the message").closest("details")!;
+    expect(preview).not.toHaveAttribute("open");
+    fireEvent.click(within(preview).getByText("Preview the message"));
+    expect(preview).toHaveAttribute("open");
+    const copied = (navigator.clipboard.writeText as unknown as {
+      mock: { calls: string[][] };
+    }).mock.calls[0]![0];
+    await waitFor(() =>
+      expect(preview.querySelector("pre")!.textContent).toBe(copied),
+    );
   });
   // scenario: The join card closes on the seed deadline
 
@@ -1091,7 +1365,13 @@ describe("App", () => {
     expect(card.textContent).not.toMatch(
       /Joining is open|Make one track|before the seed deadline|Copy join instructions/,
     );
+    // The chip reads the same state as the live close control.
+    expect(card.textContent).toContain("Seed deadline passed");
+    expect(card.textContent).not.toContain("Joining is closed");
     expect(card.textContent).toContain("Seed intake is closed");
+    // Nobody can join, so the card prints no command.
+    expect(card.textContent).not.toContain("Run this in the server");
+    expect(card.textContent).not.toContain("/swap join");
     expect(
       within(card).queryByRole("button", { name: "Copy join instructions" }),
     ).toBeNull();
@@ -1125,6 +1405,8 @@ describe("App", () => {
         expect(text, state).not.toContain("Joining is open");
         expect(text, state).not.toContain("Make one track");
         expect(text, state).not.toContain("Copy join instructions");
+        expect(text, state).not.toContain("Run this in the server");
+        expect(text, state).not.toContain("/swap join");
       }
       unmount();
     }
@@ -1187,15 +1469,15 @@ describe("App", () => {
     const close = within(next).getByRole("button", { name: "Close joining" });
     expect(close).toHaveClass("button--primary");
     expect(document.querySelectorAll(".button--primary")).toHaveLength(1);
-    // The phase owns the close; the copy action stays secondary and prints
-    // nothing on screen.
+    // The phase owns the close; the copy action stays secondary.
     const card = (
       await screen.findByRole("heading", { name: "Invite participants" })
     ).closest("section")!;
     expect(
       within(card).getByRole("button", { name: "Copy join instructions" }),
     ).toHaveClass("button--secondary");
-    expect(card.textContent).not.toContain("Run this in the server");
+    // The instructions print while joining is open.
+    expect(card.textContent).toContain("Run this in the server");
     fireEvent.click(close);
     const dialog = await screen.findByRole("dialog", {
       name: "Close joining?",
@@ -1205,6 +1487,20 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
   // scenario: The irreversible late-seed choice is not the default
+
+  it("names one close action for the join phase", async () => {
+    for (const state of ["join-phase", "join-closed", "join-seeded"]) {
+      setUrl(`?demo=1&state=${state}&view=mission`);
+      const { unmount } = render(<App />);
+      await screen.findByRole("heading", { name: "Invite participants" });
+      const text = document.body.textContent ?? "";
+      expect(text, state).not.toMatch(
+        /Lock roster|Lock the roster|Close seed round and lock roster|Close seed intake and lock roster/,
+      );
+      expect(text, state).not.toMatch(/close the round when you are ready/i);
+      unmount();
+    }
+  });
 
   it("puts the one primary action in the next step", async () => {
     setUrl("?demo=1&state=join-late&view=mission");
@@ -1246,27 +1542,28 @@ describe("App", () => {
     ).toBeInTheDocument();
     expect(writeText).toHaveBeenCalled();
     expect(
-      screen.getByText(/1\. Run \/swap join in the server\./),
+      within(document.querySelector(".join-fallback")!).getByText(
+        /1\. Run \/swap join in the server\./,
+      ),
     ).toBeInTheDocument();
   });
 
-  it("prints the join steps on screen only when the card carries no copy action", async () => {
-    setUrl("?demo=1&state=join-closed&view=mission");
+  it("prints the join steps while joining is open", async () => {
+    setUrl("?demo=1&state=join-phase&view=mission");
     render(<App />);
     const heading = await screen.findByRole("heading", {
       name: "Invite participants",
     });
     const card = heading.closest("section")!;
     expect(card.textContent).not.toMatch(/\{[a-z]+\}/);
-    // The record of the closed join keeps the steps and has no copy action.
     expect(card.textContent).toContain("Run this in the server:");
     expect(card.textContent?.match(/\/swap join/g)).toHaveLength(1);
     expect(card.textContent).toMatch(
-      /The bot then asks in your DMs how many tracks you will edit/,
+      /The bot then sends your starter pack and says how many tracks you can edit/
     );
     expect(
-      within(card).queryByRole("button", { name: "Copy join instructions" }),
-    ).toBeNull();
+      within(card).getByRole("button", { name: "Copy join instructions" }),
+    ).toHaveClass("button--secondary");
   });
 
   // TODO(scenario): map "The late seed appears only when one waits" after
@@ -1413,14 +1710,11 @@ describe("App", () => {
     setUrl("?demo=1&view=mission&state=lock-ready");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    const lock = screen
-      .getAllByRole("button", {
-        name: /^(Lock roster|Close joining|Close seed round and lock roster)$/,
-      })[0]!;
+    const lock = screen.getAllByRole("button", { name: "Close joining" })[0]!;
     fireEvent.click(lock);
     const dialog = await screen.findByRole("dialog");
     expect(
-      within(dialog).getByRole("button", { name: "Close and lock roster" }),
+      within(dialog).getByRole("button", { name: "Close joining" }),
     ).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Lock the roster?" })).toBeNull();
   });
@@ -1702,6 +1996,24 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
+  it("explains the empty server and channel rows before a bot key", async () => {
+    setUrl("?demo=1&view=settings&state=empty");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Settings" });
+    expect(
+      screen.getByText("Connect the bot to choose a server."),
+    ).toBeInTheDocument();
+    const channels = screen
+      .getByRole("heading", { name: "Channels" })
+      .closest("section")!;
+    expect(
+      within(channels).getByText(
+        "The server and channels are available after you connect the bot.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(channels).queryByRole("button")).toBeNull();
+  });
+
   it("opens the command palette with Ctrl K and navigates", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
@@ -1848,7 +2160,7 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     const message =
-      "The event already has 6 exchange rounds. The length cannot go below that.";
+      "The event already has 6 editing rounds. A shorter length would drop a planned round.";
     const field = screen.getByLabelText("Editing rounds");
     expect(field).toHaveAttribute("aria-invalid", "true");
     const error = document.getElementById("rounds-error")!;
@@ -1883,7 +2195,7 @@ describe("App", () => {
     expect(rounds).toHaveAttribute("aria-invalid", "true");
     expect(rounds.getAttribute("aria-describedby")).toContain("rounds-error");
     expect(document.getElementById("rounds-error")).toHaveTextContent(
-      "The event already has 6 exchange rounds. The length cannot go below that.",
+      "The event already has 6 editing rounds. A shorter length would drop a planned round.",
     );
   });
 
@@ -1894,6 +2206,14 @@ describe("App", () => {
     expect(
       screen.getByText("The event is revealed. The settings no longer change."),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /Settings locked .+The event is revealed, so these settings stay as they are\./,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Change channels, notifications/),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Save changes" }),
     ).not.toBeInTheDocument();
@@ -1929,18 +2249,26 @@ describe("App", () => {
     setUrl("?demo=1&view=setup");
     const { unmount } = render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
-    for (const label of ["Quiet hours start", "Quiet hours end"]) {
+    for (const [label, shown] of [
+      ["Quiet hours start", "22:00"],
+      ["Quiet hours end", "08:00"],
+    ] as const) {
       const field = screen.getByLabelText(label);
       expect(field.parentElement?.querySelector("span")).toBeNull();
+      expect(field).toHaveDisplayValue(shown);
     }
     unmount();
 
     setUrl("?demo=1&view=setup&state=seed-setup");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
-    for (const label of ["Quiet hours start", "Quiet hours end"]) {
+    for (const [label, shown] of [
+      ["Quiet hours start", "22:00"],
+      ["Quiet hours end", "08:00"],
+    ] as const) {
       const field = screen.getByLabelText(label);
       expect(field.parentElement?.querySelector("span")).toBeNull();
+      expect(field).toHaveDisplayValue(shown);
     }
   });
 
@@ -2016,6 +2344,8 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     fireEvent.click(screen.getByRole("radio", { name: /Queue/ }));
+    expect(screen.getByLabelText("Expected tracks")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Expected songs")).toBeNull();
     expect(screen.getByLabelText("Expiry protection")).toHaveValue(
       "strike_cooldown",
     );
@@ -2033,6 +2363,7 @@ describe("App", () => {
       screen.getByText("6 hours after the offer"),
     ).toBeInTheDocument();
     expect(screen.getByText(/two waves/)).toBeInTheDocument();
+    expect(screen.getByText("Expected tracks")).toBeInTheDocument();
   });
 
   it("refuses a claim reminder at the end of the claim window", async () => {
@@ -2300,7 +2631,7 @@ describe("App", () => {
     expect(document.querySelectorAll(".matrix__row--match").length).toBeGreaterThan(
       0,
     );
-    fireEvent.click(screen.getByRole("button", { name: "All groups" }));
+    fireEvent.click(screen.getByRole("button", { name: "Every group" }));
     expect(document.querySelectorAll(".matrix__row--match").length).toBe(0);
   });
 
@@ -2883,15 +3214,17 @@ describe("App", () => {
   });
   // scenario: The mission reveal and the reveal show use one publish dialog
 
-  it("takes the host from the publish dialog to the comments", async () => {
+  it("states the album without a comment demand in the publish dialog", async () => {
     setUrl("?demo=1&view=reveal&state=reveal-ready&stream=0&dialog=publish");
     render(<App />);
     const dialog = await screen.findByRole("dialog", { name: "Publish the reveal?" });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Open comments" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await waitFor(() =>
-      expect(document.activeElement).toHaveAccessibleName("Comments and answers"),
-    );
+    expect(within(dialog).getByText(/The album has \d+ tracks?\./)).toBeInTheDocument();
+    expect(
+      within(dialog).queryByText(/Check every comment first/i),
+    ).toBeNull();
+    expect(
+      within(dialog).queryByRole("button", { name: "Open comments" }),
+    ).toBeNull();
   });
 
   it("does not open the publish dialog while publishing is blocked", async () => {
@@ -2910,7 +3243,7 @@ describe("App", () => {
     setUrl("?demo=1&view=reveal&stream=0&state=dense");
     render(<App />);
     await screen.findByRole("button", { name: /Show names|Hide names/ });
-    const summary = await screen.findByText(/10 turns still need a decision/i);
+    const summary = await screen.findByText(/10 tracks still need a decision/i);
     const album = screen.getByRole("navigation", { name: "Album order" });
     const list = document.getElementById("publish-blockers");
     expect(list).not.toBeNull();
@@ -2972,11 +3305,28 @@ describe("App", () => {
     });
     expect(fixes).toHaveLength(4);
     fireEvent.click(fixes[0]!);
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(await screen.findByLabelText("Track title")).toHaveValue("");
-    await waitFor(() =>
-      expect(document.activeElement).toHaveAttribute("id", "reveal-title"),
+    // MSW-254: the title field is in this dialog, and the dialog stays open.
+    const field = within(dialog).getByLabelText("Title for track 1");
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(
+      screen.getByRole("dialog", { name: "Publish the reveal?" }),
+    ).toBeInTheDocument();
+  });
+
+  it("names a track in the publish dialog while names are hidden", async () => {
+    // stream defaults to hidden; the warning must not send the host to Show
+    // names, which covers the dialog and publishes identities.
+    setUrl(
+      "?demo=1&view=reveal&state=reveal-ready&titles=missing&dialog=publish",
     );
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Publish the reveal?",
+    });
+    expect(dialog).not.toHaveTextContent(/Show names/i);
+    expect(
+      within(dialog).getAllByRole("button", { name: "Name this track" }),
+    ).toHaveLength(4);
   });
 
   it("shows a recoverable error state", async () => {
@@ -3182,7 +3532,7 @@ describe("classic seed round", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Open Round 1" }));
     expect(
-      await screen.findByText("Round 1 is open. The pack is queued for delivery."),
+      await screen.findByText("Round 1 is open. The starter pack is queued for delivery."),
     ).toBeInTheDocument();
   });
 
@@ -3255,7 +3605,7 @@ describe("classic seed round", () => {
       within(dialog).getByText(/Seed intake stops and the roster locks/),
     ).toBeInTheDocument();
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Close and lock roster" }),
+      within(dialog).getByRole("button", { name: "Close joining" }),
     );
     expect(
       await screen.findByText(/Seed round closed\./),
@@ -3598,7 +3948,7 @@ describe("async queue", () => {
       ["Pause Kwame", "No offers until you resume them on Participants."],
       ["Pause Kwame 24 h", /^Offers to Kwame start again on /],
       ["Offer again", "Kwame gets SV76T6 again now."],
-      ["Dismiss", "Close this alert. The track stays in the queue."],
+      ["Close", "Close this alert. The track stays in the queue."],
     ] as const;
     for (const [name, consequence] of choices) {
       const button = within(card).getByRole("button", { name });
@@ -3608,11 +3958,12 @@ describe("async queue", () => {
     }
     expect(card.querySelector(".button--primary")).toBeNull();
     expect(within(card).queryByText(/not seen/)).toBeNull();
-    fireEvent.click(within(card).getByRole("button", { name: "Dismiss" }));
+    expect(within(card).queryByRole("button", { name: "Cancel" })).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Close" }));
     expect(await screen.findByText(/host action “ignore”/i)).toBeInTheDocument();
   });
 
-  it("dismisses every expiry in one step", async () => {
+  it("closes every expiry in one step", async () => {
     setUrl("?demo=1&state=expiry&view=mission");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Async Autumn Queue" });

@@ -14,7 +14,6 @@ Feature: Classic anonymous scheduling
     And no assignment gives a participant their own track
     And no participant receives the same track twice
 
-  @pending
   Scenario: A default classic event runs N total rounds
     Given a locked roster of 6 participants
     When the host creates a default classic event
@@ -75,7 +74,6 @@ Feature: Classic anonymous scheduling
     And the app asks the host to confirm that the cell stays empty
     And the app locks the schedule only after the host confirms
 
-  @pending
   Scenario: The plan check explains a round that cannot be complete
     Given a round has more tracks than people who can take them
     When the host locks the schedule

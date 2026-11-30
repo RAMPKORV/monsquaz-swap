@@ -3,7 +3,6 @@ Feature: Deadlines, reminders, and extensions
   A deadline is a prompt for the host.
   A deadline is not a silent auto-advance.
 
-  @pending
   Scenario: One classic round has one shared deadline
     Given the host opens an exchange round for 24 hours
     When the round opens
@@ -16,7 +15,6 @@ Feature: Deadlines, reminders, and extensions
     Then the round deadline is 48 hours after the open
     And every offer in that round uses that deadline
 
-  @pending
   Scenario: The host opens at most one round at a time
     Given a classic event with one open round
     When the host opens another round

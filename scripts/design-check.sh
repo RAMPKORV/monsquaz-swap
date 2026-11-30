@@ -13,9 +13,10 @@ if ! command -v pnpm >/dev/null 2>&1; then
   exit 1
 fi
 
-node --test scripts/design-rules.test.mjs scripts/tests/design-runs.test.mjs >/dev/null || {
+node --test scripts/design-rules.test.mjs scripts/tests/design-runs.test.mjs \
+  scripts/tests/token-parity.test.mjs >/dev/null || {
   echo "design: the rule unit tests failed." >&2
-  echo "design: run node --test scripts/design-rules.test.mjs scripts/tests/design-runs.test.mjs" >&2
+  echo "design: run node --test scripts/design-rules.test.mjs scripts/tests/design-runs.test.mjs scripts/tests/token-parity.test.mjs" >&2
   exit 1
 }
 

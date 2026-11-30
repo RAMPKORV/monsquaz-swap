@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { infeasibleFix, planChip } from "./Planner";
+import { infeasibleFix, planChip, planLegend } from "./Planner";
 
 describe("planChip", () => {
   // scenario: A committed schedule shows its empty cells
@@ -25,6 +25,24 @@ describe("planChip", () => {
         holeCount: 0,
       }),
     ).toEqual({ label: "Locked", tone: "ok" });
+  });
+});
+
+describe("planLegend", () => {
+  it("says R01 shows the seeder, not an editor", () => {
+    const lines = planLegend(true).join(" ");
+    expect(lines).toContain("R01 shows who seeded the track");
+    expect(lines).not.toContain("Each cell shows who edits");
+  });
+
+  it("defines Gap and the shuffle mark", () => {
+    const lines = planLegend(true).join(" ");
+    expect(lines).toContain("Gap means that no person holds");
+    expect(lines).toContain("shuffle mark");
+  });
+
+  it("drops the fill-in mark when a fill-in cannot start", () => {
+    expect(planLegend(false).join(" ")).not.toContain("shuffle mark");
   });
 });
 

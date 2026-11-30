@@ -1016,6 +1016,7 @@ fn an_unseeded_signup_becomes_a_fill_in() {
     );
 }
 
+// scenario: A second seed replaces the first before the deadline
 #[test]
 fn a_second_seed_replaces_the_first_before_the_deadline() {
     let fixture = Fixture::new(2, 0);
@@ -1024,6 +1025,11 @@ fn a_second_seed_replaces_the_first_before_the_deadline() {
         .unwrap()
         .into_iter()
         .find(|track| track.owner_id == user_id)
+        .unwrap();
+    let original_file = FileRepo::list_for_track(fixture.db.conn(), EVENT, &original.code)
+        .unwrap()
+        .into_iter()
+        .next()
         .unwrap();
     let outcome = join_with_seed(
         &fixture.db,
@@ -1050,6 +1056,35 @@ fn a_second_seed_replaces_the_first_before_the_deadline() {
     assert_eq!(files[0].sha256, sha256_hex(&seed_bytes(9)));
     let after = TrackRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
     assert_eq!(after.len(), 2);
+    assert_eq!(
+        after
+            .iter()
+            .find(|track| track.code == original.code)
+            .unwrap()
+            .owner_id,
+        user_id,
+        "the replacement keeps the same owner"
+    );
+    assert_eq!(
+        fixture.store.read(&original_file.sha256).unwrap(),
+        seed_bytes(0),
+        "the old seed stays in the host vault"
+    );
+    let entries = AuditRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    let replacement = entries
+        .iter()
+        .find(|entry| {
+            entry.action == "Seed replaced"
+                && entry.subject.as_deref() == Some(original.code.as_str())
+        })
+        .expect("the replacement is in the audit log");
+    assert_eq!(replacement.actor, "Participant");
+    assert!(replacement.detail_json.contains(&user_id));
+    assert!(
+        replacement
+            .detail_json
+            .contains(&sha256_hex(&seed_bytes(9)))
+    );
 }
 
 #[test]
@@ -1215,6 +1250,7 @@ async fn offers_and_claims_cross_the_discord_port() {
     assert_eq!(files[0].file.filename, format!("{track_code}.it"));
 }
 
+// scenario: The host opens at most one round at a time
 #[test]
 fn rounds_open_in_order_and_only_once() {
     let fixture = Fixture::new(3, 0);
@@ -1231,6 +1267,15 @@ fn rounds_open_in_order_and_only_once() {
     ));
 
     fixture.open(0);
+    let blocked = open_round(&fixture.db, EVENT, 1, T4).unwrap_err();
+    assert!(matches!(
+        blocked,
+        EngineError::RoundNotResolved { round: 0 }
+    ));
+    assert!(
+        blocked.to_string().contains("still has active assignments"),
+        "{blocked}"
+    );
     let duplicate = open_round(&fixture.db, EVENT, 0, T4).unwrap_err();
     assert!(matches!(
         duplicate,
@@ -2306,6 +2351,7 @@ async fn the_deadline_tick_is_idempotent_and_marks_overdue_without_moving_the_tr
 // scenario: A clock jump delivers each missed reminder once
 // scenario: Reminders follow the percentage ladder
 
+// scenario: Reminders follow the percentage ladder
 #[tokio::test]
 async fn the_reminder_ladder_sends_each_step_once_in_order() {
     use swap_engine::tick_deadlines;
@@ -2337,8 +2383,11 @@ async fn the_reminder_ladder_sends_each_step_once_in_order() {
     .unwrap();
 
     assert_eq!(tick_deadlines(&fixture.db, base + 10).unwrap().reminders, 0);
-    // One clock jump past 95% must deliver 50, 80, and 95 once, in order.
-    assert_eq!(tick_deadlines(&fixture.db, base + 96).unwrap().reminders, 3);
+    // One step per threshold, each once, in order. A late tick never sends
+    // two steps in the same minute.
+    assert_eq!(tick_deadlines(&fixture.db, base + 50).unwrap().reminders, 1);
+    assert_eq!(tick_deadlines(&fixture.db, base + 80).unwrap().reminders, 1);
+    assert_eq!(tick_deadlines(&fixture.db, base + 96).unwrap().reminders, 1);
     let discord = swap_discord::FakeDiscord::new();
     dispatch_pending(&fixture.db, &fixture.store, &discord, base + 96, 100)
         .await
@@ -2350,6 +2399,8 @@ async fn the_reminder_ladder_sends_each_step_once_in_order() {
         .filter(|text| text.contains(&track_code) && text.contains("of your time is gone"))
         .collect();
     assert_eq!(steps.len(), 3, "{steps:?}");
+    let distinct: std::collections::HashSet<&String> = steps.iter().collect();
+    assert_eq!(distinct.len(), 3, "each reminder is its own message");
     assert!(steps[0].contains("50%"), "{}", steps[0]);
     assert!(steps[1].contains("80%"), "{}", steps[1]);
     assert!(steps[2].contains("95%"), "{}", steps[2]);
@@ -2357,6 +2408,12 @@ async fn the_reminder_ladder_sends_each_step_once_in_order() {
         steps
             .iter()
             .all(|text| text.contains("Send your file here before"))
+    );
+    assert!(
+        steps
+            .iter()
+            .all(|text| !text.contains("quiet hours deferred")),
+        "{steps:?}"
     );
     assert_eq!(tick_deadlines(&fixture.db, base + 97).unwrap().reminders, 0);
 
@@ -2390,6 +2447,55 @@ async fn the_reminder_ladder_sends_each_step_once_in_order() {
     let last = timeline.last().unwrap();
     assert!(last.contains("has passed"), "{last}");
     assert!(last.contains("Send your file here"), "{last}");
+    assert!(last.contains("press Extend for more time"), "{last}");
+    assert!(!last.contains("time button"), "{last}");
+}
+
+#[tokio::test]
+async fn a_late_tick_sends_only_the_latest_reminder() {
+    use swap_engine::tick_deadlines;
+
+    let base = T4;
+    let settings = EventSettings {
+        round_window_secs: 100,
+        final_round_window_secs: 100,
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(3, 0, settings);
+    fixture
+        .db
+        .conn()
+        .execute("UPDATE participants SET timezone = 'Asia/Tokyo'", [])
+        .unwrap();
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open(0);
+    let (user_id, assignment_id, track_code) = offers[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        base,
+    )
+    .unwrap();
+    // A late tick finds all three steps due, outside quiet hours.
+    assert_eq!(tick_deadlines(&fixture.db, base + 96).unwrap().reminders, 1);
+    let discord = swap_discord::FakeDiscord::new();
+    dispatch_pending(&fixture.db, &fixture.store, &discord, base + 96, 100)
+        .await
+        .unwrap();
+    let steps: Vec<String> = discord
+        .sent_dms()
+        .into_iter()
+        .map(|dm| dm.message.content)
+        .filter(|text| text.contains(&track_code) && text.contains("of your time is gone"))
+        .collect();
+    assert_eq!(steps.len(), 1, "{steps:?}");
+    assert!(steps[0].contains("95%"), "{}", steps[0]);
+    assert!(!steps[0].contains("quiet hours deferred"), "{}", steps[0]);
+    assert_eq!(tick_deadlines(&fixture.db, base + 97).unwrap().reminders, 0);
 }
 
 // scenario: Quiet hours delay a non-urgent reminder
@@ -2461,8 +2567,8 @@ fn quiet_hours_can_be_turned_off() {
     assert_eq!(tick_deadlines(&fixture.db, base + 50).unwrap().reminders, 1);
 }
 
-#[test]
-fn reminders_catch_up_once_after_quiet_hours() {
+#[tokio::test]
+async fn reminders_catch_up_once_after_quiet_hours() {
     use swap_engine::tick_deadlines;
 
     let base = 25_130_i64;
@@ -2487,8 +2593,26 @@ fn reminders_catch_up_once_after_quiet_hours() {
     .unwrap();
     assert_eq!(tick_deadlines(&fixture.db, base + 20).unwrap().reminders, 0);
     assert_eq!(tick_deadlines(&fixture.db, base + 50).unwrap().reminders, 0);
-    // Every missed step is delivered once, in order, after quiet hours.
-    assert_eq!(tick_deadlines(&fixture.db, base + 99).unwrap().reminders, 3);
+    // Quiet hours held three steps. One message arrives, the latest step,
+    // and it says why (MSW-251).
+    assert_eq!(tick_deadlines(&fixture.db, base + 99).unwrap().reminders, 1);
+    let discord = swap_discord::FakeDiscord::new();
+    dispatch_pending(&fixture.db, &fixture.store, &discord, base + 99, 100)
+        .await
+        .unwrap();
+    let reminders: Vec<String> = discord
+        .sent_dms()
+        .into_iter()
+        .map(|dm| dm.message.content)
+        .filter(|text| text.contains("of your time is gone"))
+        .collect();
+    assert_eq!(reminders.len(), 1, "{reminders:?}");
+    assert!(reminders[0].contains("95%"), "{}", reminders[0]);
+    assert!(
+        reminders[0].contains("Your quiet hours deferred this reminder."),
+        "{}",
+        reminders[0]
+    );
     assert_eq!(tick_deadlines(&fixture.db, base + 99).unwrap().reminders, 0);
 }
 
@@ -3486,6 +3610,13 @@ fn the_reveal_package_carries_titles_comments_and_credits() {
     assert_eq!(track.comments[1].body, "Thank you for a generous night.");
     assert_eq!(track.comments[1].participant_id, "host");
     assert_eq!(track.comments[1].author_name, "Host");
+    // The host previews the exact channel post before the publish.
+    assert_eq!(package.posts.len(), 1);
+    let post = &package.posts[0];
+    assert!(post.starts_with(&format!("{} — reveal", package.event_name)));
+    assert!(post.contains("**Midnight Draft**"));
+    assert!(post.contains("A great bassline."));
+    assert!(post.contains("Host: Thank you for a generous night."));
     assert!(track.versions.iter().any(|version| {
         version.version == 2
             && version.final_version
@@ -3554,7 +3685,8 @@ fn the_final_holder_is_asked_for_a_title_once() {
         T6,
     )
     .unwrap();
-    assert_eq!(first.effects.len(), 3);
+    // The receipt, the seed owner's notice, and the title ask and fallback.
+    assert_eq!(first.effects.len(), 4);
     assert!(first.effects.iter().any(|effect| {
         matches!(effect, Effect::Prompt { content, action: Some(_), .. } if content.contains("Name the track"))
     }));
@@ -4162,7 +4294,7 @@ async fn a_join_command_creates_a_signed_up_participant() {
     assert!(discord.sent_dms().iter().any(|dm| {
         dm.message
             .content
-            .starts_with("You're in. Your starter pack arrives in this chat")
+            .starts_with("Test Swap: You're in. Your starter pack arrives in this chat")
     }));
 }
 
@@ -4548,6 +4680,7 @@ async fn a_reference_track_event_asks_for_the_style_not_the_audio() {
     assert!(files[0].file.caption.contains("Do not use its audio"));
 }
 
+// scenario: A late seed waits for host approval
 #[test]
 fn a_late_seed_is_held_and_the_host_can_accept_it() {
     let fixture = Fixture::new(2, 0);
@@ -4569,9 +4702,46 @@ fn a_late_seed_is_held_and_the_host_can_accept_it() {
     )
     .unwrap();
     assert!(outcome.held);
+    let held_dm = outcome
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Dm { content, .. } => Some(content.clone()),
+            _ => None,
+        })
+        .expect("the held seed sends one DM");
+    assert!(held_dm.contains("arrived after the deadline"), "{held_dm}");
+    assert!(held_dm.contains("The host must approve it"), "{held_dm}");
     let held = pending_late_seeds(&fixture.db, EVENT).unwrap();
     assert_eq!(held.len(), 1);
     assert_eq!(held[0].user_id, user_id);
+
+    // The host can also reject a late seed before the close.
+    let rejected = join_with_seed(
+        &fixture.db,
+        &fixture.store,
+        &PassthroughPreparer,
+        &JoinRequest {
+            event_id: EVENT,
+            user_id: &user(3),
+            display_name: "Later Person",
+            timezone: "Europe/Stockholm",
+            max_handoffs: 20,
+            filename: "seed.it",
+            bytes: &seed_bytes(23),
+        },
+        T0 + 2_000_000,
+    )
+    .unwrap();
+    assert!(rejected.held);
+    reject_late_seed(
+        &fixture.db,
+        EVENT,
+        rejected.late_seed_id.as_deref().unwrap(),
+        "the roster is full",
+        T0 + 2_000_001,
+    )
+    .unwrap();
 
     accept_late_seed(&fixture.db, EVENT, &held[0].id, T0 + 2_000_001).unwrap();
     assert!(pending_late_seeds(&fixture.db, EVENT).unwrap().is_empty());
@@ -4579,6 +4749,7 @@ fn a_late_seed_is_held_and_the_host_can_accept_it() {
     assert_eq!(locked.active, 3);
 }
 
+// scenario: One classic round has one shared deadline
 #[test]
 fn a_classic_round_has_one_shared_deadline_and_a_final_48_hours() {
     let fixture = Fixture::new(4, 0);
@@ -4591,10 +4762,62 @@ fn a_classic_round_has_one_shared_deadline_and_a_final_48_hours() {
         .due_at
         .unwrap();
     assert_eq!(due, T4 + 86_400);
+    for (_, assignment_id, _) in &first {
+        assert_eq!(
+            AssignmentRepo::get(fixture.db.conn(), assignment_id)
+                .unwrap()
+                .unwrap()
+                .due_at,
+            Some(due),
+            "every offer in the round shares one deadline"
+        );
+    }
     let round = RoundRepo::get(fixture.db.conn(), EVENT, 2)
         .unwrap()
         .unwrap();
     assert_eq!(round.deadline_at, Some(T4 + 86_400));
+
+    // A claim before the deadline uses the same edit deadline.
+    let (claimed_user, claimed_id, _) = &first[0];
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        claimed_id,
+        claimed_user,
+        T4 + 1,
+    )
+    .unwrap();
+    assert_eq!(
+        AssignmentRepo::get(fixture.db.conn(), claimed_id)
+            .unwrap()
+            .unwrap()
+            .due_at,
+        Some(due)
+    );
+
+    // The bot states that deadline as a Discord timestamp.
+    let discord = swap_discord::FakeDiscord::new();
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(dispatch_pending(
+            &fixture.db,
+            &fixture.store,
+            &discord,
+            T4,
+            100,
+        ))
+        .unwrap();
+    assert!(
+        discord
+            .sent_dms()
+            .iter()
+            .any(|dm| dm.message.content.contains(&format!("<t:{due}:f>"))),
+        "the offer names the shared deadline"
+    );
+
     for (user_id, assignment_id, _) in &first {
         skip(&fixture.db, EVENT, user_id, T4 + 10).unwrap();
         let _ = assignment_id;

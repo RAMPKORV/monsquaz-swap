@@ -5,7 +5,7 @@ describe("lengthSummary", () => {
   it("uses seeds minus one without a cap", () => {
     expect(lengthSummary(6, null, "Classic")).toMatchObject({
       headline: "6 seeds so far → 6 rounds",
-      rounds: "R01 seeds · R02–R06 exchanges",
+      rounds: "R01 seeds · R02–R06 editing",
       detail: "Each participant edits each of the 5 other tracks once.",
       warning: null,
       exchangeRounds: 5,
@@ -16,9 +16,9 @@ describe("lengthSummary", () => {
   it("honors a valid cap", () => {
     expect(lengthSummary(6, 3, "Classic")).toMatchObject({
       headline: "6 seeds so far → 4 rounds",
-      rounds: "R01 seeds · R02–R04 exchanges",
+      rounds: "R01 seeds · R02–R04 editing",
       detail:
-        "You capped exchanges at 3, so each participant edits 3 of the 5 other tracks.",
+        "You capped editing rounds at 3, so each participant edits 3 of the 5 other tracks.",
       warning: null,
       exchangeRounds: 3,
     });
@@ -27,9 +27,9 @@ describe("lengthSummary", () => {
   it("warns about a cap above seeds minus one", () => {
     const summary = lengthSummary(6, 8, "Classic");
     expect(summary?.exchangeRounds).toBe(5);
-    expect(summary?.rounds).toBe("R01 seeds · R02–R06 exchanges");
+    expect(summary?.rounds).toBe("R01 seeds · R02–R06 editing");
     expect(summary?.warning).toBe(
-      "You planned 8 exchange rounds. 6 seeds allow at most 5. Lower the cap or wait for more seeds.",
+      "You planned 8 editing rounds. 6 seeds allow at most 5. Lower the cap or wait for more seeds.",
     );
   });
 
@@ -43,7 +43,7 @@ describe("lengthSummary", () => {
     expect(lengthSummary(1, null, "Classic")).toMatchObject({
       headline: "1 seed so far → 1 round",
       rounds: "R01 seeds",
-      detail: "Exchanges start when two seeds are in.",
+      detail: "Editing rounds start when two seeds are in.",
       exchangeRounds: 0,
     });
   });

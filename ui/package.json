@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "lint:scss": "node ../scripts/lint-scss.mjs",
     "e2e": "playwright test"
   },
   "dependencies": {
@@ -29,7 +30,12 @@
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^6.3.0",
     "jsdom": "^31.0.1",
+    "postcss-scss": "^4.0.9",
     "sass-embedded": "^1.108.2",
+    "stylelint": "^18.1.0",
+    "stylelint-config-standard-scss": "^18.0.0",
+    "stylelint-declaration-strict-value": "^1.13.0",
+    "stylelint-order": "^9.0.0",
     "typescript": "~7.0.2",
     "vite": "^8.3.8",
     "vitest": "^5.1.1"

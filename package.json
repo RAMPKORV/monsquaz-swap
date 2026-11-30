@@ -9,6 +9,7 @@
     "build": "pnpm --dir ui build",
     "typecheck": "pnpm --dir ui typecheck",
     "test": "pnpm --dir ui test",
+    "lint:scss": "pnpm --dir ui lint:scss",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build"

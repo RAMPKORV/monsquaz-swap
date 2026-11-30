@@ -39,6 +39,7 @@ if ! command -v pnpm >/dev/null 2>&1; then
 fi
 pnpm --dir ui typecheck
 pnpm --dir ui test
+pnpm --dir ui lint:scss
 # src-tauri embeds ui/dist at compile time through generate_context!.
 pnpm --dir ui build
 

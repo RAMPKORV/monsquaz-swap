@@ -1,0 +1,65 @@
+.filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.search {
+  position: relative;
+  flex: 1;
+  min-width: 180px;
+}
+
+.search svg {
+  position: absolute;
+  top: 50%;
+  left: 9px;
+  color: var(--faint);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.input--search {
+  padding-left: 32px;
+}
+
+.select-wrap {
+  min-width: 150px;
+}
+
+.filter-count {
+  flex: none;
+  padding-right: 4px;
+  color: var(--faint);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.table-card {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.table-card--bounded {
+  max-height: max(240px, calc(100vh - 330px));
+  overflow: auto;
+}
+
+.table-card--bounded:focus-visible,
+.matrix-scroll:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+/* A bounded table shows that more rows wait below (MSW-220). */
+.table-scroll-cue {
+  margin: var(--space-1) 0 0;
+  color: var(--faint);
+  font-size: var(--text-xs);
+}

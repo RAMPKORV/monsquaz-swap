@@ -1,0 +1,17 @@
+/* Programmatic focus targets (headings, notes, main) keep focus for AT
+   without a visible ring. A roving grid cell with tabindex -1 keeps its
+   ring: it is a control. */
+:is(h1, h2, h3, p, main, section, [role="status"], [role="alert"])[tabindex="-1"]:focus,
+:is(h1, h2, h3, p, main, section, [role="status"], [role="alert"])[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
+.infeasible-panel__reasons {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding-left: 16px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}

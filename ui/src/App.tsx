@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import packageInfo from "../package.json";
 import { save as saveDialog } from "@tauri-apps/plugin-dialog";
-import "./App.css";
+import "./App.scss";
 import {
   Button,
   ErrorState,

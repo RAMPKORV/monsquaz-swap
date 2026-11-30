@@ -1,0 +1,219 @@
+@media (max-width: 640px) {
+  /* The step strip gets its own row, so no label is cut in half (MSW-236). */
+  .sidebar {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .sidebar__top {
+    order: 0;
+  }
+
+  .sidebar__bottom {
+    order: 1;
+    margin-left: auto;
+  }
+
+  .sidebar__scroll {
+    order: 2;
+    flex: 1 0 100%;
+    overflow: visible;
+  }
+
+  .sidebar__scroll .nav {
+    width: auto;
+    flex-wrap: wrap;
+  }
+
+  .sidebar__scroll .nav-item {
+    flex: 1 1 auto;
+  }
+
+  .topbar__event .eyebrow {
+    display: none;
+  }
+
+  .topbar-status__phase {
+    display: none;
+  }
+
+  .content {
+    padding: 12px 12px 0;
+  }
+
+  /* At the narrowest width the event steps wrap in two rows. A sideways
+     scroller cut the last word of a step ("3 Sch"), so nothing is hidden. */
+  .sidebar__scroll {
+    overflow: visible;
+  }
+
+  .sidebar__scroll .nav {
+    width: auto;
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .page-header h1 {
+    font-size: var(--text-xl);
+  }
+
+  .bot-mapping,
+  .bot-saved-map {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bot-confirm {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .next-action {
+    padding: 12px;
+  }
+
+  .next-action__actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .timeline,
+  .skeleton-timeline {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .decision {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .decision__side {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .activity {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .wizard-steps {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wizard-step {
+    border-bottom: 1px solid var(--line);
+  }
+
+  .choice-row,
+  .review-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .review-grid > div:nth-child(2n) {
+    border-left: 0;
+  }
+
+  .review-grid > div:nth-child(2) {
+    border-top: 1px solid var(--line);
+  }
+
+  .people-summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .people-summary .fact {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .people-summary .fact:first-child {
+    border-top: 0;
+  }
+
+  .people-table thead {
+    display: none;
+  }
+
+  .people-table,
+  .people-table tbody,
+  .people-table tr,
+  .people-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .people-table tr {
+    padding: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .people-table td {
+    padding: 4px 0;
+    border: 0;
+  }
+
+  .people-table tr:last-child {
+    border-bottom: 0;
+  }
+
+  .people-table .cell-label {
+    display: block;
+    margin-top: 4px;
+    color: var(--faint);
+    font-size: var(--text-xs);
+  }
+
+  .people-table .person-cell {
+    margin-bottom: 4px;
+  }
+
+  /* A stacked row is a two-column card: the person and the menu share the
+     header line, the facts sit in two columns below, Tracks included. */
+  .people-table tr {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-3);
+  }
+
+  .people-table td:first-child {
+    grid-column: 1 / -1;
+    padding-right: 40px;
+  }
+
+  .people-table .col-tracks {
+    width: auto;
+    text-align: left;
+  }
+
+  .people-table .col-action {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: auto;
+  }
+
+  .theme-options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .danger-zone__row,
+  .first-run__action {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .first-run {
+    padding: 12px;
+  }
+
+  .toast {
+    margin: 0 8px 8px;
+  }
+
+  .matrix {
+    min-width: 640px;
+  }
+}

@@ -1,0 +1,145 @@
+.reveal-credits li {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: var(--text-md);
+  overflow-wrap: anywhere;
+}
+
+.reveal-credits li > span:first-child {
+  color: var(--faint);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.reveal-credits__seed strong {
+  font-weight: 600;
+}
+
+.reveal-credits__marks {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.badge--info {
+  border-color: color-mix(in srgb, var(--action-text) 45%, transparent);
+  color: var(--action-text);
+}
+
+.reveal-comments li {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.reveal-comments p {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-md);
+}
+
+.reveal-comments .button {
+  align-self: flex-start;
+}
+
+.reveal-tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.reveal-tool {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.reveal-tool__fieldset {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.reveal-tool__fieldset > legend {
+  padding: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.reveal-tool__hint {
+  color: var(--faint);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.reveal-tool__row {
+  display: flex;
+  gap: 8px;
+}
+
+/* Author and Kind: each label sits above its select. Both fields share the
+   row and can shrink, so a long option never pushes past the card. */
+.reveal-tool__fieldset .reveal-tool__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.reveal-tool__pair {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.reveal-tool__pair .input {
+  width: 100%;
+  min-width: 0;
+}
+
+.reveal-tool textarea {
+  resize: vertical;
+}
+
+.reveal-tool .button {
+  align-self: flex-start;
+}
+
+.reveal-audio__note,
+.reveal-audio__error {
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.reveal-audio__note {
+  color: var(--faint);
+}
+
+.reveal-audio__error {
+  color: var(--danger);
+}

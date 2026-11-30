@@ -1,0 +1,143 @@
+.seed-round-row .field {
+  flex: 1;
+  margin: 0;
+}
+
+
+
+
+
+
+.advanced-settings {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+}
+
+.advanced-settings > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+}
+
+.advanced-settings > summary::-webkit-details-marker {
+  display: none;
+}
+
+.advanced-settings[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+.advanced-settings .form-grid {
+  margin-top: 12px;
+}
+
+.field-help--danger {
+  color: var(--danger);
+}
+
+/* Two notes in a row keep the prose rhythm. */
+.field-help + .field-help {
+  margin-top: var(--space-2);
+}
+
+/* A legend or summary keeps its help close. */
+.choice-field > legend + * {
+  margin-top: var(--space-1);
+}
+
+.advanced-settings > summary + * {
+  margin-top: var(--space-2);
+}
+
+/* A fieldset body follows the card rhythm. */
+.choice-field > :not(legend) + * {
+  margin-top: var(--space-3);
+}
+
+.queue--quiet > div:not(.queue__empty-mark) {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.bot-guide ol {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+
+.seed-round-actions {
+  flex-wrap: wrap;
+}
+
+.warning > div {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A warning that stacks a headline, a sentence, and a control. The flex gap
+   keeps the text rhythm that the design gate checks. */
+.untitled-warning {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.seed-round-row--field {
+  align-items: flex-start;
+}
+
+.seed-round-row--field > .button {
+  margin-top: 24px;
+}
+
+.seed-round-card .card__subtitle {
+  max-width: 72ch;
+}
+
+.away-list {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.away-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-md);
+}
+
+.people-table .header-actions {
+  flex-wrap: nowrap;
+}
+
+.matrix-gap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  padding: 4px 8px;
+  border: 1px dashed var(--warn);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--warn);
+  font-size: var(--text-xs);
+}
+
+.matrix-gap--action {
+  cursor: pointer;
+}

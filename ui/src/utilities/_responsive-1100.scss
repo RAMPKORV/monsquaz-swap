@@ -1,0 +1,71 @@
+@media (max-width: 1100px) {
+  .command-trigger span,
+  .command-trigger kbd {
+    display: none;
+  }
+
+  .reveal-header {
+    flex-direction: column;
+  }
+
+  .reveal-header__actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .reveal-layout {
+    grid-template-columns: minmax(200px, 240px) minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .reveal-track-head {
+    flex-direction: column;
+  }
+
+  .reveal-audio-grid,
+  .reveal-tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* The audit table has seven columns. Below 1100 px it becomes labelled
+     cards, so a reason keeps a readable line length instead of a column six
+     characters wide (MSW-237). */
+  .audit-table thead {
+    display: none;
+  }
+
+  .audit-table,
+  .audit-table tbody,
+  .audit-table tr,
+  .audit-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .audit-table tr {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .audit-table td {
+    padding: 4px 0;
+    border: 0;
+    max-width: none;
+  }
+
+  .audit-table tr:last-child {
+    border-bottom: 0;
+  }
+
+  .audit-table .cell-label {
+    display: block;
+    margin-top: 4px;
+    color: var(--faint);
+    font-size: var(--text-xs);
+  }
+
+  /* A stacked audit card skips a fact that has no value (MSW-220). */
+  .audit-table td.cell-empty {
+    display: none;
+  }
+}

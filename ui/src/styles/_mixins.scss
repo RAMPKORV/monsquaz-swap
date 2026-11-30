@@ -1,0 +1,47 @@
+// Shared mixins (docs/CSS_STANDARD.md). A mixin emits declarations only: no
+// selector, no raw color. A partial that emits CSS is used once; this file
+// emits nothing.
+@use "sass:map";
+@use "breakpoints" as bp;
+
+// The one visible focus style.
+@mixin focus-ring($offset: 2px) {
+  outline: 2px solid var(--focus);
+  outline-offset: $offset;
+}
+
+// Shared button and field box.
+@mixin control($height) {
+  min-height: $height;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius-sm);
+}
+
+// Vertical flex with a token gap.
+@mixin stack($gap) {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: $gap;
+}
+
+// Horizontal flex with a token gap.
+@mixin cluster($gap) {
+  display: flex;
+  align-items: center;
+  gap: $gap;
+}
+
+// One approved breakpoint. `short` is a height query.
+@mixin media($name) {
+  @if $name == short {
+    @media (max-height: map.get(bp.$breakpoints, short)) {
+      @content;
+    }
+  } @else {
+    @media (max-width: map.get(bp.$breakpoints, $name)) {
+      @content;
+    }
+  }
+}

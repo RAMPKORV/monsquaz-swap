@@ -1,0 +1,141 @@
+/* ------------------------------------------------------ round patterns */
+
+/* One column set for every row, so each round's cells have the same width. */
+.rounds__list {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) auto;
+  column-gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.round-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-height: 30px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+}
+
+.round-row:first-child {
+  border-top: 0;
+}
+
+.round-row__label {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.round-row--current .round-row__label {
+  color: var(--text);
+}
+
+.round-row__counts {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.round-row--head {
+  min-height: 0;
+  border-top: 0;
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
+.round-row--head .round-row__counts {
+  color: var(--faint);
+  font-family: inherit;
+}
+
+.round-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  list-style: none;
+}
+
+.round-legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.round-row--current .round-row__counts {
+  color: var(--text);
+}
+
+.round-row--planned,
+.round-row--planned .round-row__planned {
+  color: var(--faint);
+}
+
+.round-row__planned {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.round-bar {
+  display: flex;
+  overflow: hidden;
+  gap: 4px;
+  align-items: stretch;
+  height: 10px;
+}
+
+.round-cell {
+  flex: 1 1 0;
+  min-width: 4px;
+  border-radius: 0;
+  background: var(--surface-3);
+}
+
+.round-cell--submitted {
+  background: var(--ok);
+}
+
+.round-cell--working {
+  border: 1px solid var(--action-text);
+  background: transparent;
+}
+
+.round-cell--offered {
+  border: 1px dashed var(--action-text);
+  background: transparent;
+}
+
+.round-cell--gap {
+  border: 1px solid var(--line-strong);
+  background: repeating-linear-gradient(
+    135deg,
+    var(--surface-3) 0 3px,
+    var(--surface) 3px 6px
+  );
+}
+
+.round-cell--planned {
+  background: var(--surface-2);
+}
+
+.facts__zone {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
+.facts__zone svg {
+  flex: none;
+}

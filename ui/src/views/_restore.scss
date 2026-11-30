@@ -1,0 +1,236 @@
+.restore-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.restore-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+}
+
+.restore-option:hover:not(.restore-option--selected):not(.restore-option--damaged),
+.restore-option--hover {
+  background: var(--surface-3);
+}
+
+.restore-option--selected {
+  border-color: var(--action-text);
+  background: var(--action-soft);
+}
+
+.restore-option--damaged {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+/* Forced colors drop the tinted backgrounds: every option keeps a visible
+   border, and the chosen one uses the system highlight. */
+@media (forced-colors: active) {
+  .restore-option {
+    border-color: CanvasText;
+  }
+
+  .restore-option--selected {
+    border: 2px solid Highlight;
+  }
+}
+
+.restore-option input[type="radio"] {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin-top: 4px;
+  appearance: none;
+  border: 2px solid var(--field-line);
+  border-radius: 50%;
+  accent-color: var(--action);
+  background: var(--surface);
+}
+
+.restore-option input[type="radio"]:checked {
+  border-color: var(--action-text);
+  background: radial-gradient(
+    circle,
+    var(--action-text) 0 3px,
+    var(--surface) 3.5px
+  );
+}
+
+.restore-option input[type="radio"]:focus-visible {
+  outline: 2px solid var(--action-text);
+  outline-offset: 2px;
+}
+
+.restore-option input[type="radio"]:disabled {
+  border-color: var(--danger);
+  cursor: not-allowed;
+}
+
+.restore-option__damaged {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.restore-option span {
+  min-width: 0;
+}
+
+@media (forced-colors: active) {
+  .restore-option {
+    border-color: Canvas;
+  }
+  .restore-option--selected {
+    border-color: Highlight;
+    background: Canvas;
+  }
+  .restore-option--damaged {
+    border-color: Highlight;
+    background: Canvas;
+  }
+  .restore-option input[type="radio"]:checked {
+    border: 4px solid Highlight;
+    background: Canvas;
+  }
+  .restore-option input[type="radio"]:focus-visible {
+    outline: 2px solid Highlight;
+  }
+}
+
+.restore-events {
+  margin: 0;
+  padding-left: 16px;
+  list-style: disc;
+}
+
+.muted {
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
+.matrix-filter-status {
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
+.dialog__step-title {
+  margin: 4px 0 0;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 650;
+}
+
+/* The app moves focus here after a check, so the ring shows for that too. */
+.dialog__step-title:focus {
+  outline: 2px solid var(--action-text);
+  outline-offset: 2px;
+}
+
+.restore-check__actions {
+  margin-top: var(--space-3);
+}
+
+/* The waiting check shows motion, not a percentage: Discord does not say how
+   many messages remain. The bar rests in view when motion is frozen. */
+.restore-check {
+  align-items: flex-start;
+}
+
+.restore-check__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.restore-check__title {
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 650;
+}
+
+.restore-check__progress {
+  position: relative;
+  overflow: hidden;
+  width: min(100%, 320px);
+  height: 6px;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+.restore-check__bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 38%;
+  border-radius: inherit;
+  background: var(--warn);
+  animation: restore-check-sweep 1.6s ease-in-out infinite;
+}
+
+@keyframes restore-check-sweep {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(180%);
+  }
+}
+
+.restore-check__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: var(--space-2);
+}
+
+.dialog__body--scroll-cue {
+  padding-bottom: 48px;
+  scroll-padding-bottom: 48px;
+  scrollbar-gutter: stable;
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
+  /* A soft edge shows there is more, without fading a control. */
+  box-shadow: inset 0 -12px 10px -10px var(--scrim);
+}
+
+.dialog__body--scroll-cue::-webkit-scrollbar {
+  width: 8px;
+}
+
+.dialog__body--scroll-cue::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--line-strong);
+}
+
+@media (max-width: 1180px) {
+  .bot-lock {
+    align-items: flex-start;
+  }
+  .bot-lock__actions {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 640px) {
+  .backup-history__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .backup-history__time {
+    text-align: left;
+  }
+}

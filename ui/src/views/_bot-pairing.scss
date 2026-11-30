@@ -1,0 +1,131 @@
+.bot-mapping {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.bot-mapping > .field:first-child {
+  grid-column: 1 / -1;
+}
+
+/* The same-channel note spans the mapping form. */
+.bot-channel-note {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.bot-fallback {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.bot-fallback input {
+  margin-top: 4px;
+  accent-color: var(--action);
+}
+
+.bot-fallback small {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.bot-test {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.field-error {
+  margin-top: 8px;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
+.field-error code {
+  margin-left: 4px;
+  padding: 4px 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.bot-remove {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.bot-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  color: var(--ok);
+  font-size: var(--text-sm);
+}
+
+.bot-notice > span {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.bot-notice--warn {
+  color: var(--warn);
+}
+
+.bot-wait {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.bot-wait__copy {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.bot-wait__title {
+  margin-bottom: 4px;
+  font-size: var(--text-sm);
+}
+
+.bot-wait__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bot-notice > svg,
+.warning svg {
+  flex: none;
+  margin-top: 0;
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+}

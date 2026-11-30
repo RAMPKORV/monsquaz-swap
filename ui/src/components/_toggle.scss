@@ -1,0 +1,95 @@
+/* The card padding is the space at a list's open ends. */
+.toggle-row:first-child {
+  padding-top: 0;
+}
+
+.toggle-row:last-child,
+.channel-map__row:last-child,
+.backup-history__row:last-child {
+  padding-bottom: 0;
+}
+
+.toggle {
+  position: relative;
+  width: 40px;
+  height: 24px;
+  flex: none;
+  padding: 0;
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  cursor: pointer;
+}
+
+.toggle__thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-pill);
+  background: var(--muted);
+}
+
+.toggle--on {
+  border-color: var(--action);
+  background: var(--action);
+}
+
+.toggle--on .toggle__thumb {
+  background: var(--action-ink);
+  transform: translateX(16px);
+}
+
+.theme-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.theme-option,
+.choice-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+.theme-option:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.theme-option--active,
+.choice-card--active {
+  border-color: var(--action-text);
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.theme-option strong,
+.wizard-step strong,
+.choice-card strong {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.theme-option small,
+.choice-card small {
+  color: var(--faint);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+}
+
+.theme-option__check,
+.choice-card > svg:last-child {
+  margin-left: auto;
+  flex: none;
+  color: var(--action-text);
+}

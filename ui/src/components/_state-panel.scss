@@ -1,0 +1,109 @@
+/* The page header already draws the line above a state panel. */
+.page-header + .state-panel {
+  border-top: 0;
+}
+
+.state-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 220px;
+  padding: 32px 24px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+}
+
+.state-panel__icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: var(--faint);
+}
+
+.state-panel h1:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+  border-radius: var(--radius-sm);
+}
+
+.state-panel h1,
+.dialog__header h2 {
+  font-size: var(--text-xl);
+  font-weight: 800;
+}
+
+.state-panel p {
+  max-width: 52ch;
+  color: var(--muted);
+  font-size: var(--text-md);
+}
+
+.state-panel__action {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.state-panel--error .state-panel__icon {
+  color: var(--danger);
+}
+
+.error-code {
+  margin-top: var(--space-2);
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
+.error-code code {
+  padding: 4px 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+}
+
+.link-button {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.save-state {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--faint);
+  font-size: var(--text-sm);
+}
+
+.save-state--warn {
+  color: var(--warn);
+}
+
+.view > form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.settings-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

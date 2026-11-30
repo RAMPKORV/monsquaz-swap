@@ -1,0 +1,152 @@
+.dialog__busy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.dialog__busy-icon {
+  animation: dialog-busy-spin 1s linear infinite;
+}
+
+@keyframes dialog-busy-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog__busy-icon {
+    animation: none;
+  }
+}
+
+.toast {
+  /* The toast lives in its own grid row under the page. It never floats over
+     the content, so it cannot cover the footer or a primary action. */
+  position: static;
+  grid-area: toast;
+  justify-self: end;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: min(420px, calc(100vw - 32px));
+  margin: 0 16px 12px;
+  padding: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-dialog);
+  color: var(--text);
+  font-size: var(--text-md);
+  /* The timer pauses while the pointer is over the toast, so the toast must
+     take pointer events. It is small and sits at the screen corner. */
+  pointer-events: auto;
+  /* The toast leaves at once. It has no exit animation, so a reduced-motion
+     user sees the same instant dismissal as everyone else. */
+}
+
+.toast > svg {
+  flex: none;
+  margin-top: 0;
+  color: var(--ok);
+}
+
+.toast--error {
+  border-color: var(--danger);
+}
+
+.toast--error > svg {
+  color: var(--danger);
+}
+
+/* The live regions hold the toast but take no box of their own. */
+.toast-region {
+  display: contents;
+}
+
+.toast__close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  margin: 0 0 0 auto;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--faint);
+  cursor: pointer;
+}
+
+.toast__close:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.skeleton {
+  display: inline-block;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(
+    90deg,
+    var(--skeleton) 0%,
+    var(--skeleton-shine) 45%,
+    var(--skeleton) 100%
+  );
+  background-size: 220% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+.skeleton--title {
+  border-radius: var(--radius-sm);
+}
+
+.skeleton-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+
+
+.skeleton-row {
+  display: grid;
+  grid-template-columns: 100px 70px 130px 80px minmax(0, 1fr) 60px;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.skeleton-row:last-child {
+  border-bottom: 0;
+}
+
+.skeleton-filter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px 90px;
+  gap: 8px;
+  align-items: center;
+}
+
+.skeleton-header-row {
+  display: grid;
+  grid-template-columns: 100px 70px 130px 80px minmax(0, 1fr) 60px;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 120% 0;
+  }
+
+  to {
+    background-position: -120% 0;
+  }
+}

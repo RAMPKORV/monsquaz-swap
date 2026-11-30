@@ -180,6 +180,7 @@ export function initialView(): ViewKey {
     "reveal",
     "audit",
     "settings",
+    "help",
   ];
   return allowed.includes(value as ViewKey) ? (value as ViewKey) : "mission";
 }

@@ -548,7 +548,7 @@ async fn the_reveal_dms_each_participant_their_credits_once() {
     let (user_id, content) = dms[0];
     assert_eq!(user_id, &round[1].0);
     assert!(content.contains("Track title 1"), "{content}");
-    assert!(content.contains("you edited"), "{content}");
+    assert!(content.contains("You edited:"), "{content}");
     assert!(content.contains("<#reveal-channel>"), "{content}");
     assert!(!content.contains(leaver_track), "{content}");
     assert!(!content.contains("Track title 0"), "{content}");

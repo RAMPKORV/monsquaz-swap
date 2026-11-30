@@ -288,9 +288,9 @@ impl PendingDelivery {
                 sha256,
                 ..
             } => format!("file:{track_code}:{user_id}:{sha256}"),
-            Self::Pack {
-                user_id, sha256, ..
-            } => format!("pack:{user_id}:{sha256}"),
+            // One starter pack per person and event, whatever the file hash
+            // of a re-upload. The join and the seed round can both ask.
+            Self::Pack { user_id, .. } => format!("pack:{user_id}"),
             Self::Channel {
                 channel_id,
                 content,
@@ -447,7 +447,7 @@ pub fn offer_content(due_at: i64) -> String {
 }
 
 /// The private answer to the offer's "What happens?" button.
-pub const OFFER_EXPLANATION: &str = "Claim it and the file arrives. Change it, send it back. Skip uses your turn: you never get this track again.";
+pub const OFFER_EXPLANATION: &str = "Claim it and the file arrives. Change it, send it back. Skip uses your turn: you never get this track again. If you do nothing, the offer expires and you lose nothing.";
 
 /// The caption of the track file after a claim. Restore recovery reads it
 /// back as a claim (D-090), so keep the start `Track <code>. Your turn`.
@@ -1419,6 +1419,17 @@ mod tests {
     }
 
     #[test]
+    fn the_offer_explanation_says_what_doing_nothing_costs() {
+        assert!(
+            OFFER_EXPLANATION
+                .ends_with("If you do nothing, the offer expires and you lose nothing."),
+            "{OFFER_EXPLANATION}"
+        );
+        // The explanation is private and carries no deadline.
+        assert!(!OFFER_EXPLANATION.contains("<t:"), "{OFFER_EXPLANATION}");
+    }
+
+    #[test]
     fn the_offer_has_one_decision_and_a_private_explanation() {
         let buttons = offer_buttons("evt-1", "a0123456789abcdef");
         let labels: Vec<&str> = buttons.iter().map(|button| button.label.as_str()).collect();
@@ -1463,6 +1474,25 @@ mod tests {
             skip_receipt("S7F3A", false),
             "You skipped track S7F3A. You are done with this track."
         );
+    }
+
+    #[test]
+    fn a_starter_pack_is_one_message_per_person_and_event() {
+        let first = PendingDelivery::Pack {
+            user_id: "u1".to_string(),
+            filename: "pack.zip".to_string(),
+            sha256: "a".repeat(64),
+            caption: "Starter pack pack.zip.".to_string(),
+        };
+        // A re-upload has other bytes and another hash.
+        let second = PendingDelivery::Pack {
+            user_id: "u1".to_string(),
+            filename: "pack.zip".to_string(),
+            sha256: "b".repeat(64),
+            caption: "Starter pack pack.zip.".to_string(),
+        };
+        assert_eq!(first.dedupe_key(10), second.dedupe_key(20));
+        assert_eq!(first.dedupe_key(10), "pack:u1");
     }
 
     #[tokio::test]

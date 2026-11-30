@@ -301,6 +301,28 @@ mod tests {
     }
 
     #[test]
+    fn the_starter_pack_copy_passes() {
+        let text = "Starter pack pack.zip.\n1. Open the zip and load the template in your tracker.\n2. Make one track and export it as .it.\n3. Send that one file here before <t:1764412800:f>.";
+        assert_eq!(participant_copy_defects(text), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn the_offer_says_what_doing_nothing_costs() {
+        // The offer is one line. The private explanation holds the outcome
+        // of doing nothing, after the cost of a skip.
+        let offer = "A track for you. Due <t:1764412800:f>.";
+        assert_eq!(copy_defects(offer), Vec::<&str>::new());
+        let explanation = "Claim it and the file arrives. Change it, send it back. Skip uses your turn: you never get this track again. If you do nothing, the offer expires and you lose nothing.";
+        assert_eq!(participant_copy_defects(explanation), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_reveal_dm_with_titles_and_the_seed_owner_passes() {
+        let text = "Sunday Swap is live — the reveal is here.\n\nYou edited:\n• **Midnight Draft** — started by Mira.\n• Track S7F3A — started by Jonas.\n\nEvery track and all credits are in <#900000000000000012>. A track without a title keeps its code.";
+        assert_eq!(participant_copy_defects(text), Vec::<&str>::new());
+    }
+
+    #[test]
     fn a_discord_timestamp_passes() {
         assert!(copy_defects("Claim before <t:1764412800:f>.").is_empty());
     }

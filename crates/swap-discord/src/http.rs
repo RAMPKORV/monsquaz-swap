@@ -564,6 +564,31 @@ impl DiscordPort for HttpDiscordPort {
         Ok(())
     }
 
+    async fn reply_message(
+        &self,
+        interaction: &InteractionRef,
+        reply: InteractionReply,
+    ) -> Result<(), DiscordError> {
+        let interaction_id = parse_id(&interaction.id)?;
+        let components = components(&reply.buttons, &reply.selects);
+        let response = InteractionResponse {
+            kind: InteractionResponseType::ChannelMessageWithSource,
+            data: Some(InteractionResponseData {
+                allowed_mentions: Some(AllowedMentions::default()),
+                components: (!components.is_empty()).then_some(components),
+                content: Some(reply.content),
+                ..InteractionResponseData::default()
+            }),
+        };
+        let application = Id::<ApplicationMarker>::new(1);
+        self.http
+            .interaction(application)
+            .create_response(interaction_id, interaction.token(), &response)
+            .await
+            .map_err(map_http_error)?;
+        Ok(())
+    }
+
     async fn show_modal(
         &self,
         interaction: &InteractionRef,

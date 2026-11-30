@@ -40,7 +40,8 @@ export type Scenario =
   | "quiet"
   | "published"
   | "leave"
-  | "stranded";
+  | "stranded"
+  | "untitled";
 
 export type MissionControl = {
   firstRun: boolean;

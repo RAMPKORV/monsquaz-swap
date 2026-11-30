@@ -241,7 +241,7 @@ async fn the_offer_explains_itself_in_a_private_answer() {
     let reply = last_reply(&discord);
     assert_eq!(
         reply.content,
-        "Claim it and the file arrives. Change it, send it back. Skip uses your turn: you never get this track again."
+        "Claim it and the file arrives. Change it, send it back. Skip uses your turn: you never get this track again. If you do nothing, the offer expires and you lose nothing."
     );
     assert_eq!(discord.sent_dms().len(), before, "the answer stays private");
 }
@@ -610,6 +610,15 @@ fn signup_open() -> Fixture {
     })
 }
 
+/// A flexible event with 20 rounds. The picker offers 1 to 20 here.
+fn signup_open_flexible() -> Fixture {
+    signup_open_with(EventSettings {
+        rounds: Some(20),
+        handoff_policy: Some("Flexible".to_string()),
+        ..EventSettings::default()
+    })
+}
+
 fn signup_open_with(settings: EventSettings) -> Fixture {
     let directory = tempfile::tempdir().unwrap();
     let store = BlobStore::new(directory.path().join("blobs"));
@@ -655,13 +664,16 @@ fn claim_cap_audits(db: &Arc<Mutex<Db>>) -> usize {
         .count()
 }
 
-/// The last answer to a component press: an in-place edit, else an
-/// ephemeral reply.
+/// The last answer to a component press: an in-place edit, else a new
+/// visible message, else an ephemeral reply.
 fn last_answer(discord: &FakeDiscord) -> swap_discord::OutboundMessage {
     if let Some(update) = discord.updates().last() {
         return update.message.clone();
     }
-    let reply = discord.ephemeral_replies().last().unwrap().reply.clone();
+    let reply = match discord.visible_replies().last() {
+        Some(visible) => visible.reply.clone(),
+        None => discord.ephemeral_replies().last().unwrap().reply.clone(),
+    };
     swap_discord::OutboundMessage {
         content: reply.content,
         buttons: reply.buttons,
@@ -726,8 +738,9 @@ async fn join_offers_two_choices_and_keeps_maximum_by_default() {
         join.content
     );
     assert!(
+        join.content.contains("You will edit 4 tracks."),
+        "{}",
         join.content
-            .contains("You will edit up to 20 tracks; want fewer?")
     );
     assert!(
         join.content.contains("one tracker module (up to 20 MiB)"),
@@ -749,11 +762,150 @@ async fn join_offers_two_choices_and_keeps_maximum_by_default() {
     let answer = last_answer(&discord);
     assert_eq!(
         answer.content,
-        "You will edit at most 20 tracks. Send your seed here when you are ready."
+        "You will edit at most 4 tracks. Send your seed here when you are ready."
     );
     assert!(answer.buttons.is_empty() && answer.selects.is_empty());
-    assert_eq!(participant(&db, user_id).max_handoffs, 20);
+    assert_eq!(participant(&db, user_id).max_handoffs, 4);
     assert_eq!(claim_cap_audits(&db), 0, "the default is no change");
+}
+
+/// The join DM and the picker read the same bounds, so one event never shows
+/// two different numbers.
+#[tokio::test]
+async fn the_join_names_the_same_bounds_as_the_picker() {
+    // A strict 4-round event: 4 to 4.
+    {
+        let (service, discord, _db, _directory) = service(signup_open());
+        command(&service, "user-09", SlashCommand::Join).await;
+        let join = last_dm_message(&discord, "user-09");
+        assert!(
+            join.content.contains("You will edit 4 tracks."),
+            "{}",
+            join.content
+        );
+        press(
+            &service,
+            "user-09",
+            &button(&join.buttons, "Set a lower limit").custom_id,
+        )
+        .await;
+        let picker = last_answer(&discord);
+        let values = picker_values(&picker);
+        assert_eq!(values.first().map(String::as_str), Some("4"));
+        assert_eq!(values.last().map(String::as_str), Some("4"));
+    }
+
+    // A flexible 12-round event: 1 to 12.
+    {
+        let (service, discord, _db, _directory) = service(signup_open_with(EventSettings {
+            rounds: Some(12),
+            handoff_policy: Some("Flexible".to_string()),
+            ..EventSettings::default()
+        }));
+        command(&service, "user-09", SlashCommand::Join).await;
+        let join = last_dm_message(&discord, "user-09");
+        assert!(
+            join.content
+                .contains("You will edit up to 12 tracks; the lowest is 1."),
+            "{}",
+            join.content
+        );
+        press(
+            &service,
+            "user-09",
+            &button(&join.buttons, "Set a lower limit").custom_id,
+        )
+        .await;
+        let picker = last_answer(&discord);
+        let values = picker_values(&picker);
+        assert_eq!(values.first().map(String::as_str), Some("1"));
+        assert_eq!(values.last().map(String::as_str), Some("12"));
+    }
+}
+
+#[tokio::test]
+async fn the_claim_cap_answer_keeps_the_join_message() {
+    let (service, discord, db, _directory) = service(signup_open());
+    let user_id = "user-09";
+    command(&service, user_id, SlashCommand::Join).await;
+    let join = last_dm_message(&discord, user_id);
+    assert!(join.content.starts_with("You're in."));
+
+    let open = button(&join.buttons, "Set a lower limit").custom_id.clone();
+    press(&service, user_id, &open).await;
+    assert!(
+        discord.updates().is_empty(),
+        "the picker is a new message, not an edit of the join message"
+    );
+    let picker = last_answer(&discord);
+    assert!(picker.content.contains("How many tracks will you edit?"));
+
+    let value = button(&picker.buttons, "4").custom_id.clone();
+    press(&service, user_id, &value).await;
+    assert_eq!(
+        last_answer(&discord).content,
+        "You will edit at most 4 tracks. Send your seed here when you are ready."
+    );
+    assert_eq!(participant(&db, user_id).max_handoffs, 4);
+    assert!(
+        discord
+            .sent_dms()
+            .iter()
+            .any(|sent| sent.user_id.0 == user_id
+                && sent.message.content.starts_with("You're in.")),
+        "the join message stays as the record"
+    );
+    assert!(
+        discord
+            .updates()
+            .iter()
+            .all(|update| !update.message.content.contains("You're in.")),
+        "no edit removes the join message"
+    );
+}
+
+/// A person who joins twice, and a bot that restarts, get one starter pack.
+#[tokio::test]
+async fn a_reconnect_does_not_send_the_starter_pack_twice() {
+    let fixture = signup_open();
+    let store = fixture.store.clone();
+    let discord = Arc::new(FakeDiscord::new());
+    let db = Arc::new(Mutex::new(fixture.db));
+    let service = InboundService::new(
+        db.clone(),
+        store.clone(),
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        Arc::new(FakeAttachmentFetcher::new()),
+        Arc::new(FixedClock(T5)),
+    );
+    let user_id = "user-09";
+    command(&service, user_id, SlashCommand::Join).await;
+    assert_eq!(discord.sent_files().len(), 1, "the join sends one pack");
+
+    command(&service, user_id, SlashCommand::Join).await;
+    assert_eq!(
+        discord.sent_files().len(),
+        1,
+        "a second join sends no second pack"
+    );
+
+    let restarted = InboundService::new(
+        db,
+        store,
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        Arc::new(FakeAttachmentFetcher::new()),
+        Arc::new(FixedClock(T5 + 10_000)),
+    );
+    restarted.mark_backfill_pending();
+    restarted.retry_backfill().await.unwrap();
+    restarted.drain_pending().await.unwrap();
+    assert_eq!(
+        discord.sent_files().len(),
+        1,
+        "a restart sends no second pack"
+    );
 }
 
 #[tokio::test]
@@ -776,8 +928,64 @@ async fn the_join_names_the_payload_upload_limit() {
     assert!(join.content.contains("up to 10 MiB"), "{}", join.content);
 }
 
+/// Every value that the picker offers, from the select or the buttons.
+fn picker_values(message: &swap_discord::OutboundMessage) -> Vec<String> {
+    if let Some(select) = message.selects.first() {
+        return select
+            .options
+            .iter()
+            .map(|option| option.label.clone())
+            .collect();
+    }
+    message
+        .buttons
+        .iter()
+        .map(|choice| choice.label.clone())
+        .filter(|label| label != "Other number…")
+        .collect()
+}
+
+#[test]
+fn the_lower_limit_starts_at_the_minimum_that_fills_the_schedule() {
+    use swap_engine::Mode;
+    use swap_engine::preferences::{limit_picker, maximum_tracks, minimum_tracks};
+
+    let strict = EventSettings {
+        rounds: Some(4),
+        ..EventSettings::default()
+    };
+    let flexible = EventSettings {
+        rounds: Some(4),
+        handoff_policy: Some("Flexible".to_string()),
+        ..EventSettings::default()
+    };
+    let asynchronous = EventSettings {
+        mode: Mode::Async,
+        rounds: Some(4),
+        ..EventSettings::default()
+    };
+    for settings in [strict, flexible, asynchronous] {
+        let minimum = minimum_tracks(&settings);
+        let maximum = maximum_tracks(&settings);
+        assert_eq!(maximum, 4, "the event has 4 rounds");
+        let (buttons, selects) = limit_picker(EVENT, "user-09", minimum, maximum);
+        let message = swap_discord::OutboundMessage {
+            selects,
+            nonce: None,
+            content: String::new(),
+            buttons,
+        };
+        let values = picker_values(&message);
+        assert_eq!(
+            values.first().map(String::as_str),
+            Some(minimum.to_string().as_str()),
+            "the lowest offer is the derived minimum"
+        );
+    }
+}
+
 #[tokio::test]
-async fn lower_limit_opens_a_select_for_a_wide_range() {
+async fn the_lower_limit_picker_offers_no_value_that_breaks_coverage() {
     let (service, discord, _db, _directory) = service(signup_open());
     let user_id = "user-09";
     command(&service, user_id, SlashCommand::Join).await;
@@ -789,20 +997,17 @@ async fn lower_limit_opens_a_select_for_a_wide_range() {
     .clone();
     press(&service, user_id, &open).await;
     let picker = last_answer(&discord);
-    assert!(picker.content.contains("Pick a number from 4 to 20."));
-    assert_eq!(picker.selects.len(), 1);
-    let options: Vec<String> = picker.selects[0]
-        .options
-        .iter()
-        .map(|option| option.label.clone())
-        .collect();
-    assert_eq!(options, (4..=20).map(|n| n.to_string()).collect::<Vec<_>>());
-    assert_eq!(labels(&picker.buttons), ["Other number…"]);
+    assert!(
+        picker.content.contains("Pick a number from 4 to 4."),
+        "{}",
+        picker.content
+    );
+    assert_eq!(picker_values(&picker), ["4"]);
 }
 
 #[tokio::test]
 async fn a_select_sets_the_claim_cap_and_says_at_most() {
-    let (service, discord, db, _directory) = service(signup_open());
+    let (service, discord, db, _directory) = service(signup_open_flexible());
     let user_id = "user-09";
     command(&service, user_id, SlashCommand::Join).await;
     let open = button(
@@ -825,7 +1030,7 @@ async fn a_select_sets_the_claim_cap_and_says_at_most() {
 
 #[tokio::test]
 async fn other_number_opens_a_modal_and_sets_the_claim_cap() {
-    let (service, discord, db, _directory) = service(signup_open());
+    let (service, discord, db, _directory) = service(signup_open_flexible());
     let user_id = "user-09";
     command(&service, user_id, SlashCommand::Join).await;
     let open = button(
@@ -883,10 +1088,43 @@ async fn a_bad_limit_shows_one_validation_message() {
     let answer = last_answer(&discord);
     assert_eq!(
         answer.content,
-        "Pick a whole number from 4 to 20.\n\nSend your seed here when you are ready. How many tracks will you edit? Pick a number from 4 to 20."
+        "Pick a whole number from 4 to 4.\n\nSend your seed here when you are ready. How many tracks will you edit? Pick a number from 4 to 4."
     );
-    assert_eq!(answer.selects.len(), 1);
-    assert_eq!(participant(&db, user_id).max_handoffs, 20);
+    assert_eq!(participant(&db, user_id).max_handoffs, 4);
+}
+
+#[tokio::test]
+async fn a_limit_below_the_minimum_is_refused_with_the_reason() {
+    let (service, discord, db, _directory) = service(signup_open());
+    let user_id = "user-09";
+    command(&service, user_id, SlashCommand::Join).await;
+    let open = button(
+        &last_dm_message(&discord, user_id).buttons,
+        "Set a lower limit",
+    )
+    .custom_id
+    .clone();
+    press(&service, user_id, &open).await;
+    let other = button(&last_answer(&discord).buttons, "Other number…")
+        .custom_id
+        .clone();
+    press_modal(
+        &service,
+        user_id,
+        &other,
+        swap_engine::preferences::LIMIT_FIELD,
+        "1",
+    )
+    .await;
+    let answer = last_answer(&discord);
+    assert!(
+        answer
+            .content
+            .contains("This event needs 4 rounds from everyone; the lowest limit is 4."),
+        "{}",
+        answer.content
+    );
+    assert_eq!(participant(&db, user_id).max_handoffs, 4);
 }
 
 #[tokio::test]
@@ -906,10 +1144,7 @@ async fn the_lower_limit_menu_uses_buttons_for_a_small_range() {
     press(&service, user_id, &open).await;
     let picker = last_answer(&discord);
     assert!(picker.selects.is_empty());
-    assert_eq!(
-        labels(&picker.buttons),
-        ["17", "18", "19", "20", "Other number…"]
-    );
+    assert_eq!(labels(&picker.buttons), ["17", "Other number…"]);
 }
 
 // scenario: The member picks a timezone by region and zone
@@ -987,7 +1222,7 @@ async fn an_async_join_asks_nothing_and_names_the_host() {
 // scenario: The status command offers to change the choices
 #[tokio::test]
 async fn status_offers_both_changes_before_the_signups_close() {
-    let (service, discord, _db, _directory) = service(signup_open());
+    let (service, discord, _db, _directory) = service(signup_open_flexible());
     command(&service, "user-09", SlashCommand::Join).await;
     command(&service, "user-09", SlashCommand::Status).await;
     let status = last_dm_message(&discord, "user-09");
@@ -1075,7 +1310,7 @@ async fn an_old_limit_button_does_nothing_after_close() {
         );
         assert!(answer.buttons.is_empty());
     }
-    assert_eq!(participant(&db, user_id).max_handoffs, 20);
+    assert_eq!(participant(&db, user_id).max_handoffs, 4);
     assert_eq!(claim_cap_audits(&db), 0);
 }
 
@@ -1505,8 +1740,8 @@ async fn another_member_cannot_use_a_participants_buttons() {
         last_reply(&discord).content,
         "These buttons belong to another participant. Nothing changed."
     );
-    assert_eq!(participant(&db, "user-09").max_handoffs, 20);
-    assert_eq!(participant(&db, "user-10").max_handoffs, 20);
+    assert_eq!(participant(&db, "user-09").max_handoffs, 4);
+    assert_eq!(participant(&db, "user-10").max_handoffs, 4);
     assert_eq!(
         last_reply(&discord).content,
         "These buttons belong to another participant. Nothing changed."

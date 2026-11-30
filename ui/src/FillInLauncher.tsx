@@ -613,6 +613,7 @@ export function FillInLauncher({
   }
 
   const empty = !loading && !loadError && candidates.length === 0;
+  const canPass = empty && (review?.passable ?? false);
   const dueValid =
     !customDue ||
     (Number.isFinite(zonedEpoch(dueInput, timezone)) &&
@@ -656,8 +657,9 @@ export function FillInLauncher({
         empty ? (
           <>
             <p className="dialog__footer-note">
-              Passing ends this round for the track. It goes on unchanged when
-              the next round opens. You cannot undo it.
+              {canPass
+                ? "Passing ends this round for the track. It goes on unchanged when the next round opens. You cannot undo it."
+                : "No action is available from this dialog. Close it and resolve the turn from the mission card."}
             </p>
             <Button
               id="fill-in-cancel"
@@ -667,14 +669,16 @@ export function FillInLauncher({
             >
               Cancel
             </Button>
-            <Button
-              id="fill-in-pass"
-              variant="danger"
-              onClick={() => setConfirmPass(true)}
-              disabled={busy}
-            >
-              Pass unchanged
-            </Button>
+            {canPass ? (
+              <Button
+                id="fill-in-pass"
+                variant="danger"
+                onClick={() => setConfirmPass(true)}
+                disabled={busy}
+              >
+                Pass unchanged
+              </Button>
+            ) : null}
           </>
         ) : (
           <>

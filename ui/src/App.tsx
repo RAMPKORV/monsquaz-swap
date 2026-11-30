@@ -191,6 +191,14 @@ export default function App() {
       new URLSearchParams(window.location.search).get("stream") !== "0"
     );
   });
+  // A published reveal shows the published data (names) unless the host hid
+  // them for screen sharing. The preview stays hidden by default (MSW-243).
+  const streamSafeChosen = useRef(false);
+  useEffect(() => {
+    if (revealPackage?.published && !streamSafeChosen.current) {
+      setStreamSafe(false);
+    }
+  }, [revealPackage?.published]);
   const [settings, setSettings] = useState<HostSettings | null>(null);
   const [originalSettings, setOriginalSettings] =
     useState<HostSettings | null>(null);
@@ -1353,7 +1361,10 @@ export default function App() {
         data={revealPackage}
         streamSafe={streamSafe}
         audio={mission?.audio}
-        onStreamSafeChange={setStreamSafe}
+        onStreamSafeChange={(value) => {
+          streamSafeChosen.current = true;
+          setStreamSafe(value);
+        }}
         onAction={(message) => {
           if (message === "Open event setup") {
             void notify(message);
@@ -1424,9 +1435,18 @@ export default function App() {
             if (!revealed.published) {
               return { published: false, blocked: revealed.blocked };
             }
+            // The screen reports the package's own publish state. Forcing
+            // `published` here once claimed a reveal that the package still
+            // showed as a preview (MSW-243).
             const packageData = await loadRevealPackage(scenario);
             if (packageData) {
-              setRevealPackage({ ...packageData, published: true });
+              setRevealPackage(packageData);
+            }
+            if (!packageData?.published) {
+              return {
+                published: false,
+                blocked: packageData?.publishBlockers ?? [],
+              };
             }
             setView("reveal");
             return { published: true, blocked: [] };

@@ -48,7 +48,7 @@ pub use engine::{
     async_release_wall_times, claim, create_event, create_event_in, create_event_with_secret,
     decide_deadline, decide_expiry, decide_extension, dispatch_async_release, dispatch_async_wave,
     edit_plan_assignment, event_status, expire_offer, extend_after_outage, extend_seed_deadline,
-    generate_schedule, join_with_seed, late_seed_feasibility, list_availability, lock_roster,
+    generate_schedule, host_passed_slots, join_with_seed, late_seed_feasibility, list_availability, lock_roster,
     move_round_deadline, next_async_release, open_decisions, open_round, open_seed_round,
     outage_held_tracks, participant_schedule, pending_late_seeds, plan_edit_candidates,
     record_online, recover_outage, redact_track_comment, reject_late_seed, rejoin_note,
@@ -61,7 +61,7 @@ pub use engine::{
 };
 pub use fill_in::{
     FillInCandidate, FillInIneligible, FillInOutcome, FillInReview, FillInTier, WaitingFillIn,
-    assign_fill_in, fill_in_available, fill_in_candidates, fill_in_review,
+    assign_fill_in, fill_in_available, fill_in_candidates, fill_in_passable, fill_in_review,
 };
 pub use fill_in_chain::{
     AUTO_CHAIN_OFFERS, FillInListOutcome, pass_fill_in_unchanged, start_fill_in_list,

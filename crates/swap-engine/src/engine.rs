@@ -6361,9 +6361,15 @@ pub fn decide_deadline(
             let extension_secs = assignment.extension_secs + extra;
             let new_due = if round_model == 1 && !is_fill_in_turn(&assignment.event_id, &assignment)
             {
+                // MSW-243: a deadline that passed days ago must not stay in the
+                // past. The extension always gives at least its hours from now.
                 RoundRepo::get(&transaction, &assignment.event_id, assignment.round + 2)?
                     .and_then(|round| round.deadline_at)
-                    .map(|deadline_at| (deadline_at + extension_secs).max(due_at + extra))
+                    .map(|deadline_at| {
+                        (deadline_at + extension_secs)
+                            .max(due_at + extra)
+                            .max(now + extra)
+                    })
                     .unwrap_or(due_at.max(now) + extra)
             } else {
                 due_at.max(now) + extra
@@ -6371,6 +6377,23 @@ pub fn decide_deadline(
             if !AssignmentRepo::set_due(&transaction, assignment_id, new_due, extension_secs, now)?
             {
                 return Err(EngineError::NoActiveAssignment);
+            }
+            if round_model == 1
+                && !is_fill_in_turn(&assignment.event_id, &assignment)
+                && let Some(round) =
+                    RoundRepo::get(&transaction, &assignment.event_id, assignment.round + 2)?
+                && round
+                    .deadline_at
+                    .is_none_or(|deadline_at| new_due > deadline_at)
+            {
+                // The round row carries the time the host sees. Without this
+                // move the mission keeps saying the old deadline passed.
+                RoundRepo::set_deadline(
+                    &transaction,
+                    &assignment.event_id,
+                    assignment.round + 2,
+                    new_due,
+                )?;
             }
             // MSW-212: an extension reopens the turn. Return it to claimed so
             // the next passed deadline opens a fresh decision, and reset the
@@ -7321,7 +7344,7 @@ pub(crate) fn unresolved_turns_conn(
 
 /// The slots that the host explicitly passed unchanged, keyed by domain round
 /// and track code. The audit entry is the durable record (MSW-213).
-pub(crate) fn host_passed_slots(
+pub fn host_passed_slots(
     conn: &Connection,
     event_id: &str,
 ) -> Result<std::collections::HashSet<(u32, String)>, EngineError> {

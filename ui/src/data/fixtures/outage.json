@@ -647,6 +647,7 @@
           "newDeadline": "28 Nov, 02:00",
           "outageFrom": 1795795200,
           "outageTo": 1795806000,
+          "passOnly": false,
           "requestedHours": null,
           "roundNo": null,
           "title": "The bot was offline for 3 hours",
@@ -731,6 +732,7 @@
       },
       "lateSeeds": [],
       "nextAction": null,
+      "passedTurns": [],
       "rounds": [
         {
           "cells": [

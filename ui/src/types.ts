@@ -58,6 +58,8 @@ export type MissionControl = {
   lateSeeds: LateSeed[];
   asyncOverview: AsyncOverview | null;
   rounds: RoundRow[];
+  /** Slots the host passed unchanged; their gap cards stay hidden (MSW-243). */
+  passedTurns?: { round: number; trackCode: string }[];
   audio: AudioStatus;
 };
 
@@ -205,6 +207,8 @@ export type FillInIneligible = {
 export type FillInReview = {
   candidates: FillInCandidate[];
   ineligible: FillInIneligible[];
+  /** The engine allows passing this track unchanged now (MSW-243). */
+  passable: boolean;
 };
 
 export type BotHealth = {
@@ -259,6 +263,8 @@ export type Decision = {
   /** The outage window of a welcome-back card (D-054). */
   outageFrom?: number | null;
   outageTo?: number | null;
+  /** No fill-in candidate exists, so the card offers the pass instead (MSW-243). */
+  passOnly?: boolean;
 };
 
 export type ActivityEntry = {

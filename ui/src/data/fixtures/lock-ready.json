@@ -242,6 +242,7 @@
           "newDeadline": null,
           "outageFrom": null,
           "outageTo": null,
+          "passOnly": false,
           "requestedHours": null,
           "roundNo": null,
           "title": "2 people still need a seed",
@@ -329,6 +330,7 @@
         "title": "Lock the roster",
         "tone": "attention"
       },
+      "passedTurns": [],
       "rounds": [
         {
           "cells": [

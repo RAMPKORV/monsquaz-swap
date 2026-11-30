@@ -835,10 +835,15 @@ describe("App", () => {
     expect(
       screen.queryByRole("button", { name: "Publish reveal" }),
     ).not.toBeInTheDocument();
+    // A published reveal shows the published names by default.
+    expect(
+      screen.getByRole("button", { name: "Hide names" }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Hide names" }));
     expect(
       screen.getByText(/names are hidden on this screen only/i),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Show names|Hide names/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Show names" }));
     const off = await screen.findByRole("dialog", {
       name: "Show names on screen?",
     });

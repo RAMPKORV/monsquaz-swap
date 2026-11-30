@@ -52,6 +52,16 @@ pub struct MissionControlDto {
     async_overview: Option<AsyncOverviewDto>,
     rounds: Vec<RoundRowDto>,
     audio: crate::audio::AudioStatusDto,
+    /// Slots the host passed unchanged. The queue hides their gap cards, so a
+    /// pass never reopens the same card (MSW-243).
+    passed_turns: Vec<PassedTurnDto>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PassedTurnDto {
+    round: u32,
+    track_code: String,
 }
 
 /// One round as a pattern row: one cell per track. R1 is the seed round.
@@ -390,6 +400,9 @@ struct DecisionDto {
     /// The outage window, on the welcome-back card (D-054).
     outage_from: Option<i64>,
     outage_to: Option<i64>,
+    /// No fill-in candidate exists, so the card offers the pass instead of an
+    /// appointment that cannot succeed (MSW-243).
+    pass_only: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -2487,6 +2500,7 @@ pub struct FillInIneligibleDto {
 pub struct FillInReviewDto {
     candidates: Vec<FillInCandidateDto>,
     ineligible: Vec<FillInIneligibleDto>,
+    passable: bool,
 }
 
 #[tauri::command]
@@ -2518,6 +2532,7 @@ pub async fn host_fill_in_review(
                     reason: person.reason,
                 })
                 .collect(),
+            passable: review.passable,
         })
     })
     .await
@@ -3118,6 +3133,24 @@ pub(crate) fn action_error(error: EngineError) -> String {
     match error {
         EngineError::Db(_) => ACTION_NOT_RECORDED.to_string(),
         other => other.to_string(),
+    }
+}
+
+/// "1 seed is in", "6 seeds are in".
+fn seeds_in(count: usize) -> String {
+    if count == 1 {
+        "1 seed is in".to_string()
+    } else {
+        format!("{count} seeds are in")
+    }
+}
+
+/// "1 person still needs a seed", "6 people still need a seed".
+fn people_need_seed(count: usize) -> String {
+    if count == 1 {
+        "1 person still needs a seed".to_string()
+    } else {
+        format!("{count} people still need a seed")
     }
 }
 
@@ -3726,6 +3759,7 @@ fn mission_control_with_health(
             late_seeds: Vec::new(),
             async_overview: None,
             rounds: Vec::new(),
+            passed_turns: Vec::new(),
         });
     };
     let event_summary = summary(db, &event)?;
@@ -3928,8 +3962,9 @@ fn mission_control_with_health(
                         .to_string()
                 } else {
                     format!(
-                        "{} seeds are in and {} people still need a seed. Locking closes seed intake, then you start the queue.",
-                        event_summary.tracks, missing
+                        "{} and {}. Locking closes seed intake, then you start the queue.",
+                        seeds_in(event_summary.tracks),
+                        people_need_seed(missing)
                     )
                 }
             } else if missing == 0 {
@@ -3937,8 +3972,9 @@ fn mission_control_with_health(
                     .to_string()
             } else {
                 format!(
-                    "{} seeds are in and {} people still need a seed. Locking closes seed intake; those people become fill-ins.",
-                    event_summary.tracks, missing
+                    "{} and {}. Locking closes seed intake; those people become fill-ins.",
+                    seeds_in(event_summary.tracks),
+                    people_need_seed(missing)
                 )
             },
             action_label: "Lock roster".to_string(),
@@ -3997,10 +4033,7 @@ fn mission_control_with_health(
         decisions.push(DecisionDto {
             id: "missing-seeds".to_string(),
             kind: "Seeds".to_string(),
-            title: format!(
-                "{} people still need a seed",
-                missing_seeds
-            ),
+            title: people_need_seed(missing_seeds),
             detail: "A person without a seed becomes a fill-in when the roster locks. You can wait or invite another seed.".to_string(),
             due: "Before roster lock".to_string(),
             action_label: "Review".to_string(),
@@ -4020,6 +4053,7 @@ fn mission_control_with_health(
             holder_strikes: 0,
             outage_from: None,
             outage_to: None,
+            pass_only: false,
         });
     }
     // A decision from an earlier phase is not a call to action. The reveal
@@ -4034,6 +4068,7 @@ fn mission_control_with_health(
             ParticipantRepo::list_for_event(db.conn(), &event.id).unwrap_or_default();
         for decision in open {
             let mut outage_shift = "by the outage length".to_string();
+            let mut pass_only = false;
             let assignment = decision
                 .assignment_id
                 .as_deref()
@@ -4080,6 +4115,9 @@ fn mission_control_with_health(
                             }
                         })
                         .collect();
+                pass_only = next.is_empty()
+                    && swap_engine::fill_in_passable(db, &event.id, &track_code, round_no)
+                        .unwrap_or(false);
                 (
                     "Fill-in",
                     format!("Track {track_code} needs a fill-in"),
@@ -4202,6 +4240,7 @@ fn mission_control_with_health(
                     })
                     .map(|state| state.strikes)
                     .unwrap_or(0),
+                pass_only,
                 outage_from: outage_window.map(|(from, _)| from),
                 outage_to: outage_window.map(|(_, to)| to),
             });
@@ -4391,6 +4430,15 @@ fn mission_control_with_health(
         None
     };
     let rounds = round_rows(db, &event, &event_summary)?;
+    let mut passed: Vec<(u32, String)> = swap_engine::host_passed_slots(db.conn(), &event.id)
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .collect();
+    passed.sort();
+    let passed_turns = passed
+        .into_iter()
+        .map(|(round, track_code)| PassedTurnDto { round, track_code })
+        .collect();
     Ok(MissionControlDto {
         first_run: false,
         event: Some(event_summary),
@@ -4409,6 +4457,7 @@ fn mission_control_with_health(
         async_overview,
         rounds,
         audio,
+        passed_turns,
     })
 }
 
@@ -5785,6 +5834,12 @@ mod tests {
         let mission = mission_control(&db, &SettingsDto::default()).unwrap();
         let summary = mission.event.as_ref().unwrap();
         assert_eq!(summary.phase, "rounds-complete");
+        // The passed slots stay off the mission queue after the pass.
+        assert_eq!(mission.passed_turns.len(), 3);
+        assert!(
+            mission.passed_turns.iter().all(|turn| turn.round == 2),
+            "every pass belongs to the open round"
+        );
         let blockers = publish_blockers(
             &db,
             &event_id,

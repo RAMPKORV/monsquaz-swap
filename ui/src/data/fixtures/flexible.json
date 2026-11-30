@@ -388,6 +388,7 @@
         "title": "Lock the schedule",
         "tone": "attention"
       },
+      "passedTurns": [],
       "rounds": [
         {
           "cells": [

@@ -240,6 +240,7 @@
         "title": "Open Round 1",
         "tone": "attention"
       },
+      "passedTurns": [],
       "rounds": [],
       "timeline": [
         {

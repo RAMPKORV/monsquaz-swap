@@ -61,7 +61,13 @@ keychain during a restore.
   display name with a per-event salted tombstone, removes future plan rows,
   keeps past credits and event files, and appends a hash-only audit entry.
   An active assignment blocks deletion until the host resolves it.
-- The host can delete an archived event. That flow is not implemented yet.
+- The host can delete one event from this computer. The delete removes the
+  event database rows, every stored version, the previews, and the app's own
+  recovery copies. A file that another event also uses stays. The backup
+  folder that the host selected is an export and stays. The app refuses the
+  delete while people can join, while a round is open, or while an offer is
+  live, and it names the action that resolves each block. One audit entry
+  survives the event and it names no participant.
 - The app reports what it removed and what it kept.
 - The bot owner ID and name are host setup data, not participant data. They
   identify the owner of the bot application, which is usually the host. The

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import type {
   AudioStatus,
   EventSummary,
@@ -6,9 +7,18 @@ import type {
   WriterStatus,
 } from "../types";
 import type { BotState } from "../botState";
-import { Button, Field, PageHeader, Skeleton, StatusChip, Toggle } from "../components";
+import {
+  Button,
+  Dialog,
+  Field,
+  PageHeader,
+  Skeleton,
+  StatusChip,
+  Toggle,
+} from "../components";
 import { Icon } from "../icons";
 import { BackupCard } from "./Backups";
+import { backupNow, describeHostError, isDemoMode } from "../data/client";
 
 /** Every IANA zone the platform knows, with the saved zone first if missing. */
 export function timezoneOptions(current: string): string[] {
@@ -64,11 +74,60 @@ export function SettingsView({
   mode?: EventSummary["mode"];
 }) {
   const [backupDialogOpen, setBackupDialogOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [deleteProblem, setDeleteProblem] = useState<string | null>(null);
+  const [deleteNotice, setDeleteNotice] = useState<string | null>(null);
+  const [deleteWarning, setDeleteWarning] = useState<string | null>(null);
   function update<K extends keyof HostSettings>(
     key: K,
     value: HostSettings[K],
   ) {
     onSettings({ ...settings, [key]: value });
+  }
+
+  // The command exists only in the desktop app. A demo or an empty install
+  // shows no control that cannot act.
+  const canDelete = mode !== undefined && !isDemoMode();
+
+  function closeDelete() {
+    if (deleteBusy || exporting) {
+      return;
+    }
+    setDeleteOpen(false);
+    setDeleteProblem(null);
+    setDeleteNotice(null);
+  }
+
+  async function exportFirst() {
+    setExporting(true);
+    setDeleteProblem(null);
+    try {
+      await backupNow();
+      setDeleteNotice("The backup is saved. You can delete the event now.");
+    } catch (error) {
+      setDeleteProblem(describeHostError(error).message);
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function deleteEventData() {
+    setDeleteBusy(true);
+    setDeleteProblem(null);
+    try {
+      const result = await invoke<{ warning: string | null }>(
+        "host_delete_event",
+      );
+      setDeleteOpen(false);
+      setDeleteWarning(result.warning);
+      onRestored();
+    } catch (error) {
+      setDeleteProblem(describeHostError(error).message);
+    } finally {
+      setDeleteBusy(false);
+    }
   }
 
   // One place says how the bot is: the shell derives it once, and the chip,
@@ -488,9 +547,103 @@ export function SettingsView({
             onDialogChange={setBackupDialogOpen}
             refreshToken={backupRefresh}
           />
+
+          {canDelete ? (
+            <section className="card" aria-labelledby="delete-event-title">
+              <div className="card__header">
+                <div>
+                  <h2 id="delete-event-title">Delete event data</h2>
+                  <p className="card__subtitle">
+                    Remove this event and its local files from this computer.
+                  </p>
+                </div>
+              </div>
+              <div className="bot-remove">
+                <div>
+                  <span className="field-label">Delete event data</span>
+                  <span className="field-help">
+                    Deletes the event database, every stored track version, the
+                    previews, and the app's local recovery copies. You cannot
+                    undo this.
+                  </span>
+                </div>
+                <Button
+                  variant="danger"
+                  icon="trash"
+                  onClick={() => {
+                    setDeleteProblem(null);
+                    setDeleteNotice(null);
+                    setDeleteOpen(true);
+                  }}
+                >
+                  Delete event data
+                </Button>
+              </div>
+              {deleteWarning ? (
+                <p className="save-state save-state--warn" role="status">
+                  <Icon name="alert" size={16} />
+                  {deleteWarning}
+                </p>
+              ) : null}
+            </section>
+          ) : null}
         </div>
 
       </form>
+
+      {deleteOpen ? (
+        <Dialog
+          title="Delete this event?"
+          labelledBy="delete-event-dialog-title"
+          onClose={closeDelete}
+          closeDisabled={deleteBusy || exporting}
+          initialFocusId="delete-event-cancel"
+          returnFocusId="delete-event-title"
+          busy={deleteBusy}
+          footer={
+            <>
+              <Button
+                id="delete-event-cancel"
+                variant="secondary"
+                disabled={deleteBusy || exporting}
+                onClick={closeDelete}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={deleteBusy || exporting}
+                onClick={exportFirst}
+              >
+                {exporting ? "Saving the backup…" : "Export a backup first"}
+              </Button>
+              <Button
+                variant="danger"
+                disabled={deleteBusy || exporting}
+                onClick={deleteEventData}
+              >
+                {deleteBusy ? "Deleting…" : "Delete event data"}
+              </Button>
+            </>
+          }
+        >
+          <p>
+            This deletes the event database, every stored track version, the
+            previews, and the app's local recovery copies. Backups that you
+            exported stay. You cannot undo this.
+          </p>
+          {deleteNotice ? (
+            <p className="save-state" role="status">
+              {deleteNotice}
+            </p>
+          ) : null}
+          {deleteProblem ? (
+            <p className="field-error" role="alert">
+              {deleteProblem}
+            </p>
+          ) : null}
+        </Dialog>
+      ) : null}
 
     </div>
   );

@@ -15,7 +15,9 @@ jobs:
   tla-pr:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # MSW-243 adds the SwapClaimFinishPass model, so a cold runner needs more
+    # than the old 15 minutes. The nightly job keeps the wider 40-minute bound.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

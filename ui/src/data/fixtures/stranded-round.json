@@ -583,6 +583,11 @@
           "joinedAt": 1794859200,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "This turn is closed."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SCZ7MH",
@@ -601,6 +606,11 @@
           "joinedAt": 1794877200,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "This turn is closed."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "SXPNS2",
@@ -619,6 +629,11 @@
           "joinedAt": 1794895200,
           "late": false,
           "maxHandoffs": 20,
+          "nudge": {
+            "allowed": false,
+            "lastAt": null,
+            "reason": "This turn is closed."
+          },
           "restorePending": false,
           "role": "Participant",
           "seedTrack": "S3HP9J",

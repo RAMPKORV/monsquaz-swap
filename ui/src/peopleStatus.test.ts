@@ -25,6 +25,7 @@ function row(over: Partial<PersonRow>): PersonRow {
     cooldownUntil: null,
     late: false,
     holding: null,
+    nudge: { allowed: false, reason: "No turn is due now.", lastAt: null },
     ...over,
   };
 }

@@ -81,6 +81,7 @@ shot() {
     --headless=new \
     --no-sandbox \
     --disable-gpu \
+    --disable-dev-shm-usage \
     --hide-scrollbars \
     --run-all-compositor-stages-before-draw \
     --user-data-dir="$PROFILE" \
@@ -374,6 +375,11 @@ shot people-error-dark-1024 "view=people&state=error" 1024 700
 shot people-long-dark-1024 "view=people&state=long" 1024 700
 shot people-dense-dark-1024 "view=people&state=dense" 1024 700
 shot people-populated-dark-zoom200 "view=people" 640 1600
+shot people-holding-dark-1280 "view=people&turn=holding" 1280 800
+shot people-nudge-dark-1280 "view=people&turn=holding&nudged=1" 1280 800
+shot people-hide-codes-dark-1280 "view=people&turn=holding&hideCodes=1" 1280 800
+shot people-add-person-dark-1280 "view=people&dialog=add-person&person=1184276030002" 1280 800
+shot people-add-person-refused-dark-1280 "view=people&state=not-started&dialog=add-person&person=1184276030002" 1280 800
 shot people-expiry-dark-1280 "view=people&state=expiry" 1280 800
 shot people-expiry-dark-1024 "view=people&state=expiry" 1024 700
 shot people-expiry-light-1280 "view=people&state=expiry&theme=light" 1280 800
@@ -782,6 +788,7 @@ assert_text() {
     --headless=new \
     --no-sandbox \
     --disable-gpu \
+    --disable-dev-shm-usage \
     --hide-scrollbars \
     --run-all-compositor-stages-before-draw \
     --user-data-dir="$PROFILE" \

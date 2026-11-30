@@ -422,6 +422,150 @@ describe("App", () => {
     expect(within(noor).getByText("1 of 20")).toBeInTheDocument();
   });
 
+  // TODO(scenario): map "The people table names the track, the round, and the due time" after approval.
+  it("shows what each person holds and nudges one person once", async () => {
+    setUrl("?demo=1&view=people");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    expect(
+      screen.getByRole("columnheader", { name: /Holding/ }),
+    ).toBeInTheDocument();
+    const priya = screen.getByRole("row", { name: /Priya/ });
+    expect(within(priya).getByText("SUENNZ")).toBeInTheDocument();
+    expect(within(priya).getByText(/Round 3/)).toBeInTheDocument();
+    expect(within(priya).getByText(/^Due /)).toBeInTheDocument();
+    // The bulk label counts the people who need a nudge, not the roster.
+    expect(
+      screen.getByRole("button", { name: "Nudge 2 people" }),
+    ).toBeInTheDocument();
+    fireEvent.click(within(priya).getByRole("button", { name: "Nudge" }));
+    await screen.findByText(
+      "One nudge sent. It says what is due, when, and the one file to send.",
+    );
+    expect(within(priya).getByRole("button", { name: "Nudge" })).toBeDisabled();
+    expect(
+      within(priya).getByText(
+        "You nudged this turn recently. One nudge for each turn.",
+      ),
+    ).toBeInTheDocument();
+    // A second press is refused: the button is off, and the count drops.
+    expect(
+      screen.getByRole("button", { name: "Nudge 1 person" }),
+    ).toBeInTheDocument();
+    // The limit is per person and per turn.
+    const hana = screen.getByRole("row", { name: /Hana/ });
+    expect(within(hana).getByRole("button", { name: "Nudge" })).toBeEnabled();
+  });
+
+  // TODO(scenario): map "The add dialog refuses a person who breaks the plan" after approval.
+  it("refuses an infeasible add with the reason", async () => {
+    setUrl(
+      "?demo=1&view=people&state=not-started&dialog=add-person&person=1184276030002",
+    );
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", { name: "Add a person" });
+    await within(dialog).findByText("Mira starts at Round 2.");
+    expect(dialog).toHaveTextContent(
+      "Mira has seen no tracks, so no track is closed to Mira.",
+    );
+    expect(dialog).toHaveTextContent(
+      "History is unchanged. Past credits keep their names.",
+    );
+    const reason = await within(dialog).findByRole("alert");
+    expect(reason).toHaveTextContent(
+      "A strict plan gives every person one track in every round.",
+    );
+    const add = within(dialog).getByRole("button", { name: "Add Mira" });
+    expect(add).toBeDisabled();
+    expect(add).toHaveAttribute("aria-describedby", "add-person-check-reason");
+    expect(dialog).toHaveTextContent(
+      "A strict plan gives every person one track in every round.",
+    );
+  });
+
+  // TODO(scenario): map "An active event adds a fill-in for the next round" after approval.
+  it("adds a fill-in during an active event", async () => {
+    setUrl("?demo=1&view=people&dialog=add-person&person=1184276030002");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", { name: "Add a person" });
+    await within(dialog).findByText("Mira starts at Round 4.");
+    expect(dialog).toHaveTextContent(
+      "Mira takes fill-in turns, because the plan is set.",
+    );
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add Mira" }));
+    await screen.findByText("Mira is in the roster for the rounds ahead.");
+  });
+
+  // TODO(scenario): map "Every disabled mid-event control names its reason" after approval.
+  it("names why Add is off before a person is chosen", async () => {
+    setUrl("?demo=1&view=people&dialog=add-person");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", { name: "Add a person" });
+    const add = within(dialog).getByRole("button", { name: "Add person" });
+    expect(add).toBeDisabled();
+    expect(add).toHaveAttribute("aria-describedby", "add-person-confirm-help");
+    expect(within(dialog).getByText("Choose a person first.")).toBeInTheDocument();
+  });
+
+  // TODO(scenario): map "A new person joins the rounds that have not opened" after approval.
+  it("adds a person when the plan can take them", async () => {
+    setUrl(
+      "?demo=1&view=people&state=flexible&dialog=add-person&person=1184276030002",
+    );
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", { name: "Add a person" });
+    await within(dialog).findByText("Mira starts at Round 2.");
+    expect(within(dialog).queryByRole("alert")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add Mira" }));
+    await screen.findByText("Mira is in the roster for the rounds ahead.");
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Add a person" }),
+      ).toBeNull(),
+    );
+  });
+
+  // TODO(scenario): map "Screen sharing hides the track code" after approval.
+  it("hides the holding code when the host hides codes", async () => {
+    setUrl("?demo=1&view=people&hideCodes=1");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    const priya = screen.getByRole("row", { name: /Priya/ });
+    expect(within(priya).getByText("a track")).toBeInTheDocument();
+    expect(within(priya).queryByText("SUENNZ")).toBeNull();
+    expect(
+      screen.getByText(/Track codes are hidden for screen sharing/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show codes" }));
+    expect(within(priya).getByText("SUENNZ")).toBeInTheDocument();
+  });
+
+  // TODO(scenario): map "Every disabled mid-event control names its reason" after approval.
+  it("names why add a person is off in each phase", async () => {
+    setUrl("?demo=1&view=people&state=join-phase");
+    const { unmount } = render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    expect(
+      screen.getByRole("button", { name: "Add a person" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByText("Joining is open. People join by sending a seed."),
+    ).toBeInTheDocument();
+    unmount();
+    setUrl("?demo=1&view=people&state=async");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    expect(
+      screen.getByRole("button", { name: "Add a person" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByText(
+        "Queue events add a person with a late seed. Ask the person to send one.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   // TODO(scenario): map "The claim cap dialog shows the derived cap" after approval.
   it("offers no claim cap above the editing rounds", async () => {
     setUrl("?demo=1&view=people");

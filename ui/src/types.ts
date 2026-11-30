@@ -526,6 +526,33 @@ export type PersonRow = {
     /** The host added the current version after the deadline. */
     lateAddedByHost: boolean;
   } | null;
+  /** MSW-246: whether the host can nudge this person now, and why not. */
+  nudge: NudgeState;
+};
+
+/** MSW-246: one nudge for each turn. */
+export type NudgeState = {
+  allowed: boolean;
+  reason: string | null;
+  /** The last nudge for this turn, in UTC seconds. */
+  lastAt: number | null;
+};
+
+export type NudgeResult = {
+  sent: boolean;
+  reason: string | null;
+  lastAt: number | null;
+};
+
+/** MSW-246: the re-check before the host adds a person mid-event. */
+export type AddPersonCheck = {
+  allowed: boolean;
+  name: string;
+  /** The round the person starts in, as people see it. */
+  startRound: number;
+  /** True when the person takes fill-in turns because the plan is set. */
+  fillIn: boolean;
+  reason: string | null;
 };
 
 /** The assignment state after the host adds a file for a person. */

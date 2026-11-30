@@ -7,6 +7,7 @@ pub mod audit_text;
 pub mod backup;
 pub mod codec;
 pub mod db;
+pub mod delete;
 pub mod migrations;
 pub mod repos;
 pub mod restore_recovery;

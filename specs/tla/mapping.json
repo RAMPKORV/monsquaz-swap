@@ -211,9 +211,13 @@
     {
       "name": "SwapFillIn",
       "spec": "specs/tla/SwapFillIn.tla",
-      "configs": ["specs/tla/SwapFillInPR.cfg", "specs/tla/SwapFillInLeavePR.cfg", "specs/tla/SwapFillInNightly.cfg", "specs/tla/SwapFillInMutation.cfg", "specs/tla/SwapFillInLeaveMutation.cfg", "specs/tla/SwapFillInOwnerMutation.cfg"],
-      "actions": ["HostOpenRound", "StartAutoChain", "StartHostList", "AutoOfferTier1", "AutoOfferTier2", "AutoExhaust", "HostListOffer", "HostListExhaust", "HostAppoint", "PassGap", "ClaimPlanned", "ClaimFill", "SubmitPlanned", "SubmitFill", "SkipPlanned", "SkipFill", "ExpirePlanned", "ExpireFill", "Leave", "RestoreInvite", "RestoreAccept", "RestoreDecline", "RestoreExpire", "Tick"],
+      "configs": ["specs/tla/SwapFillInPR.cfg", "specs/tla/SwapFillInLeavePR.cfg", "specs/tla/SwapFillInNightly.cfg", "specs/tla/SwapFillInMutation.cfg", "specs/tla/SwapFillInLeaveMutation.cfg", "specs/tla/SwapFillInOwnerMutation.cfg", "specs/tla/SwapHolePR.cfg", "specs/tla/SwapHoleMutation.tla"],
+      "actions": ["HostOpenRound", "OpenHoleCard", "StartAutoChain", "StartHostList", "AutoOfferTier1", "AutoOfferTier2", "AutoExhaust", "HostListOffer", "HostListExhaust", "HostAppoint", "PassGap", "ClaimPlanned", "ClaimFill", "SubmitPlanned", "SubmitFill", "SkipPlanned", "SkipFill", "ExpirePlanned", "ExpireFill", "Leave", "RestoreInvite", "RestoreAccept", "RestoreDecline", "RestoreExpire", "Tick"],
       "covers": [
+        {
+          "path": "crates/swap-core/src/hole.rs",
+          "functions": ["round_hole_reason", "HoleReason::code", "HoleReason::from_code"]
+        },
         {
           "path": "crates/swap-engine/src/fill_in.rs",
           "functions": ["Slot::load", "Slot::tier", "Slot::ranked", "Slot::candidates", "is_fill_in_turn", "open_round_deadline", "default_due_at", "ensure_stranded", "offer_fill_in", "fill_in_candidates", "assign_fill_in", "waiting_fill_ins"]
@@ -228,7 +232,7 @@
         },
         {
           "path": "crates/swap-engine/src/engine.rs",
-          "functions": ["open_round", "claim", "submit", "submit_attachment", "submit_inner", "skip", "skip_in", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "move_track"]
+          "functions": ["open_round", "open_hole", "round_holes", "planned_turns_worked", "audit_planned_turn_skipped", "claim", "submit", "submit_attachment", "submit_inner", "skip", "skip_in", "expire_offer", "tick_deadlines", "tick_event", "EventTick::offer", "EventTick::due", "move_track"]
         }
       ]
     },

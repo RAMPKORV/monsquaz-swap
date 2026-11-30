@@ -11,6 +11,7 @@
 
 pub mod async_queue;
 pub mod groups;
+pub mod hole;
 pub mod ids;
 pub mod ledger;
 pub mod reveal;
@@ -23,6 +24,7 @@ pub use groups::{
     MAX_GROUP_COUNT, MAX_GROUP_SIZE, MAX_PHASES, MIN_GROUP_SIZE, MIN_PHASES, default_cadence,
     group_schedule, group_sizes, group_warnings, phase_count, suggest_groups,
 };
+pub use hole::{HoleReason, round_hole_reason};
 pub use ids::{ParticipantId, TrackCode};
 pub use ledger::{LedgerError, SeenLedger, Touch};
 pub use reveal::album_order;

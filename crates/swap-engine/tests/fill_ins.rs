@@ -1,13 +1,14 @@
 //! Fill-in behaviour: eligibility, the no-repeat guard at offer time, the
 //! host-set due time, and the fill-in flows.
 
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
-use swap_core::{AssignmentStatus, Membership, Readiness, Role};
+use swap_core::{AssignmentStatus, HoleReason, Membership, Readiness, Role, RoundStatus};
 use swap_db::{
     AssignmentRepo, AuditRepo, Db, ExpiredPairRecord, ExpiredPairRepo, FillInChainRepo,
     HostDecisionRepo, MetaRepo, PackRecord, PackRepo, ParticipantRecord, ParticipantRepo,
-    PlanAssignmentRecord, PlanRepo, SeenRepo, TrackRepo,
+    PlanAssignmentRecord, PlanRepo, RoundRepo, SeenRepo, TrackRepo,
 };
 use swap_discord::FakeDiscord;
 use swap_engine::{
@@ -15,9 +16,9 @@ use swap_engine::{
     JoinRequest, LeaveActor, PassthroughPreparer, ReofferAfterExpiry, SubmitRequest,
     assign_fill_in, claim, create_event_with_secret, event_status, fill_in_available,
     fill_in_candidates, fill_in_review, generate_schedule, join_with_seed, leave_event,
-    lock_roster, move_round_deadline, open_round, open_seed_round, pass_fill_in_unchanged,
-    set_track_title, skip, start_event, start_event_accepting_gaps, start_fill_in_list, submit,
-    tick_deadlines,
+    lock_roster, move_round_deadline, open_round, open_seed_round, participant_schedule,
+    pass_fill_in_unchanged, reveal_package, round_holes, set_track_title, skip, start_event,
+    start_event_accepting_gaps, start_fill_in_list, submit, tick_deadlines,
 };
 use swap_files::BlobStore;
 
@@ -64,6 +65,30 @@ impl Fixture {
             .find(|row| row.round == round && row.track_code == track_code)
             .map(|row| row.participant_id.clone())
             .unwrap()
+    }
+
+    fn pause(&self, user_id: &str) {
+        let mut participant = ParticipantRepo::get(self.db.conn(), EVENT, user_id)
+            .unwrap()
+            .unwrap();
+        participant.readiness = Readiness::Paused;
+        ParticipantRepo::upsert(self.db.conn(), &participant).unwrap();
+    }
+
+    fn set_cap(&self, user_id: &str, cap: u32) {
+        let mut participant = ParticipantRepo::get(self.db.conn(), EVENT, user_id)
+            .unwrap()
+            .unwrap();
+        participant.max_handoffs = cap;
+        ParticipantRepo::upsert(self.db.conn(), &participant).unwrap();
+    }
+
+    fn round_rows(&self, round: u32) -> Vec<swap_db::AssignmentRecord> {
+        AssignmentRepo::list_for_event(self.db.conn(), EVENT)
+            .unwrap()
+            .into_iter()
+            .filter(|assignment| assignment.round == round)
+            .collect()
     }
 
     fn planned_for(&self, track_code: &str, user_id: &str) -> bool {
@@ -1696,16 +1721,20 @@ fn a_fill_in_list_exhausts_a_gap_cell_without_a_decision() {
         .find(|row| row.round == 0)
         .cloned()
         .unwrap();
-    leave_event(
-        &fixture.db,
+    // MSW-080: an upgraded event already has this pair in the seen ledger, so
+    // the cell is a gap that no round open can offer and no hole row records.
+    SeenRepo::record(
+        fixture.db.conn(),
         EVENT,
+        &planned.track_code,
         &planned.participant_id,
-        LeaveActor::Host,
+        "manual-probe",
+        "claim",
         T4,
     )
     .unwrap();
     let outcome = open_round(&fixture.db, EVENT, 0, T4 + 1).unwrap();
-    assert_eq!(outcome.offers, 3, "the leaver's cell is a gap");
+    assert_eq!(outcome.offers, 3, "the seen cell is a gap");
     let owner = swap_db::TrackRepo::get(fixture.db.conn(), EVENT, &planned.track_code)
         .unwrap()
         .unwrap()
@@ -2041,4 +2070,259 @@ fn the_fill_in_review_says_when_the_track_can_be_passed() {
     tick_deadlines(&fixture.db, due + 1).unwrap();
     let review = fill_in_review(&fixture.db, EVENT, &track, 2, due + 2).unwrap();
     assert!(review.passable, "a missed deadline can be passed unchanged");
+}
+
+// TODO(scenario): A planned person who pauses becomes a hole and the round opens (proposal pending approval)
+#[test]
+fn a_round_opens_with_holes_for_people_who_cannot_take_a_track() {
+    let fixture = Fixture::started(5, EventSettings::default());
+    let planned: Vec<PlanAssignmentRecord> = fixture
+        .plan
+        .iter()
+        .filter(|row| row.round == 0)
+        .cloned()
+        .collect();
+    assert_eq!(planned.len(), 5);
+    let absent: Vec<String> = planned
+        .iter()
+        .take(2)
+        .map(|row| row.participant_id.clone())
+        .collect();
+    for user_id in &absent {
+        fixture.pause(user_id);
+    }
+
+    let outcome = open_round(&fixture.db, EVENT, 0, T4).unwrap();
+
+    let round_zero = offers(&outcome.effects);
+    assert_eq!(round_zero.len(), 3, "every present person gets an offer");
+    for (user_id, _, track_code) in &round_zero {
+        assert_eq!(&fixture.holder(0, track_code), user_id);
+        assert!(!absent.contains(user_id), "an absent person gets no offer");
+    }
+    let rows = fixture.round_rows(0);
+    assert_eq!(rows.len(), 5, "each planned cell keeps one row");
+    let holes: Vec<_> = rows
+        .iter()
+        .filter(|row| row.status == AssignmentStatus::SkippedBeforeClaim)
+        .collect();
+    assert_eq!(holes.len(), 2);
+    assert!(holes.iter().all(|row| absent.contains(&row.participant_id)));
+    assert!(holes.iter().all(|row| row.due_at.is_none()));
+
+    let listed = round_holes(&fixture.db, EVENT, 2).unwrap();
+    assert_eq!(listed.len(), 2);
+    assert!(listed.iter().all(|hole| hole.reason == HoleReason::Paused));
+    assert_eq!(
+        listed
+            .iter()
+            .map(|hole| hole.track_code.clone())
+            .collect::<HashSet<_>>(),
+        holes
+            .iter()
+            .map(|row| row.track_code.clone())
+            .collect::<HashSet<_>>()
+    );
+
+    for hole in &holes {
+        assert!(
+            !SeenRepo::has(
+                fixture.db.conn(),
+                EVENT,
+                &hole.track_code,
+                &hole.participant_id
+            )
+            .unwrap(),
+            "a hole never marks the pair seen"
+        );
+    }
+    let cards = HostDecisionRepo::list_open(fixture.db.conn(), EVENT).unwrap();
+    assert_eq!(
+        cards.iter().filter(|card| card.kind == "fill_in").count(),
+        2,
+        "one fill-in card per hole"
+    );
+    // The absent person's own record does not show a turn they never received.
+    for user_id in &absent {
+        let view = participant_schedule(&fixture.db, EVENT, user_id, T4).unwrap();
+        assert!(
+            view.own.iter().all(|turn| turn.round_no != 2),
+            "a hole is not a turn for the absent person"
+        );
+    }
+    let audit = AuditRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    for hole in &holes {
+        assert!(
+            audit.iter().any(|entry| {
+                entry.action == "Planned turn skipped"
+                    && entry.detail_json.contains("\"paused\"")
+                    && entry.detail_json.contains(&hole.track_code)
+            }),
+            "each hole names its reason"
+        );
+    }
+    let plan = PlanRepo::latest(fixture.db.conn(), EVENT).unwrap().unwrap();
+    assert_eq!(
+        PlanRepo::list_assignments(fixture.db.conn(), EVENT, plan.version)
+            .unwrap()
+            .len(),
+        fixture.plan.len(),
+        "the plan does not change"
+    );
+}
+
+// TODO(scenario): A hole names a reason for each absent person (proposal pending approval)
+#[test]
+fn a_hole_names_a_reason_for_a_leaver_and_a_person_at_the_cap() {
+    let fixture = Fixture::started(4, EventSettings::default());
+    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
+    for (user_id, assignment_id, _) in &round_zero {
+        fixture.claim_and_submit(user_id, assignment_id, T4 + 1);
+    }
+    let leaver = round_zero[0].0.clone();
+    leave_event(&fixture.db, EVENT, &leaver, LeaveActor::Participant, T4 + 2).unwrap();
+    let capped = round_zero[1].0.clone();
+    // The person saw one track in round 0. A cap of one refuses the next turn.
+    fixture.set_cap(&capped, 1);
+
+    let round_one = offers(&open_round(&fixture.db, EVENT, 1, T4 + 3).unwrap().effects);
+    assert_eq!(round_one.len(), 2, "the two remaining people get offers");
+
+    let holes = round_holes(&fixture.db, EVENT, 3).unwrap();
+    assert_eq!(holes.len(), 2);
+    let left = holes
+        .iter()
+        .find(|hole| hole.participant_id == leaver)
+        .expect("the leaver's cell is a hole");
+    assert_eq!(left.reason, HoleReason::Left);
+    let at_cap = holes
+        .iter()
+        .find(|hole| hole.participant_id == capped)
+        .expect("the capped person's cell is a hole");
+    assert_eq!(at_cap.reason, HoleReason::CapReached);
+}
+
+// TODO(scenario): An all-hole round still opens (proposal pending approval)
+#[test]
+fn an_all_hole_round_still_opens_and_the_next_round_can_open() {
+    let fixture = Fixture::started(3, EventSettings::default());
+    for index in 0..3 {
+        fixture.pause(&user(index));
+    }
+
+    let outcome = open_round(&fixture.db, EVENT, 0, T4).unwrap();
+
+    assert_eq!(outcome.offers, 0, "an all-hole round makes no offer");
+    assert_eq!(round_holes(&fixture.db, EVENT, 2).unwrap().len(), 3);
+    let round = RoundRepo::get(fixture.db.conn(), EVENT, 2)
+        .unwrap()
+        .expect("the round row exists");
+    assert_eq!(round.status, RoundStatus::Open);
+
+    let second = open_round(&fixture.db, EVENT, 1, T4 + 100).unwrap();
+    assert_eq!(second.offers, 0);
+    assert_eq!(round_holes(&fixture.db, EVENT, 3).unwrap().len(), 3);
+}
+
+// TODO(scenario): A fill-in fills a hole and never repeats a seen track (proposal pending approval)
+#[test]
+fn a_fill_in_fills_a_hole_and_never_repeats_a_seen_track() {
+    let fixture = Fixture::started(4, EventSettings::default());
+    let planned = fixture
+        .plan
+        .iter()
+        .find(|row| row.round == 0)
+        .cloned()
+        .unwrap();
+    fixture.pause(&planned.participant_id);
+    let round_zero = offers(&open_round(&fixture.db, EVENT, 0, T4).unwrap().effects);
+    assert_eq!(round_zero.len(), 3);
+    for (user_id, assignment_id, _) in &round_zero {
+        fixture.claim_and_submit(user_id, assignment_id, T4 + 1);
+    }
+    assert!(
+        !SeenRepo::has(
+            fixture.db.conn(),
+            EVENT,
+            &planned.track_code,
+            &planned.participant_id
+        )
+        .unwrap(),
+        "a hole never marks the pair seen"
+    );
+
+    // A dedicated fill-in who already saw the hole track is refused.
+    add_fill_in_in(&fixture.db, "volunteer-seen", AWAKE);
+    add_fill_in_in(&fixture.db, "volunteer-new", AWAKE);
+    SeenRepo::record(
+        fixture.db.conn(),
+        EVENT,
+        &planned.track_code,
+        "volunteer-seen",
+        "manual-probe",
+        "claim",
+        T4 + 2,
+    )
+    .unwrap();
+    let refused = assign_fill_in(
+        &fixture.db,
+        EVENT,
+        &planned.track_code,
+        2,
+        "volunteer-seen",
+        None,
+        T4 + 3,
+    );
+    assert!(
+        matches!(refused, Err(EngineError::FillInNotEligible(_))),
+        "a person who saw the track cannot take it: {refused:?}"
+    );
+
+    let filler = "volunteer-new".to_string();
+    assign_fill_in(
+        &fixture.db,
+        EVENT,
+        &planned.track_code,
+        2,
+        &filler,
+        None,
+        T4 + 4,
+    )
+    .unwrap();
+    let offer = fixture
+        .round_rows(0)
+        .into_iter()
+        .find(|row| row.participant_id == filler && row.track_code == planned.track_code)
+        .expect("the fill-in offer exists");
+    fixture.claim_and_submit(&filler, &offer.id, T4 + 5);
+    assert!(
+        !SeenRepo::has(
+            fixture.db.conn(),
+            EVENT,
+            &planned.track_code,
+            &planned.participant_id
+        )
+        .unwrap(),
+        "the hole still does not mark the absent person seen"
+    );
+
+    let package = reveal_package(&fixture.db, EVENT).unwrap();
+    let track = package
+        .album
+        .iter()
+        .find(|track| track.track_code == planned.track_code)
+        .unwrap();
+    let credited = track
+        .credits
+        .iter()
+        .find(|credit| credit.participant_id == filler)
+        .expect("the fill-in gets the credit");
+    assert_eq!(credited.status, AssignmentStatus::Submitted);
+    assert!(
+        track
+            .credits
+            .iter()
+            .all(|credit| credit.participant_id != planned.participant_id),
+        "the absent person gets no credit for a hole"
+    );
 }

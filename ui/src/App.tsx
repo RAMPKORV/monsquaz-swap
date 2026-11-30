@@ -1162,6 +1162,17 @@ export default function App() {
     try {
       const revealed = await revealEvent();
       if (!revealed.published) {
+        // The reveal show owns the turn list. Show it with the engine's
+        // refusal, so a mission publish that races a new turn still explains
+        // itself (MSW-254).
+        const packageData = await loadRevealPackage(scenario);
+        if (packageData) {
+          setRevealPackage({
+            ...packageData,
+            publishBlockers: revealed.blocked,
+          });
+        }
+        setView("reveal");
         return { published: false, blocked: revealed.blocked };
       }
       // The screen reports the package's own publish state. Forcing

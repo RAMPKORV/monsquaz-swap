@@ -758,6 +758,21 @@ describe("App", () => {
     ).toHaveLength(3);
   });
 
+  it("shows the same turn list when the mission publish is refused", async () => {
+    setUrl("?demo=1&state=reveal-ready&blocked=1&dialog=reveal");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Publish the reveal?",
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Publish reveal" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(
+      await screen.findByRole("heading", { name: "Turns to resolve" }),
+    ).toBeInTheDocument();
+  });
+
   it("names the reveal ZIP instead of a raw path", async () => {
     const dialog = await import("@tauri-apps/plugin-dialog");
     vi.mocked(dialog.save).mockResolvedValueOnce(

@@ -145,6 +145,14 @@ pub struct EventSettings {
     pub fill_in_claim_window_secs: i64,
     pub fill_in_flow: FillInFlow,
     pub skip_visibility: SkipVisibility,
+    /// Keep one status post in the announcement channel. The post edits in
+    /// place and survives a restart (MSW-196). On by default.
+    #[serde(default = "status_post_default")]
+    pub status_post: bool,
+}
+
+fn status_post_default() -> bool {
+    true
 }
 
 impl Default for EventSettings {
@@ -187,6 +195,7 @@ impl Default for EventSettings {
             fill_in_claim_window_secs: 6 * 60 * 60,
             fill_in_flow: FillInFlow::HostAppoints,
             skip_visibility: SkipVisibility::AnonymousAggregate,
+            status_post: true,
         }
     }
 }

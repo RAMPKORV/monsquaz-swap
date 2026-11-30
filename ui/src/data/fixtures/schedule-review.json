@@ -214,6 +214,10 @@
             "value": "anonymous_aggregate"
           },
           {
+            "label": "Status post",
+            "value": "Yes"
+          },
+          {
             "label": "Swap cadence",
             "value": "K rounds"
           }
@@ -2908,6 +2912,7 @@
         "roundWindowHours": 48,
         "rounds": null,
         "scheduleVisibility": "Hidden",
+        "statusPost": true,
         "swapCadence": "K rounds"
       },
       "editable": [

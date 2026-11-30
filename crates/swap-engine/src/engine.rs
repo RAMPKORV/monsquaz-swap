@@ -32,6 +32,7 @@ use crate::settings::{
     EventSettings, ExpiryProtection, Mode, PackType, ReofferAfterExpiry, SettingsError,
     SkipVisibility,
 };
+use crate::status_post;
 
 /// The author id for a note that belongs to the host. Discord user ids are
 /// numeric, so no participant can have this id.
@@ -641,6 +642,7 @@ pub fn signup(
                 existing.updated_at = now;
                 ParticipantRepo::upsert(&transaction, &existing)?;
                 commit(transaction)?;
+                status_post::refresh_quietly(db, event_id, None, now);
                 return Ok(());
             }
             Membership::Seeded | Membership::Active => return Err(EngineError::AlreadySeeded),
@@ -663,6 +665,7 @@ pub fn signup(
         },
     )?;
     commit(transaction)?;
+    status_post::refresh_quietly(db, event_id, None, now);
     Ok(())
 }
 
@@ -1019,6 +1022,7 @@ pub fn open_seed_round(
         }
     }
     commit(transaction)?;
+    status_post::refresh_quietly(db, event_id, channel_id, now);
     Ok(SeedOpenOutcome {
         deadline_at,
         pack_id: pack.map(|pack| pack.id),
@@ -1243,6 +1247,7 @@ pub fn join_with_seed(
         )?;
         enqueue_effect(&transaction, request.event_id, &receipt, now)?;
         commit(transaction)?;
+        status_post::refresh_quietly(db, request.event_id, None, now);
         return Ok(JoinOutcome {
             track_code: track.code,
             sha256: delivery_blob.sha256,
@@ -1342,6 +1347,7 @@ pub fn join_with_seed(
         )?;
         enqueue_effect(&transaction, request.event_id, &receipt, now)?;
         commit(transaction)?;
+        status_post::refresh_quietly(db, request.event_id, None, now);
         return Ok(JoinOutcome {
             track_code: code,
             sha256: delivery_blob.sha256,
@@ -1402,6 +1408,7 @@ pub fn join_with_seed(
     FileRepo::insert(&transaction, &file)?;
     enqueue_effect(&transaction, request.event_id, &receipt, now)?;
     commit(transaction)?;
+    status_post::refresh_quietly(db, request.event_id, None, now);
 
     Ok(JoinOutcome {
         track_code: code,
@@ -1497,6 +1504,7 @@ pub fn lock_roster(db: &Db, event_id: &str, now: i64) -> Result<LockOutcome, Eng
         &serde_json::json!({ "active": active, "fillIns": fill_ins }).to_string(),
     )?;
     commit(transaction)?;
+    status_post::refresh_quietly(db, event_id, None, now);
     Ok(LockOutcome { active, fill_ins })
 }
 
@@ -3150,6 +3158,7 @@ fn start_event_inner(
         .to_string(),
     )?;
     commit(transaction)?;
+    status_post::refresh_quietly(db, event_id, channel_id, now);
     Ok(StartOutcome {
         plan_version: plan.version,
         commitment: plan.commitment,
@@ -3295,6 +3304,7 @@ pub fn set_participant_ready(
         )?;
     }
     commit(transaction)?;
+    status_post::refresh_quietly(db, event_id, None, now);
     Ok(())
 }
 
@@ -4346,6 +4356,7 @@ pub fn open_round(
         .to_string(),
     )?;
     commit(transaction)?;
+    status_post::refresh_quietly(db, event_id, None, now);
 
     Ok(OpenRoundOutcome {
         round,
@@ -5278,6 +5289,10 @@ pub fn reveal_with_channel(
         enqueue_effect(&transaction, event_id, effect, now + index as i64)?;
     }
     commit(transaction)?;
+    if let Some(channel_id) = reveal_channel_id.filter(|channel| !channel.trim().is_empty()) {
+        status_post::record_reveal_channel(db.conn(), event_id, channel_id)?;
+    }
+    status_post::refresh_quietly(db, event_id, reveal_channel_id, now);
     Ok(RevealOutcome { tracks, effects })
 }
 
@@ -7403,6 +7418,7 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
         for error in results.into_iter().filter_map(Result::err) {
             first_error.get_or_insert(error);
         }
+        status_post::refresh_quietly(db, &event.id, None, now);
     }
     first_error.map_or(Ok(report), Err)
 }

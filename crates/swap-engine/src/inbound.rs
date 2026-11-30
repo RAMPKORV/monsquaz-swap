@@ -387,6 +387,12 @@ impl InboundService {
     }
 
     pub async fn drain_pending(&self) -> Result<DeliveryReport, String> {
+        {
+            let db = self.lock();
+            if let Err(error) = crate::status_post::flush_current_status_post(&db, self.now()) {
+                eprintln!("status post flush failed: {error}");
+            }
+        }
         self.worker
             .drain(self.discord.as_ref(), self.now(), 100)
             .await

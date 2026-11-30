@@ -27,6 +27,7 @@ pub mod queues;
 pub mod restore_recovery;
 pub mod settings;
 pub mod settings_update;
+pub mod status_post;
 pub mod writer_lease;
 
 pub use clock::{Clock, FixedClock, SystemClock};
@@ -86,3 +87,7 @@ pub use settings::{
     SkipVisibility,
 };
 pub use settings_update::{SettingsLock, SettingsUpdate, editable_fields, update_event_settings};
+pub use status_post::{
+    STATUS_POST_DEBOUNCE_SECS, StatusPostOutcome, flush_current_status_post, flush_status_post,
+    record_reveal_channel, refresh_status_post, status_post_text,
+};

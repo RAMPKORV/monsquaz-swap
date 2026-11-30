@@ -3312,6 +3312,11 @@ fn publish_blockers(
     let mut blockers = Vec::new();
     for round in 0..plan.rounds {
         for turn in unresolved_turns(db, event_id, round).map_err(|error| error.to_string())? {
+            // A turn that no person can take no longer blocks the reveal: the
+            // reveal passes it unchanged (MSW-253).
+            if turn_is_stranded(db, event_id, &turn) {
+                continue;
+            }
             let name = participants
                 .iter()
                 .find(|person| person.user_id == turn.participant_id)
@@ -5938,7 +5943,8 @@ mod tests {
         assert!(mission.next_action.is_none());
         assert_eq!(mission.rounds[1].state, "current");
 
-        // The reveal names the exact turn and carries the link target.
+        // The reveal names the live turn and carries the link target. The
+        // expired turn is stranded, so it no longer blocks (MSW-253).
         let blockers = publish_blockers(
             &db,
             &event_id,
@@ -5946,18 +5952,22 @@ mod tests {
             &Mode::Classic,
         )
         .unwrap();
+        let live = AssignmentRepo::list_active(db.conn(), &event_id).unwrap();
+        let live_turn = live.first().expect("one offer is still live");
         let turn = blockers
             .iter()
-            .find(|blocker| blocker.track_code.as_deref() == Some(assignment.track_code.as_str()))
+            .find(|blocker| blocker.track_code.as_deref() == Some(live_turn.track_code.as_str()))
             .expect("the reveal names the blocking turn");
         assert_eq!(turn.round_no, Some(2));
+        assert!(turn.message.contains("no final file"), "{}", turn.message);
         assert!(
-            turn.message.contains("the offer expired"),
-            "{}",
-            turn.message
+            blockers.iter().all(
+                |blocker| blocker.track_code.as_deref() != Some(assignment.track_code.as_str())
+            ),
+            "a stranded turn does not block the reveal"
         );
         // One line per blocker: the fix is the queue action, not a sentence.
-        assert!(turn.message.ends_with("the offer expired."));
+        assert!(turn.message.ends_with('.'));
 
         // The host expires each offer. Nobody can take an empty track, so
         // every turn is stranded and the reveal is the next step, without a
@@ -5978,6 +5988,18 @@ mod tests {
         ));
         assert_eq!(mission.unresolved.len(), 3);
         assert!(mission.unresolved.iter().all(|turn| turn.pass_only));
+        // The reveal names none of them: the reveal passes them unchanged.
+        let blockers = publish_blockers(
+            &db,
+            &event_id,
+            &std::collections::HashMap::new(),
+            &Mode::Classic,
+        )
+        .unwrap();
+        assert!(
+            blockers.is_empty(),
+            "a stranded turn does not block the reveal: {blockers:?}"
+        );
 
         // The host passes each track from the card. Every turn is resolved,
         // and the reveal names none of them.

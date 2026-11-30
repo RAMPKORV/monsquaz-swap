@@ -899,11 +899,6 @@
       "eventState": "Active",
       "publishBlockers": [
         {
-          "message": "Round 2, track SXPNS2: the offer expired.",
-          "roundNo": 2,
-          "trackCode": "SXPNS2"
-        },
-        {
           "message": "Round 3 has not opened yet. Open Round 3 to continue.",
           "roundNo": 3,
           "trackCode": null

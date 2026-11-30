@@ -365,6 +365,16 @@
       "query": "demo=1&static=1&view=settings&dialog=bot"
     },
     {
+      "id": "settings-bot-token-replace",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botReplace=1",
+      "contrast": true
+    },
+    {
+      "id": "settings-bot-token-replace-light",
+      "query": "demo=1&static=1&view=settings&dialog=bot&botReplace=1&theme=light",
+      "contrast": true
+    },
+    {
       "id": "settings-bot-long",
       "query": "demo=1&static=1&view=settings&dialog=bot&state=long"
     },

@@ -1091,11 +1091,11 @@ describe("App", () => {
     setUrl("?demo=1&state=join-late&view=mission");
     const late = render(<App />);
     next = await screen.findByRole("region", { name: "Hana sent a late seed" });
-    // Decline is the safe default; Accept cannot be undone.
-    expect(within(next).getByRole("button", { name: "Decline" })).toHaveClass(
+    // The irreversible choice never reads as the default (MSW-236).
+    expect(within(next).getByRole("button", { name: "Accept seed" })).toHaveClass(
       "button--primary",
     );
-    expect(within(next).getByRole("button", { name: "Accept seed" })).toHaveClass(
+    expect(within(next).getByRole("button", { name: "Decline" })).toHaveClass(
       "button--secondary",
     );
     expect(document.body.textContent).not.toMatch(/Nothing needs you/);
@@ -1129,6 +1129,61 @@ describe("App", () => {
     expect(
       screen.getByText(/1\. Run \/swap join in the server\./),
     ).toBeInTheDocument();
+  });
+
+  // TODO(scenario): map "The closed join card sells no join" after approval.
+  it("shows no join instruction on a closed join card", async () => {
+    for (const state of ["join-closed", "join-seeded", "join-late"]) {
+      setUrl(`?demo=1&state=${state}&view=mission`);
+      const { unmount } = render(<App />);
+      const heading = await screen.findByRole("heading", {
+        name: "Invite participants",
+      });
+      const card = heading.closest("section")!;
+      expect(card.textContent).not.toContain("Run this in the server");
+      expect(card.textContent).not.toContain("/swap join");
+      expect(card.textContent).not.toMatch(/run it again/i);
+      unmount();
+    }
+  });
+
+  // TODO(scenario): map "The late seed appears only when one waits" after
+  // approval.
+  it("claims no late seed when none waits", async () => {
+    setUrl("?demo=1&state=join-closed&view=mission");
+    render(<App />);
+    const heading = await screen.findByRole("heading", {
+      name: "Invite participants",
+    });
+    const page = heading.closest(".view")!;
+    expect(page.textContent).not.toMatch(/late seed/i);
+  });
+
+  // TODO(scenario): map "The bot card and the pill agree" after approval.
+  it("shows one bot state on the pill and the mission card", async () => {
+    setUrl("?demo=1&state=join-offline&view=mission");
+    render(<App />);
+    const card = await screen.findByRole("heading", {
+      name: "The bot is reconnecting",
+    });
+    expect(card).toBeInTheDocument();
+    const pill = document.querySelector<HTMLElement>(
+      ".topbar .status-chip",
+    )!;
+    expect(pill).toHaveAttribute("data-bot-state", "reconnecting");
+    expect(pill).toHaveTextContent("Bot reconnecting");
+    expect(pill).not.toHaveTextContent("Bot ok");
+  });
+
+  it("drops the run-it-again advice while the bot is online", async () => {
+    setUrl("?demo=1&state=join-phase&view=mission");
+    render(<App />);
+    const heading = await screen.findByRole("heading", {
+      name: "Invite participants",
+    });
+    const card = heading.closest("section")!;
+    expect(card.textContent).not.toMatch(/run it again/i);
+    expect(card.textContent).toContain("Run this in the server:");
   });
 
   it("renders every join step with its values and no placeholder", async () => {

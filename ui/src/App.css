@@ -4725,6 +4725,18 @@ select.input {
   white-space: nowrap;
 }
 
+/* The badge is the row's second way in: keep the badge size and shape, not
+   the taller pill the top bar uses. */
+.queue-row__open {
+  min-height: 24px;
+  padding: 0 8px;
+  font-family: inherit;
+}
+
+.queue-row__open:hover {
+  text-decoration: underline;
+}
+
 .queue .next-call {
   padding: 16px;
   border: 1px solid var(--line);
@@ -5181,8 +5193,11 @@ select.input {
     overscroll-behavior-x: contain;
   }
 
+  /* Keep the step labels whole; the strip scrolls instead of clipping them
+     (MSW-236). */
   .sidebar__scroll .nav {
     width: max-content;
+    flex: none;
   }
 
   .sidebar__scroll .nav-item {
@@ -5335,6 +5350,36 @@ select.input {
 }
 
 @media (max-width: 640px) {
+  /* The step strip gets its own row, so no label is cut in half (MSW-236). */
+  .sidebar {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .sidebar__top {
+    order: 0;
+  }
+
+  .sidebar__bottom {
+    order: 1;
+    margin-left: auto;
+  }
+
+  .sidebar__scroll {
+    order: 2;
+    flex: 1 0 100%;
+    overflow: visible;
+  }
+
+  .sidebar__scroll .nav {
+    width: auto;
+    flex-wrap: wrap;
+  }
+
+  .sidebar__scroll .nav-item {
+    flex: 1 1 auto;
+  }
+
   .topbar__event .eyebrow {
     display: none;
   }

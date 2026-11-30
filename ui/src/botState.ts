@@ -136,7 +136,9 @@ export function botState({
       tone: "warn",
       pill: "Bot reconnecting",
       chip: "Reconnecting",
-      detail: `Reconnecting, attempt ${gateway.attempt}. Offers and replies wait until the bot is back.${gateway.lastError ? ` ${gateway.lastError}` : ""}`,
+      detail: `Reconnecting, attempt ${gateway.attempt}. Offers and replies wait until the bot is back.${
+        gateway.lastError ? ` ${gateway.lastError}.` : ""
+      }`,
           };
   }
   return {

@@ -389,7 +389,9 @@ export function PeopleView({
             rows.length === 0
               ? data.event && joinCard(data.event).open
                 ? "Joining is open. Share the join instructions. A person without a seed becomes a fill-in when the roster locks."
-                : "Join intake is closed. Open mission control to decide a late seed."
+                : data.event?.lateSeedCount
+                  ? "Join intake is closed. Open mission control to decide a late seed."
+                  : "Join intake is closed. Nobody can join now."
               : "Clear the search or choose another role or status."
           }
           action={

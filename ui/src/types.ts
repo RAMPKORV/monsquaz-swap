@@ -202,8 +202,6 @@ export type BotHealth = {
   label: string;
   detail: string;
   lastSeen: string | null;
-  /** Set by the app from the bot status: the bot does not run on this computer. */
-  lock?: "foreign" | "lost" | "free" | "unknown";
 };
 
 export type NextAction = {

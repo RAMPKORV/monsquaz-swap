@@ -7,6 +7,26 @@ import {
   type QueueHandlers,
   type QueueItem,
 } from "./views/mission/Queue";
+import { botState } from "./botState";
+
+const botOk = botState({
+  configured: true,
+  restored: false,
+  gateway: {
+    state: "online",
+    attempt: 0,
+    lastError: null,
+    connectedAt: 1,
+    handlerErrors: 0,
+  },
+});
+
+function build(
+  mission: Parameters<typeof buildQueue>[0],
+  bot: Parameters<typeof buildQueue>[1] = botOk,
+) {
+  return buildQueue(mission, bot);
+}
 
 function expiry(
   id: string,
@@ -61,6 +81,23 @@ describe("queue rows", () => {
     expect(within(list).queryByRole("button", { name: "Open" })).toBeNull();
     expect(within(list).getByText("Needs a call").closest(".status-chip")).not.toBeNull();
     fireEvent.click(within(list).getByRole("button", { name: "Open: Noor did not claim track T2" }));
+    expect(
+      screen.getByRole("region", { name: "Noor did not claim track T2" }),
+    ).toBeInTheDocument();
+  });
+
+  // TODO(scenario): map "The Needs a call badge opens its item" after approval.
+  it("opens the item from the Needs a call badge", () => {
+    const items = [expiry("1", "Kwame", 1), expiry("2", "Noor", 1)];
+    render(<Queue items={items} handlers={handlers()} empty={null} />);
+    const list = screen.getByRole("region", { name: "Also waiting" });
+    const badge = within(list).getByRole("button", {
+      name: "Needs a call: Noor did not claim track T2",
+    });
+    // It stays a badge: the pill shape and the warn tone, not a button fill.
+    expect(badge).toHaveClass("status-chip", "status-chip--warn", "queue-row__open");
+    expect(badge).not.toHaveClass("button");
+    fireEvent.click(badge);
     expect(
       screen.getByRole("region", { name: "Noor did not claim track T2" }),
     ).toBeInTheDocument();
@@ -187,7 +224,7 @@ describe("one card per turn", () => {
       roundNo: 2,
       holderName: "Kwame",
     } as QueueItem["decision"];
-    const items = buildQueue(mission([deadline]));
+    const items = build(mission([deadline]));
     expect(items.filter((item) => item.trackCode === "T1")).toHaveLength(1);
     expect(items[0]!.kind).toBe("Deadline");
   });
@@ -203,7 +240,7 @@ describe("one card per turn", () => {
       trackCode: "T1",
       roundNo: 2,
     } as QueueItem["decision"];
-    const items = buildQueue(mission([decision]));
+    const items = build(mission([decision]));
     expect(items.filter((item) => item.trackCode === "T1")).toHaveLength(1);
     expect(items[0]!.kind).toBe("Fill-in");
   });
@@ -220,7 +257,7 @@ describe("one card per turn", () => {
       trackCode: "T1",
       roundNo: 2,
     } as QueueItem["decision"];
-    const items = buildQueue(mission([decision]));
+    const items = build(mission([decision]));
     render(<Queue items={items} handlers={h} empty={null} />);
     fireEvent.click(screen.getByRole("button", { name: "Appoint a fill-in" }));
     expect(h.onAppointFillIn).toHaveBeenCalledWith(items[0]);

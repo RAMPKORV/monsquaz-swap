@@ -252,10 +252,16 @@ shot mission-join-dark-1024 "view=mission&state=join-phase" 1024 700
 shot mission-join-light-1280 "view=mission&state=join-phase&theme=light" 1280 800
 shot mission-join-light-1024 "view=mission&state=join-phase&theme=light" 1024 700
 shot mission-join-dark-zoom200 "view=mission&state=join-phase" 640 400
+shot mission-join-light-zoom200 "view=mission&state=join-phase&theme=light" 640 400
 shot mission-join-long-zone-dark-1280 "view=mission&state=join-phase&joinTimezone=America/Argentina/ComodRivadavia" 1280 800
 shot mission-join-late-dark-1280 "view=mission&state=join-late" 1280 800
 shot mission-join-late-dark-1024 "view=mission&state=join-late" 1024 700
+shot mission-join-late-dark-640 "view=mission&state=join-late" 640 900
 shot mission-join-late-light-1280 "view=mission&state=join-late&theme=light" 1280 800
+shot mission-join-late-light-1024 "view=mission&state=join-late&theme=light" 1024 700
+shot mission-join-late-light-640 "view=mission&state=join-late&theme=light" 640 900
+shot mission-join-late-dark-zoom200 "view=mission&state=join-late" 640 400
+shot mission-join-late-light-zoom200 "view=mission&state=join-late&theme=light" 640 400
 # MSW-230: each card follows the phase. Explicit names: check-screenshots reads them.
 shot mission-join-empty-dark-1280 "view=mission&state=join-empty" 1280 800
 shot mission-join-empty-dark-1024 "view=mission&state=join-empty" 1024 700
@@ -269,18 +275,24 @@ shot mission-join-seeded-dark-640 "view=mission&state=join-seeded" 640 900
 shot mission-join-seeded-light-1280 "view=mission&state=join-seeded&theme=light" 1280 800
 shot mission-join-seeded-light-1024 "view=mission&state=join-seeded&theme=light" 1024 700
 shot mission-join-seeded-light-640 "view=mission&state=join-seeded&theme=light" 640 900
+shot mission-join-seeded-dark-zoom200 "view=mission&state=join-seeded" 640 400
+shot mission-join-seeded-light-zoom200 "view=mission&state=join-seeded&theme=light" 640 400
 shot mission-join-closed-dark-1280 "view=mission&state=join-closed" 1280 800
 shot mission-join-closed-dark-1024 "view=mission&state=join-closed" 1024 700
 shot mission-join-closed-dark-640 "view=mission&state=join-closed" 640 900
 shot mission-join-closed-light-1280 "view=mission&state=join-closed&theme=light" 1280 800
 shot mission-join-closed-light-1024 "view=mission&state=join-closed&theme=light" 1024 700
 shot mission-join-closed-light-640 "view=mission&state=join-closed&theme=light" 640 900
+shot mission-join-closed-dark-zoom200 "view=mission&state=join-closed" 640 400
+shot mission-join-closed-light-zoom200 "view=mission&state=join-closed&theme=light" 640 400
 shot mission-join-offline-dark-1280 "view=mission&state=join-offline" 1280 800
 shot mission-join-offline-dark-1024 "view=mission&state=join-offline" 1024 700
 shot mission-join-offline-dark-640 "view=mission&state=join-offline" 640 900
 shot mission-join-offline-light-1280 "view=mission&state=join-offline&theme=light" 1280 800
 shot mission-join-offline-light-1024 "view=mission&state=join-offline&theme=light" 1024 700
 shot mission-join-offline-light-640 "view=mission&state=join-offline&theme=light" 640 900
+shot mission-join-offline-dark-zoom200 "view=mission&state=join-offline" 640 400
+shot mission-join-offline-light-zoom200 "view=mission&state=join-offline&theme=light" 640 400
 shot mission-fill-in-assigned-dark-1280 "view=mission&state=fill-in-assigned" 1280 800
 shot mission-fill-in-assigned-dark-1024 "view=mission&state=fill-in-assigned" 1024 700
 shot mission-fill-in-assigned-dark-640 "view=mission&state=fill-in-assigned" 640 900
@@ -301,6 +313,11 @@ shot mission-async-dark-zoom200 "view=mission&state=async" 640 400
 shot mission-async-late-dark-1280 "view=mission&state=async-late" 1280 800
 shot mission-async-late-dark-1024 "view=mission&state=async-late" 1024 700
 shot mission-async-late-light-1280 "view=mission&state=async-late&theme=light" 1280 800
+shot mission-async-late-dark-640 "view=mission&state=async-late" 640 900
+shot mission-async-late-light-640 "view=mission&state=async-late&theme=light" 640 900
+shot mission-async-late-light-1024 "view=mission&state=async-late&theme=light" 1024 700
+shot mission-async-late-dark-zoom200 "view=mission&state=async-late" 640 400
+shot mission-async-late-light-zoom200 "view=mission&state=async-late&theme=light" 640 400
 shot mission-expiry-dark-1280 "view=mission&state=expiry" 1280 800
 shot mission-expiry-dark-1024 "view=mission&state=expiry" 1024 700
 shot mission-expiry-light-1280 "view=mission&state=expiry&theme=light" 1280 800
@@ -308,6 +325,10 @@ shot mission-outage-dark-1280 "view=mission&state=outage" 1280 800
 shot mission-outage-dark-1024 "view=mission&state=outage" 1024 700
 shot mission-outage-light-1280 "view=mission&state=outage&theme=light" 1280 800
 shot mission-outage-light-1024 "view=mission&state=outage&theme=light" 1024 700
+shot mission-outage-dark-640 "view=mission&state=outage" 640 900
+shot mission-outage-light-640 "view=mission&state=outage&theme=light" 640 900
+shot mission-outage-dark-zoom200 "view=mission&state=outage" 640 400
+shot mission-outage-light-zoom200 "view=mission&state=outage&theme=light" 640 400
 shot mission-seed-error-dark-1280 "view=mission&state=seed-setup&seedError=1" 1280 800
 
 shot people-empty-dark-1280 "view=people&state=empty" 1280 800

@@ -73,9 +73,16 @@ export function joinCard(event: EventSummary): JoinCardCopy {
     );
   }
   if (event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs()) {
+    // The card names a late seed only when one waits (MSW-236).
+    const late =
+      event.lateSeedCount === 1
+        ? "1 late seed waits for your decision."
+        : `${event.lateSeedCount} late seeds wait for your decision.`;
     return card(
       "Joining is closed",
-      "Seed intake is closed. A late seed waits for your decision.",
+      `Seed intake is closed. ${
+        event.lateSeedCount > 0 ? late : "Nobody can join now."
+      }`,
       null,
     );
   }
@@ -102,6 +109,15 @@ export function missionPhaseLine(
 ): string {
   const relative = (at: number) => formatRelative(at);
   const instant = (at: number) => formatInstant(at, timezone);
+  // A late seed is a fact, not a promise: say it only when one waits.
+  const lateWaiting = () =>
+    event.lateSeedCount > 0
+      ? ` · ${
+          event.lateSeedCount === 1
+            ? "1 late seed waits"
+            : `${event.lateSeedCount} late seeds wait`
+        } for the host`
+      : "";
   if (event.mode === "Async") {
     if (event.phase === "setup") {
       return event.packNeeded && !event.packId
@@ -110,7 +126,7 @@ export function missionPhaseLine(
     }
     if (event.phase === "seed-round" && event.seedDeadlineAt) {
       return event.seedDeadlineAt <= nowSecs()
-        ? `Async seed intake closed ${instant(event.seedDeadlineAt)} · late seeds wait for the host`
+        ? `Async seed intake closed ${instant(event.seedDeadlineAt)}${lateWaiting()}`
         : `Async seed intake closes ${instant(event.seedDeadlineAt)} (${relative(event.seedDeadlineAt)})`;
     }
     if (overview) {
@@ -128,7 +144,7 @@ export function missionPhaseLine(
         return "Seed round is open";
       }
       return event.seedDeadlineAt <= nowSecs()
-        ? `Seed deadline passed ${instant(event.seedDeadlineAt)} (${relative(event.seedDeadlineAt)}) · late seeds wait for the host`
+        ? `Seed deadline passed ${instant(event.seedDeadlineAt)} (${relative(event.seedDeadlineAt)})${lateWaiting()}`
         : `Seed round closes ${instant(event.seedDeadlineAt)} (${relative(event.seedDeadlineAt)})`;
     case "seed-complete":
       return `${roundName(1)} complete · ${roundName(2)} is ready`;
@@ -136,8 +152,10 @@ export function missionPhaseLine(
       if (!event.roundDeadlineAt) {
         return `${roundName(event.round)} is open`;
       }
+      // The overdue decision sits in the next step. The line never names a
+      // control that is not on the screen (MSW-236).
       return event.roundDeadlineAt <= nowSecs()
-        ? `${roundName(event.round)} deadline passed ${instant(event.roundDeadlineAt)} (${relative(event.roundDeadlineAt)}) · ${closeControl(event)} closes it`
+        ? `${roundName(event.round)} deadline passed ${instant(event.roundDeadlineAt)} (${relative(event.roundDeadlineAt)})`
         : `${roundName(event.round)} closes ${instant(event.roundDeadlineAt)} (${relative(event.roundDeadlineAt)})`;
     case "between-rounds": {
       const next = event.nextRound ?? event.round + 1;
@@ -150,13 +168,6 @@ export function missionPhaseLine(
     case "revealed":
       return "Reveal published";
   }
-}
-
-/** The one control that closes an open round: the next round, or the reveal. */
-export function closeControl(event: EventSummary): string {
-  return event.round < event.totalRounds
-    ? `Open ${roundName(event.round + 1)}`
-    : "Reveal event";
 }
 
 /** The calm line when the decision queue is empty. */
@@ -183,13 +194,21 @@ export function quietLine(
     case "seed-round":
       return event.seedDeadlineAt
         ? event.seedDeadlineAt <= nowSecs()
-          ? "Nothing needs you. The seed deadline passed; late seeds wait for you."
+          ? `Nothing needs you. The seed deadline passed.${
+              event.lateSeedCount > 0
+                ? ` ${
+                    event.lateSeedCount === 1
+                      ? "1 late seed waits"
+                      : `${event.lateSeedCount} late seeds wait`
+                  } for you.`
+                : ""
+            }`
           : `Nothing needs you. The seed round closes ${instant(event.seedDeadlineAt)}.`
         : "Nothing needs you. The seed round is open.";
     case "exchange-round":
       return event.roundDeadlineAt
         ? event.roundDeadlineAt <= nowSecs()
-          ? `Nothing needs you. ${closeControl(event)} when the work is in.`
+          ? `Nothing needs you. ${roundName(event.round)} is past its deadline.`
           : `Nothing needs you. ${roundName(event.round)} closes ${instant(event.roundDeadlineAt)}.`
         : `Nothing needs you. ${roundName(event.round)} is open.`;
     case "between-rounds":

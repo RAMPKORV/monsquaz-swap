@@ -29,6 +29,7 @@ import {
   zonedEpoch,
 } from "../format";
 import { JoinInstructions } from "./JoinInstructions";
+import type { BotState } from "../botState";
 import { Queue, type QueueHandlers } from "./mission/Queue";
 import { RoundRows } from "./mission/RoundRows";
 import { buildQueue, type QueueItem } from "./mission/Queue";
@@ -50,6 +51,7 @@ import { pickFile } from "../pick";
 export function MissionControlView({
   data,
   timezone,
+  bot,
   botConfigured,
   channelsReady,
   onAction,
@@ -72,6 +74,8 @@ export function MissionControlView({
 }: {
   data: MissionControl;
   timezone?: string;
+  /** The pill's one bot state: the card and the instructions read it too. */
+  bot: BotState;
   botConfigured: boolean;
   channelsReady: boolean;
   onAction: (label: string) => void;
@@ -128,7 +132,7 @@ export function MissionControlView({
     if (query.get("dialog") !== "fillin") {
       return null;
     }
-    const item = buildQueue(data).find((entry) => entry.kind === "Fill-in");
+    const item = buildQueue(data, bot).find((entry) => entry.kind === "Fill-in");
     if (!item?.trackCode) {
       return null;
     }
@@ -164,7 +168,7 @@ export function MissionControlView({
   }
 
   const event = data.event;
-  const queue = buildQueue(data);
+  const queue = buildQueue(data, bot);
   const zone = timezone;
   const moveDeadlineAt = moveDeadline
     ? zonedEpoch(moveDeadline, zone)
@@ -307,6 +311,8 @@ export function MissionControlView({
           detail={join.open ? undefined : messages.join.closedDetail}
           seedStep={join.seedStep}
           note={join.note}
+          open={join.open}
+          botOnline={bot.kind === "online"}
           hideCopy={!join.open || joinPrimary?.icon === "copy"}
         />
       ) : null}

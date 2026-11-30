@@ -247,6 +247,83 @@ async fn the_offer_explains_itself_in_a_private_answer() {
 }
 
 #[tokio::test]
+async fn a_track_card_survives_a_restart_before_the_outbox_sends_it() {
+    let fixture = started();
+    let (user_id, _assignment_id, _) = open(&fixture.db, 0)[0].clone();
+    let discord = Arc::new(FakeDiscord::new());
+    let db = Arc::new(Mutex::new(fixture.db));
+    let service = InboundService::new(
+        db.clone(),
+        fixture.store.clone(),
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        Arc::new(FakeAttachmentFetcher::new()),
+        Arc::new(FixedClock(T5)),
+    );
+    // Claim without draining: the worker is killed before either DM is sent.
+    service
+        .process(InboundEvent::SlashCommand {
+            interaction: InteractionRef::new("i-restart", "token"),
+            user_id: DiscordUserId::new(&user_id),
+            guild_id: None,
+            author_name: None,
+            command: SlashCommand::Claim,
+            options: Default::default(),
+        })
+        .await
+        .unwrap();
+    assert!(discord.sent_dms().is_empty());
+    drop(service);
+
+    // Restart on the same database: the card arrives once with the file.
+    let restarted_discord = Arc::new(FakeDiscord::new());
+    let restarted = InboundService::new(
+        db.clone(),
+        fixture.store.clone(),
+        Arc::new(PassthroughPreparer),
+        restarted_discord.clone(),
+        Arc::new(FakeAttachmentFetcher::new()),
+        Arc::new(FixedClock(T5)),
+    );
+    restarted.drain_pending().await.unwrap();
+    let cards: Vec<_> = restarted_discord
+        .sent_dms()
+        .into_iter()
+        .filter(|sent| sent.user_id.0 == user_id && sent.message.content.starts_with("Your track:"))
+        .collect();
+    assert_eq!(cards.len(), 1);
+    assert_eq!(
+        cards[0]
+            .message
+            .buttons
+            .iter()
+            .map(|button| button.label.as_str())
+            .collect::<Vec<_>>(),
+        ["Extend", "Pause", "Leave", "Title", "Step in"]
+    );
+    drop(restarted);
+
+    // A second restart sends no second card.
+    let third_discord = Arc::new(FakeDiscord::new());
+    let again = InboundService::new(
+        db,
+        fixture.store,
+        Arc::new(PassthroughPreparer),
+        third_discord.clone(),
+        Arc::new(FakeAttachmentFetcher::new()),
+        Arc::new(FixedClock(T5)),
+    );
+    again.drain_pending().await.unwrap();
+    assert!(
+        third_discord
+            .sent_dms()
+            .iter()
+            .all(|sent| !sent.message.content.starts_with("Your track:")),
+        "the card arrived twice"
+    );
+}
+
+#[tokio::test]
 async fn a_claim_sends_a_track_card_with_every_control() {
     let fixture = started();
     let (user_id, assignment_id, _) = open(&fixture.db, 0)[0].clone();

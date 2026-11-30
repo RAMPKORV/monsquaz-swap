@@ -2058,13 +2058,13 @@ impl InboundService {
         let Some((content, buttons)) = state else {
             return;
         };
-        let key = format!("participant.card.{event_id}.{user_id}");
+        let key = crate::delivery::track_card_meta_key(event_id, user_id);
         let previous = {
             let db = self.lock();
             MetaRepo::get(db.conn(), &key).ok().flatten()
         };
-        if let Some(message_id) = previous
-            && self
+        if let Some(message_id) = previous {
+            if self
                 .discord
                 .edit_dm(
                     &DiscordUserId::new(user_id),
@@ -2072,32 +2072,38 @@ impl InboundService {
                     OutboundMessage {
                         selects: Vec::new(),
                         nonce: None,
-                        content: content.clone(),
-                        buttons: buttons.clone(),
+                        content,
+                        buttons,
                     },
                 )
                 .await
-                .is_ok()
-        {
+                .is_err()
+            {
+                eprintln!("track card edit failed; the next refresh tries again");
+            }
             return;
         }
-        if let Ok(message_id) = self
-            .discord
-            .send_dm(
-                &DiscordUserId::new(user_id),
-                OutboundMessage {
-                    selects: Vec::new(),
-                    nonce: None,
+        // The first card goes through the durable outbox. Its stable key
+        // dedupes a second enqueue; the worker records the message id, and
+        // every later change edits that message.
+        let queued = {
+            let db = self.lock();
+            enqueue_pending(
+                db.conn(),
+                event_id,
+                &PendingDelivery::TrackCard {
+                    user_id: user_id.to_string(),
+                    event_id: event_id.to_string(),
                     content,
                     buttons,
                 },
+                self.now(),
             )
-            .await
-        {
-            let db = self.lock();
-            if let Err(error) = MetaRepo::set(db.conn(), &key, &message_id.0) {
-                eprintln!("track card message seed failed: {error}");
-            }
+        };
+        match queued {
+            Ok(true) => self.wake.notify_one(),
+            Ok(false) => {}
+            Err(error) => eprintln!("track card enqueue failed: {error}"),
         }
     }
 

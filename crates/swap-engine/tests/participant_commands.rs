@@ -738,8 +738,9 @@ async fn join_offers_two_choices_and_keeps_maximum_by_default() {
         join.content
     );
     assert!(
+        join.content.contains("You will edit 4 tracks."),
+        "{}",
         join.content
-            .contains("You will edit up to 20 tracks; want fewer?")
     );
     assert!(
         join.content.contains("one tracker module (up to 20 MiB)"),
@@ -761,14 +762,67 @@ async fn join_offers_two_choices_and_keeps_maximum_by_default() {
     let answer = last_answer(&discord);
     assert_eq!(
         answer.content,
-        "You will edit at most 20 tracks. Send your seed here when you are ready."
+        "You will edit at most 4 tracks. Send your seed here when you are ready."
     );
     assert!(answer.buttons.is_empty() && answer.selects.is_empty());
-    assert_eq!(participant(&db, user_id).max_handoffs, 20);
+    assert_eq!(participant(&db, user_id).max_handoffs, 4);
     assert_eq!(claim_cap_audits(&db), 0, "the default is no change");
 }
 
+/// The join DM and the picker read the same bounds, so one event never shows
+/// two different numbers.
 #[tokio::test]
+async fn the_join_names_the_same_bounds_as_the_picker() {
+    // A strict 4-round event: 4 to 4.
+    {
+        let (service, discord, _db, _directory) = service(signup_open());
+        command(&service, "user-09", SlashCommand::Join).await;
+        let join = last_dm_message(&discord, "user-09");
+        assert!(
+            join.content.contains("You will edit 4 tracks."),
+            "{}",
+            join.content
+        );
+        press(
+            &service,
+            "user-09",
+            &button(&join.buttons, "Set a lower limit").custom_id,
+        )
+        .await;
+        let picker = last_answer(&discord);
+        let values = picker_values(&picker);
+        assert_eq!(values.first().map(String::as_str), Some("4"));
+        assert_eq!(values.last().map(String::as_str), Some("4"));
+    }
+
+    // A flexible 12-round event: 1 to 12.
+    {
+        let (service, discord, _db, _directory) = service(signup_open_with(EventSettings {
+            rounds: Some(12),
+            handoff_policy: Some("Flexible".to_string()),
+            ..EventSettings::default()
+        }));
+        command(&service, "user-09", SlashCommand::Join).await;
+        let join = last_dm_message(&discord, "user-09");
+        assert!(
+            join.content
+                .contains("You will edit up to 12 tracks; the lowest is 1."),
+            "{}",
+            join.content
+        );
+        press(
+            &service,
+            "user-09",
+            &button(&join.buttons, "Set a lower limit").custom_id,
+        )
+        .await;
+        let picker = last_answer(&discord);
+        let values = picker_values(&picker);
+        assert_eq!(values.first().map(String::as_str), Some("1"));
+        assert_eq!(values.last().map(String::as_str), Some("12"));
+    }
+}
+
 async fn the_claim_cap_answer_keeps_the_join_message() {
     let (service, discord, db, _directory) = service(signup_open());
     let user_id = "user-09";
@@ -1035,7 +1089,7 @@ async fn a_bad_limit_shows_one_validation_message() {
         answer.content,
         "Pick a whole number from 4 to 4.\n\nSend your seed here when you are ready. How many tracks will you edit? Pick a number from 4 to 4."
     );
-    assert_eq!(participant(&db, user_id).max_handoffs, 20);
+    assert_eq!(participant(&db, user_id).max_handoffs, 4);
 }
 
 #[tokio::test]
@@ -1069,7 +1123,7 @@ async fn a_limit_below_the_minimum_is_refused_with_the_reason() {
         "{}",
         answer.content
     );
-    assert_eq!(participant(&db, user_id).max_handoffs, 20);
+    assert_eq!(participant(&db, user_id).max_handoffs, 4);
 }
 
 #[tokio::test]
@@ -1255,7 +1309,7 @@ async fn an_old_limit_button_does_nothing_after_close() {
         );
         assert!(answer.buttons.is_empty());
     }
-    assert_eq!(participant(&db, user_id).max_handoffs, 20);
+    assert_eq!(participant(&db, user_id).max_handoffs, 4);
     assert_eq!(claim_cap_audits(&db), 0);
 }
 
@@ -1685,8 +1739,8 @@ async fn another_member_cannot_use_a_participants_buttons() {
         last_reply(&discord).content,
         "These buttons belong to another participant. Nothing changed."
     );
-    assert_eq!(participant(&db, "user-09").max_handoffs, 20);
-    assert_eq!(participant(&db, "user-10").max_handoffs, 20);
+    assert_eq!(participant(&db, "user-09").max_handoffs, 4);
+    assert_eq!(participant(&db, "user-10").max_handoffs, 4);
     assert_eq!(
         last_reply(&discord).content,
         "These buttons belong to another participant. Nothing changed."

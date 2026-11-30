@@ -1128,10 +1128,15 @@ impl InboundService {
         }
         let settings: EventSettings =
             serde_json::from_str(&event.settings_json).unwrap_or_default();
+        let picks = picks_tracks(&settings);
+        // The join DM and the picker read the same bounds, so a person never
+        // sees two different numbers for one event.
+        let minimum = minimum_tracks(&settings);
+        let maximum = maximum_tracks(&settings);
         let max_handoffs = participant
             .as_ref()
             .map(|participant| participant.max_handoffs)
-            .unwrap_or(crate::preferences::MAX_TRACKS);
+            .unwrap_or(if picks { maximum } else { MAX_TRACKS });
         // D-090: a person that a restored backup does not know may have had
         // tracks after the backup. Read their DMs before the join.
         let late_read = if participant.is_none() {
@@ -1184,8 +1189,6 @@ impl InboundService {
             }
         }
         let max_mib = upload_limit_mib(upload_limit, &settings);
-        let maximum = MAX_TRACKS;
-        let picks = picks_tracks(&settings);
         // D-087: name the one format; otherwise a person does not need the
         // whole list to act. A refusal still names the expected format.
         let seed = match settings.normalized_extensions().as_slice() {
@@ -1200,24 +1203,19 @@ impl InboundService {
         } else {
             Vec::new()
         };
+        let cap = if !picks {
+            "The host sets how many tracks you edit.".to_string()
+        } else if minimum == maximum {
+            format!("You will edit {maximum} tracks.")
+        } else {
+            format!("You will edit up to {maximum} tracks; the lowest is {minimum}.")
+        };
         let content = if pack_ask {
-            if picks {
-                format!(
-                    "You're in. Your starter pack arrives in this chat. The swap starts when signups close. You will edit up to {maximum} tracks; want fewer?\nThe pack asks for your seed: {seed}."
-                )
-            } else {
-                format!(
-                    "You're in. Your starter pack arrives in this chat. The swap starts when signups close. The host sets how many tracks you edit.\nThe pack asks for your seed: {seed}."
-                )
-            }
-        } else if picks {
             format!(
-                "You're in. Send your seed here: {seed}. You will edit up to {maximum} tracks; want fewer?"
+                "You're in. Your starter pack arrives in this chat. The swap starts when signups close. {cap}\nThe pack asks for your seed: {seed}."
             )
         } else {
-            format!(
-                "You're in. Send your seed here: {seed}. The host sets how many tracks you edit."
-            )
+            format!("You're in. Send your seed here: {seed}. {cap}")
         };
         if let Ok(message_id) = self
             .discord
@@ -1447,7 +1445,7 @@ impl InboundService {
             "keep" => {
                 // The button belongs to the join message, which stays as the
                 // record. The answer is a new message.
-                self.save_limit(interaction, user_id, event_id, MAX_TRACKS, false)
+                self.save_limit(interaction, user_id, event_id, maximum, false)
                     .await
             }
             "open" => {

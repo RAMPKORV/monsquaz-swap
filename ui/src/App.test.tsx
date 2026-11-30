@@ -1375,6 +1375,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new token" }));
     expect(
       screen.getByRole("dialog", { name: "Connect the Discord bot" }),
     ).toBeInTheDocument();
@@ -1410,6 +1411,7 @@ describe("App", () => {
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     expect(screen.getAllByText("Host channel").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new token" }));
     const dialog = screen.getByRole("dialog", { name: "Connect the Discord bot" });
     fireEvent.change(screen.getByLabelText("Bot token"), {
       target: {
@@ -1437,6 +1439,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new token" }));
     fireEvent.change(screen.getByLabelText("Bot token"), {
       target: { value: "short" },
     });
@@ -1455,6 +1458,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new token" }));
     const dialog = screen.getByRole("dialog", { name: "Connect the Discord bot" });
     const token = screen.getByLabelText("Bot token");
     fireEvent.change(token, {
@@ -1485,6 +1489,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new token" }));
     const token = screen.getByLabelText("Bot token");
     fireEvent.change(token, {
       target: {
@@ -1498,7 +1503,8 @@ describe("App", () => {
     expect(
       await screen.findByText(/connection saved\. send a test direct message/i),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Bot token")).toHaveValue("");
+    // The token stays in the keychain, so the form closes the paste field.
+    expect(screen.queryByLabelText("Bot token")).toBeNull();
     expect(
       screen.queryByDisplayValue(
         "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
@@ -1512,6 +1518,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new token" }));
     fireEvent.change(screen.getByLabelText("Bot token"), {
       target: {
         value:
@@ -1560,6 +1567,7 @@ describe("App", () => {
     expect(
       await screen.findByRole("dialog", { name: "Connect the Discord bot" }),
     ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Paste a new token" }));
     fireEvent.change(screen.getByLabelText("Bot token"), {
       target: {
         value:

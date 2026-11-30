@@ -158,7 +158,7 @@ async fn bot_command(
             })
         }
         "host_bot_guilds" => {
-            let token = args.get("token").and_then(Value::as_str)?.to_string();
+            let token = command_token(app, args);
             Some(match setup.guilds(&token).await {
                 Ok(guilds) => Ok(Value::Array(
                     guilds
@@ -170,7 +170,7 @@ async fn bot_command(
             })
         }
         "host_bot_channels" => {
-            let token = args.get("token").and_then(Value::as_str)?.to_string();
+            let token = command_token(app, args);
             let guild_id = args.get("guildId").and_then(Value::as_str)?.to_string();
             Some(match setup.channels(&token, &guild_id).await {
                 Ok(channels) => Ok(Value::Array(
@@ -221,6 +221,16 @@ async fn bot_command(
 
 fn bridge_token(app: &HeadlessApp) -> String {
     app.sim.token().to_string()
+}
+
+/// The UI leaves the token empty when the saved connection already holds it.
+fn command_token(app: &HeadlessApp, args: &Value) -> String {
+    args.get("token")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|token| !token.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| bridge_token(app))
 }
 
 fn reply(result: Result<Value, String>) -> Response {

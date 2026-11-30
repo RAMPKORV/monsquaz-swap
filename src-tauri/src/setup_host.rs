@@ -56,6 +56,10 @@ pub trait TokenStore: Send + Sync {
 const KEYCHAIN_SERVICE: &str = "dev.monsquaz.swap";
 const KEYCHAIN_ACCOUNT: &str = "discord-bot-token";
 
+/// The one message that asks for a paste, used only when no token is stored.
+const MISSING_TOKEN: &str =
+    "No bot token is stored on this computer. Paste the bot token to connect Discord.";
+
 #[derive(Debug, Default)]
 pub struct KeychainStore;
 
@@ -161,6 +165,17 @@ impl BotRuntime {
     pub fn current_token(&self) -> Result<Option<String>, String> {
         self.read_token(&KeychainStore)
     }
+
+    /// A typed token wins. Otherwise the stored token serves the request, so
+    /// a saved connection never asks the host to paste it again (D-077).
+    fn resolve(&self, token: &str) -> Result<String, String> {
+        let token = token.trim();
+        if !token.is_empty() {
+            return Ok(token.to_string());
+        }
+        self.read_token(&KeychainStore)?
+            .ok_or_else(|| MISSING_TOKEN.to_string())
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -221,6 +236,8 @@ pub struct GatewayStatusDto {
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BotSetupInput {
+    /// Empty: keep the stored token and change only the mapping.
+    #[serde(default)]
     pub token: String,
     pub guild_id: String,
     pub announcement_channel_id: String,
@@ -393,7 +410,17 @@ async fn save_setup(
     settings: &mut SettingsDto,
     input: &BotSetupInput,
 ) -> Result<(), String> {
-    let token = input.token();
+    let token = match input.token() {
+        "" => session
+            .get()
+            .map_err(|error| error.message())?
+            .or(keychain.get().map_err(|error| error.message())?)
+            .ok_or_else(|| MISSING_TOKEN.to_string())?,
+        token => token.to_string(),
+    };
+    let new_token = !input.token().is_empty();
+    let token = token.as_str();
+
     let identity = directory
         .validate_token(token)
         .await
@@ -433,14 +460,16 @@ async fn save_setup(
         ),
     };
 
-    if input.allow_session_only {
-        session.set(token).map_err(|error| error.message())?;
-        let _ = keychain.delete();
-        settings.token_storage = "session".to_string();
-    } else {
-        keychain.set(token).map_err(|error| error.message())?;
-        session.delete().map_err(|error| error.message())?;
-        settings.token_storage = "keychain".to_string();
+    if new_token {
+        if input.allow_session_only {
+            session.set(token).map_err(|error| error.message())?;
+            let _ = keychain.delete();
+            settings.token_storage = "session".to_string();
+        } else {
+            keychain.set(token).map_err(|error| error.message())?;
+            session.delete().map_err(|error| error.message())?;
+            settings.token_storage = "keychain".to_string();
+        }
     }
 
     // The owner is only the default test recipient. A failed lookup must not
@@ -587,15 +616,21 @@ pub async fn host_bot_validate(token: String) -> Result<BotPreviewDto, String> {
 }
 
 #[tauri::command]
-pub async fn host_bot_guilds(token: String) -> Result<Vec<GuildOptionDto>, String> {
+pub async fn host_bot_guilds(
+    runtime: State<'_, BotRuntime>,
+    token: String,
+) -> Result<Vec<GuildOptionDto>, String> {
+    let token = runtime.resolve(&token)?;
     guild_options(directory().as_ref(), &token).await
 }
 
 #[tauri::command]
 pub async fn host_bot_channels(
+    runtime: State<'_, BotRuntime>,
     token: String,
     guild_id: String,
 ) -> Result<Vec<ChannelOptionDto>, String> {
+    let token = runtime.resolve(&token)?;
     channel_options(directory().as_ref(), &token, &guild_id).await
 }
 
@@ -1118,6 +1153,71 @@ mod tests {
         );
         clear_bot_fields(&mut settings);
         assert!(settings.host_channel_id.is_empty() && settings.host_channel_name.is_empty());
+    }
+
+    // MSW-226: a stored token serves the channel change.
+    #[tokio::test]
+    async fn saving_without_a_new_token_reuses_the_stored_token() {
+        let directory = FakeDirectory::valid();
+        let keychain = MemoryStore::default();
+        keychain.set(&token()).unwrap();
+        let session = MemoryStore::default();
+        let mut settings = settings();
+        settings.token_storage = "keychain".to_string();
+        let input = BotSetupInput {
+            token: String::new(),
+            ..input()
+        };
+
+        save_setup(&directory, &keychain, &session, &mut settings, &input)
+            .await
+            .unwrap();
+
+        assert_eq!(keychain.token(), Some(token()));
+        assert_eq!(settings.token_storage, "keychain");
+        assert_eq!(settings.guild_name, "Night Shift");
+        assert_eq!(settings.announcement_channel_name, "swap-announcements");
+    }
+
+    // MSW-226: the first run names the missing token.
+    #[tokio::test]
+    async fn saving_without_a_token_is_refused_when_none_is_stored() {
+        let directory = FakeDirectory::valid();
+        let keychain = MemoryStore::default();
+        let session = MemoryStore::default();
+        let mut settings = settings();
+        let input = BotSetupInput {
+            token: String::new(),
+            ..input()
+        };
+
+        let result = save_setup(&directory, &keychain, &session, &mut settings, &input).await;
+
+        assert_eq!(
+            result,
+            Err(
+                "No bot token is stored on this computer. Paste the bot token to connect Discord."
+                    .to_string()
+            )
+        );
+        assert!(keychain.token().is_none());
+        assert!(!settings.bot_configured);
+    }
+
+    // MSW-226: the secondary action replaces the token.
+    #[tokio::test]
+    async fn a_new_token_replaces_the_stored_token() {
+        let directory = FakeDirectory::valid();
+        let keychain = MemoryStore::default();
+        keychain.set("old-token").unwrap();
+        let session = MemoryStore::default();
+        let mut settings = settings();
+
+        save_setup(&directory, &keychain, &session, &mut settings, &input())
+            .await
+            .unwrap();
+
+        assert_eq!(keychain.token(), Some(token()));
     }
 
     #[tokio::test]

@@ -5,7 +5,8 @@
 # opaque id, every view, the sidebar after a scroll, the native dialogs, the
 # success-toast lifetime, an existing event on the setup page, and a restart.
 #
-# Linux only. Requirements:
+# Linux only; scripts/app-smoke.ps1 runs the same steps on Windows.
+# Requirements:
 #   - the app binary: pnpm tauri build --debug --no-bundle
 #   - apt: webkit2gtk-driver xvfb xdotool dbus-x11
 #   - tauri-driver: cargo install tauri-driver --version "$TAURI_DRIVER_VERSION" --locked

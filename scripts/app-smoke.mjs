@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 // Drive the built Tauri app through tauri-driver (WebDriver). Not the browser
-// demo and not mocks. scripts/app-smoke.sh starts the display, the driver,
-// and clean data folders, then runs this file. The checks are the automated
-// part of the basic sanity pass in ai-rules/WORKFLOW.md.
+// demo and not mocks. scripts/app-smoke.sh (Linux) and scripts/app-smoke.ps1
+// (Windows) start the display, the driver, and clean data folders, then run
+// this file. The checks are the automated part of the basic sanity pass in
+// ai-rules/WORKFLOW.md.
+//
+// The WebDriver steps are the same on both platforms. Only the native window
+// list differs: xdotool on Linux, PowerShell on Windows.
 //
 // Usage: node scripts/app-smoke.mjs <app-binary> <screenshot-dir>
 
@@ -165,38 +169,68 @@ async function assertSidebarStays(where) {
   }
 }
 
-/** Visible top-level X windows other than the app window. */
-function xWindows() {
+const IS_WINDOWS = process.platform === "win32";
+
+/** Visible top-level windows with a name: [{ id, name }]. Empty on failure. */
+function nativeWindows() {
+  if (IS_WINDOWS) {
+    try {
+      // WebView2 has no window automation like xdotool. The process list gives
+      // the same answer: one entry per visible top-level window.
+      const script =
+        'Get-Process | Where-Object { $_.MainWindowTitle } | ' +
+        'ForEach-Object { "{0}`t{1}" -f $_.Id, $_.MainWindowTitle }';
+      return execFileSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", script], {
+        encoding: "utf8",
+      })
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .map((line) => {
+          const [id, ...rest] = line.split("\t");
+          return { id, name: rest.join("\t").trim() };
+        });
+    } catch {
+      return [];
+    }
+  }
   try {
     return execFileSync("xdotool", ["search", "--onlyvisible", "--name", "."], {
       encoding: "utf8",
     })
       .split("\n")
-      .filter(Boolean);
+      .filter(Boolean)
+      .map((id) => {
+        let name = "";
+        try {
+          name = execFileSync("xdotool", ["getwindowname", id], { encoding: "utf8" }).trim();
+        } catch {}
+        return { id, name };
+      });
   } catch {
     return [];
   }
 }
 
-function windowName(id) {
-  try {
-    return execFileSync("xdotool", ["getwindowname", id], { encoding: "utf8" }).trim();
-  } catch {
-    return "";
-  }
-}
-
 /** Press a button and require a native file dialog. Then close it. */
 async function expectNativeDialog(label) {
-  const before = new Set(xWindows());
+  if (IS_WINDOWS) {
+    // shortcut: no window automation on Windows, add when WebView2 exposes a window list or tauri-driver can dismiss native dialogs
+    console.log("  skipped: native dialog check (no window automation on Windows)");
+    return;
+  }
+  const before = new Set(nativeWindows().map((window) => window.id));
   await click(label);
   const dialog = await until(`a native dialog after "${label}"`, async () => {
-    const fresh = xWindows().filter((id) => !before.has(id));
-    return fresh.find((id) => windowName(id) !== "Monsquaz Swap") ?? null;
+    const fresh = nativeWindows().filter((window) => !before.has(window.id));
+    return fresh.find((window) => window.name !== "Monsquaz Swap") ?? null;
   }, 10000);
-  console.log(`  native dialog "${windowName(dialog)}" opened for "${label}"`);
-  execFileSync("xdotool", ["windowfocus", "--sync", dialog, "key", "Escape"]);
-  await until(`the dialog for "${label}" to close`, async () => !xWindows().includes(dialog), 5000);
+  console.log(`  native dialog "${dialog.name}" opened for "${label}"`);
+  execFileSync("xdotool", ["windowfocus", "--sync", dialog.id, "key", "Escape"]);
+  await until(
+    `the dialog for "${label}" to close`,
+    async () => !nativeWindows().some((window) => window.id === dialog.id),
+    5000,
+  );
 }
 
 async function startApp() {

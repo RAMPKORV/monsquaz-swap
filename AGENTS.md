@@ -103,6 +103,7 @@ cargo run -p swap-sim --bin endgame-matrix -- --smoke   # PR matrix
 cargo run -p swap-sim --bin endgame-matrix -- --full    # nightly matrix
 scripts/check.sh
 scripts/app-smoke.sh      # real built app via tauri-driver, clean first launch (Linux)
+scripts/app-smoke.ps1     # the same smoke on Windows (CI: Tauri smoke job)
 scripts/worktree-clean.sh  # list stale worktrees; --yes removes the safe ones
 scripts/design-check.sh   # Refract + contrast + focus + token policy
 scripts/mutants.sh --check         # nightly mutation scope (cargo-mutants 27.1.0)

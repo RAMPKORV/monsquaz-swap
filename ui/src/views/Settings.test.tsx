@@ -1,0 +1,172 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { SettingsView } from "./Settings";
+import { botState } from "../botState";
+import type { BackupStatus, HostSettings } from "../types";
+import { demoSettings } from "../data/demo";
+import { backupNow, isDemoMode, loadBackupStatus } from "../data/client";
+import { invoke } from "@tauri-apps/api/core";
+
+vi.mock("../data/client", () => ({
+  isDemoMode: vi.fn(),
+  describeHostError: (error: unknown, fallback = "MSW-UI-001") => {
+    if (typeof error === "string") {
+      const match = /^(MSW-[A-Z]+-\d{3}):\s*([\s\S]+)$/.exec(error.trim());
+      if (match) {
+        return { code: match[1], message: match[2], detail: null };
+      }
+      return { code: fallback, message: error, detail: null };
+    }
+    if (error instanceof Error) {
+      return { code: fallback, message: error.message, detail: null };
+    }
+    return { code: fallback, message: String(error), detail: null };
+  },
+  backupNow: vi.fn(),
+  chooseBackupFolder: vi.fn(),
+  chooseRestoreFolder: vi.fn(),
+  deleteIncompleteBackup: vi.fn(),
+  loadBackupStatus: vi.fn(),
+  loadRestoreSource: vi.fn(),
+  openRecoveryFolder: vi.fn(),
+  previewRestore: vi.fn(),
+  purgeBackups: vi.fn(),
+  restoreBackup: vi.fn(),
+  revealBackupFolder: vi.fn(),
+  sendToOthers: vi.fn(),
+  takeOverWriter: vi.fn(),
+}));
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(),
+  convertFileSrc: (value: string) => value,
+}));
+
+const backups: BackupStatus = {
+  folderName: "Swap backups",
+  folderError: null,
+  lastFailure: null,
+  checkedAt: 1_800_000_000,
+  keepTransition: 20,
+  keepDaily: 14,
+  backups: [],
+  writer: { state: "own", heartbeatAt: 1_800_000_000, lostLockAt: null },
+  restoreCheck: null,
+};
+
+let settings: HostSettings;
+
+beforeEach(async () => {
+  vi.mocked(isDemoMode).mockReturnValue(false);
+  vi.mocked(loadBackupStatus).mockResolvedValue(backups);
+  vi.mocked(backupNow).mockResolvedValue(backups);
+  vi.mocked(invoke).mockReset();
+  settings = await demoSettings("default");
+});
+
+function renderSettings({
+  mode = "Classic" as const,
+  onRestored = vi.fn(),
+}: {
+  mode?: "Classic" | "Async";
+  onRestored?: () => void;
+} = {}) {
+  return render(
+    <SettingsView
+      settings={settings}
+      bot={botState({ configured: true, restored: false })}
+      dirty={false}
+      onSettings={vi.fn()}
+      onSave={vi.fn()}
+      onTheme={vi.fn()}
+      onConfigureBot={vi.fn()}
+      onDiscard={vi.fn()}
+      onTestNotification={vi.fn()}
+      onRestored={onRestored}
+      onBotStopped={vi.fn()}
+      onBotLock={vi.fn()}
+      onOpenDecisions={vi.fn()}
+      onOpenPeople={vi.fn()}
+      backupRefresh={0}
+      mode={mode}
+    />,
+  );
+}
+
+describe("delete event data", () => {
+  it("shows the control only when the host command exists", () => {
+    vi.mocked(isDemoMode).mockReturnValue(true);
+    const { unmount } = renderSettings();
+    expect(
+      screen.queryByRole("button", { name: "Delete event data" }),
+    ).not.toBeInTheDocument();
+    unmount();
+
+    vi.mocked(isDemoMode).mockReturnValue(false);
+    renderSettings();
+    expect(
+      screen.getByRole("button", { name: "Delete event data" }),
+    ).toBeInTheDocument();
+  });
+
+  it("names every deleted thing and that the delete cannot be undone", () => {
+    renderSettings();
+    fireEvent.click(screen.getByRole("button", { name: "Delete event data" }));
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("event database");
+    expect(dialog).toHaveTextContent("every stored track version");
+    expect(dialog).toHaveTextContent("previews");
+    expect(dialog).toHaveTextContent("local recovery copies");
+    expect(dialog).toHaveTextContent("Backups that you exported stay");
+    expect(dialog).toHaveTextContent("You cannot undo this");
+    expect(
+      screen.getByRole("button", { name: "Export a backup first" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the reason and the action when the delete is blocked", async () => {
+    vi.mocked(invoke).mockRejectedValue(
+      "MSW-EVENT-002: The event has an open round. Finish the round, then delete the event.",
+    );
+    renderSettings();
+    fireEvent.click(screen.getByRole("button", { name: "Delete event data" }));
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Delete event data" })[1],
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The event has an open round. Finish the round, then delete the event.",
+    );
+  });
+
+  it("runs the host command and reloads the event after the delete", async () => {
+    vi.mocked(invoke).mockResolvedValue({
+      eventName: "Night Shift Vol. 2",
+      filesRemoved: 3,
+      warning: null,
+    });
+    const onRestored = vi.fn();
+    renderSettings({ onRestored });
+    fireEvent.click(screen.getByRole("button", { name: "Delete event data" }));
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Delete event data" })[1],
+    );
+
+    await waitFor(() => expect(onRestored).toHaveBeenCalled());
+    expect(invoke).toHaveBeenCalledWith("host_delete_event");
+  });
+
+  it("exports a backup before the delete on request", async () => {
+    renderSettings();
+    fireEvent.click(screen.getByRole("button", { name: "Delete event data" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Export a backup first" }),
+    );
+
+    await waitFor(() => expect(backupNow).toHaveBeenCalled());
+    expect(
+      await screen.findByText("The backup is saved. You can delete the event now."),
+    ).toBeInTheDocument();
+  });
+});

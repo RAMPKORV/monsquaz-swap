@@ -17,17 +17,16 @@ use swap_db::{
 };
 use swap_engine::{
     CreditEntry, EngineError, EventSettings, ExpiryProtection, FillInFlow, LeaveActor, Mode,
-    PackType, ReofferAfterExpiry, SettingsLock, TrackCredits, accept_late_seed,
-    add_availability, add_track_comment, assign_fill_in, async_coverage,
-    async_release_wall_times, create_event_in, decide_expiry, dispatch_async_wave,
-    edit_plan_assignment, editable_fields, extend_seed_deadline, fill_in_available,
-    fill_in_candidates, fill_in_review, generate_schedule, late_seed_feasibility, leave_event,
-    lock_roster, move_round_deadline, next_async_release, open_round, open_seed_round,
-    pass_fill_in_unchanged, pending_late_seeds, plan_edit_candidates, redact_track_comment,
-    reject_late_seed, remove_availability, reopen_seed_round, repair_group_schedule,
-    request_restore, reveal_package, reveal_with_channel, reveal_zip, set_track_title,
-    start_async_event, start_event_accepting_gaps, start_event_with_channel, unresolved_turns,
-    update_event_settings, upload_pack, verify_commitment,
+    PackType, ReofferAfterExpiry, SettingsLock, TrackCredits, accept_late_seed, add_availability,
+    add_track_comment, assign_fill_in, async_coverage, async_release_wall_times, create_event_in,
+    decide_expiry, dispatch_async_wave, edit_plan_assignment, editable_fields,
+    extend_seed_deadline, fill_in_available, fill_in_candidates, fill_in_review, generate_schedule,
+    late_seed_feasibility, leave_event, lock_roster, move_round_deadline, next_async_release,
+    open_round, open_seed_round, pass_fill_in_unchanged, pending_late_seeds, plan_edit_candidates,
+    redact_track_comment, reject_late_seed, remove_availability, reopen_seed_round,
+    repair_group_schedule, request_restore, reveal_package, reveal_with_channel, reveal_zip,
+    set_track_title, start_async_event, start_event_accepting_gaps, start_event_with_channel,
+    unresolved_turns, update_event_settings, upload_pack, verify_commitment,
 };
 
 #[cfg(feature = "e2e")]
@@ -1691,8 +1690,6 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
         ExpiryStateRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
     let active =
         AssignmentRepo::list_active(db.conn(), &event.id).map_err(|error| error.to_string())?;
-    let assignments =
-        AssignmentRepo::list_for_event(db.conn(), &event.id).map_err(|error| error.to_string())?;
     let overdue: Vec<&str> = active
         .iter()
         .filter(|assignment| assignment.status == AssignmentStatus::Overdue)
@@ -1707,17 +1704,9 @@ fn people_data(db: &Db) -> Result<PeopleDataDto, String> {
                 .find(|state| state.participant_id == participant.user_id);
             PersonRowDto {
                 late: overdue.contains(&participant.user_id.as_str()),
-                holding: assignments
+                holding: active
                     .iter()
                     .filter(|assignment| assignment.participant_id == participant.user_id)
-                    .filter(|assignment| {
-                        matches!(
-                            assignment.status,
-                            AssignmentStatus::Claimed
-                                | AssignmentStatus::Overdue
-                                | AssignmentStatus::Submitted
-                        )
-                    })
                     .max_by_key(|assignment| (assignment.round, assignment.created_at))
                     .map(|assignment| HoldingDto {
                         track_code: assignment.track_code.clone(),
@@ -5137,16 +5126,14 @@ mod tests {
         assert_eq!(turn.due_at, Some(due_at), "the deadline stays");
         assert_eq!(turn.submitted_at, Some(due_at + 500));
 
-        // The participant row carries the turn for the fallback control.
+        // The person row carries a live turn for the fallback control; a
+        // submitted turn is resolved, so the row holds none.
         let rows = people_data(&db).unwrap().rows;
         let row = rows
             .iter()
             .find(|row| row.id == holder.participant_id)
             .expect("the participant row");
-        let turn = row.holding.as_ref().expect("the row has a turn");
-        assert_eq!(turn.track_code, holder.track_code);
-        assert_eq!(turn.state, "submitted");
-        assert!(turn.late_added_by_host);
+        assert!(row.holding.is_none(), "a submitted turn is not held");
 
         // A person with no turn is refused with a plain reason.
         let reason = add_file_for_participant(

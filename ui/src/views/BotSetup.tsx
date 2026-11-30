@@ -847,7 +847,7 @@ export function BotSetupDialog({
               {saved && !waitingForJoin ? "Done" : "Cancel"}
             </Button>
             <Button
-              variant="primary"
+              variant={waitingForJoin ? "secondary" : "primary"}
               icon="check"
               onClick={handleSave}
               disabled={!canSave}

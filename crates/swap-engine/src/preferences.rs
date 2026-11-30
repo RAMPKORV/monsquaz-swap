@@ -131,28 +131,6 @@ pub fn minimum_tracks(settings: &EventSettings) -> u32 {
     }
 }
 
-/// The most tracks that the event states for one person, when it has a
-/// number: the editing rounds, or the async claim cap and planned count. A
-/// lower limit is never a promise; the join DM says "up to".
-pub fn stated_maximum(settings: &EventSettings) -> Option<u32> {
-    match settings.mode {
-        // The host can set an async claim cap above MAX_TRACKS.
-        Mode::Async => settings
-            .async_claims_per_participant
-            .or(settings.async_expected_songs)
-            .map(|count| count.max(1)),
-        Mode::Classic => settings.rounds.map(|rounds| rounds.clamp(1, MAX_TRACKS)),
-    }
-}
-
-/// The most tracks one person can cap in the picker and the form. It never
-/// passes MAX_TRACKS; without a stated number it is MAX_TRACKS.
-pub fn claim_cap_max(settings: &EventSettings) -> u32 {
-    stated_maximum(settings)
-        .unwrap_or(MAX_TRACKS)
-        .clamp(1, MAX_TRACKS)
-}
-
 /// True when the participant picks a claim cap. In async mode the host
 /// sets it.
 pub fn picks_tracks(settings: &EventSettings) -> bool {
@@ -495,7 +473,7 @@ pub fn set_participant_tracks(
         });
     }
     let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap_or_default();
-    let count = count.clamp(minimum_tracks(&settings), claim_cap_max(&settings));
+    let count = count.clamp(minimum_tracks(&settings), MAX_TRACKS);
     let mut participant = member(db, event_id, user_id)?;
     if participant.max_handoffs != count {
         let before = participant.max_handoffs;
@@ -554,28 +532,6 @@ mod tests {
         assert_eq!(split_owner("user-09_eu"), Some(("user-09", "eu")));
         assert_eq!(split_owner("123_"), Some(("123", "")));
         assert_eq!(split_owner("_eu"), None);
-    }
-
-    #[test]
-    fn the_claim_cap_maximum_follows_the_event() {
-        let strict = EventSettings {
-            rounds: Some(4),
-            ..EventSettings::default()
-        };
-        assert_eq!(stated_maximum(&strict), Some(4));
-        assert_eq!(claim_cap_max(&strict), 4);
-
-        // No rounds yet: the app does not know the maximum.
-        assert_eq!(stated_maximum(&EventSettings::default()), None);
-        assert_eq!(claim_cap_max(&EventSettings::default()), MAX_TRACKS);
-
-        let async_event = EventSettings {
-            mode: Mode::Async,
-            async_expected_songs: Some(6),
-            ..EventSettings::default()
-        };
-        assert_eq!(stated_maximum(&async_event), Some(6));
-        assert_eq!(claim_cap_max(&async_event), 6);
     }
 
     #[test]

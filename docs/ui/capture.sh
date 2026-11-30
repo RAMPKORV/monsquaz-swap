@@ -166,9 +166,7 @@ shot plan-stranded-dark-1280 "view=plan&state=stranded" 1280 800
 shot plan-stranded-dark-1024 "view=plan&state=stranded" 1024 700
 shot plan-stranded-light-1280 "view=plan&state=stranded&theme=light" 1280 800
 shot plan-stranded-light-1024 "view=plan&state=stranded&theme=light" 1024 700
-shot mission-add-file-card-dark-1280 "view=mission&addFile=card" 1280 800
 pwshot people-add-file-dark-1280 "view=people&menu=first&turn=holding" 1280 800
-pwshot people-add-file-none-dark-1280 "view=people&menu=first&turn=none" 1280 800
 pwshot settings-bot-wait-dark-1280 "view=settings&dialog=bot&state=empty&botError=wait" 1280 900
 pwshot settings-bot-wait-light-1280 "view=settings&dialog=bot&state=empty&botError=wait&theme=light" 1280 900
 pwshot settings-bot-joined-dark-1280 "view=settings&dialog=bot&state=empty&botError=joined" 1280 900

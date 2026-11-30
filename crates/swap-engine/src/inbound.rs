@@ -35,8 +35,7 @@ use crate::leave::{
     leave_confirm_token, leave_event,
 };
 use crate::preferences::{
-    LIMIT_FIELD, MAX_TRACKS, TITLE_FIELD, ZoneChoice, claim_cap_max, extend_buttons,
-    limit_buttons,
+    LIMIT_FIELD, MAX_TRACKS, TITLE_FIELD, ZoneChoice, extend_buttons, limit_buttons,
     limit_confirmation, limit_modal, limit_picker, minimum_tracks, owned, parse_extend_token,
     parse_limit, picks_tracks, region_buttons, set_participant_timezone, set_participant_tracks,
     split_owner, status_buttons, title_buttons, title_modal, zone_buttons, zone_for_token,
@@ -1175,7 +1174,7 @@ impl InboundService {
             }
         }
         let max_mib = upload_limit_mib(upload_limit, &settings);
-        let maximum = claim_cap_max(&settings);
+        let maximum = MAX_TRACKS;
         let picks = picks_tracks(&settings);
         // D-087: name the one format; otherwise a person does not need the
         // whole list to act. A refusal still names the expected format.
@@ -1428,7 +1427,7 @@ impl InboundService {
         }
         let settings = self.event_settings(event_id)?;
         let minimum = minimum_tracks(&settings);
-        let maximum = claim_cap_max(&settings);
+        let maximum = MAX_TRACKS;
         match value {
             "keep" => {
                 self.save_limit(interaction, user_id, event_id, maximum)

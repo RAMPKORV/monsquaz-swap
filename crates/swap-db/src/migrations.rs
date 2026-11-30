@@ -648,6 +648,33 @@ ALTER TABLE assignments ADD COLUMN late_by_host INTEGER NOT NULL DEFAULT 0;
 -- tells the next awake tick to send the latest step once and name the reason.
 ALTER TABLE assignment_deadlines ADD COLUMN reminder_deferred INTEGER NOT NULL DEFAULT 0;
 "#,
+    r#"
+-- Migration 019: the audit entry for a deleted event survives the event
+-- (MSW-152). The audit log keeps its event id, but no longer cascades from
+-- the event row. Deleting an event removes the other entries itself and
+-- appends one entry that names the actor, the time, and the event id.
+CREATE TABLE audit_log_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    actor TEXT NOT NULL,
+    action TEXT NOT NULL,
+    subject TEXT,
+    detail_json TEXT NOT NULL DEFAULT '{}',
+    prev_hash TEXT,
+    hash TEXT NOT NULL
+) STRICT;
+
+INSERT INTO audit_log_new
+    (id, event_id, at, actor, action, subject, detail_json, prev_hash, hash)
+SELECT id, event_id, at, actor, action, subject, detail_json, prev_hash, hash
+FROM audit_log;
+
+DROP TABLE audit_log;
+ALTER TABLE audit_log_new RENAME TO audit_log;
+
+CREATE INDEX audit_by_event ON audit_log(event_id, at);
+"#,
 ];
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;

@@ -23,14 +23,15 @@ use twilight_model::application::interaction::modal::{
 };
 use twilight_model::id::Id;
 use twilight_model::id::marker::GuildMarker;
+use twilight_model::oauth::ApplicationFlags;
 
 use crate::gateway::{GatewayConnector, GatewayError, GatewaySession};
 use crate::http::{HttpDiscordPort, is_text_channel};
 use crate::inbound::{DmAttachment, InboundEvent, InteractionRef};
 use crate::port::{DiscordError, DiscordPort, OutboundMessage};
 use crate::setup::{
-    BotIdentity, ChannelSummary, GuildSummary, MemberSummary, SetupDirectory, SetupError,
-    TokenValidator, validate_bot_token_shape,
+    ApplicationInfo, BotIdentity, ChannelSummary, GuildSummary, MemberSummary, SetupDirectory,
+    SetupError, TokenValidator, validate_bot_token_shape,
 };
 use crate::{
     CustomId, DiscordChannelId, DiscordGuildId, DiscordUserId, MessageId, SWAP_COMMAND,
@@ -171,7 +172,7 @@ impl SetupDirectory for TwilightSetup {
             .collect())
     }
 
-    async fn application_owner(&self, token: &str) -> Result<MemberSummary, SetupError> {
+    async fn application(&self, token: &str) -> Result<ApplicationInfo, SetupError> {
         validate_bot_token_shape(token)?;
         let application = self
             .client(token)
@@ -190,10 +191,19 @@ impl SetupDirectory for TwilightSetup {
                 .find(|user| user.id == team.owner_user_id),
             None => application.owner,
         }
-        .ok_or_else(|| SetupError::Discord("the application has no owner".to_string()))?;
-        Ok(MemberSummary {
+        .map(|owner| MemberSummary {
             id: owner.id.get().to_string(),
             name: owner.global_name.unwrap_or(owner.name),
+        });
+        let members_intent = application.flags.is_some_and(|flags| {
+            flags.intersects(
+                ApplicationFlags::GATEWAY_GUILD_MEMBERS
+                    | ApplicationFlags::GATEWAY_GUILD_MEMBERS_LIMITED,
+            )
+        });
+        Ok(ApplicationInfo {
+            owner,
+            members_intent,
         })
     }
 

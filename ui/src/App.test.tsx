@@ -6,7 +6,8 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import App, { lifecycleState } from "./App";
+import App, { lifecycleState, mergeBotSettings } from "./App";
+import type { HostSettings } from "./types";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { demoMissionControl, demoSetup } from "./data/demo";
 import {
@@ -1844,7 +1845,7 @@ describe("App", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("sends a test direct message after saving", async () => {
+  it("sends the test to the bot owner after the save", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
@@ -1861,18 +1862,129 @@ describe("App", () => {
     await screen.findByText(/token accepted/i);
     fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
     await screen.findByText(/connection saved\. send a test direct message/i);
-    // D-077: the owner is the default recipient; no user ID to type.
-    expect(screen.queryByText(/Developer Mode|User ID/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: /test/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/goes to Robin, the bot owner/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Send test" }));
+    // D-077: the app knows the owner, so the host does not type an id.
     expect(
-      await screen.findByText(/test preview: this build does not send a message/i),
+      screen.getByText("The test goes to you (Robin), because you made the bot."),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText(/user id/i)).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Send a test message (optional)",
+      }),
+    );
+    expect(
+      await screen.findByText(
+        "Test preview: the test message to Robin is not sent in this build.",
+      ),
     ).toBeInTheDocument();
   });
 
-  it("sends the test direct message to a picked server member", async () => {
+  it("keeps the bot owner and the intent across the save merge", () => {
+    const base = {
+      botConfigured: true,
+      botIdentity: "Monsquaz Bot",
+      tokenStorage: "keychain",
+      guildId: "10",
+      guildName: "Night Shift",
+      announcementChannelId: "11",
+      announcementChannelName: "swap-announcements",
+      revealChannelId: "12",
+      revealChannelName: "swap-reveal",
+      hostChannelId: "",
+      hostChannelName: "",
+      dmFallback: true,
+      timezone: "Europe/Stockholm",
+      retentionDays: 90,
+      theme: "dark",
+      notifications: { deadlines: true, botOffline: true, releases: true },
+    } as HostSettings;
+    const merged = mergeBotSettings(base, {
+      ...base,
+      botOwnerId: "77",
+      botOwnerName: "Mira",
+      botMembersIntent: true,
+    });
+    expect(merged.botOwnerId).toBe("77");
+    expect(merged.botOwnerName).toBe("Mira");
+    expect(merged.botMembersIntent).toBe(true);
+  });
+
+  it("reopens the saved connection with the owner", async () => {
+    setUrl("?demo=1&view=settings&dialog=bot&botIntent=on");
+    render(<App />);
+    expect(
+      await screen.findByRole("dialog", { name: "Connect the Discord bot" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("The test goes to you (Robin), because you made the bot."),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText(/user id/i)).toBeNull();
+  });
+
+  it("picks a server member and sends to that member", async () => {
+    setUrl("?demo=1&view=settings&dialog=bot&botIntent=on");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Connect the Discord bot",
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Send to someone else" }),
+    );
+    const picker = await within(dialog).findByLabelText(
+      "Send a test direct message",
+    );
+    await within(dialog).findByRole("option", { name: "Mira" });
+    fireEvent.change(picker, { target: { value: "1184276030002" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send test" }));
+    expect(
+      await within(dialog).findByText(
+        "Test preview: the test message to Mira is not sent in this build.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText(/user id/i)).toBeNull();
+  });
+
+  it("explains the intent when it is off and still sends to the owner", async () => {
     setUrl("?demo=1&view=settings&dialog=bot");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Connect the Discord bot",
+    });
+    expect(
+      within(dialog).queryByRole("button", { name: "Send to someone else" }),
+    ).toBeNull();
+    expect(
+      within(dialog).getByText(/turn on Server Members Intent/i),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      within(dialog).getByRole("button", {
+        name: "Send a test message (optional)",
+      }),
+    );
+    expect(
+      await within(dialog).findByText(
+        "Test preview: the test message to Robin is not sent in this build.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("asks for a person when the owner is unknown", async () => {
+    setUrl("?demo=1&view=settings&dialog=bot&botIntent=on&botOwner=none");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Connect the Discord bot",
+    });
+    expect(
+      await within(dialog).findByLabelText("Send a test direct message"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/does not know the bot owner/i),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText(/user id/i)).toBeNull();
+  });
+
+  it("sends the test direct message to a picked server member", async () => {
+    setUrl("?demo=1&view=settings&dialog=bot&botIntent=on");
     render(<App />);
     const dialog = await screen.findByRole("dialog", {
       name: "Connect the Discord bot",
@@ -1889,7 +2001,7 @@ describe("App", () => {
     });
     fireEvent.click(within(dialog).getByRole("button", { name: "Send test" }));
     expect(
-      await within(dialog).findByText(/test preview: this build does not send a message/i),
+      await within(dialog).findByText(/Test preview: the test message to Mira is not sent in this build/i),
     ).toBeInTheDocument();
   });
 

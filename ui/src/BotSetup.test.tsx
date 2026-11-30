@@ -29,6 +29,7 @@ function settings(owner: string): HostSettings {
     botIdentity: "Monsquaz Bot (900)",
     botOwnerId: owner ? "1" : "",
     botOwnerName: owner,
+    botMembersIntent: true,
     tokenStorage: "keychain",
     guildId: "10",
     guildName: "Night Shift",
@@ -107,7 +108,7 @@ describe("BotSetupDialog test message", () => {
 
   it("sends to the bot owner without a recipient", async () => {
     const dialog = open("Robin");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Send test" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send a test message (optional)" }));
     await within(dialog).findByText("Test message sent to Robin.");
     expect(sendBotTestDm).toHaveBeenCalledWith(undefined);
   });
@@ -117,7 +118,7 @@ describe("BotSetupDialog test message", () => {
     const dialog = open("");
     expect(
       within(dialog).getByText(
-        "The app does not know the bot owner. Send the test to someone else in the server.",
+        "The app does not know the bot owner. Choose a person in the server.",
       ),
     ).toBeInTheDocument();
     expect(
@@ -140,7 +141,7 @@ describe("BotSetupDialog test message", () => {
     ).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Send to Robin" }));
     expect(
-      within(dialog).getByRole("button", { name: "Send test" }),
+      within(dialog).getByRole("button", { name: "Send a test message (optional)" }),
     ).toBeEnabled();
   });
 });

@@ -326,10 +326,18 @@ export async function saveBotSetup(
   return invoke<HostSettings>("host_bot_save", { input });
 }
 
-/** Members of the saved server. The backend reads the stored token. */
-export async function loadBotMembers(): Promise<MemberOption[]> {
+/** Read the saved bot again with the stored token. */
+export async function previewSavedBot(): Promise<BotPreview> {
   if (isDemoMode()) {
     await pause(200);
+    return demoBotPreview;
+  }
+  return invoke<BotPreview>("host_bot_preview");
+}
+
+export async function loadBotMembers(): Promise<MemberOption[]> {
+  if (isDemoMode()) {
+    await pause(240);
     return demoMembers;
   }
   return invoke<MemberOption[]>("host_bot_members");

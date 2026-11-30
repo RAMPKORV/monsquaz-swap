@@ -1437,7 +1437,7 @@ export default function App() {
   );
 }
 
-function mergeBotSettings(
+export function mergeBotSettings(
   current: HostSettings,
   next: HostSettings,
 ): HostSettings {
@@ -1445,6 +1445,9 @@ function mergeBotSettings(
     ...current,
     botConfigured: next.botConfigured,
     botIdentity: next.botIdentity,
+    botOwnerId: next.botOwnerId,
+    botOwnerName: next.botOwnerName,
+    botMembersIntent: next.botMembersIntent,
     tokenStorage: next.tokenStorage,
     keychainError: false,
     guildId: next.guildId,

@@ -80,6 +80,7 @@
       "announcementChannelName": "swap-announcements",
       "botConfigured": true,
       "botIdentity": "Monsquaz Bot",
+      "botMembersIntent": true,
       "botOwnerId": "1184276030001",
       "botOwnerName": "Robin",
       "dmFallback": true,

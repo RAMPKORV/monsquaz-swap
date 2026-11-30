@@ -84,6 +84,11 @@ impl E2eHost {
         &self.settings
     }
 
+    /// The default test message recipient. Empty when the owner is unknown.
+    pub fn bot_owner_id(&self) -> &str {
+        &self.settings.bot_owner_id
+    }
+
     /// The preview secret lives in the same data directory as the database.
     /// The bridge has no `AppHandle`, so it loads the secret from the path.
     fn preview_secret(&self) -> Result<[u8; 32], String> {
@@ -108,6 +113,7 @@ impl E2eHost {
         self.settings.bot_identity = self.defaults.bot_identity.clone();
         self.settings.bot_owner_id = self.defaults.bot_owner_id.clone();
         self.settings.bot_owner_name = self.defaults.bot_owner_name.clone();
+        self.settings.bot_members_intent = true;
         self.settings.token_storage = if session_only {
             "session".to_string()
         } else {
@@ -127,6 +133,7 @@ impl E2eHost {
         self.settings.bot_identity.clear();
         self.settings.bot_owner_id.clear();
         self.settings.bot_owner_name.clear();
+        self.settings.bot_members_intent = false;
         self.settings.token_storage = "none".to_string();
         self.settings.guild_id.clear();
         self.settings.guild_name.clear();

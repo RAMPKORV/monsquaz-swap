@@ -293,6 +293,8 @@ export type HostSettings = {
   /** The default test message recipient. Empty when Discord did not say. */
   botOwnerId: string;
   botOwnerName: string;
+  /** "Server Members Intent" at the save. The member picker needs it. */
+  botMembersIntent?: boolean;
   tokenStorage: "keychain" | "session" | "none";
   keychainError?: boolean;
   guildId: string;
@@ -319,14 +321,16 @@ export type BotPreview = {
   botId: string;
   identity: string;
   inviteUrl: string;
+  /** The member picker needs "Server Members Intent". */
+  membersIntent?: boolean;
 };
 
-export type GuildOption = {
+export type MemberOption = {
   id: string;
   name: string;
 };
 
-export type MemberOption = {
+export type GuildOption = {
   id: string;
   name: string;
 };

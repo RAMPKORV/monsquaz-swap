@@ -207,6 +207,8 @@ Guidance properties:
 | `NoDeadEnd` | That message offers an action that resolves the task, and the engine accepts it. | MSW-176, D-079 |
 | `HostTaskAnnounced` | Every open host decision sent a host alert, and the next-action card names the expected host task. | MSW-176, AGENTS invariant 5 |
 | `HostNoDeadEnd` | Every decision card and the next-action card offer an action that resolves the task, and the engine accepts it. | MSW-176, D-079 |
+| `RefusalAlerted` | Every open seed refusal sent a host alert. | MSW-258 |
+| `RefusalCleared` | A seed refusal alert exists only while the person still waits for a seed. | MSW-258 |
 | `TypeOK` | Variables have the expected shape. | model hygiene |
 
 Every checked property has a mutation that makes TLC report that same

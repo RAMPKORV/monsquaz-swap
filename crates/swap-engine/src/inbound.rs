@@ -14,7 +14,7 @@ use async_trait::async_trait;
 use swap_core::RoundStatus;
 use swap_db::{
     AssignmentRepo, AuditRepo, Db, DeadlineRepo, DeliveryRepo, DmCursorRepo, EventRepo, MetaRepo,
-    ProcessedAttachmentRepo, RoundRepo,
+    ProcessedAttachmentRepo, RoundRepo, SeedRefusalRecord, SeedRefusalRepo, TrackRepo,
 };
 use swap_discord::{
     Action, AttachmentFetcher, Button, ButtonStyle, CustomId, DiscordChannelId, DiscordError,
@@ -605,12 +605,34 @@ impl InboundService {
     ) -> Result<(), String> {
         let settings: EventSettings =
             serde_json::from_str(&event.settings_json).map_err(|error| error.to_string())?;
+        let (participant, display_name) = {
+            let db = self.lock();
+            let participant = swap_db::ParticipantRepo::get(db.conn(), &event.id, user_id)
+                .map_err(|error| error.to_string())?;
+            let name = display_name(&db, &event.id, author_name, participant.as_ref())?;
+            (participant, name)
+        };
+        let now = self.now();
         if attachment.size > settings.max_file_bytes {
-            self.notify(
+            let refusal = SeedRefusal {
+                code: "too_large",
+                message: crate::copy::seed_refused_too_large(
+                    attachment.size,
+                    settings.max_file_bytes,
+                ),
+                fix: "Ask them for a smaller export, or raise the event's file limit.".to_string(),
+            };
+            if let Err(error) = self.record_seed_refusal(
+                event,
                 user_id,
-                "That seed is larger than this event allows. Send a smaller file.",
-            )
-            .await;
+                &display_name,
+                &attachment.filename,
+                &refusal,
+                now,
+            ) {
+                eprintln!("seed refusal record failed: {error}");
+            }
+            self.notify(user_id, &refusal.message).await;
             self.mark_processed(user_id, message_id, &attachment.id)?;
             self.update_cursor(user_id, channel_id, message_id)?;
             return Ok(());
@@ -630,13 +652,6 @@ impl InboundService {
                 return Err(error.to_string());
             }
         };
-        let (participant, display_name) = {
-            let db = self.lock();
-            let participant = swap_db::ParticipantRepo::get(db.conn(), &event.id, user_id)
-                .map_err(|error| error.to_string())?;
-            let name = display_name(&db, &event.id, author_name, participant.as_ref())?;
-            (participant, name)
-        };
         let timezone = participant
             .as_ref()
             .map(|participant| participant.timezone.clone())
@@ -651,7 +666,7 @@ impl InboundService {
         let event_id = event.id.clone();
         let user = user_id.to_string();
         let filename = attachment.filename.clone();
-        let now = self.now();
+        let record_name = display_name.clone();
         let outcome = tokio::task::spawn_blocking(move || {
             let db = db.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             join_with_seed(
@@ -686,13 +701,31 @@ impl InboundService {
                     "the seed arrived",
                 )
                 .map_err(|error| error.to_string())?;
+                // The host alert is a seed refusal. An accepted seed clears it.
+                if let Err(error) =
+                    SeedRefusalRepo::resolve_for_user(db.conn(), &event.id, user_id, now)
+                {
+                    eprintln!("seed refusal clear failed: {error}");
+                }
                 drop(db);
                 self.mark_processed(user_id, message_id, &attachment.id)?;
                 self.update_cursor(user_id, channel_id, message_id)?;
                 Ok(())
             }
             Err(error) if terminal_join(&error) => {
-                self.notify(user_id, &join_message(&error)).await;
+                if let Some(refusal) = seed_refusal(&error, &settings)
+                    && let Err(record) = self.record_seed_refusal(
+                        event,
+                        user_id,
+                        &record_name,
+                        &attachment.filename,
+                        &refusal,
+                        now,
+                    )
+                {
+                    eprintln!("seed refusal record failed: {record}");
+                }
+                self.notify(user_id, &join_message(&error, &settings)).await;
                 self.mark_processed(user_id, message_id, &attachment.id)?;
                 self.update_cursor(user_id, channel_id, message_id)?;
                 Ok(())
@@ -706,6 +739,60 @@ impl InboundService {
                 Err(error.to_string())
             }
         }
+    }
+
+    /// Record one refused seed as a host alert and in the audit (MSW-258).
+    /// The key is the participant, the track, and the reason, so a retry of
+    /// the same bad file keeps one alert.
+    fn record_seed_refusal(
+        &self,
+        event: &swap_db::EventRecord,
+        user_id: &str,
+        name: &str,
+        filename: &str,
+        refusal: &SeedRefusal,
+        now: i64,
+    ) -> Result<(), String> {
+        let db = self.lock();
+        let track_code = TrackRepo::list_for_event(db.conn(), &event.id)
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .find(|track| track.owner_id == user_id)
+            .map(|track| track.code)
+            .unwrap_or_default();
+        let record = SeedRefusalRecord {
+            event_id: event.id.clone(),
+            user_id: user_id.to_string(),
+            track_code,
+            reason_code: refusal.code.to_string(),
+            display_name: name.to_string(),
+            filename: filename.to_string(),
+            reason: refusal.message.clone(),
+            fix: refusal.fix.clone(),
+            created_at: now,
+        };
+        let is_new =
+            SeedRefusalRepo::record(db.conn(), &record).map_err(|error| error.to_string())?;
+        if is_new {
+            AuditRepo::insert(
+                db.conn(),
+                &event.id,
+                now,
+                "Participant",
+                "Seed refused",
+                None,
+                &serde_json::json!({
+                    "userId": user_id,
+                    "name": name,
+                    "filename": filename,
+                    "reason": refusal.message,
+                    "fix": refusal.fix,
+                })
+                .to_string(),
+            )
+            .map_err(|error| error.to_string())?;
+        }
+        Ok(())
     }
 
     /// The host's current event when it is an active async event and the
@@ -3249,17 +3336,179 @@ fn refused_kind(error: &EngineError) -> Option<&'static str> {
     }
 }
 
-fn join_message(error: &EngineError) -> String {
-    if let Some(text) = refused_kind(error) {
-        return text.to_string();
+/// One refused seed: the reason for the person, the fix for the host, and a
+/// stable code for the dedupe key (MSW-200, MSW-258).
+struct SeedRefusal {
+    code: &'static str,
+    message: String,
+    fix: String,
+}
+
+/// The name of a detected file kind in one sentence. The article is part of
+/// the label, so the type mismatch reads with correct grammar.
+fn kind_label(kind: swap_files::FileKind) -> &'static str {
+    use swap_files::FileKind;
+    match kind {
+        FileKind::It => "an IT module",
+        FileKind::Mptm => "an MPTM module",
+        FileKind::Xm => "an XM module",
+        FileKind::Mod => "a MOD module",
+        FileKind::S3m => "an S3M module",
+        FileKind::Mtm => "an MTM module",
+        FileKind::SixSixNine => "a 669 module",
+        FileKind::Far => "a FAR module",
+        FileKind::Wav => "a WAV audio file",
+        FileKind::Flac => "a FLAC audio file",
+        FileKind::Mp3 => "an MP3 audio file",
+        FileKind::Ogg => "an Ogg audio file",
+        FileKind::Zip => "a zip archive",
+        FileKind::Unknown => "an unknown file",
+    }
+}
+
+fn kind_extension(kind: swap_files::FileKind) -> &'static str {
+    use swap_files::FileKind;
+    match kind {
+        FileKind::It => "it",
+        FileKind::Mptm => "mptm",
+        FileKind::Xm => "xm",
+        FileKind::Mod => "mod",
+        FileKind::S3m => "s3m",
+        FileKind::Mtm => "mtm",
+        FileKind::SixSixNine => "669",
+        FileKind::Far => "far",
+        FileKind::Wav => "wav",
+        FileKind::Flac => "flac",
+        FileKind::Mp3 => "mp3",
+        FileKind::Ogg => "ogg",
+        FileKind::Zip => "zip",
+        FileKind::Unknown => "",
+    }
+}
+
+fn refused_kind_refusal(kind: swap_files::FileKind) -> Option<SeedRefusal> {
+    use swap_files::FileKind;
+    let (code, message, fix) = match kind {
+        FileKind::Ogg => (
+            "ogg",
+            OGG_REFUSED.to_string(),
+            "Ask them for a WAV, FLAC, or MP3 file.".to_string(),
+        ),
+        FileKind::Zip => (
+            "zip",
+            ZIP_REFUSED.to_string(),
+            "Ask them to send the module file itself, not a zip.".to_string(),
+        ),
+        _ => return None,
+    };
+    Some(SeedRefusal { code, message, fix })
+}
+
+/// The reason and the one change for a refused seed. The participant copy
+/// comes from `crate::copy`; the guard there and in swap-e2e proves it names
+/// the cause (MSW-200).
+fn seed_refusal(error: &EngineError, settings: &EventSettings) -> Option<SeedRefusal> {
+    use swap_files::{FileError, PrepareError, RenderError, ScrubError};
+
+    if let EngineError::Prepare(PrepareError::Scrub(ScrubError::Unsupported(kind))) = error
+        && let Some(refusal) = refused_kind_refusal(*kind)
+    {
+        return Some(refusal);
+    }
+    let refusal = |code: &'static str, message: String, fix: &str| SeedRefusal {
+        code,
+        message,
+        fix: fix.to_string(),
+    };
+    match error {
+        EngineError::File(FileError::Empty) => Some(refusal(
+            "empty",
+            crate::copy::seed_refused_empty(),
+            "Ask them to export the track again.",
+        )),
+        EngineError::File(FileError::TooLarge { size, max }) => Some(refusal(
+            "too_large",
+            crate::copy::seed_refused_too_large(*size, *max),
+            "Ask them for a smaller export, or raise the event's file limit.",
+        )),
+        EngineError::File(FileError::MissingExtension) => Some(refusal(
+            "no_extension",
+            crate::copy::seed_refused_no_extension(),
+            "Ask them to send the track with its normal extension.",
+        )),
+        EngineError::File(FileError::UnsupportedExtension(extension)) => Some(refusal(
+            "extension",
+            crate::copy::seed_refused_extension(extension, &settings.allowed_extensions),
+            &format!(
+                "Ask them to export the track as {}, or add the format to the event.",
+                crate::copy::format_list(&settings.allowed_extensions)
+            ),
+        )),
+        EngineError::File(FileError::UnknownType) => Some(refusal(
+            "unknown",
+            crate::copy::seed_refused_unknown(),
+            "Ask them to export the track from their tracker again.",
+        )),
+        EngineError::File(FileError::TypeMismatch {
+            extension,
+            detected,
+        }) => {
+            if let Some(refusal) = refused_kind_refusal(*detected) {
+                return Some(refusal);
+            }
+            let target = kind_extension(*detected);
+            Some(refusal(
+                "mismatch",
+                crate::copy::seed_refused_mismatch(extension, kind_label(*detected), target),
+                &format!("Ask them to rename or re-export the file as .{target}."),
+            ))
+        }
+        EngineError::File(FileError::InvalidName) => Some(refusal(
+            "name",
+            crate::copy::seed_refused_name(),
+            "Ask them to rename the file.",
+        )),
+        EngineError::File(FileError::UnsafeArchive(_)) => Some(refusal(
+            "archive",
+            crate::copy::seed_refused_archive(),
+            "Ask them to send the track file itself, not a zip.",
+        )),
+        EngineError::Prepare(PrepareError::Scrub(
+            ScrubError::Malformed | ScrubError::OutOfBounds,
+        )) => Some(refusal(
+            "unreadable",
+            crate::copy::seed_refused_unreadable(),
+            "Ask them to export the track again.",
+        )),
+        EngineError::Prepare(PrepareError::AudioChanged) => Some(refusal(
+            "tags",
+            crate::copy::seed_refused_tags(),
+            "Ask them to export the track again.",
+        )),
+        EngineError::Prepare(PrepareError::Render(
+            RenderError::Unavailable(_)
+            | RenderError::Timeout
+            | RenderError::Failed(_)
+            | RenderError::InvalidWav
+            | RenderError::InvalidExtension
+            | RenderError::Io(_),
+        )) => Some(refusal(
+            "audio",
+            crate::copy::seed_refused_audio(),
+            "Ask them to export the track again.",
+        )),
+        _ => None,
+    }
+}
+
+fn join_message(error: &EngineError, settings: &EventSettings) -> String {
+    if let Some(refusal) = seed_refusal(error, settings) {
+        return refusal.message;
     }
     match error {
         EngineError::AlreadySeeded => "You already sent a seed.".to_string(),
         EngineError::ParticipantLeft => "You left this swap.".to_string(),
         EngineError::WrongEventState { .. } => crate::copy::SEED_NOT_ADDED.to_string(),
-        EngineError::File(_) | EngineError::Prepare(_) => {
-            "That seed file is not allowed. Check the format and size.".to_string()
-        }
         _ => "The seed was rejected. Ask the host for help.".to_string(),
     }
 }
@@ -3438,7 +3687,7 @@ mod tests {
         let error = EngineError::Prepare(swap_files::PrepareError::Scrub(
             swap_files::ScrubError::Unsupported(swap_files::FileKind::Ogg),
         ));
-        assert_eq!(join_message(&error), OGG_REFUSED);
+        assert_eq!(join_message(&error, &EventSettings::default()), OGG_REFUSED);
         assert_eq!(submit_message(&error), OGG_REFUSED);
         assert_eq!(
             OGG_REFUSED,
@@ -3452,13 +3701,140 @@ mod tests {
             swap_files::ScrubError::Unsupported(swap_files::FileKind::Zip),
         ));
         assert_eq!(
-            join_message(&error),
+            join_message(&error, &EventSettings::default()),
             "Send the module file itself, not a zip."
         );
         assert_eq!(
             submit_message(&error),
             "Send the module file itself, not a zip."
         );
+    }
+
+    // MSW-200: one sentence per validator reason, with the fact and the
+    // change that fixes it. The old generic sentence is never used.
+    #[test]
+    fn a_refused_seed_names_the_reason_and_the_change() {
+        use swap_files::{FileError, FileKind, PrepareError, RenderError, ScrubError};
+        let settings = EventSettings::default();
+        let cases = [
+            (
+                EngineError::File(FileError::Empty),
+                "That file is empty. Export the track again and send the new file.",
+            ),
+            (
+                EngineError::File(FileError::TooLarge {
+                    size: 9_961_472,
+                    max: 8_388_608,
+                }),
+                "That file is 9.5 MB. This event takes up to 8 MB. Send a smaller file.",
+            ),
+            (
+                EngineError::File(FileError::MissingExtension),
+                "That file name has no extension. Give it the extension your tracker uses, such as .it.",
+            ),
+            (
+                EngineError::File(FileError::UnknownType),
+                "The app does not know that file type. Export the track from your tracker again and send the new file.",
+            ),
+            (
+                EngineError::File(FileError::TypeMismatch {
+                    extension: "it".to_string(),
+                    detected: FileKind::Xm,
+                }),
+                "The file content is an XM module, but the name ends in .it. Rename it to .xm, or export the track again.",
+            ),
+            (
+                EngineError::File(FileError::InvalidName),
+                "The app cannot use that file name. Rename the file and send it again.",
+            ),
+            (
+                EngineError::File(FileError::UnsafeArchive("symlink entry".to_string())),
+                "The app cannot open that archive safely. Send the track file itself, not a zip.",
+            ),
+            (
+                EngineError::Prepare(PrepareError::Scrub(ScrubError::Malformed)),
+                "The app cannot read that file. Export the track again from your tracker and send it.",
+            ),
+            (
+                EngineError::Prepare(PrepareError::Scrub(ScrubError::OutOfBounds)),
+                "The app cannot read that file. Export the track again from your tracker and send it.",
+            ),
+            (
+                EngineError::Prepare(PrepareError::AudioChanged),
+                "The app cannot remove the tags from that file. Export the track again and send it.",
+            ),
+            (
+                EngineError::Prepare(PrepareError::Render(RenderError::Timeout)),
+                "The app cannot check the audio in that file. Export it again and send the new file.",
+            ),
+        ];
+        for (error, expected) in cases {
+            assert_eq!(join_message(&error, &settings), expected, "{error:?}");
+        }
+    }
+
+    #[test]
+    fn a_refused_extension_names_the_formats_the_event_takes() {
+        use swap_files::FileError;
+        let settings = EventSettings::default();
+        assert_eq!(
+            join_message(
+                &EngineError::File(FileError::UnsupportedExtension("ogg".to_string())),
+                &settings
+            ),
+            "This event does not take .ogg files. Send .it, .mptm, .xm, .mod, .s3m, .mtm, .669, .wav, .flac or .mp3 instead."
+        );
+        let narrow = EventSettings {
+            allowed_extensions: vec!["it".to_string(), "xm".to_string()],
+            ..EventSettings::default()
+        };
+        assert_eq!(
+            join_message(
+                &EngineError::File(FileError::UnsupportedExtension("mod".to_string())),
+                &narrow
+            ),
+            "This event does not take .mod files. Send .it or .xm instead."
+        );
+    }
+
+    #[test]
+    fn a_mismatch_of_ogg_or_zip_names_the_file_the_app_accepts() {
+        use swap_files::{FileError, FileKind};
+        let settings = EventSettings::default();
+        assert_eq!(
+            join_message(
+                &EngineError::File(FileError::TypeMismatch {
+                    extension: "mp3".to_string(),
+                    detected: FileKind::Ogg,
+                }),
+                &settings
+            ),
+            OGG_REFUSED
+        );
+        assert_eq!(
+            join_message(
+                &EngineError::File(FileError::TypeMismatch {
+                    extension: "it".to_string(),
+                    detected: FileKind::Zip,
+                }),
+                &settings
+            ),
+            ZIP_REFUSED
+        );
+    }
+
+    #[test]
+    fn a_refused_seed_never_says_the_generic_line() {
+        let settings = EventSettings::default();
+        for error in [
+            EngineError::File(swap_files::FileError::Empty),
+            EngineError::File(swap_files::FileError::UnknownType),
+            EngineError::Prepare(swap_files::PrepareError::AudioChanged),
+        ] {
+            let text = join_message(&error, &settings);
+            assert!(!text.contains("not allowed"), "{text}");
+            assert!(!text.contains("Check the format and size"), "{text}");
+        }
     }
 
     #[test]

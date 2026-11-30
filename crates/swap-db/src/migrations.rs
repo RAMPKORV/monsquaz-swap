@@ -648,6 +648,26 @@ ALTER TABLE assignments ADD COLUMN late_by_host INTEGER NOT NULL DEFAULT 0;
 -- tells the next awake tick to send the latest step once and name the reason.
 ALTER TABLE assignment_deadlines ADD COLUMN reminder_deferred INTEGER NOT NULL DEFAULT 0;
 "#,
+    r#"
+-- Migration 019: a refused seed raises one host alert (MSW-258). The key is
+-- the participant, the track, and the reason, so a retry storm keeps one row.
+-- The seed text and the reason never reach the participant-facing card.
+CREATE TABLE seed_refusals (
+    event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL,
+    track_code TEXT NOT NULL DEFAULT '',
+    reason_code TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    filename TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    fix TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    resolved_at INTEGER,
+    PRIMARY KEY (event_id, user_id, track_code, reason_code)
+) STRICT;
+
+CREATE INDEX seed_refusals_open ON seed_refusals(event_id) WHERE resolved_at IS NULL;
+"#,
 ];
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;

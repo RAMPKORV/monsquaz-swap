@@ -4,7 +4,7 @@ use swap_core::{
 use swap_db::{
     AssignmentRepo, AuditRepo, Db, DeadlineRepo, DeliveryRepo, DmCursorRepo, EventRepo,
     ExpiryStateRepo, FileRepo, HostDecisionRepo, MetaRepo, PackRecord, PackRepo, ParticipantRepo,
-    PlanRepo, PrivacyRepo, RoundRepo, SeenRepo, TrackRepo,
+    PlanRepo, PrivacyRepo, RoundRepo, SeedRefusalRepo, SeenRepo, TrackRepo,
 };
 use swap_engine::{
     DeliveryPreparer, Effect, EngineError, EventSettings, JoinRequest, LeaveActor, Mode,
@@ -1830,6 +1830,98 @@ async fn a_signup_seed_attachment_creates_a_seeded_participant() {
             .sent_dms()
             .iter()
             .any(|dm| dm.message.content.contains("Seed received"))
+    );
+}
+
+// MSW-200 / MSW-258: the person gets the reason and the change, the host gets
+// one card per refusal, and an accepted seed clears it.
+#[tokio::test]
+async fn a_refused_seed_names_the_reason_and_alerts_the_host_once() {
+    use std::sync::{Arc, Mutex};
+
+    use swap_discord::{
+        DiscordChannelId, DiscordUserId, DmAttachment, FakeAttachmentFetcher, InboundEvent,
+        MessageId,
+    };
+    use swap_engine::{FixedClock, InboundService};
+
+    let fixture = Fixture::new(0, 0);
+    let discord = Arc::new(swap_discord::FakeDiscord::new());
+    let fetcher = Arc::new(FakeAttachmentFetcher::new());
+    let big = "https://cdn.discordapp.com/attachments/1/2/R15.it";
+    let good = "https://cdn.discordapp.com/attachments/1/3/seed.it";
+    fetcher.add(good, &seed_bytes(9));
+    let db = Arc::new(Mutex::new(fixture.db));
+    let service = InboundService::new(
+        db.clone(),
+        fixture.store.clone(),
+        Arc::new(PassthroughPreparer),
+        discord.clone(),
+        fetcher,
+        Arc::new(FixedClock(T5)),
+    );
+    let refused = |message: &str, attachment: &str| InboundEvent::DmAttachment {
+        user_id: DiscordUserId::new("user-dana"),
+        channel_id: DiscordChannelId::new("dm-1"),
+        message_id: MessageId::new(message),
+        author_name: Some("Dana".to_string()),
+        attachment: DmAttachment {
+            id: attachment.to_string(),
+            filename: "R15.it".to_string(),
+            size: 25 * 1024 * 1024,
+            url: big.to_string(),
+        },
+    };
+    service.process(refused("m-1", "a-big")).await.unwrap();
+    // A retry of the same bad file is new to the person, one card to the host.
+    service.process(refused("m-2", "a-big-2")).await.unwrap();
+
+    let sent: Vec<String> = discord
+        .sent_dms()
+        .iter()
+        .map(|dm| dm.message.content.clone())
+        .collect();
+    assert!(
+        sent.iter().any(|text| text
+            .contains("That file is 25 MB. This event takes up to 20 MB. Send a smaller file.")),
+        "{sent:?}"
+    );
+    {
+        let db = db.lock().unwrap();
+        let open = SeedRefusalRepo::list_open(db.conn(), EVENT).unwrap();
+        assert_eq!(open.len(), 1, "one card per participant, track, and reason");
+        assert_eq!(open[0].user_id, "user-dana");
+        assert_eq!(open[0].track_code, "");
+        assert_eq!(open[0].display_name, "Dana");
+        let refused_entries = AuditRepo::list_for_event(db.conn(), EVENT)
+            .unwrap()
+            .into_iter()
+            .filter(|entry| entry.action == "Seed refused")
+            .count();
+        assert_eq!(refused_entries, 1, "the audit keeps one entry per refusal");
+    }
+
+    service
+        .process(InboundEvent::DmAttachment {
+            user_id: DiscordUserId::new("user-dana"),
+            channel_id: DiscordChannelId::new("dm-1"),
+            message_id: MessageId::new("m-3"),
+            author_name: Some("Dana".to_string()),
+            attachment: DmAttachment {
+                id: "a-good".to_string(),
+                filename: "seed.it".to_string(),
+                size: seed_bytes(9).len() as u64,
+                url: good.to_string(),
+            },
+        })
+        .await
+        .unwrap();
+    let db = db.lock().unwrap();
+    assert!(
+        SeedRefusalRepo::list_open(db.conn(), EVENT)
+            .unwrap()
+            .is_empty(),
+        "an accepted seed clears the refusal alert"
     );
 }
 

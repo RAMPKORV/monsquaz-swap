@@ -714,7 +714,7 @@ run_inbound_property_mutation "a reconnect skips the backfill" "NoLostMessage" \
 
 echo "TLA+ guidance PR model"
 run_tlc specs/tla/SwapGuidancePR.cfg specs/tla/SwapGuidance.tla
-for witness in NeverOverdue NeverInvited NeverFillDecision NeverRevealTask NeverRevealed; do
+for witness in NeverOverdue NeverInvited NeverFillDecision NeverRevealTask NeverRefusal NeverRevealed; do
   run_guidance_witness "$witness"
 done
 run_guidance_mutation "state leaves the domain" "TypeOK" \
@@ -754,6 +754,16 @@ run_guidance_mutation "the fill-in card has no Pass action" "HostNoDeadEnd" \
 run_guidance_mutation "the reveal card skips the channel step" "HostNoDeadEnd" \
   'reveal_map |-> [task |-> "reveal", actions |-> {"map_channel"}' \
   'reveal_map |-> [task |-> "reveal", actions |-> {"reveal"}'
+run_guidance_mutation "a refused seed raises no host alert" "RefusalAlerted" \
+  '    /\ refusalAlerts'"'"' = refusalAlerts \cup {p}' \
+  '    /\ UNCHANGED refusalAlerts'
+run_guidance_mutation "a refused seed offers no way back" "NoDeadEnd" \
+  'seed_refused |-> [task |-> "seed", actions |-> {"send_file"}' \
+  'seed_refused |-> [task |-> "seed", actions |-> {}'
+run_guidance_mutation "the refusal alert outlives the seed" "RefusalCleared" \
+  '    /\ refusals'"'"' = refusals \ {p}
+    /\ UNCHANGED <<ev, round, fillins, decisions, alerted, mapped, refusalAlerts>>' \
+  '    /\ UNCHANGED <<ev, round, fillins, decisions, alerted, mapped, refusals, refusalAlerts>>'
 
 run_restore_mutation() {
   run_named_mutation "$1" "$2" \

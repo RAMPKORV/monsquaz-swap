@@ -159,6 +159,12 @@ export function RevealView({
   }, [selected]);
   const commentChoices = trackPeople.length > 0 ? trackPeople : people;
   const previewOnly = !data.published;
+  // A track without a title shows its code in the published reveal. The host
+  // must see that before the publish, with the count and the place to fix it.
+  const untitled = useMemo(
+    () => data.album.filter((track) => !track.title),
+    [data.album],
+  );
 
   useEffect(() => {
     setTitleDraft(selected?.title ?? "");
@@ -401,6 +407,28 @@ export function RevealView({
                 Go to mission control
               </Button>
             ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {!data.published && untitled.length > 0 ? (
+        <div className="warning warning--warn" id="untitled-tracks">
+          <Icon name="alert" size={18} />
+          <div>
+            <strong>
+              {countOf(untitled.length, "track")}{" "}
+              {untitled.length === 1 ? "has" : "have"} no title.
+            </strong>
+            <p>
+              The reveal shows a track code until the track has a title. Name
+              each track in Host tools before you publish.
+            </p>
+            <Button
+              variant="secondary"
+              onClick={() => setSelectedCode(untitled[0]!.trackCode)}
+            >
+              Name the first track
+            </Button>
           </div>
         </div>
       ) : null}

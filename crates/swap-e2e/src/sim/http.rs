@@ -472,6 +472,7 @@ async fn interaction_callback(
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_string();
+    let ephemeral = flags & 64 == 64;
     if kind == 7 {
         // Edit the message that the pressed component sits on, in place.
         let target = shared
@@ -487,7 +488,29 @@ async fn interaction_callback(
                 .and_then(|messages| messages.iter_mut().find(|message| message.id == message_id))
             {
                 message.content = content.clone();
-                message.components = components;
+                message.components = components.clone();
+            }
+        }
+    }
+    if kind == 4 && !ephemeral {
+        // A visible answer is a new message in the same channel, such as the
+        // claim cap picker after the join message.
+        let target = shared
+            .state()
+            .interaction_messages
+            .get(&interaction_id)
+            .map(|(channel_id, _)| channel_id.clone());
+        if let Some(channel_id) = target {
+            let author = shared.config.bot_user_id.clone();
+            let message =
+                store_message(&shared, &channel_id, &author, content.clone(), Vec::new())?;
+            let mut state = shared.state_mut();
+            if let Some(stored) = state
+                .messages
+                .get_mut(&channel_id)
+                .and_then(|messages| messages.iter_mut().find(|item| item.id == message.id))
+            {
+                stored.components = components;
             }
         }
     }
@@ -498,7 +521,7 @@ async fn interaction_callback(
             interaction_id,
             kind,
             content,
-            ephemeral: flags & 64 == 64,
+            ephemeral,
             button_ids,
         });
     Ok(axum::http::StatusCode::NO_CONTENT)

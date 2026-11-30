@@ -6742,6 +6742,60 @@ pub fn extend_after_outage(db: &Db, decision_id: &str, now: i64) -> Result<usize
     Ok(tracks.len())
 }
 
+/// The note the bot posts after an outage. It cannot name the people the
+/// offline bot never answered, so it names the window (D-054).
+pub fn rejoin_note(from: i64, to: i64) -> String {
+    format!(
+        "The bot was offline from <t:{from}:f> to <t:{to}:f>. If you ran /swap join in that time, the command did not reach the bot. Run /swap join again now. Your tracks and deadlines are safe."
+    )
+}
+
+/// Post the re-join note in the given channel. The host sends one note; the
+/// bot cannot list the people it never answered.
+pub fn send_outage_note(
+    db: &Db,
+    decision_id: &str,
+    channel_id: &str,
+    now: i64,
+) -> Result<bool, EngineError> {
+    let channel_id = channel_id.trim();
+    if channel_id.is_empty() {
+        return Ok(false);
+    }
+    let transaction = begin(db)?;
+    let decision = HostDecisionRepo::get(&transaction, decision_id)?
+        .ok_or_else(|| EngineError::DecisionNotFound(decision_id.to_string()))?;
+    if decision.kind != OUTAGE_DECISION {
+        return Err(EngineError::WrongDecisionKind(decision.kind));
+    }
+    if decision.status != "open" {
+        return Err(EngineError::DecisionNotOpen);
+    }
+    let hold = OutageHoldRepo::get(&transaction, decision_id)?
+        .ok_or_else(|| EngineError::DecisionNotFound(decision_id.to_string()))?;
+    enqueue_effect(
+        &transaction,
+        &decision.event_id,
+        &Effect::Channel {
+            channel_id: channel_id.to_string(),
+            content: rejoin_note(hold.offline_from, hold.offline_to),
+        },
+        now,
+    )?;
+    AuditRepo::insert(
+        &transaction,
+        &decision.event_id,
+        now,
+        "Host",
+        "Re-join note sent after an outage",
+        None,
+        &serde_json::json!({ "offlineFrom": hold.offline_from, "offlineTo": hold.offline_to })
+            .to_string(),
+    )?;
+    commit(transaction)?;
+    Ok(true)
+}
+
 /// Run the deadline work of every active event: the async release wave,
 /// offer expiry, overdue marks, and reminders. One failing event does not
 /// stop the others. The tick returns the first error after every event ran,

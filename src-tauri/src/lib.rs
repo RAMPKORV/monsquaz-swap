@@ -226,6 +226,7 @@ pub fn run() {
             host::host_decide_extension,
             host::host_decide_deadline,
             host::host_extend_after_outage,
+            host::host_send_outage_note,
             host::host_decide_expiry,
             host::host_start_event,
             host::host_start_async_event,

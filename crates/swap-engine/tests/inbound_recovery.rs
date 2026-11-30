@@ -19,7 +19,7 @@ use swap_discord::{
 use swap_engine::{
     Effect, EventSettings, FixedClock, InboundService, JoinRequest, PassthroughPreparer, claim,
     create_event_with_secret, extend_after_outage, generate_schedule, join_with_seed, lock_roster,
-    open_round, open_seed_round, record_online, start_event,
+    open_round, open_seed_round, record_online, send_outage_note, start_event,
 };
 use swap_files::BlobStore;
 
@@ -462,6 +462,64 @@ async fn an_outage_holds_deadlines_until_the_host_extends_them() {
     assert_eq!(audit_count(&db, "Deadlines extended after an outage"), 1);
     assert_eq!(open_decisions(&db, "outage"), 0);
     assert!(extend_after_outage(&db.lock().unwrap(), &card.id, back_at + 6).is_err());
+}
+
+#[tokio::test]
+async fn the_host_posts_one_rejoin_note_for_an_outage() {
+    let setup = started_event();
+    let (claimer, assignment_id, _) = setup.offers[0].clone();
+    claim(
+        &setup.db,
+        &setup.store,
+        EVENT,
+        &assignment_id,
+        &claimer,
+        2_300,
+    )
+    .unwrap();
+    let due = AssignmentRepo::get(setup.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    let offline_from = due - 100;
+    let back_at = due + 500;
+    record_online(&setup.db, offline_from).unwrap();
+    let discord = Arc::new(FakeDiscord::new());
+    let store = setup.store.clone();
+    let db = Arc::new(Mutex::new(setup.db));
+    let service = service(
+        db.clone(),
+        store,
+        discord.clone(),
+        Arc::new(FakeAttachmentFetcher::new()),
+        back_at,
+    );
+    service.startup_recovery().await;
+    let card = HostDecisionRepo::list_open(db.lock().unwrap().conn(), EVENT)
+        .unwrap()
+        .into_iter()
+        .find(|decision| decision.kind == "outage")
+        .expect("one welcome-back card");
+
+    assert!(send_outage_note(&db.lock().unwrap(), &card.id, "announce", back_at + 1).unwrap());
+    service.drain_pending().await.unwrap();
+    let notes = discord
+        .channel_messages()
+        .into_iter()
+        .filter(|sent| sent.message.content.contains("Run /swap join again now."))
+        .collect::<Vec<_>>();
+    assert_eq!(notes.len(), 1);
+    let note = &notes[0].message.content;
+    assert!(note.contains(&format!("<t:{offline_from}:f>")), "{note}");
+    assert!(note.contains(&format!("<t:{back_at}:f>")), "{note}");
+    assert!(
+        note.contains("Your tracks and deadlines are safe."),
+        "{note}"
+    );
+    assert_eq!(audit_count(&db, "Re-join note sent after an outage"), 1);
+    // No channel means no note.
+    assert!(!send_outage_note(&db.lock().unwrap(), &card.id, " ", back_at + 2).unwrap());
 }
 
 #[tokio::test]

@@ -122,6 +122,10 @@ shot() {
 }
 
 shot mission-first-run-dark-1280 "view=mission&state=empty" 1280 800
+shot mission-first-run-channels-dark-1280 "view=mission&state=empty&readiness=channels" 1280 800
+shot mission-first-run-channels-dark-640 "view=mission&state=empty&readiness=channels" 640 900
+shot mission-first-run-channels-light-1280 "view=mission&state=empty&readiness=channels" 1280 800
+shot mission-first-run-channels-light-640 "view=mission&state=empty&readiness=channels" 640 900
 shot mission-loading-dark-1280 "view=mission&state=loading" 1280 800
 shot mission-populated-dark-1280 "view=mission" 1280 800
 shot mission-error-dark-1280 "view=mission&state=error" 1280 800
@@ -193,6 +197,20 @@ shot setup-populated-dark-1024 "view=setup" 1024 700
 shot setup-populated-dark-1280x1200 "view=setup" 1280 1200
 shot setup-populated-dark-1024x1100 "view=setup" 1024 1100
 shot setup-review-dark-1280 "view=setup&step=review" 1280 800
+shot setup-review-blocked-dark-1280 "view=setup&step=review&state=seed-setup&readiness=blocked&pack=uploaded" 1280 1400
+shot setup-review-blocked-dark-1024 "view=setup&step=review&state=seed-setup&readiness=blocked&pack=uploaded" 1024 1200
+shot setup-review-blocked-dark-640 "view=setup&step=review&state=seed-setup&readiness=blocked&pack=uploaded" 640 1400
+shot setup-review-blocked-light-1280 "view=setup&step=review&state=seed-setup&readiness=blocked&pack=uploaded" 1280 1400
+shot setup-review-blocked-light-1024 "view=setup&step=review&state=seed-setup&readiness=blocked&pack=uploaded" 1024 1200
+shot setup-review-blocked-light-640 "view=setup&step=review&state=seed-setup&readiness=blocked&pack=uploaded" 640 1400
+shot setup-review-ready-dark-1280 "view=setup&step=review&state=seed-setup&readiness=ready&pack=uploaded" 1280 1400
+shot setup-review-ready-dark-1024 "view=setup&step=review&state=seed-setup&readiness=ready&pack=uploaded" 1024 1200
+shot setup-review-ready-dark-640 "view=setup&step=review&state=seed-setup&readiness=ready&pack=uploaded" 640 1400
+shot setup-review-ready-light-1280 "view=setup&step=review&state=seed-setup&readiness=ready&pack=uploaded" 1280 1400
+shot setup-review-ready-light-1024 "view=setup&step=review&state=seed-setup&readiness=ready&pack=uploaded" 1024 1200
+shot setup-review-ready-light-640 "view=setup&step=review&state=seed-setup&readiness=ready&pack=uploaded" 640 1400
+shot setup-review-pack-info-dark-1280 "view=setup&step=review&state=seed-setup&readiness=ready" 1280 1400
+shot setup-review-pack-info-light-1280 "view=setup&step=review&state=seed-setup&readiness=ready" 1280 1400
 shot setup-async-review-dark-1280 "view=setup&step=review&state=async" 1280 800
 shot setup-async-review-dark-1024 "view=setup&step=review&state=async" 1024 700
 shot setup-async-review-light-1280 "view=setup&step=review&state=async&theme=light" 1280 800

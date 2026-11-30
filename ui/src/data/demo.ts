@@ -106,14 +106,15 @@ export async function demoMissionControl(
   scenario: Scenario,
 ): Promise<MissionControl> {
   const mission = (await loadFixture(scenario)).views.mission;
-  const flow = new URLSearchParams(window.location.search).get("fillinFlow");
+  const query = new URLSearchParams(window.location.search);
+  const flow = query.get("fillinFlow");
   if (
     mission.event &&
     (flow === "host_appoints" || flow === "auto_chain" || flow === "host_list")
   ) {
     mission.event.fillInFlow = flow;
   }
-  const packType = new URLSearchParams(window.location.search).get("packType");
+  const packType = query.get("packType");
   if (
     mission.event &&
     (packType === "None" || packType === "Samples only" || packType === "Reference track")
@@ -134,6 +135,16 @@ export async function demoMissionControl(
       label: "No bot connected",
       detail: "Connect a bot token to send offers and collect files.",
       lastSeen: null,
+    };
+  }
+  // The readiness states keep the event empty but connect the bot.
+  const readiness = query.get("readiness");
+  if (readiness === "channels" || readiness === "ready") {
+    mission.bot = {
+      status: "Online",
+      label: "Monsquaz Bot",
+      detail: "Connected to Discord. Offers and receipts can leave the outbox.",
+      lastSeen: mission.bot.lastSeen,
     };
   }
   if (scenario === "offline") {
@@ -168,6 +179,32 @@ export async function demoSettings(scenario: Scenario): Promise<HostSettings> {
       handlerErrors: 0,
     },
   };
+  // The readiness screenshots and tests choose how much of Discord is set up.
+  const readiness = new URLSearchParams(window.location.search).get(
+    "readiness",
+  );
+  if (readiness === "ready") {
+    return settings;
+  }
+  if (readiness === "blocked" || readiness === "channels") {
+    return {
+      ...settings,
+      gateway: readiness === "blocked" ? undefined : settings.gateway,
+      botConfigured: readiness === "channels",
+      botIdentity: readiness === "channels" ? settings.botIdentity : "",
+      botOwnerId: readiness === "channels" ? settings.botOwnerId : "",
+      botOwnerName: readiness === "channels" ? settings.botOwnerName : "",
+      tokenStorage: readiness === "channels" ? settings.tokenStorage : "none",
+      guildId: "",
+      guildName: "",
+      announcementChannelId: "",
+      announcementChannelName: "",
+      revealChannelId: "",
+      revealChannelName: "",
+      hostChannelId: "",
+      hostChannelName: "",
+    };
+  }
   if (scenario === "empty") {
     return {
       ...settings,
@@ -206,6 +243,23 @@ export async function demoSetup(scenario: Scenario): Promise<SetupData> {
   const setup = (await loadFixture(scenario)).views.setup;
   if (scenario === "async-invalid") {
     setup.draft.claimReminderHours = setup.draft.claimWindowHours;
+  }
+  const query = new URLSearchParams(window.location.search);
+  const packType = query.get("packType");
+  if (
+    packType === "None" ||
+    packType === "Samples only" ||
+    packType === "Reference track" ||
+    packType === "Module template + samples"
+  ) {
+    setup.draft.packType = packType;
+    if (setup.event) {
+      setup.event.packType = packType;
+      setup.event.packNeeded = packType !== "None";
+    }
+  }
+  if (query.get("pack") === "uploaded" && setup.event) {
+    setup.event.packId = "pack-demo";
   }
   return setup;
 }

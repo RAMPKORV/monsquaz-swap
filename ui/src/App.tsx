@@ -29,6 +29,7 @@ import type {
   RevealPackage,
   Scenario,
   SetupData,
+  SetupReadiness,
   Theme,
   ViewKey,
   Decision,
@@ -169,6 +170,28 @@ export default function App() {
   // Without a bot token, "no computer runs the bot" and "could not check"
   // are not news: nothing could run it. Another computer running it still is.
   const botSetUp = settings?.botConfigured ?? true;
+  // Setup Review checks that the bot can reach the server, both channels, and
+  // the pack. The pack upload starts a round, after the event exists.
+  const setupReadiness: SetupReadiness | null = settings
+    ? {
+        botConfigured: settings.botConfigured,
+        server: settings.guildId
+          ? settings.guildName || "Chosen server"
+          : null,
+        announcementChannel: settings.announcementChannelId
+          ? settings.announcementChannelName || "Chosen channel"
+          : null,
+        revealChannel: settings.revealChannelId
+          ? settings.revealChannelName || "Chosen channel"
+          : null,
+        packUploaded: setup?.event?.packId != null,
+      }
+    : null;
+  const channelsReady = Boolean(
+    settings?.guildId &&
+      settings.announcementChannelId &&
+      settings.revealChannelId,
+  );
   // An own lock is not a reason: the gateway state says whether the bot runs.
   const botOffReason:
     | "foreign"
@@ -461,10 +484,18 @@ export default function App() {
       setView("setup");
       return;
     }
-    if (label === "Connect the bot" || label === "Map the reveal channel") {
+    if (
+      label === "Connect the bot" ||
+      label === "Map the reveal channel" ||
+      label === "Choose the server and channels"
+    ) {
       // The bot dialog holds the channel map, including the reveal channel.
       setView("settings");
       setBotDialogOpen(true);
+      return;
+    }
+    if (label === "Open Mission control") {
+      setView("mission");
       return;
     }
     if (label === "Open schedule planner") {
@@ -1041,6 +1072,7 @@ export default function App() {
         data={missionShown ?? mission}
         timezone={settings?.timezone}
         botConfigured={settings ? settings.botConfigured : true}
+        channelsReady={channelsReady}
         onAction={notify}
         onDecision={handleDecision}
         onSendRejoinNote={(item) => {
@@ -1064,6 +1096,8 @@ export default function App() {
       <SetupView
         data={setup}
         timezone={settings?.timezone}
+        readiness={setupReadiness}
+        onAction={notify}
         onCreate={handleCreateEvent}
       />
     ) : view === "people" && people ? (

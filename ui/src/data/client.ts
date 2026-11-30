@@ -948,7 +948,17 @@ export async function loadRevealPackage(
     if (!demoRevealState) {
       throw new Error("The demo reveal fixture is missing.");
     }
-    return structuredClone(demoRevealState);
+    const result = structuredClone(demoRevealState);
+    // A review state for the untitled warning: the engine fixture names every
+    // track, so blank the first four in the demo only.
+    if (
+      new URLSearchParams(window.location.search).get("titles") === "missing"
+    ) {
+      result.album = result.album.map((track, index) =>
+        index < 4 ? { ...track, title: null } : track,
+      );
+    }
+    return result;
   }
   return invoke<RevealPackage>("host_reveal_package");
 }
@@ -1212,16 +1222,12 @@ export async function revealEvent(): Promise<RevealData> {
   if (isDemoMode()) {
     await pause(420);
     if (new URLSearchParams(window.location.search).get("blocked") === "1") {
+      // The same package owns the round and the track. Never invent a turn
+      // that the album and the sidebar do not show.
+      const current = await demoRevealPackage("default");
       return {
         published: false,
-        blocked: [
-          {
-            message:
-              "Round 3, track S7F3A: no final file from Ana.",
-            trackCode: "S7F3A",
-            roundNo: 3,
-          },
-        ],
+        blocked: current?.publishBlockers ?? [],
         tracks: [],
       };
     }

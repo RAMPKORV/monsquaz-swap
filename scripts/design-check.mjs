@@ -893,7 +893,8 @@ async function auditPage(pageDef) {
           );
         }
         await capture(pageDef, page, path.join(out, `${viewport}.png`), viewport);
-        if (shellViewports.includes(viewport)) {
+        // A fixture page proves one rule in isolation; it has no app shell.
+        if (shellViewports.includes(viewport) && !pageDef.fixture) {
           await shellChecks(pageDef, page);
         }
         const shotFindings = await runStep(

@@ -1141,6 +1141,11 @@ button.status-chip:hover {
   font-size: var(--text-sm);
 }
 
+/* The readiness action is a pair with the sentence above it. */
+.setup-steps p + .link-button {
+  margin-top: 4px;
+}
+
 .decision__side {
   display: flex;
   flex-direction: column;
@@ -1692,7 +1697,8 @@ select.input {
   grid-column: 1 / -1;
 }
 
-.bot-mapping > .bot-channel-note {
+/* The same-channel note spans the mapping form. */
+.bot-channel-note {
   grid-column: 1 / -1;
   margin: 0;
 }

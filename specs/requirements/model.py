@@ -2796,7 +2796,7 @@ def build_scenarios(world: World) -> list[Scenario]:
             action=world.participation_mode == Participation.STRICT,
             postcondition=z3.Not(world.plan_valid),
             rules=("R-STRICT-REFUSAL",),
-            pending=True,
+            pending=False,
         )
     )
     # D-086: the join buttons start at the exchange count in a strict event,

@@ -28,7 +28,7 @@
       },
       {
         "action": "Async wave dispatched",
-        "actor": "Bot",
+        "actor": "Host",
         "at": "24 Nov, 19:00",
         "atSeconds": 1795543200,
         "changes": [],
@@ -704,7 +704,7 @@
         },
         {
           "action": "Async wave dispatched",
-          "actor": "worker",
+          "actor": "Host",
           "at": "24 Nov, 19:00",
           "id": "activity-26",
           "subject": "R00"

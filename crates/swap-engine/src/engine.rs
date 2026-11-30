@@ -3558,7 +3558,7 @@ pub fn dispatch_async_release(
             skips: Vec::new(),
         });
     }
-    let sent = dispatch_async_wave_in(&transaction, event_id, now).and_then(|outcome| {
+    let sent = dispatch_async_wave_in(&transaction, event_id, now, "worker").and_then(|outcome| {
         MetaRepo::set(&transaction, &key, "1")?;
         AuditRepo::insert(
             &transaction,
@@ -3623,7 +3623,7 @@ pub fn dispatch_async_wave(
         return Err(EngineError::NotAsyncMode);
     }
     let transaction = begin(db)?;
-    let outcome = dispatch_async_wave_in(&transaction, event_id, now)?;
+    let outcome = dispatch_async_wave_in(&transaction, event_id, now, "Host")?;
     commit(transaction)?;
     Ok(outcome)
 }
@@ -3635,6 +3635,7 @@ fn dispatch_async_wave_in(
     conn: &Connection,
     event_id: &str,
     now: i64,
+    actor: &str,
 ) -> Result<AsyncWaveOutcome, EngineError> {
     let event = EventRepo::get(conn, event_id)?
         .ok_or_else(|| EngineError::EventNotFound(event_id.to_string()))?;
@@ -4021,12 +4022,17 @@ fn dispatch_async_wave_in(
         conn,
         event_id,
         now,
-        "worker",
+        actor,
         "Async wave dispatched",
         None,
         &serde_json::json!({
             "offers": effects.len(),
             "round": round,
+            "reason": if actor == "Host" {
+                "The host dispatched a wave of async offers."
+            } else {
+                "The bot dispatched a wave of async offers."
+            },
             "skips": skips.iter().map(|skip| serde_json::json!({
                 "participantId": skip.participant_id,
                 "reason": skip.reason,
@@ -5773,7 +5779,12 @@ pub fn set_track_title(
                 "trackCode": track_code,
                 "actor": actor_id,
                 "finalHolder": final_holder,
-                "fallback": true
+                "fallback": true,
+                "reason": if actor_id == "host" {
+                    "The host named the track."
+                } else {
+                    "The holder named the track."
+                }
             }),
         )
     } else {
@@ -5782,7 +5793,12 @@ pub fn set_track_title(
             serde_json::json!({
                 "trackCode": track_code,
                 "actor": actor_id,
-                "fallback": false
+                "fallback": false,
+                "reason": if actor_id == "host" {
+                    "The host named the track."
+                } else {
+                    "The holder named the track."
+                }
             }),
         )
     };
@@ -5945,7 +5961,7 @@ pub fn add_track_comment(
         &transaction,
         event_id,
         now,
-        "Host",
+        participant_id,
         "Track comment added",
         None,
         &serde_json::json!({ "trackCode": track_code, "kind": kind }).to_string(),
@@ -6025,7 +6041,7 @@ pub fn request_extension(
             "worker",
             "Extension refused",
             None,
-            &serde_json::json!({ "reason": "extension limit", "assignmentId": assignment.id })
+            &serde_json::json!({ "reason": "The bot refused the extension request.", "assignmentId": assignment.id })
                 .to_string(),
         )?;
         if notify {
@@ -6082,7 +6098,12 @@ pub fn request_extension(
             "worker",
             "Extension approved",
             None,
-            &serde_json::json!({ "hours": hours, "assignmentId": assignment.id }).to_string(),
+            &serde_json::json!({
+                "hours": hours,
+                "assignmentId": assignment.id,
+                "reason": "The bot approved the extension request."
+            })
+            .to_string(),
         )?;
         // The host hears about every confirmed request, also when the first
         // extension is approved without a decision card.
@@ -6147,7 +6168,7 @@ pub fn request_extension(
         &transaction,
         event_id,
         now,
-        "worker",
+        user_id,
         "Extension requested",
         None,
         &serde_json::json!({ "hours": hours, "assignmentId": assignment.id }).to_string(),

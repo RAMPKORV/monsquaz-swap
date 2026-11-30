@@ -885,10 +885,23 @@ describe("App", () => {
     const alert = screen
       .getAllByRole("alert")
       .find((node) => node.textContent?.includes("claim cap"));
-    expect(alert).toHaveTextContent("Raise Kwame's claim cap in Participants");
+    expect(alert).toHaveTextContent(/Participation to Cap-limited/);
     expect(document.body.textContent).not.toMatch(/host_generate_plan|handoffs|engine refused/i);
     expect(screen.queryByRole("table", { name: /assignment matrix/i })).not.toBeInTheDocument();
     expect(screen.getByText("No assignments yet")).toBeInTheDocument();
+    // The primary fixes the cause named in the notice; Rebuild cannot.
+    const fix = screen.getByRole("button", { name: "Open participants" });
+    expect(fix).toHaveClass("button--primary");
+    expect(screen.getByRole("button", { name: "Rebuild draft…" })).toHaveClass(
+      "button--secondary",
+    );
+    fireEvent.click(fix);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    // The named person has the claim cap control.
+    fireEvent.click(screen.getAllByRole("button", { name: /Actions for/ })[0]!);
+    expect(
+      screen.getByRole("menuitem", { name: "Change claim cap…" }),
+    ).toBeInTheDocument();
   });
 
   it("does not make blocking away dates the primary action", async () => {
@@ -1378,8 +1391,19 @@ describe("App", () => {
       await screen.findByRole("heading", { level: 1, name: "Participants" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { level: 2, name: "Couldn't start" }),
+      screen.getByRole("heading", {
+        level: 2,
+        name: "Participants could not load",
+      }),
     ).toBeInTheDocument();
+    // One load failure sentence, not three.
+    expect(screen.queryByText("Couldn't start")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("This page could not load."),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("The app could not load your event data."),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the first-run state", async () => {
@@ -2169,11 +2193,12 @@ describe("App", () => {
       document.querySelectorAll(".matrix__row--match").length,
     ).toBeGreaterThan(0);
     fireEvent.click(
-      screen.getByRole("button", { name: "View as a participant" }),
+      screen.getByRole("button", { name: "Preview one participant's turns" }),
     );
     expect(
       screen.getByText(/only this sample participant's assignments are visible/i),
     ).toBeInTheDocument();
+    expect(screen.getByText("Participant preview.")).toBeInTheDocument();
     expect(screen.queryByText("Groups")).not.toBeInTheDocument();
     expect(document.querySelectorAll(".matrix__row--match").length).toBe(0);
     expect(
@@ -3497,6 +3522,10 @@ describe("async queue", () => {
 
 
 describe("lifecycleState", () => {
+  it("marks no step before the mission loads", () => {
+    expect(lifecycleState(null)).toEqual(["next", "next", "next", "next"]);
+  });
+
   it("maps setup, review, running, and reveal", async () => {
     const setup = await demoMissionControl("empty");
     expect(setup.event).toBeNull();

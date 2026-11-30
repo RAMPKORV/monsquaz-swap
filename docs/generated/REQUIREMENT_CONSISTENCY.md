@@ -10,7 +10,7 @@ leave, handoff, and scheduling rules. The natural-language source wins.
 A stale model is a defect.
 
 **PASS means model satisfiability and entailment, not implementation.**
-Formalized scenarios marked `@pending`: **5/61**.
+Formalized scenarios marked `@pending`: **4/61**.
 The pilot has 61 formalized scenarios from 53 source scenarios.
 The other Gherkin scenarios are outside the modeled scope.
 
@@ -25,7 +25,7 @@ Defaults are separate from the current event settings. A host-set
 
 - Solver: `z3 5.3.2`
 - Rules: **67** must rules.
-- Formalized scenarios: **61** (5 pending).
+- Formalized scenarios: **61** (4 pending).
 - Reachable premises: **14**.
 - Rule pairs checked: **2211**.
 - Participants: **3**, tracks: **3**, rounds: **3**, turns: **6**, invitations: **2**.
@@ -136,7 +136,7 @@ postcondition.
 | `S-CLAIM-24` | A claim starts the edit due time | A claim delivers the file and starts the deadline | [`specs/features/async_queue.feature`](../../specs/features/async_queue.feature) | no | PASS | PASS | `R-CLAIM-WINDOW-REGULAR`, `R-CLAIM-EDIT-DUE`, `R-EDIT-WINDOW` |
 | `S-CLAIM-REMINDER` | The bot reminds the participant to claim | The bot reminds the participant to claim | [`specs/features/async_queue.feature`](../../specs/features/async_queue.feature) | no | PASS | PASS | `R-CLAIM-REMINDER` |
 | `S-PLAN-CHECK-LOCK` | The plan check refuses a lock with an invalid round | The plan check refuses a lock with an invalid round | [`specs/features/scheduling.feature`](../../specs/features/scheduling.feature) | no | PASS | PASS | `R-PLAN-CHECK-LOCK` |
-| `S-STRICT-REFUSAL` | Strict participation requires a high enough claim cap | Strict participation requires a high enough claim cap | [`specs/features/participation.feature`](../../specs/features/participation.feature) | yes | PASS | PASS | `R-STRICT-REFUSAL` |
+| `S-STRICT-REFUSAL` | Strict participation requires a high enough claim cap | Strict participation requires a high enough claim cap | [`specs/features/participation.feature`](../../specs/features/participation.feature) | no | PASS | PASS | `R-STRICT-REFUSAL` |
 | `S-JOIN-CLAIM-CAP` | The join DM asks for the claim cap and the timezone with buttons | The join DM asks for the claim cap and the timezone with buttons | [`specs/features/join_and_seed.feature`](../../specs/features/join_and_seed.feature) | no | PASS | PASS | `R-STRICT-REFUSAL` |
 | `S-EXPIRY-DEFAULT` | The default expiry preset is strike and cooldown | The default expiry preset is strike and cooldown | [`specs/features/async_queue.feature`](../../specs/features/async_queue.feature) | no | PASS | PASS | `R-EXPIRY-DEFAULT` |
 | `S-EXPIRY-STRIKE-FIRST` | The queue skips a participant in cooldown and reports why | The queue skips a participant in cooldown and reports why | [`specs/features/async_queue.feature`](../../specs/features/async_queue.feature) | no | PASS | PASS | `R-EXPIRY-STRIKE` |

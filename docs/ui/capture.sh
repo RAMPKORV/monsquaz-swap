@@ -179,6 +179,9 @@ shot people-dense-dark-640 "view=people&state=dense" 640 1200
 pwshot people-menu-dark-1280 "view=people&menu=first" 1280 800
 pwshot people-menu-dark-1024 "view=people&menu=first" 1024 700
 pwshot people-menu-dark-640 "view=people&menu=first" 640 900
+shot people-claim-dark-1280 "view=people&dialog=claim" 1280 800
+shot people-claim-dark-1024 "view=people&dialog=claim" 1024 700
+shot people-claim-dark-640 "view=people&dialog=claim" 640 900
 pwshot people-menu-light-1280 "view=people&menu=first&theme=light" 1280 800
 pwshot people-menu-light-1024 "view=people&menu=first&theme=light" 1024 700
 pwshot people-menu-light-640 "view=people&menu=first&theme=light" 640 900
@@ -379,6 +382,8 @@ shot plan-loading-dark-1280 "view=plan&state=loading" 1280 800
 shot plan-populated-dark-1280 "view=plan" 1280 800
 shot plan-error-dark-1280 "view=plan&state=error" 1280 800
 shot plan-infeasible-dark-1280 "view=plan&state=infeasible" 1280 800
+shot plan-infeasible-dark-1024 "view=plan&state=infeasible" 1024 700
+shot plan-infeasible-dark-640 "view=plan&state=infeasible" 640 900
 shot plan-flexible-dark-1280 "view=plan&state=flexible" 1280 800
 shot plan-flexible-dark-1024 "view=plan&state=flexible" 1024 700
 shot plan-long-dark-1280 "view=plan&state=long" 1280 800
@@ -718,6 +723,7 @@ shot audit-error-dark-1280 "view=audit&state=error" 1280 800
 shot audit-long-dark-1280 "view=audit&state=long" 1280 800
 shot audit-dense-dark-1280 "view=audit&state=dense" 1280 800
 shot audit-populated-dark-1024 "view=audit" 1024 700
+shot audit-populated-dark-640 "view=audit" 640 900
 shot audit-populated-dark-zoom200 "view=audit" 640 1600
 
 assert_text() {
@@ -746,7 +752,7 @@ assert_text() {
 
 assert_text mission-expiry "view=mission&state=expiry" "Dismiss all"
 assert_text people-menu "view=people&menu=first" "Away dates (auto-resume)"
-assert_text plan-infeasible "view=plan&state=infeasible" "claim cap in Participants"
+assert_text plan-infeasible "view=plan&state=infeasible" "Participation to Cap-limited"
 assert_text reveal-redact "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" "Redact this comment?"
 assert_text setup-async-basics "view=setup&state=async" "Claim reminder"
 # MSW-233: the capture asserts the real label of every control that copy names.

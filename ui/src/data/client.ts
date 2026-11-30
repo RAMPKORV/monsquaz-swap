@@ -537,6 +537,18 @@ export async function setParticipantPaused(
   return invoke<PeopleData>("host_set_participant_paused", { userId, paused });
 }
 
+/** The host raises one claim cap after a strict plan is refused (MSW-237). */
+export async function setClaimCap(
+  userId: string,
+  claimCap: number,
+): Promise<PeopleData> {
+  if (isDemoMode()) {
+    await pause(220);
+    return demoPeople("default");
+  }
+  return invoke<PeopleData>("host_set_claim_cap", { userId, claimCap });
+}
+
 /** D-051: the host marks a participant as left. The UI confirms twice. */
 export async function markParticipantLeft(userId: string): Promise<PeopleData> {
   if (isDemoMode()) {

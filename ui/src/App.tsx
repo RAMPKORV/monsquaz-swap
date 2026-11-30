@@ -79,6 +79,7 @@ import {
   loadSetup,
   saveSettings,
   setParticipantPaused,
+  setClaimCap,
   addFileForParticipant,
   markParticipantLeft,
   restoreParticipant,
@@ -616,6 +617,25 @@ export default function App() {
       return;
     }
     if (
+      label === "Open participation settings" ||
+      label === "Open claim cap settings"
+    ) {
+      const target =
+        label === "Open participation settings"
+          ? "handoff-policy"
+          : "async-claims";
+      setView("setup");
+      setToast(
+        label === "Open participation settings"
+          ? "Set Participation to Cap-limited."
+          : "Change the claim cap.",
+      );
+      window.requestAnimationFrame(() => {
+        document.getElementById(target)?.focus();
+      });
+      return;
+    }
+    if (
       label === "Connect the bot" ||
       label === "Map the reveal channel" ||
       label === "Choose the server and channels"
@@ -633,7 +653,7 @@ export default function App() {
       setView("plan");
       return;
     }
-    if (label === "Review participants") {
+    if (label === "Review participants" || label === "Open participants") {
       setView("people");
       return;
     }
@@ -833,6 +853,27 @@ export default function App() {
             : "The participant was not changed.";
       showError(`Could not update the participant. ${detail}`);
       reloadView();
+    }
+  }
+
+  async function handleSetClaimCap(userId: string, claimCap: number) {
+    if (demo) {
+      setToast(`Preview: the claim cap is now ${claimCap}. Generate the plan again.`);
+      return;
+    }
+    try {
+      await setClaimCap(userId, claimCap);
+      setToast(`Claim cap set to ${claimCap}. Generate the schedule again.`);
+      reloadView();
+    } catch (error) {
+      const detail =
+        typeof error === "string"
+          ? error
+          : error instanceof Error
+            ? error.message
+            : "The claim cap was not changed.";
+      showError(`Could not change the claim cap. ${detail}`);
+      throw error;
     }
   }
 
@@ -1242,7 +1283,7 @@ export default function App() {
   const hasEvent = Boolean(mission?.event);
   const topbarTitle =
     status === "error"
-      ? "Couldn't start"
+      ? "Not loaded"
       : mission?.event?.name ??
         (status === "loading" ? "Loading event…" : "No event yet");
 
@@ -1264,10 +1305,20 @@ export default function App() {
         <AuditLogSkeleton />
       )
     ) : status === "error" ? (
-      // The view keeps its title, so the host knows where the error is.
+      // The view keeps its title, so the host knows where the error is. One
+      // sentence names the page that did not load.
       <div className="view">
-        <PageHeader title={viewTitles[view]} description="This page could not load." />
-        <ErrorState code={errorCode} detail={startDetail} onRetry={retry} headingLevel={2} />
+        <PageHeader
+          title={viewTitles[view]}
+          description="Nothing was changed."
+        />
+        <ErrorState
+          title={`${viewTitles[view]} could not load`}
+          code={errorCode}
+          detail={startDetail}
+          onRetry={retry}
+          headingLevel={2}
+        />
       </div>
     ) : view === "mission" && mission ? (
       <MissionControlView
@@ -1315,6 +1366,7 @@ export default function App() {
         data={people}
         onAction={notify}
         onSetPaused={handleSetPaused}
+        onSetClaimCap={handleSetClaimCap}
         onLeaveChange={handleLeaveChange}
         onCarryFillIn={(target) => {
           setCarriedFillIn(target);
@@ -1500,7 +1552,16 @@ export default function App() {
       />
     ) : hasEvent ? (
       <div className="view">
-        <ErrorState code={errorCode} detail={startDetail} onRetry={retry} />
+        <PageHeader
+          title={viewTitles[view]}
+          description="Nothing was changed."
+        />
+        <ErrorState
+          title={`${viewTitles[view]} could not load`}
+          code={errorCode}
+          detail={startDetail}
+          onRetry={retry}
+        />
       </div>
     ) : (
       // With no event, a missing screen is an expected state, not a failure:
@@ -1717,7 +1778,12 @@ export function lifecycleState(
   mission: MissionControl | null,
   botConfigured = true,
 ): StepState[] {
-  const event = mission?.event;
+  // Before the mission loads, no step is known: a marker would point at the
+  // wrong step on every loading screen.
+  if (mission === null) {
+    return lifecycleItems.map(() => "next");
+  }
+  const event = mission.event;
   // Before the bot exists, connecting it is the next step, not Setup.
   if (!event && !botConfigured) {
     return lifecycleItems.map(() => "next");

@@ -2592,6 +2592,7 @@ select.input {
 }
 
 .empty-graph {
+  margin-top: 4px;
   padding: 16px 12px;
   color: var(--faint);
   font-size: var(--text-md);
@@ -5223,6 +5224,48 @@ select.input {
   .reveal-tools {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  /* The audit table has seven columns. Below 1100 px it becomes labelled
+     cards, so a reason keeps a readable line length instead of a column six
+     characters wide (MSW-237). */
+  .audit-table thead {
+    display: none;
+  }
+
+  .audit-table,
+  .audit-table tbody,
+  .audit-table tr,
+  .audit-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .audit-table tr {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .audit-table td {
+    padding: 4px 0;
+    border: 0;
+    max-width: none;
+  }
+
+  .audit-table tr:last-child {
+    border-bottom: 0;
+  }
+
+  .audit-table .cell-label {
+    display: block;
+    margin-top: 4px;
+    color: var(--faint);
+    font-size: var(--text-xs);
+  }
+
+  /* A stacked audit card skips a fact that has no value (MSW-220). */
+  .audit-table td.cell-empty {
+    display: none;
+  }
 }
 
 @media (max-width: 900px) {
@@ -5350,6 +5393,22 @@ select.input {
 
   .infeasible-panel {
     flex-wrap: wrap;
+  }
+
+  .infeasible-panel__actions {
+    width: 100%;
+    margin-left: 0;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .infeasible-panel__action-copy {
+    max-width: none;
+    align-items: flex-start;
+  }
+
+  .infeasible-panel__action-copy .field-help {
+    text-align: left;
   }
 
   .infeasible-panel > .button {
@@ -5567,15 +5626,10 @@ select.input {
     border-top: 0;
   }
 
-  .audit-table thead,
   .people-table thead {
     display: none;
   }
 
-  .audit-table,
-  .audit-table tbody,
-  .audit-table tr,
-  .audit-table td,
   .people-table,
   .people-table tbody,
   .people-table tr,
@@ -5584,34 +5638,25 @@ select.input {
     width: 100%;
   }
 
-  .audit-table tr,
   .people-table tr {
     padding: 8px;
     border-bottom: 1px solid var(--line);
   }
 
-  .audit-table td,
   .people-table td {
     padding: 4px 0;
     border: 0;
   }
 
-  .audit-table tr:last-child,
   .people-table tr:last-child {
     border-bottom: 0;
   }
 
-  .audit-table .cell-label,
   .people-table .cell-label {
     display: block;
     margin-top: 4px;
     color: var(--faint);
     font-size: var(--text-xs);
-  }
-
-  /* A stacked audit card skips a fact that has no value (MSW-220). */
-  .audit-table td.cell-empty {
-    display: none;
   }
 
   .people-table .person-cell {

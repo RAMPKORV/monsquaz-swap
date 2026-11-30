@@ -21,12 +21,13 @@ use swap_engine::{
     add_track_comment, assign_fill_in, async_coverage, async_release_wall_times, create_event_in,
     decide_expiry, dispatch_async_wave, edit_plan_assignment, editable_fields,
     extend_seed_deadline, fill_in_available, fill_in_candidates, fill_in_review, generate_schedule,
-    late_seed_feasibility, leave_event, lock_roster, move_round_deadline, next_async_release,
-    open_round, open_seed_round, pass_fill_in_unchanged, pending_late_seeds, plan_edit_candidates,
-    redact_track_comment, reject_late_seed, remove_availability, reopen_seed_round,
-    repair_group_schedule, request_restore, reveal_package, reveal_with_channel, reveal_zip,
-    set_track_title, start_async_event, start_event_accepting_gaps, start_event_with_channel,
-    unresolved_turns, update_event_settings, upload_pack, verify_commitment,
+    handover_sheet, late_seed_feasibility, leave_event, lock_roster, move_round_deadline,
+    next_async_release, open_round, open_seed_round, pass_fill_in_unchanged, pending_late_seeds,
+    plan_edit_candidates, redact_track_comment, reject_late_seed, remove_availability,
+    reopen_seed_round, repair_group_schedule, request_restore, reveal_package, reveal_with_channel,
+    reveal_zip, set_track_title, start_async_event, start_event_accepting_gaps,
+    start_event_with_channel, unresolved_turns, update_event_settings, upload_pack,
+    verify_commitment,
 };
 
 #[cfg(feature = "e2e")]
@@ -2313,6 +2314,43 @@ pub async fn host_generate_plan(app: AppHandle) -> Result<PlanDataDto, String> {
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
         generate_host_plan(&db)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn host_handover_sheet(app: AppHandle) -> Result<swap_engine::HandoverSheet, String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        handover_sheet(&db, &event.id, now_secs()).map_err(|error| error.to_string())
+    })
+    .await
+}
+
+/// Save the sheet through the path that the save dialog returned.
+#[tauri::command]
+pub async fn host_export_handover(
+    app: AppHandle,
+    path: String,
+    format: String,
+) -> Result<(), String> {
+    crate::off_main_thread(move || {
+        let db = open_db(&app)?;
+        let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
+        let sheet =
+            handover_sheet(&db, &event.id, now_secs()).map_err(|error| error.to_string())?;
+        let text = match format.as_str() {
+            "csv" => crate::handover_export::handover_csv(&sheet),
+            "html" => {
+                let timezone = read_settings(&app)
+                    .map(|settings| settings.timezone)
+                    .unwrap_or_else(|_| "UTC".to_string());
+                crate::handover_export::handover_html(&sheet, &timezone)
+            }
+            other => return Err(format!("unknown handover format: {other}")),
+        };
+        fs::write(&path, text).map_err(|error| error.to_string())
     })
     .await
 }

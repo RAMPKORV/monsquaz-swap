@@ -264,6 +264,28 @@ impl E2eHost {
                     .map_err(|error| error.to_string())?;
                 to_value(people_data(db)?)
             }
+            "host_handover_sheet" => {
+                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                to_value(
+                    handover_sheet(db, &event.id, now_secs()).map_err(|error| error.to_string())?,
+                )
+            }
+            "host_export_handover" => {
+                let path = string(args, "path")?;
+                let format = string(args, "format")?;
+                let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
+                let sheet =
+                    handover_sheet(db, &event.id, now_secs()).map_err(|error| error.to_string())?;
+                let text = match format.as_str() {
+                    "csv" => crate::handover_export::handover_csv(&sheet),
+                    "html" => {
+                        crate::handover_export::handover_html(&sheet, &self.settings.timezone)
+                    }
+                    other => return Err(format!("unknown handover format: {other}")),
+                };
+                fs::write(&path, text).map_err(|error| error.to_string())?;
+                Ok(Value::Null)
+            }
             "host_plan" => to_value(plan_data(db)?),
             "host_generate_plan" => to_value(generate_host_plan(db)?),
             "host_repair_groups" => to_value(repair_host_groups(db)?),

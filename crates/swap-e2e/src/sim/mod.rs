@@ -28,6 +28,23 @@ pub use state::{
     SimState,
 };
 
+/// One private fallback thread and the messages the bot posted in it.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SimFallbackThread {
+    pub id: String,
+    pub name: String,
+    pub messages: Vec<SimFallbackMessage>,
+}
+
+/// One message that the bot posted in a fallback thread.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SimFallbackMessage {
+    pub content: String,
+    pub attachments: Vec<String>,
+}
+
 /// A running simulator. The server stops when this value drops.
 pub struct DiscordSim {
     shared: Arc<state::SimShared>,
@@ -324,6 +341,54 @@ impl DiscordSim {
 
     pub fn reset(&self) {
         http::reset(&self.shared);
+    }
+
+    /// Make the bot's direct messages to this participant fail with 50007,
+    /// as they do when the participant's privacy settings block the bot.
+    pub fn block_dm(&self, user_id: &str, blocked: bool) {
+        let mut state = self.shared.state_mut();
+        if blocked {
+            state.dm_blocked.insert(user_id.to_string());
+        } else {
+            state.dm_blocked.remove(user_id);
+        }
+    }
+
+    /// The private threads this participant can read, with the bot's posts.
+    pub fn fallback_threads_for(&self, user_id: &str) -> Vec<SimFallbackThread> {
+        let state = self.shared.state();
+        let mut threads: Vec<SimFallbackThread> = state
+            .channels
+            .values()
+            .filter(|channel| {
+                channel.kind == 12
+                    && channel
+                        .thread_members
+                        .iter()
+                        .any(|member| member == user_id)
+            })
+            .map(|channel| SimFallbackThread {
+                id: channel.id.clone(),
+                name: channel.name.clone(),
+                messages: state
+                    .messages
+                    .get(&channel.id)
+                    .into_iter()
+                    .flatten()
+                    .filter(|message| message.author_id == self.bot_user_id())
+                    .map(|message| SimFallbackMessage {
+                        content: message.content.clone(),
+                        attachments: message
+                            .attachments
+                            .iter()
+                            .map(|attachment| attachment.filename.clone())
+                            .collect(),
+                    })
+                    .collect(),
+            })
+            .collect();
+        threads.sort_by(|left, right| left.id.cmp(&right.id));
+        threads
     }
 
     /// Move the snowflake epoch forward when the test clock advances.

@@ -1,6 +1,6 @@
 //! In-memory state for the local Discord simulator.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
@@ -141,6 +141,8 @@ pub struct SimState {
     pub commands: Vec<Value>,
     pub dm_by_user: BTreeMap<String, String>,
     pub interaction_replies: Vec<SimInteractionReply>,
+    /// Participants whose privacy settings refuse a direct message from the bot.
+    pub dm_blocked: BTreeSet<String>,
     /// The message that each component interaction came from, for
     /// `UPDATE_MESSAGE`. The key is the interaction id.
     pub interaction_messages: BTreeMap<String, (String, String)>,

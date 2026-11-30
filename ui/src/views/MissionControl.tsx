@@ -4,6 +4,7 @@ import type {
   Decision,
   EventSummary,
   FillInReview,
+  HandoverSheet,
   HostProblem,
   MissionControl,
   PackInfo,
@@ -20,6 +21,7 @@ import {
   StatusChip,
 } from "../components";
 import { FillInLauncher, type FillInTarget } from "../FillInLauncher";
+import { HandoverSheetDialog } from "../HandoverSheet";
 import { Icon } from "../icons";
 import {
   formatInstant,
@@ -71,6 +73,8 @@ export function MissionControlView({
   onStartFillInList,
   carriedFillIn,
   onCarryTaken,
+  onLoadHandover,
+  onExportHandover,
 }: {
   data: MissionControl;
   timezone?: string;
@@ -114,11 +118,16 @@ export function MissionControlView({
   carriedFillIn?: FillInTarget | null;
   /** Called once the carried target is in the dialog state. */
   onCarryTaken?: () => void;
+  onLoadHandover: () => Promise<HandoverSheet>;
+  onExportHandover: (format: "csv" | "html") => Promise<boolean>;
 }) {
+  const query = new URLSearchParams(window.location.search);
+  const [handoverOpen, setHandoverOpen] = useState(
+    () => query.get("dialog") === "handover",
+  );
   const [copyRequest, setCopyRequest] = useState(0);
   const [closeRequest, setCloseRequest] = useState(0);
   const [uploadRequest, setUploadRequest] = useState(0);
-  const query = new URLSearchParams(window.location.search);
   const [confirmReveal, setConfirmReveal] = useState(
     query.get("dialog") === "reveal",
   );
@@ -257,6 +266,17 @@ export function MissionControlView({
       <PageHeader
         title={event.name}
         description={missionPhaseLine(event, zone, data.asyncOverview)}
+        actions={
+          <div className="header-actions">
+            <Button
+              variant="secondary"
+              icon="download"
+              onClick={() => setHandoverOpen(true)}
+            >
+              Handover sheet
+            </Button>
+          </div>
+        }
       />
 
       <p
@@ -643,6 +663,12 @@ export function MissionControlView({
           ) : null}
         </Dialog>
       ) : null}
+      <HandoverSheetDialog
+        open={handoverOpen}
+        onClose={() => setHandoverOpen(false)}
+        onLoad={onLoadHandover}
+        onExport={onExportHandover}
+      />
     </div>
   );
 }

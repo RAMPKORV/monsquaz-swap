@@ -9,6 +9,8 @@ export { expect };
 export type Bridge = {
   url: string;
   exportPath: string;
+  handoverCsvPath: string;
+  handoverHtmlPath: string;
   process: ChildProcess;
 };
 
@@ -70,6 +72,8 @@ export const test = base.extend<Fixtures>({
     const bridge: Bridge = {
       url,
       exportPath: join(directory, "reveal.zip"),
+      handoverCsvPath: join(directory, "handover.csv"),
+      handoverHtmlPath: join(directory, "handover.html"),
       process: child,
     };
     await use(bridge);
@@ -87,14 +91,26 @@ export const test = base.extend<Fixtures>({
   },
 
   page: async ({ page, bridge }, use) => {
-    await page.addInitScript(shim, { exportPath: bridge.exportPath });
+    await page.addInitScript(shim, {
+      exportPath: bridge.exportPath,
+      handoverCsvPath: bridge.handoverCsvPath,
+      handoverHtmlPath: bridge.handoverHtmlPath,
+    });
     await use(page);
   },
 });
 
-type ShimOptions = { exportPath: string };
+type ShimOptions = {
+  exportPath: string;
+  handoverCsvPath: string;
+  handoverHtmlPath: string;
+};
 
-function shim({ exportPath }: ShimOptions) {
+function shim({
+  exportPath,
+  handoverCsvPath,
+  handoverHtmlPath,
+}: ShimOptions) {
   const internals = {
     invoke: async (command: string, args: unknown = {}) => {
       if (command === "plugin:dialog|open") {
@@ -106,6 +122,15 @@ function shim({ exportPath }: ShimOptions) {
         return body.value.path;
       }
       if (command === "plugin:dialog|save") {
+        const options = (args as {
+          options?: { defaultPath?: string };
+          defaultPath?: string;
+        }) ?? {};
+        const name =
+          options.options?.defaultPath ?? options.defaultPath ?? "";
+        if (name.includes("handover")) {
+          return name.endsWith(".html") ? handoverHtmlPath : handoverCsvPath;
+        }
         return exportPath;
       }
       if (command.startsWith("plugin:notification|")) {
@@ -173,6 +198,62 @@ type Assignment = {
   round: number | null;
   status: string | null;
 };
+
+/** Block or allow the bot's DMs to one participant. A blocked DM answers
+ * 50007 and the delivery worker posts in a private thread instead. */
+export async function blockDms(
+  bridge: Bridge,
+  user: string,
+  blocked = true,
+): Promise<void> {
+  await bridgeValue(bridge, "/api/control/dm", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ user, blocked }),
+  });
+}
+
+type FallbackMessage = { content: string; attachments: string[] };
+type FallbackThread = { id: string; name: string; messages: FallbackMessage[] };
+
+async function fallbackThreads(
+  bridge: Bridge,
+  user: string,
+): Promise<FallbackThread[]> {
+  return (await bridgeValue(
+    bridge,
+    `/api/control/fallback?user=${encodeURIComponent(user)}`,
+  )) as FallbackThread[];
+}
+
+/** Wait for a private-thread post that matches the text or an attachment. */
+export async function waitFallbackPost(
+  bridge: Bridge,
+  user: string,
+  match: RegExp,
+  timeoutMs = 20_000,
+): Promise<FallbackMessage> {
+  const deadline = Date.now() + timeoutMs;
+  let last: FallbackMessage[] = [];
+  while (Date.now() < deadline) {
+    const messages = (await fallbackThreads(bridge, user)).flatMap(
+      (thread) => thread.messages,
+    );
+    last = messages;
+    const found = messages.find(
+      (message) =>
+        match.test(message.content) ||
+        message.attachments.some((name) => match.test(name)),
+    );
+    if (found) {
+      return found;
+    }
+    await new Promise((done) => setTimeout(done, 40));
+  }
+  throw new Error(
+    `no fallback post for ${user} matched ${match}; got ${JSON.stringify(last)}`,
+  );
+}
 
 export async function assignment(
   bridge: Bridge,

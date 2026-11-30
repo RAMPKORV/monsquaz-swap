@@ -241,6 +241,20 @@ async fn create_message(
     Path(channel_id): Path<String>,
     request: Request,
 ) -> Result<Json<Value>, ApiError> {
+    {
+        let state = shared.state();
+        let blocked = state
+            .dm_by_user
+            .iter()
+            .any(|(user, dm)| dm == &channel_id && state.dm_blocked.contains(user));
+        if blocked {
+            return Err(ApiError {
+                status: StatusCode::FORBIDDEN,
+                code: 50007,
+                message: "Cannot send messages to this user".to_string(),
+            });
+        }
+    }
     let content_type = request
         .headers()
         .get(header::CONTENT_TYPE)

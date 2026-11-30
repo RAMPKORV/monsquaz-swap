@@ -1,5 +1,15 @@
 import { readFileSync, statSync } from "node:fs";
-import { expect, test, bridgeToken, control, waitAssignment, waitEvent, type Bridge } from "./support";
+import {
+  blockDms,
+  bridgeToken,
+  control,
+  expect,
+  test,
+  waitAssignment,
+  waitEvent,
+  waitFallbackPost,
+  type Bridge,
+} from "./support";
 
 const ACTIVE = ["mira", "jonas", "selma", "theo", "ines"];
 const PEOPLE: Record<string, string> = {
@@ -119,8 +129,18 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   ).toBeVisible();
 
   // Round 2: five people work, one skips, and one fill-in rescues the track.
+  // Mira blocks the bot's DMs, so the offer must use the private-thread
+  // fallback (the rig control that used to be GET-only).
+  await blockDms(bridge, "mira");
   await page.getByRole("button", { name: "Open Round 2" }).click();
   await expect(page.locator(".toast")).toContainText("Round 2 opened");
+  const fallbackOffer = await waitFallbackPost(
+    bridge,
+    "mira",
+    /^A track for you\. Due/,
+  );
+  expect(fallbackOffer.content).toMatch(/^A track for you\. Due <t:\d+:f>\.$/);
+  await blockDms(bridge, "mira", false);
 
   // Extend the open deadline through the dialog.
   await page.getByRole("button", { name: "Extend deadline" }).click();
@@ -188,6 +208,50 @@ test("the host runs a classic event from setup to the reveal ZIP", async ({
   await waitAssignment(bridge, fillIn, "Claimed");
   await control(bridge, "submit", fillIn);
   await waitAssignment(bridge, fillIn, "Submitted");
+
+  // The handover sheet is a real export from the Schedule screen. The CSV has
+  // the exact column header and marks the fill-in cell.
+  await page.getByRole("button", { name: "Handover sheet" }).click();
+  const handover = page.getByRole("dialog", { name: "Handover sheet" });
+  await expect(handover.getByText("Schedule version")).toBeVisible();
+  await handover.getByRole("button", { name: "Save CSV" }).click();
+  await expect(page.locator(".toast")).toContainText("Handover CSV saved");
+  const csv = readFileSync(bridge.handoverCsvPath, "utf8");
+  const columns =
+    "round,track_code,title,holder,planned_holder,status,fill_in,deadline_utc,file_sha256,version_count";
+  expect(csv.split("\r\n")).toContain(columns);
+  expect(csv).toContain(skippedTrack);
+  expect(csv).toMatch(/,[0-9a-f]{64},/);
+  expect(
+    csv
+      .split("\r\n")
+      .some((line) => line.includes(skippedTrack) && line.includes(",yes,")),
+  ).toBe(true);
+
+  // The printable page has no script and fits the 1024 px print width.
+  await page.getByRole("button", { name: "Handover sheet" }).click();
+  await page
+    .getByRole("dialog", { name: "Handover sheet" })
+    .getByRole("button", { name: "Save printable page" })
+    .click();
+  await expect(page.locator(".toast")).toContainText(
+    "Printable handover page saved",
+  );
+  const printed = readFileSync(bridge.handoverHtmlPath, "utf8");
+  expect(printed).not.toContain("<script");
+  expect(printed).toContain("@media print");
+  const printPage = await page.context().newPage();
+  await printPage.setViewportSize({ width: 1024, height: 900 });
+  await printPage.goto(`file://${bridge.handoverHtmlPath}`);
+  const printOverflow = await printPage.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(printOverflow).toBeLessThanOrEqual(1);
+  await printPage.screenshot({
+    path: "../target/e2e/screens/handover-print-1024.png",
+    fullPage: true,
+  });
+  await printPage.close();
 
   // Rounds 3, 4, and 5: everyone works.
   for (const round of [3, 4, 5]) {

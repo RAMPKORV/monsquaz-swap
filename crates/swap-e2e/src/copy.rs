@@ -10,7 +10,7 @@ use std::collections::HashSet;
 /// The defects in one participant-facing message. Empty means the text passes.
 pub fn copy_defects(text: &str) -> Vec<&'static str> {
     let mut defects = Vec::new();
-    let plain = strip_timestamps(text);
+    let plain = strip_mentions(&strip_timestamps(text));
     let tokens: Vec<&str> = plain
         .split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|token| !token.is_empty())
@@ -128,6 +128,26 @@ pub fn participant_copy_defects(text: &str) -> Vec<&'static str> {
     defects
 }
 
+/// A channel, user, or role mention carries a long numeric id. It is not a
+/// time, so the epoch scan ignores it.
+fn strip_mentions(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find('<') {
+        out.push_str(&rest[..start]);
+        let tail = &rest[start + 1..];
+        match tail.find('>') {
+            Some(end) => rest = &tail[end + 1..],
+            None => {
+                out.push('<');
+                rest = tail;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 fn strip_timestamps(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -193,6 +213,14 @@ mod tests {
         );
         // A track code is upper case and never one of the words.
         assert!(participant_copy_defects("Track CAPS7: done").is_empty());
+    }
+
+    #[test]
+    fn a_channel_mention_is_not_a_raw_epoch() {
+        assert!(
+            copy_defects("Every track, every title, and all credits are in <#900000000000000012>.")
+                .is_empty()
+        );
     }
 
     #[test]

@@ -5756,11 +5756,7 @@ pub fn request_extension(
                 event_id,
                 &Effect::Dm {
                     user_id: user_id.to_string(),
-                    content: crate::copy::no_more_extensions(
-                        &assignment.track_code,
-                        due_at,
-                        now,
-                    ),
+                    content: crate::copy::no_more_extensions(&assignment.track_code, due_at, now),
                 },
                 now,
             )?;

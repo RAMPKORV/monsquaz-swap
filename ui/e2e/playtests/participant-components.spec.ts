@@ -118,7 +118,7 @@ test("join, limit, offer, skip, extension and status use native components", asy
   }
   const join = await waitFor("the join DM", async () =>
     (await dms(bridge, "mira")).find((dm) =>
-      dm.content.startsWith("You're in. Send your seed here"),
+      dm.content.startsWith("You're in. Your starter pack arrives in this chat"),
     ),
   );
   record("join", join.content);

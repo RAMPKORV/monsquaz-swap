@@ -4717,7 +4717,14 @@ mod tests {
     #[test]
     fn a_reveal_blocker_names_the_exact_turn_and_the_control_that_resolves_it() {
         assert_eq!(
-            blocker_message(&Mode::Classic, 12, "SUENNZ", Some("Midnight Draft"), "Ana", false),
+            blocker_message(
+                &Mode::Classic,
+                12,
+                "SUENNZ",
+                Some("Midnight Draft"),
+                "Ana",
+                false
+            ),
             "Round 12, Midnight Draft (SUENNZ): no final file from Ana. Mark the turn missed, extend the deadline, or keep waiting."
         );
         assert_eq!(
@@ -5080,7 +5087,13 @@ mod tests {
         assert_eq!(mission.rounds[1].state, "current");
 
         // The reveal names the exact turn and carries the link target.
-        let blockers = publish_blockers(&db, &event_id, &std::collections::HashMap::new()).unwrap();
+        let blockers = publish_blockers(
+            &db,
+            &event_id,
+            &std::collections::HashMap::new(),
+            &Mode::Classic,
+        )
+        .unwrap();
         let turn = blockers
             .iter()
             .find(|blocker| blocker.track_code.as_deref() == Some(assignment.track_code.as_str()))
@@ -5105,7 +5118,13 @@ mod tests {
         let mission = mission_control(&db, &SettingsDto::default()).unwrap();
         let summary = mission.event.as_ref().unwrap();
         assert_eq!(summary.phase, "rounds-complete");
-        let blockers = publish_blockers(&db, &event_id, &std::collections::HashMap::new()).unwrap();
+        let blockers = publish_blockers(
+            &db,
+            &event_id,
+            &std::collections::HashMap::new(),
+            &Mode::Classic,
+        )
+        .unwrap();
         assert!(
             blockers.iter().all(
                 |blocker| blocker.track_code.as_deref() != Some(assignment.track_code.as_str())
@@ -5873,7 +5892,7 @@ mod tests {
             seed_track(&db, &created.id, &format!("T{index:02}"), &id);
         }
         lock_host_roster(&db).unwrap();
-        start_host_event_with_channel(&db, None).unwrap();
+        start_host_event_with_channel(&db, None, false).unwrap();
 
         let mission = mission_control(&db, &SettingsDto::default()).unwrap();
         let action = mission.next_action.expect("the queue has a next call");

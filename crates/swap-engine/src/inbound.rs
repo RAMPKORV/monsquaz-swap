@@ -13,7 +13,7 @@ use tokio::sync::{Notify, mpsc, watch};
 use async_trait::async_trait;
 use swap_core::RoundStatus;
 use swap_db::{
-    AssignmentRepo, AuditRepo, Db, DeliveryRepo, DeadlineRepo, DmCursorRepo, EventRepo, MetaRepo,
+    AssignmentRepo, AuditRepo, Db, DeadlineRepo, DeliveryRepo, DmCursorRepo, EventRepo, MetaRepo,
     ProcessedAttachmentRepo, RoundRepo,
 };
 use swap_discord::{
@@ -1717,13 +1717,11 @@ impl InboundService {
                         "Your request for {hours} more {unit} went to the host. Track {track_code} is due <t:{due}:f> until they answer."
                     )
                 }
-                crate::engine::ExtensionStatus::Refused => {
-                    crate::copy::no_more_extensions(
-                        &track_code,
-                        outcome.due_at.unwrap_or(due_at),
-                        self.now(),
-                    )
-                }
+                crate::engine::ExtensionStatus::Refused => crate::copy::no_more_extensions(
+                    &track_code,
+                    outcome.due_at.unwrap_or(due_at),
+                    self.now(),
+                ),
             },
             None => OLD_OFFER.to_string(),
         };

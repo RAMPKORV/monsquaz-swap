@@ -34,6 +34,8 @@ type BotError = {
 type Notice = {
   tone: "ok" | "warn";
   text: string;
+  /** The control the notice names, kept in the notice's own container. */
+  action?: { label: string; run: () => void };
 };
 
 const PORTAL_URL = "https://discord.com/developers/applications";
@@ -313,7 +315,8 @@ export function BotSetupDialog({
         setHostId("");
         setNotice({
           tone: "warn",
-          text: "The bot is in no server yet. Select Open invite, add the bot, then select Refresh servers.",
+          text: "The bot is in no server yet. Add the bot to a server.",
+          action: { label: "Open invite", run: () => void handleInvite() },
         });
         return;
       }
@@ -324,7 +327,7 @@ export function BotSetupDialog({
       const nextChannels = await fetchChannels(nextGuild.id);
       setNotice(
         nextChannels.length < 2
-          ? channelWarning(nextChannels.length)
+          ? channelWarning(nextChannels.length, handleRefresh)
           : {
               tone: "ok",
               text: "Token accepted. Choose the server and two channels.",
@@ -345,7 +348,7 @@ export function BotSetupDialog({
     try {
       const list = await fetchChannels(nextGuildId);
       if (list.length < 2) {
-        setNotice(channelWarning(list.length));
+        setNotice(channelWarning(list.length, handleRefresh));
       }
     } catch (nextError) {
       setChannels([]);
@@ -383,7 +386,8 @@ export function BotSetupDialog({
         setHostId("");
         setNotice({
           tone: "warn",
-          text: "The bot is in no server yet. Select Open invite, add the bot, then select Refresh servers.",
+          text: "The bot is in no server yet. Add the bot to a server.",
+          action: { label: "Open invite", run: () => void handleInvite() },
         });
         return;
       }
@@ -393,7 +397,7 @@ export function BotSetupDialog({
       const list = await fetchChannels(nextGuild.id);
       setNotice(
         list.length < 2
-          ? channelWarning(list.length)
+          ? channelWarning(list.length, handleRefresh)
           : { tone: "ok", text: "Server list refreshed." },
       );
     } catch (nextError) {
@@ -429,8 +433,8 @@ export function BotSetupDialog({
         tone: "ok",
         text:
           nextSettings.tokenStorage === "session"
-            ? "Connection saved for this session only. The bot stops when you quit the app. Send a test direct message to finish."
-            : "Connection saved. Send a test direct message to finish.",
+            ? "Connection saved for this session only. The bot stops when you quit the app. The test message is the last step."
+            : "Connection saved. The test message is the last step.",
       });
       onSaved(nextSettings);
     } catch (nextError) {
@@ -643,52 +647,54 @@ export function BotSetupDialog({
 
       {error?.where === "save" ? <ErrorNote error={error} /> : null}
 
-      <Field
-        label="Bot token"
-        htmlFor="bot-token"
-        helpId="bot-token-help"
-        help="The token stays on this computer. The app never shows it again after you save it."
-      >
-        <div className="bot-token-row">
-          <input
-            id="bot-token"
-            className="input"
-            type="password"
-            value={token}
-            placeholder="Paste the bot token"
-            autoComplete="off"
-            spellCheck={false}
-            aria-describedby={
-              error?.where === "token"
-                ? "bot-token-help bot-error-token"
-                : "bot-token-help"
-            }
-            aria-invalid={error?.where === "token" || undefined}
-            onChange={(event) => {
-              const value = event.target.value;
-              setToken(value);
-              if (value !== validatedToken) {
-                setPreview(null);
-                setGuilds([]);
-                setChannels([]);
-                setGuildId("");
-                setAnnouncementId("");
-                setRevealId("");
-                setHostId("");
-                setNotice(null);
-                setError(null);
+      {editing ? (
+        <Field
+          label="Bot token"
+          htmlFor="bot-token"
+          helpId="bot-token-help"
+          help="The token stays on this computer. The app never shows it again after you save it."
+        >
+          <div className="bot-token-row">
+            <input
+              id="bot-token"
+              className="input"
+              type="password"
+              value={token}
+              placeholder="Paste the bot token"
+              autoComplete="off"
+              spellCheck={false}
+              aria-describedby={
+                error?.where === "token"
+                  ? "bot-token-help bot-error-token"
+                  : "bot-token-help"
               }
-            }}
-          />
-          <Button
-            variant="secondary"
-            onClick={handleValidate}
-            disabled={!canValidate}
-          >
-            {busy === "validate" ? "Checking…" : "Validate token"}
-          </Button>
-        </div>
-      </Field>
+              aria-invalid={error?.where === "token" || undefined}
+              onChange={(event) => {
+                const value = event.target.value;
+                setToken(value);
+                if (value !== validatedToken) {
+                  setPreview(null);
+                  setGuilds([]);
+                  setChannels([]);
+                  setGuildId("");
+                  setAnnouncementId("");
+                  setRevealId("");
+                  setHostId("");
+                  setNotice(null);
+                  setError(null);
+                }
+              }}
+            />
+            <Button
+              variant="secondary"
+              onClick={handleValidate}
+              disabled={!canValidate}
+            >
+              {busy === "validate" ? "Checking…" : "Validate token"}
+            </Button>
+          </div>
+        </Field>
+      ) : null}
       {error?.where === "token" ? <ErrorNote error={error} /> : null}
 
       {preview ? (
@@ -882,6 +888,19 @@ export function BotSetupDialog({
             To change the server or channels, paste the bot token again. The app
             does not keep it in the window.
           </p>
+          <Button
+            variant="secondary"
+            icon="bot"
+            className="bot-saved-map__change"
+            onClick={() => {
+              setSaved(false);
+              window.requestAnimationFrame(() => {
+                document.getElementById("bot-token")?.focus();
+              });
+            }}
+          >
+            Change connection
+          </Button>
         </div>
       ) : null}
 
@@ -1063,13 +1082,18 @@ export function BotSetupDialog({
       ) : null}
 
       {notice ? (
-        <p
+        <div
           className={`bot-notice bot-notice--${notice.tone}`}
           role="status"
         >
           <Icon name={notice.tone === "warn" ? "alert" : "check"} size={16} />
-          {notice.text}
-        </p>
+          <span>{notice.text}</span>
+          {notice.action ? (
+            <Button variant="secondary" onClick={notice.action.run}>
+              {notice.action.label}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
     </Dialog>
   );
@@ -1088,16 +1112,18 @@ function ErrorNote({ error }: { error: BotError }) {
   );
 }
 
-function channelWarning(count: number): Notice {
+function channelWarning(count: number, onRefresh: () => void): Notice {
   if (count === 0) {
     return {
       tone: "warn",
-      text: "This server has no text channels that the bot can see. Create a text channel, then select Refresh servers.",
+      text: "This server has no text channels that the bot can see. Create a text channel.",
+      action: { label: "Refresh servers", run: () => void onRefresh() },
     };
   }
   return {
     tone: "warn",
-    text: "This server has one text channel. Create a second text channel, then select Refresh servers.",
+    text: "This server has one text channel. Create a second text channel.",
+    action: { label: "Refresh servers", run: () => void onRefresh() },
   };
 }
 

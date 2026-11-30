@@ -48,7 +48,19 @@ export function SetupView({
       : 0;
   });
   const titleRef = useRef<HTMLHeadingElement | null>(null);
+  const footerRef = useRef<HTMLDivElement | null>(null);
   const firstStep = useRef(true);
+  // The sticky action bar covers the content it floats over. Reserve its exact
+  // height below the card, so the last help line can scroll clear of it.
+  const [footerHeight, setFooterHeight] = useState(0);
+
+  useEffect(() => {
+    const measure = () =>
+      setFooterHeight(footerRef.current?.offsetHeight ?? 0);
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
 
   useEffect(() => {
     if (firstStep.current) {
@@ -116,7 +128,10 @@ export function SetupView({
         : null;
 
   return (
-    <div className="view">
+    <div
+      className="view"
+      style={footerHeight > 0 ? { paddingBottom: footerHeight } : undefined}
+    >
       <PageHeader
         title="Event setup"
         description={
@@ -212,7 +227,7 @@ export function SetupView({
             {blocker}
           </p>
         ) : null}
-        <div className="wizard-actions">
+        <div className="wizard-actions" ref={footerRef}>
           {/* Step 1 has nothing to go back to. */}
           {step === 0 ? (
             <span />

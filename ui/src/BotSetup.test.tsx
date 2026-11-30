@@ -76,6 +76,21 @@ describe("BotSetupDialog test message", () => {
     expect(screen.queryByLabelText(/user id/i)).toBeNull();
   });
 
+  // TODO(scenario): "The saved bot connection shows no second form" waits for
+  // the approved Gherkin in the scratchpad file.
+  it("shows the saved connection without the token form", () => {
+    const dialog = open("Robin");
+    expect(within(dialog).queryByLabelText("Bot token")).toBeNull();
+    expect(
+      within(dialog).queryByRole("button", { name: "Save connection" }),
+    ).toBeNull();
+    expect(within(dialog).getByText("#swap-announcements")).toBeInTheDocument();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Change connection" }),
+    );
+    expect(within(dialog).getByLabelText("Bot token")).toBeInTheDocument();
+  });
+
   it("sends to the bot owner without a recipient", async () => {
     const dialog = open("Robin");
     fireEvent.click(within(dialog).getByRole("button", { name: "Send test" }));

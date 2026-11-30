@@ -322,9 +322,10 @@ summary {
   display: grid;
   grid-template-areas: "top top"
     "band band"
-    "nav main";
+    "nav main"
+    "toast toast";
   grid-template-columns: 232px minmax(0, 1fr);
-  grid-template-rows: 48px 3px minmax(0, 1fr);
+  grid-template-rows: 48px 3px minmax(0, 1fr) auto;
   height: 100vh;
   overflow: hidden;
   background: var(--bg);
@@ -332,9 +333,10 @@ summary {
 }
 
 .app--redaction {
-  grid-template-areas: "main";
+  grid-template-areas: "main"
+    "toast";
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
 }
 
 .app--redaction .sidebar,
@@ -1620,6 +1622,11 @@ select.input {
 .bot-saved-map > .field-help {
   grid-column: 1 / -1;
   margin: 0;
+}
+
+.bot-saved-map__change {
+  grid-column: 1 / -1;
+  justify-self: start;
 }
 
 
@@ -3253,14 +3260,16 @@ select.input {
 }
 
 .toast {
-  position: fixed;
-  right: 16px;
-  bottom: 38px;
-  z-index: 90;
+  /* The toast lives in its own grid row under the page. It never floats over
+     the content, so it cannot cover the footer or a primary action. */
+  position: static;
+  grid-area: toast;
+  justify-self: end;
   display: flex;
   align-items: flex-start;
   gap: 8px;
   max-width: min(420px, calc(100vw - 32px));
+  margin: 0 16px 12px;
   padding: 8px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-sm);
@@ -3268,9 +3277,6 @@ select.input {
   box-shadow: var(--shadow-dialog);
   color: var(--text);
   font-size: var(--text-md);
-  /* A toast must not block the action behind it. Only the close button takes
-     pointer events. */
-  pointer-events: none;
 }
 
 .toast > svg {
@@ -3304,7 +3310,6 @@ select.input {
   background: transparent;
   color: var(--faint);
   cursor: pointer;
-  pointer-events: auto;
 }
 
 .toast__close:hover {
@@ -4807,9 +4812,10 @@ select.input {
     grid-template-areas: "top"
       "band"
       "nav"
-      "main";
+      "main"
+      "toast";
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 48px 3px auto minmax(0, 1fr);
+    grid-template-rows: 48px 3px auto minmax(0, 1fr) auto;
   }
 
   .topbar {
@@ -5167,8 +5173,7 @@ select.input {
   }
 
   .toast {
-    right: 10px;
-    bottom: 36px;
+    margin: 0 8px 8px;
   }
 
   .matrix {

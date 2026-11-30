@@ -227,7 +227,13 @@ export default function App() {
   // The tone comes from the caller, not from the words: an error is an
   // alert with the alert icon, anything else a polite status.
   const [toast, setToastState] = useState<{ text: string; tone: "ok" | "error" } | null>(
-    null,
+    () => {
+      // The demo matrix captures the toast state; the app never reads this.
+      const notice = isDemoMode()
+        ? new URLSearchParams(window.location.search).get("notice")
+        : null;
+      return notice ? { text: notice, tone: "ok" } : null;
+    },
   );
   const setToast = (text: string | null) =>
     setToastState(text === null ? null : { text, tone: "ok" });
@@ -1272,6 +1278,15 @@ export default function App() {
         <main id="main" className="content" tabIndex={-1}>
           {content}
         </main>
+        {/* Both live regions stay in the grid, empty until a message comes, so
+            a screen reader announces the first message too. The toast takes its
+            own row: it can never cover the page or a primary action. */}
+        <div role="status" aria-live="polite" className="toast-region">
+          {toast?.tone === "ok" ? toastBody : null}
+        </div>
+        <div role="alert" className="toast-region">
+          {toast?.tone === "error" ? toastBody : null}
+        </div>
       </div>
 
       <CommandPalette
@@ -1281,15 +1296,6 @@ export default function App() {
         onAction={notify}
         onToggleTheme={toggleTheme}
       />
-
-      {/* Both live regions stay in the page, empty until a message comes, so
-          a screen reader announces the first message too. */}
-      <div role="status" aria-live="polite" className="toast-region">
-        {toast?.tone === "ok" ? toastBody : null}
-      </div>
-      <div role="alert" className="toast-region">
-        {toast?.tone === "error" ? toastBody : null}
-      </div>
 
       {botDialogOpen && settings ? (
         <BotSetupDialog

@@ -456,8 +456,13 @@ describe("App", () => {
     const toggle = screen.getByRole("button", { name: /Show names|Hide names/ });
     expect(toggle).toHaveTextContent("Show names");
     expect(screen.getByText(/seeded by Seed owner/)).toBeInTheDocument();
-    expect(screen.queryByText("Host tools")).not.toBeInTheDocument();
     expect(screen.queryByText("Zeynep")).not.toBeInTheDocument();
+    // The host tools name no one, so they stay while names are hidden.
+    expect(screen.getByText("Host tools")).toBeInTheDocument();
+    expect(screen.getByLabelText("Track title")).toBeInTheDocument();
+    const author = screen.getByLabelText("Author");
+    expect(within(author).queryByRole("option", { name: "Zeynep" })).toBeNull();
+    expect(within(author).getByRole("option", { name: "Host (you)" })).toBeInTheDocument();
     fireEvent.click(toggle);
     const dialog = await screen.findByRole("dialog", {
       name: "Show names on screen?",
@@ -471,6 +476,26 @@ describe("App", () => {
     fireEvent.click(toggle);
     expect(screen.getByText(/seeded by Seed owner/)).toBeInTheDocument();
     expect(toggle).toHaveTextContent("Show names");
+  });
+
+  it("attributes the host's own note to the host", async () => {
+    setUrl("?demo=1&view=reveal&stream=0");
+    render(<App />);
+    await screen.findByText("Host tools");
+    fireEvent.change(screen.getByLabelText("Author"), {
+      target: { value: "host" },
+    });
+    fireEvent.change(screen.getByLabelText("Comment or answer"), {
+      target: { value: "Thank you for a generous night." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add comment" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Comment or answer")).toHaveValue(""),
+    );
+    expect(
+      screen.getByText("Thank you for a generous night."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Host")).toBeInTheDocument();
   });
 
   it("keeps the full event name in the topbar title", async () => {
@@ -1363,12 +1388,15 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change connection" }));
     expect(
       screen.getByRole("dialog", { name: "Connect the Discord bot" }),
     ).toBeInTheDocument();
+    // The token form is an explicit change from the saved summary, and Save
+    // stays disabled until the token is validated.
     expect(
-      screen.queryByRole("button", { name: "Save connection" }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("button", { name: "Save connection" }),
+    ).toBeDisabled();
 
     const token = screen.getByLabelText("Bot token");
     expect(token).toHaveAttribute("type", "password");
@@ -1398,6 +1426,7 @@ describe("App", () => {
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     expect(screen.getAllByText("Host channel").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change connection" }));
     const dialog = screen.getByRole("dialog", { name: "Connect the Discord bot" });
     fireEvent.change(screen.getByLabelText("Bot token"), {
       target: {
@@ -1415,7 +1444,7 @@ describe("App", () => {
     );
     fireEvent.change(host, { target: { value: "1184276040004" } });
     fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
-    await screen.findByText(/connection saved\. send a test direct message/i);
+    await screen.findByText(/connection saved\. the test message is the last step/i);
     expect(within(dialog).getByText("#swap-help")).toBeInTheDocument();
   });
 
@@ -1425,6 +1454,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change connection" }));
     fireEvent.change(screen.getByLabelText("Bot token"), {
       target: { value: "short" },
     });
@@ -1443,6 +1473,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change connection" }));
     const dialog = screen.getByRole("dialog", { name: "Connect the Discord bot" });
     const token = screen.getByLabelText("Bot token");
     fireEvent.change(token, {
@@ -1473,6 +1504,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change connection" }));
     const token = screen.getByLabelText("Bot token");
     fireEvent.change(token, {
       target: {
@@ -1484,9 +1516,10 @@ describe("App", () => {
     await screen.findByText(/token accepted/i);
     fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
     expect(
-      await screen.findByText(/connection saved\. send a test direct message/i),
+      await screen.findByText(/connection saved\. the test message is the last step/i),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("Bot token")).toHaveValue("");
+    // After save the dialog shows the summary, not a second form.
+    expect(screen.queryByLabelText("Bot token")).toBeNull();
     expect(
       screen.queryByDisplayValue(
         "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
@@ -1500,6 +1533,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     fireEvent.click(screen.getByRole("button", { name: "Reconnect bot" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change connection" }));
     fireEvent.change(screen.getByLabelText("Bot token"), {
       target: {
         value:
@@ -1509,7 +1543,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
     await screen.findByText(/token accepted/i);
     fireEvent.click(screen.getByRole("button", { name: "Save connection" }));
-    await screen.findByText(/connection saved\. send a test direct message/i);
+    await screen.findByText(/connection saved\. the test message is the last step/i);
     // D-077: the owner is the default recipient; no user ID to type.
     expect(screen.queryByText(/Developer Mode|User ID/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: /test/i })).not.toBeInTheDocument();
@@ -1548,6 +1582,7 @@ describe("App", () => {
     expect(
       await screen.findByRole("dialog", { name: "Connect the Discord bot" }),
     ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Change connection" }));
     fireEvent.change(screen.getByLabelText("Bot token"), {
       target: {
         value:

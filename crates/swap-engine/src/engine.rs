@@ -5489,6 +5489,7 @@ pub fn request_extension(
     user_id: &str,
     hours: i64,
     now: i64,
+    notify: bool,
 ) -> Result<ExtensionOutcome, EngineError> {
     if !matches!(hours, 1 | 6 | 12) {
         return Err(EngineError::InvalidExtensionHours);
@@ -5525,15 +5526,17 @@ pub fn request_extension(
             &serde_json::json!({ "reason": "extension limit", "assignmentId": assignment.id })
                 .to_string(),
         )?;
-        enqueue_effect(
-            &transaction,
-            event_id,
-            &Effect::Dm {
-                user_id: user_id.to_string(),
-                content: crate::copy::no_more_extensions(&assignment.track_code, due_at),
-            },
-            now,
-        )?;
+        if notify {
+            enqueue_effect(
+                &transaction,
+                event_id,
+                &Effect::Dm {
+                    user_id: user_id.to_string(),
+                    content: crate::copy::no_more_extensions(&assignment.track_code, due_at),
+                },
+                now,
+            )?;
+        }
         commit(transaction)?;
         return Ok(ExtensionOutcome {
             status: ExtensionStatus::Refused,
@@ -5579,18 +5582,20 @@ pub fn request_extension(
             None,
             &serde_json::json!({ "hours": hours, "assignmentId": assignment.id }).to_string(),
         )?;
-        enqueue_effect(
-            &transaction,
-            event_id,
-            &Effect::Dm {
-                user_id: user_id.to_string(),
-                content: format!(
-                    "You have {hours} more hours for track {}. New deadline: <t:{new_due}:f> (<t:{new_due}:R>). Send the edited file here before then.",
-                    assignment.track_code
-                ),
-            },
-            now,
-        )?;
+        if notify {
+            enqueue_effect(
+                &transaction,
+                event_id,
+                &Effect::Dm {
+                    user_id: user_id.to_string(),
+                    content: format!(
+                        "You have {hours} more hours for track {}. New deadline: <t:{new_due}:f> (<t:{new_due}:R>). Send the edited file here before then.",
+                        assignment.track_code
+                    ),
+                },
+                now,
+            )?;
+        }
         commit(transaction)?;
         return Ok(ExtensionOutcome {
             status: ExtensionStatus::Approved,
@@ -5642,17 +5647,19 @@ pub fn request_extension(
         },
         now,
     )?;
-    enqueue_effect(
-        &transaction,
-        event_id,
-        &Effect::Dm {
-            user_id: user_id.to_string(),
-            content: format!(
-                "You asked for {hours} more hours. You get a message here when the host decides."
-            ),
-        },
-        now,
-    )?;
+    if notify {
+        enqueue_effect(
+            &transaction,
+            event_id,
+            &Effect::Dm {
+                user_id: user_id.to_string(),
+                content: format!(
+                    "You asked for {hours} more hours. You get a message here when the host decides."
+                ),
+            },
+            now,
+        )?;
+    }
     commit(transaction)?;
     Ok(ExtensionOutcome {
         status: ExtensionStatus::PendingHost,

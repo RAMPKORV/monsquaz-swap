@@ -159,7 +159,10 @@ impl DiscordSim {
             name: None,
             options: Default::default(),
             custom_id: Some(custom_id.to_string()),
+            values: Vec::new(),
             fields: Default::default(),
+            message_id: None,
+            attachment_size_limit: None,
         })
     }
 
@@ -178,7 +181,10 @@ impl DiscordSim {
             name: Some(name.to_string()),
             options,
             custom_id: None,
+            values: Vec::new(),
             fields: Default::default(),
+            message_id: None,
+            attachment_size_limit: None,
         })
     }
 
@@ -197,7 +203,27 @@ impl DiscordSim {
             name: None,
             options: Default::default(),
             custom_id: Some(custom_id.to_string()),
+            values: Vec::new(),
             fields,
+            message_id: None,
+            attachment_size_limit: None,
+        })
+    }
+
+    /// Pick one value in a string select as a participant.
+    pub fn select(&self, user_id: &str, custom_id: &str, value: &str) -> Result<Value, String> {
+        self.send_interaction(InjectInteractionRequest {
+            kind: "select".to_string(),
+            user_id: user_id.to_string(),
+            guild_id: None,
+            channel_id: None,
+            name: None,
+            options: Default::default(),
+            custom_id: Some(custom_id.to_string()),
+            values: vec![value.to_string()],
+            fields: Default::default(),
+            message_id: None,
+            attachment_size_limit: None,
         })
     }
 

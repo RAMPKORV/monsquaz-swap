@@ -50,7 +50,9 @@ const INTERNAL_WORDS: &[&str] = &[
 /// [`copy_defects`] and no internal word.
 pub fn participant_copy_defects(text: &str) -> Vec<&'static str> {
     let mut defects = copy_defects(text);
-    let plain = strip_timestamps(text);
+    // The offer copy names the invariant in the owner's words: "counts as
+    // seen". That one phrase is allowed; the word stays internal elsewhere.
+    let plain = strip_timestamps(text).replace("counts as seen", "counts as used");
     let internal = plain
         .split(|c: char| !c.is_ascii_alphanumeric())
         // A track code is upper case letters and digits, such as `CAPS7`.

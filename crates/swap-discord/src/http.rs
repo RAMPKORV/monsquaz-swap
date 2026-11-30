@@ -19,7 +19,8 @@ use twilight_model::id::marker::{ChannelMarker, MessageMarker, UserMarker};
 use twilight_model::channel::message::MessageFlags;
 use twilight_model::channel::message::component::{
     ActionRow, Button as DiscordButton, ButtonStyle as DiscordButtonStyle, Component, Label,
-    TextInput, TextInputStyle,
+    SelectMenu as DiscordSelectMenu, SelectMenuOption as DiscordSelectOption,
+    SelectMenuType as DiscordSelectMenuType, TextInput, TextInputStyle,
 };
 use twilight_model::http::interaction::{
     InteractionResponse, InteractionResponseData, InteractionResponseType,
@@ -30,7 +31,7 @@ use crate::inbound::{DmAttachment, InteractionRef};
 use crate::port::{
     AttachmentError, AttachmentFetcher, Button, ButtonStyle, ChannelMessage, DiscordError,
     DiscordPort, InboundDm, InteractionReply, ModalRequest, OutboundFile, OutboundMessage,
-    OwnHistory, ThreadHistory,
+    OwnHistory, SelectMenu, ThreadHistory,
 };
 
 /// A safety stop for one history read: 500 pages of 100 messages. A read
@@ -85,7 +86,7 @@ impl HttpDiscordPort {
         message: &OutboundMessage,
     ) -> Result<MessageId, DiscordError> {
         let allowed = AllowedMentions::default();
-        let components = components(&message.buttons);
+        let components = components(&message.buttons, &message.selects);
         let payload = match &message.nonce {
             Some(nonce) => nonce_payload(&message.content, &components, nonce, None)?,
             None => Vec::new(),
@@ -126,7 +127,7 @@ impl HttpDiscordPort {
             title: None,
             waveform: None,
         };
-        let components = components(&file.buttons);
+        let components = components(&file.buttons, &[]);
         let payload = match &file.nonce {
             Some(nonce) => nonce_payload(&file.caption, &components, nonce, Some(filename))?,
             None => Vec::new(),
@@ -258,9 +259,11 @@ impl DiscordPort for HttpDiscordPort {
     ) -> Result<(), DiscordError> {
         let channel = self.open_dm(user_id).await?;
         let message_id = parse_id::<MessageMarker>(&message_id.0)?;
+        let components = components(&message.buttons, &message.selects);
         self.http
             .update_message(channel, message_id)
             .content(Some(&message.content))
+            .components(Some(&components))
             .await
             .map_err(map_http_error)?;
         Ok(())
@@ -538,7 +541,7 @@ impl DiscordPort for HttpDiscordPort {
         reply: InteractionReply,
     ) -> Result<(), DiscordError> {
         let interaction_id = parse_id(&interaction.id)?;
-        let components = components(&reply.buttons);
+        let components = components(&reply.buttons, &[]);
         let response = InteractionResponse {
             kind: InteractionResponseType::ChannelMessageWithSource,
             data: Some(InteractionResponseData {
@@ -574,7 +577,7 @@ impl DiscordPort for HttpDiscordPort {
             label: None,
             max_length: Some(modal.max_length),
             min_length: Some(1),
-            placeholder: None,
+            placeholder: modal.numeric.then(|| "A whole number".to_string()),
             required: Some(true),
             style: TextInputStyle::Short,
             value: None,
@@ -590,6 +593,31 @@ impl DiscordPort for HttpDiscordPort {
                     id: None,
                     label: modal.label,
                 })]),
+                ..InteractionResponseData::default()
+            }),
+        };
+        let application = Id::<ApplicationMarker>::new(1);
+        self.http
+            .interaction(application)
+            .create_response(interaction_id, interaction.token(), &response)
+            .await
+            .map_err(map_http_error)?;
+        Ok(())
+    }
+
+    async fn update_interaction_message(
+        &self,
+        interaction: &InteractionRef,
+        message: OutboundMessage,
+    ) -> Result<(), DiscordError> {
+        let interaction_id = parse_id(&interaction.id)?;
+        let components = components(&message.buttons, &message.selects);
+        let response = InteractionResponse {
+            kind: InteractionResponseType::UpdateMessage,
+            data: Some(InteractionResponseData {
+                allowed_mentions: Some(AllowedMentions::default()),
+                components: Some(components),
+                content: Some(message.content),
                 ..InteractionResponseData::default()
             }),
         };
@@ -631,8 +659,8 @@ fn nonce_payload(
 }
 
 /// Put the buttons in action rows of five. Discord allows five rows.
-fn components(buttons: &[Button]) -> Vec<Component> {
-    buttons
+fn components(buttons: &[Button], selects: &[SelectMenu]) -> Vec<Component> {
+    let mut rows: Vec<Component> = buttons
         .chunks(5)
         .take(5)
         .map(|row| {
@@ -659,7 +687,40 @@ fn components(buttons: &[Button]) -> Vec<Component> {
                     .collect(),
             })
         })
-        .collect()
+        .collect();
+    // A select takes a whole row and holds at most 25 options.
+    for select in selects.iter().take(5_usize.saturating_sub(rows.len())) {
+        rows.push(Component::ActionRow(ActionRow {
+            id: None,
+            components: vec![Component::SelectMenu(DiscordSelectMenu {
+                channel_types: None,
+                custom_id: select.custom_id.clone(),
+                default_values: None,
+                disabled: false,
+                id: None,
+                kind: DiscordSelectMenuType::Text,
+                max_values: Some(1),
+                min_values: Some(1),
+                options: Some(
+                    select
+                        .options
+                        .iter()
+                        .take(25)
+                        .map(|option| DiscordSelectOption {
+                            default: false,
+                            description: None,
+                            emoji: None,
+                            label: option.label.clone(),
+                            value: option.value.clone(),
+                        })
+                        .collect(),
+                ),
+                placeholder: (!select.placeholder.is_empty()).then(|| select.placeholder.clone()),
+                required: None,
+            })],
+        }));
+    }
+    rows
 }
 
 fn parse_id<M>(value: &str) -> Result<Id<M>, DiscordError> {

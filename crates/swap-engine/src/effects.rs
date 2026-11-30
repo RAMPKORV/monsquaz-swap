@@ -111,6 +111,7 @@ pub async fn dispatch(
                     .send_dm(
                         &DiscordUserId::new(user_id.clone()),
                         OutboundMessage {
+                            selects: Vec::new(),
                             nonce: None,
                             buttons: Vec::new(),
                             content: content.clone(),
@@ -128,6 +129,7 @@ pub async fn dispatch(
                     .send_dm(
                         &DiscordUserId::new(user_id.clone()),
                         OutboundMessage {
+                            selects: Vec::new(),
                             nonce: None,
                             content: content.clone(),
                             buttons: prompt_buttons(event_id, action.as_ref()),
@@ -145,6 +147,7 @@ pub async fn dispatch(
                     .send_dm(
                         &DiscordUserId::new(user_id.clone()),
                         OutboundMessage {
+                            selects: Vec::new(),
                             nonce: None,
                             content: content.clone(),
                             buttons: crate::delivery::leave_button(event_id),
@@ -165,6 +168,7 @@ pub async fn dispatch(
                     .send_dm(
                         &DiscordUserId::new(user_id.clone()),
                         OutboundMessage {
+                            selects: Vec::new(),
                             nonce: None,
                             content,
                             buttons: crate::delivery::offer_buttons(event_id, assignment_id),
@@ -200,6 +204,7 @@ pub async fn dispatch(
                     .send_channel_message(
                         &DiscordChannelId::new(channel_id.clone()),
                         OutboundMessage {
+                            selects: Vec::new(),
                             nonce: None,
                             buttons: Vec::new(),
                             content: content.clone(),

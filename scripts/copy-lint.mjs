@@ -42,6 +42,26 @@ function walk(dir) {
 }
 for (const dir of roots) if (fs.existsSync(dir)) walk(dir);
 
+// Consistency rules that a word ban cannot express. Their plain form is in
+// docs/ui/terms.md; the gate keeps the mechanical check here.
+const patterns = [
+  {
+    id: "clock",
+    pattern: /\b(?:0?[1-9]|1[0-2]):[0-5]\d[ ]?(?:am|pm)\b/i,
+    use: 'the 24-hour time "18:00"',
+  },
+  {
+    id: "step-number",
+    pattern: /className="setup-steps__index">0\d</,
+    use: 'the step number "1", "2", or "3"',
+  },
+  {
+    id: "rounds-default",
+    pattern: /placeholder="Automatic"/,
+    use: 'the input hint "Leave empty"',
+  },
+];
+
 const hits = [];
 for (const file of files) {
   const relative = path.relative(root, file);
@@ -51,6 +71,11 @@ for (const file of files) {
       const pattern = new RegExp(`\\b${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
       if (pattern.test(line) && !allowed(relative, term)) {
         hits.push(`${relative}:${index + 1} "${term}" — use "${use}"`);
+      }
+    }
+    for (const { id, pattern, use } of patterns) {
+      if (pattern.test(line)) {
+        hits.push(`${relative}:${index + 1} ${id} — use ${use}`);
       }
     }
   });

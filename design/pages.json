@@ -107,6 +107,26 @@
       "contrast": true
     },
     {
+      "id": "setup-review-blocked",
+      "query": "demo=1&static=1&view=setup&step=review&state=seed-setup&readiness=blocked&pack=uploaded",
+      "contrast": true
+    },
+    {
+      "id": "setup-review-blocked-light",
+      "query": "demo=1&static=1&view=setup&step=review&state=seed-setup&readiness=blocked&pack=uploaded&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "setup-review-ready",
+      "query": "demo=1&static=1&view=setup&step=review&state=seed-setup&readiness=ready&pack=uploaded",
+      "contrast": true
+    },
+    {
+      "id": "setup-review-ready-light",
+      "query": "demo=1&static=1&view=setup&step=review&state=seed-setup&readiness=ready&pack=uploaded&theme=light",
+      "contrast": true
+    },
+    {
       "id": "setup-groups",
       "query": "demo=1&static=1&view=setup&step=2",
       "contrast": true

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { EventDraft, SetupData } from "../types";
-import { Button, Field, PageHeader, Skeleton, StatusChip, Toggle } from "../components";
+import type { EventDraft, SetupData, SetupReadiness } from "../types";
+import { Button, Field, PageHeader, Skeleton, Toggle } from "../components";
 import { Icon } from "../icons";
 import { JoinInstructions } from "./JoinInstructions";
 
@@ -20,6 +20,9 @@ const intros = [
 
 const extensions = ["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "wav", "flac", "mp3", "ogg", "zip"];
 
+const NAME_FAILURE = "Add an event name to continue.";
+const RELEASE_FAILURE = "Use a 24-hour time, for example 18:00.";
+
 function claimReminderInvalid(draft: EventDraft): boolean {
   return (
     draft.mode === "Async" &&
@@ -28,13 +31,49 @@ function claimReminderInvalid(draft: EventDraft): boolean {
   );
 }
 
+/** One failure sentence for the claim reminder, wherever it shows. */
+function claimReminderFailure(draft: EventDraft): string | null {
+  return claimReminderInvalid(draft)
+    ? `The claim reminder must be before the end of the ${draft.claimWindowHours}-hour claim window.`
+    : null;
+}
+
+function releaseTimeInvalid(draft: EventDraft): boolean {
+  return (
+    draft.mode === "Async" &&
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(draft.asyncReleaseTime)
+  );
+}
+
+/** The one reason the bot and its channels block the primary action. */
+function readinessFailure(readiness: SetupReadiness | null): string | null {
+  if (!readiness) {
+    return null;
+  }
+  if (!readiness.botConfigured) {
+    return "Connect the bot before you create the event.";
+  }
+  if (
+    !readiness.server ||
+    !readiness.announcementChannel ||
+    !readiness.revealChannel
+  ) {
+    return "Choose the server and both channels before you create the event.";
+  }
+  return null;
+}
+
 export function SetupView({
   data,
   timezone,
+  readiness,
+  onAction,
   onCreate,
 }: {
   data: SetupData;
   timezone?: string;
+  readiness: SetupReadiness | null;
+  onAction: (label: string) => void;
   onCreate: (draft: EventDraft) => void;
 }) {
   const [step, setStep] = useState(() => {
@@ -87,7 +126,7 @@ export function SetupView({
     ) {
       document
         .getElementById("async-settings")
-        ?.scrollIntoView({ block: "start" });
+        ?.scrollIntoView?.({ block: "start" });
     }
   }, [draft.mode]);
   const activeSteps =
@@ -103,17 +142,25 @@ export function SetupView({
     setDraft((current) => ({ ...current, [key]: value }));
   }
 
-  const reminderInvalid = claimReminderInvalid(draft);
-  const nameMissing = step === 0 && draft.name.trim().length === 0;
-  const canContinue = !nameMissing && !reminderInvalid;
+  const reminderFailure = claimReminderFailure(draft);
+  const releaseInvalid = releaseTimeInvalid(draft);
+  const nameMissing = draft.name.trim().length === 0;
+  const canContinue =
+    !(step === 0 && nameMissing) && !reminderFailure && !releaseInvalid;
   const isLast = step === activeSteps.length - 1;
-  // A disabled Continue or Create says why, next to the button.
+  const readinessBlock = readinessFailure(readiness);
+  // A disabled Continue or Create says why, next to the button. Each failure
+  // has one sentence, and the field and the button repeat that same sentence.
   const blocker =
-    (step === 0 || isLast) && draft.name.trim().length === 0
-      ? "Add an event name to continue."
-      : reminderInvalid
-        ? "Set the claim reminder before the end of the claim window to continue."
-        : null;
+    (step === 0 || isLast) && nameMissing
+      ? NAME_FAILURE
+      : reminderFailure
+        ? reminderFailure
+        : releaseInvalid
+          ? RELEASE_FAILURE
+          : isLast
+            ? readinessBlock
+            : null;
 
   return (
     <div className="view">
@@ -124,11 +171,7 @@ export function SetupView({
             ? "Set the shape before anyone seeds a track. These choices lock when you start the event."
             : "Set the shape for a new event. The current event is unchanged. These choices lock when you start the event."
         }
-        actions={
-          <StatusChip tone={data.firstRun ? "muted" : "info"}>
-            New event draft
-          </StatusChip>
-        }
+        actions={<span className="page-header__note">New event draft</span>}
       />
 
       <ol className="wizard-steps" aria-label="Setup steps" role="list">
@@ -204,15 +247,24 @@ export function SetupView({
           )
         ) : null}
         {step === 3 ? (
-          <ReviewStep data={data} draft={draft} timezone={timezone} onEdit={setStep} />
+          <ReviewStep
+            data={data}
+            draft={draft}
+            timezone={timezone}
+            readiness={readiness}
+            onEdit={setStep}
+            onAction={onAction}
+          />
         ) : null}
 
-        {blocker ? (
-          <p className="field-help" id="wizard-blocker">
-            {blocker}
-          </p>
-        ) : null}
         <div className="wizard-actions">
+          {/* The reason sits in the sticky footer, next to the button it
+              describes, so a short window never scrolls it out of view. */}
+          {blocker ? (
+            <p className="field-help" id="wizard-blocker">
+              {blocker}
+            </p>
+          ) : null}
           {/* Step 1 has nothing to go back to. */}
           {step === 0 ? (
             <span />
@@ -226,7 +278,12 @@ export function SetupView({
               variant="primary"
               icon="check"
               onClick={create}
-              disabled={draft.name.trim().length === 0 || reminderInvalid}
+              disabled={
+                nameMissing ||
+                Boolean(reminderFailure) ||
+                releaseInvalid ||
+                Boolean(readinessBlock)
+              }
               describedBy={blocker ? "wizard-blocker" : undefined}
             >
               Create event
@@ -259,7 +316,8 @@ function BasicsStep({
   timezone?: string;
 }) {
   const zone = timezone || draft.hostTimezone || "UTC";
-  const reminderInvalid = claimReminderInvalid(draft);
+  const reminderFailure = claimReminderFailure(draft);
+  const releaseInvalid = releaseTimeInvalid(draft);
   const reminderMode =
     draft.claimReminderHours === null
       ? "none"
@@ -338,7 +396,7 @@ function BasicsStep({
               min={1}
               max={draft.handoffPolicy === "Strict" ? 20 : 40}
               value={draft.rounds ?? ""}
-              placeholder="Automatic"
+              placeholder="Leave empty"
               onChange={(event) =>
                 update(
                   "rounds",
@@ -656,16 +714,33 @@ function BasicsStep({
             helpId="async-release-help"
             help={`The first daily wave starts at this time in ${zone}. The second wave follows two hours later. The release keeps this wall-clock time across a daylight-saving change.`}
           >
+            {/* A text field keeps the 24-hour form that every other host
+                time uses; the browser time control shows AM/PM in some
+                locales and then two formats sit on one screen. */}
             <input
               id="async-release"
               className="input"
-              type="time"
-              aria-describedby="async-release-help"
+              type="text"
+              inputMode="numeric"
+              pattern="[0-2][0-9]:[0-5][0-9]"
+              maxLength={5}
+              placeholder="18:00"
+              aria-invalid={releaseInvalid ? true : undefined}
+              aria-describedby={
+                releaseInvalid
+                  ? "async-release-help async-release-error"
+                  : "async-release-help"
+              }
               value={draft.asyncReleaseTime}
               onChange={(event) =>
                 update("asyncReleaseTime", event.target.value)
               }
             />
+            {releaseInvalid ? (
+              <div className="field-error" id="async-release-error" role="alert">
+                {RELEASE_FAILURE}
+              </div>
+            ) : null}
           </Field>
           <div>
             <Toggle
@@ -733,11 +808,11 @@ function BasicsStep({
               id="async-claim-reminder"
               className="input"
               aria-describedby={
-                reminderInvalid
+                reminderFailure
                   ? "async-claim-reminder-help async-claim-reminder-error"
                   : "async-claim-reminder-help"
               }
-              aria-invalid={reminderInvalid || undefined}
+              aria-invalid={reminderFailure ? true : undefined}
               value={reminderMode}
               onChange={(event) => {
                 const value = event.target.value;
@@ -766,8 +841,8 @@ function BasicsStep({
                 <input
                   id="async-claim-reminder-custom"
                   aria-label="Custom claim reminder hours"
-                  aria-describedby={reminderInvalid ? "async-claim-reminder-error" : undefined}
-                  aria-invalid={reminderInvalid || undefined}
+                  aria-describedby={reminderFailure ? "async-claim-reminder-error" : undefined}
+                  aria-invalid={reminderFailure ? true : undefined}
                   className="input"
                   type="number"
                   min={1}
@@ -783,10 +858,9 @@ function BasicsStep({
                 <span>hours</span>
               </div>
             ) : null}
-            {reminderInvalid ? (
+            {reminderFailure ? (
               <div className="field-error" id="async-claim-reminder-error" role="alert">
-                The claim reminder must be before the end of the{" "}
-                {draft.claimWindowHours}-hour claim window.
+                {reminderFailure}
               </div>
             ) : null}
           </Field>
@@ -1132,20 +1206,147 @@ function ReviewRow({ label, value }: { label: string; value: string }) {
   );
 }
 
+function channelLabel(name: string): string {
+  return name.startsWith("#") ? name : `#${name}`;
+}
+
+function ReadinessItem({
+  state,
+  label,
+  value,
+  action,
+  onAction,
+}: {
+  state: "ready" | "note" | "blocked";
+  label: string;
+  value: string;
+  action?: string;
+  onAction: (label: string) => void;
+}) {
+  return (
+    <li className={`readiness-item readiness-item--${state}`}>
+      <Icon
+        name={state === "ready" ? "check" : state === "blocked" ? "alert" : "clock"}
+        size={18}
+      />
+      <span className="readiness-item__copy">
+        <strong>{label}</strong>
+        <span>{value}</span>
+      </span>
+      {action ? (
+        <button
+          type="button"
+          className="link-button"
+          onClick={() => onAction(action)}
+        >
+          {action}
+        </button>
+      ) : null}
+    </li>
+  );
+}
+
+/**
+ * The bot, its server and channels, and the pack. The bot and channels block
+ * the primary action; the pack upload starts a round, which happens after the
+ * event exists.
+ */
+function ReadinessCheck({
+  readiness,
+  draft,
+  eventExists,
+  onAction,
+}: {
+  readiness: SetupReadiness | null;
+  draft: EventDraft;
+  eventExists: boolean;
+  onAction: (label: string) => void;
+}) {
+  const botReady = readiness?.botConfigured === true;
+  const channelsReady =
+    readiness !== null &&
+    Boolean(
+      readiness.server &&
+        readiness.announcementChannel &&
+        readiness.revealChannel,
+    );
+  const packNeeded = draft.packType !== "None";
+  const packReady = readiness?.packUploaded === true;
+  return (
+    <section className="readiness" aria-labelledby="readiness-title">
+      <div className="review-section__head">
+        <h3 id="readiness-title">Readiness check</h3>
+      </div>
+      <ul className="readiness-list" aria-label="Readiness check">
+        <ReadinessItem
+          state={botReady ? "ready" : "blocked"}
+          label="Bot"
+          value={botReady ? "Connected" : "No bot token"}
+          action={botReady ? undefined : "Connect the bot"}
+          onAction={onAction}
+        />
+        <ReadinessItem
+          state={channelsReady ? "ready" : "blocked"}
+          label="Server and channels"
+          value={
+            channelsReady
+              ? `${readiness!.server} · ${channelLabel(
+                  readiness!.announcementChannel!,
+                )} · ${channelLabel(readiness!.revealChannel!)}`
+              : "No server or channels chosen"
+          }
+          action={channelsReady ? undefined : "Choose the server and channels"}
+          onAction={onAction}
+        />
+        <ReadinessItem
+          state={!packNeeded || packReady ? "ready" : "note"}
+          label="Starter pack"
+          value={
+            !packNeeded
+              ? "Not needed. People make a seed from scratch."
+              : packReady
+                ? "Uploaded."
+                : eventExists
+                  ? "Not uploaded. Upload it before you open Round 1."
+                  : "Added after you create the event."
+          }
+          action={
+            packNeeded && !packReady && eventExists
+              ? "Open Mission control"
+              : undefined
+          }
+          onAction={onAction}
+        />
+      </ul>
+    </section>
+  );
+}
+
 function ReviewStep({
   data,
   draft,
   timezone,
+  readiness,
   onEdit,
+  onAction,
 }: {
   data: SetupData;
   draft: EventDraft;
   timezone?: string;
+  readiness: SetupReadiness | null;
   onEdit: (step: number) => void;
+  onAction: (label: string) => void;
 }) {
-  const reminderInvalid = claimReminderInvalid(draft);
+  const reminderFailure = claimReminderFailure(draft);
+  const releaseInvalid = releaseTimeInvalid(draft);
   return (
     <div className="wizard-grid">
+      <ReadinessCheck
+        readiness={readiness}
+        draft={draft}
+        eventExists={data.event !== null}
+        onAction={onAction}
+      />
       {/* One section per wizard step; the labels match the step's fields,
           and one Edit jumps back to that step. */}
       <ReviewSection title="Basics" step={0} onEdit={onEdit}>
@@ -1157,7 +1358,7 @@ function ReviewStep({
             value={
               (draft.rounds
                 ? `${draft.rounds} after the seed round`
-                : "Automatic: one per seeded track, set when the roster locks") +
+                : "One per seeded track, set when the roster locks") +
               (draft.rounds && draft.rounds > 20 && draft.handoffPolicy === "Strict"
                 ? ". When everyone edits every round, the limit is 20. Let each person edit up to their claim cap for a longer event."
                 : "")
@@ -1242,10 +1443,14 @@ function ReviewStep({
                   : `${draft.claimReminderHours} hours after the offer`
               }
             />
-            {reminderInvalid ? (
+            {reminderFailure ? (
               <div className="field-error" role="alert">
-                The claim reminder must be before the end of the{" "}
-                {draft.claimWindowHours}-hour claim window.
+                {reminderFailure}
+              </div>
+            ) : null}
+            {releaseInvalid ? (
+              <div className="field-error" role="alert">
+                {RELEASE_FAILURE}
               </div>
             ) : null}
             <ReviewRow

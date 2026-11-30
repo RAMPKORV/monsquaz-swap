@@ -45,6 +45,7 @@ export function MissionControlView({
   data,
   timezone,
   botConfigured,
+  channelsReady,
   onAction,
   onDecision,
   onNavigate,
@@ -62,6 +63,7 @@ export function MissionControlView({
   data: MissionControl;
   timezone?: string;
   botConfigured: boolean;
+  channelsReady: boolean;
   onAction: (label: string) => void;
   onDecision: (decision: Decision, action: string) => void;
   onNavigate: (view: "audit" | "settings" | "setup") => void;
@@ -124,7 +126,13 @@ export function MissionControlView({
   });
 
   if (data.firstRun || !data.event) {
-    return <FirstRun botConfigured={botConfigured} onAction={onAction} />;
+    return (
+      <FirstRun
+        botConfigured={botConfigured}
+        channelsReady={channelsReady}
+        onAction={onAction}
+      />
+    );
   }
 
   const event = data.event;
@@ -835,11 +843,18 @@ function ActivityCard({
 
 function FirstRun({
   botConfigured,
+  channelsReady,
   onAction,
 }: {
   botConfigured: boolean;
+  channelsReady: boolean;
   onAction: (label: string) => void;
 }) {
+  const nextAction = !botConfigured
+    ? "Connect the bot"
+    : !channelsReady
+      ? "Choose the server and channels"
+      : "Start setup";
   return (
     <div className="view">
       <PageHeader
@@ -849,7 +864,7 @@ function FirstRun({
       <div className="first-run">
         <ol className="setup-steps">
           <li>
-            <span className="setup-steps__index">01</span>
+            <span className="setup-steps__index">1</span>
             <div>
               <h2>{botConfigured ? "Bot connected" : "Connect the bot"}</h2>
               <p>
@@ -860,17 +875,26 @@ function FirstRun({
             </div>
           </li>
           <li>
-            <span className="setup-steps__index">02</span>
+            <span className="setup-steps__index">2</span>
             <div>
               <h2>Choose the server and channels</h2>
               <p>
                 Pick the server, the announcement channel, and the reveal
                 channel. Invite the bot with the shown permissions.
               </p>
+              {!channelsReady ? (
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() => onAction("Choose the server and channels")}
+                >
+                  Choose the server and channels
+                </button>
+              ) : null}
             </div>
           </li>
           <li>
-            <span className="setup-steps__index">03</span>
+            <span className="setup-steps__index">3</span>
             <div>
               <h2>Collect seeds</h2>
               <p>
@@ -884,15 +908,15 @@ function FirstRun({
           <Button
             variant="primary"
             icon="arrow-right"
-            onClick={() =>
-              onAction(botConfigured ? "Start setup" : "Connect the bot")
-            }
+            onClick={() => onAction(nextAction)}
           >
-            {botConfigured ? "Start setup" : "Connect the bot"}
+            {nextAction}
           </Button>
-          {botConfigured ? (
+          {nextAction === "Start setup" ? (
             <p>Choose the event shape next. Nothing is sent until you open a round.</p>
-          ) : null}
+          ) : (
+            <p>Setup opens after Discord is connected.</p>
+          )}
         </div>
       </div>
     </div>

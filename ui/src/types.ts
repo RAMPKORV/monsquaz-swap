@@ -411,6 +411,15 @@ export type SetupData = {
   warnings: SetupWarning[];
 };
 
+/** What the host has connected, for the setup readiness check. */
+export type SetupReadiness = {
+  botConfigured: boolean;
+  server: string | null;
+  announcementChannel: string | null;
+  revealChannel: string | null;
+  packUploaded: boolean;
+};
+
 export type PersonRow = {
   id: string;
   displayName: string;

@@ -855,8 +855,8 @@ describe("App", () => {
     fireEvent.change(reminder, { target: { value: "custom" } });
     const custom = screen.getByLabelText("Custom claim reminder hours");
     fireEvent.change(custom, { target: { value: "999" } });
-    const error = screen.getByText(/The claim reminder must be before the end/);
-    expect(error.id).toBe("async-claim-reminder-error");
+    const error = document.getElementById("async-claim-reminder-error")!;
+    expect(error).toHaveTextContent(/The claim reminder must be before the end/);
     expect(reminder.getAttribute("aria-describedby")).toContain(error.id);
     expect(custom).toHaveAttribute("aria-invalid", "true");
     expect(custom.getAttribute("aria-describedby")).toContain(error.id);
@@ -1093,9 +1093,10 @@ describe("App", () => {
     );
     expect(screen.getByLabelText("Re-offer after expiry")).toHaveValue("never");
     expect(screen.getByLabelText("Claim reminder")).toHaveValue("6");
-    expect(
-      screen.getByLabelText("Release time"),
-    ).toHaveAttribute("type", "time");
+    expect(screen.getByLabelText("Release time")).toHaveAttribute(
+      "type",
+      "text",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
@@ -1119,8 +1120,9 @@ describe("App", () => {
       target: { value: "6" },
     });
     expect(
-      screen.getByText(/claim reminder must be before the end of the 6-hour/i),
-    ).toBeInTheDocument();
+      screen.getAllByText(/claim reminder must be before the end of the 6-hour/i)
+        .length,
+    ).toBeGreaterThan(0);
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Claim window"), {
       target: { value: "12" },

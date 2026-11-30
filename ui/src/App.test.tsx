@@ -690,16 +690,87 @@ describe("App", () => {
   });
 
   // scenario: Mission control leads to the reveal after the last round
-  it("reveals the event from mission control", async () => {
+  it("reveals the event from mission control through the publish dialog", async () => {
     setUrl("?demo=1&state=reveal-ready");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     fireEvent.click(screen.getByRole("button", { name: "Reveal event" }));
+    // MSW-254: the mission route shows the same dialog and the same check as
+    // the Reveal tab, not a shorter promise.
     const dialog = await screen.findByRole("dialog", {
-      name: "Reveal the event?",
+      name: "Publish the reveal?",
     });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Reveal event" }));
-    expect(await screen.findByText(/Reveal recorded/i)).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(
+      "The bot publishes every title, name, credit, and comment in the reveal channel. This ends anonymity and cannot be undone.",
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Publish reveal" }),
+    );
+    expect(
+      await screen.findByText("Reveal published to the reveal channel."),
+    ).toBeInTheDocument();
+  });
+
+  // MSW-254: the mission route runs the same pending-turn check.
+  it("gives the mission reveal the same pending-turn check", async () => {
+    setUrl("?demo=1&state=default&dialog=reveal");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Publish the reveal?",
+    });
+    expect(
+      within(dialog).getByText(/turns? still needs? a decision/i),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "Publish reveal" }),
+    ).toBeDisabled();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Review the turns" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(
+      await screen.findByRole("heading", { name: "Turns to resolve" }),
+    ).toBeInTheDocument();
+  });
+
+  it("gives the mission reveal the same untitled warning and inline naming", async () => {
+    setUrl("?demo=1&state=reveal-ready&titles=missing&dialog=reveal");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Publish the reveal?",
+    });
+    expect(within(dialog).getByText(/4 tracks have no title/i)).toBeInTheDocument();
+    // MSW-254: the fix lives in this dialog. It never asks for Show names.
+    expect(dialog).not.toHaveTextContent(/Show names/i);
+    fireEvent.click(
+      within(dialog).getAllByRole("button", { name: "Name this track" })[0]!,
+    );
+    const field = within(dialog).getByLabelText("Title for track 1");
+    expect(field).toHaveFocus();
+    fireEvent.change(field, { target: { value: "Low Tide" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save title" }));
+    await waitFor(() =>
+      expect(within(dialog).getByText(/3 tracks have no title/i)).toBeInTheDocument(),
+    );
+    // The host keeps the same dialog and can name the next track.
+    expect(
+      within(dialog).getAllByRole("button", { name: "Name this track" }),
+    ).toHaveLength(3);
+  });
+
+  it("names the reveal ZIP instead of a raw path", async () => {
+    const dialog = await import("@tauri-apps/plugin-dialog");
+    vi.mocked(dialog.save).mockResolvedValueOnce(
+      "/home/host/Downloads/monsquaz-reveal.zip",
+    );
+    setUrl("?demo=1&view=reveal&stream=0&state=reveal-ready");
+    render(<App />);
+    await screen.findByRole("button", { name: "Export ZIP" });
+    fireEvent.click(screen.getByRole("button", { name: "Export ZIP" }));
+    const toast = await screen.findByText(
+      "Reveal ZIP saved as monsquaz-reveal.zip.",
+    );
+    expect(toast).not.toHaveTextContent("/home/host");
   });
 
   it("shows the gateway failure in settings", async () => {
@@ -2961,11 +3032,28 @@ describe("App", () => {
     });
     expect(fixes).toHaveLength(4);
     fireEvent.click(fixes[0]!);
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(await screen.findByLabelText("Track title")).toHaveValue("");
-    await waitFor(() =>
-      expect(document.activeElement).toHaveAttribute("id", "reveal-title"),
+    // MSW-254: the title field is in this dialog, and the dialog stays open.
+    const field = within(dialog).getByLabelText("Title for track 1");
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(
+      screen.getByRole("dialog", { name: "Publish the reveal?" }),
+    ).toBeInTheDocument();
+  });
+
+  it("names a track in the publish dialog while names are hidden", async () => {
+    // stream defaults to hidden; the warning must not send the host to Show
+    // names, which covers the dialog and publishes identities.
+    setUrl(
+      "?demo=1&view=reveal&state=reveal-ready&titles=missing&dialog=publish",
     );
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", {
+      name: "Publish the reveal?",
+    });
+    expect(dialog).not.toHaveTextContent(/Show names/i);
+    expect(
+      within(dialog).getAllByRole("button", { name: "Name this track" }),
+    ).toHaveLength(4);
   });
 
   it("shows a recoverable error state", async () => {

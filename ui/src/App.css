@@ -3565,6 +3565,19 @@ select.input {
   gap: var(--space-2);
 }
 
+.reveal-publish__fix {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.reveal-publish__fix .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .dialog-list {
   display: grid;
   gap: 8px;

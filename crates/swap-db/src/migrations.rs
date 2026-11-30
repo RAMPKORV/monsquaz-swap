@@ -693,6 +693,14 @@ CREATE TABLE seed_refusals (
 
 CREATE INDEX seed_refusals_open ON seed_refusals(event_id) WHERE resolved_at IS NULL;
 "#,
+    r#"
+-- Migration 020: rewind with extra material (D-053, MSW-111). A rewind appends
+-- a new version that copies an earlier basis. The version it replaces stays in
+-- the chain as extra material (a credited B-side). basis_version names the
+-- copied version; it is NULL for a normal upload.
+ALTER TABLE files ADD COLUMN basis_version INTEGER;
+ALTER TABLE files ADD COLUMN extra_material INTEGER NOT NULL DEFAULT 0;
+"#,
 ];
 
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;

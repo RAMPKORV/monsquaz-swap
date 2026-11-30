@@ -71,6 +71,8 @@ fn file(event_id: &str, id: &str, track_code: &str, hash: &str) -> FileRecord {
         scrub_summary_json: "{}".to_string(),
         created_at: T0,
         source: "participant".to_string(),
+        basis_version: None,
+        extra_material: false,
     }
 }
 

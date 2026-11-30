@@ -414,13 +414,9 @@ describe("BackupCard", () => {
     );
     expect(warning).not.toHaveTextContent(/claims and submissions/i);
     expect(warning).not.toHaveTextContent(/newer audit/i);
-    const input = within(dialog).getByLabelText("Confirmation");
-    expect(input.getAttribute("aria-describedby")).toContain(
-      "restore-preview-summary",
-    );
-    expect(input.getAttribute("aria-describedby")).toContain(
-      "restore-consequence",
-    );
+    // MSW-185: one plain confirm, no typed word.
+    expect(within(dialog).queryByLabelText("Confirmation")).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/Type RESTORE/i)).not.toBeInTheDocument();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Back" }));
     await waitFor(() =>
@@ -428,18 +424,11 @@ describe("BackupCard", () => {
     );
     fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
 
-    const confirm = await within(dialog).findByLabelText("Confirmation");
-    const restore = within(dialog).getByRole("button", { name: "Restore" });
-    expect(restore).toBeDisabled();
-    fireEvent.change(confirm, { target: { value: "restore" } });
-    expect(confirm).toHaveAttribute("aria-invalid", "true");
-    expect(
-      within(dialog).getByText("Type RESTORE in capital letters."),
-    ).toBeInTheDocument();
-    expect(restore).toBeDisabled();
-    fireEvent.change(confirm, { target: { value: "RESTORE" } });
+    const restore = await within(dialog).findByRole("button", {
+      name: "Restore",
+    });
     expect(restore).toBeEnabled();
-    fireEvent.keyDown(confirm, { key: "Enter" });
+    fireEvent.click(restore);
 
     expect(
       (await within(dialog).findAllByText(/1 event restored from the Daily backup/i))
@@ -474,6 +463,76 @@ describe("BackupCard", () => {
       ).toHaveFocus(),
     );
     expect(onEnterToken).not.toHaveBeenCalled();
+  });
+
+  // MSW-185: the restore is reversible, so it takes one plain confirm.
+  it("confirms the restore with one button and no text input", async () => {
+    renderCard();
+    const dialog = await openRestoreList();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
+
+    const restore = await within(dialog).findByRole("button", {
+      name: "Restore",
+    });
+    expect(restore).toBeEnabled();
+    expect(within(dialog).queryByLabelText("Confirmation")).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(/Type .* in capital letters/i)).not.toBeInTheDocument();
+  });
+
+  it("names the recovery copy and the later changes in the confirm", async () => {
+    renderCard();
+    const dialog = await openRestoreList();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
+
+    const consequence = await within(dialog).findByText(
+      /replaces the event data for Night Shift Vol\. 2 \(Active\)/i,
+    );
+    expect(consequence).toHaveAttribute("id", "restore-consequence");
+    expect(consequence).toHaveTextContent(
+      /keeps the current event data as a recovery copy in the app's recovery folder on this computer/i,
+    );
+    // The backup holds no change made after it was written.
+    expect(consequence).toHaveTextContent(
+      /Changes made after this backup are not in the backup\. They are in the recovery copy\./i,
+    );
+  });
+
+  it("refuses a restore while another computer runs the bot", async () => {
+    vi.mocked(loadBackupStatus).mockResolvedValue(
+      status({
+        writer: {
+          state: "foreign",
+          heartbeatAt: T0 - 42,
+          lostLockAt: null,
+        },
+      }),
+    );
+    renderCard();
+    expect(await screen.findByText("Another computer")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Restore from a backup" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByText("Backups and restore wait while another computer runs the bot."),
+    ).toBeInTheDocument();
+  });
+
+  it("changes nothing when the host cancels the confirm", async () => {
+    renderCard();
+    const dialog = await openRestoreList();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
+    await within(dialog).findByRole("button", { name: "Restore" });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Back" }));
+    expect(restoreBackup).not.toHaveBeenCalled();
+    expect(within(dialog).getByRole("radio", { name: /Daily/ })).toBeChecked();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(restoreBackup).not.toHaveBeenCalled();
+    expect(
+      await screen.findByRole("button", { name: "Restore from a backup" }),
+    ).toBeEnabled();
   });
 
   it("states the loss that the backup measured", async () => {
@@ -615,9 +674,9 @@ describe("BackupCard", () => {
     renderCard();
     const dialog = await openRestoreList();
     fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
-    const input = await within(dialog).findByLabelText("Confirmation");
-    fireEvent.change(input, { target: { value: "RESTORE" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: "Restore" }),
+    );
     const close = within(dialog).getByRole("button", {
       name: "Close is unavailable while the action runs",
     });
@@ -686,9 +745,9 @@ describe("BackupCard", () => {
     });
     const dialog = await openRestoreList();
     fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
-    const input = await within(dialog).findByLabelText("Confirmation");
-    fireEvent.change(input, { target: { value: "RESTORE" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: "Restore" }),
+    );
     expect(
       await within(dialog).findByText(/This computer has no bot key/i),
     ).toBeInTheDocument();
@@ -767,9 +826,9 @@ describe("BackupCard", () => {
     renderCard({ onBotStopped });
     const dialog = await openRestoreList();
     fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
-    const input = await within(dialog).findByLabelText("Confirmation");
-    fireEvent.change(input, { target: { value: "RESTORE" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: "Restore" }),
+    );
 
     const alert = await within(dialog).findByRole("alert");
     expect(alert).toHaveTextContent("did not change");
@@ -810,9 +869,9 @@ describe("BackupCard", () => {
     renderCard({ onBotStopped });
     const dialog = await openRestoreList();
     fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
-    const input = await within(dialog).findByLabelText("Confirmation");
-    fireEvent.change(input, { target: { value: "RESTORE" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: "Restore" }),
+    );
 
     expect(
       await within(dialog).findByRole("heading", { name: "Backup restored" }),
@@ -888,22 +947,17 @@ describe("BackupCard", () => {
     expect(warning).toHaveTextContent(
       /There is no current data to replace, so the app makes no recovery folder/i,
     );
-    const input = within(dialog).getByLabelText("Confirmation");
-    expect(input.getAttribute("aria-describedby")).toContain(
-      "restore-consequence",
+    const consequence = document.getElementById("restore-consequence");
+    expect(consequence).toHaveTextContent(
+      /This computer has no event data, so the app makes no recovery folder/i,
     );
-    expect(
-      within(dialog).getByText(
-        /This computer has no event data, so there is no recovery folder/i,
-      ),
-    ).toBeInTheDocument();
+    expect(consequence).not.toHaveTextContent(/recovery copy in the app/i);
 
     vi.mocked(restoreBackup).mockResolvedValue({
       events: preview.events,
       keptPrevious: false,
       checkPending: false,
     });
-    fireEvent.change(input, { target: { value: "RESTORE" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Restore" }));
     expect(
       await within(dialog).findByText(

@@ -1229,8 +1229,14 @@ pub struct FileRecord {
     pub audio_verified: bool,
     pub scrub_summary_json: String,
     pub created_at: i64,
-    /// Who added this version: "participant" or "host" (MSW-201).
+    /// Who added this version: "participant", "host" (MSW-201), or "rewind"
+    /// (MSW-111).
     pub source: String,
+    /// The earlier version this rewind copied. None for a normal upload.
+    pub basis_version: Option<u32>,
+    /// True for a version that a rewind replaced. It stays in the chain as
+    /// credited extra material (D-053).
+    pub extra_material: bool,
 }
 
 struct RawFile {
@@ -1249,6 +1255,8 @@ struct RawFile {
     scrub_summary_json: String,
     created_at: i64,
     source: String,
+    basis_version: Option<i64>,
+    extra_material: i64,
 }
 
 impl TryFrom<RawFile> for FileRecord {
@@ -1271,6 +1279,8 @@ impl TryFrom<RawFile> for FileRecord {
             scrub_summary_json: raw.scrub_summary_json,
             created_at: raw.created_at,
             source: raw.source,
+            basis_version: raw.basis_version.map(|version| version as u32),
+            extra_material: raw.extra_material != 0,
         })
     }
 }
@@ -1292,6 +1302,8 @@ fn row_to_raw_file(row: &Row<'_>) -> rusqlite::Result<RawFile> {
         scrub_summary_json: row.get(12)?,
         created_at: row.get(13)?,
         source: row.get(14)?,
+        basis_version: row.get(15)?,
+        extra_material: row.get(16)?,
     })
 }
 
@@ -1333,8 +1345,10 @@ impl FileRepo {
             "INSERT INTO files
                 (id, event_id, track_code, version, holder_id, sha256, size,
                  extension, storage_path, original_sha256, original_storage_path,
-                 audio_verified, scrub_summary_json, created_at, source)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                 audio_verified, scrub_summary_json, created_at, source,
+                 basis_version, extra_material)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
+                     ?16, ?17)",
             params![
                 &file.id,
                 &file.event_id,
@@ -1350,7 +1364,9 @@ impl FileRepo {
                 file.audio_verified as i64,
                 &file.scrub_summary_json,
                 file.created_at,
-                &file.source
+                &file.source,
+                file.basis_version.map(|version| version as i64),
+                i64::from(file.extra_material)
             ],
         )?;
         Ok(())
@@ -1360,7 +1376,7 @@ impl FileRepo {
         conn.query_row(
             "SELECT id, event_id, track_code, version, holder_id, sha256, size,
                     extension, storage_path, original_sha256, original_storage_path,
-                    audio_verified, scrub_summary_json, created_at, source
+                    audio_verified, scrub_summary_json, created_at, source, basis_version, extra_material
              FROM files WHERE id = ?1",
             params![id],
             row_to_raw_file,
@@ -1382,6 +1398,20 @@ impl FileRepo {
             .is_some())
     }
 
+    /// Mark the version that a rewind replaced as credited extra material.
+    pub fn mark_extra(
+        conn: &Connection,
+        event_id: &str,
+        track_code: &str,
+        version: u32,
+    ) -> Result<bool, DbError> {
+        Ok(conn.execute(
+            "UPDATE files SET extra_material = 1
+             WHERE event_id = ?1 AND track_code = ?2 AND version = ?3",
+            params![event_id, track_code, version as i64],
+        )? > 0)
+    }
+
     pub fn list_for_track(
         conn: &Connection,
         event_id: &str,
@@ -1390,7 +1420,7 @@ impl FileRepo {
         let mut statement = conn.prepare(
             "SELECT id, event_id, track_code, version, holder_id, sha256, size,
                     extension, storage_path, original_sha256, original_storage_path,
-                    audio_verified, scrub_summary_json, created_at, source
+                    audio_verified, scrub_summary_json, created_at, source, basis_version, extra_material
              FROM files WHERE event_id = ?1 AND track_code = ?2 ORDER BY version",
         )?;
         let rows = statement
@@ -1409,7 +1439,7 @@ impl FileRepo {
         let mut statement = conn.prepare(
             "SELECT id, event_id, track_code, version, holder_id, sha256, size,
                     extension, storage_path, original_sha256, original_storage_path,
-                    audio_verified, scrub_summary_json, created_at, source
+                    audio_verified, scrub_summary_json, created_at, source, basis_version, extra_material
              FROM files WHERE event_id = ?1 AND holder_id = ?2
              ORDER BY track_code, version",
         )?;

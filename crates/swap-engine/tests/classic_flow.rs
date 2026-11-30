@@ -33,6 +33,11 @@ const T4: i64 = 2_300;
 const T5: i64 = 2_400;
 const T6: i64 = 2_500;
 const T7: i64 = 2_600;
+const T8: i64 = 2_700;
+const T9: i64 = 2_800;
+const T10: i64 = 2_900;
+const T11: i64 = 3_000;
+const T12: i64 = 3_100;
 
 struct Fixture {
     db: Db,
@@ -7024,4 +7029,349 @@ fn an_extension_after_a_long_silence_moves_the_round_deadline_from_now() {
     );
     assert!(open_decisions(&fixture.db, EVENT).unwrap().is_empty());
     let _ = track_code;
+}
+
+/// Claim and submit every offered track in one round, with distinct bytes.
+fn edit_every_offer(fixture: &Fixture, offers: &[(String, String, String)], at: i64) -> Vec<u8> {
+    let mut target_edit = Vec::new();
+    for (index, (user_id, assignment_id, track_code)) in offers.iter().enumerate() {
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            assignment_id,
+            user_id,
+            at,
+        )
+        .unwrap();
+        let bytes = seed_bytes(120 + index as u8);
+        if index == 0 {
+            target_edit = bytes.clone();
+        }
+        submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &SubmitRequest {
+                event_id: EVENT,
+                user_id,
+                filename: &format!("{track_code}.it"),
+                bytes: &bytes,
+            },
+            at + 1,
+        )
+        .unwrap();
+    }
+    target_edit
+}
+
+// A rewind appends the chosen basis, keeps the discarded version as extra
+// material, credits both people, and gives the basis to the next planned
+// person with no repeat and no own track.
+#[test]
+fn a_rewind_keeps_the_discarded_version_as_credited_extra_material() {
+    let fixture = Fixture::new(4, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let round_zero = fixture.open(0);
+    let target_track = round_zero[0].2.clone();
+    let first_user = round_zero[0].0.clone();
+    let first_edit = edit_every_offer(&fixture, &round_zero, T5);
+    let first_sha = FileRepo::list_for_track(fixture.db.conn(), EVENT, &target_track).unwrap()[1]
+        .sha256
+        .clone();
+
+    let round_one = fixture.open_at(1, T7);
+    let second_user = round_one
+        .iter()
+        .find(|(_, _, track)| track == &target_track)
+        .unwrap()
+        .0
+        .clone();
+    for (index, (user_id, assignment_id, track_code)) in round_one.iter().enumerate() {
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            assignment_id,
+            user_id,
+            T8,
+        )
+        .unwrap();
+        let bytes = if track_code == &target_track {
+            seed_bytes(200)
+        } else {
+            seed_bytes(140 + index as u8)
+        };
+        submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &SubmitRequest {
+                event_id: EVENT,
+                user_id,
+                filename: &format!("{track_code}.it"),
+                bytes: &bytes,
+            },
+            T9,
+        )
+        .unwrap();
+    }
+
+    let seen_before = SeenRepo::list_for_event(fixture.db.conn(), EVENT)
+        .unwrap()
+        .len();
+    let outcome = swap_engine::rewind_track(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &target_track,
+        2,
+        "The seed had the wrong tempo",
+        T10,
+    )
+    .unwrap();
+    assert_eq!(outcome.new_version, 4);
+    assert_eq!(outcome.basis_version, 2);
+    assert_eq!(outcome.discarded_version, Some(3));
+
+    let files = FileRepo::list_for_track(fixture.db.conn(), EVENT, &target_track).unwrap();
+    assert_eq!(files.len(), 4, "the rewind never deletes a version");
+    assert!(!files[1].extra_material, "the good basis stays mainline");
+    assert!(
+        files[2].extra_material,
+        "the discarded version is extra material"
+    );
+    assert!(
+        !files[3].extra_material,
+        "the appended basis is the new mainline"
+    );
+    assert_eq!(files[3].sha256, first_sha);
+    assert_eq!(files[3].source, "rewind");
+    assert_eq!(files[3].basis_version, Some(2));
+    assert_eq!(
+        files[2].holder_id, second_user,
+        "the discarded holder keeps the version"
+    );
+
+    assert_eq!(
+        SeenRepo::list_for_event(fixture.db.conn(), EVENT)
+            .unwrap()
+            .len(),
+        seen_before,
+        "a rewind adds no seen pair"
+    );
+    assert!(
+        SeenRepo::has(fixture.db.conn(), EVENT, &target_track, &second_user).unwrap(),
+        "a rewind does not un-see the discarded holder"
+    );
+
+    let audit = AuditRepo::list_for_event(fixture.db.conn(), EVENT).unwrap();
+    let entry = audit
+        .iter()
+        .find(|entry| entry.action == "Track rewound")
+        .expect("the audit records the rewind");
+    assert_eq!(entry.actor, "Host");
+    assert!(
+        entry
+            .subject
+            .as_deref()
+            .unwrap_or("")
+            .contains(&target_track)
+    );
+    assert!(entry.detail_json.contains("The seed had the wrong tempo"));
+    assert!(entry.detail_json.contains("\"discardedVersion\":3"));
+
+    let round_two = fixture.open_at(2, T11);
+    let (next_user, next_assignment, next_track) = round_two
+        .iter()
+        .find(|(_, _, track)| track == &target_track)
+        .unwrap()
+        .clone();
+    assert_eq!(next_track, target_track);
+    let owner = TrackRepo::get(fixture.db.conn(), EVENT, &target_track)
+        .unwrap()
+        .unwrap()
+        .owner_id;
+    assert_ne!(
+        next_user, owner,
+        "the new basis never goes to the seed owner"
+    );
+    assert_ne!(next_user, first_user);
+    assert_ne!(next_user, second_user);
+    let claim_outcome = claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &next_assignment,
+        &next_user,
+        T12,
+    )
+    .unwrap();
+    let delivered = claim_outcome
+        .effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::TrackFile { bytes, .. } => Some(bytes.clone()),
+            _ => None,
+        })
+        .expect("the next person gets the track file");
+    assert_eq!(
+        delivered, first_edit,
+        "the next person gets the rewound basis"
+    );
+
+    let package = reveal_package(&fixture.db, EVENT).unwrap();
+    let track = package
+        .album
+        .iter()
+        .find(|track| track.track_code == target_track)
+        .unwrap();
+    for contributor in [&first_user, &second_user] {
+        assert!(
+            track
+                .credits
+                .iter()
+                .any(|entry| &entry.participant_id == contributor
+                    && entry.status == AssignmentStatus::Submitted),
+            "the reveal credits {contributor}"
+        );
+    }
+    assert!(track.versions.iter().any(|version| {
+        version.version == 3 && version.extra_material && !version.final_version
+    }));
+    assert!(track.versions.iter().any(|version| {
+        version.version == 4 && version.final_version && !version.extra_material
+    }));
+    let zip = reveal_zip(&fixture.db, &fixture.store, EVENT).unwrap();
+    assert!(
+        zip_entry(
+            &zip,
+            &format!("{:02}_{}_bside_v3.it", track.position, target_track)
+        )
+        .is_some(),
+        "the ZIP keeps the discarded version as a credited B-side"
+    );
+}
+
+#[test]
+fn a_rewind_to_the_seed_basis_is_allowed() {
+    let fixture = Fixture::new(3, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open(0);
+    let target_track = offers[0].2.clone();
+    edit_every_offer(&fixture, &offers, T5);
+    let seed_sha = FileRepo::list_for_track(fixture.db.conn(), EVENT, &target_track).unwrap()[0]
+        .sha256
+        .clone();
+
+    let outcome = swap_engine::rewind_track(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &target_track,
+        1,
+        "The first edit used the wrong pack",
+        T7,
+    )
+    .unwrap();
+    assert_eq!(outcome.basis_version, 1);
+    assert_eq!(outcome.new_version, 3);
+    let files = FileRepo::list_for_track(fixture.db.conn(), EVENT, &target_track).unwrap();
+    assert_eq!(files.len(), 3);
+    assert!(files[1].extra_material);
+    assert_eq!(files[2].sha256, seed_sha);
+    assert_eq!(files[2].basis_version, Some(1));
+}
+
+#[test]
+fn a_rewind_re_delivers_the_basis_without_forcing_the_holder() {
+    let fixture = Fixture::new(4, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let round_zero = fixture.open(0);
+    let target_track = round_zero[0].2.clone();
+    let first_edit = edit_every_offer(&fixture, &round_zero, T5);
+
+    let round_one = fixture.open_at(1, T7);
+    let (holder, assignment_id, _) = round_one
+        .iter()
+        .find(|(_, _, track)| track == &target_track)
+        .unwrap()
+        .clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &holder,
+        T8,
+    )
+    .unwrap();
+    let before = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap();
+    let seen_before = SeenRepo::list_for_event(fixture.db.conn(), EVENT)
+        .unwrap()
+        .len();
+    let assignments_before = AssignmentRepo::list_for_event(fixture.db.conn(), EVENT)
+        .unwrap()
+        .len();
+
+    let outcome = swap_engine::rewind_track(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &target_track,
+        1,
+        "The pack samples were wrong",
+        T9,
+    )
+    .unwrap();
+    assert_eq!(outcome.holder_id.as_deref(), Some(holder.as_str()));
+    assert_eq!(outcome.effects.len(), 2, "basis and extra material arrive");
+    let mut delivered = Vec::new();
+    for effect in &outcome.effects {
+        match effect {
+            Effect::TrackFile { user_id, bytes, .. } => {
+                assert_eq!(
+                    user_id.as_str(),
+                    holder.as_str(),
+                    "the current holder is not forced"
+                );
+                delivered.push(bytes.clone());
+            }
+            other => panic!("expected a track file, got {other:?}"),
+        }
+    }
+    let seed_sha = FileRepo::list_for_track(fixture.db.conn(), EVENT, &target_track).unwrap()[0]
+        .sha256
+        .clone();
+    let seed_bytes = fixture.store.read(&seed_sha).unwrap();
+    assert_eq!(delivered[0], seed_bytes, "the first file is the new basis");
+    assert_eq!(
+        delivered[1], first_edit,
+        "the second file is the orphaned edit"
+    );
+
+    let after = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(after.status, AssignmentStatus::Claimed);
+    assert_eq!(after.due_at, before.due_at, "the turn keeps its deadline");
+    assert_eq!(
+        SeenRepo::list_for_event(fixture.db.conn(), EVENT)
+            .unwrap()
+            .len(),
+        seen_before,
+        "re-delivery is the same turn, not a new seen pair"
+    );
+    assert_eq!(
+        AssignmentRepo::list_for_event(fixture.db.conn(), EVENT)
+            .unwrap()
+            .len(),
+        assignments_before,
+        "a rewind inserts no assignment"
+    );
 }

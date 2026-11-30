@@ -20,6 +20,12 @@ import {
 } from "./components";
 import { Icon, type IconName } from "./icons";
 import { CommandPalette } from "./CommandPalette";
+import {
+  HelpView,
+  HELP_PAGES,
+  helpPageFromQuery,
+  type HelpPageKey,
+} from "./components/help/HelpView";
 import type {
   AuditEntry,
   EventDraft,
@@ -166,6 +172,7 @@ export default function App() {
     [],
   );
   const [view, setView] = useState<ViewKey>(() => initialView());
+  const [helpPage, setHelpPage] = useState<HelpPageKey>(() => helpPageFromQuery());
   const [status, setStatus] = useState<LoadStatus>("loading");
   const [mission, setMission] = useState<MissionControl | null>(null);
   const [setup, setSetup] = useState<SetupData | null>(null);
@@ -525,6 +532,7 @@ export default function App() {
       reveal: "Reveal show",
       settings: "Settings",
       audit: "Audit log",
+      help: "Help",
     };
     document.title = `${titles[view]}, Monsquaz Swap`;
     if (firstView.current) {
@@ -1372,7 +1380,9 @@ export default function App() {
         (status === "loading" ? "Loading event…" : "No event yet");
 
   const content: ReactNode =
-    status === "loading" ? (
+    view === "help" ? (
+      <HelpView page={helpPage} onPage={setHelpPage} />
+    ) : status === "loading" ? (
       view === "mission" ? (
         <MissionControlSkeleton />
       ) : view === "setup" ? (
@@ -1734,7 +1744,14 @@ export default function App() {
             >
               <Icon name={resolvedTheme === "dark" ? "sun" : "moon"} size={18} />
             </button>
-            <HelpMenu demo={demo} onOpenPalette={() => setPaletteOpen(true)} />
+            <HelpMenu
+              demo={demo}
+              onOpenPalette={() => setPaletteOpen(true)}
+              onOpenHelp={(page) => {
+                setHelpPage(page);
+                setView("help");
+              }}
+            />
           </div>
         </header>
         <div
@@ -1778,6 +1795,7 @@ export default function App() {
         onNavigate={(next) => setView(next)}
         onAction={notify}
         onToggleTheme={toggleTheme}
+        onOpenHelp={() => setView("help")}
         mode={mission?.event?.mode}
         botConfigured={botSetUp}
       />
@@ -1896,6 +1914,7 @@ const viewTitles: Record<ViewKey, string> = {
   people: "Participants",
   plan: "Schedule planner",
   reveal: "Reveal show",
+  help: "Help",
 };
 
 /** The short phase label: "Setup", "Join", "Plan", "Round 3", or "Reveal". */
@@ -2180,9 +2199,11 @@ function StatusMenu({
 function HelpMenu({
   demo,
   onOpenPalette,
+  onOpenHelp,
 }: {
   demo: boolean;
   onOpenPalette: () => void;
+  onOpenHelp: (page: HelpPageKey) => void;
 }) {
   const [open, setOpen] = useState(
     () => new URLSearchParams(window.location.search).get("menu") === "help",
@@ -2218,6 +2239,21 @@ function HelpMenu({
             Press <kbd>Ctrl K</kbd> to jump to a screen or an action.
             {demo ? " This window uses sample data." : ""}
           </p>
+          <nav className="help-menu" aria-label="Help pages">
+            {HELP_PAGES.map((entry) => (
+              <button
+                key={entry.key}
+                type="button"
+                className="help-menu__link"
+                onClick={() => {
+                  setOpen(false);
+                  onOpenHelp(entry.key);
+                }}
+              >
+                {entry.title}
+              </button>
+            ))}
+          </nav>
           <div className="popover__foot">
             <Button
               variant="quiet"

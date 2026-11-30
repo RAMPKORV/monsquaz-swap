@@ -18,6 +18,7 @@ export function CommandPalette({
   onNavigate,
   onAction,
   onToggleTheme,
+  onOpenHelp,
   mode,
   botConfigured,
 }: {
@@ -26,6 +27,7 @@ export function CommandPalette({
   onNavigate: (view: ViewKey) => void;
   onAction: (label: string) => void;
   onToggleTheme: () => void;
+  onOpenHelp: () => void;
   mode?: EventSummary["mode"];
   /** Without a bot token, connecting is the action; the test comes after. */
   botConfigured: boolean;
@@ -38,6 +40,7 @@ export function CommandPalette({
   const commands = useMemo<Command[]>(
     () => [
       { id: "mission", label: "Go to mission control", hint: "Overview", icon: "compass", run: () => onNavigate("mission") },
+      { id: "help", label: "Open help", hint: "How this app works", icon: "help", aliases: ["help", "guide", "glossary", "terms"], run: onOpenHelp },
       { id: "setup", label: "Go to event setup", hint: "Event tools", icon: "plus", run: () => onNavigate("setup") },
       { id: "people", label: "Go to participants", hint: "Event tools", icon: "users", aliases: ["people", "roster"], run: () => onNavigate("people") },
       {
@@ -60,7 +63,7 @@ export function CommandPalette({
         ? { id: "connection", label: "Test the bot connection", hint: "Host action", icon: "refresh", run: () => onAction("Test connection") }
         : { id: "connection", label: "Connect the bot", hint: "Connection", icon: "bot", run: () => onAction("Connect the bot") },
     ],
-    [botConfigured, onAction, onNavigate, onToggleTheme],
+    [botConfigured, onAction, onNavigate, onOpenHelp, onToggleTheme],
   );
 
   const filtered = useMemo(() => {

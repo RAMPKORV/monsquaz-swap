@@ -31,6 +31,7 @@ scripts/requirements-check.sh --check
 
 echo "== ui fixtures =="
 scripts/ui-fixtures.sh --check
+node scripts/fixtures-check.mjs
 
 echo "== ui =="
 if ! command -v pnpm >/dev/null 2>&1; then

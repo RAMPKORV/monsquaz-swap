@@ -86,10 +86,11 @@ A participant joins with `/swap join` and one seed attachment in a direct
 message. The app stores the seed, creates the track, and enqueues the receipt in
 one transaction.
 
-No `/swap` subcommand takes an option (D-086). The join DM asks for the claim
-cap and then the timezone with buttons. A title prompt opens a one-field
-modal. A deadline prompt carries the extension hours. A registration test
-fails when a subcommand has an option.
+No `/swap` subcommand takes an option (D-086). The join DM asks for no value:
+it states the most tracks the person can edit and offers one Change limit
+button (MSW-251). The timezone changes from `/swap status`. A title prompt
+opens a one-field modal. A deadline prompt carries the extension hours. A
+registration test fails when a subcommand has an option.
 
 The host drives the classic loop. The host locks the roster, generates and
 locks the schedule, opens one round at a time, and triggers the reveal. No timer

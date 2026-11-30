@@ -146,6 +146,7 @@ shot mission-dense-dark-1024 "view=mission&state=dense" 1024 700
 shot mission-populated-light-1024 "view=mission&theme=light" 1024 700
 shot mission-populated-dark-zoom200 "view=mission" 640 400
 shot mission-fill-in-dark-1280 "view=mission&dialog=fillin" 1280 800
+shot mission-missed-dark-1280 "view=mission&dialog=missed" 1280 800
 shot mission-fill-in-dark-1024 "view=mission&dialog=fillin" 1024 700
 shot mission-fill-in-light-1280 "view=mission&dialog=fillin&theme=light" 1280 800
 shot mission-fill-in-light-1024 "view=mission&dialog=fillin&theme=light" 1024 700
@@ -223,8 +224,8 @@ pwshot setup-bottom-dark-640 "view=setup" 640 400 bottom
 pwshot setup-bottom-light-1280 "view=setup&theme=light" 1280 800 bottom
 pwshot setup-bottom-light-1024 "view=setup&theme=light" 1024 700 bottom
 pwshot setup-bottom-light-640 "view=setup&theme=light" 640 400 bottom
-pwshot setup-toast-dark-1280 "view=setup&notice=Track%20title%20saved." 1280 800
-pwshot setup-toast-dark-640 "view=setup&notice=Track%20title%20saved." 640 400
+pwshot setup-toast-dark-1280 "view=setup&notice=Settings%20saved." 1280 800
+pwshot setup-toast-dark-640 "view=setup&notice=Settings%20saved." 640 400
 shot setup-first-run-dark-1280 "view=setup&state=empty" 1280 800
 shot setup-loading-dark-1280 "view=setup&state=loading" 1280 800
 shot setup-populated-dark-1280 "view=setup" 1280 800
@@ -395,9 +396,12 @@ shot plan-edit-dark-1024 "view=plan&state=flexible&dialog=edit" 1024 700
 shot plan-edit-light-1280 "view=plan&state=flexible&dialog=edit&theme=light" 1280 800
 shot plan-edit-no-swap-dark-1280 "view=plan&state=flexible&dialog=edit&nocandidates=1" 1280 800
 shot plan-edit-no-swap-dark-1024 "view=plan&state=flexible&dialog=edit&nocandidates=1" 1024 700
+shot plan-edit-no-swap-light-1280 "view=plan&state=flexible&dialog=edit&nocandidates=1&theme=light" 1280 800
 shot plan-edit-dark-zoom200 "view=plan&state=flexible&dialog=edit" 640 400
 shot plan-populated-light-1280 "view=plan&theme=light" 1280 800
 shot plan-populated-dark-1024 "view=plan" 1024 700
+shot plan-populated-dark-640 "view=plan" 640 900
+shot plan-populated-light-640 "view=plan&theme=light" 640 900
 shot plan-empty-dark-1024 "view=plan&state=empty" 1024 700
 shot plan-loading-dark-1024 "view=plan&state=loading" 1024 700
 shot plan-error-dark-1024 "view=plan&state=error" 1024 700
@@ -560,6 +564,8 @@ shot settings-restore-dense-dark-1280 "view=settings&dialog=restore&restore=dens
 shot settings-restore-dense-light-1280 "view=settings&dialog=restore&restore=dense&theme=light" 1280 800
 shot settings-restore-dense-dark-1024 "view=settings&dialog=restore&restore=dense" 1024 700
 shot settings-restore-dense-light-1024 "view=settings&dialog=restore&restore=dense&theme=light" 1024 700
+shot settings-restore-dense-dark-640 "view=settings&dialog=restore&restore=dense" 640 900
+shot settings-restore-dense-light-640 "view=settings&dialog=restore&restore=dense&theme=light" 640 900
 shot settings-restore-preview-dark-1280 "view=settings&dialog=restore&restore=preview" 1280 800
 shot settings-restore-preview-dark-zoom200 "view=settings&dialog=restore&restore=preview" 640 400
 shot settings-restore-preview-light-1280 "view=settings&dialog=restore&restore=preview&theme=light" 1280 800
@@ -712,6 +718,7 @@ shot reveal-comments-dark-1024 "view=reveal&stream=0&state=reveal-ready&track=S3
 shot reveal-publish-dark-1280 "view=reveal&state=reveal-ready&stream=0&dialog=publish" 1280 800
 shot reveal-publish-dark-1024 "view=reveal&state=reveal-ready&stream=0&dialog=publish" 1024 700
 shot reveal-publish-light-1280 "view=reveal&state=reveal-ready&stream=0&dialog=publish" 1280 800
+shot reveal-publish-light-1024 "view=reveal&state=reveal-ready&stream=0&dialog=publish" 1024 700
 shot reveal-redact-dark-1280 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" 1280 800
 shot reveal-redact-dark-1024 "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" 1024 700
 shot reveal-blocked-dark-1280 "view=reveal&stream=0&dialog=publish&blocked=1" 1280 800
@@ -730,6 +737,12 @@ shot reveal-untitled-dark-640 "view=reveal&stream=0&state=reveal-ready&titles=mi
 shot reveal-untitled-light-640 "view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish" 640 900
 shot reveal-untitled-dark-zoom200 "view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish" 640 1600
 shot reveal-untitled-light-zoom200 "view=reveal&stream=0&state=reveal-ready&titles=missing&dialog=publish" 640 1600
+shot mission-reveal-untitled-dark-1280 "view=mission&state=reveal-ready&titles=missing&dialog=reveal" 1280 800
+shot mission-reveal-untitled-light-1280 "view=mission&state=reveal-ready&titles=missing&dialog=reveal" 1280 800
+shot mission-reveal-untitled-dark-1024 "view=mission&state=reveal-ready&titles=missing&dialog=reveal" 1024 700
+shot mission-reveal-untitled-light-1024 "view=mission&state=reveal-ready&titles=missing&dialog=reveal" 1024 700
+shot mission-reveal-untitled-dark-640 "view=mission&state=reveal-ready&titles=missing&dialog=reveal" 640 900
+shot mission-reveal-untitled-light-640 "view=mission&state=reveal-ready&titles=missing&dialog=reveal" 640 900
 shot reveal-published-dark-1280 "view=reveal&stream=0&published=1" 1280 800
 shot reveal-published-light-1280 "view=reveal&stream=0&published=1" 1280 800
 shot reveal-published-dark-1024 "view=reveal&stream=0&published=1" 1024 700
@@ -771,7 +784,7 @@ assert_text() {
   echo "verified $name"
 }
 
-assert_text mission-expiry "view=mission&state=expiry" "Dismiss all"
+assert_text mission-expiry "view=mission&state=expiry" "Close all"
 assert_text people-menu "view=people&menu=first" "Away dates (auto-resume)"
 assert_text plan-infeasible "view=plan&state=infeasible" "Participation to Cap-limited"
 assert_text reveal-redact "view=reveal&stream=0&state=reveal-ready&track=S37GD2&dialog=redact" "Redact this comment?"
@@ -780,7 +793,7 @@ assert_text setup-async-basics "view=setup&state=async" "Claim reminder"
 assert_text settings-restore-list "view=settings&dialog=restore" ">Cancel<"
 assert_text settings-restore-list "view=settings&dialog=restore" ">Check backup<"
 assert_text settings-restore-preview "view=settings&dialog=restore&restore=preview" ">Back<"
-assert_text settings-restore-preview "view=settings&dialog=restore&restore=preview" "Check passed:"
+assert_text settings-restore-preview "view=settings&dialog=restore&restore=preview" "The check passed."
 assert_text settings-restore-preview-newer "view=settings&dialog=restore&restore=preview&appVersion=0.2.0" "This app cannot restore this backup."
 assert_text settings-restore-preview-newer "view=settings&dialog=restore&restore=preview&appVersion=0.2.0" "choose Check backup."
 assert_text settings-restore-preview-newer "view=settings&dialog=restore&restore=preview&appVersion=0.2.0" ">Back<"

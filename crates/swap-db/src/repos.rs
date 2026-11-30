@@ -2472,6 +2472,7 @@ pub struct AssignmentDeadlineRecord {
     pub reminded_80: bool,
     pub reminded_95: bool,
     pub deadline_reminded: bool,
+    pub reminder_deferred: bool,
 }
 
 pub struct DeadlineRepo;
@@ -2493,7 +2494,7 @@ impl DeadlineRepo {
         Ok(conn
             .query_row(
                 "SELECT assignment_id, extension_count, reminded_50, reminded_80,
-                        reminded_95, deadline_reminded
+                        reminded_95, deadline_reminded, reminder_deferred
                  FROM assignment_deadlines WHERE assignment_id = ?1",
                 params![assignment_id],
                 |row| {
@@ -2504,6 +2505,7 @@ impl DeadlineRepo {
                         reminded_80: row.get::<_, i64>(3)? != 0,
                         reminded_95: row.get::<_, i64>(4)? != 0,
                         deadline_reminded: row.get::<_, i64>(5)? != 0,
+                        reminder_deferred: row.get::<_, i64>(6)? != 0,
                     })
                 },
             )
@@ -2541,6 +2543,24 @@ impl DeadlineRepo {
         Ok(conn.execute(sql, params![assignment_id])? > 0)
     }
 
+    /// True when quiet hours keep a due reminder step for the next awake tick.
+    pub fn mark_deferred(conn: &Connection, assignment_id: &str) -> Result<bool, DbError> {
+        Ok(conn.execute(
+            "UPDATE assignment_deadlines SET reminder_deferred = 1
+             WHERE assignment_id = ?1 AND reminder_deferred = 0",
+            params![assignment_id],
+        )? > 0)
+    }
+
+    pub fn clear_deferred(conn: &Connection, assignment_id: &str) -> Result<(), DbError> {
+        conn.execute(
+            "UPDATE assignment_deadlines SET reminder_deferred = 0
+             WHERE assignment_id = ?1",
+            params![assignment_id],
+        )?;
+        Ok(())
+    }
+
     pub fn increment_extension(conn: &Connection, assignment_id: &str) -> Result<bool, DbError> {
         Ok(conn.execute(
             "UPDATE assignment_deadlines SET extension_count = extension_count + 1
@@ -2553,7 +2573,8 @@ impl DeadlineRepo {
         Ok(conn.execute(
             "UPDATE assignment_deadlines
              SET reminded_50 = 0, reminded_80 = 0, reminded_95 = 0,
-                 deadline_reminded = 0, reminder_epoch = reminder_epoch + 1
+                 deadline_reminded = 0, reminder_deferred = 0,
+                 reminder_epoch = reminder_epoch + 1
              WHERE assignment_id = ?1",
             params![assignment_id],
         )? > 0)

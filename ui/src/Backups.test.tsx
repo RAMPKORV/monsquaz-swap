@@ -11,6 +11,7 @@ import { botState, type BotState } from "./botState";
 import {
   backupNow,
   chooseBackupFolder,
+  deleteIncompleteBackup,
   loadBackupStatus,
   loadRestoreSource,
   openRecoveryFolder,
@@ -50,6 +51,7 @@ vi.mock("./data/client", () => ({
   backupNow: vi.fn(),
   chooseBackupFolder: vi.fn(),
   chooseRestoreFolder: vi.fn(),
+  deleteIncompleteBackup: vi.fn(),
   loadBackupStatus: vi.fn(),
   loadRestoreSource: vi.fn(),
   openRecoveryFolder: vi.fn().mockResolvedValue(undefined),
@@ -127,6 +129,7 @@ function renderCard({
   onBotStopped = vi.fn(),
   onBotLock = vi.fn(),
   onOpenDecisions = vi.fn(),
+  onOpenPeople = vi.fn(),
   tokenConfigured = true,
   bot = botState({
     configured: tokenConfigured,
@@ -146,6 +149,7 @@ function renderCard({
   onBotStopped?: () => void;
   onBotLock?: (writer: BackupStatus["writer"] | "unknown") => void;
   onOpenDecisions?: () => void;
+  onOpenPeople?: () => void;
   tokenConfigured?: boolean;
   bot?: BotState;
 } = {}) {
@@ -159,6 +163,7 @@ function renderCard({
       onBotStopped={onBotStopped}
       onBotLock={onBotLock}
       onOpenDecisions={onOpenDecisions}
+      onOpenPeople={onOpenPeople}
     />,
   );
 }
@@ -391,11 +396,10 @@ describe("BackupCard", () => {
       name: "Check result",
     });
     await waitFor(() => expect(previewHeading).toHaveFocus());
-    expect(
-      within(dialog).getByText(
-        /^Check passed: the event data and 31 files\./i,
-      ),
-    ).toBeInTheDocument();
+    const summary = document.getElementById("restore-preview-summary");
+    expect(summary).toHaveTextContent(
+      /^The check passed\. The event data and 31 files match the daily backup from .+ \(Europe\/Stockholm\), in Swap backups\.$/i,
+    );
     const warning = document.getElementById("restore-preview-warning");
     expect(warning).toHaveTextContent(
       /This backup is older than the event data/i,
@@ -404,7 +408,12 @@ describe("BackupCard", () => {
       /Before the bot sends again, it reads its own DMs and finds each track that it sent after the backup/i,
     );
     expect(warning).not.toHaveTextContent(/can receive a track/i);
-    expect(warning).toHaveTextContent(/4 newer audit entries/i);
+    // The stated loss is the measured loss.
+    expect(warning).toHaveTextContent(
+      /The restore removes 4 audit entries after the backup\./,
+    );
+    expect(warning).not.toHaveTextContent(/claims and submissions/i);
+    expect(warning).not.toHaveTextContent(/newer audit/i);
     const input = within(dialog).getByLabelText("Confirmation");
     expect(input.getAttribute("aria-describedby")).toContain(
       "restore-preview-summary",
@@ -465,6 +474,24 @@ describe("BackupCard", () => {
       ).toHaveFocus(),
     );
     expect(onEnterToken).not.toHaveBeenCalled();
+  });
+
+  it("states the loss that the backup measured", async () => {
+    vi.mocked(previewRestore).mockResolvedValue({ ...preview, newerEntries: 0 });
+    renderCard();
+    const dialog = await openRestoreList();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check backup" }));
+    await waitFor(() =>
+      expect(
+        document.getElementById("restore-preview-warning"),
+      ).not.toBeNull(),
+    );
+    const warning = document.getElementById("restore-preview-warning");
+    expect(warning).toHaveTextContent(
+      /The restore removes the changes after the backup\./,
+    );
+    expect(warning).not.toHaveTextContent(/0 audit/);
+    expect(warning).not.toHaveTextContent(/claims and submissions/i);
   });
 
   it("keeps Shift+Tab inside the dialog from the title", async () => {
@@ -1246,13 +1273,21 @@ describe("BackupCard", () => {
 
     expect(await screen.findByText("No computer")).toBeInTheDocument();
     expect(screen.queryByText("Another computer took over")).not.toBeInTheDocument();
+    // One state sentence: the takeover explains why no computer runs the bot.
+    const state = screen.getAllByText(
+      /Another computer took over the bot at .+ and the bot stopped on this computer\./,
+    );
+    expect(state.length).toBe(1);
+    expect(state[0]).toHaveTextContent(
+      /Choose Check again to clear the takeover, then Reconnect bot to start the bot\.$/,
+    );
+    expect(screen.queryByText(/No computer runs the bot/i)).toBeNull();
+    expect(screen.queryByText(/another computer runs the bot/i)).toBeNull();
     expect(
-      screen.getByText(/Another computer took over the bot at/i),
+      screen.getByText("The app does not write here until you choose Check again."),
     ).toBeInTheDocument();
-    expect(
-      screen.getAllByText(/Choose Check again to clear the takeover. Then Reconnect bot/i)
-        .length,
-    ).toBeGreaterThan(0);
+    // The disabled control is not named.
+    expect(screen.queryByText(/or Back up now/i)).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Take over" }),
     ).not.toBeInTheDocument();
@@ -1277,6 +1312,59 @@ describe("BackupCard", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Back up now" })).toBeEnabled(),
     );
+  });
+
+  it("deletes an incomplete backup after a confirm", async () => {
+    const incomplete = {
+      id: "backup-incomplete",
+      kind: "transition",
+      createdAt: 0,
+      complete: false,
+      events: [],
+    };
+    vi.mocked(loadBackupStatus).mockResolvedValue(
+      status({ backups: [...status().backups, incomplete] }),
+    );
+    vi.mocked(deleteIncompleteBackup).mockResolvedValue(status());
+    renderCard();
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Delete the incomplete backup",
+      }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Delete this backup?",
+    });
+    expect(
+      within(dialog).getByText(/The app cannot restore this backup/i),
+    ).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() =>
+      expect(deleteIncompleteBackup).toHaveBeenCalledWith("backup-incomplete"),
+    );
+    expect(
+      (await screen.findAllByText("The incomplete backup is deleted.")).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("links People where the copy names it", async () => {
+    const onOpenPeople = vi.fn();
+    vi.mocked(loadBackupStatus).mockResolvedValue(
+      status({
+        restoreCheck: {
+          state: "others",
+          backupAt: T0,
+          blockedReason: "no_access",
+          unreadParticipants: 1,
+          summary: null,
+          summaryText: null,
+        },
+      }),
+    );
+    renderCard({ onOpenPeople });
+    const link = await screen.findByRole("button", { name: "Open People" });
+    fireEvent.click(link);
+    expect(onOpenPeople).toHaveBeenCalledTimes(1);
   });
 
   it("names the old folder in the change notice", async () => {

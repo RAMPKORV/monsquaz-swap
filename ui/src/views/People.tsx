@@ -32,6 +32,23 @@ import { pickFile } from "../pick";
 import { messages } from "../i18n";
 import { joinCard } from "./mission/phase";
 
+/**
+ * The most tracks one person can edit. A rounds event gives one track per
+ * editing round, so a stored cap above that list is not reachable.
+ */
+export function claimCapLimit(event: PeopleData["event"]): number {
+  const rounds = event?.mode === "Classic" ? event.exchangeRounds : 0;
+  return rounds > 0 ? Math.min(20, rounds) : 20;
+}
+
+/** The cap the roster shows: the stored cap, never above the editing rounds. */
+export function shownClaimCap(
+  row: Pick<PersonRow, "maxHandoffs">,
+  event: PeopleData["event"],
+): number {
+  return Math.min(row.maxHandoffs, claimCapLimit(event));
+}
+
 export function PeopleView({
   data,
   onAction,
@@ -122,11 +139,13 @@ export function PeopleView({
       : null,
   );
   const [claimValue, setClaimValue] = useState(() =>
-    new URLSearchParams(window.location.search).get("dialog") === "claim"
-      ? String(data.rows[0]?.maxHandoffs ?? "")
+    new URLSearchParams(window.location.search).get("dialog") === "claim" &&
+    data.rows[0]
+      ? String(shownClaimCap(data.rows[0], data.event))
       : "",
   );
   const [claimError, setClaimError] = useState<string | null>(null);
+  const capLimit = claimCapLimit(data.event);
 
   useEffect(() => {
     setRows(data.rows);
@@ -193,7 +212,7 @@ export function PeopleView({
   function openClaim(row: PersonRow) {
     setMenuFor(null);
     setClaimFor(row);
-    setClaimValue(String(row.maxHandoffs));
+    setClaimValue(String(shownClaimCap(row, data.event)));
     setClaimError(null);
   }
 
@@ -274,7 +293,7 @@ export function PeopleView({
           <Button
             variant="secondary"
             icon="download"
-            onClick={() => exportPeopleCsv(rows, timezone)}
+            onClick={() => exportPeopleCsv(rows, timezone, capLimit)}
             disabled={rows.length === 0}
           >
             Export CSV
@@ -307,11 +326,20 @@ export function PeopleView({
             : null,
           counts.paused > 0 ? `${counts.paused} paused` : null,
           fillIns > 0
-            ? `${fillIns} ${fillIns === 1 ? "fill-in" : "fill-ins"}`
+            ? `${fillIns} ${fillIns === 1 ? "fill-in" : "fill-ins"}, counted in the statuses above`
             : null,
         ]
           .filter(Boolean)
           .join(" · ")}
+      </p>
+      <p
+        className="field-help status-legend"
+        role="note"
+        aria-label="Status legend"
+      >
+        <strong>Ready</strong>: no track held now. <strong>Editing</strong>: a
+        track is due now. <strong>Late</strong>: a track is past its due time.{" "}
+        <strong>Active</strong>: everyone who has not left or been removed.
       </p>
       {counts.gone > 0 ? (
         <p className="field-help">
@@ -456,7 +484,7 @@ export function PeopleView({
                   Timezone
                 </th>
                 <th scope="col" className="col-tracks">
-                  Tracks of claim cap
+                  Tracks / claim cap
                 </th>
                 <th scope="col" className="col-joined">
                   Joined
@@ -550,9 +578,9 @@ export function PeopleView({
                     {row.timezone}
                   </td>
                   <td className="col-tracks">
-                    <span className="cell-label">Tracks of claim cap</span>
+                    <span className="cell-label">Tracks / claim cap</span>
                     <span className="handoff-count">
-                      {row.handoffsUsed} of {row.maxHandoffs}
+                      {row.handoffsUsed} of {shownClaimCap(row, data.event)}
                     </span>
                   </td>
                   <td className="col-joined">
@@ -673,7 +701,7 @@ export function PeopleView({
                 )}
                 <li>
                   Tracks / claim cap: {leaveFor.row.handoffsUsed} /{" "}
-                  {leaveFor.row.maxHandoffs}.
+                  {shownClaimCap(leaveFor.row, data.event)}.
                 </li>
                 {leaveFor.row.role === "Participant" ? (
                   <li>
@@ -838,11 +866,11 @@ export function PeopleView({
                 disabled={
                   !Number.isInteger(Number(claimValue)) ||
                   Number(claimValue) < 1 ||
-                  Number(claimValue) > 20
+                  Number(claimValue) > capLimit
                 }
                 onClick={async () => {
                   const count = Number(claimValue);
-                  if (!Number.isInteger(count) || count < 1 || count > 20) {
+                  if (!Number.isInteger(count) || count < 1 || count > capLimit) {
                     return;
                   }
                   setClaimError(null);
@@ -872,21 +900,21 @@ export function PeopleView({
         >
           <p>
             {claimFor.displayName} currently edits {claimFor.handoffsUsed} of{" "}
-            {claimFor.maxHandoffs} tracks. Full coverage needs every editing
-            round. A raise can make a strict plan possible.
+            {shownClaimCap(claimFor, data.event)} tracks. Full coverage needs
+            every editing round. A raise can make a strict plan possible.
           </p>
           <Field
             label="Claim cap"
             htmlFor="claim-cap"
             helpId="claim-cap-help"
-            help="The number of tracks this person edits. Enter 1 to 20."
+            help={`The number of tracks this person edits. Enter 1 to ${capLimit}.`}
           >
             <input
               id="claim-cap"
               className="input"
               type="number"
               min={1}
-              max={20}
+              max={capLimit}
               value={claimValue}
               onChange={(event) => setClaimValue(event.target.value)}
             />

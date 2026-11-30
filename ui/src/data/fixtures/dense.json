@@ -3746,22 +3746,10 @@
       "version": 1,
       "warnings": [
         {
-          "detail": "Phase 2 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
-          "id": "group-fallback-1",
+          "detail": "The plan could not fill these phases inside the seed groups. It uses tracks from every group. No person gets the same track twice.",
+          "id": "group-fallback",
           "severity": "warn",
-          "title": "Phase 2 used the global pool"
-        },
-        {
-          "detail": "Phase 3 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
-          "id": "group-fallback-2",
-          "severity": "warn",
-          "title": "Phase 3 used the global pool"
-        },
-        {
-          "detail": "Phase 4 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
-          "id": "group-fallback-3",
-          "severity": "warn",
-          "title": "Phase 4 used the global pool"
+          "title": "Phases 2–4 used tracks from every group"
         }
       ]
     },
@@ -6056,6 +6044,9 @@
       ],
       "eventName": "Winter Tracker Marathon",
       "eventState": "Active",
+      "posts": [
+        "Winter Tracker Marathon — reveal\n**SUENNZ** (SUENNZ)\nStarted by Zeynep · edited by Sofía, Remy, Priya, Ada\n**SV76T6** (SV76T6)\nStarted by Sofía · edited by Remy, Priya, Noor, Elif, Bruno\n**S98FMF** (S98FMF)\nStarted by Remy · edited by Priya, Noor, Tomáš, Zeynep, Jonas\n**SUDJCA** (SUDJCA)\nStarted by Lena K · edited by Jonas, Mateus, Ilya, Hana, Tomáš\n**SZCHAD** (SZCHAD)\nStarted by Hana · edited by Kwame, Ilya, Jonas, Lena K\n**SKZX55** (SKZX55)\nStarted by Elif · edited by Aiko, Farah, Ada, Jonas, Priya\n**SEGV99** (SEGV99)\nStarted by Gustav · edited by Hana, Lena K, Kwame, Priya, Noor\n**S37GD2** (S37GD2)\nStarted by Tomáš · edited by Noor, Sofía, Zeynep, Ilya\n**SA5BPJ** (SA5BPJ)\nStarted by Ilya · edited by Mateus, Jonas, Gustav, Sofía\n**SP6SB8** (SP6SB8)\nStarted by Kwame · edited by Lena K, Hana, Mateus, Gustav\n**SCZ7MH** (SCZ7MH)\nStarted by Noor · edited by Tomáš, Zeynep, Remy · 1 skipped turn\n**SBXSS7** (SBXSS7)\nStarted by Ada · edited by Chiara, Dmitri, Remy · 1 skipped turn\n**SG9DBL** (SG9DBL)\nStarted by Priya · edited by Zeynep, Tomáš, Sofía, Bruno\n**SEQENQ** (SEQENQ)\nStarted by Bruno · edited by Ada, Chiara, Aiko, Mateus, Kwame\n**SUS8PW** (SUS8PW)\nStarted by Dmitri · edited by Bruno, Ada, Farah, Chiara\n**SCRMCZ** (SCRMCZ)\nStarted by Chiara · edited by Farah, Bruno, Elif, Tomáš, Ada\n**SZLTRR** (SZLTRR)\nStarted by Farah · edited by Dmitri, Aiko, Chiara, Noor\n**SXPNS2** (SXPNS2)\nStarted by Mateus · edited by Gustav, Kwame, Lena K, Farah, Aiko\n**SHCB7Z** (SHCB7Z)\nStarted by Jonas · edited by Ilya, Gustav, Hana, Aiko, Mateus\n**S3HP9J** (S3HP9J)\nStarted by Aiko · edited by Elif, Dmitri, Bruno, Kwame, Remy"
+      ],
       "publishBlockers": [
         {
           "message": "Round 6, track S37GD2: no final file from Lena K.",

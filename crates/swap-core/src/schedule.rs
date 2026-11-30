@@ -1269,6 +1269,35 @@ mod tests {
         }
     }
 
+    // scenario: A default classic event runs N total rounds
+    #[test]
+    fn a_default_classic_event_runs_n_total_rounds() {
+        let people = people(6);
+        let tracks = tracks(&people);
+        // The default classic length is N-1 exchange rounds after the seed
+        // round, so 6 people run 5 exchanges and 6 total rounds.
+        let exchange_rounds = people.len() as u32 - 1;
+        assert_eq!(exchange_rounds, 5);
+        let schedule = Schedule::generate(&people, &tracks, exchange_rounds, 42).unwrap();
+        assert_eq!(schedule.rounds, 5);
+        assert_eq!(1 + schedule.rounds, 6);
+        assert_valid(&schedule, &people, &tracks);
+        // Full N-1 exposure: every track reaches every eligible participant.
+        for spec in &tracks {
+            let holders: HashSet<&ParticipantId> = schedule
+                .assignments
+                .iter()
+                .filter(|assignment| assignment.track == spec.code)
+                .map(|assignment| &assignment.participant)
+                .collect();
+            let eligible: HashSet<&ParticipantId> = people
+                .iter()
+                .filter(|person| **person != spec.owner)
+                .collect();
+            assert_eq!(holders, eligible, "coverage for {}", spec.code.0);
+        }
+    }
+
     #[test]
     fn a_small_event_is_valid() {
         let people = people(3);

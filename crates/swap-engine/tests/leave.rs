@@ -609,7 +609,7 @@ async fn a_confirm_within_15_minutes_leaves_with_one_leave_dm() {
         .collect();
     assert_eq!(
         to_leaver,
-        vec!["You left the swap. The bot won't message you again.".to_string()]
+        vec!["Leave Swap: You left the swap. The bot won't message you again.".to_string()]
     );
     assert!(discord.sent_files().is_empty());
 }
@@ -781,7 +781,7 @@ async fn the_restore_dm_asks_for_consent_and_confirm_restores() {
         .unwrap();
     assert_eq!(
         last.message.content,
-        "Welcome back. You get your planned turns again from the next round that opens."
+        "Leave Swap: Welcome back. You get your planned turns again from the next round that opens."
     );
 }
 

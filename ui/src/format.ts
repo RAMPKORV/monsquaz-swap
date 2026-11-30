@@ -107,6 +107,17 @@ export function formatDay(epochSecs: number, zone?: string): string {
   return `${p.day} ${p.month}`;
 }
 
+/**
+ * Audit prose writes a round as words: "R3" and "R01" become "Round 3" and
+ * "Round 1". The planner grid keeps its compact code, R01..RN.
+ */
+export function roundWords(text: string): string {
+  return text.replace(
+    /\bR(\d{1,2})\b/g,
+    (_match, round: string) => `Round ${Number(round)}`,
+  );
+}
+
 /** A relative time: "in 6h", "42 min ago", "in 3 d", or "now". */
 export function formatRelative(
   epochSecs: number,

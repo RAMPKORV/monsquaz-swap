@@ -37,7 +37,7 @@ use crate::leave::{
     leave_confirm_token, leave_event,
 };
 use crate::preferences::{
-    LIMIT_FIELD, MAX_TRACKS, TITLE_FIELD, ZoneChoice, extend_buttons, limit_buttons,
+    LIMIT_FIELD, MAX_TRACKS, TITLE_FIELD, ZoneChoice, change_limit_button, extend_buttons,
     limit_confirmation, limit_modal, limit_picker, maximum_tracks, minimum_tracks, owned,
     parse_extend_ask_token, parse_extend_token, parse_limit, picks_tracks, region_buttons,
     set_participant_timezone, set_participant_tracks, split_owner, status_buttons, title_buttons,
@@ -1128,9 +1128,8 @@ impl InboundService {
         let settings: EventSettings =
             serde_json::from_str(&event.settings_json).unwrap_or_default();
         let picks = picks_tracks(&settings);
-        // The join DM and the picker read the same bounds, so a person never
+        // The join DM and the picker read the same bound, so a person never
         // sees two different numbers for one event.
-        let minimum = minimum_tracks(&settings);
         let maximum = maximum_tracks(&settings);
         let max_handoffs = participant
             .as_ref()
@@ -1197,17 +1196,17 @@ impl InboundService {
         // The pack DM owns the seed ask, so the join DM must not repeat it.
         // This keeps the pack and its ask ahead of any seed receipt.
         let pack_ask = self.enqueue_pack_after_join(&event.id, user_id, self.now())?;
+        // One control, and no question (MSW-251). The person decides later,
+        // from this DM or from /swap status.
         let buttons = if picks {
-            limit_buttons(&event.id, user_id)
+            change_limit_button(&event.id, user_id)
         } else {
             Vec::new()
         };
         let cap = if !picks {
             "The host sets how many tracks you edit.".to_string()
-        } else if minimum == maximum {
-            format!("You will edit {maximum} tracks.")
         } else {
-            format!("You will edit up to {maximum} tracks; the lowest is {minimum}.")
+            format!("You will edit up to {maximum} tracks. Change that any time with /swap status.")
         };
         let content = if pack_ask {
             format!(
@@ -1216,6 +1215,7 @@ impl InboundService {
         } else {
             format!("You're in. Send your seed here: {seed}. {cap}")
         };
+        let content = crate::copy::name_event(&event.name, &content);
         if let Ok(message_id) = self
             .discord
             .send_dm(
@@ -2016,6 +2016,11 @@ impl InboundService {
         user_id: &str,
     ) -> Result<Option<(String, Vec<Button>)>, String> {
         let db = self.lock();
+        let event_name = EventRepo::get(db.conn(), event_id)
+            .ok()
+            .flatten()
+            .map(|event| event.name)
+            .unwrap_or_default();
         let Some(assignment) = AssignmentRepo::latest_for_participant(db.conn(), event_id, user_id)
             .map_err(|error| error.to_string())?
         else {
@@ -2040,7 +2045,10 @@ impl InboundService {
                     .unwrap_or(true);
                 let title = title.unwrap_or_else(|| "untitled".to_string());
                 Ok(Some((
-                    format!("Your track: {title}. Due <t:{due_at}:f>"),
+                    crate::copy::name_event(
+                        &event_name,
+                        &format!("Your track: {title}. Due <t:{due_at}:f>"),
+                    ),
                     crate::preferences::track_card_buttons(
                         event_id,
                         &assignment.id,
@@ -2052,12 +2060,14 @@ impl InboundService {
                 )))
             }
             swap_core::AssignmentStatus::Submitted => {
+                // Name the edit, so the card never reads as the seeded track
+                // that someone else finished (MSW-251).
                 let content = match title {
-                    Some(title) => format!("Your track: {title} is in."),
-                    None => "Your track is in.".to_string(),
+                    Some(title) => format!("Your edit of {title} is in."),
+                    None => format!("Your edit of track {} is in.", assignment.track_code),
                 };
                 Ok(Some((
-                    content,
+                    crate::copy::name_event(&event_name, &content),
                     crate::preferences::track_card_closed_buttons(event_id, &assignment.track_code),
                 )))
             }
@@ -2156,7 +2166,7 @@ impl InboundService {
         let message = OutboundMessage {
             selects: Vec::new(),
             nonce: None,
-            content: status_text(&view),
+            content: crate::copy::name_event(&event.name, &status_text(&view)),
             buttons: status_buttons(&event.id, user_id, event.state, &settings),
         };
         let key = format!("participant.status.{user_id}");
@@ -2567,7 +2577,7 @@ impl InboundService {
                 buttons: buttons.clone(),
             }
         };
-        let queued = {
+        let (queued, event_name) = {
             let db = self.lock();
             let event = EventRepo::open_for_user(db.conn(), user_id)
                 .and_then(|event| match event {
@@ -2575,11 +2585,15 @@ impl InboundService {
                     None => EventRepo::signup_event(db.conn()),
                 })
                 .map_err(|error| error.to_string());
-            event.and_then(|event| match event {
-                Some(event) => enqueue_pending(db.conn(), &event.id, &delivery, self.now())
-                    .map_err(|error| error.to_string()),
-                None => Ok(false),
-            })
+            match event {
+                Ok(Some(event)) => (
+                    enqueue_pending(db.conn(), &event.id, &delivery, self.now())
+                        .map_err(|error| error.to_string()),
+                    event.name,
+                ),
+                Ok(None) => (Ok(false), String::new()),
+                Err(error) => (Err(error), String::new()),
+            }
         };
         match queued {
             Ok(true) => self.wake.notify_one(),
@@ -2593,7 +2607,7 @@ impl InboundService {
                         &DiscordUserId::new(user_id),
                         OutboundMessage {
                             selects: Vec::new(),
-                            content: content.to_string(),
+                            content: crate::copy::name_event(&event_name, content),
                             buttons,
                             nonce: None,
                         },

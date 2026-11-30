@@ -138,7 +138,7 @@ named command. IDs are stable.
 |---|---|---|---|
 | REQ-JOIN-001 | must | A guild member SHALL join by submitting a valid seed file and accepting the rules; joining without a seed is allowed but does not make them a participant. | `join_and_seed.feature` |
 | REQ-JOIN-002 | must | Joining SHALL include a DM handshake; if DMs are blocked, the bot SHALL offer a host-approved private-thread fallback. | `join_and_seed.feature` |
-| REQ-JOIN-003 | must | The signup SHALL collect timezone, max handoffs, optional away dates, and notification preferences. | `join_and_seed.feature` |
+| REQ-JOIN-003 | must | The signup SHALL record timezone, max handoffs, optional away dates, and notification preferences. The join DM SHALL NOT ask for the claim cap or the timezone; it SHALL state the cap and offer one Change limit button. | `join_and_seed.feature` |
 | REQ-JOIN-004 | must | When the host locks the roster, signed-up people without a valid seed SHALL become fill-ins by default (configurable). | `join_and_seed.feature` |
 | REQ-JOIN-005 | must | A participant SHALL leave at any time after one confirmation. A claimed or overdue track SHALL become skipped_after_claim and count as seen. An unclaimed offer SHALL become skipped_before_claim and SHALL NOT count as seen. The track SHALL return unchanged. The seed SHALL stay in the event. Past credits SHALL keep the name. Future planned turns SHALL become gaps and SHALL NOT be removed. | `join_and_seed.feature` |
 | REQ-JOIN-006 | must | Only the host SHALL start a return. The person SHALL confirm it. A confirmed return SHALL make the person active with their previous readiness and role, and SHALL give planned turns from the next round that opens. A skipped turn SHALL stay skipped. The invitation SHALL expire after 7 days. In schedule review, a confirmed return SHALL void the draft plan and the host SHALL generate the schedule again. | `join_and_seed.feature` |
@@ -198,7 +198,7 @@ named command. IDs are stable.
 | ID | Pri | Requirement | Verification |
 |---|---|---|---|
 | REQ-DEADLINE-001 | must | Deadlines SHALL be soft by default: reminders and a host alert, never a silent automatic transfer. | `deadlines_and_extensions.feature` |
-| REQ-DEADLINE-002 | must | Reminders SHALL fire at 50%, 80%, and 95% of the window plus at the deadline, respecting local quiet hours. | `deadlines_and_extensions.feature` |
+| REQ-DEADLINE-002 | must | Reminders SHALL fire at 50%, 80%, and 95% of the window plus at the deadline, respecting local quiet hours. When quiet hours defer a step, the bot SHALL send the latest step once and SHALL say that quiet hours deferred it. | `deadlines_and_extensions.feature` |
 | REQ-DEADLINE-003 | must | A participant SHALL request +1h/+6h/+12h; the first request auto-approves up to 6h; max 2 per assignment; the host can override. | `deadlines_and_extensions.feature` |
 | REQ-DEADLINE-004 | must | The host SHALL be able to extend one person, extend the round, pause the event, skip, fill, or advance, each with an audit entry. Event pause: decided, building in MSW-113 (D-055). | `deadlines_and_extensions.feature` |
 | REQ-DEADLINE-005 | should | A bot outage SHALL be visible, and deadlines SHALL be extendable by the outage duration; DM messages sent while offline SHALL be reconciled on reconnect. | `ops.feature` |

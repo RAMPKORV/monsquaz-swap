@@ -78,9 +78,9 @@ describe("starter pack upload errors", () => {
 
   it("shows a locked pack cause without the different-file hint", async () => {
     const alert = await uploadFailingWith(
-      "MSW-PACK-005: The pack locked on 14 Nov, 23:13 when Round 1 opened, and this event keeps it, so use a new event to change it.",
+      "MSW-PACK-005: The starter pack locked on 14 Nov, 23:13 when Round 1 opened, and this event keeps it, so use a new event to change it.",
     );
-    expect(alert).toHaveTextContent("The pack locked on 14 Nov, 23:13");
+    expect(alert).toHaveTextContent("The starter pack locked on 14 Nov, 23:13");
     expect(alert).toHaveTextContent("MSW-PACK-005");
     expect(alert.textContent).not.toContain("choose a different file");
     expect(alert.textContent).not.toContain("Try again");

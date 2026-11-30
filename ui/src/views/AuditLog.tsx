@@ -9,6 +9,7 @@ import {
   Skeleton,
 } from "../components";
 import { Icon } from "../icons";
+import { roundWords } from "../format";
 
 export function AuditLogView({
   entries,
@@ -46,7 +47,13 @@ export function AuditLogView({
       const matchesAction = action === "all" || entry.action === action;
       const matchesQuery =
         needle.length === 0 ||
-        [entry.actor, entry.action, entry.subject, entry.reason, entry.code]
+        [
+          entry.actor,
+          entry.action,
+          roundWords(entry.subject),
+          roundWords(entry.reason),
+          entry.code,
+        ]
           .join(" ")
           .toLowerCase()
           .includes(needle);
@@ -230,7 +237,7 @@ export function AuditLogView({
                         {entry.subject ? (
                           <>
                             <span className="cell-label">Subject</span>
-                            <span className="cell-subject">{entry.subject}</span>
+                            <span className="cell-subject">{roundWords(entry.subject)}</span>
                           </>
                         ) : null}
                       </td>
@@ -244,7 +251,7 @@ export function AuditLogView({
                         {entry.reason ? (
                           <>
                             <span className="cell-label">Reason</span>
-                            {entry.reason}
+                            {roundWords(entry.reason)}
                           </>
                         ) : null}
                       </td>
@@ -276,7 +283,7 @@ export function AuditLogView({
             </Button>
           }
         >
-          <p className="audit-detail__reason">{openEntry.reason}</p>
+          <p className="audit-detail__reason">{roundWords(openEntry.reason)}</p>
           <dl className="audit-detail">
             <div>
               <dt>Actor</dt>
@@ -284,7 +291,7 @@ export function AuditLogView({
             </div>
             <div>
               <dt>Subject</dt>
-              <dd>{openEntry.subject}</dd>
+              <dd>{roundWords(openEntry.subject)}</dd>
             </div>
             <div>
               <dt>Time</dt>

@@ -176,12 +176,12 @@ export async function seedPeople(
 export async function lockRosterAndPlan(page: Page): Promise<void> {
   await page.reload();
   await page
-    .getByRole("button", { name: /^(Lock roster|Close seed (intake|round) and lock roster)$/ })
+    .getByRole("button", { name: "Close joining" })
     .first()
     .click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Close and lock roster", exact: true })
+    .getByRole("button", { name: "Close joining", exact: true })
     .click();
   await expect(page.locator(".toast")).toContainText("Seed round closed");
   await page.getByRole("button", { name: "Open schedule planner" }).click();

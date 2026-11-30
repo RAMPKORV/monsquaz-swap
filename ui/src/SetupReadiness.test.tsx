@@ -125,6 +125,20 @@ describe("Setup Review readiness", () => {
     expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
   });
 
+  it("says seed intake for a queue event with no pack", async () => {
+    setUrl("?demo=1&view=setup&step=review&state=seed-setup&mode=Async");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Event setup" });
+
+    const list = readinessList();
+    expect(
+      within(list).getByText(
+        "Not uploaded. Upload it before you open seed intake.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(list).queryByText(/Round 1/)).toBeNull();
+  });
+
   it("says the pack is added after a new event is created", async () => {
     setUrl("?demo=1&view=setup&state=empty&readiness=ready");
     render(<App />);

@@ -1,3 +1,6 @@
+/* ------------------------------------------------------ round patterns */
+
+/* One column set for every row, so each round's cells have the same width. */
 .rounds__list {
   display: grid;
   grid-template-columns: 88px minmax(0, 1fr) auto;
@@ -136,6 +139,4 @@
 .facts__zone svg {
   flex: none;
 }
-
-/* ---------------------------------------------------- people row actions */
 

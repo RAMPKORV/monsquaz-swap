@@ -2,7 +2,7 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 370 scenarios. Mapped: 265. Pending: 105. Exempt: 0.
+Total: 370 scenarios. Mapped: 272. Pending: 98. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
@@ -11,17 +11,17 @@ Total: 370 scenarios. Mapped: 265. Pending: 105. Exempt: 0.
 | `core_invariants.feature` (cucumber) | 6 | 6 | 0 | 0 |
 | `deadlines_and_extensions.feature` | 25 | 15 | 10 | 0 |
 | `delivery.feature` | 17 | 10 | 7 | 0 |
-| `files.feature` | 10 | 1 | 9 | 0 |
+| `files.feature` | 10 | 4 | 6 | 0 |
 | `fill_ins.feature` | 29 | 28 | 1 | 0 |
 | `groups.feature` | 15 | 8 | 7 | 0 |
 | `host_ui.feature` | 21 | 21 | 0 | 0 |
 | `join_and_seed.feature` | 50 | 37 | 13 | 0 |
 | `ops.feature` | 74 | 65 | 9 | 0 |
 | `participation.feature` | 11 | 8 | 3 | 0 |
-| `privacy.feature` | 8 | 2 | 6 | 0 |
+| `privacy.feature` | 8 | 3 | 5 | 0 |
 | `reveal.feature` | 20 | 9 | 11 | 0 |
 | `scheduling.feature` | 15 | 9 | 6 | 0 |
-| `security.feature` | 10 | 3 | 7 | 0 |
+| `security.feature` | 10 | 6 | 4 | 0 |
 
 ## Unmapped scenarios
 
@@ -77,10 +77,7 @@ Total: 370 scenarios. Mapped: 265. Pending: 105. Exempt: 0.
 - The pack check reports an unknown sample (pending)
 - Added instruments and altered pack samples are allowed (pending)
 - An oversized file uses the fallback (pending)
-- A corrupt file is rejected (pending)
 - The bot downloads an external link (pending)
-- A stored file has a stable identity (pending)
-- The host previews a module (pending)
 
 ### `fill_ins.feature`
 
@@ -133,7 +130,6 @@ Total: 370 scenarios. Mapped: 265. Pending: 105. Exempt: 0.
 ### `privacy.feature`
 
 - Joining records consent (pending)
-- Telemetry is off by default (pending)
 - Diagnostics are redacted (pending)
 - Backups expire (pending)
 - The album license is stated (pending)
@@ -164,10 +160,7 @@ Total: 370 scenarios. Mapped: 265. Pending: 105. Exempt: 0.
 
 ### `security.feature`
 
-- The token never reaches the UI or a log (pending)
-- File bytes never cross the IPC boundary (pending)
 - An executable is blocked (pending)
-- An archive bomb is refused (pending)
 - A parser crash does not crash the app (pending)
 - The bot uses no privileged intents or self-bot (pending)
 - A co-host mapping view is audited (pending)

@@ -157,10 +157,11 @@ test("Nora hosts a classic chiptune swap from launch to ZIP", async ({
     }
     const lockDialog = page.getByRole("dialog");
     const closeLock = lockDialog.getByRole("button", {
-      name: /^(Close and lock roster|Lock roster)$/,
+      name: /^(Close joining|Close and lock roster|Lock roster)$/,
     });
     await closeLock.first().click();
-    await expect(page.locator(".toast")).toContainText("Seed round closed");
+    // The toast is brief; the state it names is the assertion.
+    await expect(page.getByText(/Round 1 complete/)).toBeVisible();
     await snap(page, "roster-locked");
 
     // Generate and lock the schedule.
@@ -340,11 +341,10 @@ test("Nora hosts a classic chiptune swap from launch to ZIP", async ({
       page.getByRole("button", { name: "Reveal event" }),
     ).toBeVisible({ timeout: 30_000 });
     await snap(page, "all-rounds-done");
-    // The mission path publishes through its own dialog, which never mentions
-    // titles. Capture it, then use the Reveal tab, which warns.
+    // MSW-254: mission control and the Reveal tab open the one publish dialog.
     await page.getByRole("button", { name: "Reveal event" }).click();
     await expect(
-      page.getByRole("dialog", { name: "Reveal the event?" }),
+      page.getByRole("dialog", { name: "Publish the reveal?" }),
     ).toBeVisible();
     await snap(page, "reveal-confirm-mission");
     await page
@@ -385,18 +385,24 @@ test("Nora hosts a classic chiptune swap from launch to ZIP", async ({
         await snap(page, "publish-untitled-list");
       }
       await nameIt.first().click();
-      await page.locator("#reveal-title").fill("Chiptune Sunrise");
+      const titleField = publishDialog.getByLabel(/^Title for track \d+$/);
+      await titleField.fill("Chiptune Sunrise");
       await snap(page, "reveal-title-entered");
-      await page.getByRole("button", { name: "Save title" }).click();
-      await expect(page.locator(".toast")).toContainText("title saved");
+      await publishDialog.getByRole("button", { name: "Save title" }).click();
+      // The named row leaves the warning list; the dialog stays open.
+      await expect(titleField).toBeHidden();
       await snap(page, "reveal-title-saved");
       await page.getByRole("button", { name: "Publish reveal" }).click();
     }
     await snap(page, "publish-dialog-again");
-    await page
+    // The title branch already published from the dialog. Publish here only
+    // when no untitled track needed a name first.
+    const publishOnce = page
       .getByRole("dialog", { name: "Publish the reveal?" })
-      .getByRole("button", { name: "Publish reveal" })
-      .click();
+      .getByRole("button", { name: "Publish reveal" });
+    if ((await publishOnce.count()) > 0) {
+      await publishOnce.click();
+    }
     await expect(page.getByText("Published", { exact: true })).toBeVisible({
       timeout: 30_000,
     });

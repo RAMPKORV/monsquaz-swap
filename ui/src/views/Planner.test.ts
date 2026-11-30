@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { infeasibleFix, planChip } from "./Planner";
 
 describe("planChip", () => {
+  // scenario: A committed schedule shows its empty cells
   it("never says Locked without the empty-cell count", () => {
     expect(
       planChip({

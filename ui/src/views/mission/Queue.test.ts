@@ -131,6 +131,7 @@ describe("buildQueue", () => {
       build({ ...base, bot: { ...base.bot!, status: "Reconnecting" } }),
     ).toEqual([]);
   });
+  // scenario: A late seed explains the extra claim
 
   // scenario: A late async seed waits for host review
   it("asks the host to review an async late seed with its quotas", () => {

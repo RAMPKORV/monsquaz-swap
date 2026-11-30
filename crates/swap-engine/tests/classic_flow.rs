@@ -235,7 +235,7 @@ impl DeliveryPreparer for RejectingPreparer {
     }
 }
 
-// scenario: Metadata is scrubbed and checked
+// scenario: Audio tags are removed before delivery
 #[test]
 fn a_prepared_seed_keeps_the_original_and_delivers_the_scrub() {
     let directory = tempfile::tempdir().unwrap();
@@ -402,6 +402,7 @@ fn a_delivered_audio_seed_has_no_tags_and_an_opaque_name() {
     }
     assert_eq!(delivered, 3);
 }
+// scenario: A zip seed or edit is refused
 
 #[test]
 fn a_zip_seed_is_refused_even_when_an_old_event_allows_zip() {
@@ -488,7 +489,6 @@ fn a_failed_preparation_does_not_store_a_seed() {
     );
 }
 
-// scenario: The reveal is refused while work is pending
 #[tokio::test]
 async fn the_classic_loop_reaches_a_reveal() {
     let fixture = Fixture::new(4, 0);
@@ -647,6 +647,9 @@ async fn the_classic_loop_reaches_a_reveal() {
             && !message.message.content.to_lowercase().contains("sha")
     }));
 }
+// scenario: Each participant gets the reveal and their own credits in a DM
+// scenario: A second publish sends no second reveal DM
+// scenario: A person who left gets no reveal DM
 
 // The reveal reaches every remaining participant in one DM. It names the
 // tracks they edited with their titles and where the album is. A person who
@@ -2299,6 +2302,9 @@ async fn the_deadline_tick_is_idempotent_and_marks_overdue_without_moving_the_tr
             .eq(&0)
     );
 }
+// scenario: A progress reminder names the action
+// scenario: A clock jump delivers each missed reminder once
+// scenario: Reminders follow the percentage ladder
 
 #[tokio::test]
 async fn the_reminder_ladder_sends_each_step_once_in_order() {
@@ -3889,6 +3895,7 @@ fn a_deadline_that_passes_after_an_extension_opens_a_fresh_decision() {
     assert!(open_decisions(&fixture.db, EVENT).unwrap().is_empty());
     assert!(open_round(&fixture.db, EVENT, 1, new_due + 3).is_ok());
 }
+// scenario: A round with an unresolved turn does not close
 
 #[test]
 fn a_round_with_an_expired_turn_does_not_close_until_the_host_passes_it() {
@@ -4464,8 +4471,9 @@ fn seed_post(effects: &[Effect]) -> String {
         })
         .expect("the seed round posts instructions")
 }
-
 // scenario: A no-pack event opens without a pack
+
+// scenario: A no-pack event refuses a pack
 #[test]
 fn a_no_pack_event_opens_without_a_pack_and_refuses_one() {
     let directory = tempfile::tempdir().unwrap();
@@ -4798,6 +4806,7 @@ fn flexible_participation_keeps_earliest_rounds_and_reports_gaps() {
         EventState::Active
     );
 }
+// scenario: The host confirms the empty cells before the lock
 
 /// MSW-217: a gap names the round and the track, and the default lock refuses
 /// it. The host can accept the empty cells with one explicit confirmation.
@@ -5462,6 +5471,7 @@ fn a_fill_in_covers_a_stranded_track_and_keeps_the_invariants() {
         Err(EngineError::FillInNotEligible(_))
     ));
 }
+// scenario: The reveal ZIP names the file and says where it saved it
 
 #[test]
 fn the_reveal_zip_carries_the_tracks_and_credits() {
@@ -6365,6 +6375,7 @@ fn the_host_cannot_add_a_file_without_an_active_turn() {
     .unwrap_err();
     assert!(matches!(refused, EngineError::NoActiveAssignment));
 }
+// scenario: A second add of the same file is refused
 
 // Proposed scenario (MSW-201, not mapped until the Gherkin is approved):
 // A second add of the same file is refused
@@ -6415,6 +6426,7 @@ fn a_duplicate_host_add_is_refused() {
         "That file is already the current version."
     );
 }
+// scenario: The host adds a file for a participant
 
 // Proposed scenario (MSW-201, not mapped until the Gherkin is approved):
 // A host add goes through the same intake as a participant upload

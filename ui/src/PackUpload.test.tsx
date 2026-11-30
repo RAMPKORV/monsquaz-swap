@@ -119,6 +119,7 @@ describe("starter pack picker", () => {
       delete (window as unknown as Record<string, unknown>).__TAURI_INTERNALS__;
     }
   }
+  // scenario: The pack picker offers a zip and one module for a template pack
 
   it("offers a zip or one module for the starter pack", async () => {
     const extensions = await chosenExtensions();
@@ -128,10 +129,12 @@ describe("starter pack picker", () => {
     expect(extensions).not.toContain("rar");
     expect(extensions).not.toContain("mp3");
   });
+  // scenario: The pack picker offers one zip for a samples-only pack
 
   it("offers only a zip for the samples-only pack", async () => {
     expect(await chosenExtensions("Samples only")).toEqual(["zip"]);
   });
+  // scenario: The pack picker offers a module and an audio track for a reference pack
 
   it("offers a module or an audio track for the reference track", async () => {
     const extensions = await chosenExtensions("Reference track");

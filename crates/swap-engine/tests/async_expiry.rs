@@ -501,6 +501,7 @@ fn the_default_rule_never_returns_an_expired_pair() {
             .is_some()
     );
 }
+// scenario: The claim reminder names both answers
 
 // scenario: The bot reminds the participant to claim
 #[tokio::test]

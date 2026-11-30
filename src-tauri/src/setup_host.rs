@@ -989,6 +989,7 @@ mod tests {
     fn settings() -> SettingsDto {
         SettingsDto::default()
     }
+    // scenario: The app checks a pasted token without a button
 
     #[tokio::test]
     async fn validation_returns_the_identity_and_invite_url() {

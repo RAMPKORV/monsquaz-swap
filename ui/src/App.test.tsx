@@ -204,6 +204,7 @@ describe("App", () => {
     expect(screen.queryByText("Gateway")).not.toBeInTheDocument();
     expect(screen.queryByText("Not started")).not.toBeInTheDocument();
   });
+  // scenario: The app shows one bot state on every surface
 
   it("reports one bot state on the pill, the chip, the bot row, and the restore card", async () => {
     const cases = [
@@ -477,6 +478,7 @@ describe("App", () => {
       screen.queryByRole("button", { name: /choose a fill-in/ }),
     ).toBeNull();
   });
+  // scenario: The host uses a participant menu from the keyboard
 
   it("drives the row menu from the keyboard", async () => {
     setUrl("?demo=1&view=people");
@@ -1054,7 +1056,7 @@ describe("App", () => {
     ).toBeDisabled();
   });
 
-  // scenario: The join phase starts with the copy action
+  // scenario: The join phase closes joining from its primary action
   it("copies the join instructions during the join phase", async () => {
     setUrl("?demo=1&state=join-phase&view=mission");
     render(<App />);
@@ -1077,6 +1079,7 @@ describe("App", () => {
       expect.stringContaining("3. Make one track from the starter pack"),
     );
   });
+  // scenario: The join card closes on the seed deadline
 
   it("closes the join card when the seed deadline passed", async () => {
     setUrl("?demo=1&state=join-closed&view=mission");
@@ -1098,6 +1101,7 @@ describe("App", () => {
       within(next).getByRole("button", { name: "Close joining" }),
     ).toHaveClass("button--primary");
   });
+  // scenario: A closed join card shows no join step
 
   it("never sells a join the event does not offer", async () => {
     for (const state of [
@@ -1125,6 +1129,7 @@ describe("App", () => {
       unmount();
     }
   });
+  // scenario: The join card closes when every seed is in
 
   it("says when no seed has arrived and when every seed is in", async () => {
     setUrl("?demo=1&state=join-empty&view=mission");
@@ -1173,6 +1178,7 @@ describe("App", () => {
       await screen.findByText(/the bot would post the re-join note now/),
     ).toBeInTheDocument();
   });
+  // scenario: The join phase closes joining from its primary action
 
   it("closes joining from the join phase after one confirmation", async () => {
     setUrl("?demo=1&state=join-phase&view=mission");
@@ -1198,6 +1204,7 @@ describe("App", () => {
       within(dialog).getByText(/New participants cannot join after this/),
     ).toBeInTheDocument();
   });
+  // scenario: The irreversible late-seed choice is not the default
 
   it("puts the one primary action in the next step", async () => {
     setUrl("?demo=1&state=join-late&view=mission");
@@ -1451,6 +1458,7 @@ describe("App", () => {
       screen.queryByText("The app could not load your event data."),
     ).not.toBeInTheDocument();
   });
+  // scenario: A new install shows the first-run guidance
 
   it("shows the first-run state", async () => {
     setUrl("?demo=1&state=empty");
@@ -1469,6 +1477,7 @@ describe("App", () => {
       await screen.findByRole("heading", { name: "Connect the Discord bot" }),
     ).toBeInTheDocument();
   });
+  // scenario: An event screen in a new install shows the create path
 
   it("never shows an error for an event screen without an event", async () => {
     setUrl("?demo=1&view=mission&state=empty");
@@ -2872,6 +2881,7 @@ describe("App", () => {
     // The header says it is published; no second banner repeats it.
     expect(screen.queryByText(/The reveal is public\./)).toBeNull();
   });
+  // scenario: The mission reveal and the reveal show use one publish dialog
 
   it("takes the host from the publish dialog to the comments", async () => {
     setUrl("?demo=1&view=reveal&state=reveal-ready&stream=0&dialog=publish");
@@ -2894,6 +2904,7 @@ describe("App", () => {
     expect(screen.queryByText("Untitled")).toBeNull();
     expect(screen.getAllByText("Untitled track").length).toBeGreaterThan(1);
   });
+  // scenario: The reveal is refused while work is pending
 
   it("leads with the album, then one action per blocked turn", async () => {
     setUrl("?demo=1&view=reveal&stream=0&state=dense");
@@ -3290,6 +3301,7 @@ describe("async queue", () => {
       await screen.findByText("Wave dispatched. 4 offers queued."),
     ).toBeInTheDocument();
   });
+  // scenario: A late seed explains the extra claim
 
   it("explains a late seed's quota against the claim cap", async () => {
     setUrl("?demo=1&state=async-late&view=mission");
@@ -3402,6 +3414,7 @@ describe("async queue", () => {
       within(dialog).getByRole("button", { name: "Start list (1)" }),
     ).toBeEnabled();
   });
+  // scenario: The fill-in review offers no pass for a turn that cannot be passed
 
   // scenario: The fill-in review explains a track that no one can take
   it("explains an empty candidate list and offers the real escapes", async () => {
@@ -3480,6 +3493,7 @@ describe("async queue", () => {
       within(dialog).getByText("No one can take this track now."),
     ).toBeInTheDocument();
   });
+  // scenario: A pass of a stranded track needs a confirm
 
   it("passes a stranded track unchanged after the confirm", async () => {
     setUrl("?demo=1&dialog=fillin&fillinFlow=host_appoints&fillinEmpty=1");
@@ -3605,6 +3619,7 @@ describe("async queue", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Dismiss all \d+ expired offers$/ }));
     expect(await screen.findByText(/host action “ignore”/i)).toBeInTheDocument();
   });
+  // scenario: The host uses a participant menu with a mouse
 
   it("keeps the participant menu in the viewport and returns focus on escape", async () => {
     setUrl("?demo=1&state=dense&view=people");

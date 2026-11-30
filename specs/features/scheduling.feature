@@ -68,12 +68,12 @@ Feature: Classic anonymous scheduling
 
   Scenario: The plan check refuses a lock with an invalid round
     Given the host generated the schedule
-    And a round of the plan leaves a person out
-    When the host locks the schedule
-    Then the app refuses the lock
-    And the app names the round
+    And a round of the plan leaves a cell empty
+    When the host chooses "Lock with empty cells"
+    Then the app names the round and the empty cell
     And the event stays in schedule review
-    And the app tells the host to generate the schedule again
+    And the app asks the host to confirm that the cell stays empty
+    And the app locks the schedule only after the host confirms
 
   @pending
   Scenario: The plan check explains a round that cannot be complete
@@ -118,3 +118,61 @@ Feature: Classic anonymous scheduling
     When the host replans the remaining rounds with a reason
     Then the app creates a new plan version
     And the bot posts a new commitment
+
+  Scenario: The host confirms the empty cells before the lock
+    Given the host generated a flexible schedule with 2 empty cells
+    When the host chooses Lock with empty cells
+    Then the app lists every empty cell
+    And the app states that the turns do not happen
+    When the host confirms the empty cells
+    Then the app locks the schedule
+    And the audit log records the empty cells that the host confirmed
+    And the planner shows the empty cell count
+
+  Scenario: A committed schedule shows its empty cells
+    Given a locked schedule with 2 empty cells
+    When the host opens the schedule planner
+    Then the planner shows the locked state with 2 empty cells
+
+  @pending
+  Scenario: Setup saves the current event
+    Given an event in the draft state or the signup state
+    And a change to the name, the mode, or the rounds
+    When the host saves the setup
+    Then the app writes the change to that event
+    And the app creates no other event
+    And the audit log has one entry for each changed field
+
+  Scenario: A schedule change clears the plan
+    Given an event before the roster lock with a generated plan
+    When the host changes a setting that shapes the schedule
+    Then the app clears the plan
+    And the app tells the host to generate the schedule again
+
+  Scenario: A locked event refuses a core setting
+    Given an event after the roster lock
+    When the host changes a setting that is not the round length or the quiet hours
+    Then the app refuses the change with one sentence
+    And the sentence names when the setting locked
+    And the stored settings do not change
+    And the audit log has no entry
+
+  Scenario: The round length changes after the lock
+    Given an active event
+    When the host changes the round length
+    Then each round that is not open uses the new length
+    And a round that is open keeps its deadline
+    And the audit log has one entry for the round length
+    And the audit log has one entry for the shifted planned deadlines
+
+  Scenario: A change cannot break stored data
+    Given an event with seeded tracks, stored files, or a plan
+    When the host lowers the rounds below the planned rounds
+    Then the app refuses the change
+    And the app keeps the stored settings
+
+  Scenario: A revealed event no longer changes
+    Given a revealed event
+    When the host opens event setup
+    Then every setting is read-only
+    And the page states that the settings no longer change

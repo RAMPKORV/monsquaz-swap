@@ -2804,7 +2804,7 @@ def build_scenarios(world: World) -> list[Scenario]:
     scenarios.append(
         Scenario(
             id="S-JOIN-CLAIM-CAP",
-            name="The join DM asks for the claim cap and the timezone with buttons",
+            name="The join DM states the maximum and offers a lower limit",
             feature="specs/features/join_and_seed.feature",
             precondition=z3.And(
                 world.participation_mode == Participation.STRICT,

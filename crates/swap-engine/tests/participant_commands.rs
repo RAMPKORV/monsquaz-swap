@@ -322,6 +322,8 @@ async fn a_track_card_survives_a_restart_before_the_outbox_sends_it() {
         "the card arrived twice"
     );
 }
+// scenario: A claim sends one message with the next step
+// scenario: A claim sends the persistent track card
 
 #[tokio::test]
 async fn a_claim_sends_a_track_card_with_every_control() {
@@ -800,8 +802,9 @@ const REGIONS: [&str; 5] = [
     "Africa/Middle East",
     "Skip",
 ];
+// scenario: A member who presses nothing keeps the maximum
 
-// scenario: The join DM asks for the claim cap and the timezone with buttons
+// scenario: The join DM states the maximum and offers a lower limit
 #[tokio::test]
 async fn join_offers_two_choices_and_keeps_maximum_by_default() {
     let (service, discord, db, _directory) = service(signup_open());
@@ -845,6 +848,8 @@ async fn join_offers_two_choices_and_keeps_maximum_by_default() {
     assert_eq!(participant(&db, user_id).max_handoffs, 4);
     assert_eq!(claim_cap_audits(&db), 0, "the default is no change");
 }
+// scenario: The lower limit picker lists every cap up to the maximum
+// scenario: The join bounds follow the editing rounds
 
 /// The join DM and the picker read the same bounds, so one event never shows
 /// two different numbers.
@@ -940,6 +945,7 @@ async fn the_claim_cap_answer_keeps_the_join_message() {
         "no edit removes the join message"
     );
 }
+// scenario: A reconnect does not send the starter pack twice
 
 /// A person who joins twice, and a bot that restarts, get one starter pack.
 #[tokio::test]
@@ -1081,6 +1087,7 @@ async fn the_lower_limit_picker_offers_no_value_that_breaks_coverage() {
     );
     assert_eq!(picker_values(&picker), ["4"]);
 }
+// scenario: A picker choice sets the claim cap one time
 
 #[tokio::test]
 async fn a_select_sets_the_claim_cap_and_says_at_most() {
@@ -1104,6 +1111,7 @@ async fn a_select_sets_the_claim_cap_and_says_at_most() {
     assert_eq!(participant(&db, user_id).max_handoffs, 6);
     assert_eq!(claim_cap_audits(&db), 1);
 }
+// scenario: The other number form sets the claim cap one time
 
 #[tokio::test]
 async fn other_number_opens_a_modal_and_sets_the_claim_cap() {
@@ -1138,6 +1146,7 @@ async fn other_number_opens_a_modal_and_sets_the_claim_cap() {
     );
     assert_eq!(participant(&db, user_id).max_handoffs, 7);
 }
+// scenario: The claim cap form refuses text
 
 #[tokio::test]
 async fn a_bad_limit_shows_one_validation_message() {
@@ -1169,6 +1178,7 @@ async fn a_bad_limit_shows_one_validation_message() {
     );
     assert_eq!(participant(&db, user_id).max_handoffs, 4);
 }
+// scenario: The claim cap form refuses a number above the maximum
 
 #[tokio::test]
 async fn a_limit_below_the_minimum_is_refused_with_the_reason() {
@@ -1223,6 +1233,7 @@ async fn the_lower_limit_menu_uses_buttons_for_a_small_range() {
     assert!(picker.selects.is_empty());
     assert_eq!(labels(&picker.buttons), ["17", "Other number…"]);
 }
+// scenario: The member keeps the timezone with Skip
 
 // scenario: The member picks a timezone by region and zone
 #[tokio::test]
@@ -1333,6 +1344,7 @@ async fn status_offers_only_the_timezone_after_close_or_in_async() {
         ["Change timezone"]
     );
 }
+// scenario: The second status command edits the first status message
 
 #[tokio::test]
 async fn the_second_status_command_edits_the_same_message() {
@@ -1358,7 +1370,7 @@ async fn the_second_status_command_edits_the_same_message() {
     assert!(!discord.edits().is_empty());
 }
 
-// scenario: An old Change tracks button does nothing after the signups close
+// scenario: An old limit button does nothing after the signups close
 #[tokio::test]
 async fn an_old_limit_button_does_nothing_after_close() {
     let fixture = signup_open();
@@ -1390,6 +1402,7 @@ async fn an_old_limit_button_does_nothing_after_close() {
     assert_eq!(participant(&db, user_id).max_handoffs, 4);
     assert_eq!(claim_cap_audits(&db), 0);
 }
+// scenario: An old offer button changes nothing
 
 #[tokio::test]
 async fn an_old_offer_button_answers_that_the_offer_ended() {
@@ -1445,6 +1458,7 @@ async fn an_extension_button_edits_the_reminder_message() {
         answer.content
     );
 }
+// scenario: The pause confirmation states that an open offer survives
 
 #[tokio::test]
 async fn pause_says_an_open_offer_survives() {
@@ -1837,7 +1851,7 @@ async fn an_old_extension_button_without_hours_shows_the_hour_buttons() {
     assert_eq!(labels(&answer.buttons), HOURS);
 }
 
-// scenario: The extension hours are buttons
+// scenario: The deadline reminder carries one Extend button
 #[tokio::test]
 async fn a_reminder_carries_the_extend_button() {
     let fixture = started();
@@ -1870,6 +1884,8 @@ async fn a_reminder_carries_the_extend_button() {
     );
     assert_eq!(labels(&reminder.buttons), ["Extend", "Leave event"]);
 }
+// scenario: The Extend button asks before it requests an extension
+// scenario: A confirmed extension records six hours
 
 #[tokio::test]
 async fn the_reminder_extend_button_asks_then_requests_more_time() {

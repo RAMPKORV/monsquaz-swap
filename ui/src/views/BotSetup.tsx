@@ -56,11 +56,14 @@ export function BotSetupDialog({
   lockReason,
   onClose,
   onSaved,
+  replaceTokenOnOpen = false,
 }: {
   settings: HostSettings;
   lockReason: "foreign" | "lost" | "free" | "unknown" | null;
   onClose: () => void;
   onSaved: (settings: HostSettings) => void;
+  /** The restore check sends the host here to enter another bot's token. */
+  replaceTokenOnOpen?: boolean;
 }) {
   const startBlocked =
     lockReason === "foreign" ||
@@ -262,7 +265,7 @@ export function BotSetupDialog({
       settings.botConfigured &&
       new URLSearchParams(window.location.search).get("botMap") === "1",
   );
-  const [replaceToken, setReplaceToken] = useState(false);
+  const [replaceToken, setReplaceToken] = useState(replaceTokenOnOpen);
 
   useEffect(() => {
     if (!error) {
@@ -833,7 +836,7 @@ export function BotSetupDialog({
       title="Connect the Discord bot"
       labelledBy="bot-setup-title"
       initialFocusId={
-        error?.where === "token"
+        error?.where === "token" || replaceTokenOnOpen
           ? "bot-token"
           : saved
             ? "bot-test-user"
@@ -841,30 +844,45 @@ export function BotSetupDialog({
       }
       onClose={onClose}
       footer={
-        showSave ? (
-          <>
-            <Button variant="secondary" onClick={onClose}>
-              {saved && !waitingForJoin ? "Done" : "Cancel"}
-            </Button>
+        <>
+          {saved ? (
             <Button
-              variant={waitingForJoin ? "secondary" : "primary"}
-              icon="check"
-              onClick={handleSave}
-              disabled={!canSave}
-              describedBy={saveHelp ? "bot-save-help" : undefined}
+              id="bot-remove"
+              className="dialog__footer-start"
+              variant="danger"
+              icon="trash"
+              describedBy="bot-remove-help"
+              onClick={requestRemove}
+              disabled={busy !== null || confirmClear}
             >
-              {busy === "save"
-                ? "Saving…"
-                : sessionOnly
-                  ? "Save for this session"
-                  : "Save connection"}
+              Remove connection
             </Button>
-          </>
-        ) : (
-          <Button variant="secondary" onClick={onClose}>
-            Done
-          </Button>
-        )
+          ) : null}
+          {showSave ? (
+            <>
+              <Button variant="secondary" onClick={onClose}>
+                {saved && !waitingForJoin ? "Done" : "Cancel"}
+              </Button>
+              <Button
+                variant={waitingForJoin ? "secondary" : "primary"}
+                icon="check"
+                onClick={handleSave}
+                disabled={!canSave}
+                describedBy={saveHelp ? "bot-save-help" : undefined}
+              >
+                {busy === "save"
+                  ? "Saving…"
+                  : sessionOnly
+                    ? "Save for this session"
+                    : "Save connection"}
+              </Button>
+            </>
+          ) : (
+            <Button variant="secondary" onClick={onClose}>
+              Done
+            </Button>
+          )}
+        </>
       }
     >
       <p
@@ -873,7 +891,9 @@ export function BotSetupDialog({
         tabIndex={-1}
       >
         {saved
-          ? "The bot token stays on this computer. You do not need to paste it again."
+          ? replaceToken
+            ? "Enter the token for the bot account that was connected when the app made the backup. The app replaces the saved token."
+            : "The bot token stays on this computer. You do not need to paste it again."
           : token.trim().length === 0
             ? "No bot token is stored on this computer. Paste the bot token to connect Discord."
             : "Create a bot in the Discord Developer Portal, then paste its token here."}
@@ -1368,7 +1388,7 @@ export function BotSetupDialog({
         <div className="bot-remove">
           <div>
             <span className="field-label">Remove this connection</span>
-            <span className="field-help">
+            <span className="field-help" id="bot-remove-help">
               {settings.tokenStorage === "session"
                 ? "Deletes the stored token for this session and the channel choices. "
                 : "Deletes the stored token and the channel choices. "}
@@ -1376,17 +1396,6 @@ export function BotSetupDialog({
               it again. Discord messages stay on Discord.
             </span>
           </div>
-          {confirmClear ? null : (
-            <Button
-              id="bot-remove"
-              variant="danger"
-              icon="trash"
-              onClick={requestRemove}
-              disabled={busy !== null}
-            >
-              Remove connection
-            </Button>
-          )}
         </div>
       ) : null}
 

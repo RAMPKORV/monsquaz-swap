@@ -490,6 +490,24 @@ export function Dialog({
     return () => window.cancelAnimationFrame(frame);
   });
 
+  useEffect(() => {
+    const body = bodyNode.current;
+    if (!body) {
+      return;
+    }
+    // A control that takes focus must be fully visible above the footer, even
+    // at 640 px and 200% zoom (MSW-233).
+    function onFocus(event: FocusEvent) {
+      const target = event.target as HTMLElement | null;
+      if (!target || !body?.contains(target)) {
+        return;
+      }
+      target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }
+    body.addEventListener("focusin", onFocus);
+    return () => body.removeEventListener("focusin", onFocus);
+  }, []);
+
   return createPortal(
     <div className="dialog-backdrop" role="presentation">
       <div
@@ -540,7 +558,12 @@ export function Dialog({
         >
           {children}
         </div>
-        <div className="dialog__footer">{footer}</div>
+        <div className="dialog__footer">
+          {bodyOverflows ? (
+            <span className="dialog__more">Scroll for more</span>
+          ) : null}
+          {footer}
+        </div>
       </div>
     </div>,
     document.body,

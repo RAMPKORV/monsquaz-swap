@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { BotSetupDialog } from "./views/BotSetup";
 import {
@@ -408,6 +408,42 @@ describe("bot join detection", () => {
     expect(
       screen.getByRole("button", { name: "Save for this session" }),
     ).toBeEnabled();
+  });
+
+  it("keeps the remove action in the footer, outside the scrolling body", async () => {
+    open("Robin");
+    const remove = screen.getByRole("button", { name: "Remove connection" });
+    expect(remove.closest(".dialog__footer")).not.toBeNull();
+    expect(remove.closest(".dialog__body")).toBeNull();
+    expect(
+      document.getElementById(remove.getAttribute("aria-describedby") ?? ""),
+    ).toHaveTextContent(/Deletes the stored token and the channel choices/i);
+    fireEvent.click(remove);
+    expect(
+      await screen.findByRole("dialog", {
+        name: "Remove the bot connection?",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens the token field when the restore check sends the host for a new token", async () => {
+    render(
+      <BotSetupDialog
+        settings={settings("Robin")}
+        lockReason={null}
+        replaceTokenOnOpen
+        onClose={() => undefined}
+        onSaved={() => undefined}
+      />,
+    );
+    const token = await screen.findByLabelText("Bot token");
+    await waitFor(() => expect(token).toHaveFocus());
+    expect(
+      screen.getByText(/Enter the token for the bot account that was connected/i),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/You do not need to paste it again/i),
+    ).not.toBeInTheDocument();
   });
 
   it("puts the channel refresh action inside its notice", async () => {

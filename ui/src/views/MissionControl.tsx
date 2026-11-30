@@ -796,7 +796,7 @@ function AsyncCard({
         <div>
           <h2 id="async-overview-title">Async queue</h2>
           <p className="card__subtitle">
-            One global queue. People claim when they are ready. No fixed groups.
+            One global queue. Claiming is on demand. No fixed groups.
           </p>
         </div>
         <StatusChip tone="info">Claim-first</StatusChip>

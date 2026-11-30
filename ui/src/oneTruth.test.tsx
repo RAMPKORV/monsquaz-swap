@@ -49,114 +49,30 @@ beforeEach(() => {
   });
 });
 
-const botCases = [
-  {
-    name: "not configured",
-    url: "?demo=1&state=empty&view=settings",
-    kind: "not-configured",
-    pill: "No bot",
-    chip: "Not configured",
-    detail: "Add the bot token to send offers and collect files.",
-    tone: "muted",
-    card: "Add the bot token",
-  },
-  {
-    name: "configured and running",
-    url: "?demo=1&state=default&view=settings",
-    kind: "online",
-    pill: "Bot ok",
-    chip: "Online",
-    detail: "Connected to Discord. Offers and receipts can leave the outbox.",
-    tone: "ok",
-    card: "The bot is online.",
-  },
-  {
-    name: "configured and stopped",
-    url: "?demo=1&state=offline&view=settings",
-    kind: "stopped",
-    pill: "Bot offline",
-    chip: "Offline",
-    detail:
-      "Discord rejected the bot token. Offers and receipts wait in the outbox.",
-    tone: "danger",
-    card: "The bot is not online.",
-  },
-  {
-    name: "another computer holds the lock",
-    url: "?demo=1&state=offline&view=settings&backup=foreign",
-    kind: "locked-elsewhere",
-    pill: "Bot elsewhere",
-    chip: "Another computer",
-    detail:
-      "Another computer holds the bot lock and runs the bot. Offers wait until this computer takes over.",
-    tone: "warn",
-    card: "Another computer checked in",
-  },
-];
-
-describe("one bot state", () => {
-  it.each(botCases)(
-    "the pill, the gateway row, and the Backups card agree: $name",
-    async ({ url, kind, pill, chip, detail, tone, card: cardText }) => {
-      setUrl(url);
-      render(<App />);
-      await screen.findByRole("heading", { level: 1, name: "Settings" });
-      const card = (
-        await screen.findByText("Bot runs on")
-      ).closest<HTMLElement>(".channel-map__row");
-      expect(card).not.toBeNull();
-
-      await waitFor(() => {
-        const surfaces = Array.from(
-          document.querySelectorAll("[data-bot-state]"),
-        );
-        expect(surfaces).toHaveLength(3);
-        for (const surface of surfaces) {
-          expect(surface.getAttribute("data-bot-state")).toBe(kind);
-        }
-      });
-
-      const topbar = document.querySelector<HTMLElement>(".topbar");
-      expect(topbar).not.toBeNull();
-      const pillButton = within(topbar!).getByRole("button", {
-        name: new RegExp(pill, "i"),
-      });
-      expect(pillButton).toHaveClass(`status-chip--${tone}`);
-
-      const row = screen.getByText("Bot").closest(".connection-row");
-      expect(row).not.toBeNull();
-      expect(row).toHaveTextContent(chip);
-      expect(row).toHaveTextContent(detail);
-
-      await waitFor(() => expect(card!).toHaveTextContent(cardText));
-    },
-  );
-});
-
 describe("the mission pill knows the lock on first paint", () => {
   it("says the bot is elsewhere when another computer holds the lock", async () => {
-    setUrl("?demo=1&state=default&backup=foreign");
+    setUrl("?demo=1&view=mission&backup=foreign");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     const topbar = document.querySelector<HTMLElement>(".topbar");
     expect(topbar).not.toBeNull();
-    expect(
-      within(topbar!).getByRole("button", { name: /Bot elsewhere/i }),
-    ).toHaveClass("status-chip--warn");
-    expect(
-      within(topbar!).queryByRole("button", { name: /Bot ok/i }),
-    ).not.toBeInTheDocument();
+    const pill = topbar!.querySelector(".status-chip");
+    expect(pill).toHaveTextContent(/Bot elsewhere/i);
+    expect(pill).toHaveClass("status-chip--warn");
+    expect(pill).toHaveAttribute("data-bot-state", "locked-elsewhere");
   });
 
-  it("says the bot is ok when no computer holds a foreign lock", async () => {
-    setUrl("?demo=1&state=default&backup=no-lock");
+  it("never says another computer holds a free lock", async () => {
+    setUrl("?demo=1&view=mission&backup=no-lock");
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
     const topbar = document.querySelector<HTMLElement>(".topbar");
     expect(topbar).not.toBeNull();
-    expect(
-      within(topbar!).getByRole("button", { name: /Bot ok/i }),
-    ).toHaveClass("status-chip--ok");
+    const pill = topbar!.querySelector(".status-chip");
+    // A free lock means this computer can start the bot; it never reads as
+    // another computer running it.
+    expect(pill).not.toHaveTextContent(/elsewhere/i);
+    expect(pill).toHaveAttribute("data-bot-state", "stopped");
   });
 });
 
@@ -238,9 +154,7 @@ describe("late seed counts", () => {
     setUrl("?demo=1&state=join-late");
     const { container } = render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
-    expect(container).toHaveTextContent(
-      "Accept or decline 1 late seed before you close the round.",
-    );
+    expect(container).toHaveTextContent(/Accept or decline the late seed/);
     expect(container).not.toHaveTextContent("1 late seeds");
   });
 

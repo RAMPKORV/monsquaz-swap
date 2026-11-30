@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
   Button,
   Dialog,
@@ -843,8 +843,8 @@ export function RevealView({
             </p>
           ) : null}
           <p className="dialog__meta">
-            The album has {countOf(data.album.length, "track")}. Check every comment first.{" "}
-            Check every comment first.{" "}
+            The album has {countOf(data.album.length, "track")}. Check every
+            comment first.{" "}
             <button
               type="button"
               className="link-button"
@@ -909,6 +909,7 @@ function AudioPlayer({
   name: string;
 }) {
   const url = previewUrl(version.fileId);
+  const noteId = useId();
   const [failed, setFailed] = useState(false);
   return (
     <div className="reveal-audio">
@@ -925,8 +926,12 @@ function AudioPlayer({
             preload="none"
             src={url}
             aria-label={`${label} audio preview, version ${version.version}, ${name}`}
+            aria-describedby={noteId}
             onError={() => setFailed(true)}
           />
+          <span id={noteId} className="reveal-audio__note">
+            Preview clip, up to 2 minutes.
+          </span>
           {failed ? (
             <span className="reveal-audio__error" role="alert">
               The preview could not be prepared. Check the audio tools and try

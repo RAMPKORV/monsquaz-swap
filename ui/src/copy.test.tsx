@@ -80,8 +80,10 @@ function visibleTextNodes(): string[] {
         return NodeFilter.FILTER_REJECT;
       }
       if (
+        // A list row repeats one sentence per person or per entry by design;
+        // the duplicate rule is about the page's own copy.
         parent.closest(
-          '[aria-hidden="true"], .visually-hidden, script, style, svg, option, select',
+          '[aria-hidden="true"], .visually-hidden, script, style, svg, option, select, li, tr, [role="log"]',
         )
       ) {
         return NodeFilter.FILTER_REJECT;

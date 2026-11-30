@@ -21,6 +21,7 @@ use twilight_model::application::interaction::application_command::{
 use twilight_model::application::interaction::modal::{
     ModalInteractionComponent, ModalInteractionData,
 };
+use twilight_model::channel::message::component::ComponentType;
 use twilight_model::id::Id;
 use twilight_model::id::marker::GuildMarker;
 
@@ -525,7 +526,8 @@ fn map_interaction(
         return Vec::new();
     };
     let interaction_ref =
-        InteractionRef::new(interaction.id.get().to_string(), interaction.token.clone());
+        InteractionRef::new(interaction.id.get().to_string(), interaction.token.clone())
+            .with_attachment_size_limit(interaction.attachment_size_limit);
     let guild_id = interaction
         .guild_id
         .map(|id| DiscordGuildId::new(id.get().to_string()));
@@ -568,6 +570,15 @@ fn map_interaction(
             let Ok(custom_id) = CustomId::parse(&data.custom_id) else {
                 return Vec::new();
             };
+            if data.component_type == ComponentType::TextSelectMenu {
+                return vec![InboundEvent::SelectMenu {
+                    interaction: interaction_ref,
+                    user_id,
+                    guild_id,
+                    custom_id,
+                    values: data.values.clone(),
+                }];
+            }
             vec![InboundEvent::Button {
                 interaction: interaction_ref,
                 user_id,

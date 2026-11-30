@@ -2990,10 +2990,10 @@ fn the_first_small_extension_is_automatic_and_the_third_is_refused() {
         .unwrap();
 
     assert!(matches!(
-        request_extension(&fixture.db, EVENT, &user_id, 2, T4 + 5),
+        request_extension(&fixture.db, EVENT, &user_id, 2, T4 + 5, true),
         Err(EngineError::InvalidExtensionHours)
     ));
-    let first = request_extension(&fixture.db, EVENT, &user_id, 6, T4 + 10).unwrap();
+    let first = request_extension(&fixture.db, EVENT, &user_id, 6, T4 + 10, true).unwrap();
     assert_eq!(first.status, ExtensionStatus::Approved);
     assert_eq!(first.due_at, Some(original_due + 6 * 3_600));
     let assignment = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
@@ -3008,7 +3008,7 @@ fn the_first_small_extension_is_automatic_and_the_third_is_refused() {
         TrackState::InCustody
     );
 
-    let second = request_extension(&fixture.db, EVENT, &user_id, 6, T4 + 20).unwrap();
+    let second = request_extension(&fixture.db, EVENT, &user_id, 6, T4 + 20, true).unwrap();
     assert_eq!(second.status, ExtensionStatus::PendingHost);
     let decisions = open_decisions(&fixture.db, EVENT).unwrap();
     assert_eq!(decisions.len(), 1);
@@ -3017,7 +3017,7 @@ fn the_first_small_extension_is_automatic_and_the_third_is_refused() {
         decide_extension(&fixture.db, &decision_id, true, "extra time", T4 + 30).unwrap();
     assert_eq!(approved.status, ExtensionStatus::Approved);
 
-    let third = request_extension(&fixture.db, EVENT, &user_id, 6, T4 + 40).unwrap();
+    let third = request_extension(&fixture.db, EVENT, &user_id, 6, T4 + 40, true).unwrap();
     assert_eq!(third.status, ExtensionStatus::Refused);
     assert_eq!(
         TrackRepo::get(fixture.db.conn(), EVENT, &track_code)
@@ -5499,10 +5499,7 @@ async fn every_participant_interaction_gets_one_private_answer() {
             "/swap {command:?} must answer the interaction once"
         );
     }
-    for (index, action) in [Action::Claim, Action::Skip, Action::Extend]
-        .into_iter()
-        .enumerate()
-    {
+    for (index, action) in [Action::Claim, Action::Skip].into_iter().enumerate() {
         let before = discord.ephemeral_replies().len();
         let _ = service
             .process(InboundEvent::Button {
@@ -5518,6 +5515,22 @@ async fn every_participant_interaction_gets_one_private_answer() {
             "the {action:?} button must answer the interaction once"
         );
     }
+    // An extension button edits the reminder that carries it instead of
+    // adding another ephemeral message.
+    let before = discord.updates().len();
+    let _ = service
+        .process(InboundEvent::Button {
+            interaction: InteractionRef::new("btn-extend", "token"),
+            user_id: DiscordUserId::new(user_id.clone()),
+            guild_id: None,
+            custom_id: CustomId::new(EVENT, Action::Extend, None).unwrap(),
+        })
+        .await;
+    assert_eq!(
+        discord.updates().len(),
+        before + 1,
+        "the extension button must edit the reminder in place"
+    );
 }
 
 /// MSW-107: the independent plan checker runs before the lock. A plan with an
@@ -5645,7 +5658,7 @@ async fn an_extension_message_says_to_send_the_edited_file() {
     use swap_engine::{ExtensionStatus, request_extension};
 
     let (fixture, user_id, track_code) = overdue_fixture();
-    let outcome = request_extension(&fixture.db, EVENT, &user_id, 6, T4 + 10).unwrap();
+    let outcome = request_extension(&fixture.db, EVENT, &user_id, 6, T4 + 10, true).unwrap();
     assert_eq!(outcome.status, ExtensionStatus::Approved);
     let due = outcome.due_at.unwrap();
     let discord = swap_discord::FakeDiscord::new();

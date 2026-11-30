@@ -441,10 +441,12 @@ pub(crate) fn leave_button(event_id: &str) -> Vec<Button> {
 }
 
 /// The offer DM. It states the commitment, what editing means, and that only
-/// the holder can see the track. It has one imperative and one deadline.
+/// the holder can see the track. The Skip cost sits in the same copy as the
+/// buttons, so the person knows it before the tap. It has one imperative and
+/// one deadline.
 pub fn offer_content(track_code: &str, due_at: i64) -> String {
     format!(
-        "Track {track_code} is available. If you claim it, the file comes to you. You must change the file and send it back here. No other participant can see this track. Claim before <t:{due_at}:f>."
+        "Track {track_code} is available. If you claim it, the file comes to you. You must change the file and send it back here. No other participant can see this track. Claim before <t:{due_at}:f>.\nSkip removes this track from your turn and counts as seen: you never get it again."
     )
 }
 
@@ -493,7 +495,10 @@ pub fn receipt_content(track_code: &str, due_at: Option<i64>, late: bool) -> Str
 pub(crate) fn offer_buttons(event_id: &str, assignment_id: &str) -> Vec<Button> {
     let claim = CustomId::new(event_id, Action::Claim, Some(assignment_id.to_string()))
         .or_else(|_| CustomId::new(event_id, Action::Claim, None));
-    let skip = CustomId::new(event_id, Action::Skip, None);
+    // The Skip button names the same offer, so a late press on an old offer
+    // answers "That offer ended" instead of burning a newer track.
+    let skip = CustomId::new(event_id, Action::Skip, Some(assignment_id.to_string()))
+        .or_else(|_| CustomId::new(event_id, Action::Skip, None));
     let mut buttons = Vec::new();
     for (custom_id, label, style) in [
         (claim, "Claim", ButtonStyle::Primary),
@@ -672,6 +677,7 @@ impl DeliveryWorker {
             .send_channel_message(
                 &thread,
                 OutboundMessage {
+                    selects: Vec::new(),
                     content,
                     buttons,
                     nonce,
@@ -956,6 +962,7 @@ impl DeliveryWorker {
             .send_channel_message(
                 &thread,
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce,
                     buttons: Vec::new(),
                     content: content.to_string(),
@@ -1042,6 +1049,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce: nonce.clone(),
                     buttons: Vec::new(),
                     content: content.clone(),
@@ -1061,6 +1069,7 @@ async fn deliver(
                 .send_dm(
                     &DiscordUserId::new(user_id.clone()),
                     OutboundMessage {
+                        selects: Vec::new(),
                         nonce: nonce.clone(),
                         content,
                         buttons: offer_buttons(event_id, assignment_id),
@@ -1123,6 +1132,7 @@ async fn deliver(
             .send_channel_message(
                 &DiscordChannelId::new(channel_id.clone()),
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce: nonce.clone(),
                     buttons: Vec::new(),
                     content: content.clone(),
@@ -1162,6 +1172,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce: nonce.clone(),
                     content: content.clone(),
                     buttons: leave_button(event_id),
@@ -1178,6 +1189,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce: nonce.clone(),
                     content: content.clone(),
                     buttons: prompt_buttons(event_id, Some(action)),
@@ -1189,6 +1201,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce: nonce.clone(),
                     content: crate::restore_recovery::LEFT_TEXT.to_string(),
                     buttons: Vec::new(),
@@ -1204,6 +1217,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce: nonce.clone(),
                     content: content.clone(),
                     buttons: buttons.clone(),
@@ -1217,6 +1231,7 @@ async fn deliver(
             .send_dm(
                 &DiscordUserId::new(user_id.clone()),
                 OutboundMessage {
+                    selects: Vec::new(),
                     nonce: nonce.clone(),
                     content: RESTORE_TEXT.to_string(),
                     buttons: restore_buttons(event_id),

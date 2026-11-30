@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fixed overlay clears the last line</title>
+<!-- Must pass fixed-overlay: the same fixed Continue bar, and the scrolling
+     content reserves its height, so the last help line scrolls clear. -->
+<style>
+  body { margin: 0; font-family: sans-serif; background: #fff; color: #111; }
+  .content { position: absolute; inset: 0; overflow-y: auto; }
+  .card { padding: 16px; padding-bottom: 76px; }
+  .row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 24px; }
+  .foot {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    justify-content: flex-end;
+    padding: 12px 16px;
+    background: #fff;
+    border-top: 1px solid #ccc;
+  }
+</style>
+</head>
+<body>
+  <main class="content">
+    <div class="card">
+      <div class="row"><span>Event name</span><input aria-label="Event name"><span>Shown to every participant.</span></div>
+      <div class="row"><span>Pack type</span><input aria-label="Pack type"><span>The files people may submit.</span></div>
+      <div class="row"><span>Round window</span><input aria-label="Round window"><span>Hours from when the round opens.</span></div>
+      <div class="row"><span>Quiet hours start</span><input aria-label="Quiet hours start"><span>Reminders wait during these hours.</span></div>
+      <div class="row"><span>Setting 1</span><input aria-label="Setting 1"><span>Help for setting 1.</span></div>
+      <div class="row"><span>Setting 2</span><input aria-label="Setting 2"><span>Help for setting 2.</span></div>
+      <div class="row"><span>Setting 3</span><input aria-label="Setting 3"><span>Help for setting 3.</span></div>
+      <div class="row"><span>Setting 4</span><input aria-label="Setting 4"><span>Help for setting 4.</span></div>
+      <div class="row"><span>Setting 5</span><input aria-label="Setting 5"><span>Help for setting 5.</span></div>
+      <div class="row"><span>Setting 6</span><input aria-label="Setting 6"><span>Help for setting 6.</span></div>
+      <p>The last help line. It must not sit under the footer.</p>
+    </div>
+  </main>
+  <div class="foot"><button type="button">Continue</button></div>
+</body>
+</html>

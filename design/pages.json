@@ -98,6 +98,11 @@
       "focus": true
     },
     {
+      "id": "setup-toast",
+      "query": "demo=1&static=1&view=setup&notice=Track%20title%20saved.",
+      "contrast": true
+    },
+    {
       "id": "setup-review",
       "query": "demo=1&static=1&view=setup&step=review",
       "contrast": true

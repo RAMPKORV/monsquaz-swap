@@ -71,6 +71,8 @@ and a re-run of the gate.
     (`unstyled-class`, locked). A rule such as `.error-code code` or
     `.seed-round-row .field` does not count. A hook class needs an `allow`
     entry with a reason in `design/policy.json`.
+19. A fixed or sticky element must not cover the end of the scrolling content
+    (`fixed-overlay`, locked). See below.
 
 ## Text rhythm
 
@@ -111,6 +113,28 @@ What the gate checks (`scripts/design-rules.mjs`, `rhythmVerdicts`):
   pass, or the gate fails.
 - An exception is an `allow` entry under `text-rhythm` with the pattern from
   the finding and a reason. `data-rhythm="ignore"` marks decorative content.
+
+## Fixed overlays
+
+A fixed or sticky element that floats over the page hides what scrolls under
+it. The gate (`fixed-overlay`) scrolls every page to its end at 1280x800,
+1024x700, and 640x400, then measures each fixed or sticky overlay against the
+text nodes and controls that belong to the scrolling content.
+
+- The overlay must not cover a text node or a control at the end of the
+  scroll. At that point the content cannot move up again, so the covered part
+  stays hidden.
+- An overlay that pins to the top, such as a table header, is not a hit: the
+  rows beneath it scroll into reach. A dialog, a backdrop, the command
+  palette, a row menu, and the skip link are not page overlays.
+- A sticky footer reserves its height: the scrolling view sets its bottom
+  padding to the footer height, so the last help line scrolls clear. A toast
+  takes its own layout row and never floats over the page.
+- The gate first renders `design/fixtures/fixed-overlay-covered.html` and
+  `fixed-overlay-clear.html`. The covered page must fail and the clear page
+  must pass, or the gate fails.
+- An exception is an `allow` entry under `fixed-overlay` with the pattern from
+  the finding and a reason.
 
 ## Identity
 

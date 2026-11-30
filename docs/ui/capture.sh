@@ -47,6 +47,7 @@ pwshot() {
   local query="$2"
   local width="$3"
   local height="$4"
+  local scroll="${5:-}"
   if [ -n "${ONLY:-}" ] && [[ "$name" != *"$ONLY"* ]]; then
     return
   fi
@@ -57,7 +58,7 @@ pwshot() {
   fi
   CHROMIUM_PATH="$(command -v "$CHROMIUM")" node ui/scripts/pw-shot.mjs \
     "http://localhost:$PORT/?demo=1&static=1&theme=$THEME&$query" \
-    "$width" "$height" "$OUT/$name.png"
+    "$width" "$height" "$OUT/$name.png" "$scroll"
 }
 
 shot() {
@@ -173,6 +174,14 @@ shot plan-dense-dark-640 "view=plan&state=dense" 640 900
 shot plan-populated-dark-640 "view=plan" 640 900
 shot shell-command-palette-dark-1280 "view=mission&palette=1" 1280 800
 
+pwshot setup-bottom-dark-1280 "view=setup" 1280 800 bottom
+pwshot setup-bottom-dark-1024 "view=setup" 1024 700 bottom
+pwshot setup-bottom-dark-640 "view=setup" 640 400 bottom
+pwshot setup-bottom-light-1280 "view=setup&theme=light" 1280 800 bottom
+pwshot setup-bottom-light-1024 "view=setup&theme=light" 1024 700 bottom
+pwshot setup-bottom-light-640 "view=setup&theme=light" 640 400 bottom
+pwshot setup-toast-dark-1280 "view=setup&notice=Track%20title%20saved." 1280 800
+pwshot setup-toast-dark-640 "view=setup&notice=Track%20title%20saved." 640 400
 shot setup-first-run-dark-1280 "view=setup&state=empty" 1280 800
 shot setup-loading-dark-1280 "view=setup&state=loading" 1280 800
 shot setup-populated-dark-1280 "view=setup" 1280 800
@@ -477,6 +486,9 @@ shot mission-bot-no-lock-light-1024 "view=mission&backup=no-lock&theme=light" 10
 
 shot reveal-populated-dark-1280 "view=reveal&stream=0" 1280 800
 shot reveal-stream-safe-dark-1280 "view=reveal" 1280 800
+shot reveal-stream-safe-light-1280 "view=reveal&theme=light" 1280 800
+shot reveal-stream-safe-tools-dark-1280 "view=reveal&section=tools" 1280 800
+shot reveal-stream-safe-tools-light-1280 "view=reveal&theme=light&section=tools" 1280 800
 shot reveal-populated-light-1280 "view=reveal&stream=0" 1280 800
 shot reveal-populated-dark-1024 "view=reveal&stream=0" 1024 700
 shot reveal-empty-dark-1024 "view=reveal&state=empty" 1024 700
@@ -524,7 +536,7 @@ assert_text() {
   local query="$2"
   local needle="$3"
   local theme="${4:-dark}"
-  local url="http://localhost:$PORT/?demo=1&static=1&theme=$THEME&$query"
+  local url="http://localhost:$PORT/?demo=1&static=1&theme=$theme&$query"
   local dom
   dom="$("$CHROMIUM" \
     --headless=new \

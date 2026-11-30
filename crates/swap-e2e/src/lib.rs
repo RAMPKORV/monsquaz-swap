@@ -19,6 +19,7 @@ pub use clock::{FileClock, clock_from_env, system_now};
 pub use fixtures::{invalid_module, mod_track, pack_zip, wav_tone};
 pub use report::{CaseResult, CaseStatus, RunReport};
 pub use sim::{
-    DiscordSim, InjectInteractionRequest, InjectMessageRequest, SimConfig, SimInteraction, SimState,
+    DiscordSim, InjectInteractionRequest, InjectMessageRequest, SimConfig, SimFallbackMessage,
+    SimFallbackThread, SimInteraction, SimState,
 };
 pub use workspace::TempWorkspace;

@@ -241,6 +241,20 @@ async fn create_message(
     Path(channel_id): Path<String>,
     request: Request,
 ) -> Result<Json<Value>, ApiError> {
+    {
+        let state = shared.state();
+        let blocked = state
+            .dm_by_user
+            .iter()
+            .any(|(user, dm)| dm == &channel_id && state.dm_blocked.contains(user));
+        if blocked {
+            return Err(ApiError {
+                status: StatusCode::FORBIDDEN,
+                code: 50007,
+                message: "Cannot send messages to this user".to_string(),
+            });
+        }
+    }
     let content_type = request
         .headers()
         .get(header::CONTENT_TYPE)
@@ -869,6 +883,7 @@ fn store_message(
     let mut attachments = Vec::new();
     for (content_type, filename, bytes) in files {
         let attachment_id = shared.new_id();
+        let size = bytes.len() as u64;
         state
             .attachment_bytes
             .insert(attachment_id.clone(), Arc::new(bytes));
@@ -876,6 +891,7 @@ fn store_message(
             id: attachment_id,
             filename,
             content_type,
+            size,
         });
     }
     let message = SimMessage {

@@ -226,16 +226,16 @@ describe("join card phase", () => {
     const closed = event({ ...joining, seedDeadlineAt: now - 3 * 3600 });
     const none = joinCard({ ...closed, lateSeedCount: 0 });
     expect(none.note).not.toMatch(/late seed/i);
-    expect(none.note).toBe("Seed intake is closed. Close joining when you are ready.");
+    expect(none.note).toBe("Seed intake is closed.");
 
     const one = joinCard({ ...closed, lateSeedCount: 1 });
     expect(one.note).toBe(
-      "Seed intake is closed. 1 late seed waits for your decision.",
+      "1 late seed waits for your decision.",
     );
 
     const two = joinCard({ ...closed, lateSeedCount: 2 });
     expect(two.note).toBe(
-      "Seed intake is closed. 2 late seeds wait for your decision.",
+      "2 late seeds wait for your decision.",
     );
   });
 });
@@ -319,23 +319,21 @@ describe("late seed count after a decision", () => {
   // TODO(scenario): The join card drops a late seed that the host decided (proposal pending approval)
   it("does not claim a late seed waits when none is pending", () => {
     const card = joinCard(event({ ...closedJoin, lateSeedCount: 0 }));
-    expect(card.note).toBe(
-      "Seed intake is closed. Close joining when you are ready.",
-    );
+    expect(card.note).toBe("Seed intake is closed.");
     expect(card.headline).not.toContain("late seed");
   });
 
   it("names the one late seed with a singular verb", () => {
     const card = joinCard(event({ ...closedJoin, lateSeedCount: 1 }));
     expect(card.note).toBe(
-      "Seed intake is closed. 1 late seed waits for your decision.",
+      "1 late seed waits for your decision.",
     );
   });
 
   it("names two late seeds with a plural verb", () => {
     const card = joinCard(event({ ...closedJoin, lateSeedCount: 2 }));
     expect(card.note).toBe(
-      "Seed intake is closed. 2 late seeds wait for your decision.",
+      "2 late seeds wait for your decision.",
     );
   });
 

@@ -79,17 +79,17 @@ export function joinCard(event: EventSummary): JoinCardCopy {
     return card(
       "Seed deadline passed",
       event.lateSeedCount > 0
-        ? `Seed intake is closed. ${countOf(event.lateSeedCount, "late seed")} ${
+        ? `${countOf(event.lateSeedCount, "late seed")} ${
             event.lateSeedCount === 1 ? "waits" : "wait"
           } for your decision.`
-        : "Seed intake is closed. Close joining when you are ready.",
+        : "Seed intake is closed.",
       null,
     );
   }
   if (allSeedsIn(event)) {
     return card(
       "Every seed is in",
-      "Every expected seed is in. Close joining to lock the roster.",
+      "Every expected seed is in.",
       null,
     );
   }

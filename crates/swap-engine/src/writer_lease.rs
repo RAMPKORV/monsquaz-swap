@@ -360,8 +360,18 @@ mod tests {
             .unwrap();
         assert_eq!(epoch_b, epoch_a + 1);
 
-        // A has not run its heartbeat yet, but its next send is fenced.
-        enqueue_pending(db_a.lock().unwrap().conn(), "evt-1", &dm, NOW + 2).unwrap();
+        // A has not run its heartbeat yet, but its next send is fenced. The
+        // message differs from the first, so it is a new outbox row.
+        enqueue_pending(
+            db_a.lock().unwrap().conn(),
+            "evt-1",
+            &PendingDelivery::Dm {
+                user_id: "u1".to_string(),
+                content: "hello again".to_string(),
+            },
+            NOW + 2,
+        )
+        .unwrap();
         let report = worker.drain(&discord, NOW + 2, 10).await.unwrap();
         assert_eq!(report.sent, 0);
         assert_eq!(discord.sent_dms().len(), 1);

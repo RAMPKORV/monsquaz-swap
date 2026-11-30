@@ -868,7 +868,7 @@ describe("App", () => {
     ).not.toBeInTheDocument();
     // A published reveal shows the published names by default.
     expect(
-      screen.getByRole("button", { name: "Hide names" }),
+      await screen.findByRole("button", { name: "Hide names" }),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Hide names" }));
     expect(
@@ -901,10 +901,11 @@ describe("App", () => {
     const fixes = within(reason!).getAllByRole("button", {
       name: "Fix this turn",
     });
-    expect(fixes).toHaveLength(3);
+    expect(fixes).toHaveLength(2);
+    // The unopened-round blocker keeps its own, separate action.
     expect(
-      within(reason!).queryByRole("button", { name: "Go to mission control" }),
-    ).toBeNull();
+      within(reason!).getByRole("button", { name: "Go to mission control" }),
+    ).toBeInTheDocument();
     // The blocker links to the exact turn in mission control.
     fireEvent.click(fixes[0]!);
     expect(
@@ -1836,7 +1837,7 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Event setup" });
     const message =
-      "The event already has 6 exchange rounds. Keep at least 6, or change the rounds in the plan first.";
+      "The event already has 6 exchange rounds. The length cannot go below that.";
     const field = screen.getByLabelText("Editing rounds");
     expect(field).toHaveAttribute("aria-invalid", "true");
     const error = document.getElementById("rounds-error")!;
@@ -2912,7 +2913,7 @@ describe("App", () => {
     // One action per row; the long options move to the menu.
     expect(within(rows[0]!).getAllByRole("button")).toHaveLength(1);
     expect(
-      within(rows[0]!).getByRole("button", { name: "Show this turn" }),
+      within(rows[0]!).getByRole("button", { name: "Fix this turn" }),
     ).toBeInTheDocument();
     expect(rows[0]).not.toHaveTextContent("Mark the turn missed");
   });

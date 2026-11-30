@@ -75,7 +75,7 @@ function roundsBelowPlan(draft: EventDraft, minimum: number): boolean {
 /** The refusal in one sentence: the field and the button repeat it. */
 function roundsFailure(draft: EventDraft, minimum: number): string | null {
   return roundsBelowPlan(draft, minimum)
-    ? `The event already has ${minimum} exchange rounds. Keep at least ${minimum}, or change the rounds in the plan first.`
+    ? `The event already has ${minimum} exchange rounds. The length cannot go below that.`
     : null;
 }
 

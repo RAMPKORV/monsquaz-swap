@@ -111,15 +111,15 @@ describe("BotSetupDialog test message", () => {
   // the approved Gherkin in the scratchpad file.
   it("shows the saved connection without the token form", () => {
     const dialog = open("Robin");
-    expect(within(dialog).queryByLabelText("Bot token")).toBeNull();
+    expect(within(dialog).queryByLabelText("Bot key (a long password you copy)")).toBeNull();
     expect(
       within(dialog).queryByRole("button", { name: "Save connection" }),
     ).toBeNull();
     expect(within(dialog).getByText("#swap-announcements")).toBeInTheDocument();
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Paste a new token" }),
+      within(dialog).getByRole("button", { name: "Paste a new key" }),
     );
-    expect(within(dialog).getByLabelText("Bot token")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Bot key (a long password you copy)")).toBeInTheDocument();
   });
 
   it("sends to the bot owner without a recipient", async () => {
@@ -446,7 +446,7 @@ describe("bot join detection", () => {
     expect(remove.closest(".dialog__body")).toBeNull();
     expect(
       document.getElementById(remove.getAttribute("aria-describedby") ?? ""),
-    ).toHaveTextContent(/Deletes the stored token and the channel choices/i);
+    ).toHaveTextContent(/Deletes the stored key and the channel choices/i);
     fireEvent.click(remove);
     expect(
       await screen.findByRole("dialog", {
@@ -465,10 +465,10 @@ describe("bot join detection", () => {
         onSaved={() => undefined}
       />,
     );
-    const token = await screen.findByLabelText("Bot token");
+    const token = await screen.findByLabelText("Bot key (a long password you copy)");
     await waitFor(() => expect(token).toHaveFocus());
     expect(
-      screen.getByText(/Enter the token for the bot account that was connected/i),
+      screen.getByText(/Enter the key for the bot account that was connected/i),
     ).toBeInTheDocument();
     expect(
       screen.queryByText(/You do not need to paste it again/i),

@@ -1,7 +1,7 @@
 // The host sees untitled tracks before the publish, with the count and the
 // place to fix them. A published reveal shows the code for such a track.
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { RevealView } from "./views/Reveal";
 import type { RevealAlbumTrack, RevealPackage } from "./types";
 
@@ -59,13 +59,14 @@ describe("the reveal warns about untitled tracks", () => {
     renderReveal(
       packageWith([track("S7F3A", "Midnight Draft"), track("S4K2M", null)]),
     );
-    expect(screen.getByText("1 track has no title.")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        /The reveal shows a track code until the track has a title\. Name each track in Host tools before you publish\./,
-      ),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Name the first track" }));
+    fireEvent.click(screen.getByRole("button", { name: "Publish reveal" }));
+    const dialog = screen.getByRole("dialog", {
+      name: "Publish the reveal?",
+    });
+    expect(within(dialog).getByText(/1 track has no title\./)).toBeInTheDocument();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Name this track" }),
+    );
     expect(
       screen.getByRole("button", { name: /S4K2M/ }),
     ).toHaveAttribute("aria-current", "true");

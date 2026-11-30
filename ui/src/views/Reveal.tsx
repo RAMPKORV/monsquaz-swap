@@ -739,9 +739,12 @@ export function RevealView({
                             <option value="" disabled>
                               Choose a person
                             </option>
+                            <option value={HOST_COMMENT_AUTHOR}>
+                              Host (you)
+                            </option>
                             {commentChoices.map((person) => (
                               <option key={person.id} value={person.id}>
-                                {person.name}
+                                {roleFor(person.id, person.name)}
                               </option>
                             ))}
                           </select>
@@ -829,7 +832,7 @@ export function RevealView({
                         variant="quiet"
                         onClick={() => onGoToMission(blocked)}
                       >
-                        Show this turn
+                        Fix this turn
                       </Button>
                       {decision ? (
                         <select

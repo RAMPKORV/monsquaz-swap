@@ -990,7 +990,7 @@ function restoreBlockText(check: RestoreCheck): string {
   const who = people(check.unreadParticipants);
   switch (check.blockedReason) {
     case "other_bot":
-      return "The bot that is connected now is not the bot that was connected when the backup was made, so it cannot read those DMs. Connect the same bot account as the backup. Backups never hold the bot key, so enter that account's key again.";
+      return "The bot that is connected now is not the bot that was connected when the backup was made, so it cannot read those DMs. Connect the same bot account as the backup. Backups never hold the bot key. Choose Paste a new key.";
     case "offline":
       return "The bot could not reach Discord, so it could not read its DMs. Choose Reconnect bot, or send to the others.";
     case "no_access":

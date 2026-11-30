@@ -891,7 +891,9 @@ export function BotSetupDialog({
         id="bot-setup-intro"
         tabIndex={-1}
       >
-        {saved
+        {replaceTokenOnOpen
+          ? "Enter the key for the bot account that was connected when the app made the backup. The app replaces the saved key."
+          : saved
           ? "The bot key stays on this computer. You do not need to paste it again."
           : token.trim().length === 0
             ? "No bot key is stored on this computer. Paste the bot key to connect Discord."

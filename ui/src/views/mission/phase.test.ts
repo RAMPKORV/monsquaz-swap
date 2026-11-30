@@ -204,7 +204,7 @@ describe("join card phase", () => {
     const closed = event({ ...joining, seedDeadlineAt: now - 3 * 3600 });
     const none = joinCard({ ...closed, lateSeedCount: 0 });
     expect(none.note).not.toMatch(/late seed/i);
-    expect(none.note).toBe("Seed intake is closed. Nobody can join now.");
+    expect(none.note).toBe("Seed intake is closed. Close the round when you are ready.");
 
     const one = joinCard({ ...closed, lateSeedCount: 1 });
     expect(one.note).toBe(

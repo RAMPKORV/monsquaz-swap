@@ -345,6 +345,24 @@ pub(crate) fn default_due_at(round_deadline: i64, fill_in_window_secs: i64, now:
     round_deadline.max(now + fill_in_window_secs)
 }
 
+/// True when no active person can take this stranded track in this round.
+/// The next round and the reveal use it to pass such a turn unchanged
+/// (MSW-253): the host gets no dead end for a track that nobody can take.
+pub(crate) fn no_fill_in_candidates(
+    conn: &Connection,
+    event_id: &str,
+    track_code: &str,
+    index: u32,
+    settings: &EventSettings,
+    now: i64,
+) -> Result<bool, EngineError> {
+    Ok(
+        Slot::load(conn, event_id, track_code, index, settings, now)?
+            .candidates(conn, true)?
+            .is_empty(),
+    )
+}
+
 /// List the people who can take a stranded track in an open round, in rank
 /// order (D-050).
 pub fn fill_in_candidates(

@@ -328,7 +328,7 @@
         "phase": "seed-complete",
         "revealEstimateAt": 1797361200,
         "rotation": "Participants",
-        "round": 0,
+        "round": 1,
         "roundDeadlineAt": null,
         "rounds": 12,
         "seedDeadlineAt": 1795456800,
@@ -831,6 +831,7 @@
           "state": "next"
         }
       ],
+      "unresolved": [],
       "writer": null
     },
     "people": {
@@ -855,7 +856,7 @@
         "phase": "seed-complete",
         "revealEstimateAt": 1797361200,
         "rotation": "Participants",
-        "round": 0,
+        "round": 1,
         "roundDeadlineAt": null,
         "rounds": 12,
         "seedDeadlineAt": 1795456800,
@@ -1151,7 +1152,7 @@
         "phase": "seed-complete",
         "revealEstimateAt": 1797361200,
         "rotation": "Participants",
-        "round": 0,
+        "round": 1,
         "roundDeadlineAt": null,
         "rounds": 12,
         "seedDeadlineAt": 1795456800,
@@ -3042,7 +3043,7 @@
         "phase": "seed-complete",
         "revealEstimateAt": 1797361200,
         "rotation": "Participants",
-        "round": 0,
+        "round": 1,
         "roundDeadlineAt": null,
         "rounds": 12,
         "seedDeadlineAt": 1795456800,

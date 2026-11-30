@@ -31,6 +31,8 @@ export type QueueItem = {
   trackCode?: string;
   roundNo?: number;
   lateSeedId?: string;
+  /** No person can take the track, so the pass is the only resolution. */
+  passOnly?: boolean;
   /** The person on the late seed, for the choice consequences. */
   personName?: string;
   /** False when the host review refuses the late seed. */
@@ -210,11 +212,24 @@ export function buildQueue(mission: MissionControl, bot: BotState): QueueItem[] 
     });
   }
   const current = mission.rounds.find((row) => row.state === "current");
-  if (current && current.kind === "exchange") {
+  // A closing round has no rescue left: the next step names the empty tracks
+  // and offers the pass inline (MSW-253). While the round is open, a gap can
+  // still get a fill-in, so a skipped track keeps its card.
+  const closing =
+    event.phase === "between-rounds" || event.phase === "rounds-complete";
+  if (current && current.kind === "exchange" && !closing) {
     const passed = new Set(
       (mission.passedTurns ?? []).map(
         (turn) => `${turn.round}|${turn.trackCode}`,
       ),
+    );
+    // A gap is a cell with no file. Only a turn with no resolution yet can be
+    // stranded; the unresolved list carries its pass-only flag.
+    const unresolved = new Map(
+      (mission.unresolved ?? []).map((turn) => [
+        `${turn.roundNo}|${turn.trackCode}`,
+        turn,
+      ]),
     );
     current.cells.forEach((cell, index) => {
       const code = current.trackCodes[index];
@@ -226,6 +241,7 @@ export function buildQueue(mission: MissionControl, bot: BotState): QueueItem[] 
       ) {
         return;
       }
+      const turn = unresolved.get(`${current.round}|${code}`);
       items.push({
         id: `fill-in-${code}-${current.round}`,
         kind: "Fill-in",
@@ -236,6 +252,9 @@ export function buildQueue(mission: MissionControl, bot: BotState): QueueItem[] 
         at: current.deadlineAt,
         trackCode: code,
         roundNo: current.round,
+        // No person can take the track: the card names the pass inline and
+        // never sends the host to a dialog that says there is nobody.
+        passOnly: turn?.passOnly ?? false,
       });
     });
   }
@@ -522,7 +541,7 @@ function Actions({
     case "Fill-in":
       // No candidate means no appointment: the engine already knows there is
       // nobody to offer, so the card names the only action that can succeed.
-      if (item.decision?.passOnly) {
+      if (item.passOnly || item.decision?.passOnly) {
         return (
           <ul className="queue__choices" role="list">
             <li>

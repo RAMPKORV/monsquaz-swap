@@ -55,6 +55,19 @@ pub struct MissionControlDto {
     /// Slots the host passed unchanged. The queue hides their gap cards, so a
     /// pass never reopens the same card (MSW-243).
     passed_turns: Vec<PassedTurnDto>,
+    /// The current round's turns with no resolution yet (MSW-253). A gap card
+    /// appears only for these, so a skipped turn never asks again.
+    unresolved: Vec<UnresolvedTurnDto>,
+}
+
+/// One turn in the open round that still needs a resolution.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnresolvedTurnDto {
+    track_code: String,
+    round_no: u32,
+    /// No person can take the track, so the pass is the only resolution.
+    pass_only: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -1225,12 +1238,29 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
         1
     } else if current_exchange > 0 {
         current_exchange + 1
+    } else if seed_round.is_some() {
+        // The seed round is Round 1, complete, before Round 2 opens. Never
+        // "Round 0 complete" (MSW-253).
+        1
     } else {
         0
     };
+    // The current round is complete apart from stranded turns when the only
+    // unresolved turns are tracks that no person can take (MSW-253). Then
+    // nothing is open and the next step is the next round.
+    let stranded_only = if current_exchange > 0 && settings.mode == Mode::Classic {
+        let turns = unresolved_turns(db, &event.id, current_exchange - 1)
+            .map_err(|error| error.to_string())?;
+        !turns.is_empty()
+            && turns
+                .iter()
+                .all(|turn| turn_is_stranded(db, &event.id, turn))
+    } else {
+        false
+    };
     let round_deadline_at = if seed_round_open {
         seed_deadline_at
-    } else if round > 0 {
+    } else if round >= 2 {
         RoundRepo::get(db.conn(), &event.id, round)
             .map_err(|error| error.to_string())?
             .and_then(|record| record.deadline_at)
@@ -1251,6 +1281,7 @@ fn summary(db: &Db, event: &EventRecord) -> Result<EventSummaryDto, String> {
         )
     }) || (!seed_round_open
         && current_exchange > 0
+        && !stranded_only
         && !unresolved_turns(db, &event.id, current_exchange - 1)
             .map(|turns| turns.is_empty())
             .unwrap_or(true));
@@ -3197,6 +3228,35 @@ fn people_need_seed(count: usize) -> String {
     }
 }
 
+/// True when no person can take this unresolved turn, so a pass is the only
+/// resolution (MSW-253).
+fn turn_is_stranded(db: &Db, event_id: &str, turn: &swap_engine::UnresolvedTurn) -> bool {
+    swap_engine::fill_in_candidates(db, event_id, &turn.track_code, turn.round, now_secs())
+        .map(|candidates| candidates.is_empty())
+        .unwrap_or(false)
+        && swap_engine::fill_in_passable(db, event_id, &turn.track_code, turn.round)
+            .unwrap_or(false)
+}
+
+/// The turns of one exchange round with no resolution yet, and whether no
+/// person can take each one. The queue asks only for these turns (MSW-253).
+fn unresolved_dtos(
+    db: &Db,
+    event_id: &str,
+    round_index: u32,
+) -> Result<Vec<UnresolvedTurnDto>, String> {
+    let mut turns = Vec::new();
+    for turn in unresolved_turns(db, event_id, round_index).map_err(|error| error.to_string())? {
+        let pass_only = turn_is_stranded(db, event_id, &turn);
+        turns.push(UnresolvedTurnDto {
+            track_code: turn.track_code,
+            round_no: turn.round,
+            pass_only,
+        });
+    }
+    Ok(turns)
+}
+
 /// A pending assignment that blocks the reveal. Assignment rounds are
 /// zero-based exchange indexes, so Round = index + 2. The host can see
 /// titles, so a titled track reads "Title (CODE)". An async event speaks of
@@ -3799,6 +3859,7 @@ fn mission_control_with_health(
             async_overview: None,
             rounds: Vec::new(),
             passed_turns: Vec::new(),
+            unresolved: Vec::new(),
         });
     };
     let event_summary = summary(db, &event)?;
@@ -3946,10 +4007,19 @@ fn mission_control_with_health(
             tone: "attention".to_string(),
         })
     } else if matches!(event.state, EventState::Active) {
-        let unresolved_here = event_summary.round >= 2
-            && !unresolved_turns(db, &event.id, event_summary.round - 2)
-                .map(|turns| turns.is_empty())
-                .unwrap_or(true);
+        let current_index = event_summary.round.checked_sub(2);
+        let turns = current_index
+            .map(|index| unresolved_turns(db, &event.id, index))
+            .transpose()
+            .map_err(|error| error.to_string())?
+            .unwrap_or_default();
+        // A stranded turn is one that no person can take. Opening the next
+        // round passes it unchanged, so it is not a dead end (MSW-253).
+        let only_stranded = !turns.is_empty()
+            && turns
+                .iter()
+                .all(|turn| turn_is_stranded(db, &event.id, turn));
+        let unresolved_here = !turns.is_empty() && !only_stranded;
         if settings_json.mode == Mode::Async {
             Some(NextActionDto {
                 eyebrow: "Next action".to_string(),
@@ -4470,6 +4540,22 @@ fn mission_control_with_health(
         None
     };
     let rounds = round_rows(db, &event, &event_summary)?;
+    let unresolved = if settings_json.mode == Mode::Classic {
+        event_summary
+            .round
+            .checked_sub(2)
+            .filter(|_| {
+                matches!(
+                    event.state,
+                    EventState::Active | EventState::Paused | EventState::Signup
+                )
+            })
+            .map(|index| unresolved_dtos(db, &event.id, index))
+            .transpose()?
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
     let mut passed: Vec<(u32, String)> = swap_engine::host_passed_slots(db.conn(), &event.id)
         .map_err(|error| error.to_string())?
         .into_iter()
@@ -4498,6 +4584,7 @@ fn mission_control_with_health(
         rounds,
         audio,
         passed_turns,
+        unresolved,
     })
 }
 
@@ -5872,18 +5959,35 @@ mod tests {
         // One line per blocker: the fix is the queue action, not a sentence.
         assert!(turn.message.ends_with("the offer expired."));
 
-        // The host expires each offer and passes each track. Every turn is
-        // resolved, so the round closes; the reveal names none of them.
+        // The host expires each offer. Nobody can take an empty track, so
+        // every turn is stranded and the reveal is the next step, without a
+        // separate pass first (MSW-253).
         for active in AssignmentRepo::list_active(db.conn(), &event_id).unwrap() {
             let deadline = active.claim_deadline_at.or(active.due_at).unwrap_or(due);
             swap_engine::expire_offer(&db, &event_id, &active.id, deadline).unwrap();
         }
+        let mission = mission_control(&db, &SettingsDto::default()).unwrap();
+        let summary = mission.event.as_ref().unwrap();
+        assert_eq!(summary.phase, "rounds-complete");
+        assert!(matches!(
+            mission
+                .next_action
+                .as_ref()
+                .map(|action| action.action_label.as_str()),
+            Some("Reveal event") | Some("Map the reveal channel")
+        ));
+        assert_eq!(mission.unresolved.len(), 3);
+        assert!(mission.unresolved.iter().all(|turn| turn.pass_only));
+
+        // The host passes each track from the card. Every turn is resolved,
+        // and the reveal names none of them.
         for turn in swap_engine::unresolved_turns(&db, &event_id, 0).unwrap() {
             pass_fill_in_unchanged(&db, &event_id, &turn.track_code, turn.round, due + 1).unwrap();
         }
         let mission = mission_control(&db, &SettingsDto::default()).unwrap();
         let summary = mission.event.as_ref().unwrap();
         assert_eq!(summary.phase, "rounds-complete");
+        assert!(mission.unresolved.is_empty());
         // The passed slots stay off the mission queue after the pass.
         assert_eq!(mission.passed_turns.len(), 3);
         assert!(
@@ -7221,7 +7325,8 @@ mod tests {
             "Open Round 2"
         );
         assert_eq!(mission.event.as_ref().unwrap().stage, "Active");
-        assert_eq!(mission.event.as_ref().unwrap().round, 0);
+        // The seed round is Round 1, complete, so the next round is 2.
+        assert_eq!(mission.event.as_ref().unwrap().round, 1);
 
         let event = current_event(&db).unwrap().unwrap();
         open_round(&db, &event.id, 0, now_secs()).unwrap();

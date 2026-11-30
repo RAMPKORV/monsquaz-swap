@@ -287,6 +287,10 @@ describe("pass-only fill-in card", () => {
         },
       ],
       passedTurns,
+      unresolved: [
+        { trackCode: "T1", roundNo: 2, passOnly: true },
+        { trackCode: "T2", roundNo: 2, passOnly: false },
+      ],
     } as unknown as Parameters<typeof buildQueue>[0];
   }
 

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  emptyTracksLine,
+  exchangeRangeLine,
   gapLine,
   joinCard,
   missionPhaseLine,
@@ -103,6 +105,38 @@ describe("mission phase line", () => {
         "Europe/Stockholm",
       ),
     ).toContain("reveal is ready");
+  });
+
+  // MSW-253: the first round is Round 1, never Round 0.
+  it("names the completed seed round as Round 1", () => {
+    expect(
+      missionPhaseLine(
+        event({ phase: "between-rounds", round: 0, nextRound: 2 }),
+        "Europe/Stockholm",
+      ),
+    ).toBe("Round 1 complete · Round 2 is ready");
+  });
+
+  it("never renders an empty round range", () => {
+    expect(exchangeRangeLine(1)).toBe("There are no exchange rounds.");
+    expect(exchangeRangeLine(2)).toBe("Round 2 is an exchange.");
+    expect(exchangeRangeLine(12)).toBe("Rounds 2 to 12 are exchanges.");
+    for (const total of [0, 1, 2]) {
+      expect(exchangeRangeLine(total)).not.toMatch(/Rounds 2 to 1\b/);
+    }
+  });
+
+  it("names each track that will stay empty", () => {
+    expect(emptyTracksLine([])).toBeNull();
+    expect(emptyTracksLine(["S5D658"])).toBe(
+      "Track S5D658 will stay empty.",
+    );
+    expect(emptyTracksLine(["S5D658", "S3HP9J"])).toBe(
+      "Track S5D658 and Track S3HP9J will stay empty.",
+    );
+    expect(emptyTracksLine(["S5D658", "S3HP9J", "SXPNS2"])).toBe(
+      "Track S5D658, Track S3HP9J and Track SXPNS2 will stay empty.",
+    );
   });
 });
 

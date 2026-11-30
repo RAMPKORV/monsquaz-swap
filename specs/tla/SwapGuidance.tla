@@ -96,12 +96,22 @@ Enabled(p, a) ==
 
 NoActive == \A p \in People : st[p] \notin {"offered", "claimed", "overdue"}
 
-\* The expected host task outside the decision queue.
+\* A person who can take a fill-in turn for the track of `who`.
+FillCandidates(who) ==
+    {q \in People : q /= who /\ st[q] \in {"fillin", "waiting", "done"}}
+
+\* Every open decision is a fill-in for a turn that no person can take. Such a
+\* turn is stranded: opening the next round passes it unchanged, so the next
+\* step is still the next round (MSW-253).
+StrandedOnly == \A d \in decisions : d.kind = "fill" /\ FillCandidates(d.who) = {}
+
+\* The expected host task outside the decision queue. A decision with a
+\* candidate, or an overdue holder, is the card's task, not the next round's.
 PhaseTask ==
     CASE ev = "signup" /\ seeds > 0 -> "lock_roster"
       [] ev = "review" -> "start"
-      [] ev = "active" /\ NoActive /\ round < Rounds -> "open_round"
-      [] ev = "active" /\ NoActive /\ round = Rounds -> "reveal"
+      [] ev = "active" /\ NoActive /\ round < Rounds /\ StrandedOnly -> "open_round"
+      [] ev = "active" /\ NoActive /\ round = Rounds /\ StrandedOnly -> "reveal"
       [] OTHER -> "none"
 
 \* The views of mission control: the calm line (quietLine in phase.ts) or
@@ -112,7 +122,8 @@ HostViews ==
     [ lock       |-> [task |-> "lock_roster", actions |-> {"lock_roster"}, src |-> "src-tauri/src/host.rs", says |-> "Lock the roster to close seed intake"],
       wait_seeds |-> [task |-> "none", actions |-> {}, src |-> "ui/src/views/mission/phase.ts", says |-> "Nothing needs you. The seed round is open."],
       start      |-> [task |-> "start", actions |-> {"start_event"}, src |-> "ui/src/views/mission/phase.ts", says |-> "is complete. Open "],
-      open_round |-> [task |-> "open_round", actions |-> {"open_round"}, src |-> "ui/src/views/mission/phase.ts", says |-> "is ready. Open it when you are."],
+      open_round |-> [task |-> "open_round", actions |-> {"open_round", "pass"}, src |-> "ui/src/views/mission/phase.ts", says |-> "is ready. Open it when you are."],
+      open_empty |-> [task |-> "open_round", actions |-> {"open_round", "pass"}, src |-> "ui/src/views/mission/phase.ts", says |-> "will stay empty."],
       reveal_map |-> [task |-> "reveal", actions |-> {"map_channel"}, src |-> "src-tauri/src/host.rs", says |-> "Map the reveal channel before you reveal the event."],
       reveal     |-> [task |-> "reveal", actions |-> {"reveal"}, src |-> "ui/src/views/mission/phase.ts", says |-> "Every round is complete. Reveal the event when you are."],
       working    |-> [task |-> "none", actions |-> {}, src |-> "ui/src/views/mission/phase.ts", says |-> "Nothing needs you."] ]
@@ -122,7 +133,8 @@ HostNext ==
     CASE ev = "signup" /\ seeds > 0 -> HostViews.lock
       [] ev = "signup" -> HostViews.wait_seeds
       [] ev = "review" -> HostViews.start
-      [] ev = "active" /\ NoActive /\ round < Rounds -> HostViews.open_round
+      [] ev = "active" /\ NoActive /\ round < Rounds /\ StrandedOnly /\ decisions /= {} -> HostViews.open_empty
+      [] ev = "active" /\ NoActive /\ round < Rounds /\ StrandedOnly -> HostViews.open_round
       [] ev = "active" /\ NoActive /\ round = Rounds /\ ~mapped -> HostViews.reveal_map
       [] ev = "active" /\ NoActive /\ round = Rounds -> HostViews.reveal
       [] OTHER -> HostViews.working
@@ -130,7 +142,7 @@ HostNext ==
 HostResolves ==
     [ lock_roster |-> {"lock_roster"},
       start       |-> {"start_event"},
-      open_round  |-> {"open_round"},
+      open_round  |-> {"open_round", "pass"},
       reveal      |-> {"reveal", "map_channel"} ]
 
 \* The actions on each decision card in the queue.
@@ -138,16 +150,12 @@ CardActions ==
     [ overdue |-> {"extend", "mark_missed"},
       fill    |-> {"assign_fill", "pass"} ]
 
-\* A person who can take a fill-in turn for the track of `who`.
-FillCandidates(who) ==
-    {q \in People : q /= who /\ st[q] \in {"fillin", "waiting", "done"}}
-
 HostEnabled(a, d) ==
     CASE a = "lock_roster" -> ev = "signup" /\ seeds > 0
       [] a = "start_event" -> ev = "review"
-      [] a = "open_round" -> ev = "active" /\ NoActive /\ round < Rounds
+      [] a = "open_round" -> ev = "active" /\ NoActive /\ round < Rounds /\ StrandedOnly
       [] a = "map_channel" -> ~mapped
-      [] a = "reveal" -> ev = "active" /\ NoActive /\ round = Rounds /\ mapped
+      [] a = "reveal" -> ev = "active" /\ NoActive /\ round = Rounds /\ mapped /\ StrandedOnly
       [] a \in {"extend", "mark_missed"} -> d \in decisions /\ st[d.who] = "overdue"
       [] a = "assign_fill" -> d \in decisions /\ FillCandidates(d.who) /= {}
       [] a = "pass" -> d \in decisions
@@ -285,8 +293,9 @@ LockRoster ==
                   [] OTHER -> told[p]]
     /\ UNCHANGED <<round, decisions, alerted, seeds, mapped>>
 
-\* Open the next round: every active participant gets an offer. Open
-\* fill-in decisions of the last round close (close_decisions).
+\* Open the next round: every active participant gets an offer. A stranded
+\* fill-in decision (no candidate) closes, and its track passes unchanged
+\* (MSW-253). Open fill-in decisions with a candidate block the open.
 OpenOffers ==
     /\ st' = [p \in People |->
                 IF p \notin fillins /\ st[p] \in {"waiting", "done"}
@@ -405,8 +414,10 @@ HostNoDeadEnd ==
     /\ \A d \in decisions :
         \E a \in CardActions[d.kind] : HostEnabled(a, d)
     /\ PhaseTask /= "none" =>
-        \E a \in HostNext.actions :
+        \/ \E a \in HostNext.actions :
             a \in HostResolves[PhaseTask] /\ HostEnabled(a, NoDecision)
+        \/ \E d \in decisions : \E a \in HostNext.actions :
+            a \in HostResolves[PhaseTask] /\ HostEnabled(a, d)
 
 \* Reachability witnesses. scripts/formal/check.sh requires TLC to report
 \* each one as violated, so the properties above are not vacuous.
@@ -415,4 +426,5 @@ NeverInvited == \A p \in People : st[p] /= "invited"
 NeverFillDecision == \A d \in decisions : d.kind /= "fill"
 NeverRevealTask == PhaseTask /= "reveal"
 NeverRevealed == ev /= "revealed"
+NeverStrandedOpen == decisions = {} \/ ~StrandedOnly
 =============================================================================

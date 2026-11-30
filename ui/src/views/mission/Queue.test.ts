@@ -197,6 +197,58 @@ describe("buildQueue", () => {
   });
 
 
+  // MSW-253: a closing round has no rescue left. The gap cards go away and
+  // the next step names the tracks that stay empty.
+  it("asks for a gap only while the round is open", () => {
+    const current: RoundRow = {
+      round: 3,
+      kind: "exchange",
+      state: "current",
+      deadlineAt: null,
+      cells: ["gap", "gap", "gap"],
+      trackCodes: ["S1", "S2", "S3"],
+    };
+    const open = mission([], [current]);
+    expect(build(open)).toHaveLength(3);
+    const closing: MissionControl = {
+      ...open,
+      event: { ...open.event!, phase: "between-rounds", nextRound: 4 },
+    };
+    expect(build({ ...closing, unresolved: [] })).toHaveLength(0);
+    const mixed = build({
+      ...open,
+      unresolved: [
+        { trackCode: "S2", roundNo: 3, passOnly: true },
+        { trackCode: "S3", roundNo: 3, passOnly: false },
+      ],
+    });
+    expect(mixed.map((item) => item.passOnly)).toEqual([false, true, false]);
+  });
+
+  it("offers the pass inline when no person can take the track", () => {
+    const current: RoundRow = {
+      round: 3,
+      kind: "exchange",
+      state: "current",
+      deadlineAt: null,
+      cells: ["gap"],
+      trackCodes: ["S1"],
+    };
+    const items = build({
+      ...mission([], [current]),
+      unresolved: [{ trackCode: "S1", roundNo: 3, passOnly: true }],
+    });
+    const handlers = { onPassFillIn: vi.fn() } as unknown as QueueHandlers;
+    render(createElement(Queue, { items, handlers, empty: null }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Pass the track unchanged" }),
+    );
+    expect(handlers.onPassFillIn).toHaveBeenCalledWith(items[0]);
+    expect(
+      screen.queryByRole("button", { name: "Appoint a fill-in" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("puts an expiry before an extension", () => {
     const queue = build(
       mission([
@@ -238,9 +290,19 @@ describe("buildQueue", () => {
       cells: ["gap"],
       trackCodes: ["S1"],
     };
-    expect(build(mission([decisionItem], [current]))).toHaveLength(1);
+    expect(
+      build({
+        ...mission([decisionItem], [current]),
+        unresolved: [{ trackCode: "S1", roundNo: 3, passOnly: false }],
+      }),
+    ).toHaveLength(1);
     const next: RoundRow = { ...current, round: 4 };
-    expect(build(mission([decisionItem], [next]))).toHaveLength(2);
+    expect(
+      build({
+        ...mission([decisionItem], [next]),
+        unresolved: [{ trackCode: "S1", roundNo: 4, passOnly: false }],
+      }),
+    ).toHaveLength(2);
   });
 
   // TODO(scenario): map "A decision card offers Cancel and states each

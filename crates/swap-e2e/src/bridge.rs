@@ -81,7 +81,7 @@ pub async fn run() -> Result<(), String> {
         .route("/control/pack", post(control_pack))
         .route("/control/clock", post(control_clock))
         .route("/control/messages", get(control_messages))
-        .route("/control/dm", get(control_dm))
+        .route("/control/dm", get(control_dm_read))
         .route("/control/scenario", post(control_scenario))
         .route("/control/interaction", post(control_interaction))
         .route("/control/assignment", get(control_assignment))
@@ -383,7 +383,7 @@ struct UserQuery {
 
 /// One bot DM with its text and the component custom ids, for a playtest
 /// that reads the copy and presses what the bot showed.
-async fn control_dm(State(bridge): State<Arc<Bridge>>, Query(query): Query<UserQuery>) -> Response {
+async fn control_dm_read(State(bridge): State<Arc<Bridge>>, Query(query): Query<UserQuery>) -> Response {
     let Some(user) = bridge.app.sim.participant(&query.user) else {
         return reply(Err("unknown participant".to_string()));
     };

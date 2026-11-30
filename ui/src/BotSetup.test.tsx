@@ -116,7 +116,7 @@ describe("BotSetupDialog test message", () => {
     ).toBeNull();
     expect(within(dialog).getByText("#swap-announcements")).toBeInTheDocument();
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Change connection" }),
+      within(dialog).getByRole("button", { name: "Paste a new token" }),
     );
     expect(within(dialog).getByLabelText("Bot token")).toBeInTheDocument();
   });

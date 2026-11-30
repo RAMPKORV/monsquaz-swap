@@ -565,7 +565,7 @@
         "details": [
           {
             "label": "Allowed extensions",
-            "value": "it, xm, mod, s3m, mptm, zip"
+            "value": "it, xm, mod, s3m, mptm"
           },
           {
             "label": "Async claims per participant",
@@ -1095,8 +1095,7 @@
           "xm",
           "mod",
           "s3m",
-          "mptm",
-          "zip"
+          "mptm"
         ],
         "maxFileMib": 20
       },
@@ -1872,8 +1871,7 @@
           "xm",
           "mod",
           "s3m",
-          "mptm",
-          "zip"
+          "mptm"
         ],
         "asyncClaimsPerParticipant": 4,
         "asyncExpectedSongs": 10,

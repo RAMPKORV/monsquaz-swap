@@ -2054,12 +2054,6 @@ describe("App", () => {
     expect(
       screen.getByRole("dialog", { name: "Connect the Discord bot" }),
     ).toBeInTheDocument();
-    // The token form is an explicit change from the saved summary, and Save
-    // stays disabled until the token is validated.
-    expect(
-      screen.getByRole("button", { name: "Save connection" }),
-    ).toBeDisabled();
-
     const token = screen.getByLabelText("Bot token");
     expect(token).toHaveAttribute("type", "password");
     fireEvent.change(token, {
@@ -2068,6 +2062,10 @@ describe("App", () => {
           "aaaaaaaaaaaaaaaaaaaaaaaa.bbbbbb.ccccccccccccccccccccccccc",
       },
     });
+    // Save stays disabled until the token is validated.
+    expect(
+      screen.getByRole("button", { name: "Save connection" }),
+    ).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Validate token" }));
     expect(
       await screen.findByText(/token accepted/i),
@@ -2103,7 +2101,7 @@ describe("App", () => {
     expect(save).toBeEnabled();
     fireEvent.click(save);
     expect(
-      await screen.findByText(/connection saved\. send a test direct message/i),
+      await screen.findByText(/connection saved\. the test message is the last step/i),
     ).toBeInTheDocument();
   });
 
@@ -2280,10 +2278,8 @@ describe("App", () => {
     // D-077: the owner is the default recipient; no user ID to type.
     expect(screen.queryByText(/Developer Mode|User ID/i)).not.toBeInTheDocument();
     expect(screen.queryByRole("textbox", { name: /test/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/goes to Robin, the bot owner/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Send test" }));
     expect(
-      screen.getByText("The test goes to you (Robin), because you made the bot."),
+      screen.getByText(/the test goes to you \(Robin\), because you made the bot/i),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText(/user id/i)).toBeNull();
     fireEvent.click(

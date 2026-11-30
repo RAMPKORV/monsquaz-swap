@@ -100,10 +100,8 @@ impl DeliveryPreparer for OpenMptPreparer {
                 None => swap_files::prepare_module_unverified(bytes, kind)?,
             },
         };
-        let audio_checked = matches!(
-            kind,
-            FileKind::Wav | FileKind::Flac | FileKind::Mp3
-        ) && prepared.audio_matches;
+        let audio_checked = matches!(kind, FileKind::Wav | FileKind::Flac | FileKind::Mp3)
+            && prepared.audio_matches;
         let scrub_summary_json = if matches!(kind, FileKind::Wav | FileKind::Flac | FileKind::Mp3) {
             serde_json::json!({ "removed": prepared.summary.removed }).to_string()
         } else {

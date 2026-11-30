@@ -52,7 +52,7 @@ it("dismisses a success toast after five seconds", async () => {
   fireEvent.click(screen.getByRole("button", { name: /Participants/ }));
   await screen.findByRole("heading", { level: 1, name: /Participants/ });
   fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
-  fireEvent.click(screen.getByRole("menuitem", { name: "Pause" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Pause offers" }));
   expect(
     await screen.findByText(/the participant is paused/i),
   ).toBeInTheDocument();

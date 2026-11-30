@@ -200,7 +200,7 @@ async function main() {
   await expectNativeDialog("Choose folder");
   await assertHealthy("backup folder");
 
-  step = "create an event with the defaults";
+  step = "the setup gate holds on a clean profile";
   await click("Setup");
   const name = await until("the event name field", async () =>
     (await run(`return document.querySelector("#event-name");`))?.[ELEMENT] ?? null,
@@ -215,25 +215,33 @@ async function main() {
     }
     await click("Continue");
   }
-  await click("Create event");
-  await until("the new event", async () => !(await bodyText()).includes("Set up Monsquaz Swap"));
-  await assertHealthy("create event");
-  await screenshot("04-event-created");
-
-  step = "upload the starter pack";
-  await click("Mission control");
-  await expectNativeDialog("Upload the starter pack…");
-  await assertHealthy("starter pack");
-  await screenshot("05-after-pack-dialog");
+  // MSW-222: an event needs a connected bot, so the primary stays disabled
+  // and the page names the reason. Nothing is created on a clean profile.
+  const gate = await run(
+    `const button = [...document.querySelectorAll("button")]
+       .find((b) => b.textContent.trim() === "Create event");
+     const reason = document.getElementById("wizard-blocker");
+     return { disabled: Boolean(button && button.disabled), reason: reason?.textContent ?? "" };`,
+  );
+  if (!gate.disabled) {
+    throw new Error("the setup gate: Create event is enabled without a bot");
+  }
+  if (!gate.reason.includes("Connect the bot")) {
+    throw new Error(`the setup gate: the reason is "${gate.reason}"`);
+  }
+  await assertHealthy("setup gate");
+  await screenshot("04-setup-gate");
 
   step = "restart";
   await wd("DELETE", `/session/${session}`);
   session = "";
   await sleep(1000);
   await startApp();
-  await until("the event after a restart", async () => (await bodyText()).includes("Smoke test"), 30000);
+  await until("the first-run page after a restart", async () =>
+    (await bodyText()).includes("Set up Monsquaz Swap"),
+  );
   await assertHealthy("restart");
-  await screenshot("06-after-restart");
+  await screenshot("05-after-restart");
 
   console.log("app smoke: ok");
 }

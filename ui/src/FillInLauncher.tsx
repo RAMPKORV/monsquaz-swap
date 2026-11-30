@@ -462,7 +462,7 @@ export function TimeChoice({
         <span>
           <strong>Custom time</strong>
           <span className="field-help">
-            Your local time. This replaces the edit window for this offer.
+            The event timezone. This replaces the edit window for this offer.
           </span>
         </span>
       </label>

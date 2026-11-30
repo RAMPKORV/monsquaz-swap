@@ -93,6 +93,7 @@ import { BotSetupDialog } from "./views/BotSetup";
 import { AuditLogSkeleton, AuditLogView } from "./views/AuditLog";
 import { SetupSkeleton, SetupView } from "./views/Setup";
 import { PeopleSkeleton, PeopleView } from "./views/People";
+import type { FillInTarget } from "./FillInLauncher";
 import { PlannerSkeleton, PlannerView } from "./views/Planner";
 import { RevealSkeleton, RevealView } from "./views/Reveal";
 
@@ -127,6 +128,7 @@ export default function App() {
   const [people, setPeople] = useState<PeopleData | null>(null);
   const [plan, setPlan] = useState<PlanData | null>(null);
   const [revealPackage, setRevealPackage] = useState<RevealPackage | null>(null);
+  const [carriedFillIn, setCarriedFillIn] = useState<FillInTarget | null>(null);
   const [streamSafe, setStreamSafe] = useState(() => {
     const stored = window.sessionStorage.getItem("msw.reveal.streamSafe");
     if (stored === "0") {
@@ -1031,6 +1033,8 @@ export default function App() {
         onAssignFillIn={handleAssignFillIn}
         onPassFillIn={handlePassFillIn}
         onStartFillInList={handleStartFillInList}
+        carriedFillIn={carriedFillIn}
+        onCarryTaken={() => setCarriedFillIn(null)}
       />
     ) : view === "setup" && setup ? (
       <SetupView
@@ -1044,6 +1048,10 @@ export default function App() {
         onAction={notify}
         onSetPaused={handleSetPaused}
         onLeaveChange={handleLeaveChange}
+        onCarryFillIn={(target) => {
+          setCarriedFillIn(target);
+          setView("mission");
+        }}
         onAddAvailability={handleAddAvailability}
         onRemoveAvailability={handleRemoveAvailability}
         timezone={settings?.timezone}
@@ -1633,7 +1641,7 @@ function StatusMenu({
                 <dd>{phaseLabel(mission) ?? event.stage}</dd>
               </>
             ) : null}
-            <dt>Time zone</dt>
+            <dt>Event timezone</dt>
             <dd>{timezone ?? "System"}</dd>
           </dl>
           <div className="popover__foot">

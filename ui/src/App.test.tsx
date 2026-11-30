@@ -207,6 +207,109 @@ describe("App", () => {
     expect(screen.getAllByText("Offer expired").length).toBeGreaterThan(0);
   });
 
+  it("counts and filters the status the roster shows", async () => {
+    setUrl("?demo=1&view=people&state=expiry");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    // Eight rows show Offer expired and one is ready. The totals agree.
+    expect(screen.getAllByText("Offer expired").length).toBe(9);
+    const totals = screen.getByLabelText("Participant totals");
+    expect(totals.textContent).toMatch(/1 ready/);
+    expect(totals.textContent).toMatch(/8 offers expired/);
+    const filter = screen.getByLabelText("Filter by status");
+    expect(
+      within(filter)
+        .getAllByRole("option")
+        .map((option) => option.getAttribute("value")),
+    ).toEqual([
+      "all",
+      "Ready",
+      "Late",
+      "Editing",
+      "Offer expired",
+      "Paused",
+      "Left",
+      "Removed",
+    ]);
+    fireEvent.change(filter, { target: { value: "Offer expired" } });
+    expect(screen.getByText("8 of 10")).toBeInTheDocument();
+    fireEvent.change(filter, { target: { value: "Ready" } });
+    expect(screen.getByText("1 of 10")).toBeInTheDocument();
+  });
+
+  it("exports the roster and keeps the zone and join labels", async () => {
+    setUrl("?demo=1&view=people");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    expect(
+      screen.getByRole("columnheader", { name: "Timezone" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("columnheader", { name: "Joined" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Export CSV" }),
+    ).toBeInTheDocument();
+  });
+
+  it("states the gap and carries the held track to the fill-in flow", async () => {
+    setUrl("?demo=1&view=people");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Priya" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left" }));
+    expect(
+      screen.getByText("Before: Priya holds track SUENNZ in Round 3."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "After: track SUENNZ has no holder in Round 3. You choose a fill-in.",
+      ),
+    ).toBeInTheDocument();
+    // The row and the dialog name the same number.
+    expect(
+      screen.getByText("Tracks / claim cap: 2 / 20."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mark as left" }));
+    expect(
+      screen.getByText(
+        "Mark Priya as left now? Track SUENNZ then has no holder in Round 3. The fill-in chooser opens for that track.",
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Mark as left and choose a fill-in" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Assign a fill-in",
+    });
+    const target = within(dialog).getByLabelText("Fill-in target");
+    expect(within(target).getByText("SUENNZ")).toBeInTheDocument();
+    expect(within(target).getByText("3")).toBeInTheDocument();
+  });
+
+  it("states that a person with no track leaves no gap", async () => {
+    setUrl("?demo=1&view=people");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left" }));
+    expect(
+      screen.getByText(
+        "Noor holds no track now. No round gets a gap from this change.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Tracks / claim cap: 2 / 20."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Mark as left" }));
+    expect(
+      screen.getByRole("button", { name: "Mark as left now" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /choose a fill-in/ }),
+    ).toBeNull();
+  });
+
   it("drives the row menu from the keyboard", async () => {
     setUrl("?demo=1&view=people");
     render(<App />);
@@ -229,6 +332,21 @@ describe("App", () => {
     expect(trigger).toHaveFocus();
   });
 
+  it("keeps a row menu action after the pointer goes down", async () => {
+    setUrl("?demo=1&view=people");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
+    const item = screen.getByRole("menuitem", { name: "Mark as left" });
+    // A real pointer fires pointerdown before the click. The portaled menu
+    // must not close on its own item (MSW-219).
+    fireEvent.pointerDown(item);
+    fireEvent.click(item);
+    expect(
+      await screen.findByRole("dialog", { name: "Mark Noor as left" }),
+    ).toBeInTheDocument();
+  });
+
   it("announces the copied Discord ID", async () => {
     setUrl("?demo=1&view=people");
     render(<App />);
@@ -248,8 +366,11 @@ describe("App", () => {
     expect(screen.getByRole("columnheader", { name: "Tracks / claim cap" })).toBeInTheDocument();
     expect(screen.queryByText("All ready")).not.toBeInTheDocument();
     const totals = screen.getByLabelText("Participant totals");
-    expect(totals.textContent).not.toMatch(/ready/i);
+    // Late and Editing are not Ready. The total never counts them as ready.
     expect(totals.textContent).toMatch(/^\d+ active/);
+    expect(totals.textContent).toMatch(/11 ready/);
+    expect(totals.textContent).toMatch(/1 late/);
+    expect(totals.textContent).toMatch(/2 editing/);
     expect(
       screen.getAllByText("Fill-in", { selector: ".person-name .role--fill" })
         .length,
@@ -645,9 +766,11 @@ describe("App", () => {
     });
     const select = await within(dialog).findByLabelText("New holder");
     expect((select as HTMLSelectElement).value).toBe("");
+    const save = within(dialog).getByRole("button", { name: "Save change" });
+    expect(save).toBeDisabled();
     expect(
-      within(dialog).getByRole("button", { name: "Save change" }),
-    ).toBeDisabled();
+      document.getElementById(save.getAttribute("aria-describedby") ?? ""),
+    ).toHaveTextContent("Choose a person to save the change.");
     const options = within(select).getAllByRole("option");
     expect(options.length).toBeGreaterThan(1);
     fireEvent.change(select, { target: { value: options[1].getAttribute("value") } });
@@ -951,6 +1074,18 @@ describe("App", () => {
     expect(screen.getByText("2 of 20 entries")).toBeInTheDocument();
   });
 
+  it("prints no empty audit labels and shows the scroll cue", async () => {
+    setUrl("?demo=1&view=audit");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Audit log" });
+    const row = screen.getByRole("row", { name: /Deadline passed/ });
+    expect(within(row).queryByText("Subject")).toBeNull();
+    expect(within(row).queryByText("Reason")).toBeNull();
+    expect(
+      screen.getByText("Scroll the table for more entries."),
+    ).toBeInTheDocument();
+  });
+
   it("does not offer local data deletion until the command exists", async () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" });
@@ -1204,7 +1339,7 @@ describe("App", () => {
     await screen.findByRole("heading", { level: 1, name: /Participants/ });
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left" }));
-    expect(screen.getByText("Noor holds no track now.")).toBeInTheDocument();
+    expect(screen.getByText(/Noor holds no track now/)).toBeInTheDocument();
     expect(screen.getByText(/You can ask them to return; they must accept/i)).toBeInTheDocument();
     const first = screen.getByRole("button", { name: "Mark as left" });
     expect(first).toHaveClass("dialog__danger-action");
@@ -1223,7 +1358,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left" }));
     expect(
       screen.getByText(
-        "Track SUENNZ has no holder in Round 3. You choose a fill-in on Mission control.",
+        "After: track SUENNZ has no holder in Round 3. You choose a fill-in.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/back to the queue/i)).toBeNull();
@@ -1234,9 +1369,10 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left" }));
     expect(
-      screen.getByText(
-        "Track SP6SB8 goes back to the queue unchanged. The bot offers it to the next person.",
-      ),
+      screen.getByText("Before: Noor holds track SP6SB8 in Round 2."),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("After: track SP6SB8 goes back to the queue unchanged."),
     ).toBeInTheDocument();
   });
 
@@ -1248,7 +1384,7 @@ describe("App", () => {
     fireEvent.click(screen.getByRole("button", { name: "Actions for Noor" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Mark as left" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByText("Noor holds no track now.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Noor holds no track now/)).not.toBeInTheDocument();
     expect(
       screen.queryByText(/the participant left the event/i),
     ).not.toBeInTheDocument();

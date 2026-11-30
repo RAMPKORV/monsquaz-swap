@@ -1050,6 +1050,11 @@ export function PlannerView({
               <Button
                 variant="primary"
                 aria-busy={editBusy}
+                describedBy={
+                  editCandidates.length > 0 && editCandidate.length === 0
+                    ? "edit-save-help"
+                    : undefined
+                }
                 disabled={
                   editCandidatesLoading ||
                   !editTarget ||
@@ -1126,6 +1131,11 @@ export function PlannerView({
                   </select>
                 </label>
               )}
+              {editCandidates.length > 0 && editCandidate.length === 0 ? (
+                <p className="dialog__meta" id="edit-save-help">
+                  Choose a person to save the change.
+                </p>
+              ) : null}
               {editCandidateInfo ? (
                 <p className="dialog__meta" aria-live="polite">
                   After the swap: {editCandidateInfo.participantName} takes{" "}

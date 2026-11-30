@@ -49,6 +49,11 @@ Run `pnpm build` before `cargo test` on a clean checkout. `src-tauri` embeds
 needs `webkit2gtk-driver`, `xvfb`, `xdotool`, `dbus-x11`, and the pinned
 tauri-driver. The script header lists the install commands.
 
+`scripts/app-smoke.ps1` runs the same steps on Windows. It needs `node`,
+tauri-driver 2.1.0, and a WebView2 runtime, and it downloads the msedgedriver
+that matches that runtime. The native file-dialog check is skipped on Windows.
+Use it before a Windows release; CI runs it in the Tauri smoke job.
+
 ## Tracker and worktrees
 
 ```bash

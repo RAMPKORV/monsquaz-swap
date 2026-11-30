@@ -11,7 +11,7 @@ export const messages = {
   join: {
     title: "Invite participants",
     detail:
-      "Send these instructions in the server before you lock the roster.",
+      "Send these instructions in the server while joining is open.",
     intro: "Join the swap:",
     commandLabel: "Run /swap join in the server.",
     /** On screen the code box shows the command, so the words do not repeat it. */
@@ -21,11 +21,9 @@ export const messages = {
     retry:
       "If the bot does not answer within a minute, you can run /swap join again.",
     options:
-      "The bot then asks in your DMs how many tracks you will edit ({minimum}–20) and your timezone. Press a button to answer.",
-    strictOptions:
-      "The bot then asks in your DMs how many tracks you will edit ({minimum}–20) and your timezone. Press a button to answer.",
+      "The bot then sends your starter pack and says how many tracks you can edit. The join asks you for no number.",
     asyncOptions:
-      "The bot then asks in your DMs for your timezone. Press a button to answer. The host sets how many tracks you claim.",
+      "The bot then sends your starter pack. The host sets how many tracks you claim. Press Change timezone in /swap status for quiet hours.",
     seedLabel:
       "Make one track from the starter pack. Send it to the bot in a direct message before the seed deadline.",
     formats: "Allowed formats:",
@@ -38,8 +36,8 @@ export const messages = {
     copyFailed: "Could not copy. Select the text below and copy it.",
     copyFallback: "Select this text and copy it:",
     closed:
-      "The roster is locked. These are the instructions this event used.",
-    closedDetail: "These are the formats this event used.",
+      "The roster is locked. Nobody can join now.",
+    closedDetail: "Nobody can join now. These are the formats this event used.",
     open: "Joining is open",
     preview: "Draft preview",
     previewHelp:
@@ -113,15 +111,10 @@ export function joinInstructions(
 export function joinOptions(
   exampleTimezone: string,
   mode: "Classic" | "Async" = "Classic",
-  exchangeRounds = 0,
-  handoffPolicy: "Strict" | "Flexible" = "Strict",
+  _exchangeRounds = 0,
+  _handoffPolicy: "Strict" | "Flexible" = "Strict",
 ): string {
-  const minimum = Math.max(1, exchangeRounds);
   const options =
-    mode === "Async"
-      ? messages.join.asyncOptions
-      : handoffPolicy === "Strict" && exchangeRounds > 0
-        ? messages.join.strictOptions
-        : messages.join.options;
-  return format(options, { timezone: exampleTimezone, minimum });
+    mode === "Async" ? messages.join.asyncOptions : messages.join.options;
+  return format(options, { timezone: exampleTimezone });
 }

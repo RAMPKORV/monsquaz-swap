@@ -3,9 +3,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use chrono::{Duration as ChronoDuration, NaiveDate, Offset, TimeZone, Timelike, Utc};
 use chrono_tz::Tz;
 use swap_core::{
-    AssignmentStatus, AsyncCandidate, EventState, Membership, ParticipantId, Readiness, Role,
-    RoundKind, RoundStatus, Schedule, StateError, TrackCode, TrackSpec, TrackState, album_order,
-    choose_async_offers,
+    AssignmentStatus, AsyncCandidate, EventState, HoleReason, Membership, ParticipantId, Readiness,
+    Role, RoundKind, RoundStatus, Schedule, StateError, TrackCode, TrackSpec, TrackState,
+    album_order, choose_async_offers, round_hole_reason,
 };
 use swap_db::{
     AssignmentRecord, AssignmentRepo, AuditRepo, AvailabilityRecord, AvailabilityRepo, Connection,
@@ -32,6 +32,7 @@ use crate::settings::{
     EventSettings, ExpiryProtection, Mode, PackType, ReofferAfterExpiry, SettingsError,
     SkipVisibility,
 };
+use crate::status_post;
 
 /// The author id for a note that belongs to the host. Discord user ids are
 /// numeric, so no participant can have this id.
@@ -81,8 +82,6 @@ pub enum EngineError {
     ParticipantLeft,
     #[error("the participant must seed a track before this action")]
     NotSeeded,
-    #[error("the participant is not ready for a new offer: {0}")]
-    ParticipantNotReady(String),
     #[error(
         "participant {participant} allows {allowed} handoffs but the strict event needs {required}"
     )]
@@ -282,7 +281,9 @@ pub enum EngineError {
         label: &'static str,
         when: &'static str,
     },
-    #[error("The event already has {planned} exchange rounds. The length cannot go below that.")]
+    #[error(
+        "The event already has {planned} editing rounds. A shorter length would drop a planned round."
+    )]
     RoundsBelowPlan { planned: u32 },
     #[error("The mode cannot change because seeds exist.")]
     ModeHasSeeds,
@@ -447,6 +448,8 @@ pub struct RevealPackage {
     pub event_state: EventState,
     pub published: bool,
     pub album: Vec<RevealTrack>,
+    /// The exact channel messages that the reveal sends, in order.
+    pub posts: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -641,6 +644,7 @@ pub fn signup(
                 existing.updated_at = now;
                 ParticipantRepo::upsert(&transaction, &existing)?;
                 commit(transaction)?;
+                status_post::refresh_quietly(db, event_id, None, now);
                 return Ok(());
             }
             Membership::Seeded | Membership::Active => return Err(EngineError::AlreadySeeded),
@@ -663,6 +667,7 @@ pub fn signup(
         },
     )?;
     commit(transaction)?;
+    status_post::refresh_quietly(db, event_id, None, now);
     Ok(())
 }
 
@@ -863,11 +868,11 @@ pub(crate) fn pack_caption(
             "Reference track {filename}. Make one track in its style and export it as {formats}. Do not use its audio. {send}"
         ),
         PackType::SamplesOnly => format!(
-            "Starter pack {filename}.\n1. Open the zip and add the samples to a new track in your tracker.\n2. Export that track as {formats}.\n3. {send}"
+            "Starter pack {filename}. Use a computer with a tracker (free: OpenMPT). A tracker is a music app that edits these files.\n1. Open the zip and add the samples to a new track in your tracker.\n2. Export that track as {formats}.\n3. {send}"
         ),
         PackType::None => send,
         PackType::TemplateSamples => format!(
-            "Starter pack {filename}.\n1. Open the zip and load the template in your tracker.\n2. Make one track and export it as {formats}.\n3. {send}"
+            "Starter pack {filename}. Use a computer with a tracker (free: OpenMPT). A tracker is a music app that edits these files.\n1. Open the zip and load the template in your tracker.\n2. Make one track and export it as {formats}.\n3. {send}"
         ),
     }
 }
@@ -1019,6 +1024,7 @@ pub fn open_seed_round(
         }
     }
     commit(transaction)?;
+    status_post::refresh_quietly(db, event_id, channel_id, now);
     Ok(SeedOpenOutcome {
         deadline_at,
         pack_id: pack.map(|pack| pack.id),
@@ -1243,6 +1249,7 @@ pub fn join_with_seed(
         )?;
         enqueue_effect(&transaction, request.event_id, &receipt, now)?;
         commit(transaction)?;
+        status_post::refresh_quietly(db, request.event_id, None, now);
         return Ok(JoinOutcome {
             track_code: track.code,
             sha256: delivery_blob.sha256,
@@ -1342,6 +1349,7 @@ pub fn join_with_seed(
         )?;
         enqueue_effect(&transaction, request.event_id, &receipt, now)?;
         commit(transaction)?;
+        status_post::refresh_quietly(db, request.event_id, None, now);
         return Ok(JoinOutcome {
             track_code: code,
             sha256: delivery_blob.sha256,
@@ -1402,6 +1410,7 @@ pub fn join_with_seed(
     FileRepo::insert(&transaction, &file)?;
     enqueue_effect(&transaction, request.event_id, &receipt, now)?;
     commit(transaction)?;
+    status_post::refresh_quietly(db, request.event_id, None, now);
 
     Ok(JoinOutcome {
         track_code: code,
@@ -1497,6 +1506,7 @@ pub fn lock_roster(db: &Db, event_id: &str, now: i64) -> Result<LockOutcome, Eng
         &serde_json::json!({ "active": active, "fillIns": fill_ins }).to_string(),
     )?;
     commit(transaction)?;
+    status_post::refresh_quietly(db, event_id, None, now);
     Ok(LockOutcome { active, fill_ins })
 }
 
@@ -3150,6 +3160,7 @@ fn start_event_inner(
         .to_string(),
     )?;
     commit(transaction)?;
+    status_post::refresh_quietly(db, event_id, channel_id, now);
     Ok(StartOutcome {
         plan_version: plan.version,
         commitment: plan.commitment,
@@ -3295,6 +3306,7 @@ pub fn set_participant_ready(
         )?;
     }
     commit(transaction)?;
+    status_post::refresh_quietly(db, event_id, None, now);
     Ok(())
 }
 
@@ -4222,6 +4234,11 @@ pub fn open_round(
         )?;
     }
     let participants = ParticipantRepo::list_for_event(&transaction, event_id)?;
+    let seeded: HashSet<String> = TrackRepo::list_for_event(&transaction, event_id)?
+        .into_iter()
+        .map(|track| track.owner_id)
+        .collect();
+    let worked = AssignmentRepo::list_for_event(&transaction, event_id)?;
     for planned_assignment in &for_round {
         let participant = participants
             .iter()
@@ -4229,30 +4246,32 @@ pub fn open_round(
             .ok_or_else(|| {
                 EngineError::ParticipantNotFound(planned_assignment.participant_id.clone())
             })?;
-        if participant.membership == Membership::Left {
-            // D-051: the planned turn of a person who left is a gap. The
-            // track passes unchanged; nobody gets an offer for this cell.
-            AuditRepo::insert(
+        // D-052: the round opens for every person who can take a track. The
+        // cell of a person who cannot take one becomes a hole. The plan does
+        // not change, and the pair does not become seen.
+        let hole = round_hole_reason(
+            participant.membership,
+            participant.readiness,
+            seeded.contains(&participant.user_id),
+            planned_turns_worked(&worked, event_id, &participant.user_id, round),
+            participant.max_handoffs,
+        );
+        if let Some(reason) = hole {
+            audit_planned_turn_skipped(
                 &transaction,
                 event_id,
+                round_no,
+                planned_assignment,
+                reason,
                 now,
-                "Host",
-                "Planned turn skipped",
-                Some(&format!("R{round_no}")),
-                &serde_json::json!({
-                    "round": round_no,
-                    "trackCode": planned_assignment.track_code,
-                    "reason": "the participant left",
-                })
-                .to_string(),
             )?;
+            // D-051: the planned turn of a person who left stays a gap with no
+            // assignment row. Every other hole records a row, so the fill-in
+            // flow has a cell to fill.
+            if reason != HoleReason::Left {
+                open_hole(&transaction, event_id, round, planned_assignment, now)?;
+            }
             continue;
-        }
-        if participant.membership != Membership::Active || participant.readiness != Readiness::Ready
-        {
-            return Err(EngineError::ParticipantNotReady(
-                planned_assignment.participant_id.clone(),
-            ));
         }
         if SeenRepo::has(
             &transaction,
@@ -4344,12 +4363,193 @@ pub fn open_round(
         .to_string(),
     )?;
     commit(transaction)?;
+    status_post::refresh_quietly(db, event_id, None, now);
 
     Ok(OpenRoundOutcome {
         round,
         offers: effects.len(),
         effects,
     })
+}
+
+/// The id of a hole row. The suffix keeps a hole apart from the planned offer
+/// id, so the fill-in flow treats the cell as stranded and never as an offer.
+fn hole_assignment_id(event_id: &str, index: u32, track_code: &str) -> String {
+    format!("{}-hole", assignment_id(event_id, index, track_code))
+}
+
+/// True when the row records a hole. A hole is not a turn that the person
+/// took, so participant surfaces do not show it (D-052).
+fn is_hole_row(event_id: &str, assignment: &AssignmentRecord) -> bool {
+    assignment.id == hole_assignment_id(event_id, assignment.round, &assignment.track_code)
+}
+
+/// The planned turns that a person worked in an earlier round. The claim cap
+/// limits planned turns, so an extra turn or a dedicated fill-in does not
+/// count toward it (D-063).
+fn planned_turns_worked(
+    assignments: &[AssignmentRecord],
+    event_id: &str,
+    user_id: &str,
+    before_round: u32,
+) -> u32 {
+    assignments
+        .iter()
+        .filter(|assignment| {
+            assignment.participant_id == user_id
+                && assignment.round < before_round
+                && assignment.status.records_seen()
+                && assignment.id
+                    == assignment_id(event_id, assignment.round, &assignment.track_code)
+        })
+        .count() as u32
+}
+
+/// D-052: record why a planned turn cannot happen. The audit entry is the
+/// durable record, so the reason survives a later host restore.
+fn audit_planned_turn_skipped(
+    conn: &Connection,
+    event_id: &str,
+    round_no: u32,
+    planned: &PlanAssignmentRecord,
+    reason: HoleReason,
+    now: i64,
+) -> Result<(), EngineError> {
+    let reason_text = match reason {
+        HoleReason::Left => "the participant left",
+        HoleReason::Paused => "the participant is paused",
+        HoleReason::NoSeed => "the participant has no seed",
+        HoleReason::CapReached => "the participant reached the claim cap",
+    };
+    AuditRepo::insert(
+        conn,
+        event_id,
+        now,
+        "Host",
+        "Planned turn skipped",
+        Some(&format!("R{round_no}")),
+        &serde_json::json!({
+            "round": round_no,
+            "trackCode": planned.track_code,
+            "reasonCode": reason.code(),
+            "reason": reason_text,
+        })
+        .to_string(),
+    )?;
+    Ok(())
+}
+
+/// D-052: the live row of one hole. The row records the hole and starts the
+/// existing fill-in flow for the cell. The pair is not marked seen, because
+/// the person never received the track.
+fn open_hole(
+    conn: &Connection,
+    event_id: &str,
+    index: u32,
+    planned: &PlanAssignmentRecord,
+    now: i64,
+) -> Result<(), EngineError> {
+    let row = AssignmentRecord {
+        id: hole_assignment_id(event_id, index, &planned.track_code),
+        event_id: event_id.to_string(),
+        track_code: planned.track_code.clone(),
+        participant_id: planned.participant_id.clone(),
+        round: index,
+        status: AssignmentStatus::SkippedBeforeClaim,
+        // The hole is created with the round, so it sorts after older rows.
+        offered_at: now,
+        claimed_at: None,
+        due_at: None,
+        submitted_at: None,
+        created_at: now,
+        updated_at: now,
+        extension_secs: 0,
+        claim_deadline_at: None,
+        late_by_host: false,
+    };
+    AssignmentRepo::insert(conn, &row)?;
+    crate::fill_in_chain::on_slot_stranded(conn, &row, now)?;
+    Ok(())
+}
+
+/// One hole in a classic round (D-052).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RoundHole {
+    pub round_no: u32,
+    pub track_code: String,
+    pub participant_id: String,
+    pub reason: HoleReason,
+}
+
+/// Every hole in one round, so the mission can show one fill-in card for each
+/// with the reason. The reason comes from the audit entry that the round open
+/// wrote, so a later host restore does not rewrite the history of the hole.
+pub fn round_holes(db: &Db, event_id: &str, round_no: u32) -> Result<Vec<RoundHole>, EngineError> {
+    if round_no < 2 {
+        return Ok(Vec::new());
+    }
+    let index = round_no - 2;
+    let Some(plan) = PlanRepo::latest(db.conn(), event_id)? else {
+        return Ok(Vec::new());
+    };
+    let planned = PlanRepo::list_assignments(db.conn(), event_id, plan.version)?;
+    let mut reasons: HashMap<String, HoleReason> = HashMap::new();
+    for entry in AuditRepo::list_for_event(db.conn(), event_id)? {
+        if entry.action != "Planned turn skipped" {
+            continue;
+        }
+        let detail: serde_json::Value =
+            serde_json::from_str(&entry.detail_json).unwrap_or_default();
+        if detail["round"].as_u64() != Some(u64::from(round_no)) {
+            continue;
+        }
+        if let (Some(track), Some(code)) =
+            (detail["trackCode"].as_str(), detail["reasonCode"].as_str())
+            && let Some(reason) = HoleReason::from_code(code)
+        {
+            reasons.insert(track.to_string(), reason);
+        }
+    }
+    let participants = ParticipantRepo::list_for_event(db.conn(), event_id)?;
+    let seeded: HashSet<String> = TrackRepo::list_for_event(db.conn(), event_id)?
+        .into_iter()
+        .map(|track| track.owner_id)
+        .collect();
+    let worked = AssignmentRepo::list_for_event(db.conn(), event_id)?;
+    let mut holes = Vec::new();
+    for row in planned.iter().filter(|row| row.round == index) {
+        let hole_row = AssignmentRepo::get(
+            db.conn(),
+            &hole_assignment_id(event_id, index, &row.track_code),
+        )?;
+        let is_hole = hole_row
+            .is_some_and(|assignment| assignment.status == AssignmentStatus::SkippedBeforeClaim);
+        let participant = participants
+            .iter()
+            .find(|participant| participant.user_id == row.participant_id);
+        let derived = participant.and_then(|participant| {
+            round_hole_reason(
+                participant.membership,
+                participant.readiness,
+                seeded.contains(&participant.user_id),
+                planned_turns_worked(&worked, event_id, &participant.user_id, index),
+                participant.max_handoffs,
+            )
+        });
+        if !is_hole && derived.is_none() {
+            continue;
+        }
+        let Some(reason) = reasons.get(&row.track_code).copied().or(derived) else {
+            continue;
+        };
+        holes.push(RoundHole {
+            round_no,
+            track_code: row.track_code.clone(),
+            participant_id: row.participant_id.clone(),
+            reason,
+        });
+    }
+    Ok(holes)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -4815,6 +5015,39 @@ fn submit_inner(
     {
         return Err(EngineError::AttachmentAlreadyProcessed);
     }
+    // The seed owner learns that the seed is finished, so a track card that
+    // says "is in" never reads as their own edit (MSW-251). No name appears.
+    let seed_notice = if !resolved
+        && let Some(track) = TrackRepo::get(&transaction, request.event_id, &assignment.track_code)?
+        && track.owner_id != request.user_id
+    {
+        let own_due = AssignmentRepo::latest_for_participant(
+            &transaction,
+            request.event_id,
+            &track.owner_id,
+        )?
+        .filter(|turn| {
+            matches!(
+                turn.status,
+                AssignmentStatus::Offered | AssignmentStatus::Claimed | AssignmentStatus::Overdue
+            )
+        })
+        .and_then(|turn| turn.due_at);
+        let content = match own_due {
+            Some(due) => format!(
+                "Someone finished editing the track you seeded. Your own edit is still due <t:{due}:f>."
+            ),
+            None => "Someone finished editing the track you seeded.".to_string(),
+        };
+        let notice = Effect::Dm {
+            user_id: track.owner_id,
+            content,
+        };
+        enqueue_effect(&transaction, request.event_id, &notice, now)?;
+        Some(notice)
+    } else {
+        None
+    };
     enqueue_effect(&transaction, request.event_id, &receipt, now)?;
     let (title_request, fallback_request) = if assignment.status != AssignmentStatus::Submitted
         && let Some(plan) = PlanRepo::latest(&transaction, request.event_id)?
@@ -4862,6 +5095,9 @@ fn submit_inner(
     commit(transaction)?;
 
     let mut effects = vec![receipt];
+    if let Some(notice) = seed_notice {
+        effects.push(notice);
+    }
     if let Some(effect) = title_request {
         effects.push(effect);
     }
@@ -5274,6 +5510,10 @@ pub fn reveal_with_channel(
         enqueue_effect(&transaction, event_id, effect, now + index as i64)?;
     }
     commit(transaction)?;
+    if let Some(channel_id) = reveal_channel_id.filter(|channel| !channel.trim().is_empty()) {
+        status_post::record_reveal_channel(db.conn(), event_id, channel_id)?;
+    }
+    status_post::refresh_quietly(db, event_id, reveal_channel_id, now);
     Ok(RevealOutcome { tracks, effects })
 }
 
@@ -5592,11 +5832,30 @@ pub fn reveal_package(db: &Db, event_id: &str) -> Result<RevealPackage, EngineEr
             album.push(track);
         }
     }
+    // The host reads the exact channel posts before the publish. Build them
+    // from the same album so the preview cannot drift from the reveal.
+    let credits: Vec<TrackCredits> = album
+        .iter()
+        .map(|track| TrackCredits {
+            track_code: track.track_code.clone(),
+            title: track.title.clone(),
+            seed_owner: track.seed_owner_id.clone(),
+            seed_owner_name: track.seed_owner_name.clone(),
+            entries: track.credits.clone(),
+            comments: track.comments.clone(),
+        })
+        .collect();
+    let posts = reveal_messages(
+        &event.name,
+        &credits,
+        parse_settings(&event)?.skip_visibility,
+    );
     Ok(RevealPackage {
         event_name: event.name,
         event_state: event.state,
         published: matches!(event.state, EventState::Reveal | EventState::Archived),
         album,
+        posts,
     })
 }
 
@@ -7430,6 +7689,7 @@ pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> 
         for error in results.into_iter().filter_map(Result::err) {
             first_error.get_or_insert(error);
         }
+        status_post::refresh_quietly(db, &event.id, None, now);
     }
     first_error.map_or(Ok(report), Err)
 }
@@ -7651,7 +7911,7 @@ impl EventTick<'_> {
             if DeadlineRepo::mark_reminder(self.conn, &assignment.id, "deadline_reminded")? {
                 let content = if extensions_left > 0 {
                     format!(
-                        "The edit deadline for track {} has passed. Send your file here to finish, or press a time button for more time.",
+                        "The edit deadline for track {} has passed. Send your file here to finish, or press Extend for more time.",
                         assignment.track_code
                     )
                 } else {
@@ -7691,8 +7951,23 @@ impl EventTick<'_> {
                 )
             });
         if quiet {
+            // A due step waits for the quiet hours to end. Remember that the
+            // wait, not a slow tick, delayed the reminder (MSW-251).
+            let deadline = DeadlineRepo::get(self.conn, &assignment.id)?;
+            let waiting = [
+                (50_i64, deadline.as_ref().is_some_and(|row| row.reminded_50)),
+                (80, deadline.as_ref().is_some_and(|row| row.reminded_80)),
+                (95, deadline.as_ref().is_some_and(|row| row.reminded_95)),
+            ]
+            .into_iter()
+            .any(|(step, reminded)| percent >= step && !reminded);
+            if waiting {
+                DeadlineRepo::mark_deferred(self.conn, &assignment.id)?;
+            }
             return Ok(());
         }
+        let deferred = DeadlineRepo::get(self.conn, &assignment.id)?
+            .is_some_and(|deadline| deadline.reminder_deferred);
         let mut pending = Vec::new();
         for (step, column) in [
             (50_i64, "reminded_50"),
@@ -7703,6 +7978,24 @@ impl EventTick<'_> {
                 pending.push((step, column));
             }
         }
+        // A tick can find more than one step due: quiet hours, a restart, or
+        // a slow clock. A phone gets the latest step once, not a burst of
+        // stale ones (MSW-251).
+        if pending.len() > 1
+            && let Some(latest) = pending.last().copied()
+        {
+            for (step, column) in &pending {
+                if *step != latest.0 {
+                    DeadlineRepo::mark_reminder(self.conn, &assignment.id, column)?;
+                }
+            }
+            pending = vec![latest];
+        }
+        let defer_note = if deferred {
+            "Your quiet hours deferred this reminder. "
+        } else {
+            ""
+        };
         for (step, column) in &pending {
             if !DeadlineRepo::mark_reminder(self.conn, &assignment.id, column)? {
                 continue;
@@ -7713,7 +8006,7 @@ impl EventTick<'_> {
             let (content, action) = if extensions_left > 0 {
                 (
                     format!(
-                        "Track {}: {step}% of your time is gone. Send your file here before <t:{due_at}:f>.",
+                        "{defer_note}Track {}: {step}% of your time is gone. Send your file here before <t:{due_at}:f>.",
                         assignment.track_code
                     ),
                     Some(PromptAction::Extend {
@@ -7727,7 +8020,10 @@ impl EventTick<'_> {
                 DeadlineRepo::mark_reminder(self.conn, &assignment.id, "reminded_80")?;
                 DeadlineRepo::mark_reminder(self.conn, &assignment.id, "reminded_95")?;
                 (
-                    crate::copy::no_more_extensions(&assignment.track_code, due_at, self.now),
+                    format!(
+                        "{defer_note}{}",
+                        crate::copy::no_more_extensions(&assignment.track_code, due_at, self.now)
+                    ),
                     None,
                 )
             };
@@ -7743,6 +8039,9 @@ impl EventTick<'_> {
                 self.now,
             )?;
             report.reminders += 1;
+        }
+        if deferred {
+            DeadlineRepo::clear_deferred(self.conn, &assignment.id)?;
         }
         Ok(())
     }
@@ -7836,7 +8135,11 @@ pub fn participant_schedule(
     let assignments = AssignmentRepo::list_for_event(db.conn(), event_id)?;
     let own = assignments
         .iter()
-        .filter(|assignment| assignment.participant_id == user_id)
+        // A hole is not a turn for the absent person (D-052). The person never
+        // received the track, so their own record does not show it.
+        .filter(|assignment| {
+            assignment.participant_id == user_id && !is_hole_row(event_id, assignment)
+        })
         .map(|assignment| ParticipantTurn {
             round_no: assignment.round + 2,
             track_code: assignment.track_code.clone(),
@@ -8605,6 +8908,14 @@ mod pack_caption_tests {
             &extensions(&["it"]),
         );
         assert!(text.starts_with("Starter pack pack.zip."), "{text}");
+        assert!(
+            text.contains("Use a computer with a tracker (free: OpenMPT)."),
+            "{text}"
+        );
+        assert!(
+            text.contains("A tracker is a music app that edits these files."),
+            "{text}"
+        );
         assert!(
             text.contains("1. Open the zip and load the template in your tracker."),
             "{text}"

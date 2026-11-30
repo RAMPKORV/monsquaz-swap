@@ -143,6 +143,7 @@ describe("BotSetupDialog test message", () => {
       }),
     ).toBeInTheDocument();
   });
+  // scenario: The member picker needs the server members intent
 
   it("names the missing intent when the member list fails", async () => {
     vi.mocked(loadBotMembers).mockReset().mockRejectedValue(new Error("403"));
@@ -180,6 +181,7 @@ describe("BotSetupDialog channel mapping", () => {
       inviteUrl: "https://discord.com/oauth2/authorize",
     });
   });
+  // scenario: The host changes the server and channels with the stored token
 
   // MSW-226: a stored token serves the channel change.
   it("changes the channels with the stored token and no token field", async () => {
@@ -210,6 +212,7 @@ describe("BotSetupDialog channel mapping", () => {
       }),
     );
   });
+  // scenario: No bot token is stored on this computer
 
   // MSW-226: the first run names the missing token.
   it("shows the paste path when no token is stored", async () => {
@@ -240,6 +243,7 @@ describe("BotSetupDialog channel mapping", () => {
       within(dialog).getByText("Never share this key with anyone."),
     ).toBeInTheDocument();
   });
+  // scenario: The host replaces the stored bot token
 
   // MSW-226: the secondary action replaces the token.
   it("replaces the stored token from the secondary action", async () => {
@@ -263,6 +267,7 @@ describe("BotSetupDialog channel mapping", () => {
       expect.objectContaining({ token: NEW_TOKEN }),
     );
   });
+  // scenario: A failed channel request does not ask for the stored token
 
   it("does not ask for the token again when a stored-token load fails", async () => {
     vi.mocked(loadBotGuilds)
@@ -335,6 +340,7 @@ describe("bot join detection", () => {
   afterEach(() => {
     vi.useRealTimers();
   });
+  // scenario: The app finds the server after the invite
 
   // TODO(MSW-189): map after the Gherkin is approved: The app finds the server after the host adds the bot.
   it("discovers a server by itself and selects the only one", async () => {

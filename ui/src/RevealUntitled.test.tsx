@@ -55,6 +55,7 @@ function renderReveal(data: RevealPackage) {
 }
 
 describe("the reveal warns about untitled tracks", () => {
+  // scenario: The publish dialog names each untitled track
   it("names the count and the fix path before the publish", () => {
     renderReveal(
       packageWith([track("S7F3A", "Midnight Draft"), track("S4K2M", null)]),
@@ -64,12 +65,12 @@ describe("the reveal warns about untitled tracks", () => {
       name: "Publish the reveal?",
     });
     expect(within(dialog).getByText(/1 track has no title\./)).toBeInTheDocument();
+    // MSW-254: the fix is in the dialog. Show names is for identities only.
+    expect(dialog).not.toHaveTextContent(/Show names/i);
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Name this track" }),
     );
-    expect(
-      screen.getByRole("button", { name: /S4K2M/ }),
-    ).toHaveAttribute("aria-current", "true");
+    expect(within(dialog).getByLabelText("Title for track 1")).toHaveFocus();
   });
 
   it("stays quiet when every track has a title", () => {

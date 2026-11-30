@@ -174,6 +174,7 @@ mod tests {
             origin,
         }
     }
+    // scenario: The bundled audio tool wins over PATH
 
     #[test]
     fn a_bundled_renderer_is_reported_as_bundled() {
@@ -198,6 +199,7 @@ mod tests {
         assert!(!support.preparer().is_verified());
         assert!(support.renderer().is_none());
     }
+    // scenario: The bot starts without the audio tool
 
     #[test]
     fn a_missing_renderer_still_prepares_a_module() {

@@ -104,7 +104,11 @@ function csvCell(value: string): string {
 }
 
 /** The roster CSV uses the same status the view shows. */
-export function peopleCsv(rows: PersonRow[], timezone?: string): string {
+export function peopleCsv(
+  rows: PersonRow[],
+  timezone?: string,
+  capLimit = 20,
+): string {
   const header = [
     "Person",
     "Role",
@@ -118,7 +122,7 @@ export function peopleCsv(rows: PersonRow[], timezone?: string): string {
       row.displayName,
       row.role,
       shownStatus(row),
-      `${row.handoffsUsed} / ${row.maxHandoffs}`,
+      `${row.handoffsUsed} / ${Math.min(row.maxHandoffs, capLimit)}`,
       row.timezone,
       formatDate(row.joinedAt, timezone),
     ]

@@ -2146,7 +2146,8 @@ impl<'a> CaseRunner<'a> {
 
     fn drain_outbox(&mut self, phase: &str) -> Result<(), CaseError> {
         let pending_before = self.delivery_counts()?.pending;
-        let fake = FakeDiscord::new();
+        // One transport across phases, as Discord keeps the messages.
+        let fake = self.last_fake.take().unwrap_or_default();
         let worker = DeliveryWorker::new(Arc::clone(&self.db), self.store.clone())
             .with_alert_channel("host-alerts");
         let runtime = tokio::runtime::Builder::new_current_thread().build()?;
@@ -2173,8 +2174,9 @@ impl<'a> CaseRunner<'a> {
         if !self.revealed {
             self.audit_fake(&fake, phase)?;
         }
-        // A second drain must send nothing.
-        let second = runtime.block_on(worker.drain(&FakeDiscord::new(), self.now, TICK_LIMIT))?;
+        // A second drain must send nothing. The same transport keeps the
+        // message ids, as Discord does across a restart.
+        let second = runtime.block_on(worker.drain(&fake, self.now, TICK_LIMIT))?;
         if second.sent != 0 {
             self.push(
                 "delivery.no_duplicate",
@@ -2210,6 +2212,9 @@ impl<'a> CaseRunner<'a> {
         for file in fake.channel_files() {
             texts.push(file.file.filename);
             texts.push(file.file.caption);
+        }
+        for edit in fake.edits() {
+            texts.push(edit.message.content);
         }
         for text in &texts {
             for name in &names {

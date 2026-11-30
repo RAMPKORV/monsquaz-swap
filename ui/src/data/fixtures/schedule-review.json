@@ -214,6 +214,10 @@
             "value": "anonymous_aggregate"
           },
           {
+            "label": "Status post",
+            "value": "Yes"
+          },
+          {
             "label": "Swap cadence",
             "value": "K rounds"
           }
@@ -2462,28 +2466,16 @@
       "version": 1,
       "warnings": [
         {
-          "detail": "The groups have 5 and 7 people. Rebalance them if the event allows it.",
+          "detail": "The groups have 5 and 7 people.",
           "id": "group-size-unequal",
           "severity": "info",
           "title": "Groups are unequal"
         },
         {
-          "detail": "Phase 2 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
-          "id": "group-fallback-1",
+          "detail": "The plan could not fill these phases inside the seed groups. It uses tracks from every group. No person gets the same track twice.",
+          "id": "group-fallback",
           "severity": "warn",
-          "title": "Phase 2 used the global pool"
-        },
-        {
-          "detail": "Phase 3 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
-          "id": "group-fallback-2",
-          "severity": "warn",
-          "title": "Phase 3 used the global pool"
-        },
-        {
-          "detail": "Phase 4 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
-          "id": "group-fallback-3",
-          "severity": "warn",
-          "title": "Phase 4 used the global pool"
+          "title": "Phases 2–4 used tracks from every group"
         }
       ]
     },
@@ -2840,6 +2832,9 @@
       ],
       "eventName": "Night Shift Vol. 2",
       "eventState": "ScheduleReview",
+      "posts": [
+        "Night Shift Vol. 2 — reveal\n**SUENNZ** (SUENNZ)\nStarted by Zeynep\n**SV76T6** (SV76T6)\nStarted by Sofía\n**SUDJCA** (SUDJCA)\nStarted by Lena K\n**SZCHAD** (SZCHAD)\nStarted by Hana\n**S37GD2** (S37GD2)\nStarted by Tomáš\n**SA5BPJ** (SA5BPJ)\nStarted by Ilya\n**SP6SB8** (SP6SB8)\nStarted by Kwame\n**SCZ7MH** (SCZ7MH)\nStarted by Noor\n**SG9DBL** (SG9DBL)\nStarted by Priya\n**SXPNS2** (SXPNS2)\nStarted by Mateus\n**SHCB7Z** (SHCB7Z)\nStarted by Jonas\n**S3HP9J** (S3HP9J)\nStarted by Aiko"
+      ],
       "publishBlockers": [
         {
           "message": "Rounds 2 to 12 have not opened yet. Open Round 2 to continue.",
@@ -2909,6 +2904,7 @@
         "roundWindowHours": 48,
         "rounds": null,
         "scheduleVisibility": "Hidden",
+        "statusPost": true,
         "swapCadence": "K rounds"
       },
       "editable": [

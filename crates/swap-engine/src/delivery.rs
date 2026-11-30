@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use swap_core::{AssignmentStatus, Membership};
 use swap_db::{
     AssignmentRepo, AuditRepo, Connection, Db, DbError, DeliveryRecord, DeliveryRepo, DmCursorRepo,
-    HostDecisionRepo, MetaRepo, ParticipantRepo, Transaction, TransactionBehavior,
+    EventRepo, HostDecisionRepo, MetaRepo, ParticipantRepo, Transaction, TransactionBehavior,
 };
 use swap_discord::{
     Action, Button, ButtonStyle, CustomId, DiscordChannelId, DiscordError, DiscordPort,
@@ -133,6 +133,13 @@ pub enum PendingDelivery {
         event_id: String,
         content: String,
         buttons: Vec<Button>,
+    },
+    /// The one living status post (MSW-196). The worker creates the message
+    /// when no message id is stored, and edits the stored message otherwise.
+    StatusPost {
+        event_id: String,
+        channel_id: String,
+        content: String,
     },
 }
 
@@ -263,7 +270,10 @@ impl PendingDelivery {
             | Self::RevealDm { user_id, .. }
             | Self::TrackCard { user_id, .. }
             | Self::Left { user_id, .. } => Some(user_id),
-            Self::Channel { .. } | Self::ChannelFile { .. } | Self::HostAlert { .. } => None,
+            Self::Channel { .. }
+            | Self::ChannelFile { .. }
+            | Self::StatusPost { .. }
+            | Self::HostAlert { .. } => None,
         }
     }
 
@@ -282,6 +292,7 @@ impl PendingDelivery {
             Self::ChannelFile { .. } => "channel_file",
             Self::RevealDm { .. } => "reveal_dm",
             Self::TrackCard { .. } => "track_card",
+            Self::StatusPost { .. } => "status_post",
         }
     }
 
@@ -351,6 +362,12 @@ impl PendingDelivery {
             Self::TrackCard {
                 user_id, event_id, ..
             } => format!("track_card:{event_id}:{user_id}"),
+            Self::StatusPost {
+                event_id, content, ..
+            } => format!(
+                "status_post:{event_id}:{now}:{}",
+                sha256_hex(content.as_bytes())
+            ),
         }
     }
 
@@ -388,6 +405,8 @@ pub enum DeliveryError {
     Codec(String),
     #[error("delivery transport failed: {0}")]
     Transport(String),
+    #[error("the status post could not be recorded: {0}")]
+    StatusPost(String),
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -618,6 +637,8 @@ impl DeliveryWorker {
         let Some(user_id) = user_of(delivery) else {
             return Ok(false);
         };
+        let event_name = event_name(db_guard(self).conn(), &row.event_id);
+        let named = |content: &str| crate::copy::name_event(&event_name, content);
         let thread = match &row.fallback_thread_id {
             Some(thread) => DiscordChannelId::new(thread.clone()),
             None => {
@@ -638,7 +659,7 @@ impl DeliveryWorker {
         let nonce = Some(delivery_nonce(&row.id));
         let mut buttons = Vec::new();
         let content = match delivery {
-            PendingDelivery::Dm { content, .. } => content.clone(),
+            PendingDelivery::Dm { content, .. } => named(content),
             PendingDelivery::Offer {
                 event_id,
                 assignment_id,
@@ -646,7 +667,7 @@ impl DeliveryWorker {
                 ..
             } => {
                 buttons = offer_buttons(event_id, assignment_id);
-                offer_content(*due_at)
+                named(&offer_content(*due_at))
             }
             PendingDelivery::File {
                 filename,
@@ -672,7 +693,7 @@ impl DeliveryWorker {
                             buttons: Vec::new(),
                             filename: filename.clone(),
                             bytes,
-                            caption: caption.clone(),
+                            caption: named(caption),
                         },
                     )
                     .await?;
@@ -680,8 +701,8 @@ impl DeliveryWorker {
             }
             PendingDelivery::Prompt { content, .. }
             | PendingDelivery::ClaimReminder { content, .. }
-            | PendingDelivery::RevealDm { content, .. } => content.clone(),
-            PendingDelivery::Left { .. } => crate::restore_recovery::LEFT_TEXT.to_string(),
+            | PendingDelivery::RevealDm { content, .. } => named(content),
+            PendingDelivery::Left { .. } => named(crate::restore_recovery::LEFT_TEXT),
             PendingDelivery::ButtonDm {
                 content,
                 buttons: stored,
@@ -693,7 +714,7 @@ impl DeliveryWorker {
                 ..
             } => {
                 buttons = stored.clone();
-                content.clone()
+                named(content)
             }
             PendingDelivery::ActionPrompt {
                 event_id,
@@ -702,14 +723,15 @@ impl DeliveryWorker {
                 ..
             } => {
                 buttons = prompt_buttons(event_id, Some(action));
-                content.clone()
+                named(content)
             }
             PendingDelivery::Restore { event_id, .. } => {
                 buttons = restore_buttons(event_id);
-                RESTORE_TEXT.to_string()
+                named(RESTORE_TEXT)
             }
             PendingDelivery::Channel { .. }
             | PendingDelivery::ChannelFile { .. }
+            | PendingDelivery::StatusPost { .. }
             | PendingDelivery::HostAlert { .. } => {
                 return Ok(false);
             }
@@ -793,6 +815,61 @@ impl DeliveryWorker {
                         .await
                         .map(|()| None)
                 }
+                PendingDelivery::StatusPost {
+                    event_id,
+                    channel_id,
+                    content,
+                } => {
+                    let existing = {
+                        let db = db_guard(self);
+                        crate::status_post::message_id(db.conn(), event_id)?
+                    };
+                    let channel = DiscordChannelId::new(channel_id.clone());
+                    let sent = send_status_post(
+                        discord,
+                        &channel,
+                        existing.clone().map(MessageId::new),
+                        content,
+                        &delivery_nonce(&row.id),
+                    )
+                    .await;
+                    match sent {
+                        Ok((message_id, recreated)) => {
+                            {
+                                let db = db_guard(self);
+                                if let Err(error) = crate::status_post::record_posted(
+                                    db.conn(),
+                                    event_id,
+                                    &message_id.0,
+                                    content,
+                                    recreated,
+                                    now,
+                                ) {
+                                    eprintln!("status post record failed: {error}");
+                                }
+                            }
+                            if let Err(error) =
+                                discord.pin_channel_message(&channel, &message_id).await
+                            {
+                                let db = db_guard(self);
+                                let content =
+                                    crate::status_post::issue_notice("pin", &error.to_string());
+                                if let Err(record) = crate::status_post::record_issue(
+                                    db.conn(),
+                                    event_id,
+                                    "pin",
+                                    "Status post pin failed",
+                                    &content,
+                                    now,
+                                ) {
+                                    eprintln!("status post pin record failed: {record}");
+                                }
+                            }
+                            Ok(Some(message_id))
+                        }
+                        Err(error) => Err(error),
+                    }
+                }
                 _ => {
                     let stopped = {
                         let db = db_guard(self);
@@ -816,10 +893,12 @@ impl DeliveryWorker {
                     if stopped {
                         continue;
                     }
+                    let name = event_name(db_guard(self).conn(), &row.event_id);
                     deliver(
                         &self.store,
                         discord,
                         &row.event_id,
+                        &name,
                         &delivery,
                         &delivery_nonce(&row.id),
                     )
@@ -872,6 +951,36 @@ impl DeliveryWorker {
                     }
                     DeliveryRepo::mark_sent(db.conn(), &row.id, now)?;
                     report.sent += 1;
+                }
+                Err(error) if matches!(&delivery, PendingDelivery::StatusPost { .. }) => {
+                    let db = db_guard(self);
+                    if row.attempts + 1 >= 2 {
+                        if let PendingDelivery::StatusPost { event_id, .. } = &delivery {
+                            let content =
+                                crate::status_post::issue_notice("failed", &error.to_string());
+                            if let Err(record) = crate::status_post::record_issue(
+                                db.conn(),
+                                event_id,
+                                "failed",
+                                "Status post failed",
+                                &content,
+                                now,
+                            ) {
+                                eprintln!("status post failure record failed: {record}");
+                            }
+                        }
+                        DeliveryRepo::mark_failed(db.conn(), &row.id, now, &error.to_string())?;
+                        report.failed += 1;
+                    } else {
+                        DeliveryRepo::mark_retry(
+                            db.conn(),
+                            &row.id,
+                            now,
+                            &error.to_string(),
+                            now + BACKOFF_BASE_SECS,
+                        )?;
+                        report.retried += 1;
+                    }
                 }
                 Err(error) if permanent(&error) => {
                     let fallback = self.fallback(discord, &row, &delivery, &error).await;
@@ -1079,7 +1188,88 @@ pub async fn dispatch_pending(
             continue;
         }
         let nonce = delivery_nonce(&row.id);
-        match deliver(store, discord, &row.event_id, &delivery, &nonce).await {
+        if let PendingDelivery::StatusPost {
+            event_id,
+            channel_id,
+            content,
+        } = &delivery
+        {
+            let existing = crate::status_post::message_id(db.conn(), event_id)?;
+            let channel = DiscordChannelId::new(channel_id.clone());
+            let result = send_status_post(
+                discord,
+                &channel,
+                existing.clone().map(MessageId::new),
+                content,
+                &nonce,
+            )
+            .await;
+            match result {
+                Ok((message_id, recreated)) => {
+                    crate::status_post::record_posted(
+                        db.conn(),
+                        event_id,
+                        &message_id.0,
+                        content,
+                        recreated,
+                        now,
+                    )
+                    .map_err(|error| DeliveryError::StatusPost(error.to_string()))?;
+                    if let Err(error) = discord.pin_channel_message(&channel, &message_id).await {
+                        let notice = crate::status_post::issue_notice("pin", &error.to_string());
+                        if let Err(record) = crate::status_post::record_issue(
+                            db.conn(),
+                            event_id,
+                            "pin",
+                            "Status post pin failed",
+                            &notice,
+                            now,
+                        ) {
+                            eprintln!("status post pin record failed: {record}");
+                        }
+                    }
+                    DeliveryRepo::mark_sent(db.conn(), &row.id, now)?;
+                    report.sent += 1;
+                }
+                Err(error) if row.attempts + 1 >= 2 => {
+                    let notice = crate::status_post::issue_notice("failed", &error.to_string());
+                    if let Err(record) = crate::status_post::record_issue(
+                        db.conn(),
+                        event_id,
+                        "failed",
+                        "Status post failed",
+                        &notice,
+                        now,
+                    ) {
+                        eprintln!("status post failure record failed: {record}");
+                    }
+                    DeliveryRepo::mark_failed(db.conn(), &row.id, now, &error.to_string())?;
+                    report.failed += 1;
+                }
+                Err(error) => {
+                    DeliveryRepo::mark_retry(
+                        db.conn(),
+                        &row.id,
+                        now,
+                        &error.to_string(),
+                        now + BACKOFF_BASE_SECS,
+                    )?;
+                    report.retried += 1;
+                }
+            }
+            continue;
+        }
+        let event_name = event_name(db.conn(), &row.event_id);
+        match deliver(
+            store,
+            discord,
+            &row.event_id,
+            &event_name,
+            &delivery,
+            &nonce,
+        )
+        .await
+        {
             Ok(_) => {
                 DeliveryRepo::mark_sent(db.conn(), &row.id, now)?;
                 report.sent += 1;
@@ -1102,14 +1292,51 @@ pub async fn dispatch_pending(
     Ok(report)
 }
 
+/// Edit the stored status message, or create it once when there is none or
+/// when Discord says that it is gone. Returns the message id and whether the
+/// bot recreated the message.
+async fn send_status_post(
+    discord: &dyn DiscordPort,
+    channel_id: &DiscordChannelId,
+    message_id: Option<MessageId>,
+    content: &str,
+    nonce: &str,
+) -> Result<(MessageId, bool), DiscordError> {
+    let mut recreated = false;
+    if let Some(message_id) = message_id {
+        match discord
+            .edit_channel_message(channel_id, &message_id, OutboundMessage::text(content))
+            .await
+        {
+            Ok(()) => return Ok((message_id, false)),
+            Err(DiscordError::UnknownMessage) => recreated = true,
+            Err(error) => return Err(error),
+        }
+    }
+    let message_id = discord
+        .send_channel_message(
+            channel_id,
+            OutboundMessage {
+                selects: Vec::new(),
+                nonce: Some(nonce.to_string()),
+                buttons: Vec::new(),
+                content: content.to_string(),
+            },
+        )
+        .await?;
+    Ok((message_id, recreated))
+}
+
 async fn deliver(
     store: &BlobStore,
     discord: &dyn DiscordPort,
     event_id: &str,
+    event_name: &str,
     delivery: &PendingDelivery,
     nonce: &str,
 ) -> Result<Option<MessageId>, DiscordError> {
     let nonce = Some(nonce.to_string());
+    let named = |content: &str| crate::copy::name_event(event_name, content);
     match delivery {
         PendingDelivery::Dm { user_id, content }
         | PendingDelivery::RevealDm {
@@ -1121,7 +1348,7 @@ async fn deliver(
                     selects: Vec::new(),
                     nonce: nonce.clone(),
                     buttons: Vec::new(),
-                    content: content.clone(),
+                    content: named(content),
                 },
             )
             .await
@@ -1132,7 +1359,7 @@ async fn deliver(
             due_at,
             ..
         } => {
-            let content = offer_content(*due_at);
+            let content = named(&offer_content(*due_at));
             discord
                 .send_dm(
                     &DiscordUserId::new(user_id.clone()),
@@ -1164,7 +1391,7 @@ async fn deliver(
                         buttons: leave_button(event_id),
                         filename: filename.clone(),
                         bytes,
-                        caption: caption.clone(),
+                        caption: named(caption),
                     },
                 )
                 .await
@@ -1187,7 +1414,7 @@ async fn deliver(
                         buttons: leave_button(event_id),
                         filename: filename.clone(),
                         bytes,
-                        caption: caption.clone(),
+                        caption: named(caption),
                     },
                 )
                 .await
@@ -1242,7 +1469,7 @@ async fn deliver(
                 OutboundMessage {
                     selects: Vec::new(),
                     nonce: nonce.clone(),
-                    content: content.clone(),
+                    content: named(content),
                     buttons: leave_button(event_id),
                 },
             )
@@ -1259,7 +1486,7 @@ async fn deliver(
                 OutboundMessage {
                     selects: Vec::new(),
                     nonce: nonce.clone(),
-                    content: content.clone(),
+                    content: named(content),
                     buttons: prompt_buttons(event_id, Some(action)),
                 },
             )
@@ -1271,7 +1498,7 @@ async fn deliver(
                 OutboundMessage {
                     selects: Vec::new(),
                     nonce: nonce.clone(),
-                    content: crate::restore_recovery::LEFT_TEXT.to_string(),
+                    content: named(crate::restore_recovery::LEFT_TEXT),
                     buttons: Vec::new(),
                 },
             )
@@ -1293,7 +1520,7 @@ async fn deliver(
                 OutboundMessage {
                     selects: Vec::new(),
                     nonce: nonce.clone(),
-                    content: content.clone(),
+                    content: named(content),
                     buttons: buttons.clone(),
                 },
             )
@@ -1307,7 +1534,7 @@ async fn deliver(
                 OutboundMessage {
                     selects: Vec::new(),
                     nonce: nonce.clone(),
-                    content: RESTORE_TEXT.to_string(),
+                    content: named(RESTORE_TEXT),
                     buttons: restore_buttons(event_id),
                 },
             )
@@ -1316,7 +1543,19 @@ async fn deliver(
         PendingDelivery::HostAlert { .. } => Err(DiscordError::Other(
             "host alerts must use the delivery worker".to_string(),
         )),
+        PendingDelivery::StatusPost { .. } => Err(DiscordError::Other(
+            "the status post must use the delivery worker".to_string(),
+        )),
     }
+}
+
+/// The event name for the first line of every participant message.
+pub(crate) fn event_name(conn: &Connection, event_id: &str) -> String {
+    EventRepo::get(conn, event_id)
+        .ok()
+        .flatten()
+        .map(|event| event.name)
+        .unwrap_or_default()
 }
 
 /// The rows the worker may send now (D-090). While a restore check waits,
@@ -1392,6 +1631,7 @@ fn user_of(delivery: &PendingDelivery) -> Option<&str> {
         | PendingDelivery::Left { user_id, .. } => Some(user_id),
         PendingDelivery::Channel { .. }
         | PendingDelivery::ChannelFile { .. }
+        | PendingDelivery::StatusPost { .. }
         | PendingDelivery::HostAlert { .. } => None,
     }
 }
@@ -1437,6 +1677,7 @@ fn permanent(error: &DiscordError) -> bool {
         DiscordError::DmClosed
             | DiscordError::NoMutualGuild
             | DiscordError::UnknownUser
+            | DiscordError::UnknownMessage
             | DiscordError::MissingAccess
     )
 }
@@ -1967,8 +2208,8 @@ mod worker_alerts {
         let worker = DeliveryWorker::new(db.clone(), store);
         let report = worker.drain(&discord, 21, 10).await.unwrap();
         assert_eq!(report.sent, 2);
-        assert_eq!(discord.sent_dms()[0].message.content, "second");
-        assert_eq!(discord.sent_dms()[1].message.content, "first");
+        assert_eq!(discord.sent_dms()[0].message.content, "Test Swap: second");
+        assert_eq!(discord.sent_dms()[1].message.content, "Test Swap: first");
     }
 
     #[tokio::test]

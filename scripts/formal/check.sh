@@ -608,6 +608,36 @@ run_fill_in_mutation "an exhausted gap opens a host decision" "ChainBudget" \
                    THEN chain.cell ELSE NoDecision" \
   "    /\ decision' = chain.cell"
 
+echo "TLA+ classic hole PR model"
+run_tlc specs/tla/SwapHolePR.cfg specs/tla/SwapHolePR.tla
+# A hole is a cell that nobody claims. The mutation offers it to the track
+# seeder, which the own-track rule must catch.
+run_named_mutation "a hole is offered to its own seeder" "NoOwnTrack" \
+  specs/tla/SwapFillIn.tla \
+  specs/tla/SwapHolePR.cfg \
+  specs/tla/SwapHoleMutation.tla \
+  '          /\ planned'"'"' = (IF can THEN PlannedRecord(r, t, p)
+                         ELSE IF hole THEN HoleRecord(r, t, p)
+                         ELSE NoOffer)' \
+  '          /\ planned'"'"' = (IF can THEN PlannedRecord(r, t, p)
+                         ELSE IF hole THEN PlannedRecord(r, t, Owner[t])
+                         ELSE NoOffer)' \
+  "specs/tla/SwapHolePR.tla"
+# A hole does not consume the round for the absent person: the pair stays out
+# of the seen ledger.
+run_named_mutation "a hole marks its pair seen" "NoHoleSeen" \
+  specs/tla/SwapFillIn.tla \
+  specs/tla/SwapHolePR.cfg \
+  specs/tla/SwapHoleMutation.tla \
+  '          /\ UNCHANGED <<expired, now, membership, seen, regular_seen,
+                          extra_used, budget_used, restore_person, restore_status,
+                          restore_at, restore_answer_at, restored_round>>' \
+  '          /\ seen'"'"' = seen \cup {<<t, p>>}
+          /\ UNCHANGED <<expired, now, membership, regular_seen,
+                          extra_used, budget_used, restore_person, restore_status,
+                          restore_at, restore_answer_at, restored_round>>' \
+  "specs/tla/SwapHolePR.tla"
+
 echo "TLA+ async PR model"
 run_tlc specs/tla/SwapAsyncPR.cfg specs/tla/SwapAsyncPR.tla
 run_async_mutation "strike count leaves the bound" "TypeOK" \
@@ -714,7 +744,7 @@ run_inbound_property_mutation "a reconnect skips the backfill" "NoLostMessage" \
 
 echo "TLA+ guidance PR model"
 run_tlc specs/tla/SwapGuidancePR.cfg specs/tla/SwapGuidance.tla
-for witness in NeverOverdue NeverInvited NeverFillDecision NeverRevealTask NeverRevealed NeverStrandedOpen; do
+for witness in NeverOverdue NeverInvited NeverFillDecision NeverRevealTask NeverRefusal NeverRevealed NeverStrandedOpen; do
   run_guidance_witness "$witness"
 done
 run_guidance_mutation "state leaves the domain" "TypeOK" \
@@ -757,6 +787,16 @@ run_guidance_mutation "the open-round card offers only the pass" "HostNoDeadEnd"
 run_guidance_mutation "the reveal card skips the channel step" "HostNoDeadEnd" \
   'reveal_map |-> [task |-> "reveal", actions |-> {"map_channel"}' \
   'reveal_map |-> [task |-> "reveal", actions |-> {"reveal"}'
+run_guidance_mutation "a refused seed raises no host alert" "RefusalAlerted" \
+  '    /\ refusalAlerts'"'"' = refusalAlerts \cup {p}' \
+  '    /\ UNCHANGED refusalAlerts'
+run_guidance_mutation "a refused seed offers no way back" "NoDeadEnd" \
+  'seed_refused |-> [task |-> "seed", actions |-> {"send_file"}' \
+  'seed_refused |-> [task |-> "seed", actions |-> {}'
+run_guidance_mutation "the refusal alert outlives the seed" "RefusalCleared" \
+  '    /\ refusals'"'"' = refusals \ {p}
+    /\ UNCHANGED <<ev, round, fillins, decisions, alerted, mapped, refusalAlerts>>' \
+  '    /\ UNCHANGED <<ev, round, fillins, decisions, alerted, mapped, refusals, refusalAlerts>>'
 
 run_restore_mutation() {
   run_named_mutation "$1" "$2" \

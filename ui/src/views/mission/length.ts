@@ -9,7 +9,7 @@ import { countOf, plural } from "../../i18n";
 export type LengthSummary = {
   /** "6 seeds so far → 6 rounds" */
   headline: string;
-  /** "R1 seeds · R2–R6 exchanges" */
+  /** "R1 seeds · R2–R6 editing" */
   rounds: string;
   /** What each participant does. */
   detail: string;
@@ -28,9 +28,9 @@ function exchangeSpan(exchange: number): string {
     return `${roundLabel(1)} seeds`;
   }
   if (exchange === 1) {
-    return `${roundLabel(1)} seeds · ${roundLabel(2)} exchange`;
+    return `${roundLabel(1)} seeds · ${roundLabel(2)} editing`;
   }
-  return `${roundLabel(1)} seeds · ${roundLabel(2)}–${roundLabel(exchange + 1)} exchanges`;
+  return `${roundLabel(1)} seeds · ${roundLabel(2)}–${roundLabel(exchange + 1)} editing`;
 }
 
 /**
@@ -55,9 +55,9 @@ export function lengthSummary(
       : `${countOf(seeds, "seed")} so far → ${countOf(total, "round")}`;
   let detail: string;
   if (seeds < 2) {
-    detail = "Exchanges start when two seeds are in.";
+    detail = "Editing rounds start when two seeds are in.";
   } else if (cap !== null && cap < possible) {
-    detail = `You capped exchanges at ${cap}, so each participant edits ${cap} of the ${others}.`;
+    detail = `You capped editing rounds at ${cap}, so each participant edits ${cap} of the ${others}.`;
   } else if (possible === 1) {
     detail = "Each participant edits the other track once.";
   } else {
@@ -65,7 +65,7 @@ export function lengthSummary(
   }
   const warning =
     cap !== null && cap > possible
-      ? `You planned ${countOf(cap, "exchange round")}. ${countOf(seeds, "seed")} ${plural(seeds, "allows", "allow")} at most ${possible}. Lower the cap or wait for more seeds.`
+      ? `You planned ${countOf(cap, "editing round")}. ${countOf(seeds, "seed")} ${plural(seeds, "allows", "allow")} at most ${possible}. Lower the cap or wait for more seeds.`
       : null;
   return {
     headline,

@@ -3,7 +3,6 @@ Feature: Deadlines, reminders, and extensions
   A deadline is a prompt for the host.
   A deadline is not a silent auto-advance.
 
-  @pending
   Scenario: One classic round has one shared deadline
     Given the host opens an exchange round for 24 hours
     When the round opens
@@ -16,12 +15,19 @@ Feature: Deadlines, reminders, and extensions
     Then the round deadline is 48 hours after the open
     And every offer in that round uses that deadline
 
-  @pending
   Scenario: The host opens at most one round at a time
-    Given an open round with an active assignment
-    When the host tries to open the next round
+    Given a classic event with one open round
+    When the host opens another round
     Then the app refuses the open
     And the host must resolve the active assignment first
+
+  Scenario: A round with an unresolved turn does not close
+    Given a classic round with one turn that has no submission and no host pass
+    When the host opens the next round
+    Then the app refuses the open
+    And the app names the round and the track of the blocking turn
+    When the host passes the track unchanged
+    Then the round has no unresolved turn
 
   @pending
   Scenario: The host moves a whole round deadline
@@ -62,7 +68,6 @@ Feature: Deadlines, reminders, and extensions
     Then the bot sends the new deadline to the participant
     And the message tells the participant to send the edited file before the new deadline
 
-  @pending
   Scenario: Reminders follow the percentage ladder
     Given an assignment window of 24 hours
     When the window reaches 50 percent, 80 percent, and 95 percent
@@ -110,11 +115,14 @@ Feature: Deadlines, reminders, and extensions
   @pending
   Scenario: The deadline decision card offers clear actions
     Given a deadline decision card for a participant
-    Then the host can extend the assignment by 1, 6, or 12 hours
+    When the host opens the deadline decision card
+    Then the host can extend the assignment by 6 hours
     And the host can mark the turn missed
     And the host can keep waiting
     And every action records an audit entry
     And marking the turn missed records the pair as seen
+    And marking the turn missed asks the host to confirm
+    And the confirmation names the participant and the consequence
 
   @pending
   Scenario: The extension decision card offers clear actions
@@ -149,7 +157,8 @@ Feature: Deadlines, reminders, and extensions
     When the app starts
     Then the app records no expiry and no overdue mark
     And the host gets one alert with the outage length and the affected tracks
-    And the alert tells the host that a person who ran the join command during the outage must run it again
+    And the alert names the outage window for the join command
+    And the alert offers one action that posts the re-join note in the announcement channel
     When the host accepts the recommended extension
     Then each deadline moves forward by the length of the outage
     And each affected participant gets one message with the new deadline
@@ -161,10 +170,23 @@ Feature: Deadlines, reminders, and extensions
     And the app opens no deadline decision for the track
     And the app stores the file when the bot is online again
 
-  Scenario: The extension hours are buttons
+  Scenario: The deadline reminder carries one Extend button
     Given a participant with a claimed track
     When the bot sends a deadline reminder
-    Then the DM has the allowed buttons among "1 more hour", "6 more hours", and "12 more hours"
+    Then the DM carries one Extend button and one "Leave event" button
+    And the DM has no hour button
+
+  Scenario: The Extend button asks before it requests an extension
+    Given a participant with a claimed track and a deadline reminder
+    When the participant presses Extend
+    Then the bot asks the participant to confirm the request
+    And the app does not request an extension yet
+
+  Scenario: A confirmed extension records six hours
+    Given an extension request that waits for the participant to confirm
+    When the participant presses Confirm
+    Then the app records one extension of 6 hours
+    And the bot shows the new deadline
 
   Scenario: A double press of an extension button is one request
     Given a participant with a claimed track
@@ -182,3 +204,55 @@ Feature: Deadlines, reminders, and extensions
     When the participant presses the button
     Then the app does not request an extension
     And the bot answers with the hour buttons
+
+  @pending
+  Scenario: The host extends a deadline that passed days ago
+    Given a turn whose deadline passed six days ago
+    When the host extends the deadline by six hours
+    Then the new deadline is six hours from now
+    And the round shows the new deadline
+    And the overdue card closes
+
+  Scenario: The host adds a late file and the round continues
+    Given a claimed track whose deadline has passed
+    And the overdue decision is open
+    When the host adds a file for the participant
+    Then the turn counts as submitted at the real time
+    And the app marks the turn late and added by the host
+    And the original deadline does not change
+    And the overdue decision closes
+    And the round can continue
+
+  Scenario: The host cannot add a file without a turn
+    Given a participant with no claimed, overdue, or submitted turn
+    When the host adds a file for the participant
+    Then the app refuses with a plain reason
+    And nothing changes
+
+  Scenario: The host add message states the deadline as a Discord timestamp
+    Given a participant with a deadline whose turn the host can add
+    When the host adds a file for the participant
+    Then the direct message states the deadline as a Discord timestamp
+    And the direct message offers to accept a newer file
+
+  Scenario: A clock jump delivers each missed reminder once
+    Given a claimed track at 40 percent of its edit window
+    When the clock jumps to 96 percent
+    Then the bot sends the 50 percent reminder
+    And the bot sends the 80 percent reminder
+    And the bot sends the 95 percent reminder
+    And the bot sends each reminder one time
+
+  Scenario: A progress reminder names the action
+    Given a claimed track at 95 percent of its edit window
+    When the reminder time arrives
+    Then the bot sends the 50, 80, and 95 percent reminders
+    And the 95 percent reminder states to send the file here before the deadline
+    And the 95 percent reminder shows one deadline
+
+  Scenario: The claim reminder names both answers
+    Given an open offer with a claim reminder
+    When the reminder time arrives
+    Then the bot sends one reminder
+    And the reminder states to press Claim or Skip
+    And the reminder shows one deadline

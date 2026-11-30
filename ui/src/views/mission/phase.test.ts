@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  canCloseJoin,
   emptyTracksLine,
   exchangeRangeLine,
   gapLine,
@@ -81,6 +82,7 @@ describe("mission phase line", () => {
     expect(line).toContain("Round 3 deadline passed");
     expect(line).not.toMatch(/Open Round|closes it|Reveal event/);
   });
+  // scenario: The join card names a late seed only when one waits
 
   it("names a late seed only when one waits", () => {
     setNow(1_795_798_800 + 1);
@@ -234,20 +236,41 @@ describe("join card phase", () => {
     expect(card.open).toBe(true);
   });
 
+  // The chip and the close control read one state (MSW-252).
+  it("never says joining is closed beside a live close action", () => {
+    const states = [
+      joining,
+      { ...joining, seeded: 12 },
+      { ...joining, seedDeadlineAt: now - 3 * 3600 },
+      { ...joining, seedDeadlineAt: now - 3 * 3600, lateSeedCount: 2 },
+      { ...joining, seedRoundOpen: false, phase: "seed-complete" as const },
+    ];
+    for (const state of states) {
+      const card = joinCard(state);
+      if (canCloseJoin(state)) {
+        expect(card.meta).not.toBe("Joining is closed");
+      } else {
+        expect(card.meta).toBe("Joining is closed");
+      }
+    }
+    expect(joinCard(states[2]!).meta).toBe("Seed deadline passed");
+    expect(canCloseJoin(states[2]!)).toBe(true);
+  });
+
   it("names a late seed only when one waits for the host", () => {
     const closed = event({ ...joining, seedDeadlineAt: now - 3 * 3600 });
     const none = joinCard({ ...closed, lateSeedCount: 0 });
     expect(none.note).not.toMatch(/late seed/i);
-    expect(none.note).toBe("Seed intake is closed. Close the round when you are ready.");
+    expect(none.note).toBe("Seed intake is closed.");
 
     const one = joinCard({ ...closed, lateSeedCount: 1 });
     expect(one.note).toBe(
-      "Seed intake is closed. 1 late seed waits for your decision.",
+      "1 late seed waits for your decision.",
     );
 
     const two = joinCard({ ...closed, lateSeedCount: 2 });
     expect(two.note).toBe(
-      "Seed intake is closed. 2 late seeds wait for your decision.",
+      "2 late seeds wait for your decision.",
     );
   });
 });
@@ -301,6 +324,7 @@ describe("gap line", () => {
       } as never),
     ).toBe("5 pairs wait for an offer. Expired: 2 · Claim cap reached: 3");
   });
+  // scenario: The async queue counts exposed, offered, and possible pairs
 
   it("adds exposed, offered, and waiting to the possible count", () => {
     expect(
@@ -327,27 +351,26 @@ describe("late seed count after a decision", () => {
     participants: 12,
     seedDeadlineAt: now - 3 * 3600,
   });
+  // scenario: The join card names no late seed when none waits
 
   // TODO(scenario): The join card drops a late seed that the host decided (proposal pending approval)
   it("does not claim a late seed waits when none is pending", () => {
     const card = joinCard(event({ ...closedJoin, lateSeedCount: 0 }));
-    expect(card.note).toBe(
-      "Seed intake is closed. Close the round when you are ready.",
-    );
+    expect(card.note).toBe("Seed intake is closed.");
     expect(card.headline).not.toContain("late seed");
   });
 
   it("names the one late seed with a singular verb", () => {
     const card = joinCard(event({ ...closedJoin, lateSeedCount: 1 }));
     expect(card.note).toBe(
-      "Seed intake is closed. 1 late seed waits for your decision.",
+      "1 late seed waits for your decision.",
     );
   });
 
   it("names two late seeds with a plural verb", () => {
     const card = joinCard(event({ ...closedJoin, lateSeedCount: 2 }));
     expect(card.note).toBe(
-      "Seed intake is closed. 2 late seeds wait for your decision.",
+      "2 late seeds wait for your decision.",
     );
   });
 
@@ -357,7 +380,7 @@ describe("late seed count after a decision", () => {
         event({ ...closedJoin, lateSeedCount: 0 }),
         "Europe/Stockholm",
       ),
-    ).toContain("close the round when you are ready");
+    ).toContain("close joining when you are ready");
     expect(
       missionPhaseLine(
         event({ ...closedJoin, lateSeedCount: 1 }),

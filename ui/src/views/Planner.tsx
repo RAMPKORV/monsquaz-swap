@@ -1,6 +1,7 @@
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
@@ -66,6 +67,24 @@ export function infeasibleFix(detail: string): { label: string; detail: string }
   };
 }
 
+
+/**
+ * What each mark in the matrix means. R01 shows the seed owner, so no host
+ * can believe that a person edits their own seed.
+ */
+export function planLegend(canFillIn: boolean): string[] {
+  return [
+    "R01 shows who seeded the track. Every later cell shows who edits it in that round.",
+    "The group under a track code is the group that seeded it.",
+    "Gap means that no person holds the track in that round.",
+    ...(canFillIn
+      ? [
+          "A shuffle mark before a name means the person cannot finish that turn. Select the cell to appoint a fill-in.",
+        ]
+      : []),
+    "A person never gets their own track or the same track twice.",
+  ];
+}
 
 export function PlannerView({
   data,
@@ -227,6 +246,8 @@ export function PlannerView({
     : undefined;
   const [editCandidates, setEditCandidates] = useState<PlanEditCandidate[]>([]);
   const [editCandidatesLoading, setEditCandidatesLoading] = useState(false);
+  const matrixScrollRef = useRef<HTMLDivElement>(null);
+  const [matrixOverflow, setMatrixOverflow] = useState(false);
   const [selectedGroup, setSelectedGroup] = useState<string | null>(
     () => new URLSearchParams(window.location.search).get("group"),
   );
@@ -276,6 +297,27 @@ export function PlannerView({
   const editCandidateInfo = editCandidates.find(
     (candidate) => candidate.participantId === editCandidate,
   );
+  const noSwap = !editCandidatesLoading && editCandidates.length === 0;
+  const matrixRounds = data.matrix.reduce(
+    (most, track) => Math.max(most, track.cells.length),
+    0,
+  );
+
+  useEffect(() => {
+    const element = matrixScrollRef.current;
+    if (!element) {
+      return;
+    }
+    const measure = () =>
+      setMatrixOverflow(element.scrollWidth > element.clientWidth + 1);
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      return;
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [data.matrix.length, matrixRounds]);
 
   useEffect(() => {
     if (viewAsParticipant) {
@@ -333,10 +375,6 @@ export function PlannerView({
   // An infeasible plan has no rows: show an empty state, not a bare header,
   // and let the Groups card take the full width.
   const emptyMatrix = infeasible && data.matrix.length === 0;
-  const matrixRounds = data.matrix.reduce(
-    (most, track) => Math.max(most, track.cells.length),
-    0,
-  );
   const selectedGroupCount = selectedGroup
     ? data.matrix.filter((track) => track.ownerGroup === selectedGroup).length
     : 0;
@@ -469,6 +507,12 @@ export function PlannerView({
         }
         actions={
           <div className="header-actions">
+            {!viewAsParticipant && visibleWarnings.length > 0 ? (
+              <StatusChip tone={warningNeedsAction ? "warn" : "info"}>
+                {visibleWarnings.length}{" "}
+                {plural(visibleWarnings.length, "warning", "warnings")}
+              </StatusChip>
+            ) : null}
             {viewAsParticipant ? null : (
               <StatusChip tone={chip.tone}>{chip.label}</StatusChip>
             )}
@@ -548,23 +592,15 @@ export function PlannerView({
               <strong>Draft schedule</strong>
               <span className="card__meta">Plan v{data.version}</span>
               {visibleWarnings.length > 0 ? (
-                <>
-                  <StatusChip tone={warningNeedsAction ? "warn" : "info"}>
-                    {visibleWarnings.length}{" "}
-                    {warningNeedsAction
-                      ? "to review"
-                      : plural(visibleWarnings.length, "note", "notes")}
-                  </StatusChip>
-                  <a
-                    className="warning-jump"
-                    href="#warnings-title"
-                    onClick={() => {
-                      document.getElementById("warnings-title")?.focus();
-                    }}
-                  >
-                    Review warnings
-                  </a>
-                </>
+                <a
+                  className="warning-jump"
+                  href="#warnings-title"
+                  onClick={() => {
+                    document.getElementById("warnings-title")?.focus();
+                  }}
+                >
+                  Show warnings
+                </a>
               ) : null}
             </div>
             <span>
@@ -701,6 +737,14 @@ export function PlannerView({
         </section>
       ) : null}
 
+      {!noPlan && visibleWarnings.length > 0 ? (
+        <PlanWarnings
+          warnings={visibleWarnings}
+          canEdit={canEdit}
+          onRepairGroups={onRepairGroups}
+        />
+      ) : null}
+
       {!noPlan ? (
         <div
           className={`planner-grid${
@@ -733,8 +777,15 @@ export function PlannerView({
                   <p className="card__subtitle">
                     {viewAsParticipant
                       ? "Only the sample participant's assignments are visible."
-                      : "Each cell shows who edits the track in that round. The group next to a track is the group that seeded it. A person never gets their own track or the same track twice."}
+                      : "Every track gets one turn in each round. The legend explains each mark."}
                   </p>
+                  {!viewAsParticipant ? (
+                    <ul className="matrix-legend" aria-label="Matrix marks">
+                      {planLegend(canFillIn).map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  ) : null}
                   {canEdit ? (
                     <p className="field-help matrix-edit-help">
                       Select a cell to change the holder. The two assignments in
@@ -754,7 +805,7 @@ export function PlannerView({
                           aria-pressed={selectedGroup === null}
                           onClick={() => setSelectedGroup(null)}
                         >
-                          All groups
+                          Every group
                         </button>
                         {data.groups.map((group) => (
                           <button
@@ -798,7 +849,13 @@ export function PlannerView({
                   )}
                 </div>
               </div>
+              {matrixOverflow ? (
+                <p className="matrix-scroll-cue" role="status">
+                  More rounds to the right. Scroll sideways.
+                </p>
+              ) : null}
               <div
+                ref={matrixScrollRef}
                 className="matrix-scroll"
                 tabIndex={0}
                 role="group"
@@ -832,6 +889,9 @@ export function PlannerView({
                       <th scope="col">Track</th>
                       <th scope="col" className="matrix__seed-col">
                         R01<span className="visually-hidden"> seeds</span>
+                        <span className="matrix__seed-tag" aria-hidden="true">
+                          Seed
+                        </span>
                       </th>
                       {Array.from({ length: matrixRounds }, (_, index) => (
                         <th scope="col" key={index}>{roundLabel(index + 2)}</th>
@@ -1013,8 +1073,8 @@ export function PlannerView({
                 <div>
                   <h2 id="graph-title">
                     {data.committed
-                      ? `${roundLabel(data.graph.round + 2)} graph`
-                      : `Preview: round ${data.graph.round + 2}`}
+                      ? `Round ${data.graph.round + 2} graph`
+                      : `Preview: Round ${data.graph.round + 2}`}
                   </h2>
                   <p className="card__subtitle">
                     {viewAsParticipant
@@ -1029,49 +1089,6 @@ export function PlannerView({
                 participantView={viewAsParticipant}
               />
             </section>
-
-            {visibleWarnings.length > 0 ? (
-              <section className="card" aria-labelledby="warnings-title">
-                <div className="card__header">
-                  <h2 id="warnings-title" tabIndex={-1}>Planner warnings</h2>
-                  <StatusChip tone={infeasible ? "danger" : warningNeedsAction ? "warn" : "info"}>
-                    {visibleWarnings.length}{" "}
-                    {warningNeedsAction
-                      ? "to review"
-                      : plural(visibleWarnings.length, "note", "notes")}
-                  </StatusChip>
-                </div>
-                <div className="warnings">
-                  {visibleWarnings.map((warning) => (
-                    <div className={`warning warning--${warning.severity}`} key={warning.id}>
-                      <Icon
-                        name={
-                          warning.severity === "danger"
-                            ? "alert"
-                            : warning.severity === "warn"
-                              ? "clock"
-                              : "help"
-                        }
-                        size={18}
-                      />
-                      <div>
-                        <strong>
-                          <span className="visually-hidden">
-                            {warning.severity === "danger"
-                              ? "Danger: "
-                              : warning.severity === "warn"
-                                ? "Warning: "
-                                : "Info: "}
-                          </span>
-                          {warning.title}
-                        </strong>
-                        <p>{warning.detail}</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            ) : null}
           </div>
 
           {!viewAsParticipant ? (
@@ -1175,9 +1192,9 @@ export function PlannerView({
               >
                 Cancel
               </Button>
-              {editCandidates.length === 0 && !editCandidatesLoading ? (
+              {noSwap ? (
                 <Button
-                  variant="secondary"
+                  variant="primary"
                   icon="refresh"
                   onClick={() => {
                     setEditCell(null);
@@ -1188,12 +1205,14 @@ export function PlannerView({
                 </Button>
               ) : null}
               <Button
-                variant="primary"
+                variant={noSwap ? "secondary" : "primary"}
                 aria-busy={editBusy}
                 describedBy={
-                  editCandidates.length > 0 && editCandidate.length === 0
-                    ? "edit-save-help"
-                    : undefined
+                  noSwap
+                    ? "edit-no-swap-help"
+                    : editCandidates.length > 0 && editCandidate.length === 0
+                      ? "edit-save-help"
+                      : undefined
                 }
                 disabled={
                   editCandidatesLoading ||
@@ -1244,9 +1263,10 @@ export function PlannerView({
                   Checking which people can take this track…
                 </p>
               ) : editCandidates.length === 0 ? (
-                <p className="dialog__meta">
+                <p className="dialog__meta" id="edit-no-swap-help">
                   No person in this round can take this track without breaking a
-                  rule. Replace the draft to change the structure.
+                  rule. Close this dialog to keep the current holder, or replace
+                  the draft to change the structure.
                 </p>
               ) : (
                 <label className="field">
@@ -1507,6 +1527,63 @@ export function PlannerView({
   );
 }
 
+function PlanWarnings({
+  warnings,
+  canEdit,
+  onRepairGroups,
+}: {
+  warnings: PlanData["warnings"];
+  canEdit: boolean;
+  onRepairGroups: () => void;
+}) {
+  return (
+    <section className="card plan-warnings" aria-labelledby="warnings-title">
+      <div className="card__header">
+        <h2 id="warnings-title" tabIndex={-1}>
+          Planner warnings
+        </h2>
+      </div>
+      <div className="warnings">
+        {warnings.map((warning) => (
+          <div
+            className={`warning warning--${warning.severity}`}
+            key={warning.id}
+          >
+            <Icon
+              name={
+                warning.severity === "danger"
+                  ? "alert"
+                  : warning.severity === "warn"
+                    ? "clock"
+                    : "help"
+              }
+              size={18}
+            />
+            <div>
+              <strong>
+                <span className="visually-hidden">
+                  {warning.severity === "danger"
+                    ? "Danger: "
+                    : warning.severity === "warn"
+                      ? "Warning: "
+                      : "Info: "}
+                </span>
+                {warning.title}
+              </strong>
+              <p>{warning.detail}</p>
+              {canEdit && warning.id.startsWith("group-") ? (
+                <Button variant="secondary" icon="users" onClick={onRepairGroups}>
+                  Repair groups…
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 function SummaryFact({
   label,
   value,
@@ -1605,7 +1682,7 @@ function PlanGraph({
           Track
         </text>
         <text x="620" y="16" className="graph-caption">
-          Person, round {data.graph.round + 2}
+          Person, Round {data.graph.round + 2}
         </text>
         <line x1="154" y1="26" x2="154" y2={height - 18} className="graph-rail" />
         <line x1="516" y1="26" x2="516" y2={height - 18} className="graph-rail" />

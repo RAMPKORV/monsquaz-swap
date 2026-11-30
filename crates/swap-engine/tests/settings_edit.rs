@@ -120,6 +120,7 @@ impl Fixture {
         .unwrap();
     }
 }
+// scenario: A schedule change clears the plan
 
 #[test]
 fn the_host_edits_before_the_lock_and_the_plan_is_cleared() {
@@ -176,6 +177,7 @@ fn the_host_edits_before_the_lock_and_the_plan_is_cleared() {
         3
     );
 }
+// scenario: A locked event refuses a core setting
 
 #[test]
 fn a_locked_field_refuses_and_names_when_it_locked() {
@@ -261,6 +263,7 @@ fn the_safe_subset_applies_after_the_lock() {
         RoundStatus::Planned
     );
 }
+// scenario: The round length changes after the lock
 
 #[test]
 fn a_planned_round_keeps_its_status_when_the_length_changes() {
@@ -282,6 +285,7 @@ fn a_planned_round_keeps_its_status_when_the_length_changes() {
         assert_eq!(round.deadline_moves, 0, "round {}", round.round_no);
     }
 }
+// scenario: A change cannot break stored data
 
 #[test]
 fn the_length_cannot_go_below_the_planned_rounds() {
@@ -295,7 +299,7 @@ fn the_length_cannot_go_below_the_planned_rounds() {
         update_event_settings(&fixture.db, EVENT, "Winter Swap", &next, "Host", T2).unwrap_err();
     assert_eq!(
         error.to_string(),
-        "The event already has 2 exchange rounds. The length cannot go below that."
+        "The event already has 2 editing rounds. A shorter length would drop a planned round."
     );
     assert_eq!(fixture.settings().rounds, None);
 }
@@ -395,6 +399,7 @@ fn the_same_form_writes_nothing() {
     assert_eq!(outcome.notice, None);
     assert_eq!(fixture.audit_actions().len(), audit_before);
 }
+// scenario: A revealed event no longer changes
 
 #[test]
 fn a_revealed_event_refuses_every_change() {

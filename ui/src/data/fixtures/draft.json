@@ -126,6 +126,10 @@
             "value": "anonymous_aggregate"
           },
           {
+            "label": "Status post",
+            "value": "Yes"
+          },
+          {
             "label": "Swap cadence",
             "value": "K rounds"
           }
@@ -369,6 +373,9 @@
       "album": [],
       "eventName": "Night Shift Vol. 2",
       "eventState": "Draft",
+      "posts": [
+        "Night Shift Vol. 2 — reveal"
+      ],
       "publishBlockers": [],
       "published": false
     },
@@ -432,6 +439,7 @@
         "roundWindowHours": 48,
         "rounds": null,
         "scheduleVisibility": "Hidden",
+        "statusPost": true,
         "swapCadence": "K rounds"
       },
       "editable": [
@@ -461,7 +469,8 @@
         "quiet_hours",
         "fill_in_window",
         "fill_in_claim_window",
-        "fill_in_flow"
+        "fill_in_flow",
+        "status_post"
       ],
       "event": {
         "exchangeCap": null,

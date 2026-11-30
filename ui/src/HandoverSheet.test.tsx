@@ -21,6 +21,7 @@ const sheet: HandoverSheet = {
 };
 
 describe("the handover sheet dialog", () => {
+  // scenario: The host saves the sheet with a committed schedule
   it("shows the event counts and saves each format", async () => {
     const onLoad = vi.fn().mockResolvedValue(sheet);
     const onExport = vi.fn().mockResolvedValue(true);

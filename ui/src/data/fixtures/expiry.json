@@ -934,6 +934,10 @@
             "value": "anonymous_aggregate"
           },
           {
+            "label": "Status post",
+            "value": "Yes"
+          },
+          {
             "label": "Swap cadence",
             "value": "K rounds"
           }
@@ -1283,7 +1287,7 @@
           "canReoffer": true,
           "deadline": "25 Nov, 19:00",
           "decisionId": "a04f423b475b45411:expiry",
-          "detail": "They can still get this track later. Pause them, offer the track again, or dismiss.",
+          "detail": "They can still get this track later. Pause them, offer the track again, or close the alert.",
           "due": "Awaiting host",
           "dueAt": 1795629600,
           "extensionsUsed": null,
@@ -1308,7 +1312,7 @@
           "canReoffer": true,
           "deadline": "25 Nov, 19:00",
           "decisionId": "a103e198470c0308a:expiry",
-          "detail": "They can still get this track later. Pause them, offer the track again, or dismiss.",
+          "detail": "They can still get this track later. Pause them, offer the track again, or close the alert.",
           "due": "Awaiting host",
           "dueAt": 1795629600,
           "extensionsUsed": null,
@@ -1333,7 +1337,7 @@
           "canReoffer": true,
           "deadline": "25 Nov, 19:00",
           "decisionId": "a52598c6df64852c5:expiry",
-          "detail": "They can still get this track later. Pause them, offer the track again, or dismiss.",
+          "detail": "They can still get this track later. Pause them, offer the track again, or close the alert.",
           "due": "Awaiting host",
           "dueAt": 1795629600,
           "extensionsUsed": null,
@@ -1358,7 +1362,7 @@
           "canReoffer": true,
           "deadline": "25 Nov, 19:00",
           "decisionId": "a6051ac586a13d38a:expiry",
-          "detail": "They can still get this track later. Pause them, offer the track again, or dismiss.",
+          "detail": "They can still get this track later. Pause them, offer the track again, or close the alert.",
           "due": "Awaiting host",
           "dueAt": 1795629600,
           "extensionsUsed": null,
@@ -1383,7 +1387,7 @@
           "canReoffer": true,
           "deadline": "25 Nov, 19:00",
           "decisionId": "a664bc8e2da81cb52:expiry",
-          "detail": "They can still get this track later. Pause them, offer the track again, or dismiss.",
+          "detail": "They can still get this track later. Pause them, offer the track again, or close the alert.",
           "due": "Awaiting host",
           "dueAt": 1795629600,
           "extensionsUsed": null,
@@ -1408,7 +1412,7 @@
           "canReoffer": true,
           "deadline": "25 Nov, 19:00",
           "decisionId": "a815d8874ce907706:expiry",
-          "detail": "They can still get this track later. Pause them, offer the track again, or dismiss.",
+          "detail": "They can still get this track later. Pause them, offer the track again, or close the alert.",
           "due": "Awaiting host",
           "dueAt": 1795629600,
           "extensionsUsed": null,
@@ -1433,7 +1437,7 @@
           "canReoffer": true,
           "deadline": "25 Nov, 19:00",
           "decisionId": "a98e128114197487b:expiry",
-          "detail": "They can still get this track later. Pause them, offer the track again, or dismiss.",
+          "detail": "They can still get this track later. Pause them, offer the track again, or close the alert.",
           "due": "Awaiting host",
           "dueAt": 1795629600,
           "extensionsUsed": null,
@@ -1458,7 +1462,7 @@
           "canReoffer": true,
           "deadline": "25 Nov, 19:00",
           "decisionId": "abde48bb06159004b:expiry",
-          "detail": "They can still get this track later. Pause them, offer the track again, or dismiss.",
+          "detail": "They can still get this track later. Pause them, offer the track again, or close the alert.",
           "due": "Awaiting host",
           "dueAt": 1795629600,
           "extensionsUsed": null,
@@ -1483,7 +1487,7 @@
           "canReoffer": true,
           "deadline": "25 Nov, 19:00",
           "decisionId": "ad1d6142854dfaf31:expiry",
-          "detail": "They can still get this track later. Pause them, offer the track again, or dismiss.",
+          "detail": "They can still get this track later. Pause them, offer the track again, or close the alert.",
           "due": "Awaiting host",
           "dueAt": 1795629600,
           "extensionsUsed": null,
@@ -1508,7 +1512,7 @@
           "canReoffer": true,
           "deadline": "25 Nov, 19:00",
           "decisionId": "aeec2875224a8be73:expiry",
-          "detail": "They can still get this track later. Pause them, offer the track again, or dismiss.",
+          "detail": "They can still get this track later. Pause them, offer the track again, or close the alert.",
           "due": "Awaiting host",
           "dueAt": 1795629600,
           "extensionsUsed": null,
@@ -1573,7 +1577,7 @@
           "value": "10 anonymous tracks"
         },
         {
-          "label": "Expected songs",
+          "label": "Expected tracks",
           "value": "10"
         },
         {
@@ -2214,6 +2218,9 @@
       ],
       "eventName": "Async Autumn Queue",
       "eventState": "Active",
+      "posts": [
+        "Async Autumn Queue — reveal\n**SUENNZ** (SUENNZ)\nStarted by Zeynep\n**SV76T6** (SV76T6)\nStarted by Sofía\n**SUDJCA** (SUDJCA)\nStarted by Lena K\n**SA5BPJ** (SA5BPJ)\nStarted by Ilya\n**SP6SB8** (SP6SB8)\nStarted by Kwame\n**SCZ7MH** (SCZ7MH)\nStarted by Noor\n**SG9DBL** (SG9DBL)\nStarted by Priya\n**SXPNS2** (SXPNS2)\nStarted by Mateus\n**SHCB7Z** (SHCB7Z)\nStarted by Jonas\n**S3HP9J** (S3HP9J)\nStarted by Aiko"
+      ],
       "publishBlockers": [],
       "published": false
     },
@@ -2277,6 +2284,7 @@
         "roundWindowHours": 48,
         "rounds": null,
         "scheduleVisibility": "Hidden",
+        "statusPost": true,
         "swapCadence": "K rounds"
       },
       "editable": [

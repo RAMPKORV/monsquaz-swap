@@ -56,6 +56,7 @@ const added = {
 };
 
 describe("the host adds a file for a participant", () => {
+  // scenario: The host add message states the deadline as a Discord timestamp
   // Proposed scenario (MSW-201, not mapped until the Gherkin is approved):
 // The host adds a file for a participant after the deadline
   it("adds a file from the participant row and says who got it", async () => {
@@ -76,6 +77,7 @@ describe("the host adds a file for a participant", () => {
       "demo-edit.it",
     );
   });
+  // scenario: The host cannot add a file without a turn
 
   // Proposed scenario (MSW-201, not mapped until the Gherkin is approved):
 // The host cannot add a file when the person has no turn
@@ -109,6 +111,7 @@ describe("the host adds a file for a participant", () => {
       await screen.findByRole("alert"),
     ).toHaveTextContent("That file is already the current version.");
   });
+  // scenario: The host adds a late file and the round continues
 
   it("adds a file from the missed deadline card", async () => {
     vi.mocked(addFileForParticipant).mockResolvedValue({

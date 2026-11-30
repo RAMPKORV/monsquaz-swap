@@ -1,4 +1,5 @@
 {
+  "reveal-publish-dark-1024|reveal-untitled-dark-1024": "The post preview fills the 1024 dialog body, so the untitled warning sits below the fold in both captures. The 1280 capture shows the warning (MSW-247).",
   "reveal-blocked-dark-1024|reveal-populated-dark-1024": "The default demo fixture is already blocked, so the forced blocked query renders the same reveal; the capture still guards the blocked layout.",
   "reveal-blocked-dark-1280|reveal-populated-dark-1280": "The default demo fixture is already blocked, so the forced blocked query renders the same reveal; the capture still guards the blocked layout.",
   "reveal-blocked-dark-zoom200|reveal-populated-dark-zoom200": "The default demo fixture is already blocked, so the forced blocked query renders the same reveal; the capture still guards the blocked layout.",

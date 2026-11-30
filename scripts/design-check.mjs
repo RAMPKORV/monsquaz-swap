@@ -44,6 +44,11 @@ import {
   runStep,
   selectPages,
 } from "./design-runs.mjs";
+import {
+  themeTokenDeclarations,
+  tokenParityExemptions,
+  tokenParityFindings,
+} from "./token-parity.mjs";
 
 const root = process.cwd();
 const args = process.argv.slice(2);
@@ -188,11 +193,13 @@ function stripPixelValues(value) {
 
 let hasReducedMotion = false;
 let hasFocusVisible = false;
+const tokenDeclarations = [];
 for (const file of cssFiles) {
   const css = await fs.readFile(file, "utf8");
   const relative = path.relative(root, file).replaceAll(path.sep, "/");
   const ranges = tokenRangesFor(css);
   tokenRanges.set(relative, ranges);
+  tokenDeclarations.push(...themeTokenDeclarations(css, relative));
   if (css.includes("prefers-reduced-motion")) {
     hasReducedMotion = true;
   }
@@ -274,6 +281,16 @@ for (const file of cssFiles) {
     }
     emit("shadow-token", `${relative}`, `${relative}:${lineOf(css, match.index)}`);
   }
+}
+
+// Every theme declares the same token names. A token that exists in one theme
+// can never be missing from another, so it cannot silently fall back.
+for (const finding of tokenParityFindings(
+  tokenDeclarations,
+  tokenParityExemptions,
+  today,
+)) {
+  emit("token-parity", finding.key, finding.message);
 }
 
 // ------------------------------------------------------------ static source

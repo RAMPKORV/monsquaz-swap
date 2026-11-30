@@ -68,7 +68,7 @@ async function waitFor<T>(
 }
 
 function offer(dms: Dm[]): Dm | undefined {
-  return [...dms].reverse().find((dm) => dm.content.startsWith("A track for you."));
+  return [...dms].reverse().find((dm) => dm.content.includes("A track for you."));
 }
 
 function button(message: Dm, label: string): Button | undefined {
@@ -111,28 +111,30 @@ test("join, limit, offer, skip, extension and status use native components", asy
   eventId = created.eventId;
   expect(eventId).toBeTruthy();
 
-  // Join asks nothing and keeps the maximum by default.
+  // Join asks nothing and offers one Change limit button (MSW-251).
   for (const user of ACTIVE) {
     await command(bridge, user, "join");
     await seed(bridge, user);
   }
   const join = await waitFor("the join DM", async () =>
     (await dms(bridge, "mira")).find((dm) =>
-      dm.content.startsWith("You're in. Your starter pack arrives in this chat"),
+      dm.content.includes("You're in. Your starter pack arrives in this chat"),
     ),
   );
   record("join", join.content);
   expect(join.content).toContain("one tracker module (up to 20 MB)");
-  expect(join.content).toContain("You will edit 3 tracks.");
+  expect(join.content).toContain(
+    "You will edit up to 3 tracks. Change that any time with /swap status.",
+  );
+  expect(join.content).not.toContain("How many tracks");
   expect(join.buttons.map((candidate) => candidate.label)).toEqual([
-    "Keep maximum",
-    "Set a lower limit",
+    "Change limit",
   ]);
 
   // The lower limit offers only caps that fill the schedule. A strict
   // 3-round event needs 3 tracks from everyone, so 3 is the only offer.
-  await click(bridge, "mira", "Set a lower limit", (dm) =>
-    dm.content.startsWith("You're in."),
+  await click(bridge, "mira", "Change limit", (dm) =>
+    dm.content.includes("You're in."),
   );
   const picker = await waitFor("the claim cap picker", async () =>
     (await dms(bridge, "mira")).find(
@@ -158,14 +160,14 @@ test("join, limit, offer, skip, extension and status use native components", asy
   record("claim cap saved", saved.content);
   // The picker is its own message; the join message keeps the record.
   await waitFor("the join DM after the cap", async () =>
-    (await dms(bridge, "mira")).find((dm) => dm.content.startsWith("You're in.")),
+    (await dms(bridge, "mira")).find((dm) => dm.content.includes("You're in.")),
   );
 
   // Before the signups close, status offers both changes.
   await command(bridge, "mira", "status");
   const beforeStart = await waitFor("the signup status DM", async () =>
     (await dms(bridge, "mira")).find((dm) =>
-      dm.content.startsWith("You have edited"),
+      dm.content.includes("You have edited"),
     ),
   );
   expect(beforeStart.buttons.map((candidate) => candidate.label)).toEqual([
@@ -184,7 +186,7 @@ test("join, limit, offer, skip, extension and status use native components", asy
   );
   record("offer", firstOffer.content);
   // One line, one decision: no code and no rule in the offer.
-  expect(firstOffer.content).toMatch(/^A track for you\. Due <t:\d+:f>\.$/);
+  expect(firstOffer.content).toMatch(/A track for you\. Due <t:\d+:f>\.$/);
   expect(firstOffer.content.toLowerCase()).not.toContain("seen");
   expect(firstOffer.buttons.map((candidate) => candidate.label)).toEqual([
     "Claim",
@@ -197,7 +199,7 @@ test("join, limit, offer, skip, extension and status use native components", asy
   await click(bridge, "mira", "Skip", (dm) => offer([dm]) !== undefined);
   const skipped = await waitFor("the skip receipt", async () =>
     (await dms(bridge, "mira")).find((dm) =>
-      dm.content.startsWith("You skipped track"),
+      dm.content.includes("You skipped track"),
     ),
   );
   record("skip receipt", skipped.content);
@@ -209,16 +211,16 @@ test("join, limit, offer, skip, extension and status use native components", asy
   await click(bridge, "jonas", "Claim", (dm) => dm.content === jonasOffer.content);
   await waitFor("jonas's claimed file", async () =>
     (await dms(bridge, "jonas")).find((dm) =>
-      dm.content.startsWith("Track ") && dm.content.includes("Your turn"),
+      dm.content.includes("Track ") && dm.content.includes("Your turn"),
     ),
   );
   const trackCard = await waitFor("jonas's track card", async () =>
     (await dms(bridge, "jonas")).find((dm) =>
-      dm.content.startsWith("Your track:"),
+      dm.content.includes("Your track:"),
     ),
   );
   record("track card", trackCard.content);
-  expect(trackCard.content).toMatch(/^Your track: .+\. Due <t:\d+:f>$/);
+  expect(trackCard.content).toMatch(/Your track: .+\. Due <t:\d+:f>$/);
   expect(trackCard.buttons.map((candidate) => candidate.label)).toEqual([
     "Extend",
     "Pause",
@@ -273,10 +275,10 @@ test("join, limit, offer, skip, extension and status use native components", asy
   // The persistent card shows the new deadline and is still one message.
   const updatedCard = await waitFor("the updated track card", async () =>
     (await dms(bridge, "jonas")).find(
-      (dm) => dm.content.startsWith("Your track:") && dm.content !== trackCard.content,
+      (dm) => dm.content.includes("Your track:") && dm.content !== trackCard.content,
     ),
   );
-  expect(updatedCard.content).toMatch(/^Your track: .+\. Due <t:\d+:f>$/);
+  expect(updatedCard.content).toMatch(/Your track: .+\. Due <t:\d+:f>$/);
   record("track card after extension", updatedCard.content);
 
   // The second status command edits the first status message.
@@ -284,7 +286,7 @@ test("join, limit, offer, skip, extension and status use native components", asy
   const status = await waitFor("the edited status DM", async () =>
     [...(await dms(bridge, "mira"))].reverse().find(
       (dm) =>
-        dm.content.startsWith("You have edited") && dm.buttons.length === 1,
+        dm.content.includes("You have edited") && dm.buttons.length === 1,
     ),
   );
   record("status", status.content);

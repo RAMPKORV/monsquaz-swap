@@ -18,6 +18,9 @@
 \*   next-action card names the expected host task.
 \* - HostNoDeadEnd: every decision card and the next-action card offer an
 \*   action that resolves the task and that the engine accepts.
+\* - RefusalAlerted: every open seed refusal sent a host alert (MSW-258).
+\* - RefusalCleared: a seed refusal alert exists only while the person still
+\*   waits for a seed. The accepted seed clears it.
 \*
 \* Outside the model: the async queue, pause and resume, quiet hours, the
 \* reminder percentages, the claim cap, groups, the outbox (SwapDelivery owns
@@ -31,15 +34,21 @@ CONSTANTS People, Rounds
 ASSUME People # {}
 ASSUME Rounds \in Nat \ {0}
 
-VARIABLES ev, round, st, told, fillins, decisions, alerted, seeds, mapped
+VARIABLES ev, round, st, told, fillins, decisions, alerted, seeds, mapped,
+          refusals, refusalAlerts
 
-vars == <<ev, round, st, told, fillins, decisions, alerted, seeds, mapped>>
+vars == <<ev, round, st, told, fillins, decisions, alerted, seeds, mapped,
+          refusals, refusalAlerts>>
 
 Events == {"signup", "review", "active", "revealed"}
 States == {"joined", "seeded", "fillin", "waiting", "offered", "claimed",
            "overdue", "done", "left", "invited"}
 Kinds == {"overdue", "fill"}
 Decisions == [kind : Kinds, who : People]
+\* The open seed refusals, one element per person. The engine key adds the
+\* track and the reason; a join has no track yet, and a repeated reason adds
+\* no element, so a retry storm keeps one alert (MSW-258).
+Refusals == People
 
 \* The participant copy catalog. Each entry mirrors the message that the
 \* engine sends today. `none` means the message expects nothing. For an entry
@@ -50,12 +59,13 @@ Decisions == [kind : Kinds, who : People]
 Catalog ==
     [ join       |-> [task |-> "seed", actions |-> {"send_file"}, via |-> "Direct", src |-> "crates/swap-engine/src/inbound.rs", says |-> "Send your seed here"],
       seed_ack   |-> [task |-> "none", actions |-> {}],
+      seed_refused |-> [task |-> "seed", actions |-> {"send_file"}, via |-> "Direct", src |-> "crates/swap-engine/src/copy.rs", says |-> "Send a smaller file."],
       fillin     |-> [task |-> "none", actions |-> {}],
       locked     |-> [task |-> "none", actions |-> {}],
       offer      |-> [task |-> "answer_offer", actions |-> {"claim", "skip", "offer_help", "leave"}, via |-> "Offer", src |-> "crates/swap-engine/src/delivery.rs", says |-> "A track for you."],
       pack       |-> [task |-> "seed", actions |-> {"send_file", "leave"}, via |-> "Pack", src |-> "crates/swap-engine/src/engine.rs", says |-> "Send that one file here"],
       track_file |-> [task |-> "edit", actions |-> {"send_file", "leave"}, via |-> "File", src |-> "crates/swap-engine/src/delivery.rs", says |-> "Your turn: edit the file and send it back here before"],
-      overdue    |-> [task |-> "edit", actions |-> {"send_file", "extend", "leave"}, via |-> "ActionPrompt", src |-> "crates/swap-engine/src/engine.rs", says |-> "Send your file here to finish, or press a time button for more time."],
+      overdue    |-> [task |-> "edit", actions |-> {"send_file", "extend", "leave"}, via |-> "ActionPrompt", src |-> "crates/swap-engine/src/engine.rs", says |-> "Send your file here to finish, or press Extend for more time."],
       extended   |-> [task |-> "edit", actions |-> {"send_file"}, via |-> "Dm", src |-> "crates/swap-engine/src/engine.rs", says |-> "Send the edited file here before then."],
       submitted  |-> [task |-> "none", actions |-> {}],
       skipped    |-> [task |-> "none", actions |-> {}],
@@ -119,7 +129,7 @@ PhaseTask ==
 \* `says` is a literal part of the real text in `src`. A text with "Nothing
 \* needs you" announces no task; guidance-catalog.test.mjs checks that rule.
 HostViews ==
-    [ lock       |-> [task |-> "lock_roster", actions |-> {"lock_roster"}, src |-> "src-tauri/src/host.rs", says |-> "Lock the roster to close seed intake"],
+    [ lock       |-> [task |-> "lock_roster", actions |-> {"lock_roster"}, src |-> "src-tauri/src/host.rs", says |-> "Close joining locks the roster and builds the schedule."],
       wait_seeds |-> [task |-> "none", actions |-> {}, src |-> "ui/src/views/mission/phase.ts", says |-> "Nothing needs you. The seed round is open."],
       start      |-> [task |-> "start", actions |-> {"start_event"}, src |-> "ui/src/views/mission/phase.ts", says |-> "is complete. Open "],
       open_round |-> [task |-> "open_round", actions |-> {"open_round", "pass"}, src |-> "ui/src/views/mission/phase.ts", says |-> "is ready. Open it when you are."],
@@ -173,6 +183,8 @@ Init ==
     /\ alerted = {}
     /\ seeds = 0
     /\ mapped = FALSE
+    /\ refusals = {}
+    /\ refusalAlerts = {}
 
 \* Open a host decision and alert the host in the same step.
 Open(d) ==
@@ -193,21 +205,35 @@ SendSeed(p) ==
     /\ st' = [st EXCEPT ![p] = "seeded"]
     /\ told' = [told EXCEPT ![p] = "seed_ack"]
     /\ seeds' = seeds + 1
-    /\ UNCHANGED <<ev, round, fillins, decisions, alerted, mapped>>
+    \* The accepted seed clears every refusal alert for the person.
+    /\ refusals' = refusals \ {p}
+    /\ UNCHANGED <<ev, round, fillins, decisions, alerted, mapped, refusalAlerts>>
+
+\* A refused seed keeps the person in the seed task and opens one host alert
+\* per person. The engine key adds the track and the reason; an element that
+\* already exists is not added again, so a retry storm keeps one alert
+\* (MSW-200, MSW-258).
+Refuse(p) ==
+    /\ ev = "signup"
+    /\ st[p] = "joined"
+    /\ told' = [told EXCEPT ![p] = "seed_refused"]
+    /\ refusals' = refusals \cup {p}
+    /\ refusalAlerts' = refusalAlerts \cup {p}
+    /\ UNCHANGED <<ev, round, st, fillins, decisions, alerted, seeds, mapped>>
 
 Claim(p) ==
     /\ ev = "active"
     /\ st[p] = "offered"
     /\ st' = [st EXCEPT ![p] = "claimed"]
     /\ told' = [told EXCEPT ![p] = "track_file"]
-    /\ UNCHANGED <<ev, round, fillins, decisions, alerted, seeds, mapped>>
+    /\ UNCHANGED <<ev, round, fillins, decisions, alerted, seeds, mapped, refusals, refusalAlerts>>
 
 SkipOffer(p) ==
     /\ st[p] = "offered"
     /\ st' = [st EXCEPT ![p] = "done"]
     /\ told' = [told EXCEPT ![p] = "skipped"]
     /\ Strand(p)
-    /\ UNCHANGED <<ev, round, fillins, seeds, mapped>>
+    /\ UNCHANGED <<ev, round, fillins, seeds, mapped, refusals, refusalAlerts>>
 
 SkipClaimed(p) ==
     /\ st[p] \in {"claimed", "overdue"}
@@ -215,7 +241,7 @@ SkipClaimed(p) ==
     /\ told' = [told EXCEPT ![p] = "skipped"]
     /\ decisions' = (decisions \ {Overdue(p)}) \cup {[kind |-> "fill", who |-> p]}
     /\ alerted' = alerted \cup {[kind |-> "fill", who |-> p]}
-    /\ UNCHANGED <<ev, round, fillins, seeds, mapped>>
+    /\ UNCHANGED <<ev, round, fillins, seeds, mapped, refusals, refusalAlerts>>
 
 \* A late file still counts while the overdue decision is open.
 Submit(p) ==
@@ -223,7 +249,7 @@ Submit(p) ==
     /\ st' = [st EXCEPT ![p] = "done"]
     /\ told' = [told EXCEPT ![p] = "submitted"]
     /\ decisions' = decisions \ {Overdue(p)}
-    /\ UNCHANGED <<ev, round, fillins, alerted, seeds, mapped>>
+    /\ UNCHANGED <<ev, round, fillins, alerted, seeds, mapped, refusals, refusalAlerts>>
 
 \* The first extension request is approved at once.
 AskExtend(p) ==
@@ -231,7 +257,7 @@ AskExtend(p) ==
     /\ st' = [st EXCEPT ![p] = "claimed"]
     /\ told' = [told EXCEPT ![p] = "extended"]
     /\ decisions' = decisions \ {Overdue(p)}
-    /\ UNCHANGED <<ev, round, fillins, alerted, seeds, mapped>>
+    /\ UNCHANGED <<ev, round, fillins, alerted, seeds, mapped, refusals, refusalAlerts>>
 
 Leave(p) ==
     /\ st[p] \notin {"left", "invited"}
@@ -241,7 +267,9 @@ Leave(p) ==
        THEN /\ decisions' = (decisions \ {Overdue(p)}) \cup {[kind |-> "fill", who |-> p]}
             /\ alerted' = alerted \cup {[kind |-> "fill", who |-> p]}
        ELSE UNCHANGED <<decisions, alerted>>
-    /\ UNCHANGED <<ev, round, fillins, seeds, mapped>>
+    \* A person who leaves takes their refusal alert with them.
+    /\ refusals' = refusals \ {p}
+    /\ UNCHANGED <<ev, round, fillins, seeds, mapped, refusalAlerts>>
 
 AnswerRestore(p, accept) ==
     /\ st[p] = "invited"
@@ -249,7 +277,7 @@ AnswerRestore(p, accept) ==
     /\ st' = [st EXCEPT ![p] = IF accept THEN "waiting" ELSE "left"]
     \* A decline sends nothing more (D-051).
     /\ told' = IF accept THEN [told EXCEPT ![p] = "restored"] ELSE told
-    /\ UNCHANGED <<ev, round, fillins, decisions, alerted, seeds, mapped>>
+    /\ UNCHANGED <<ev, round, fillins, decisions, alerted, seeds, mapped, refusals, refusalAlerts>>
 
 ---------------------------------------------------------------------------
 \* Engine actions on a deadline.
@@ -260,7 +288,7 @@ Deadline(p) ==
     /\ st' = [st EXCEPT ![p] = "overdue"]
     /\ told' = [told EXCEPT ![p] = "overdue"]
     /\ Open(Overdue(p))
-    /\ UNCHANGED <<ev, round, fillins, seeds, mapped>>
+    /\ UNCHANGED <<ev, round, fillins, seeds, mapped, refusals, refusalAlerts>>
 
 \* The round deadline passes on an unclaimed offer. No DM is sent.
 ExpireOffer(p) ==
@@ -268,13 +296,13 @@ ExpireOffer(p) ==
     /\ st[p] = "offered"
     /\ st' = [st EXCEPT ![p] = "done"]
     /\ Strand(p)
-    /\ UNCHANGED <<ev, round, told, fillins, seeds, mapped>>
+    /\ UNCHANGED <<ev, round, told, fillins, seeds, mapped, refusals, refusalAlerts>>
 
 \* The 7-day restore window ends. The engine sends no DM.
 RestoreExpire(p) ==
     /\ st[p] = "invited"
     /\ st' = [st EXCEPT ![p] = "left"]
-    /\ UNCHANGED <<ev, round, told, fillins, decisions, alerted, seeds, mapped>>
+    /\ UNCHANGED <<ev, round, told, fillins, decisions, alerted, seeds, mapped, refusals, refusalAlerts>>
 
 ---------------------------------------------------------------------------
 \* Host actions.
@@ -291,7 +319,9 @@ LockRoster ==
                 CASE st[p] = "joined" -> "fillin"
                   [] st[p] = "seeded" -> "locked"
                   [] OTHER -> told[p]]
-    /\ UNCHANGED <<round, decisions, alerted, seeds, mapped>>
+    \* The roster lock closes seed intake, so no refusal alert survives it.
+    /\ refusals' = {}
+    /\ UNCHANGED <<round, decisions, alerted, seeds, mapped, refusalAlerts>>
 
 \* Open the next round: every active participant gets an offer. A stranded
 \* fill-in decision (no candidate) closes, and its track passes unchanged
@@ -305,7 +335,7 @@ OpenOffers ==
                 IF p \notin fillins /\ st[p] \in {"waiting", "done"}
                 THEN "offer" ELSE told[p]]
     /\ decisions' = {d \in decisions : d.kind /= "fill"}
-    /\ UNCHANGED <<fillins, alerted, seeds, mapped>>
+    /\ UNCHANGED <<fillins, alerted, seeds, mapped, refusals, refusalAlerts>>
 
 StartEvent ==
     /\ HostEnabled("start_event", NoDecision)
@@ -326,13 +356,13 @@ AssignFill(d, q) ==
     /\ st' = [st EXCEPT ![q] = "offered"]
     /\ told' = [told EXCEPT ![q] = "offer"]
     /\ decisions' = decisions \ {d}
-    /\ UNCHANGED <<ev, round, fillins, alerted, seeds, mapped>>
+    /\ UNCHANGED <<ev, round, fillins, alerted, seeds, mapped, refusals, refusalAlerts>>
 
 Pass(d) ==
     /\ HostEnabled("pass", d)
     /\ d.kind = "fill"
     /\ decisions' = decisions \ {d}
-    /\ UNCHANGED <<ev, round, st, told, fillins, alerted, seeds, mapped>>
+    /\ UNCHANGED <<ev, round, st, told, fillins, alerted, seeds, mapped, refusals, refusalAlerts>>
 
 HostExtend(d) ==
     /\ HostEnabled("extend", d)
@@ -340,7 +370,7 @@ HostExtend(d) ==
     /\ st' = [st EXCEPT ![d.who] = "claimed"]
     /\ told' = [told EXCEPT ![d.who] = "extended"]
     /\ decisions' = decisions \ {d}
-    /\ UNCHANGED <<ev, round, fillins, alerted, seeds, mapped>>
+    /\ UNCHANGED <<ev, round, fillins, alerted, seeds, mapped, refusals, refusalAlerts>>
 
 MarkMissed(d) ==
     /\ HostEnabled("mark_missed", d)
@@ -349,25 +379,26 @@ MarkMissed(d) ==
     /\ told' = [told EXCEPT ![d.who] = "missed"]
     /\ decisions' = (decisions \ {d}) \cup {[kind |-> "fill", who |-> d.who]}
     /\ alerted' = alerted \cup {[kind |-> "fill", who |-> d.who]}
-    /\ UNCHANGED <<ev, round, fillins, seeds, mapped>>
+    /\ UNCHANGED <<ev, round, fillins, seeds, mapped, refusals, refusalAlerts>>
 
 InviteBack(p) ==
     /\ ev \in {"signup", "review", "active"}
     /\ st[p] = "left"
     /\ st' = [st EXCEPT ![p] = "invited"]
     /\ told' = [told EXCEPT ![p] = "restore"]
-    /\ UNCHANGED <<ev, round, fillins, decisions, alerted, seeds, mapped>>
+    /\ UNCHANGED <<ev, round, fillins, decisions, alerted, seeds, mapped, refusals, refusalAlerts>>
 
 MapChannel ==
     /\ HostEnabled("map_channel", NoDecision)
     /\ mapped' = TRUE
-    /\ UNCHANGED <<ev, round, st, told, fillins, decisions, alerted, seeds>>
+    /\ UNCHANGED <<ev, round, st, told, fillins, decisions, alerted, seeds, refusals, refusalAlerts>>
 
 Reveal ==
     /\ HostEnabled("reveal", NoDecision)
     /\ ev' = "revealed"
     /\ decisions' = {}
-    /\ UNCHANGED <<round, st, told, fillins, alerted, seeds, mapped>>
+    /\ refusals' = {}
+    /\ UNCHANGED <<round, st, told, fillins, alerted, seeds, mapped, refusalAlerts>>
 
 Next ==
     \/ \E p \in People :
@@ -375,6 +406,7 @@ Next ==
         \/ Submit(p) \/ AskExtend(p) \/ Leave(p)
         \/ AnswerRestore(p, TRUE) \/ AnswerRestore(p, FALSE)
         \/ Deadline(p) \/ ExpireOffer(p) \/ RestoreExpire(p) \/ InviteBack(p)
+        \/ Refuse(p)
     \/ \E d \in decisions :
         \/ Pass(d) \/ HostExtend(d) \/ MarkMissed(d)
         \/ \E q \in People : AssignFill(d, q)
@@ -395,6 +427,8 @@ TypeOK ==
     /\ alerted \subseteq Decisions
     /\ seeds \in 0 .. Cardinality(People)
     /\ mapped \in BOOLEAN
+    /\ refusals \subseteq Refusals
+    /\ refusalAlerts \subseteq Refusals
 
 TaskAnnounced ==
     \A p \in People :
@@ -419,12 +453,19 @@ HostNoDeadEnd ==
         \/ \E d \in decisions : \E a \in HostNext.actions :
             a \in HostResolves[PhaseTask] /\ HostEnabled(a, d)
 
+\* MSW-258: every open seed refusal raised a host alert, and that alert
+\* exists only while the person still waits for a seed.
+RefusalAlerted == refusals \subseteq refusalAlerts
+
+RefusalCleared == \A p \in refusals : st[p] = "joined"
+
 \* Reachability witnesses. scripts/formal/check.sh requires TLC to report
 \* each one as violated, so the properties above are not vacuous.
 NeverOverdue == \A p \in People : st[p] /= "overdue"
 NeverInvited == \A p \in People : st[p] /= "invited"
 NeverFillDecision == \A d \in decisions : d.kind /= "fill"
 NeverRevealTask == PhaseTask /= "reveal"
+NeverRefusal == refusals = {}
 NeverRevealed == ev /= "revealed"
 NeverStrandedOpen == decisions = {} \/ ~StrandedOnly
 =============================================================================

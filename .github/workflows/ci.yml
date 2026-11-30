@@ -101,7 +101,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .cache/refract
           key: refract-${{ runner.os }}-61d470a7c1a3cbd986b4cf2d033316dfa09f05c4
@@ -145,7 +145,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # src-tauri embeds ui/dist at compile time through generate_context!.
       - run: pnpm build
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
         with:
           toolchain: stable
           components: rustfmt, clippy
@@ -193,7 +193,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable
         with:
           toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
@@ -226,9 +226,37 @@ jobs:
         run: scripts/app-smoke.sh target/debug/monsquaz-swap
       - name: Keep the app smoke screenshots
         if: always() && runner.os == 'Linux'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-smoke
+          path: target/app-smoke
+          if-no-files-found: ignore
+      # Windows runs the same scripts/app-smoke.mjs steps through
+      # scripts/app-smoke.ps1 (MSW-192). WebView2 is preinstalled on the runner;
+      # the script downloads the matching msedgedriver.
+      - name: Cache tauri-driver (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cargo/bin/tauri-driver.exe
+          key: tauri-driver-2.1.0-${{ runner.os }}
+      - name: Install the app smoke tools (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command tauri-driver -ErrorAction SilentlyContinue)) {
+            cargo install tauri-driver --version 2.1.0 --locked
+          }
+      - name: Installed-app smoke (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 10
+        run: ./scripts/app-smoke.ps1 target/debug/monsquaz-swap.exe
+      - name: Keep the Windows app smoke screenshots
+        if: always() && runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-smoke-windows
           path: target/app-smoke
           if-no-files-found: ignore
 

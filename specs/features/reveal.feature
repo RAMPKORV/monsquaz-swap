@@ -13,11 +13,12 @@ Feature: Reveal and album
     And the bot does not publish a partial reveal
 
   Scenario: The reveal is refused while work is pending
-    Given an assignment that is still in progress
-    When the host presses Reveal
+    Given a turn still needs a decision
+    When the host tries to publish the reveal
     Then the app refuses the reveal
-    And the app lists the blocking assignments
-    And the host can resolve or explicitly mark each gap
+    And the app names each blocking turn
+    And the app offers "Fix this turn" for each blocking turn
+    And the app offers "Review the turns"
 
   @pending
   Scenario: A reveal without the host action is refused
@@ -83,13 +84,11 @@ Feature: Reveal and album
     And the host can redact the comment
     And a redacted comment does not appear in the presenter
 
-  @pending
-  Scenario: Stream-safe mode hides the mapping in the presenter
-    Given the presenter shows a completed track
-    When the host turns on stream-safe mode
-    Then the presenter shows role labels instead of names
-    And the presenter hides the host tools
-    And the album, credits, comments, and audio stay visible
+  Scenario: The reveal ZIP names the file and says where it saved it
+    Given a completed event
+    When the host exports the reveal ZIP
+    Then the app saves one ZIP file with the reveal name
+    And the app says where it saved the file
 
   @pending
   Scenario: The app exports the album package
@@ -160,3 +159,58 @@ Feature: Reveal and album
     When the participant sends an empty title or a title longer than 80 characters
     Then the app does not record the title
     And the bot refuses with one sentence that names the limit
+
+  Scenario: Each participant gets the reveal and their own credits in a DM
+    Given an event whose assignments are all resolved
+    And a participant who edited tracks in the event
+    When the host presses Reveal
+    Then the bot sends that participant one DM
+    And the DM states that the reveal is live
+    And the DM names each track that the participant edited
+    And the DM gives the title of each track that the participant edited
+    And the DM names the reveal channel as the place of the album
+    And the DM names no other participant
+
+  Scenario: A second publish sends no second reveal DM
+    Given a participant who received the reveal DM
+    When the host presses Reveal again
+    Then the app refuses the reveal
+    And the bot does not send a second reveal DM
+    And a restart of the app does not send a second reveal DM
+
+  Scenario: A person who left gets no reveal DM
+    Given a participant who left the event before the reveal
+    When the host presses Reveal
+    Then the bot sends no reveal DM to that person
+    And the bot sends the reveal DM to each participant who stayed
+
+  Scenario: The publish dialog names each untitled track
+    Given the album has four tracks with no title
+    When the host chooses Publish reveal
+    Then the app says how many tracks have no title
+    And the app lists each untitled track with a "Name this track" action
+    And the app says that each untitled track publishes as an untitled track
+
+  @pending
+  Scenario: A stream-safe reveal names untitled tracks after Show names
+    Given the album has an untitled track
+    And participant names are hidden on the reveal show
+    When the host chooses Publish reveal
+    Then the app says that the host must show names to name the track
+
+  Scenario: The mission reveal and the reveal show use one publish dialog
+    Given every round is complete
+    And the album has an untitled track
+    When the host chooses "Reveal event" in mission control
+    Then the app shows the publish dialog
+    And the dialog states the anonymity promise once
+    And the dialog names the untitled track
+    And the publish action publishes the reveal to the reveal channel
+
+  @pending
+  Scenario: The reveal reports the package publish state
+    Given the host publishes the reveal
+    And the app reloads the reveal package
+    When the package is not published
+    Then the reveal show does not state that it is published
+    And the reveal show names the blockers

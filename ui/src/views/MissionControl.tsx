@@ -8,7 +8,11 @@ import type {
   HostProblem,
   MissionControl,
   PackInfo,
+  PublishBlocker,
+  RevealAlbumTrack,
 } from "../types";
+import type { PublishResult } from "../PublishDialog";
+import { PublishDialog } from "../PublishDialog";
 import { describeHostError } from "../data/client";
 import {
   Button,
@@ -38,6 +42,7 @@ import { RoundRows } from "./mission/RoundRows";
 import { buildQueue, type QueueItem } from "./mission/Queue";
 import {
   allSeedsIn,
+  canCloseJoin,
   emptyTracksLine,
   exchangeRangeLine,
   gapLine,
@@ -78,6 +83,7 @@ export function MissionControlView({
   onCarryTaken,
   onLoadHandover,
   onExportHandover,
+  publish,
 }: {
   data: MissionControl;
   timezone?: string;
@@ -123,6 +129,14 @@ export function MissionControlView({
   onCarryTaken?: () => void;
   onLoadHandover: () => Promise<HandoverSheet>;
   onExportHandover: (format: "csv" | "html") => Promise<boolean>;
+  /** MSW-254: the same dialog and checks as the Reveal tab. */
+  publish: {
+    album: RevealAlbumTrack[];
+    blockers: PublishBlocker[];
+    onSetTitle: (trackCode: string, title: string) => Promise<void>;
+    onPublish: () => Promise<PublishResult>;
+    onReviewTurns: () => void;
+  };
 }) {
   const query = new URLSearchParams(window.location.search);
   const [handoverOpen, setHandoverOpen] = useState(
@@ -134,7 +148,12 @@ export function MissionControlView({
     query.get("dialog") === "reveal",
   );
   const [confirmLock, setConfirmLock] = useState(query.get("dialog") === "lock");
-  const [confirmMiss, setConfirmMiss] = useState<QueueItem | null>(null);
+  const [confirmMiss, setConfirmMiss] = useState<QueueItem | null>(() =>
+    // The design matrix opens the confirmation at 1280 with one query.
+    query.get("dialog") === "missed"
+      ? (buildQueue(data, bot).find((item) => item.kind === "Deadline") ?? null)
+      : null,
+  );
   const [moveDeadline, setMoveDeadline] = useState<string | null>(null);
   const [fillInTarget, setFillInTarget] = useState<FillInTarget | null>(() => {
     if (carriedFillIn) {
@@ -148,13 +167,14 @@ export function MissionControlView({
       return null;
     }
     const event = data.event;
+    const roundNo = item.roundNo ?? 2;
     return {
       trackCode: item.trackCode,
-      roundNo: item.roundNo ?? 2,
+      roundNo,
       holderName: item.decision?.holderName ?? null,
       holderState: item.decision?.holderState ?? null,
       deadlineAt:
-        event && event.round === item.roundNo
+        event && event.round === roundNo
           ? (event.roundDeadlineAt ?? null)
           : null,
     };
@@ -202,23 +222,22 @@ export function MissionControlView({
   const join = joinCard(event);
   // The join phase owns one primary: close joining, after one confirmation.
   // "Copy join instructions" stays in the join card as a secondary action.
-  const joinCopyHidden = !join.open;
+  // The chip and this button read the same state (MSW-252).
   const canClose =
     event.seedRoundOpen && event.seeded >= 2 && data.lateSeeds.length === 0;
-  const joinPrimary: QueueHandlers["joinPrimary"] =
-    event.stage !== "Join phase" || !event.seedRoundOpen
-      ? null
-      : {
-          label: "Close joining",
-          icon: "lock",
-          run: () => setCloseRequest((count) => count + 1),
-          disabled: !canClose,
-          describedBy: canClose
-            ? undefined
-            : data.lateSeeds.length > 0
-              ? "late-seed-help"
-              : "seed-minimum-help",
-        };
+  const joinPrimary: QueueHandlers["joinPrimary"] = !canCloseJoin(event)
+    ? null
+    : {
+        label: "Close joining",
+        icon: "lock",
+        run: () => setCloseRequest((count) => count + 1),
+        disabled: !canClose,
+        describedBy: canClose
+          ? undefined
+          : data.lateSeeds.length > 0
+            ? "late-seed-help"
+            : "seed-minimum-help",
+      };
   const queuePrimary = true;
 
   const handlers: QueueHandlers = {
@@ -342,9 +361,9 @@ export function MissionControlView({
           detail={join.open ? undefined : messages.join.closedDetail}
           seedStep={join.seedStep}
           note={join.note}
+          open={join.open}
           botOnline={bot.kind === "online"}
-          hideCopy={joinCopyHidden}
-          printSteps={joinCopyHidden}
+          printSteps={join.open}
         />
       ) : null}
 
@@ -505,7 +524,7 @@ export function MissionControlView({
 
       {confirmLock ? (
         <Dialog
-          title="Lock the roster?"
+          title="Close joining?"
           initialFocusId="lock-cancel"
           onClose={() => setConfirmLock(false)}
           footer={
@@ -515,16 +534,16 @@ export function MissionControlView({
                 variant="secondary"
                 onClick={() => setConfirmLock(false)}
               >
-                Cancel
+                Keep it open
               </Button>
               <Button
                 variant="primary"
                 onClick={() => {
                   setConfirmLock(false);
-                  onAction("Lock roster");
+                  onAction("Close joining");
                 }}
               >
-                Lock roster
+                Close joining
               </Button>
             </>
           }
@@ -538,38 +557,18 @@ export function MissionControlView({
       ) : null}
 
       {confirmReveal ? (
-        <Dialog
-          title="Reveal the event?"
-          initialFocusId="reveal-cancel"
+        <PublishDialog
+          album={publish.album}
+          blockers={publish.blockers}
+          pendingLateSeeds={data.lateSeeds.length}
+          onSetTitle={publish.onSetTitle}
+          onPublish={publish.onPublish}
           onClose={() => setConfirmReveal(false)}
-          footer={
-            <>
-              <Button
-                id="reveal-cancel"
-                variant="secondary"
-                onClick={() => setConfirmReveal(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="danger"
-                onClick={() => {
-                  setConfirmReveal(false);
-                  onAction("Reveal event");
-                }}
-              >
-                Reveal event
-              </Button>
-            </>
-          }
-        >
-          <p>
-            Credits, participant names, and the assignment history become
-            public in the reveal channel. This ends anonymity and cannot be
-            undone. If the bot is offline, the message waits in the queue. Make
-            sure every track is final before you continue.
-          </p>
-        </Dialog>
+          onReviewTurns={() => {
+            setConfirmReveal(false);
+            publish.onReviewTurns();
+          }}
+        />
       ) : null}
 
 
@@ -737,7 +736,7 @@ function QuietState({
       onConfirmReveal();
       return;
     }
-    if (label === "Lock roster") {
+    if (label === "Close joining") {
       onConfirmLock();
       return;
     }
@@ -869,7 +868,8 @@ function AsyncCard({
         <div>
           <h2 id="async-overview-title">Queue</h2>
           <p className="card__subtitle">
-            One global queue. Claiming is on demand. No fixed groups.
+            One global queue. Claims are on demand. A wave is one batch of
+            offers the bot sends.
           </p>
         </div>
         <StatusChip tone="info">Claim-first</StatusChip>
@@ -990,7 +990,7 @@ function FirstRun({
     },
     {
       title: "Set up the event",
-      copy: "Choose the name, the event shape, and the pack. Then people join by sending one track.",
+      copy: "Choose the name, the event shape, and the starter pack. Then people join by sending one track.",
     },
   ];
   return (
@@ -1356,7 +1356,7 @@ function SeedRoundCard({
                     : event.packType === "Samples only"
                       ? "Samples only. Participants use their own module."
                       : "Samples and an empty module."}{" "}
-                  The pack type is set in setup.
+                  The starter pack type is set in setup.
                 </p>
                 {/* The same chip list as the join card's formats. */}
                 <div className="join-formats">
@@ -1517,9 +1517,7 @@ function SeedRoundCard({
                       : undefined
                 }
               >
-                {asyncMode
-                  ? "Close seed intake and lock roster"
-                  : "Close seed round and lock roster"}
+                Close joining
               </Button>
               )}
               <Button
@@ -1535,8 +1533,8 @@ function SeedRoundCard({
           )}
           <p className="field-help">
             {seedClosed
-              ? "Closing locks the roster. "
-              : "Closing stops seed intake and locks the roster. "}
+              ? "Closing joining locks the roster. "
+              : "Closing joining stops seed intake and locks the roster. "}
             {asyncMode
               ? "The queue can start after the roster is locked."
               : "New people cannot join after this."}
@@ -1564,7 +1562,7 @@ function SeedRoundCard({
               </dd>
             </div>
             <div>
-              <dt>Pack</dt>
+              <dt>Starter pack</dt>
               <dd>
                 {event.packType === "None"
                   ? "No starter pack"
@@ -1580,7 +1578,7 @@ function SeedRoundCard({
 
       {confirmClose ? (
         <Dialog
-          title={asyncMode ? "Close seed intake?" : "Close joining?"}
+          title="Close joining?"
           onClose={() => setConfirmClose(false)}
           footer={
             <>
@@ -1593,7 +1591,7 @@ function SeedRoundCard({
                 onClick={closeRound}
                 disabled={busy}
               >
-                Close and lock roster
+                Close joining
               </Button>
             </>
           }

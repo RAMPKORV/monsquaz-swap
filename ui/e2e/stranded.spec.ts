@@ -65,12 +65,16 @@ test("a round with stranded tracks opens the next round and reveals", async ({
     await control(bridge, "seed", user);
   }
   await page.reload();
-  // Every seed is in, so the next step locks the roster. The join phase owns
-  // the close-and-lock dialog.
-  await page.getByRole("button", { name: "Lock roster", exact: true }).click();
+  // Every seed is in, so the next step closes joining. The join phase owns
+  // the close dialog. MSW-252 shipped "Close joining": the stale "Lock roster"
+  // string was replaced, not the other way round.
+  await page
+    .getByRole("button", { name: "Close joining", exact: true })
+    .first()
+    .click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Close and lock roster", exact: true })
+    .getByRole("button", { name: "Close joining", exact: true })
     .click();
   await expect(page.locator(".toast")).toContainText("Seed round closed");
   await page.getByRole("button", { name: "Open schedule planner" }).click();
@@ -140,7 +144,7 @@ test("a round with stranded tracks opens the next round and reveals", async ({
   await page.getByRole("button", { name: "Reveal event" }).click();
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "Reveal event" })
+    .getByRole("button", { name: "Publish reveal", exact: true })
     .click();
   await expect(page.getByRole("heading", { name: "Reveal show" })).toBeVisible();
   await page.screenshot({

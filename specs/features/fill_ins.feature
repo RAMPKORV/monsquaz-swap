@@ -107,12 +107,14 @@ Feature: Skips and fill-ins
     And the track passes unchanged
 
   Scenario: The host sets the fill-in due time
-    Given the round deadline passed
+    Given an open round with a round deadline
     When the host appoints a fill-in without a due time
-    Then the due time is 24 hours from the appointment
+    Then the due time is the later of the round deadline and 24 hours from now
     When the host sets a due time in the past
     Then the app refuses the appointment
-    When the host sets a due time before the round deadline
+    When the host sets a due time 15 days away
+    Then the app refuses the appointment
+    When the host sets a due time after the round deadline
     And the fill-in claims the offer
     Then the due time stays as the host set it
     And the next round waits for the fill-in
@@ -184,8 +186,10 @@ Feature: Skips and fill-ins
     When the host passes the track unchanged
     Then the app stops any active fill-in chain
     And the app closes the fill-in decision
+    And the app counts the turn as resolved
     And the track keeps no holder
     And the audit log records the pass
+    And the next round can open when every turn is resolved
 
   Scenario: The fill-in review explains each ineligible person
     Given a stranded track and a fill-in volunteer
@@ -206,9 +210,14 @@ Feature: Skips and fill-ins
     Given a stranded track
     And no person can take a fill-in turn
     When the host opens the fill-in review
-    Then the review says that no one can take the track
+    Then the review states that no one can take the track
     And the review offers an action that passes the track on unchanged
-    And the review says what happens to the track after the action
+    And the review states what happens to the track after the action
+
+  Scenario: The fill-in review offers no pass for a turn that cannot be passed
+    Given a submitted turn
+    When the host opens the fill-in review
+    Then the review offers no pass control
 
   @pending
   Scenario: A fill-in wins over a late original holder
@@ -217,3 +226,18 @@ Feature: Skips and fill-ins
     Then the fill-in version remains current by default
     And the host can override the choice
     And the app records the override in the audit log
+
+  @pending
+  Scenario: The empty fill-in review does not pass on Enter
+    Given a stranded track
+    And no person can take a fill-in turn
+    When the host opens the fill-in review
+    And the host presses Enter
+    Then the app does not pass the track
+
+  Scenario: A pass of a stranded track needs a confirm
+    Given a stranded track
+    When the host chooses "Pass unchanged"
+    Then the app asks the host to confirm the pass
+    And the confirmation names the track and the consequence
+    And the app passes the track only after Confirm

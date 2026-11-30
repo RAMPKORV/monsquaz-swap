@@ -6,10 +6,11 @@
 //! transport and the UI call the same commands.
 
 pub mod clock;
-mod copy;
+pub mod copy;
 pub mod delivery;
 pub mod effects;
 pub mod engine;
+pub mod exports;
 pub mod fill_in;
 pub mod fill_in_chain;
 pub mod handover;
@@ -27,6 +28,7 @@ pub mod queues;
 pub mod restore_recovery;
 pub mod settings;
 pub mod settings_update;
+pub mod status_post;
 pub mod writer_lease;
 
 pub use clock::{Clock, FixedClock, SystemClock};
@@ -42,9 +44,9 @@ pub use engine::{
     HOST_COMMENT_AUTHOR, JoinOutcome, JoinRequest, LateSeedFeasibility, LockOutcome,
     OpenRoundOutcome, OutageReport, ParticipantCell, ParticipantScheduleView, ParticipantTurn,
     PlanEditCandidate, RevealComment, RevealOutcome, RevealPackage, RevealStats, RevealTrack,
-    RevealVersion, RevealVersionRole, ScheduleOutcome, SeedOpenOutcome, SkipOutcome, StartOutcome,
-    SubmissionSource, SubmitOutcome, SubmitRequest, TrackCredits, UnresolvedTurn, VerifyOutcome,
-    accept_late_seed, add_availability, add_track_comment, async_coverage,
+    RevealVersion, RevealVersionRole, RoundHole, ScheduleOutcome, SeedOpenOutcome, SkipOutcome,
+    StartOutcome, SubmissionSource, SubmitOutcome, SubmitRequest, TrackCredits, UnresolvedTurn,
+    VerifyOutcome, accept_late_seed, add_availability, add_track_comment, async_coverage,
     async_release_wall_times, claim, create_event, create_event_in, create_event_with_secret,
     decide_deadline, decide_expiry, decide_extension, dispatch_async_release, dispatch_async_wave,
     edit_plan_assignment, event_status, expire_offer, extend_after_outage, extend_seed_deadline,
@@ -53,12 +55,17 @@ pub use engine::{
     open_seed_round, outage_held_tracks, participant_schedule, pending_late_seeds,
     plan_edit_candidates, record_online, recover_outage, redact_track_comment, reject_late_seed,
     rejoin_note, remove_availability, reopen_seed_round, repair_group_schedule, request_extension,
-    reveal, reveal_package, reveal_with_channel, reveal_zip, send_outage_note,
+    reveal, reveal_package, reveal_with_channel, reveal_zip, round_holes, send_outage_note,
     set_participant_ready, set_track_title, set_track_title_for_user,
     set_track_title_for_user_on_track, signup, skip, start_async_event, start_event,
     start_event_accepting_gaps, start_event_with_channel, submit, submit_attachment,
     submit_for_participant, tick_deadlines, titles_waiting, unresolved_turns, upload_pack,
     verify_commitment,
+};
+pub use exports::{
+    ExportError, KeepsakeBatch, KeepsakeFolder, Runbook, RunbookDeadline, RunbookRecovery,
+    RunbookSetting, RunbookStep, ZipEntry, keepsakes, runbook, runbook_html, runbook_markdown,
+    runbook_zip, zip_bytes,
 };
 pub use fill_in::{
     FillInCandidate, FillInIneligible, FillInOutcome, FillInReview, FillInTier, WaitingFillIn,
@@ -86,3 +93,7 @@ pub use settings::{
     SkipVisibility,
 };
 pub use settings_update::{SettingsLock, SettingsUpdate, editable_fields, update_event_settings};
+pub use status_post::{
+    STATUS_POST_DEBOUNCE_SECS, StatusPostOutcome, flush_current_status_post, flush_status_post,
+    record_reveal_channel, refresh_status_post, status_post_text,
+};

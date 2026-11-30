@@ -123,6 +123,14 @@ impl HostError {
         }
     }
 
+    fn delete(detail: impl Into<String>) -> Self {
+        Self {
+            code: CODE_WRITE.to_string(),
+            message: "The app could not delete the backup. Check that the drive is connected and has free space, and that the folder is writable. Then choose Delete.".to_string(),
+            detail: Some(detail.into()),
+        }
+    }
+
     fn confirmation(word: &str) -> Self {
         Self {
             code: CODE_CONFIRM.to_string(),
@@ -491,6 +499,18 @@ fn map_purge_error(error: backup::BackupError, data: &Path, folder: Option<&Path
     match error {
         backup::BackupError::Confirmation(word) => HostError::confirmation(word),
         other => HostError::purge(redact(other, data, folder)),
+    }
+}
+
+fn map_delete_error(error: backup::BackupError, data: &Path, folder: Option<&Path>) -> HostError {
+    match error {
+        backup::BackupError::NotFound | backup::BackupError::InvalidId => {
+            HostError::folder("The backup is no longer in the folder. Choose Check again.")
+        }
+        backup::BackupError::Complete => HostError::folder(
+            "The app can only delete an incomplete backup. The app did not change the backup.",
+        ),
+        other => HostError::delete(redact(other, data, folder)),
     }
 }
 
@@ -1263,6 +1283,36 @@ pub async fn host_backup_purge(
             );
         }
         clear_failure(&runtime.failure_sink());
+        status(&app, &runtime)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn host_backup_delete_incomplete(
+    app: AppHandle,
+    id: String,
+) -> Result<BackupStatusDto, HostError> {
+    crate::off_main_thread(move || {
+        let runtime = app.state::<BackupRuntime>();
+        let data = data_dir(&app).map_err(HostError::write)?;
+        let config = read_config(&data);
+        let root = config.root().ok_or_else(HostError::no_folder)?;
+        backup::delete_incomplete(&root, &id)
+            .map_err(|error| map_delete_error(error, &data, config.folder.as_deref()))?;
+        if let Ok(db) = Db::open(data.join(DB_FILE))
+            && let Ok(Some(event_id)) = MetaRepo::get(db.conn(), "host.current_event")
+        {
+            let _ = AuditRepo::insert(
+                db.conn(),
+                &event_id,
+                crate::host::now_secs(),
+                "Host",
+                "Incomplete backup deleted",
+                Some(&id),
+                &serde_json::json!({ "backup": id }).to_string(),
+            );
+        }
         status(&app, &runtime)
     })
     .await

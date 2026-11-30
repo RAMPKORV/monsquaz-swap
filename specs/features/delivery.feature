@@ -85,8 +85,40 @@ Feature: Claim and submit delivery
   Scenario: An offer DM carries buttons for that offer
     Given a participant with an open offer
     When the bot sends the offer DM
-    Then the DM carries a Claim button, a Skip button, and a Leave button
+    Then the offer names the deadline
+    And the DM carries a Claim button, a Skip button, a "What happens?" button, and a "Leave event" button
     And the Claim button claims only that offer
+    And the Skip button skips only that offer
+    And the "What happens?" answer states that Skip ends this track for the participant
+
+  Scenario: An old offer button changes nothing
+    Given a participant with an offer button from an offer that ended
+    When the participant presses that button
+    Then the app does not change an assignment
+    And the bot states that the offer ended
+
+  @pending
+  Scenario: A blocked reveal DM uses a private thread
+    Given a participant with a blocked direct message
+    When the host presses Reveal
+    Then the bot sends one reveal DM in one host-approved private thread
+
+  @pending
+  Scenario: A repeated receipt is one message
+    Given a participant who sent a seed
+    And the bot sent the seed receipt
+    When the bot reconnects and reads the same seed message again
+    Then the outbox holds one seed receipt for that participant
+    And the participant gets one direct message
+
+  Scenario: A late accepted file gets a final receipt
+    Given an overdue track with an open host decision
+    And the participant sends a file after the deadline
+    When the app stores the file
+    Then the bot sends one receipt
+    And the receipt states that the file is in
+    And the receipt states that the file was late and is the final version
+
 
   Scenario: A swap command gets one ephemeral answer before the DM
     Given an active participant

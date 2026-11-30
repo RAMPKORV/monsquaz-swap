@@ -444,6 +444,32 @@ fn purge_needs_the_typed_confirmation_and_removes_only_backup_data() {
     assert!(fixture.root.join("notes.txt").is_file());
 }
 
+// Proposed scenario (awaiting approval): The host deletes an incomplete backup.
+#[test]
+fn delete_incomplete_removes_only_a_snapshot_without_a_manifest() {
+    let fixture = Fixture::new();
+    fixture.add_event("evt-1", b"pack bytes");
+    fixture.backup(BackupKind::Manual, T0);
+    let complete_id = backup::list_backups(&fixture.root).unwrap()[0].id.clone();
+    assert!(matches!(
+        backup::delete_incomplete(&fixture.root, &complete_id),
+        Err(BackupError::Complete)
+    ));
+    let broken = fixture
+        .root
+        .join("snapshots")
+        .join("20261128T120000Z-daily");
+    fs::create_dir_all(&broken).unwrap();
+    fs::write(broken.join("partial"), b"half").unwrap();
+    backup::delete_incomplete(&fixture.root, "20261128T120000Z-daily").unwrap();
+    assert!(!broken.exists());
+    assert_eq!(backup::list_backups(&fixture.root).unwrap().len(), 1);
+    assert!(matches!(
+        backup::delete_incomplete(&fixture.root, "20261128T120000Z-daily"),
+        Err(BackupError::NotFound)
+    ));
+}
+
 #[test]
 fn the_daily_timer_finds_the_last_daily_backup() {
     let fixture = Fixture::new();

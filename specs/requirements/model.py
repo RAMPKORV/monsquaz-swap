@@ -2498,7 +2498,7 @@ def build_scenarios(world: World) -> list[Scenario]:
                 world.host_opened_round[1],
             ),
             rules=("R-CLASSIC-LENGTH", "R-ROUNDS-HOST-OPENED"),
-            pending=True,
+            pending=False,
         )
     )
     scenarios.append(
@@ -2609,7 +2609,7 @@ def build_scenarios(world: World) -> list[Scenario]:
             action=world.round_open[0],
             postcondition=world.open_round_count <= 1,
             rules=("R-ONE-OPEN-ROUND",),
-            pending=True,
+            pending=False,
         )
     )
     scenarios.append(
@@ -2804,7 +2804,7 @@ def build_scenarios(world: World) -> list[Scenario]:
     scenarios.append(
         Scenario(
             id="S-JOIN-CLAIM-CAP",
-            name="The join DM asks for the claim cap and the timezone with buttons",
+            name="The join DM states the maximum and offers a lower limit",
             feature="specs/features/join_and_seed.feature",
             precondition=z3.And(
                 world.participation_mode == Participation.STRICT,

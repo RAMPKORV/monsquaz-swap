@@ -19,7 +19,7 @@
           },
           {
             "label": "Pack Id",
-            "value": "p25bda316b7315dd7"
+            "value": "pc1b1548da9c0cfa9"
           },
           {
             "label": "Round",
@@ -44,11 +44,15 @@
           },
           {
             "label": "File hash",
-            "value": "25bda316b7315dd72dc79550cf6db68691608f95497e89b17a981f70c4514520"
+            "value": "c1b1548da9c0cfa9ef7bf07fd0e2bf6b7c9ca6be68a51bae89f07cb866f2b4df"
           },
           {
             "label": "File size",
-            "value": "150"
+            "value": "152"
+          },
+          {
+            "label": "Track Format",
+            "value": "mptm"
           }
         ],
         "id": "audit-2",
@@ -65,7 +69,7 @@
         "details": [
           {
             "label": "Allowed extensions",
-            "value": "it, xm, mod, s3m, mptm"
+            "value": "it, mptm, xm, mod, s3m, mtm, 669, wav, flac, mp3"
           },
           {
             "label": "Async late seeds",
@@ -203,7 +207,7 @@
           "actor": "Host",
           "at": "16 Nov, 20:00",
           "id": "activity-2",
-          "subject": "p25bda316b7315dd7"
+          "subject": "pc1b1548da9c0cfa9"
         },
         {
           "action": "Event created",
@@ -267,7 +271,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p25bda316b7315dd7",
+        "packId": "pc1b1548da9c0cfa9",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 12,
@@ -317,10 +321,6 @@
       "firstRun": false,
       "join": {
         "formats": [
-          "it",
-          "xm",
-          "mod",
-          "s3m",
           "mptm"
         ],
         "maxFileMib": 20
@@ -379,7 +379,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p25bda316b7315dd7",
+        "packId": "pc1b1548da9c0cfa9",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 12,
@@ -692,7 +692,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p25bda316b7315dd7",
+        "packId": "pc1b1548da9c0cfa9",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 12,
@@ -766,13 +766,6 @@
     },
     "setup": {
       "draft": {
-        "allowlist": [
-          "it",
-          "xm",
-          "mod",
-          "s3m",
-          "mptm"
-        ],
         "asyncClaimsPerParticipant": null,
         "asyncExpectedSongs": null,
         "asyncLateSeeds": false,
@@ -846,7 +839,7 @@
         "name": "Night Shift Vol. 2",
         "nextRound": null,
         "openSchedule": false,
-        "packId": "p25bda316b7315dd7",
+        "packId": "pc1b1548da9c0cfa9",
         "packNeeded": true,
         "packType": "Module template + samples",
         "participants": 12,

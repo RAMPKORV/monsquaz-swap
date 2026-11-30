@@ -255,7 +255,6 @@ impl World {
             "roundWindowHours": 48,
             "quietHoursStart": 22,
             "quietHoursEnd": 8,
-            "allowlist": ["it", "xm", "mod", "s3m", "mptm"],
             "packType": "Module template + samples",
             "packRequired": true,
             "groupMode": if shape.groups > 1 { "Manual" } else { "Single group" },
@@ -284,7 +283,7 @@ impl World {
 
     fn pack_and_open(&mut self, seed_deadline: i64) -> Result<()> {
         let now = self.now;
-        let pack = swap_e2e::pack_zip(&[("night-shift.mod", b"IMPM module template")]);
+        let pack = swap_e2e::pack_zip(&[("night-shift.mptm", b"IMPM module template")]);
         upload_pack(
             &self.db,
             &self.store,
@@ -310,7 +309,7 @@ impl World {
                 display_name: &person.name,
                 timezone: person.timezone,
                 max_handoffs: person.cap,
-                filename: "seed.it",
+                filename: "seed.mptm",
                 bytes: &module_bytes(index as u64 + 1),
             },
             at,
@@ -386,7 +385,7 @@ impl World {
             &SubmitRequest {
                 event_id: &self.event,
                 user_id: &assignment.participant_id,
-                filename: "edit.it",
+                filename: "edit.mptm",
                 bytes: &module_bytes(salt),
             },
             at,
@@ -1112,7 +1111,7 @@ fn async_world(late_seeds: bool) -> Result<World> {
                 display_name: "Lou",
                 timezone: "Europe/Berlin",
                 max_handoffs: 4,
-                filename: "late.it",
+                filename: "late.mptm",
                 bytes: &module_bytes(99),
             },
             CREATED + 8 * DAY + 20 * HOUR,

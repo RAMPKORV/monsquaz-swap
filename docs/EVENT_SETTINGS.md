@@ -23,7 +23,7 @@ The form shows every other setting as read-only and names the lock. The engine
 refuses a change with one sentence that names when the setting locked (MSW-202).
 The app never accepts a change that breaks stored data. The rounds cannot go
 below the planned rounds or the opened rounds. The mode cannot change when seeds
-exist. The format list and the pack type cannot change when files are stored.
+exist. The pack type cannot change when files are stored.
 
 The `Lock at commit` column below states whether the event rules need the value
 to stay fixed. MSW-202 makes the setup surface stricter: a row marked `No` is
@@ -217,9 +217,7 @@ Rules:
 
 | Setting | Default | Options | Lock at commit |
 |---|---|---|---|
-| Allowlist | Modules, audio | Any list of module and audio extensions | Yes |
-| Module extensions | `.it`, `.mptm`, `.xm`, `.mod`, `.s3m`, `.mtm`, `.669` | Per-event | Yes |
-| Audio extensions | `.wav`, `.flac`, `.mp3` | Per-event | Yes |
+| Track format | From the module template in the starter pack. Without one, each track keeps the format of its seed | Derived from the starter pack (D-087). No host setting. The default set is `.it`, `.mptm`, `.xm`, `.mod`, `.s3m`, `.mtm`, `.669`, `.wav`, `.flac`, `.mp3` | Yes |
 | Format change | Forbidden | Forbidden; allowed with warning | Yes |
 | Maximum file size | 20 MiB | 1–20 MiB | Yes |
 | Oversized fallback | Bot downloads link; else host import | Bot download; host import; reject | No |
@@ -236,8 +234,13 @@ Rules:
 - The app must remove the tags from a WAV, FLAC, or MP3 file before delivery.
   The audio data must not change.
 - The app must refuse an Ogg file. The scrub cannot remove Ogg tags safely.
-- The app must refuse a zip file as a seed or an edit, also when an old
-  event allowlist contains `.zip`. A zip is only for the starter pack.
+- The app must refuse a zip file as a seed or an edit. A zip is only for the
+  starter pack.
+- The module template in the starter pack must set the track format for every
+  seed and edit. The host must not set a file-type list. An event without a
+  module template must take the default set.
+- The app must keep the saved file formats of an event from before D-087. The
+  app must not lose them when the host saves setup.
 
 ## 7. Delivery and claim
 

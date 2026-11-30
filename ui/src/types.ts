@@ -429,7 +429,6 @@ export type EventDraft = {
   roundWindowHours: number;
   quietHoursStart: number;
   quietHoursEnd: number;
-  allowlist: string[];
   packType: "Module template + samples" | "Samples only" | "Reference track" | "None";
   packRequired: boolean;
   groupMode: "Lookup" | "Single group" | "Manual";

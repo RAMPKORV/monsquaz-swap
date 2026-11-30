@@ -7,17 +7,18 @@ use swap_db::{
     PlanRepo, PrivacyRepo, RoundRepo, SeenRepo, TrackRepo,
 };
 use swap_engine::{
-    DeliveryPreparer, Effect, EngineError, EventSettings, JoinRequest, Mode, PassthroughPreparer,
-    PreparedBytes, SubmitRequest, accept_late_seed, add_availability, add_track_comment,
-    assign_fill_in, async_coverage, claim, create_event, create_event_with_secret, dispatch,
-    dispatch_async_release, dispatch_async_wave, dispatch_pending, edit_plan_assignment,
-    event_status, expire_offer, fill_in_candidates, generate_schedule, join_with_seed,
-    late_seed_feasibility, lock_roster, move_round_deadline, next_async_release, open_round,
-    open_seed_round, participant_schedule, pending_late_seeds, plan_edit_candidates,
-    plan_lock_check, redact_track_comment, reject_late_seed, reveal, reveal_package,
-    reveal_with_channel, reveal_zip, set_participant_ready, set_track_title,
-    set_track_title_for_user, set_track_title_for_user_on_track, signup, skip, start_async_event,
-    start_event, start_event_with_channel, submit, tick_deadlines, upload_pack, verify_commitment,
+    DeliveryPreparer, Effect, EngineError, EventSettings, JoinRequest, LeaveActor, Mode,
+    PassthroughPreparer, PreparedBytes, SubmitRequest, accept_late_seed, add_availability,
+    add_track_comment, assign_fill_in, async_coverage, claim, create_event,
+    create_event_with_secret, dispatch, dispatch_async_release, dispatch_async_wave,
+    dispatch_pending, edit_plan_assignment, event_status, expire_offer, fill_in_candidates,
+    generate_schedule, join_with_seed, late_seed_feasibility, leave_event, lock_roster,
+    move_round_deadline, next_async_release, open_round, open_seed_round, participant_schedule,
+    pending_late_seeds, plan_edit_candidates, plan_lock_check, redact_track_comment,
+    reject_late_seed, reveal, reveal_package, reveal_with_channel, reveal_zip,
+    set_participant_ready, set_track_title, set_track_title_for_user,
+    set_track_title_for_user_on_track, signup, skip, start_async_event, start_event,
+    start_event_with_channel, submit, tick_deadlines, upload_pack, verify_commitment,
 };
 use swap_files::{BlobStore, FileError, FileKind, PrepareError, sha256_hex};
 
@@ -171,6 +172,18 @@ fn join(db: &Db, store: &BlobStore, index: usize) {
     )
     .unwrap();
     assert_eq!(outcome.effects.len(), 1);
+}
+
+/// The host explicitly passes every unresolved turn in one domain round. An
+/// expired turn is not a resolution (MSW-213).
+fn pass_unresolved(fixture: &Fixture, round_no: u32, now: i64) {
+    pass_unresolved_in(&fixture.db, EVENT, round_no, now);
+}
+
+fn pass_unresolved_in(db: &Db, event_id: &str, round_no: u32, now: i64) {
+    for turn in swap_engine::unresolved_turns(db, event_id, round_no - 2).unwrap() {
+        swap_engine::pass_fill_in_unchanged(db, event_id, &turn.track_code, round_no, now).unwrap();
+    }
 }
 
 fn offers(effects: &[Effect]) -> Vec<(String, String, String)> {
@@ -385,6 +398,7 @@ async fn the_classic_loop_reaches_a_reveal() {
     for (_, assignment_id, _) in &round_one {
         expire_offer(&fixture.db, EVENT, assignment_id, T4 + 86_401).unwrap();
     }
+    pass_unresolved(&fixture, 3, T4 + 86_402);
 
     let round_two = fixture.open(2);
     assert_eq!(round_two.len(), 4);
@@ -403,6 +417,7 @@ async fn the_classic_loop_reaches_a_reveal() {
     for (_, assignment_id, _) in &round_two {
         expire_offer(&fixture.db, EVENT, assignment_id, T4 + 172_801).unwrap();
     }
+    pass_unresolved(&fixture, 4, T4 + 172_802);
 
     let original_codes = TrackRepo::list_for_event(fixture.db.conn(), EVENT)
         .unwrap()
@@ -470,6 +485,103 @@ async fn the_classic_loop_reaches_a_reveal() {
             && message.message.content.contains("S")
             && !message.message.content.to_lowercase().contains("sha")
     }));
+}
+
+// The reveal reaches every remaining participant in one DM. It names the
+// tracks they edited with their titles and where the album is. A person who
+// left gets no DM (D-051). A second publish and a restart send nothing twice.
+#[tokio::test]
+async fn the_reveal_dms_each_participant_their_credits_once() {
+    let fixture = Fixture::new(2, 0);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let round = fixture.open(0);
+    for (index, (user_id, assignment_id, track_code)) in round.iter().enumerate() {
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            assignment_id,
+            user_id,
+            T5,
+        )
+        .unwrap();
+        submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &SubmitRequest {
+                event_id: EVENT,
+                user_id,
+                filename: "edit.it",
+                bytes: &seed_bytes(140 + index as u8),
+            },
+            T6,
+        )
+        .unwrap();
+        set_track_title(
+            &fixture.db,
+            EVENT,
+            track_code,
+            &format!("Track title {index}"),
+            user_id,
+            T6 + 1,
+        )
+        .unwrap();
+    }
+    let (leaver, _, leaver_track) = &round[0];
+    leave_event(&fixture.db, EVENT, leaver, LeaveActor::Participant, T6 + 2).unwrap();
+
+    let revealed = reveal_with_channel(&fixture.db, EVENT, Some("reveal-channel"), T7).unwrap();
+    let dms = revealed
+        .effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::RevealDm {
+                user_id, content, ..
+            } => Some((user_id, content)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(dms.len(), 1, "one DM for the one participant who stayed");
+    let (user_id, content) = dms[0];
+    assert_eq!(user_id, &round[1].0);
+    assert!(content.contains("Track title 1"), "{content}");
+    assert!(content.contains("you edited"), "{content}");
+    assert!(content.contains("<#reveal-channel>"), "{content}");
+    assert!(!content.contains(leaver_track), "{content}");
+    assert!(!content.contains("Track title 0"), "{content}");
+
+    let discord = swap_discord::FakeDiscord::new();
+    let first = dispatch_pending(&fixture.db, &fixture.store, &discord, T7, 100)
+        .await
+        .unwrap();
+    let reveal_dms = discord
+        .sent_dms()
+        .into_iter()
+        .filter(|dm| dm.message.content.starts_with("Test Swap is live"))
+        .collect::<Vec<_>>();
+    assert_eq!(reveal_dms.len(), 1);
+    assert_eq!(reveal_dms[0].user_id.0, round[1].0);
+    assert!(first.sent > 0);
+
+    // A second publish is refused, and the persisted outbox is not resent.
+    assert!(matches!(
+        reveal_with_channel(&fixture.db, EVENT, Some("reveal-channel"), T7 + 1),
+        Err(EngineError::WrongEventState { .. })
+    ));
+    let restart = dispatch_pending(&fixture.db, &fixture.store, &discord, T7 + 2, 100)
+        .await
+        .unwrap();
+    assert_eq!(restart.sent, 0);
+    assert_eq!(
+        discord
+            .sent_dms()
+            .into_iter()
+            .filter(|dm| dm.message.content.starts_with("Test Swap is live"))
+            .count(),
+        1
+    );
 }
 
 // scenario: An expiry returns the track without a seen mark
@@ -3191,6 +3303,181 @@ fn a_missed_deadline_decision_records_seen_and_returns_the_track() {
 }
 
 #[test]
+fn a_deadline_that_passes_after_an_extension_opens_a_fresh_decision() {
+    use swap_engine::{decide_deadline, open_decisions, tick_deadlines};
+
+    let settings = EventSettings {
+        round_window_secs: 100,
+        final_round_window_secs: 100,
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(3, 0, settings);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open(0);
+    let (user_id, assignment_id, _) = offers[0].clone();
+    for (index, (other_user, other_id, _)) in offers[1..].iter().enumerate() {
+        claim(&fixture.db, &fixture.store, EVENT, other_id, other_user, T4).unwrap();
+        let bytes = seed_bytes(150 + index as u8);
+        submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &SubmitRequest {
+                event_id: EVENT,
+                user_id: other_user,
+                filename: "edit.it",
+                bytes: &bytes,
+            },
+            T4 + 1,
+        )
+        .unwrap();
+    }
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T4,
+    )
+    .unwrap();
+    let due = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    tick_deadlines(&fixture.db, due).unwrap();
+    assert_eq!(open_decisions(&fixture.db, EVENT).unwrap().len(), 1);
+    let extended = decide_deadline(
+        &fixture.db,
+        &assignment_id,
+        "extend",
+        1,
+        "One more hour.",
+        due + 1,
+    )
+    .unwrap();
+    let new_due = extended.due_at.expect("the extension moves the deadline");
+    assert!(new_due > due);
+    assert!(open_decisions(&fixture.db, EVENT).unwrap().is_empty());
+    assert_eq!(
+        AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+            .unwrap()
+            .unwrap()
+            .status,
+        AssignmentStatus::Claimed
+    );
+
+    // The new deadline passes with the participant still silent. A closed
+    // decision never means a resolved turn: a fresh decision must exist.
+    let report = tick_deadlines(&fixture.db, new_due).unwrap();
+    assert_eq!(report.decisions, 1);
+    let open = open_decisions(&fixture.db, EVENT).unwrap();
+    assert_eq!(open.len(), 1);
+    assert_eq!(open[0].kind, "overdue");
+    assert_eq!(
+        AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+            .unwrap()
+            .unwrap()
+            .status,
+        AssignmentStatus::Overdue
+    );
+
+    // The host resolves the turn, and the round can then close.
+    decide_deadline(
+        &fixture.db,
+        &assignment_id,
+        "missed",
+        0,
+        "No file after the extension.",
+        new_due + 2,
+    )
+    .unwrap();
+    assert!(open_decisions(&fixture.db, EVENT).unwrap().is_empty());
+    assert!(open_round(&fixture.db, EVENT, 1, new_due + 3).is_ok());
+}
+
+#[test]
+fn a_round_with_an_expired_turn_does_not_close_until_the_host_passes_it() {
+    use swap_engine::{pass_fill_in_unchanged, tick_deadlines};
+
+    let settings = EventSettings {
+        round_window_secs: 100,
+        final_round_window_secs: 100,
+        ..EventSettings::default()
+    };
+    let fixture = Fixture::with_settings(3, 0, settings);
+    fixture.lock_and_schedule();
+    fixture.start();
+    let offers = fixture.open(0);
+    let (expired_user, expired_id, expired_track) = offers[0].clone();
+    for (index, (user_id, assignment_id, _)) in offers[1..].iter().enumerate() {
+        claim(
+            &fixture.db,
+            &fixture.store,
+            EVENT,
+            assignment_id,
+            user_id,
+            T4,
+        )
+        .unwrap();
+        let bytes = seed_bytes(160 + index as u8);
+        submit(
+            &fixture.db,
+            &fixture.store,
+            &PassthroughPreparer,
+            &SubmitRequest {
+                event_id: EVENT,
+                user_id,
+                filename: "edit.it",
+                bytes: &bytes,
+            },
+            T4 + 1,
+        )
+        .unwrap();
+    }
+    let due = AssignmentRepo::get(fixture.db.conn(), &expired_id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    tick_deadlines(&fixture.db, due).unwrap();
+    assert_eq!(
+        AssignmentRepo::get(fixture.db.conn(), &expired_id)
+            .unwrap()
+            .unwrap()
+            .status,
+        AssignmentStatus::Expired
+    );
+
+    // An expired turn is not a resolution. The next round is the one control
+    // that closes this round, and it refuses while the turn is unresolved.
+    let blocked = open_round(&fixture.db, EVENT, 1, due + 1).unwrap_err();
+    let EngineError::TurnUnresolved { round, track } = blocked else {
+        panic!("expected an unresolved turn, got {blocked:?}");
+    };
+    assert_eq!(round, 2);
+    assert_eq!(track, expired_track);
+    assert!(
+        !swap_engine::unresolved_turns(&fixture.db, EVENT, 0)
+            .unwrap()
+            .is_empty()
+    );
+
+    // The host explicitly passes the track unchanged. The turn is resolved
+    // and the round closes.
+    pass_fill_in_unchanged(&fixture.db, EVENT, &expired_track, 2, due + 2).unwrap();
+    assert!(
+        swap_engine::unresolved_turns(&fixture.db, EVENT, 0)
+            .unwrap()
+            .is_empty()
+    );
+    assert!(open_round(&fixture.db, EVENT, 1, due + 3).is_ok());
+    let _ = expired_user;
+}
+
+#[test]
 fn deadline_flags_and_decisions_survive_a_restart() {
     use swap_engine::tick_deadlines;
 
@@ -4614,6 +4901,7 @@ async fn the_reveal_publishes_verify_txt_that_hashes_to_the_commitment() {
     for (_, assignment_id, _) in fixture.open(0) {
         expire_offer(&fixture.db, EVENT, &assignment_id, T4 + 172_801).unwrap();
     }
+    pass_unresolved(&fixture, 2, T4 + 172_802);
     reveal_with_channel(&fixture.db, EVENT, Some("reveal-channel"), T7).unwrap();
 
     let discord = swap_discord::FakeDiscord::new();
@@ -4710,6 +4998,7 @@ async fn swap_verify_sends_the_seal_file_only_after_the_reveal() {
         for (_, assignment_id, _) in &round {
             expire_offer(&db, EVENT, assignment_id, T4 + 172_801).unwrap();
         }
+        pass_unresolved_in(&db, EVENT, 2, T4 + 172_802);
         reveal(&db, EVENT, T7).unwrap();
     }
     service.process(verify("v-late")).await.unwrap();
@@ -4766,6 +5055,7 @@ fn revealed_event(db: &Db, store: &BlobStore, event_id: &str, name: &str) {
     for (_, assignment_id, _) in offers(&open_round(db, event_id, 0, T4).unwrap().effects) {
         expire_offer(db, event_id, &assignment_id, T4 + 172_801).unwrap();
     }
+    pass_unresolved_in(db, event_id, 2, T4 + 172_802);
     reveal(db, event_id, T7).unwrap();
 }
 

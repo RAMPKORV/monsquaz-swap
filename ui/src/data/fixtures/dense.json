@@ -5743,17 +5743,61 @@
       "eventName": "Winter Tracker Marathon",
       "eventState": "Active",
       "publishBlockers": [
-        "Round 6 has no final file for track S37GD2.",
-        "Round 6 has no final file for track SA5BPJ.",
-        "Round 6 has no final file for track SBXSS7.",
-        "Round 6 has no final file for track SCZ7MH.",
-        "Round 6 has no final file for track SG9DBL.",
-        "Round 6 has no final file for track SP6SB8.",
-        "Round 6 has no final file for track SUENNZ.",
-        "Round 6 has no final file for track SUS8PW.",
-        "Round 6 has no final file for track SZCHAD.",
-        "Round 6 has no final file for track SZLTRR.",
-        "Rounds 7 to 11 have not opened yet."
+        {
+          "message": "Round 6, track S37GD2: no final file from Lena K. Mark the turn missed, extend the deadline, or keep waiting.",
+          "roundNo": 6,
+          "trackCode": "S37GD2"
+        },
+        {
+          "message": "Round 6, track SA5BPJ: no final file from Zeynep. Mark the turn missed, extend the deadline, or keep waiting.",
+          "roundNo": 6,
+          "trackCode": "SA5BPJ"
+        },
+        {
+          "message": "Round 6, track SBXSS7: no final file from Ilya. Mark the turn missed, extend the deadline, or keep waiting.",
+          "roundNo": 6,
+          "trackCode": "SBXSS7"
+        },
+        {
+          "message": "Round 6, track SCZ7MH: no final file from Elif. Mark the turn missed, extend the deadline, or keep waiting.",
+          "roundNo": 6,
+          "trackCode": "SCZ7MH"
+        },
+        {
+          "message": "Round 6, track SG9DBL: no final file from Chiara. Mark the turn missed, extend the deadline, or keep waiting.",
+          "roundNo": 6,
+          "trackCode": "SG9DBL"
+        },
+        {
+          "message": "Round 6, track SP6SB8: no final file from Dmitri. Mark the turn missed, extend the deadline, or keep waiting.",
+          "roundNo": 6,
+          "trackCode": "SP6SB8"
+        },
+        {
+          "message": "Round 6, track SUENNZ: no final file from Farah. Mark the turn missed, extend the deadline, or keep waiting.",
+          "roundNo": 6,
+          "trackCode": "SUENNZ"
+        },
+        {
+          "message": "Round 6, track SUS8PW: no final file from Gustav. Mark the turn missed, extend the deadline, or keep waiting.",
+          "roundNo": 6,
+          "trackCode": "SUS8PW"
+        },
+        {
+          "message": "Round 6, track SZCHAD: no final file from Sofía. Mark the turn missed, extend the deadline, or keep waiting.",
+          "roundNo": 6,
+          "trackCode": "SZCHAD"
+        },
+        {
+          "message": "Round 6, track SZLTRR: no final file from Hana. Mark the turn missed, extend the deadline, or keep waiting.",
+          "roundNo": 6,
+          "trackCode": "SZLTRR"
+        },
+        {
+          "message": "Rounds 7 to 11 have not opened yet. Open Round 7 to continue.",
+          "roundNo": 7,
+          "trackCode": null
+        }
       ],
       "published": false
     },

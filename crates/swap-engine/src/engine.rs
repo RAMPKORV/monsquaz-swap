@@ -143,6 +143,8 @@ pub enum EngineError {
     RoundOutOfRange { round: u32, rounds: u32 },
     #[error("round {round} still has active assignments")]
     RoundNotResolved { round: u32 },
+    #[error("round {round} still needs a resolution for track {track}")]
+    TurnUnresolved { round: u32, track: String },
     #[error("round {round} has not started")]
     PlanNotFinished { round: u32 },
     #[error("round {round} is already open or resolved")]
@@ -3874,6 +3876,17 @@ pub fn open_round(
             round: active.round,
         });
     }
+    // MSW-213: a round closes only when every turn in it is resolved. The
+    // next round is the one control that closes this one, so it refuses while
+    // a turn still has no submission, skip resolution, or host pass.
+    for previous in 0..round {
+        if let Some(turn) = unresolved_turns(db, event_id, previous)?.first() {
+            return Err(EngineError::TurnUnresolved {
+                round: turn.round,
+                track: turn.track_code.clone(),
+            });
+        }
+    }
     let settings = parse_settings(&event)?;
     let planned = PlanRepo::list_assignments(db.conn(), event_id, plan.version)?;
     let for_round: Vec<&PlanAssignmentRecord> = planned
@@ -4723,6 +4736,18 @@ pub fn reveal_with_channel(
             ids: active.into_iter().map(|assignment| assignment.id).collect(),
         });
     }
+    // MSW-213: the reveal names the exact turn that still needs a resolution
+    // instead of a generic "resolve it in mission control".
+    if let Some(plan) = PlanRepo::latest(&transaction, event_id)? {
+        for round in 0..plan.rounds {
+            if let Some(turn) = unresolved_turns_conn(&transaction, event_id, round)?.first() {
+                return Err(EngineError::TurnUnresolved {
+                    round: turn.round,
+                    track: turn.track_code.clone(),
+                });
+            }
+        }
+    }
     let pending = LateSeedRepo::list_pending(&transaction, event_id)?.len();
     if pending > 0 {
         return Err(EngineError::LateSeedsPending { count: pending });
@@ -4835,6 +4860,25 @@ pub fn reveal_with_channel(
                     filename: "verify.txt".to_string(),
                     bytes: canonical.clone().into_bytes(),
                     content: seal_caption(recipe, commitment),
+                });
+            }
+            for participant in &participants {
+                // A person who left or was removed gets no reveal DM (D-051).
+                if matches!(
+                    participant.membership,
+                    Membership::Left | Membership::Removed
+                ) {
+                    continue;
+                }
+                effects.push(Effect::RevealDm {
+                    user_id: participant.user_id.clone(),
+                    event_id: event_id.to_string(),
+                    content: reveal_dm_content(
+                        &event.name,
+                        channel_id,
+                        &tracks,
+                        &participant.user_id,
+                    ),
                 });
             }
             effects
@@ -4968,6 +5012,64 @@ fn safe_reveal_text(value: &str) -> String {
         .replace("@here", "@ here")
         .replace("<@", "< @")
         .replace("<#", "< #")
+}
+
+/// The reveal DM to one participant (MSW-224). It names only the tracks that
+/// this person edited, with their titles. It says where the album is. It uses
+/// no other participant's name and no internal word of the domain model.
+fn reveal_dm_content(
+    event_name: &str,
+    reveal_channel_id: &str,
+    tracks: &[TrackCredits],
+    user_id: &str,
+) -> String {
+    const LIMIT: usize = 1_900;
+    let event_name = safe_reveal_text(event_name);
+    let footer =
+        format!("\n\nEvery track, every title, and all credits are in <#{reveal_channel_id}>.");
+    let mut content = format!("{event_name} is live — the reveal is here.");
+    let mut edited = tracks
+        .iter()
+        .filter(|track| {
+            track.entries.iter().any(|entry| {
+                entry.participant_id == user_id && entry.status == AssignmentStatus::Submitted
+            })
+        })
+        .map(|track| match &track.title {
+            Some(title) => format!(
+                "• **{}** ({}) — you edited this track.",
+                safe_reveal_text(title),
+                track.track_code
+            ),
+            None => format!("• Track {} — you edited this track.", track.track_code),
+        })
+        .collect::<Vec<_>>();
+    // Discord reads 2,000 characters. Keep the footer and drop the lines that
+    // do not fit, so the DM stays one message. The album has every title.
+    const NOTE: &str = "…the rest are in the reveal channel.";
+    let mut used = content.chars().count()
+        + "\n\nYou edited:\n".chars().count()
+        + footer.chars().count()
+        + NOTE.chars().count()
+        + 1;
+    let mut keep = edited.len();
+    for (index, line) in edited.iter().enumerate() {
+        if used + line.chars().count() + 1 > LIMIT {
+            keep = index;
+            break;
+        }
+        used += line.chars().count() + 1;
+    }
+    if keep < edited.len() {
+        edited.truncate(keep);
+        edited.push(NOTE.to_string());
+    }
+    if !edited.is_empty() {
+        content.push_str("\n\nYou edited:\n");
+        content.push_str(&edited.join("\n"));
+    }
+    content.push_str(&footer);
+    content
 }
 
 /// Build the host-only reveal package. The package contains names and comments.
@@ -5847,6 +5949,11 @@ pub fn decide_deadline(
             {
                 return Err(EngineError::NoActiveAssignment);
             }
+            // MSW-212: an extension reopens the turn. Return it to claimed so
+            // the next passed deadline opens a fresh decision, and reset the
+            // reminders so the holder hears about the new deadline.
+            AssignmentRepo::revert_overdue(&transaction, assignment_id, now)?;
+            DeadlineRepo::reset_reminders(&transaction, assignment_id)?;
             DeadlineRepo::increment_extension(&transaction, assignment_id)?;
             if let Some(decision) = decision {
                 HostDecisionRepo::close(&transaction, &decision.id, "addressed", now, reason)?;
@@ -6639,6 +6746,114 @@ pub fn extend_after_outage(db: &Db, decision_id: &str, now: i64) -> Result<usize
 /// offer expiry, overdue marks, and reminders. One failing event does not
 /// stop the others. The tick returns the first error after every event ran,
 /// so no error is lost (MSW-147).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnresolvedTurn {
+    /// The domain round number. R1 is the seed round, so an exchange round
+    /// index of 0 is Round 2.
+    pub round: u32,
+    pub track_code: String,
+    pub participant_id: String,
+    /// Why the turn still needs the host, in words.
+    pub reason: &'static str,
+}
+
+/// Every planned turn in one exchange round index that has no resolution yet
+/// (MSW-213). A turn is resolved by a submission, a skip (before or after the
+/// claim), a revoked or superseded row (the holder left), or an explicit host
+/// pass. An expired turn with no submission and no host pass is unresolved,
+/// so the round must not report complete.
+pub fn unresolved_turns(
+    db: &Db,
+    event_id: &str,
+    round_index: u32,
+) -> Result<Vec<UnresolvedTurn>, EngineError> {
+    unresolved_turns_conn(db.conn(), event_id, round_index)
+}
+
+pub(crate) fn unresolved_turns_conn(
+    conn: &Connection,
+    event_id: &str,
+    round_index: u32,
+) -> Result<Vec<UnresolvedTurn>, EngineError> {
+    let Some(plan) = PlanRepo::latest(conn, event_id)? else {
+        return Ok(Vec::new());
+    };
+    let planned = PlanRepo::list_assignments(conn, event_id, plan.version)?;
+    let assignments = AssignmentRepo::list_for_event(conn, event_id)?;
+    let passed = host_passed_slots(conn, event_id)?;
+    let mut unresolved = Vec::new();
+    for row in planned.iter().filter(|row| row.round == round_index) {
+        let rows: Vec<&AssignmentRecord> = assignments
+            .iter()
+            .filter(|assignment| {
+                assignment.round == round_index && assignment.track_code == row.track_code
+            })
+            .collect();
+        if rows
+            .iter()
+            .any(|assignment| assignment.status == AssignmentStatus::Submitted)
+        {
+            continue;
+        }
+        if passed.contains(&(round_index + 2, row.track_code.clone())) {
+            continue;
+        }
+        let holder_rows: Vec<&&AssignmentRecord> = rows
+            .iter()
+            .filter(|assignment| assignment.participant_id == row.participant_id)
+            .collect();
+        let holder_latest = holder_rows
+            .into_iter()
+            .max_by_key(|assignment| (assignment.offered_at, assignment.created_at));
+        match holder_latest.map(|assignment| assignment.status) {
+            // The plan cell became a gap before the round opened (the person
+            // left, or the seen ledger already had the pair).
+            None => continue,
+            Some(AssignmentStatus::SkippedBeforeClaim)
+            | Some(AssignmentStatus::SkippedAfterClaim)
+            | Some(AssignmentStatus::Revoked)
+            | Some(AssignmentStatus::Superseded) => continue,
+            Some(AssignmentStatus::Expired) => unresolved.push(UnresolvedTurn {
+                round: round_index + 2,
+                track_code: row.track_code.clone(),
+                participant_id: row.participant_id.clone(),
+                reason: "the offer expired",
+            }),
+            Some(_) => unresolved.push(UnresolvedTurn {
+                round: round_index + 2,
+                track_code: row.track_code.clone(),
+                participant_id: row.participant_id.clone(),
+                reason: "no final file",
+            }),
+        }
+    }
+    Ok(unresolved)
+}
+
+/// The slots that the host explicitly passed unchanged, keyed by domain round
+/// and track code. The audit entry is the durable record (MSW-213).
+pub(crate) fn host_passed_slots(
+    conn: &Connection,
+    event_id: &str,
+) -> Result<std::collections::HashSet<(u32, String)>, EngineError> {
+    let mut passed = std::collections::HashSet::new();
+    for entry in AuditRepo::list_for_event(conn, event_id)? {
+        if entry.action != "Fill-in passed unchanged" {
+            continue;
+        }
+        let detail: serde_json::Value =
+            serde_json::from_str(&entry.detail_json).unwrap_or_default();
+        let Some(round) = detail["round"].as_u64() else {
+            continue;
+        };
+        let Some(track) = entry.subject else {
+            continue;
+        };
+        passed.insert((round as u32, track));
+    }
+    Ok(passed)
+}
+
 pub fn tick_deadlines(db: &Db, now: i64) -> Result<DeadlineReport, EngineError> {
     let mut report = DeadlineReport::default();
     let mut first_error = None;
@@ -6820,14 +7035,22 @@ impl EventTick<'_> {
             assignment.claimed_at.unwrap_or(assignment.offered_at)
         };
         if self.now >= due_at {
-            if assignment.status == AssignmentStatus::Claimed {
-                AssignmentRepo::update_status(
-                    self.conn,
-                    &assignment.id,
-                    AssignmentStatus::Overdue,
-                    self.now,
-                )?;
-                report.overdue += 1;
+            // An overdue turn stays open. When the host extends it, the moved
+            // deadline can pass again and the turn needs a fresh decision
+            // (MSW-212). A closed decision never means a resolved turn.
+            if matches!(
+                assignment.status,
+                AssignmentStatus::Claimed | AssignmentStatus::Overdue
+            ) {
+                if assignment.status == AssignmentStatus::Claimed {
+                    AssignmentRepo::update_status(
+                        self.conn,
+                        &assignment.id,
+                        AssignmentStatus::Overdue,
+                        self.now,
+                    )?;
+                    report.overdue += 1;
+                }
                 if HostDecisionRepo::open_for_assignment(self.conn, &assignment.id, "overdue")?
                     .is_none()
                 {
@@ -7361,6 +7584,30 @@ fn is_safe_id(value: &str) -> bool {
 #[cfg(test)]
 mod reveal_tests {
     use super::*;
+
+    #[test]
+    fn a_reveal_dm_respects_the_discord_limit() {
+        let tracks = (0..20)
+            .map(|index| TrackCredits {
+                track_code: format!("SAAAA{index}"),
+                title: Some("T".repeat(80)),
+                seed_owner: "u1".to_string(),
+                seed_owner_name: "Seed".to_string(),
+                entries: vec![CreditEntry {
+                    round: index as u32,
+                    participant_id: "u2".to_string(),
+                    display_name: "Editor".to_string(),
+                    status: AssignmentStatus::Submitted,
+                    fill_in: false,
+                }],
+                comments: Vec::new(),
+            })
+            .collect::<Vec<_>>();
+        let content = reveal_dm_content("Reveal", "channel-1", &tracks, "u2");
+        assert!(content.chars().count() <= 1_900);
+        assert!(content.contains("the rest are in the reveal channel."));
+        assert!(content.contains("<#channel-1>"));
+    }
 
     #[test]
     fn reveal_messages_respect_the_discord_limit() {

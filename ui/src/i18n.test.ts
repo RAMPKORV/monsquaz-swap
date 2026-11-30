@@ -33,7 +33,7 @@ describe("i18n", () => {
     expect(text).not.toMatch(/Set your timezone|option/);
     expect(text).not.toContain("Round 1 is the seed round");
     expect(text).toContain(
-      "The swap starts when the host closes joining. Tracks to edit then arrive in your DMs.",
+      "The swap starts when the host closes joining. Tracks to edit then arrive in your DMs. At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
     );
     expect(text).toContain("3. Make one track from the starter pack");
     expect(text).toContain(".it, .xm");
@@ -51,6 +51,9 @@ describe("i18n", () => {
     expect(text).toContain("The host sets the number of tracks you claim.");
     expect(text).toContain("The bot then asks in your DMs for your timezone.");
     expect(text).toContain("Tracks to edit then arrive in your DMs.");
+    expect(text).toContain(
+      "At the reveal, a DM lists the tracks you edited, and the album appears in the reveal channel.",
+    );
     expect(text).not.toMatch(/handoff|roster|queue/);
     expect(text).not.toContain("Choose how many exchange tracks");
     expect(text).not.toContain("locks the roster, and opens the exchange rounds");

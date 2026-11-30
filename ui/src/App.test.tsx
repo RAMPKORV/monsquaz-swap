@@ -578,7 +578,7 @@ describe("App", () => {
     ).toBeInTheDocument();
   });
 
-  it("disables publish until every round is done and names the reason", async () => {
+  it("disables publish until every round is done and names the exact turn", async () => {
     // The default demo event is in Round 3: the engine refuses a reveal.
     setUrl("?demo=1&view=reveal&stream=0");
     render(<App />);
@@ -586,12 +586,16 @@ describe("App", () => {
     const publish = screen.getByRole("button", { name: "Publish reveal" });
     expect(publish).toBeDisabled();
     const reason = document.getElementById(publish.getAttribute("aria-describedby") ?? "");
-    expect(reason).toHaveTextContent(/Round 3 has no final file for .+\(S[A-Z0-9]+\)\./);
+    expect(reason).toHaveTextContent(/Round 3, (Vector Rain|track) .*no final file from/);
     expect(reason).toHaveTextContent("Rounds 4 to 12 have not opened yet.");
-    fireEvent.click(within(reason!).getByRole("button", { name: "Go to mission control" }));
+    // The blocker links to the exact turn in mission control.
+    fireEvent.click(within(reason!).getAllByRole("button", { name: "Show this turn" })[0]!);
     expect(
       await screen.findByRole("heading", { level: 1, name: "Night Shift Vol. 2" }),
     ).toBeInTheDocument();
+    await vi.waitFor(() => {
+      expect(document.activeElement?.closest("[data-turn]")).not.toBeNull();
+    });
   });
 
   it("explains an infeasible plan in plain words without an empty matrix", async () => {

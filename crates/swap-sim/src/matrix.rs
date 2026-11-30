@@ -26,8 +26,8 @@ use swap_engine::{
     PassthroughPreparer, SubmitRequest, add_track_comment, answer_restore, async_coverage, claim,
     create_event_with_secret, dispatch_async_release, expire_offer, fill_in_candidates,
     generate_schedule, join_with_seed, leave_event, lock_roster, open_round, open_seed_round,
-    request_restore, reveal_with_channel, set_track_title, skip, start_async_event, start_event,
-    submit, tick_deadlines, verify_commitment,
+    pass_fill_in_unchanged, request_restore, reveal_with_channel, set_track_title, skip,
+    start_async_event, start_event, submit, tick_deadlines, unresolved_turns, verify_commitment,
 };
 use swap_files::BlobStore;
 use thiserror::Error;
@@ -1036,6 +1036,7 @@ impl<'a> CaseRunner<'a> {
                 self.probe_active_reveal()?;
             }
             self.run_round(round)?;
+            self.pass_stranded(round)?;
             self.check_active(&format!("round {round}"))?;
             self.now = self.round_deadline_at[round as usize] + 1;
             let deadline = self.now;
@@ -1045,6 +1046,36 @@ impl<'a> CaseRunner<'a> {
             self.refresh_roster()?;
         }
         self.finish_classic()
+    }
+
+    /// MSW-213: a turn with no submission, skip, or host pass keeps the
+    /// round open. The matrix is the host, so it passes a stranded track
+    /// that no live offer holds.
+    fn pass_stranded(&mut self, round: u32) -> Result<(), CaseError> {
+        let turns = {
+            let db = self.db();
+            self.step(
+                "unresolved turns",
+                unresolved_turns(&db, &self.event_id, round),
+            )?
+        };
+        for turn in turns {
+            let held = {
+                let db = self.db();
+                AssignmentRepo::list_active(db.conn(), &self.event_id)?
+                    .iter()
+                    .any(|assignment| assignment.track_code == turn.track_code)
+            };
+            if held {
+                continue;
+            }
+            let db = self.db();
+            self.step(
+                "pass stranded",
+                pass_fill_in_unchanged(&db, &self.event_id, &turn.track_code, turn.round, self.now),
+            )?;
+        }
+        Ok(())
     }
 
     fn pick_churn_targets(&mut self) -> Result<(), CaseError> {
@@ -2998,6 +3029,7 @@ impl<'a> CaseRunner<'a> {
                 Effect::Dm { content, .. }
                 | Effect::Prompt { content, .. }
                 | Effect::ClaimReminder { content, .. }
+                | Effect::RevealDm { content, .. }
                 | Effect::Channel { content, .. }
                 | Effect::ChannelFile { content, .. }
                 | Effect::HostAlert { content, .. } => {

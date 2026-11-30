@@ -530,7 +530,7 @@ export type RevealTrack = {
 
 export type RevealData = {
   published: boolean;
-  blocked: string[];
+  blocked: PublishBlocker[];
   tracks: RevealTrack[];
 };
 
@@ -561,12 +561,21 @@ export type PlanData = {
   warnings: PlannerWarning[];
 };
 
+export type PublishBlocker = {
+  /** What stops the publish, naming the exact turn. */
+  message: string;
+  /** The turn that mission control opens, when the blocker is one turn. */
+  trackCode: string | null;
+  /** The domain round: R1 is the seed round. */
+  roundNo: number | null;
+};
+
 export type RevealPackage = {
   eventName: string;
   eventState: string;
   published: boolean;
   /** What stops a publish now, in plain words. Empty when it can publish. */
-  publishBlockers?: string[];
+  publishBlockers?: PublishBlocker[];
   album: RevealAlbumTrack[];
 };
 

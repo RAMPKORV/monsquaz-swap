@@ -11,6 +11,7 @@ import { Icon } from "../icons";
 import { isDemoMode, previewUrl } from "../data/client";
 import { plural } from "../i18n";
 import type {
+  PublishBlocker,
   RevealAlbumTrack,
   RevealComment,
   RevealPackage,
@@ -71,10 +72,10 @@ export function RevealView({
     body: string,
   ) => Promise<void>;
   onRedact: (commentId: string) => Promise<void>;
-  onPublish: () => Promise<{ published: boolean; blocked: string[] }>;
+  onPublish: () => Promise<{ published: boolean; blocked: PublishBlocker[] }>;
   onAction: (message: string) => void;
   onExport: () => Promise<void>;
-  onGoToMission: (blocked: string[]) => void;
+  onGoToMission: (blocker: PublishBlocker) => void;
 }) {
   const [selectedCode, setSelectedCode] = useState(
     () =>
@@ -85,12 +86,19 @@ export function RevealView({
   const [confirmStreamOff, setConfirmStreamOff] = useState(false);
   // The engine refuses a reveal while a round is open or still to come. The
   // package says why before the host tries.
-  const [publishBlocked, setPublishBlocked] = useState<string[]>(() => {
+  const [publishBlocked, setPublishBlocked] = useState<PublishBlocker[]>(() => {
     if (
       isDemoMode() &&
       new URLSearchParams(window.location.search).get("blocked") === "1"
     ) {
-      return ["Round 12 has no final file for track SUENNZ."];
+      return [
+        {
+          message:
+            "Round 12, Midnight Draft (SUENNZ): no final file from Ana. Mark the turn missed, extend the deadline, or keep waiting.",
+          trackCode: "SUENNZ",
+          roundNo: 12,
+        },
+      ];
     }
     return data.publishBlockers ?? [];
   });
@@ -351,12 +359,32 @@ export function RevealView({
             <strong>You can publish when every round is done.</strong>
             <ul className="publish-blockers">
               {publishBlocked.map((blocked) => (
-                <li key={blocked}>{blocked}</li>
+                <li key={blocked.message}>
+                  {blocked.message}
+                  {blocked.trackCode ? (
+                    <Button
+                      variant="quiet"
+                      onClick={() => onGoToMission(blocked)}
+                    >
+                      Show this turn
+                    </Button>
+                  ) : null}
+                </li>
               ))}
             </ul>
-            <Button variant="secondary" onClick={() => onGoToMission(publishBlocked)}>
-              Go to mission control
-            </Button>
+            {publishBlocked.some((blocked) => !blocked.trackCode) ? (
+              <Button
+                variant="secondary"
+                onClick={() =>
+                  onGoToMission(
+                    publishBlocked.find((blocked) => !blocked.trackCode) ??
+                      publishBlocked[0]!,
+                  )
+                }
+              >
+                Go to mission control
+              </Button>
+            ) : null}
           </div>
         </div>
       ) : null}

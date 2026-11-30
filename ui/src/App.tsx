@@ -1077,14 +1077,34 @@ export default function App() {
           }
         }}
         onExport={handleExportReveal}
-        onGoToMission={(blocked) => {
+        onGoToMission={(blocker) => {
           setView("mission");
-          setToast(`Resolve ${blocked.join(", ")} in mission control.`);
-          requestAnimationFrame(() => {
-            document
-              .querySelector<HTMLElement>(".queue-row button, .next-call button")
-              ?.focus();
-          });
+          setToast(blocker.message);
+          if (!blocker.trackCode) {
+            requestAnimationFrame(() => {
+              document
+                .querySelector<HTMLElement>(".next-call button, .queue-row button")
+                ?.focus();
+            });
+            return;
+          }
+          // The turn may render on the next frames while mission control
+          // loads. Wait for the card, then focus its first control.
+          const selector = `[data-turn="${blocker.roundNo ?? ""}:${blocker.trackCode}"]`;
+          let tries = 0;
+          const focusTurn = () => {
+            const turn = document.querySelector<HTMLElement>(selector);
+            const button = turn?.querySelector<HTMLElement>("button");
+            if (button) {
+              button.focus();
+              turn?.scrollIntoView?.({ block: "center" });
+              return;
+            }
+            if (tries++ < 30) {
+              requestAnimationFrame(focusTurn);
+            }
+          };
+          requestAnimationFrame(focusTurn);
         }}
         onSetTitle={async (trackCode, title) => {
           try {

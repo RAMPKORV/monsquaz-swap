@@ -110,7 +110,7 @@ PhaseTask ==
 HostViews ==
     [ lock       |-> [task |-> "lock_roster", actions |-> {"lock_roster"}, src |-> "src-tauri/src/host.rs", says |-> "Lock the roster to close seed intake"],
       wait_seeds |-> [task |-> "none", actions |-> {}, src |-> "ui/src/views/mission/phase.ts", says |-> "Nothing needs you. The seed round is open."],
-      start      |-> [task |-> "start", actions |-> {"start_event"}, src |-> "ui/src/views/mission/phase.ts", says |-> "is complete. Take the next step to open"],
+      start      |-> [task |-> "start", actions |-> {"start_event"}, src |-> "ui/src/views/mission/phase.ts", says |-> "is complete. Open "],
       open_round |-> [task |-> "open_round", actions |-> {"open_round"}, src |-> "ui/src/views/mission/phase.ts", says |-> "is ready. Open it when you are."],
       reveal_map |-> [task |-> "reveal", actions |-> {"map_channel"}, src |-> "src-tauri/src/host.rs", says |-> "Map the reveal channel before you reveal the event."],
       reveal     |-> [task |-> "reveal", actions |-> {"reveal"}, src |-> "ui/src/views/mission/phase.ts", says |-> "Every round is complete. Reveal the event when you are."],

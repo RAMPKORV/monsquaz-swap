@@ -293,6 +293,19 @@ run_claim_mutation "claim leaves a seen pair offered" "NoRepeat" \
 run_claim_mutation "expiry keeps a banned pair offered" "NoExpiredReoffer" \
   '[phase[t] EXCEPT ![p] = "idle"]' '[phase[t] EXCEPT ![p] = "offered"]'
 
+echo "TLA+ claim finishability PR model"
+run_tlc specs/tla/SwapClaimFinishPR.cfg specs/tla/SwapClaimFinishPR.tla
+run_named_property_mutation "an extension suppresses the next decision" "TurnSettles" \
+  specs/tla/SwapClaimFinish.tla \
+  specs/tla/SwapClaimFinishMutation.cfg \
+  specs/tla/SwapClaimFinishPR.tla \
+  '    /\ now >= deadline[t][p]
+    /\ <<t, p>> \notin decisions' \
+  '    /\ now >= deadline[t][p]
+    /\ <<t, p>> \notin decisions
+    \* MUTATION HOOK: an extended turn gets no fresh decision.
+    /\ <<t, p>> \notin extended'
+
 echo "TLA+ delivery PR model"
 run_tlc specs/tla/SwapDeliveryPR.cfg specs/tla/SwapDeliveryPR.tla
 run_delivery_mutation "ack an unsent effect" "AckedWereSent" '/\ e \in inflight' '/\ TRUE'

@@ -1,6 +1,12 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { Queue, batchDismissable, type QueueHandlers, type QueueItem } from "./views/mission/Queue";
+import {
+  Queue,
+  batchDismissable,
+  buildQueue,
+  type QueueHandlers,
+  type QueueItem,
+} from "./views/mission/Queue";
 
 function expiry(
   id: string,
@@ -38,6 +44,7 @@ function handlers(): QueueHandlers {
     onDecision: vi.fn(),
     onMarkMissed: vi.fn(),
     onAppointFillIn: vi.fn(),
+    onPassFillIn: vi.fn(),
     onLateSeed: vi.fn(),
     onOpenSettings: vi.fn(),
     onOpenPlanner: vi.fn(),
@@ -133,5 +140,82 @@ describe("expiry next step", () => {
       />,
     );
     expect(screen.queryByRole("button", { name: /^Dismiss all/ })).toBeNull();
+  });
+});
+
+describe("one card per turn", () => {
+  function mission(decisions: QueueItem["decision"][]): Parameters<typeof buildQueue>[0] {
+    return {
+      event: {
+        mode: "Classic",
+        phase: "exchange-round",
+        round: 2,
+        roundDeadlineAt: 0,
+      },
+      bot: { lock: null, status: "Online", detail: "" },
+      decisions: decisions ?? [],
+      lateSeeds: [],
+      rounds: [
+        {
+          round: 2,
+          kind: "exchange",
+          state: "current",
+          deadlineAt: 0,
+          cells: ["gap"],
+          trackCodes: ["T1"],
+        },
+      ],
+    } as unknown as Parameters<typeof buildQueue>[0];
+  }
+
+  it("keeps one card for a deadline and the gap it leaves", () => {
+    const deadline = {
+      id: "host-a:overdue:1",
+      kind: "Deadline",
+      title: "Kwame missed the deadline for track T1",
+      detail: "",
+      due: "",
+      actionLabel: "Review",
+      trackCode: "T1",
+      roundNo: 2,
+      holderName: "Kwame",
+    } as QueueItem["decision"];
+    const items = buildQueue(mission([deadline]));
+    expect(items.filter((item) => item.trackCode === "T1")).toHaveLength(1);
+    expect(items[0]!.kind).toBe("Deadline");
+  });
+
+  it("keeps one fill-in card when the engine also has a fill-in decision", () => {
+    const decision = {
+      id: "host-a:fill_in:1",
+      kind: "Fill-in",
+      title: "Track T1 needs a fill-in",
+      detail: "",
+      due: "",
+      actionLabel: "Review",
+      trackCode: "T1",
+      roundNo: 2,
+    } as QueueItem["decision"];
+    const items = buildQueue(mission([decision]));
+    expect(items.filter((item) => item.trackCode === "T1")).toHaveLength(1);
+    expect(items[0]!.kind).toBe("Fill-in");
+  });
+
+  it("passes the track unchanged from the fill-in card", () => {
+    const h = handlers();
+    const decision = {
+      id: "host-a:fill_in:1",
+      kind: "Fill-in",
+      title: "Track T1 needs a fill-in",
+      detail: "",
+      due: "",
+      actionLabel: "Review",
+      trackCode: "T1",
+      roundNo: 2,
+    } as QueueItem["decision"];
+    const items = buildQueue(mission([decision]));
+    render(<Queue items={items} handlers={h} empty={null} />);
+    fireEvent.click(screen.getByRole("button", { name: "Pass the track unchanged" }));
+    expect(h.onPassFillIn).toHaveBeenCalledWith(items[0]);
   });
 });

@@ -2393,6 +2393,22 @@ select.input {
   border-top: 1px solid var(--line);
   /* The right edge fades: more rounds sit off screen. */
   mask-image: linear-gradient(to right, black calc(100% - 24px), transparent);
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.matrix-scroll::-webkit-scrollbar {
+  height: 10px;
+  width: 10px;
+}
+
+.matrix-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--line-strong);
+}
+
+.matrix-scroll::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .matrix {
@@ -2520,6 +2536,35 @@ select.input {
   color: var(--muted);
   font-size: var(--text-xs);
 }
+
+.matrix__seed-tag {
+  display: block;
+  color: var(--faint);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
+.matrix-legend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.matrix-scroll-cue {
+  margin: var(--space-2) 0 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+
+.plan-warnings {
+  margin-bottom: var(--space-4);
+}
+
 
 .matrix-you {
   color: var(--action-text);
@@ -3066,6 +3111,10 @@ select.input {
 
 .warning p {
   max-width: 72ch;
+}
+
+.plan-warnings .warning p {
+  margin-top: var(--space-1);
 }
 
 .warning--info {

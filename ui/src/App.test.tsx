@@ -357,7 +357,7 @@ describe("App", () => {
     setUrl("?demo=1&view=people");
     const { unmount } = render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Participants" });
-    expect(screen.getByRole("columnheader", { name: "Tracks of claim cap" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Tracks / claim cap" })).toBeInTheDocument();
     // The cell reads "2 of 20", not "2 / 20".
     expect(screen.getAllByText(/^\d+ of \d+$/).length).toBeGreaterThan(0);
     // The menu says what each action does to offers.
@@ -568,7 +568,7 @@ describe("App", () => {
     expect(
       screen.queryByRole("columnheader", { name: "Role" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "Tracks of claim cap" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Tracks / claim cap" })).toBeInTheDocument();
     expect(screen.queryByText("All ready")).not.toBeInTheDocument();
     const totals = screen.getByLabelText("Participant totals");
     // Late and Editing are not Ready. The total never counts them as ready.
@@ -576,6 +576,8 @@ describe("App", () => {
     expect(totals.textContent).toMatch(/11 ready/);
     expect(totals.textContent).toMatch(/1 late/);
     expect(totals.textContent).toMatch(/2 editing/);
+    // Fill-ins are a role inside the active count; they are never added twice.
+    expect(totals.textContent).toMatch(/2 fill-ins, counted in the statuses above/);
     expect(
       screen.getAllByText("Fill-in", { selector: ".person-name .role--fill" })
         .length,
@@ -1114,12 +1116,78 @@ describe("App", () => {
         /No person in this round can take this track/,
       ),
     ).toBeInTheDocument();
+    const replace = await within(dialog).findByRole("button", {
+      name: "Replace draft",
+    });
+    // The only action that can work is primary, not the Save that must fail.
+    expect(replace).toHaveClass("button--primary");
+    const save = within(dialog).getByRole("button", { name: "Save change" });
+    expect(save).toBeDisabled();
+    expect(save).toHaveClass("button--secondary");
     expect(
-      await within(dialog).findByRole("button", { name: "Replace draft" }),
+      within(dialog).getByText(
+        /Close this dialog to keep the current holder/,
+      ),
     ).toBeInTheDocument();
+  });
+
+  it("puts the locked plan warnings above the matrix in plain words", async () => {
+    setUrl("?demo=1&view=plan");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
+    const warnings = screen.getByRole("heading", {
+      name: "Planner warnings",
+    });
+    const matrix = screen.getByRole("heading", { name: "Assignment matrix" });
     expect(
-      within(dialog).getByRole("button", { name: "Save change" }),
-    ).toBeDisabled();
+      warnings.compareDocumentPosition(matrix) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // The header carries the count next to Locked.
+    expect(screen.getByText("2 warnings")).toBeInTheDocument();
+    expect(screen.queryByText(/seen ledger/)).toBeNull();
+    expect(screen.queryByText(/global pool/)).toBeNull();
+    expect(
+      screen.getByText("Phases 2–4 used tracks from every group"),
+    ).toBeInTheDocument();
+  });
+
+  it("states that R01 shows the seeder and defines the cell marks", async () => {
+    setUrl("?demo=1&view=plan");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
+    const legend = screen.getByRole("list", { name: "Matrix marks" });
+    expect(legend).toHaveTextContent("R01 shows who seeded the track");
+    expect(legend).not.toHaveTextContent(/Each cell shows who edits/);
+    expect(legend).toHaveTextContent("Gap means that no person holds");
+    expect(legend).toHaveTextContent(/shuffle mark/);
+    // The R01 cell really is the seeder, as the legend says.
+    const seeded = screen.getAllByTitle(/^Seeded by /)[0];
+    const owner = seeded?.getAttribute("title")?.replace("Seeded by ", "");
+    expect(owner).toBeTruthy();
+    expect(seeded).toHaveTextContent(owner?.split(" ")[0] ?? "");
+  });
+
+  it("writes graph headings as prose and keeps R01 as a grid code", async () => {
+    setUrl("?demo=1&view=plan");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Schedule planner" });
+    expect(
+      screen.getByRole("heading", { name: "Round 2 graph" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("R02 graph")).toBeNull();
+  });
+
+  it("uses one label for the participants step at every width", async () => {
+    setUrl("?demo=1&view=people");
+    render(<App />);
+    await screen.findByRole("heading", { level: 1, name: "Participants" });
+    expect(
+      screen.queryByText("People", { selector: ".nav-item__label--short" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "2 Participants" }),
+    ).toBeInTheDocument();
   });
 
   // scenario: The join phase starts with the copy action
@@ -2390,7 +2458,7 @@ describe("App", () => {
     expect(document.querySelectorAll(".matrix__row--match").length).toBeGreaterThan(
       0,
     );
-    fireEvent.click(screen.getByRole("button", { name: "All groups" }));
+    fireEvent.click(screen.getByRole("button", { name: "Every group" }));
     expect(document.querySelectorAll(".matrix__row--match").length).toBe(0);
   });
 

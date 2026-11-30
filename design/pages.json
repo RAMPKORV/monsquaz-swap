@@ -304,6 +304,21 @@
       "query": "demo=1&static=1&view=plan&state=flexible&dialog=edit&nocandidates=1"
     },
     {
+      "id": "plan-edit-no-swap-light",
+      "query": "demo=1&static=1&view=plan&state=flexible&dialog=edit&nocandidates=1&theme=light"
+    },
+    {
+      "id": "plan-locked",
+      "query": "demo=1&static=1&view=plan",
+      "contrast": true,
+      "focus": true
+    },
+    {
+      "id": "plan-locked-light",
+      "query": "demo=1&static=1&view=plan&theme=light",
+      "contrast": true
+    },
+    {
       "id": "plan-light",
       "query": "demo=1&static=1&view=plan&state=dense&theme=light",
       "contrast": true

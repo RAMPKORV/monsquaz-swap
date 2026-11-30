@@ -3746,22 +3746,10 @@
       "version": 1,
       "warnings": [
         {
-          "detail": "Phase 2 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
-          "id": "group-fallback-1",
+          "detail": "The plan could not fill these phases inside the seed groups. It uses tracks from every group. No person gets the same track twice.",
+          "id": "group-fallback",
           "severity": "warn",
-          "title": "Phase 2 used the global pool"
-        },
-        {
-          "detail": "Phase 3 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
-          "id": "group-fallback-2",
-          "severity": "warn",
-          "title": "Phase 3 used the global pool"
-        },
-        {
-          "detail": "Phase 4 could not fill inside its groups, so it uses every track and keeps the seen ledger.",
-          "id": "group-fallback-3",
-          "severity": "warn",
-          "title": "Phase 4 used the global pool"
+          "title": "Phases 2–4 used tracks from every group"
         }
       ]
     },

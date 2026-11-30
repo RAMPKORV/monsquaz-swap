@@ -326,7 +326,7 @@ export function PeopleView({
             : null,
           counts.paused > 0 ? `${counts.paused} paused` : null,
           fillIns > 0
-            ? `${fillIns} ${fillIns === 1 ? "fill-in" : "fill-ins"}`
+            ? `${fillIns} ${fillIns === 1 ? "fill-in" : "fill-ins"}, counted in the statuses above`
             : null,
         ]
           .filter(Boolean)
@@ -484,7 +484,7 @@ export function PeopleView({
                   Timezone
                 </th>
                 <th scope="col" className="col-tracks">
-                  Tracks of claim cap
+                  Tracks / claim cap
                 </th>
                 <th scope="col" className="col-joined">
                   Joined
@@ -578,7 +578,7 @@ export function PeopleView({
                     {row.timezone}
                   </td>
                   <td className="col-tracks">
-                    <span className="cell-label">Tracks of claim cap</span>
+                    <span className="cell-label">Tracks / claim cap</span>
                     <span className="handoff-count">
                       {row.handoffsUsed} of {shownClaimCap(row, data.event)}
                     </span>

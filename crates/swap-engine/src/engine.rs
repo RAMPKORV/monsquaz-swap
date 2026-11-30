@@ -5483,6 +5483,9 @@ pub fn redact_track_comment(db: &Db, comment_id: &str, now: i64) -> Result<(), E
     Ok(())
 }
 
+/// The number of extensions one turn can receive.
+pub const MAX_EXTENSIONS: i64 = 2;
+
 pub fn request_extension(
     db: &Db,
     event_id: &str,
@@ -5515,7 +5518,7 @@ pub fn request_extension(
     DeadlineRepo::ensure(&transaction, &assignment.id)?;
     let deadline =
         DeadlineRepo::get(&transaction, &assignment.id)?.ok_or_else(|| EngineError::NoDeadline)?;
-    if deadline.extension_count >= 2 {
+    if deadline.extension_count >= MAX_EXTENSIONS {
         AuditRepo::insert(
             &transaction,
             event_id,
@@ -5703,7 +5706,7 @@ pub fn decide_extension(
         DeadlineRepo::ensure(&transaction, &assignment_id)?;
         let deadline = DeadlineRepo::get(&transaction, &assignment_id)?
             .ok_or_else(|| EngineError::NoDeadline)?;
-        if deadline.extension_count >= 2 {
+        if deadline.extension_count >= MAX_EXTENSIONS {
             HostDecisionRepo::close(&transaction, decision_id, "refused", now, "extension limit")?;
             AuditRepo::insert(
                 &transaction,
@@ -5835,7 +5838,7 @@ pub fn decide_deadline(
             DeadlineRepo::ensure(&transaction, assignment_id)?;
             let deadline = DeadlineRepo::get(&transaction, assignment_id)?
                 .ok_or_else(|| EngineError::NoDeadline)?;
-            if deadline.extension_count >= 2 {
+            if deadline.extension_count >= MAX_EXTENSIONS {
                 return Err(EngineError::ExtensionLimit);
             }
             let round_model = EventRepo::round_model(&transaction, &assignment.event_id)?;
@@ -6821,6 +6824,9 @@ impl EventTick<'_> {
             return Ok(());
         }
         DeadlineRepo::ensure(self.conn, &assignment.id)?;
+        let extensions_left = DeadlineRepo::get(self.conn, &assignment.id)?
+            .map(|deadline| MAX_EXTENSIONS - deadline.extension_count)
+            .unwrap_or(MAX_EXTENSIONS);
         let claimed_at = if self.round_model == 1 && self.settings.mode == Mode::Classic {
             assignment.offered_at
         } else {
@@ -6874,20 +6880,26 @@ impl EventTick<'_> {
                 }
             }
             if DeadlineRepo::mark_reminder(self.conn, &assignment.id, "deadline_reminded")? {
+                let content = if extensions_left > 0 {
+                    format!(
+                        "The edit deadline for track {} has passed. You can still send your file here, or ask for more time.",
+                        assignment.track_code
+                    )
+                } else {
+                    crate::copy::no_more_extensions(&assignment.track_code, due_at)
+                };
+                let action = (extensions_left > 0).then(|| PromptAction::Extend {
+                    assignment_id: assignment.id.clone(),
+                    due_at,
+                });
                 enqueue_effect(
                     self.conn,
                     self.event_id,
                     &Effect::Prompt {
                         user_id: assignment.participant_id.clone(),
                         event_id: self.event_id.to_string(),
-                        content: format!(
-                            "The edit deadline for track {} has passed. You can still send your file here, or ask for more time.",
-                            assignment.track_code
-                        ),
-                        action: Some(PromptAction::Extend {
-                            assignment_id: assignment.id.clone(),
-                            due_at,
-                        }),
+                        content,
+                        action,
                     },
                     self.now,
                 )?;
@@ -6928,20 +6940,38 @@ impl EventTick<'_> {
             marked |= DeadlineRepo::mark_reminder(self.conn, &assignment.id, column)?;
         }
         if marked && let Some(step) = highest {
+            // The hour buttons disappear when the budget is used up. The
+            // reminder that would offer them says why, once, and keeps no
+            // action. A stale press is still refused by the engine.
+            let (content, action) = if extensions_left > 0 {
+                (
+                    format!(
+                        "Track {}: {step}% of your time is gone. Due <t:{due_at}:R>.",
+                        assignment.track_code
+                    ),
+                    Some(PromptAction::Extend {
+                        assignment_id: assignment.id.clone(),
+                        due_at,
+                    }),
+                )
+            } else {
+                // Say it once: mark the later ladder steps so the sentence
+                // does not arrive again at 80% and 95%.
+                DeadlineRepo::mark_reminder(self.conn, &assignment.id, "reminded_80")?;
+                DeadlineRepo::mark_reminder(self.conn, &assignment.id, "reminded_95")?;
+                (
+                    crate::copy::no_more_extensions(&assignment.track_code, due_at),
+                    None,
+                )
+            };
             enqueue_effect(
                 self.conn,
                 self.event_id,
                 &Effect::Prompt {
                     user_id: assignment.participant_id.clone(),
                     event_id: self.event_id.to_string(),
-                    content: format!(
-                        "Track {}: {step}% of your time is gone. Due <t:{due_at}:R>.",
-                        assignment.track_code
-                    ),
-                    action: Some(PromptAction::Extend {
-                        assignment_id: assignment.id.clone(),
-                        due_at,
-                    }),
+                    content,
+                    action,
                 },
                 self.now,
             )?;

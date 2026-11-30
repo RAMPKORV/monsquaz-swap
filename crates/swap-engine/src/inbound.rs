@@ -13,8 +13,8 @@ use tokio::sync::{Notify, mpsc, watch};
 use async_trait::async_trait;
 use swap_core::RoundStatus;
 use swap_db::{
-    AssignmentRepo, AuditRepo, Db, DmCursorRepo, EventRepo, MetaRepo, ProcessedAttachmentRepo,
-    RoundRepo,
+    AssignmentRepo, AuditRepo, Db, DeadlineRepo, DmCursorRepo, EventRepo, MetaRepo,
+    ProcessedAttachmentRepo, RoundRepo,
 };
 use swap_discord::{
     Action, AttachmentFetcher, Button, ButtonStyle, CustomId, DiscordChannelId, DiscordError,
@@ -1162,22 +1162,22 @@ impl InboundService {
                 .map_err(|error| error.to_string())?;
             }
         }
-        let formats = settings
-            .allowed_extensions
-            .iter()
-            .map(|extension| format!(".{extension}"))
-            .collect::<Vec<_>>()
-            .join(", ");
         let max_mib = upload_limit_mib(upload_limit, &settings);
         let maximum = MAX_TRACKS;
         let picks = picks_tracks(&settings);
+        // D-087: name the one format; otherwise a person does not need the
+        // whole list to act. A refusal still names the expected format.
+        let seed = match settings.normalized_extensions().as_slice() {
+            [only] => format!("one track you made (.{only}, up to {max_mib} MiB)"),
+            _ => format!("one tracker module (up to {max_mib} MiB)"),
+        };
         let content = if picks {
             format!(
-                "You're in. Send your seed here: one track you made ({formats}, up to {max_mib} MiB). You will edit up to {maximum} tracks; want fewer?"
+                "You're in. Send your seed here: {seed}. You will edit up to {maximum} tracks; want fewer?"
             )
         } else {
             format!(
-                "You're in. Send your seed here: one track you made ({formats}, up to {max_mib} MiB). The host sets how many tracks you edit."
+                "You're in. Send your seed here: {seed}. The host sets how many tracks you edit."
             )
         };
         let buttons = if picks {
@@ -1632,8 +1632,13 @@ impl InboundService {
         token: Option<&str>,
     ) -> Result<(), String> {
         let Some((hours, assignment_id, due_at)) = token.and_then(parse_extend_token) else {
-            // An older button names no hours. Ask instead of guessing.
+            // An older button names no hours. Ask instead of guessing, unless
+            // the budget is used up.
             let (content, buttons) = match self.held_turn(event_id, user_id)? {
+                Some((turn, due)) if self.extensions_left(&turn.id)? <= 0 => (
+                    crate::copy::no_more_extensions(&turn.track_code, due),
+                    Vec::new(),
+                ),
                 Some((turn, due)) => (
                     format!(
                         "Pick how much more time you need for track {}.",
@@ -1700,6 +1705,15 @@ impl InboundService {
         Ok(())
     }
 
+    /// The extensions that one turn still allows.
+    fn extensions_left(&self, assignment_id: &str) -> Result<i64, String> {
+        let db = self.lock();
+        Ok(DeadlineRepo::get(db.conn(), assignment_id)
+            .map_err(|error| error.to_string())?
+            .map(|deadline| crate::engine::MAX_EXTENSIONS - deadline.extension_count)
+            .unwrap_or(crate::engine::MAX_EXTENSIONS))
+    }
+
     /// The claimed or overdue turn of a participant and its deadline.
     fn held_turn(
         &self,
@@ -1721,6 +1735,13 @@ impl InboundService {
     /// `/swap extend`: the extension buttons for the held track.
     async fn extend_command(&self, event_id: &str, user_id: &str) -> Result<(), String> {
         match self.held_turn(event_id, user_id)? {
+            Some((turn, due)) if self.extensions_left(&turn.id)? <= 0 => {
+                self.notify(
+                    user_id,
+                    &crate::copy::no_more_extensions(&turn.track_code, due),
+                )
+                .await
+            }
             Some((turn, due)) => {
                 self.notify_with(
                     user_id,

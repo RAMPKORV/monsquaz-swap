@@ -2,14 +2,15 @@
 
 use std::sync::{Arc, Mutex};
 
-use swap_db::{AssignmentRepo, Db, PackRecord, PackRepo};
+use swap_db::{AssignmentRepo, Db, DeadlineRepo, PackRecord, PackRepo};
 use swap_discord::{
     DiscordUserId, FakeAttachmentFetcher, FakeDiscord, InboundEvent, InteractionRef, SlashCommand,
 };
 use swap_engine::{
     Effect, EventSettings, FixedClock, InboundService, JoinRequest, PassthroughPreparer,
-    SubmitRequest, claim, create_event_with_secret, generate_schedule, join_with_seed, lock_roster,
-    open_round, open_seed_round, set_track_title_for_user_on_track, start_event, submit,
+    SubmitRequest, claim, create_event_with_secret, decide_extension, generate_schedule,
+    join_with_seed, lock_roster, open_round, open_seed_round, request_extension,
+    set_track_title_for_user_on_track, start_event, submit,
 };
 use swap_files::BlobStore;
 
@@ -670,6 +671,11 @@ async fn join_offers_two_choices_and_keeps_maximum_by_default() {
         join.content
             .contains("You will edit up to 20 tracks; want fewer?")
     );
+    assert!(
+        join.content.contains("one tracker module (up to 20 MiB)"),
+        "{}",
+        join.content
+    );
     assert_eq!(labels(&join.buttons), ["Keep maximum", "Set a lower limit"]);
     assert_eq!(
         button(&join.buttons, "Keep maximum").style,
@@ -1259,6 +1265,125 @@ fn due_of(db: &Arc<Mutex<Db>>, assignment_id: &str) -> i64 {
 }
 
 const HOURS: [&str; 3] = ["1 more hour", "6 more hours", "12 more hours"];
+
+// A single allowed format is named; a list is not.
+#[tokio::test]
+async fn a_single_seed_format_is_named_in_the_join() {
+    let (service, discord, _db, _directory) = service(signup_open_with(EventSettings {
+        rounds: Some(4),
+        allowed_extensions: vec!["it".to_string()],
+        ..EventSettings::default()
+    }));
+    command(&service, "user-09", SlashCommand::Join).await;
+    let join = last_dm_message(&discord, "user-09");
+    assert!(
+        join.content
+            .contains("one track you made (.it, up to 20 MiB)"),
+        "{}",
+        join.content
+    );
+}
+
+// The hour buttons disappear when the two-extension budget is used up.
+#[tokio::test]
+async fn a_reminder_hides_the_extension_buttons_when_the_budget_is_used() {
+    let fixture = started();
+    let (user_id, assignment_id, track_code) = open(&fixture.db, 0)[0].clone();
+    claim(
+        &fixture.db,
+        &fixture.store,
+        EVENT,
+        &assignment_id,
+        &user_id,
+        T5,
+    )
+    .unwrap();
+    request_extension(&fixture.db, EVENT, &user_id, 6, T4 + 10, true).unwrap();
+    let pending = request_extension(&fixture.db, EVENT, &user_id, 6, T4 + 20, true).unwrap();
+    decide_extension(
+        &fixture.db,
+        &pending.decision_id.unwrap(),
+        true,
+        "extra time",
+        T4 + 30,
+    )
+    .unwrap();
+    // The budget is spent: no hour button may appear.
+    let due = AssignmentRepo::get(fixture.db.conn(), &assignment_id)
+        .unwrap()
+        .unwrap()
+        .due_at
+        .unwrap();
+    let claimed_at = T5;
+    let at = claimed_at + (due - claimed_at) * 55 / 100;
+    swap_engine::tick_deadlines(&fixture.db, at).unwrap();
+    let discord = FakeDiscord::new();
+    swap_engine::dispatch_pending(&fixture.db, &fixture.store, &discord, at, 100)
+        .await
+        .unwrap();
+    let reminder = dm_starting(&discord, &user_id, "No more extensions");
+    assert_eq!(
+        reminder.content,
+        format!(
+            "No more extensions for track {track_code}. Send what you have before <t:{due}:f>."
+        )
+    );
+    assert_eq!(labels(&reminder.buttons), ["Leave event"]);
+
+    // The sentence arrives once, not again at 80% or 95%.
+    let later = claimed_at + (due - claimed_at) * 95 / 100;
+    swap_engine::tick_deadlines(&fixture.db, later).unwrap();
+    let discord = FakeDiscord::new();
+    swap_engine::dispatch_pending(&fixture.db, &fixture.store, &discord, later, 100)
+        .await
+        .unwrap();
+    assert!(
+        discord
+            .sent_dms()
+            .iter()
+            .all(|sent| !sent.message.content.starts_with("No more extensions")),
+        "the no-more sentence arrived twice"
+    );
+}
+
+// A press that arrives after the budget is spent gets the same sentence.
+#[tokio::test]
+async fn a_stale_extension_press_is_refused_with_the_same_sentence() {
+    let (service, discord, db, _directory, user_id, assignment_id) = held_track().await;
+    let (track_code, due) = {
+        let db = db.lock().unwrap();
+        DeadlineRepo::ensure(db.conn(), &assignment_id).unwrap();
+        DeadlineRepo::increment_extension(db.conn(), &assignment_id).unwrap();
+        DeadlineRepo::increment_extension(db.conn(), &assignment_id).unwrap();
+        let turn = AssignmentRepo::get(db.conn(), &assignment_id)
+            .unwrap()
+            .unwrap();
+        (turn.track_code, turn.due_at.unwrap())
+    };
+    let stale = swap_discord::CustomId::new(
+        EVENT,
+        swap_discord::Action::Extend,
+        Some(format!("6-{assignment_id}-{due}")),
+    )
+    .unwrap();
+    press(&service, &user_id, &stale.to_string()).await;
+    assert_eq!(
+        last_answer(&discord).content,
+        format!(
+            "No more extensions for track {track_code}. Send what you have before <t:{due}:f>."
+        )
+    );
+
+    command(&service, &user_id, SlashCommand::Extend).await;
+    let answer = last_dm_message(&discord, &user_id);
+    assert!(answer.buttons.is_empty(), "{:?}", answer.buttons);
+    assert_eq!(
+        answer.content,
+        format!(
+            "No more extensions for track {track_code}. Send what you have before <t:{due}:f>."
+        )
+    );
+}
 
 // scenario: A double press of an extension button is one request
 #[tokio::test]

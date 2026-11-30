@@ -236,6 +236,7 @@
           "newDeadline": null,
           "outageFrom": null,
           "outageTo": null,
+          "passOnly": false,
           "requestedHours": null,
           "roundNo": null,
           "title": "12 people still need a seed",
@@ -313,6 +314,7 @@
       },
       "lateSeeds": [],
       "nextAction": null,
+      "passedTurns": [],
       "rounds": [],
       "timeline": [
         {

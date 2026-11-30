@@ -206,12 +206,18 @@ export function buildQueue(mission: MissionControl): QueueItem[] {
   }
   const current = mission.rounds.find((row) => row.state === "current");
   if (current && current.kind === "exchange") {
+    const passed = new Set(
+      (mission.passedTurns ?? []).map(
+        (turn) => `${turn.round}|${turn.trackCode}`,
+      ),
+    );
     current.cells.forEach((cell, index) => {
       const code = current.trackCodes[index];
       if (
         cell !== "gap" ||
         !code ||
-        decided.has(`${code}|${current.round}`)
+        decided.has(`${code}|${current.round}`) ||
+        passed.has(`${current.round}|${code}`)
       ) {
         return;
       }
@@ -503,6 +509,28 @@ function Actions({
         </ul>
       );
     case "Fill-in":
+      // No candidate means no appointment: the engine already knows there is
+      // nobody to offer, so the card names the only action that can succeed.
+      if (item.decision?.passOnly) {
+        return (
+          <ul className="queue__choices" role="list">
+            <li>
+              <Button
+                variant="secondary"
+                icon="check"
+                onClick={() => handlers.onPassFillIn(item)}
+              >
+                Pass the track unchanged
+              </Button>
+              <span className="field-help">
+                No person can take this track now. The track goes on unchanged
+                when the next round opens. You cannot undo it.
+              </span>
+            </li>
+            <CancelChoice onCancel={onCancel} />
+          </ul>
+        );
+      }
       return (
         <ul className="queue__choices" role="list">
           <li>
@@ -773,11 +801,6 @@ export function Queue({
             <h3 id="queue-more-title">
               {expanded ? "Also waiting" : "Waiting for a call"}
             </h3>
-            {!expanded ? (
-              <p className="field-help">
-                No decision is open. Choose one to review it.
-              </p>
-            ) : null}
             {/* The batch action belongs to the list, not to the four
                 decision choices on the Next step card. */}
             {expanded?.kind === "Expiry" && expiries.length > 1 ? (

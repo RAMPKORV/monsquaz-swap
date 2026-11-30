@@ -6,7 +6,7 @@
 
 import type { AsyncOverview, EventSummary } from "../../types";
 import { formatInstant, formatRelative, nowSecs } from "../../format";
-import { messages } from "../../i18n";
+import { countOf, messages } from "../../i18n";
 
 /** What the host uploads for the pack type (D-044). */
 export function packNoun(packType: EventSummary["packType"]): string {
@@ -75,7 +75,11 @@ export function joinCard(event: EventSummary): JoinCardCopy {
   if (event.seedDeadlineAt !== null && event.seedDeadlineAt <= nowSecs()) {
     return card(
       "Joining is closed",
-      "Seed intake is closed. A late seed waits for your decision.",
+      event.lateSeedCount > 0
+        ? `Seed intake is closed. ${countOf(event.lateSeedCount, "late seed")} ${
+            event.lateSeedCount === 1 ? "waits" : "wait"
+          } for your decision.`
+        : "Seed intake is closed. Close the round when you are ready.",
       null,
     );
   }
@@ -110,7 +114,13 @@ export function missionPhaseLine(
     }
     if (event.phase === "seed-round" && event.seedDeadlineAt) {
       return event.seedDeadlineAt <= nowSecs()
-        ? `Async seed intake closed ${instant(event.seedDeadlineAt)} · late seeds wait for the host`
+        ? `Async seed intake closed ${instant(event.seedDeadlineAt)}${
+            event.lateSeedCount > 0
+              ? ` · ${countOf(event.lateSeedCount, "late seed")} ${
+                  event.lateSeedCount === 1 ? "waits" : "wait"
+                } for the host`
+              : ""
+          }`
         : `Async seed intake closes ${instant(event.seedDeadlineAt)} (${relative(event.seedDeadlineAt)})`;
     }
     if (overview) {
@@ -128,7 +138,13 @@ export function missionPhaseLine(
         return "Seed round is open";
       }
       return event.seedDeadlineAt <= nowSecs()
-        ? `Seed deadline passed ${instant(event.seedDeadlineAt)} (${relative(event.seedDeadlineAt)}) · late seeds wait for the host`
+        ? `Seed deadline passed ${instant(event.seedDeadlineAt)} (${relative(event.seedDeadlineAt)}) · ${
+            event.lateSeedCount > 0
+              ? `${countOf(event.lateSeedCount, "late seed")} ${
+                  event.lateSeedCount === 1 ? "waits" : "wait"
+                } for the host`
+              : "close the round when you are ready"
+          }`
         : `Seed round closes ${instant(event.seedDeadlineAt)} (${relative(event.seedDeadlineAt)})`;
     case "seed-complete":
       return `${roundName(1)} complete · ${roundName(2)} is ready`;
@@ -183,7 +199,11 @@ export function quietLine(
     case "seed-round":
       return event.seedDeadlineAt
         ? event.seedDeadlineAt <= nowSecs()
-          ? "Nothing needs you. The seed deadline passed; late seeds wait for you."
+          ? event.lateSeedCount > 0
+            ? `Nothing needs you. The seed deadline passed; ${countOf(event.lateSeedCount, "late seed")} ${
+                event.lateSeedCount === 1 ? "waits" : "wait"
+              } for you.`
+            : "Nothing needs you. The seed deadline passed; close the round when you are ready."
           : `Nothing needs you. The seed round closes ${instant(event.seedDeadlineAt)}.`
         : "Nothing needs you. The seed round is open.";
     case "exchange-round":

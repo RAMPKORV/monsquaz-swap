@@ -898,7 +898,10 @@ export async function loadRevealPackage(
   if (isDemoMode()) {
     await pause(220);
     if (scenario !== "default" || !demoRevealState) {
-      demoRevealState = await demoRevealPackage(scenario);
+      // A published reveal stays published across a reload in the preview.
+      if (!demoRevealState?.published) {
+        demoRevealState = await demoRevealPackage(scenario);
+      }
     }
     if (
       new URLSearchParams(window.location.search).get("published") === "1" &&
@@ -1047,6 +1050,7 @@ export async function loadFillInReview(
             reason: "the person has seen the track",
           },
         ],
+        passable: true,
       };
     }
     return {
@@ -1086,6 +1090,7 @@ export async function loadFillInReview(
           reason: "the person did not submit their own turn in this round",
         },
       ],
+      passable: true,
     };
   }
   return invoke<FillInReview>("host_fill_in_review", {

@@ -654,6 +654,7 @@
           "newDeadline": "28 Nov, 06:00",
           "outageFrom": null,
           "outageTo": null,
+          "passOnly": false,
           "requestedHours": 6,
           "roundNo": 3,
           "title": "Priya asked for 6 more hours",
@@ -678,6 +679,7 @@
           "newDeadline": "28 Nov, 02:00",
           "outageFrom": null,
           "outageTo": null,
+          "passOnly": false,
           "requestedHours": null,
           "roundNo": 3,
           "title": "Hana missed the deadline for track SP6SB8",
@@ -759,6 +761,7 @@
       },
       "lateSeeds": [],
       "nextAction": null,
+      "passedTurns": [],
       "rounds": [
         {
           "cells": [

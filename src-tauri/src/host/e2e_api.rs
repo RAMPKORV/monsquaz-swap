@@ -547,6 +547,7 @@ impl E2eHost {
                             "reason": person.reason,
                         }))
                         .collect::<Vec<_>>(),
+                    "passable": review.passable,
                 }))
             }
             "host_pass_fill_in" => {

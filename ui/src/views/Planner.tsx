@@ -8,7 +8,7 @@ import type { FillInReview, PlanData, PlanEditCandidate } from "../types";
 import { Button, Dialog, EmptyState, NoEventState, PageHeader, Skeleton, StatusChip } from "../components";
 import { FillInLauncher, type FillInTarget } from "../FillInLauncher";
 import { Icon } from "../icons";
-import { plural } from "../i18n";
+import { countOf, plural } from "../i18n";
 import { formatInstant } from "../format";
 
 
@@ -528,8 +528,7 @@ export function PlannerView({
               ) : (
                 <>
                   Locking posts a short checksum in the announcement channel.
-                  Participants compare the checksum to confirm that the schedule
-                  did not change. A new schedule version has a new checksum.
+                  The dialog explains what participants compare.
                 </>
               )}
             </span>
@@ -785,7 +784,7 @@ export function PlannerView({
                       >
                         <th scope="row">
                           <code>{track.trackCode}</code>
-                          {viewAsParticipant ? null : (
+                          {viewAsParticipant || !track.ownerGroup ? null : (
                             <small
                               className="matrix__group-name"
                               title={`Group ${track.ownerGroup}`}
@@ -1013,7 +1012,9 @@ export function PlannerView({
               <section className="card groups-card" aria-labelledby="groups-title">
                 <div className="card__header">
                   <h2 id="groups-title">Groups</h2>
-                  <span className="card__meta">{data.groups.length} groups</span>
+                  <span className="card__meta">
+                    {countOf(data.groups.length, "group")}
+                  </span>
                 </div>
                 {data.phases.length > 0 ? (
                   <section className="phase-list" aria-labelledby="phases-title">
@@ -1059,7 +1060,8 @@ export function PlannerView({
                     <li key={group.name}>
                       <span className="group-list__name">Group {group.name}</span>
                       <span className="group-list__meta">
-                        {group.size} people, {group.tracks} tracks
+                        {countOf(group.size, "person", "people")},{" "}
+                        {countOf(group.tracks, "track")}
                       </span>
                       <span
                         className="group-list__people"

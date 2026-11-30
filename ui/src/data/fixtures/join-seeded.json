@@ -295,6 +295,7 @@
         "title": "Lock the roster",
         "tone": "attention"
       },
+      "passedTurns": [],
       "rounds": [
         {
           "cells": [

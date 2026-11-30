@@ -293,6 +293,10 @@
             "value": "anonymous_aggregate"
           },
           {
+            "label": "Status post",
+            "value": "Yes"
+          },
+          {
             "label": "Swap cadence",
             "value": "K rounds"
           }
@@ -897,6 +901,9 @@
       ],
       "eventName": "Night Shift Vol. 2",
       "eventState": "Active",
+      "posts": [
+        "Night Shift Vol. 2 — reveal\n**SCZ7MH** (SCZ7MH)\nStarted by Noor · 1 skipped turn\n**SXPNS2** (SXPNS2)\nStarted by Mateus\n**S3HP9J** (S3HP9J)\nStarted by Aiko · 1 skipped turn"
+      ],
       "publishBlockers": [
         {
           "message": "Round 3 has not opened yet. Open Round 3 to continue.",
@@ -966,6 +973,7 @@
         "roundWindowHours": 48,
         "rounds": 2,
         "scheduleVisibility": "Hidden",
+        "statusPost": true,
         "swapCadence": "K rounds"
       },
       "editable": [

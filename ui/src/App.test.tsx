@@ -133,10 +133,74 @@ describe("App", () => {
     render(<App />);
     await screen.findByRole("heading", { level: 1, name: "Settings" });
     expect(
-      await screen.findByText("Another computer took over. The bot stopped on this computer."),
+      await screen.findByText(
+        /Another computer took over the bot\. The bot stopped on this computer\. Choose Check again\./,
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByText("Gateway")).not.toBeInTheDocument();
     expect(screen.queryByText("Not started")).not.toBeInTheDocument();
+  });
+
+  it("reports one bot state on the pill, the chip, the bot row, and the restore card", async () => {
+    const cases = [
+      {
+        url: "?demo=1&view=settings&dialog=restore&restore=done",
+        kind: "restored",
+        pill: "Bot stopped",
+        chip: "Stopped",
+        detail: /The restore stopped the bot\. Choose Reconnect bot/i,
+        restoreCard: true,
+      },
+      {
+        url: "?demo=1&bot=0&view=settings&dialog=restore&restore=done",
+        kind: "restored-no-token",
+        pill: "No bot token",
+        chip: "No bot token",
+        detail: /The restore stopped the bot\. This computer has no bot token/i,
+        restoreCard: true,
+      },
+      {
+        url: "?demo=1&state=offline&view=settings",
+        kind: "offline",
+        pill: "Bot offline",
+        chip: "Offline",
+        detail: /Discord rejected the bot token/i,
+        restoreCard: false,
+      },
+      {
+        url: "?demo=1&view=settings&backup=foreign",
+        kind: "locked-elsewhere",
+        pill: "Bot elsewhere",
+        chip: "Another computer",
+        detail: /Another computer runs the bot/i,
+        restoreCard: false,
+      },
+    ];
+    for (const item of cases) {
+      setUrl(item.url);
+      const { unmount } = render(<App />);
+      await screen.findByRole("heading", { level: 1, name: "Settings" });
+      const dialog = item.restoreCard
+        ? await screen.findByRole("dialog", { name: "Backup restored" })
+        : null;
+      const pill = document.querySelector(".status-chip");
+      expect(pill).toHaveAttribute("data-bot-state", item.kind);
+      expect(pill).toHaveTextContent(item.pill);
+      const connection = screen.getByRole("region", {
+        name: /Discord connection/,
+      });
+      expect(connection).toHaveAttribute("data-bot-state", item.kind);
+      expect(within(connection).getByText(item.chip)).toBeInTheDocument();
+      expect(within(connection).getByText(item.detail)).toBeInTheDocument();
+      expect(document.querySelector(".backup-card")).toHaveAttribute(
+        "data-bot-state",
+        item.kind,
+      );
+      if (dialog) {
+        expect(within(dialog).getByText(item.detail)).toBeInTheDocument();
+      }
+      unmount();
+    }
   });
 
   it("shows only the bot state in the status pill", async () => {

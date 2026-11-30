@@ -265,7 +265,8 @@
     },
     {
       "id": "settings-restore-check-waiting",
-      "query": "demo=1&static=1&view=settings&backup=restore-waiting&scroll=backups&theme=dark"
+      "query": "demo=1&static=1&view=settings&backup=restore-waiting&scroll=backups&theme=dark",
+      "contrast": true
     },
     {
       "id": "settings-restore-check-blocked",
@@ -274,7 +275,8 @@
     },
     {
       "id": "settings-restore-check-other-bot",
-      "query": "demo=1&static=1&view=settings&backup=restore-other-bot&scroll=backups&theme=dark"
+      "query": "demo=1&static=1&view=settings&backup=restore-other-bot&scroll=backups&theme=dark",
+      "contrast": true
     },
     {
       "id": "settings-restore-check-others",
@@ -283,7 +285,8 @@
     },
     {
       "id": "settings-restore-check-finished",
-      "query": "demo=1&static=1&view=settings&backup=restore-finished&scroll=backups&theme=dark"
+      "query": "demo=1&static=1&view=settings&backup=restore-finished&scroll=backups&theme=dark",
+      "contrast": true
     },
     {
       "id": "settings-send-to-others",
@@ -426,6 +429,51 @@
     {
       "id": "settings-gateway-no-lock",
       "query": "demo=1&static=1&view=settings&backup=no-lock&theme=dark",
+      "contrast": true
+    },
+    {
+      "id": "settings-restore-done-light",
+      "query": "demo=1&static=1&view=settings&dialog=restore&restore=done&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-restore-done-no-token-light",
+      "query": "demo=1&static=1&view=settings&bot=0&dialog=restore&restore=done&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-restore-check-waiting-light",
+      "query": "demo=1&static=1&view=settings&backup=restore-waiting&scroll=backups&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-restore-check-finished-light",
+      "query": "demo=1&static=1&view=settings&backup=restore-finished&scroll=backups&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-restore-check-other-bot-light",
+      "query": "demo=1&static=1&view=settings&backup=restore-other-bot&scroll=backups&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-gateway-offline",
+      "query": "demo=1&static=1&state=offline&view=settings&theme=dark",
+      "contrast": true
+    },
+    {
+      "id": "settings-gateway-offline-light",
+      "query": "demo=1&static=1&state=offline&view=settings&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-gateway-foreign-light",
+      "query": "demo=1&static=1&view=settings&backup=foreign&theme=light",
+      "contrast": true
+    },
+    {
+      "id": "settings-restore-check-blocked-light",
+      "query": "demo=1&static=1&view=settings&backup=restore-blocked&scroll=backups&theme=light",
       "contrast": true
     }
   ]

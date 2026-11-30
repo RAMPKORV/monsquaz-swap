@@ -1439,7 +1439,10 @@ export async function chooseRestoreFolder(): Promise<RestoreSource> {
 
 export async function previewRestore(id: string): Promise<RestorePreview> {
   if (isDemoMode()) {
-    await pause(260);
+    // The design gate captures the final state, not the spinner.
+    await pause(
+      new URLSearchParams(window.location.search).has("static") ? 0 : 260,
+    );
     const state = new URLSearchParams(window.location.search).get("restore");
     if (state === "damaged") {
       throw new HostError(
@@ -1489,7 +1492,9 @@ export async function restoreBackup(
   confirmation: string,
 ): Promise<RestoreDone> {
   if (isDemoMode()) {
-    await pause(400);
+    await pause(
+      new URLSearchParams(window.location.search).has("static") ? 0 : 400,
+    );
     if (confirmation.trim() !== "RESTORE") {
       throw new HostError(
         "Type RESTORE in capital letters to continue.",

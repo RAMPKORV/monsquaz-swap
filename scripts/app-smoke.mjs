@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Drive the built Tauri app through tauri-driver (WebDriver). Not the browser
 // demo and not mocks. scripts/app-smoke.sh starts the display, the driver,
-// and clean data folders, then runs this file.
+// and clean data folders, then runs this file. The checks are the automated
+// part of the basic sanity pass in ai-rules/WORKFLOW.md.
 //
 // Usage: node scripts/app-smoke.mjs <app-binary> <screenshot-dir>
 
@@ -108,6 +109,60 @@ async function assertHealthy(where) {
   }
 }
 
+/**
+ * Fail when the open dialog shows an opaque Discord id or asks for one.
+ * D-077: the app must not ask for a value that it already knows.
+ */
+async function assertNoOpaqueId(where) {
+  const problem = await run(`
+    const fieldLabels = [...document.querySelectorAll("[role=dialog] input, [role=dialog] textarea, [role=dialog] select")]
+      .filter((field) => field.offsetParent !== null)
+      .map((field) => {
+        const id = field.getAttribute("id") || "";
+        const label = field.getAttribute("aria-label") ||
+          (id ? document.querySelector('label[for="' + id + '"]')?.textContent : "") ||
+          field.getAttribute("placeholder") || "";
+        return label.trim();
+      });
+    const askedForId = fieldLabels.find((label) => /(^|\\s)id($|\\s)/i.test(label));
+    if (askedForId) return 'a field asks for "' + askedForId + '"';
+    const snowflake = document.body.innerText.match(/\\b\\d{17,}\\b/);
+    if (snowflake) return "the screen shows the numeric id " + snowflake[0];
+    return "";
+  `);
+  if (problem) {
+    throw new Error(`${where}: ${problem}`);
+  }
+}
+
+/**
+ * Scroll the main content to the bottom and require the sidebar to stay put.
+ * The first and last sidebar items must still be inside the window.
+ */
+async function assertSidebarStays(where) {
+  const problem = await run(`
+    const main = document.querySelector("#main");
+    const items = [...document.querySelectorAll(".sidebar .nav-item")];
+    if (!main || items.length < 2) return "the shell is not on the page";
+    main.scrollTop = main.scrollHeight;
+    const visible = (item) => {
+      const box = item.getBoundingClientRect();
+      return box.height > 0 && box.top >= -1 && box.bottom <= window.innerHeight + 1;
+    };
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (!visible(first) || !visible(last)) {
+      const box = last.getBoundingClientRect();
+      return "the sidebar moved: the last item ends at " + Math.round(box.bottom) +
+        " of " + window.innerHeight;
+    }
+    return "";
+  `);
+  if (problem) {
+    throw new Error(`${where}: ${problem}`);
+  }
+}
+
 /** Visible top-level X windows other than the app window. */
 function xWindows() {
   try {
@@ -184,6 +239,10 @@ async function main() {
     await screenshot(`02-view-${view.toLowerCase().replace(/ /g, "-")}`);
   }
 
+  step = "sidebar while the page scrolls";
+  await assertSidebarStays("mission control");
+  await screenshot("02b-sidebar-at-the-bottom");
+
   step = "connect the bot";
   await click("Connect the bot");
   await until("the bot dialog", async () =>
@@ -191,6 +250,7 @@ async function main() {
          return dialog && dialog.textContent.includes("Connect the Discord bot") &&
            dialog.textContent.includes("Open the Discord Developer Portal");`),
   );
+  await assertNoOpaqueId("bot dialog");
   await screenshot("03-bot-dialog");
   await click("Cancel");
   await assertHealthy("bot dialog");
@@ -217,6 +277,8 @@ async function main() {
   }
   // MSW-222: an event needs a connected bot, so the primary stays disabled
   // and the page names the reason. Nothing is created on a clean profile.
+  // (chore/hygiene's create-event flow predates this gate; the toast-leaving
+  // rule it checked lives in ui/src/Toast.test.tsx.)
   const gate = await run(
     `const button = [...document.querySelectorAll("button")]
        .find((b) => b.textContent.trim() === "Create event");

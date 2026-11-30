@@ -109,19 +109,16 @@ function lateSeedItem(seed: LateSeed): QueueItem {
   };
 }
 
-/** Who must run /swap join again after an outage: the people it never answered. */
-export function rejoinLine(
+/** The outage window, when the bot never answered a join command. */
+export function outageWindowLine(
   from: number,
   to: number,
   timezone?: string,
 ): string {
-  return `Everyone who ran /swap join between ${formatInstant(
+  return `Outage window for /swap join: ${formatInstant(
     from,
     timezone,
-  )} and ${formatInstant(
-    to,
-    timezone,
-  )}, and got no answer, must run it again.`;
+  )} to ${formatInstant(to, timezone)}.`;
 }
 
 /** Build the queue, most urgent first. */
@@ -621,7 +618,7 @@ export function Queue({
             {expanded.kind === "Outage" &&
             expanded.outageFrom != null &&
             expanded.outageTo != null ? (
-              <> {rejoinLine(expanded.outageFrom, expanded.outageTo, timezone)}</>
+              <> {outageWindowLine(expanded.outageFrom, expanded.outageTo, timezone)}</>
             ) : null}
           </p>
         </div>

@@ -3600,7 +3600,7 @@ fn mission_control_with_health(
                     "Outage",
                     format!("The bot was offline for {length}"),
                     format!(
-                        "{held} Extend {length} gives the time back, and the bot tells each holder the new deadline."
+                        "{held} Extend {length} gives the time back, and the bot tells each holder the new deadline. People whose join command never reached the bot cannot be listed; the announcement tells everyone in the outage window to run /swap join again."
                     ),
                 )
             } else if decision.kind == "expiry" {

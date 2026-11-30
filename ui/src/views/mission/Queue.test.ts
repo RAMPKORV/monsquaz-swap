@@ -2,7 +2,12 @@ import { createElement } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { Decision, MissionControl, RoundRow } from "../../types";
-import { Queue, buildQueue, rejoinLine, type QueueHandlers } from "./Queue";
+import {
+  Queue,
+  buildQueue,
+  outageWindowLine,
+  type QueueHandlers,
+} from "./Queue";
 
 function decision(overrides: Partial<Decision>): Decision {
   return {
@@ -200,7 +205,7 @@ describe("buildQueue", () => {
     expect(onDecision).toHaveBeenCalledWith(queue[0], "extend");
   });
 
-  it("names who must join again and offers the message beside Extend", () => {
+  it("names the join window and offers the message beside Extend", () => {
     const from = 1_795_797_000;
     const to = 1_795_807_800;
     const queue = buildQueue(
@@ -222,8 +227,8 @@ describe("buildQueue", () => {
     expect(outage.consequence).toContain(
       "the bot tells each holder the new deadline",
     );
-    expect(rejoinLine(from, to, "Europe/Stockholm")).toBe(
-      "Everyone who ran /swap join between Fri 27 Nov · 17:30 and Fri 27 Nov · 20:30, and got no answer, must run it again.",
+    expect(outageWindowLine(from, to, "Europe/Stockholm")).toBe(
+      "Outage window for /swap join: Fri 27 Nov · 17:30 to Fri 27 Nov · 20:30.",
     );
     const onDecision = vi.fn();
     const onSendRejoinNote = vi.fn();
@@ -238,7 +243,7 @@ describe("buildQueue", () => {
     );
     expect(
       screen.getByText(
-        /Everyone who ran \/swap join between Fri 27 Nov · 17:30 and Fri 27 Nov · 20:30, and got no answer, must run it again\./,
+        /Outage window for \/swap join: Fri 27 Nov · 17:30 to Fri 27 Nov · 20:30\./,
       ),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Send them the message" }));

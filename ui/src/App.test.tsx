@@ -810,9 +810,13 @@ describe("App", () => {
     });
     expect(
       within(card).getByText(
-        /Everyone who ran \/swap join between .+ and .+, and got no answer, must run it again\./,
+        /Outage window for \/swap join: .+ to .+\./,
       ),
     ).toBeInTheDocument();
+    // The host learns why the card names the window and not names.
+    expect(card.textContent).toContain(
+      "People whose join command never reached the bot cannot be listed; the announcement tells everyone in the outage window to run /swap join again.",
+    );
     expect(
       within(card).getByRole("button", { name: "Extend 3 hours" }),
     ).toBeInTheDocument();

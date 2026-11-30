@@ -407,6 +407,19 @@ export const demoChannels: ChannelOption[] = [
   { id: "1184276040004", name: "swap-help" },
 ];
 
+/// The demo channel list for one server. `botChannels=one` and
+/// `botChannels=none` narrow it for tests and screenshots.
+export function demoBotChannels(): ChannelOption[] {
+  const pick = new URLSearchParams(window.location.search).get("botChannels");
+  if (pick === "one") {
+    return demoChannels.slice(0, 1);
+  }
+  if (pick === "none") {
+    return [];
+  }
+  return demoChannels;
+}
+
 export type BackupScenario =
   | "default"
   | "empty"

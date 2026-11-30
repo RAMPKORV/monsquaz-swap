@@ -44,6 +44,7 @@ import type {
 import {
   demoAuditLog,
   demoBackupStatus,
+  demoBotChannels,
   demoBotPreview,
   demoChannels,
   demoMembers,
@@ -284,7 +285,7 @@ export async function loadBotChannels(
 ): Promise<ChannelOption[]> {
   if (isDemoMode()) {
     await pause(240);
-    return demoChannels;
+    return demoBotChannels();
   }
   return invoke<ChannelOption[]>("host_bot_channels", { token, guildId });
 }

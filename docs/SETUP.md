@@ -1,7 +1,8 @@
 # Bot setup
 
 The setup service connects the host to Discord. It validates the bot token,
-stores the token, maps two channels, and sends a test direct message.
+stores the token, maps the announcement and reveal channels, and sends a test
+direct message.
 
 ## Steps
 
@@ -9,12 +10,13 @@ stores the token, maps two channels, and sends a test direct message.
 2. The host pastes the bot token in **Settings** and selects **Validate token**.
 3. The app calls `GET /users/@me` and shows the bot name and id.
 4. The host selects **Open invite** and adds the bot to the server.
-5. The host selects the server and two text channels.
+5. The host selects the server and the announcement and reveal channels.
 6. The host selects **Save connection**.
 7. The host sends a test direct message to the bot owner.
 
 The app refuses a guild or channel that the bot cannot see. The announcement
-channel and the reveal channel must be different.
+channel and the reveal channel can be the same channel. A separate channel
+keeps the reveal apart from the rounds.
 
 ## Token storage
 
@@ -38,6 +40,10 @@ again after a restart. The app clears a stale session label at startup.
 The setup service reads the guild channels from Discord. It accepts text and
 announcement channels only. It stores the channel id and the channel name.
 Discord is the source of the name.
+
+One text channel is enough. The host can select the same channel for the
+announcement and the reveal. The app then posts the rounds and the reveal in
+that channel. The app posts both messages and does not suppress one.
 
 The host channel is optional. Host alerts and the bot lock message go to the
 host channel. Without a host channel, they go to the announcement channel.
@@ -83,7 +89,7 @@ pnpm --dir ui test
 ```
 
 The unit tests use a fake directory and a fake token store. A manual live check
-needs `DISCORD_TOKEN`, a guild, two text channels, and a guild with two members.
+needs `DISCORD_TOKEN`, a guild, one text channel, and a guild with two members.
 
 ## Rollback
 

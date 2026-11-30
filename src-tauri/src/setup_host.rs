@@ -454,9 +454,6 @@ async fn save_setup(
         .iter()
         .find(|channel| channel.id == input.reveal_channel_id.trim())
         .ok_or_else(|| "Choose a reveal channel in this server.".to_string())?;
-    if announcement.id == reveal.id {
-        return Err("Choose two different channels for announcements and the reveal.".to_string());
-    }
     let host = match input.host_channel_id.trim() {
         "" => None,
         id => Some(
@@ -1205,7 +1202,7 @@ mod tests {
 
     // scenario: The host maps the announcement and reveal channels
     #[tokio::test]
-    async fn announcements_and_the_reveal_must_differ() {
+    async fn the_same_channel_can_hold_the_announcements_and_the_reveal() {
         let directory = FakeDirectory::valid();
         let keychain = MemoryStore::default();
         let session = MemoryStore::default();
@@ -1215,8 +1212,13 @@ mod tests {
             ..input()
         };
 
-        let result = save_setup(&directory, &keychain, &session, &mut settings, &input).await;
-        assert!(result.unwrap_err().contains("two different channels"));
+        save_setup(&directory, &keychain, &session, &mut settings, &input)
+            .await
+            .unwrap();
+        assert_eq!(settings.announcement_channel_id, "11");
+        assert_eq!(settings.announcement_channel_name, "swap-announcements");
+        assert_eq!(settings.reveal_channel_id, "11");
+        assert_eq!(settings.reveal_channel_name, "swap-announcements");
     }
 
     // scenario: The bot lock message goes to the host channel

@@ -2,7 +2,7 @@
 
 > <!-- GENERATED FILE — run `node scripts/trace-scenarios.mjs`; do not edit by hand. -->
 
-Total: 370 scenarios. Mapped: 271. Pending: 99. Exempt: 0.
+Total: 370 scenarios. Mapped: 275. Pending: 95. Exempt: 0.
 
 | Feature | Scenarios | Mapped | Pending | Exempt |
 |---|---|---|---|---|
@@ -13,14 +13,14 @@ Total: 370 scenarios. Mapped: 271. Pending: 99. Exempt: 0.
 | `delivery.feature` | 17 | 10 | 7 | 0 |
 | `files.feature` | 10 | 1 | 9 | 0 |
 | `fill_ins.feature` | 29 | 28 | 1 | 0 |
-| `groups.feature` | 15 | 8 | 7 | 0 |
+| `groups.feature` | 15 | 11 | 4 | 0 |
 | `host_ui.feature` | 21 | 21 | 0 | 0 |
 | `join_and_seed.feature` | 50 | 39 | 11 | 0 |
 | `ops.feature` | 74 | 65 | 9 | 0 |
 | `participation.feature` | 11 | 8 | 3 | 0 |
 | `privacy.feature` | 8 | 2 | 6 | 0 |
 | `reveal.feature` | 20 | 9 | 11 | 0 |
-| `scheduling.feature` | 15 | 10 | 5 | 0 |
+| `scheduling.feature` | 15 | 11 | 4 | 0 |
 | `security.feature` | 10 | 3 | 7 | 0 |
 
 ## Unmapped scenarios
@@ -86,9 +86,6 @@ Total: 370 scenarios. Mapped: 271. Pending: 99. Exempt: 0.
 ### `groups.feature`
 
 - The planner suggests groups (pending)
-- Exhausted swap warns when it cannot fire (pending)
-- An infeasible phase falls back to the global pool (pending)
-- Unequal groups get a warning (pending)
 - Hidden group membership (pending)
 - The host sees the fun score (pending)
 - The participant does not see the fun score (pending)
@@ -150,7 +147,6 @@ Total: 370 scenarios. Mapped: 271. Pending: 99. Exempt: 0.
 
 ### `scheduling.feature`
 
-- A default classic event runs N total rounds (pending)
 - The planner warns about overcrowding (pending)
 - An infeasible schedule is refused (pending)
 - A replan creates a new commitment (pending)

@@ -1,6 +1,7 @@
 # Host runbook
 
 Use this file to run a real event. The app guides you, but this is the checklist.
+For the first instrumented beta after the release, use `docs/PLAYTEST.md`.
 
 A step marked **Not built yet** describes a decided capability that the app
 does not have. Do not rely on that step. Use the workaround in the same step.

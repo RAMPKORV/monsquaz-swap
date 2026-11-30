@@ -675,7 +675,7 @@ impl InboundService {
         let record_name = display_name.clone();
         let outcome = tokio::task::spawn_blocking(move || {
             let db = db.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-            join_with_seed(
+            let result = join_with_seed(
                 &db,
                 &store,
                 preparer.as_ref(),
@@ -689,7 +689,28 @@ impl InboundService {
                     bytes: &bytes,
                 },
                 now,
-            )
+            );
+            // MSW-124: compare the stored seed with the starter pack. A mark
+            // is host-only; the seed stays. A failed check must not fail the
+            // join.
+            if let Ok(join) = &result
+                && let Err(error) = crate::seed_review::record_seed_review(
+                    &db,
+                    &store,
+                    &event_id,
+                    &crate::seed_review::SeedIntake {
+                        track_code: &join.track_code,
+                        user_id: &user,
+                        display_name: &display_name,
+                        filename: &filename,
+                        bytes: &bytes,
+                    },
+                    now,
+                )
+            {
+                eprintln!("seed pack review failed: {error}");
+            }
+            result
         })
         .await
         .map_err(|error| error.to_string())?;

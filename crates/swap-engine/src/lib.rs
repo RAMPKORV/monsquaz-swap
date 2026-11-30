@@ -26,6 +26,7 @@ mod queues;
 #[doc(hidden)]
 pub mod queues;
 pub mod restore_recovery;
+pub mod seed_review;
 pub mod settings;
 pub mod settings_update;
 pub mod status_post;
@@ -87,6 +88,10 @@ pub use leave::{
 pub use plan_check::{PlanBlock, PlanHole};
 pub use prepare::{
     AB_SECONDS, DeliveryPreparer, OpenMptPreparer, PassthroughPreparer, PreparedBytes,
+};
+pub use seed_review::{
+    SeedIntake, SeedReview, SeedReviewError, SeedReviewOutcome, decide_seed_review,
+    record_seed_review, review_card, seed_reviews,
 };
 pub use settings::{
     EventSettings, ExpiryProtection, FillInFlow, Mode, PackType, ReofferAfterExpiry, SettingsError,

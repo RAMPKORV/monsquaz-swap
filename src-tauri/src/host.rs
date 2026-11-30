@@ -17,16 +17,17 @@ use swap_db::{
 };
 use swap_engine::{
     CreditEntry, EngineError, EventSettings, ExpiryProtection, FillInFlow, LeaveActor, Mode,
-    ReofferAfterExpiry, SettingsLock, TrackCredits, accept_late_seed, add_availability,
-    add_track_comment, assign_fill_in, async_coverage, async_release_wall_times, create_event_in,
-    decide_expiry, dispatch_async_wave, edit_plan_assignment, editable_fields,
-    extend_seed_deadline, fill_in_available, fill_in_candidates, fill_in_review, generate_schedule,
-    late_seed_feasibility, leave_event, lock_roster, move_round_deadline, next_async_release,
-    open_round, open_seed_round, pass_fill_in_unchanged, pending_late_seeds, plan_edit_candidates,
-    redact_track_comment, reject_late_seed, remove_availability, reopen_seed_round,
-    repair_group_schedule, request_restore, reveal_package, reveal_with_channel, reveal_zip,
-    set_track_title, start_async_event, start_event_accepting_gaps, start_event_with_channel,
-    unresolved_turns, update_event_settings, upload_pack, verify_commitment,
+    PackType, ReofferAfterExpiry, SettingsLock, TrackCredits, accept_late_seed,
+    add_availability, add_track_comment, assign_fill_in, async_coverage,
+    async_release_wall_times, create_event_in, decide_expiry, dispatch_async_wave,
+    edit_plan_assignment, editable_fields, extend_seed_deadline, fill_in_available,
+    fill_in_candidates, fill_in_review, generate_schedule, late_seed_feasibility, leave_event,
+    lock_roster, move_round_deadline, next_async_release, open_round, open_seed_round,
+    pass_fill_in_unchanged, pending_late_seeds, plan_edit_candidates, redact_track_comment,
+    reject_late_seed, remove_availability, reopen_seed_round, repair_group_schedule,
+    request_restore, reveal_package, reveal_with_channel, reveal_zip, set_track_title,
+    start_async_event, start_event_accepting_gaps, start_event_with_channel, unresolved_turns,
+    update_event_settings, upload_pack, verify_commitment,
 };
 
 #[cfg(feature = "e2e")]
@@ -2547,6 +2548,161 @@ pub async fn host_export_reveal_zip(app: AppHandle, path: String) -> Result<Stri
     .await
 }
 
+/// The host error codes for a starter pack upload (MSW-203).
+pub(crate) const CODE_PACK_TOO_LARGE: &str = "MSW-PACK-001";
+pub(crate) const CODE_PACK_TYPE: &str = "MSW-PACK-002";
+pub(crate) const CODE_PACK_NO_MODULE: &str = "MSW-PACK-003";
+pub(crate) const CODE_PACK_TWO_FORMATS: &str = "MSW-PACK-004";
+pub(crate) const CODE_PACK_LOCKED: &str = "MSW-PACK-005";
+pub(crate) const CODE_PACK_SEED_OPEN: &str = "MSW-PACK-006";
+pub(crate) const CODE_PACK_UNUSED: &str = "MSW-PACK-007";
+pub(crate) const CODE_PACK_EMPTY: &str = "MSW-PACK-008";
+pub(crate) const CODE_PACK_UNREADABLE: &str = "MSW-PACK-009";
+
+/// The host error codes for a seed round action (MSW-203).
+pub(crate) const CODE_SEED_OPEN: &str = "MSW-SEED-001";
+pub(crate) const CODE_SEED_CLOSE: &str = "MSW-SEED-002";
+pub(crate) const CODE_SEED_EXTEND: &str = "MSW-SEED-003";
+
+fn pack_mib(bytes: u64) -> String {
+    format!("{:.1} MiB", bytes as f64 / (1024.0 * 1024.0))
+}
+
+/// What each pack type accepts, for the sentence that names it.
+fn pack_accepted(pack_type: PackType) -> &'static str {
+    match pack_type {
+        PackType::TemplateSamples => "a .zip with one module, or one module on its own",
+        PackType::SamplesOnly => "a .zip of samples",
+        PackType::ReferenceTrack => "one module or one audio track",
+        PackType::None => "no pack",
+    }
+}
+
+fn pack_label(pack_type: PackType) -> &'static str {
+    match pack_type {
+        PackType::ReferenceTrack => "reference track",
+        _ => "starter pack",
+    }
+}
+
+/// The host sentence for a pack upload failure: the cause, then the fix, and
+/// the stable code. It names no path and no token.
+fn pack_upload_error(error: EngineError, event: &EventRecord) -> String {
+    let settings: EventSettings = serde_json::from_str(&event.settings_json).unwrap_or_default();
+    let pack_type = settings.pack_type();
+    let label = pack_label(pack_type);
+    match error {
+        EngineError::File(swap_files::FileError::TooLarge { size, max }) => format!(
+            "{CODE_PACK_TOO_LARGE}: The file is {} and the limit is {}, so choose a smaller one.",
+            pack_mib(size),
+            pack_mib(max)
+        ),
+        EngineError::File(swap_files::FileError::Empty) => format!(
+            "{CODE_PACK_EMPTY}: The file is empty, so choose a file that has samples or a module."
+        ),
+        EngineError::PackTypeRejected { extension } => {
+            let chosen = if extension.is_empty() {
+                "a file with no extension".to_string()
+            } else {
+                format!("a .{extension} file")
+            };
+            format!(
+                "{CODE_PACK_TYPE}: The {label} takes {}, not {chosen}, so choose one of those.",
+                pack_accepted(pack_type)
+            )
+        }
+        EngineError::PackNoModule => format!(
+            "{CODE_PACK_NO_MODULE}: The {label} zip has no module template, and a {label} needs one, so add one module file to the zip."
+        ),
+        EngineError::PackTwoFormats { first, second } => format!(
+            "{CODE_PACK_TWO_FORMATS}: The {label} zip has a .{first} module and a .{second} module, and one pack holds one format, so keep one format."
+        ),
+        EngineError::PackZipUnreadable => format!(
+            "{CODE_PACK_UNREADABLE}: The zip cannot be opened, so choose the file again or make a new zip."
+        ),
+        EngineError::PackLocked { locked_at } => format!(
+            "{CODE_PACK_LOCKED}: The pack locked on {} when Round 1 opened, and this event keeps it, so use a new event to change it.",
+            format_local_time(
+                locked_at,
+                settings.host_timezone.as_deref().unwrap_or("UTC")
+            )
+        ),
+        EngineError::PackSeedRoundOpen => format!(
+            "{CODE_PACK_SEED_OPEN}: The seed round has already opened, and the pack cannot change after it, so use a new event to change it."
+        ),
+        EngineError::PackNotUsed => format!(
+            "{CODE_PACK_UNUSED}: This event takes no pack, so set the pack type in Event setup before the seed round opens."
+        ),
+        other => other.to_string(),
+    }
+}
+
+/// The host sentence for a seed round open failure: the cause, then the fix.
+fn seed_open_error(error: EngineError) -> String {
+    match error {
+        EngineError::WrongEventState {
+            state: EventState::Signup,
+            ..
+        } => format!(
+            "{CODE_SEED_OPEN}: The seed round is already open, so the event can take seeds."
+        ),
+        EngineError::WrongEventState { .. } => format!(
+            "{CODE_SEED_OPEN}: The event has moved past the seed round, so Round 1 cannot open again."
+        ),
+        EngineError::PackRequired => {
+            format!("{CODE_SEED_OPEN}: Upload the starter pack first, then open Round 1.")
+        }
+        EngineError::SeedRoundNotOpen => format!(
+            "{CODE_SEED_OPEN}: The seed deadline must be in the future, so choose a later time."
+        ),
+        other => other.to_string(),
+    }
+}
+
+/// The host sentence for a seed round close failure: the cause, then the fix.
+fn seed_close_error(error: EngineError) -> String {
+    match error {
+        EngineError::SeedMinimum { seeds, minimum } => format!(
+            "{CODE_SEED_CLOSE}: The roster needs at least {minimum} seeds and has {seeds}, so wait for more seeds."
+        ),
+        EngineError::NoSeededTracks => format!(
+            "{CODE_SEED_CLOSE}: The event has no seeded tracks, so wait for seeds before you close the seed round."
+        ),
+        EngineError::NoParticipants => format!(
+            "{CODE_SEED_CLOSE}: The event has no active participants, so wait for signups before you close the seed round."
+        ),
+        EngineError::LateSeedsPending { count } => format!(
+            "{CODE_SEED_CLOSE}: {count} late seeds wait for a decision, so accept or decline each one."
+        ),
+        EngineError::WrongEventState { .. } => {
+            format!("{CODE_SEED_CLOSE}: The seed round is not open, so there is no roster to lock.")
+        }
+        other => other.to_string(),
+    }
+}
+
+/// The host sentence for a seed deadline move failure: the cause, then the fix.
+fn seed_extend_error(error: EngineError) -> String {
+    match error {
+        EngineError::SeedRoundClosed => {
+            format!("{CODE_SEED_EXTEND}: The seed round is closed, so its deadline cannot move.")
+        }
+        EngineError::SeedRoundNotOpen => format!(
+            "{CODE_SEED_EXTEND}: The seed round is not open, so there is no deadline to move."
+        ),
+        EngineError::WrongEventState {
+            state: EventState::Draft,
+            ..
+        } => format!(
+            "{CODE_SEED_EXTEND}: The seed round is not open yet, so open Round 1 before you move its deadline."
+        ),
+        EngineError::WrongEventState { .. } => format!(
+            "{CODE_SEED_EXTEND}: The event has moved past the seed round, so its deadline cannot move."
+        ),
+        other => other.to_string(),
+    }
+}
+
 #[tauri::command]
 pub async fn host_upload_pack(app: AppHandle, path: String) -> Result<PackDto, String> {
     crate::off_main_thread(move || {
@@ -2560,7 +2716,7 @@ pub async fn host_upload_pack(app: AppHandle, path: String) -> Result<PackDto, S
             .ok_or_else(|| "the pack file has no name".to_string())?;
         let bytes = fs::read(source).map_err(|error| error.to_string())?;
         let outcome = upload_pack(&db, &store, &event.id, filename, &bytes, now_secs())
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| pack_upload_error(error, &event))?;
         Ok(PackDto {
             id: outcome.id,
             filename: filename.to_string(),
@@ -2588,7 +2744,7 @@ pub async fn host_open_seed_round(
             channel_id.as_deref(),
             now_secs(),
         )
-        .map_err(|error| error.to_string())?;
+        .map_err(seed_open_error)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         summary(&db, &event)
     })
@@ -2603,8 +2759,7 @@ pub async fn host_extend_seed_deadline(
     crate::off_main_thread(move || {
         let db = open_db(&app)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
-        extend_seed_deadline(&db, &event.id, deadline_at, now_secs())
-            .map_err(|error| error.to_string())?;
+        extend_seed_deadline(&db, &event.id, deadline_at, now_secs()).map_err(seed_extend_error)?;
         let event = current_event(&db)?.ok_or_else(|| "there is no event".to_string())?;
         summary(&db, &event)
     })
@@ -2715,7 +2870,7 @@ pub async fn host_lock_roster(app: AppHandle) -> Result<RosterLockDto, String> {
 fn lock_host_roster(db: &Db) -> Result<RosterLockDto, String> {
     let event = current_event(db)?.ok_or_else(|| "there is no event".to_string())?;
     let now = now_secs();
-    let outcome = lock_roster(db, &event.id, now).map_err(|error| error.to_string())?;
+    let outcome = lock_roster(db, &event.id, now).map_err(seed_close_error)?;
     Ok(RosterLockDto {
         active: outcome.active,
         fill_ins: outcome.fill_ins,
@@ -5033,6 +5188,133 @@ mod tests {
         fs::create_dir_all(&directory).unwrap();
         let db = Db::open(directory.join("test.db")).unwrap();
         (db, directory)
+    }
+
+    fn pack_event(name: &str, pack_type: &str, pack_required: bool) -> (Db, PathBuf, EventRecord) {
+        let (db, directory) = test_db(name);
+        let summary = create_host_event(
+            &db,
+            EventDraftDto {
+                name: "Pack errors".to_string(),
+                pack_type: pack_type.to_string(),
+                pack_required,
+                ..default_draft()
+            },
+        )
+        .unwrap();
+        let event = EventRepo::get(db.conn(), &summary.id).unwrap().unwrap();
+        (db, directory, event)
+    }
+
+    #[test]
+    fn a_large_pack_error_names_the_size_the_limit_and_a_smaller_file() {
+        let (_, _, event) = pack_event("pack-too-large", "Module template + samples", true);
+        let text = pack_upload_error(
+            EngineError::File(swap_files::FileError::TooLarge {
+                size: 24 * 1024 * 1024,
+                max: 20 * 1024 * 1024,
+            }),
+            &event,
+        );
+        assert!(text.starts_with(CODE_PACK_TOO_LARGE), "{text}");
+        assert!(
+            text.contains("The file is 24.0 MiB and the limit is 20.0 MiB"),
+            "{text}"
+        );
+        assert!(text.contains("choose a smaller one"), "{text}");
+        assert!(!text.contains('/'), "the sentence has no path: {text}");
+    }
+
+    #[test]
+    fn a_wrong_kind_error_names_the_accepted_kinds() {
+        let (_, _, event) = pack_event("pack-wrong-kind", "Module template + samples", true);
+        let text = pack_upload_error(
+            EngineError::PackTypeRejected {
+                extension: "wav".to_string(),
+            },
+            &event,
+        );
+        assert!(text.starts_with(CODE_PACK_TYPE), "{text}");
+        assert!(
+            text.contains("takes a .zip with one module, or one module on its own"),
+            "{text}"
+        );
+        assert!(text.contains("not a .wav file"), "{text}");
+        assert!(text.contains("choose one of those"), "{text}");
+    }
+
+    #[test]
+    fn a_zip_without_a_module_names_the_missing_module() {
+        let (_, _, event) = pack_event("pack-no-module", "Module template + samples", true);
+        let text = pack_upload_error(EngineError::PackNoModule, &event);
+        assert!(text.starts_with(CODE_PACK_NO_MODULE), "{text}");
+        assert!(text.contains("has no module template"), "{text}");
+        assert!(text.contains("add one module file to the zip"), "{text}");
+    }
+
+    #[test]
+    fn a_zip_with_two_formats_names_both_formats() {
+        let (_, _, event) = pack_event("pack-two-formats", "Module template + samples", true);
+        let text = pack_upload_error(
+            EngineError::PackTwoFormats {
+                first: "mod".to_string(),
+                second: "xm".to_string(),
+            },
+            &event,
+        );
+        assert!(text.starts_with(CODE_PACK_TWO_FORMATS), "{text}");
+        assert!(text.contains("a .mod module and a .xm module"), "{text}");
+        assert!(text.contains("keep one format"), "{text}");
+    }
+
+    #[test]
+    fn a_locked_pack_error_names_the_time_and_the_pack_that_stays() {
+        let (_, _, event) = pack_event("pack-locked", "Module template + samples", true);
+        let text = pack_upload_error(
+            EngineError::PackLocked {
+                locked_at: 1_700_000_000,
+            },
+            &event,
+        );
+        assert!(text.starts_with(CODE_PACK_LOCKED), "{text}");
+        assert!(text.contains("locked on 14 Nov, 23:13"), "{text}");
+        assert!(text.contains("this event keeps it"), "{text}");
+        assert!(text.contains("use a new event"), "{text}");
+    }
+
+    #[test]
+    fn a_pack_after_the_seed_round_opens_names_where_to_change_it() {
+        let (_, _, event) = pack_event("pack-seed-open", "Module template + samples", true);
+        let text = pack_upload_error(EngineError::PackSeedRoundOpen, &event);
+        assert!(text.starts_with(CODE_PACK_SEED_OPEN), "{text}");
+        assert!(text.contains("seed round has already opened"), "{text}");
+        assert!(text.contains("use a new event"), "{text}");
+    }
+
+    #[test]
+    fn a_no_pack_event_error_names_the_pack_type_setting() {
+        let (_, _, event) = pack_event("pack-unused", "None", true);
+        let text = pack_upload_error(EngineError::PackNotUsed, &event);
+        assert!(text.starts_with(CODE_PACK_UNUSED), "{text}");
+        assert!(text.contains("takes no pack"), "{text}");
+        assert!(text.contains("set the pack type in Event setup"), "{text}");
+    }
+
+    #[test]
+    fn an_empty_pack_error_names_the_empty_file() {
+        let (_, _, event) = pack_event("pack-empty", "Module template + samples", true);
+        let text = pack_upload_error(EngineError::File(swap_files::FileError::Empty), &event);
+        assert!(text.starts_with(CODE_PACK_EMPTY), "{text}");
+        assert!(text.contains("The file is empty"), "{text}");
+        assert!(text.contains("choose a file"), "{text}");
+    }
+
+    #[test]
+    fn an_unreadable_pack_error_names_the_zip() {
+        let (_, _, event) = pack_event("pack-unreadable", "Module template + samples", true);
+        let text = pack_upload_error(EngineError::PackZipUnreadable, &event);
+        assert!(text.starts_with(CODE_PACK_UNREADABLE), "{text}");
+        assert!(text.contains("zip cannot be opened"), "{text}");
     }
 
     fn ensure_seed_round(db: &Db, event_id: &str) {

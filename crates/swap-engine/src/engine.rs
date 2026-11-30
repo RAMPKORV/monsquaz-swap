@@ -101,8 +101,18 @@ pub enum EngineError {
     PackRequired,
     #[error("this event uses no starter pack")]
     PackNotUsed,
+    #[error("a .{extension} file is not accepted for this pack type")]
+    PackTypeRejected { extension: String },
+    #[error("the pack zip has no module template")]
+    PackNoModule,
+    #[error("the pack zip has a .{first} module and a .{second} module")]
+    PackTwoFormats { first: String, second: String },
+    #[error("the pack zip cannot be opened")]
+    PackZipUnreadable,
     #[error("the pack is locked and cannot be replaced")]
-    PackLocked,
+    PackLocked { locked_at: i64 },
+    #[error("the seed round is already open")]
+    PackSeedRoundOpen,
     #[error("round {round} is not open")]
     RoundNotOpen { round: u32 },
     #[error("round {round} has no deadline")]
@@ -657,6 +667,55 @@ pub struct PackOutcome {
     pub size: u64,
 }
 
+/// The file extensions that each pack type accepts (D-044, D-087).
+fn pack_extensions(pack_type: PackType) -> &'static [&'static str] {
+    match pack_type {
+        PackType::TemplateSamples => {
+            &["zip", "it", "mptm", "xm", "mod", "s3m", "mtm", "669", "far"]
+        }
+        PackType::SamplesOnly => &["zip"],
+        PackType::ReferenceTrack => &[
+            "it", "mptm", "xm", "mod", "s3m", "mtm", "669", "far", "wav", "flac", "mp3", "ogg",
+        ],
+        PackType::None => &[],
+    }
+}
+
+const MODULE_EXTENSIONS: &[&str] = &["it", "mptm", "xm", "mod", "s3m", "mtm", "669", "far"];
+
+/// The lower-case extension of a pack file name, or an empty string.
+fn pack_extension(filename: &str) -> String {
+    filename
+        .rsplit_once('.')
+        .map(|(_, extension)| extension.to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
+/// The distinct module formats inside a zip, in the order that they appear.
+/// A template pack holds one module format (D-087).
+fn zip_module_formats(bytes: &[u8]) -> Result<Vec<String>, EngineError> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))
+        .map_err(|_| EngineError::PackZipUnreadable)?;
+    let mut formats: Vec<String> = Vec::new();
+    for index in 0..archive.len() {
+        let entry = archive
+            .by_index(index)
+            .map_err(|_| EngineError::PackZipUnreadable)?;
+        if entry.is_dir() {
+            continue;
+        }
+        let name = entry
+            .name()
+            .map_err(|_| EngineError::PackZipUnreadable)?
+            .to_string();
+        let extension = pack_extension(&name);
+        if MODULE_EXTENSIONS.contains(&extension.as_str()) && !formats.contains(&extension) {
+            formats.push(extension);
+        }
+    }
+    Ok(formats)
+}
+
 /// Upload or replace the starter pack before Round 1 opens. The bytes stay in the
 /// local content store. The UI receives the opaque pack id and the hash, never
 /// the bytes or an absolute path.
@@ -669,12 +728,13 @@ pub fn upload_pack(
     now: i64,
 ) -> Result<PackOutcome, EngineError> {
     let event = load_event(db, event_id)?;
-    require_state(&event, EventState::Draft, "pack upload", "draft")?;
-    if parse_settings(&event)?.pack_type() == PackType::None {
+    let settings = parse_settings(&event)?;
+    let pack_type = settings.pack_type();
+    if pack_type == PackType::None {
         return Err(EngineError::PackNotUsed);
     }
     if bytes.is_empty() {
-        return Err(EngineError::PackRequired);
+        return Err(EngineError::File(FileError::Empty));
     }
     if bytes.len() as u64 > swap_files::DEFAULT_MAX_SIZE {
         return Err(EngineError::File(FileError::TooLarge {
@@ -682,8 +742,29 @@ pub fn upload_pack(
             max: swap_files::DEFAULT_MAX_SIZE,
         }));
     }
-    if PackRepo::get_for_event(db.conn(), event_id)?.is_some_and(|pack| pack.locked_at.is_some()) {
-        return Err(EngineError::PackLocked);
+    let extension = pack_extension(filename);
+    if !pack_extensions(pack_type).contains(&extension.as_str()) {
+        return Err(EngineError::PackTypeRejected { extension });
+    }
+    if pack_type == PackType::TemplateSamples && extension == "zip" {
+        let formats = zip_module_formats(bytes)?;
+        if formats.is_empty() {
+            return Err(EngineError::PackNoModule);
+        }
+        if formats.len() > 1 {
+            return Err(EngineError::PackTwoFormats {
+                first: formats[0].clone(),
+                second: formats[1].clone(),
+            });
+        }
+    }
+    if let Some(pack) = PackRepo::get_for_event(db.conn(), event_id)?
+        && let Some(locked_at) = pack.locked_at
+    {
+        return Err(EngineError::PackLocked { locked_at });
+    }
+    if event.state != EventState::Draft {
+        return Err(EngineError::PackSeedRoundOpen);
     }
     let blob = store.store(bytes)?;
     let id = format!("p{}", &blob.sha256[..16]);

@@ -4,9 +4,11 @@ import type {
   Decision,
   EventSummary,
   FillInReview,
+  HostProblem,
   MissionControl,
   PackInfo,
 } from "../types";
+import { describeHostError } from "../data/client";
 import {
   Button,
   Dialog,
@@ -994,6 +996,23 @@ export function MissionControlSkeleton() {
   );
 }
 
+/** The file kinds that each pack type accepts (D-087). The picker offers no other. */
+function packFileExtensions(packType: EventSummary["packType"]): string[] {
+  switch (packType) {
+    case "Reference track":
+      return [
+        "it", "mptm", "xm", "mod", "s3m", "mtm", "669", "far",
+        "mp3", "ogg", "flac", "wav",
+      ];
+    case "Samples only":
+      return ["zip"];
+    case "None":
+      return [];
+    default:
+      return ["zip", "it", "mptm", "xm", "mod", "s3m", "mtm", "669", "far"];
+  }
+}
+
 function SeedRoundCard({
   event,
   lateSeeds,
@@ -1025,9 +1044,14 @@ function SeedRoundCard({
   const [busy, setBusy] = useState(false);
   const [extending, setExtending] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
-  const [error, setError] = useState<string | null>(() =>
+  const [problem, setProblem] = useState<HostProblem | null>(() =>
     new URLSearchParams(window.location.search).get("seedError") === "1"
-      ? "The file is larger than 20 MiB."
+      ? {
+          code: "MSW-PACK-001",
+          message:
+            "The file is 24.0 MiB and the limit is 20.0 MiB, so choose a smaller one.",
+          detail: null,
+        }
       : null,
   );
   const [deadlineError, setDeadlineError] = useState<string | null>(null);
@@ -1069,7 +1093,7 @@ function SeedRoundCard({
   const isTauri = "__TAURI_INTERNALS__" in window;
 
   async function choosePack() {
-    setError(null);
+    setProblem(null);
     try {
       let path = "demo-pack.zip";
       if (isTauri) {
@@ -1079,7 +1103,7 @@ function SeedRoundCard({
           filters: [
             {
               name: event.packType === "Reference track" ? "Reference track" : "Starter pack",
-              extensions: packExtensions,
+              extensions: packFileExtensions(event.packType),
             },
           ],
         });
@@ -1091,11 +1115,7 @@ function SeedRoundCard({
       setBusy(true);
       setPack(await onUploadPack(path));
     } catch (uploadError) {
-      setError(
-        uploadError instanceof Error
-          ? uploadError.message
-          : `The ${packNoun(event.packType)} could not be uploaded.`,
-      );
+      setProblem(describeHostError(uploadError));
     } finally {
       setBusy(false);
     }
@@ -1149,7 +1169,7 @@ function SeedRoundCard({
 
   const ready = !event.packNeeded || pack !== null || event.packId !== null;
   const noun = packNoun(event.packType);
-  const packExtensions = packFileTypes(event.packType);
+  const packExtensions = packFileExtensions(event.packType);
   const make = packMake(event.packType);
   const asyncMode = event.mode === "Async";
   // The card reads its own phase: intake can close before the host does.
@@ -1196,12 +1216,14 @@ function SeedRoundCard({
         </StatusChip>
       </div>
 
-      {error ? (
+      {problem ? (
         <div className="banner banner--danger" role="alert">
           <Icon name="alert" size={20} />
           <div>
-            <strong>The {noun} could not be uploaded.</strong> {error} Try
-            again, or choose a different file.
+            <p>{problem.message}</p>
+            <p className="banner__meta">
+              Error code <code>{problem.code}</code>
+            </p>
           </div>
         </div>
       ) : null}
@@ -1443,13 +1465,6 @@ function SeedRoundCard({
       ) : null}
     </section>
   );
-}
-
-/** The files the picker accepts and the seed card lists, per pack type. */
-function packFileTypes(packType: EventSummary["packType"]): string[] {
-  return packType === "Reference track"
-    ? ["it", "xm", "mod", "s3m", "mp3", "ogg", "flac", "wav"]
-    : ["zip", "7z", "rar", "it", "xm", "mod", "s3m"];
 }
 
 function defaultSeedDeadline() {

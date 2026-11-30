@@ -132,7 +132,8 @@ D-079 makes friction a code-level contract.
 - Is the deadline in their local time?
 - Is anything that should be private visible?
 - Is a skip/leave framed without shame?
-- Does an error tell them how to fix it?
+- Does an error tell them how to fix it? An error names the cause and the fix
+  once, never repeats its heading, and never suggests a retry that cannot work.
 - Would a first-time participant understand "claim" vs "submit"?
 - Does the flow ask for anything the app already knows?
 - Is this the shortest flow that keeps the functionality?

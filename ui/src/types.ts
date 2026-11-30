@@ -5,7 +5,8 @@ export type ViewKey =
   | "setup"
   | "people"
   | "plan"
-  | "reveal";
+  | "reveal"
+  | "help";
 export type Theme = "dark" | "light";
 export type Scenario =
   | "default"

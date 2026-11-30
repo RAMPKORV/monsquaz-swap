@@ -241,7 +241,7 @@ async fn the_offer_explains_itself_in_a_private_answer() {
     let reply = last_reply(&discord);
     assert_eq!(
         reply.content,
-        "Claim it and the file arrives. Change it, send it back. Skip uses your turn: you never get this track again."
+        "Claim it and the file arrives. Change it, send it back. Skip uses your turn: you never get this track again. If you do nothing, the offer expires and you lose nothing."
     );
     assert_eq!(discord.sent_dms().len(), before, "the answer stays private");
 }
@@ -823,6 +823,7 @@ async fn the_join_names_the_same_bounds_as_the_picker() {
     }
 }
 
+#[tokio::test]
 async fn the_claim_cap_answer_keeps_the_join_message() {
     let (service, discord, db, _directory) = service(signup_open());
     let user_id = "user-09";

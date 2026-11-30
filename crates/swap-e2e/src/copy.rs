@@ -313,10 +313,7 @@ mod tests {
         let offer = "A track for you. Due <t:1764412800:f>.";
         assert_eq!(copy_defects(offer), Vec::<&str>::new());
         let explanation = "Claim it and the file arrives. Change it, send it back. Skip uses your turn: you never get this track again. If you do nothing, the offer expires and you lose nothing.";
-        assert_eq!(
-            participant_copy_defects(explanation),
-            Vec::<&str>::new()
-        );
+        assert_eq!(participant_copy_defects(explanation), Vec::<&str>::new());
     }
 
     #[test]

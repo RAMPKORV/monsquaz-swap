@@ -1421,9 +1421,8 @@ mod tests {
     #[test]
     fn the_offer_explanation_says_what_doing_nothing_costs() {
         assert!(
-            OFFER_EXPLANATION.ends_with(
-                "If you do nothing, the offer expires and you lose nothing."
-            ),
+            OFFER_EXPLANATION
+                .ends_with("If you do nothing, the offer expires and you lose nothing."),
             "{OFFER_EXPLANATION}"
         );
         // The explanation is private and carries no deadline.

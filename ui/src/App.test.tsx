@@ -496,6 +496,17 @@ describe("App", () => {
     await screen.findByText("Mira is in the roster for the rounds ahead.");
   });
 
+  // TODO(scenario): map "Every disabled mid-event control names its reason" after approval.
+  it("names why Add is off before a person is chosen", async () => {
+    setUrl("?demo=1&view=people&dialog=add-person");
+    render(<App />);
+    const dialog = await screen.findByRole("dialog", { name: "Add a person" });
+    const add = within(dialog).getByRole("button", { name: "Add person" });
+    expect(add).toBeDisabled();
+    expect(add).toHaveAttribute("aria-describedby", "add-person-confirm-help");
+    expect(within(dialog).getByText("Choose a person first.")).toBeInTheDocument();
+  });
+
   // TODO(scenario): map "A new person joins the rounds that have not opened" after approval.
   it("adds a person when the plan can take them", async () => {
     setUrl(

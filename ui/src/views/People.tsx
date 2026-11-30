@@ -1349,7 +1349,8 @@ export function PeopleView({
               {addCheck.reason}
             </p>
           ) : null}
-          {confirmRefusal !== null && addCheck?.allowed ? (
+          {confirmRefusal !== null &&
+          !(addCheck && !addCheck.allowed) ? (
             <p className="field-help" id="add-person-confirm-help">
               {confirmRefusal}
             </p>
